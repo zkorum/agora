@@ -65,7 +65,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Last updated on"],
           },
-          ": 2026/10/14 (YYYY/MM/DD)",
+          ": 2026/11/30 (YYYY/MM/DD)",
         ],
       },
       {
@@ -275,7 +275,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Export participant, author or voter IDs are labels for records; a remapped participantId is not your Agora username. Current statement exports use remapped author IDs. However, a recipient can compare exported statement text, timestamps or other context with statements displayed alongside usernames on Agora, manually associate an exported ID with a username or person, and link other records that share that ID. Shared IDs can link statements, any included individual votes and survey answers across files in the same export generation. Removing a username field therefore does not guarantee anonymity. Free-text answers, distinctive voting patterns and small-group results can also identify someone. Authentication email addresses are not included in the standard individual survey-response CSV; an answer can nevertheless contain contact details that you choose to provide. ",
+              " In comments.csv, author-name shows the name displayed beside your statement. If no name is displayed, the field is blank. Your public Agora username can link your activity across conversations. If a conversation uses a generated pseudonym, that name is used only within that conversation. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Within one export, anyone who can see two records with the same participant ID or pseudonym can tell they belong to the same participant. This includes your votes and survey answers, even if you never post a statement. Only people with owner-level access can see individual survey answers. Even under a pseudonym, someone may recognize you from your words, timestamps or voting patterns. Authentication email addresses are not included in the standard individual survey-response CSV; an answer can nevertheless contain contact details that you choose to provide. ",
             ],
           },
           {
@@ -1828,7 +1834,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Zuletzt aktualisiert am"],
           },
-          ": 14. Oktober 2026",
+          ": 30. November 2026",
         ],
       },
       {
@@ -2040,7 +2046,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Exportierte Teilnehmer-, Autoren- oder Wähler-IDs sind Bezeichnungen für Datensätze; eine neu zugeordnete participantId ist nicht Ihr Agora-Benutzername. Aktuelle Aussagenexporte verwenden neu zugeordnete Autoren-IDs. Ein Empfänger kann den exportierten Aussagetext, Zeitstempel oder anderen Kontext mit Aussagen vergleichen, die zusammen mit Benutzernamen in Agora angezeigt werden, eine exportierte ID manuell mit einem Benutzernamen oder einer Person verknüpfen und andere Datensätze verknüpfen, die dieselbe ID teilen. Geteilte IDs können Aussagen, alle enthaltenen Einzelstimmen und Umfrageantworten über Dateien innerhalb derselben Exportgenerierung verknüpfen. Das Entfernen eines Benutzernamensfeldes garantiert daher keine Anonymität. Freitextantworten, charakteristische Stimmungsverhalten und Ergebnisse kleiner Gruppen können ebenfalls jemanden identifizieren. Authentifizierungs-E-Mail-Adressen sind nicht in der Standard-Einzelumfrageantwort-CSV enthalten; eine Antwort kann jedoch Kontaktdaten enthalten, die Sie anzugeben wählen. ",
+              " In comments.csv steht im Feld author-name der Name, der neben Ihrer Aussage angezeigt wird. Wird kein Name angezeigt, bleibt das Feld leer. Über Ihren öffentlichen Agora-Benutzernamen lassen sich Ihre Beiträge in verschiedenen Diskussionen miteinander verknüpfen. Ein eigens für eine Diskussion erzeugtes Pseudonym wird nur innerhalb dieser Diskussion verwendet. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Wer in einem Export zwei Datensätze mit derselben Teilnehmer-ID oder demselben Pseudonym sehen kann, kann erkennen, dass sie von derselben Person stammen. Das gilt auch für Ihre Stimmen und Umfrageantworten, selbst wenn Sie keine Aussage veröffentlichen. Einzelne Umfrageantworten sind nur mit Berechtigungen auf Eigentümerebene einsehbar. Auch unter einem Pseudonym können andere Sie an Ihrer Wortwahl, an Zeitstempeln oder an Ihrem Abstimmungsverhalten erkennen. Die zur Anmeldung verwendete E-Mail-Adresse ist im Standardexport der einzelnen Umfrageantworten nicht enthalten. Ihre Antworten können jedoch Kontaktdaten enthalten, die Sie selbst angeben. ",
             ],
           },
           {
@@ -3635,7 +3647,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["अंतिम बार अपडेट किया गया:"],
           },
-          ": 14 अक्टूबर 2026",
+          ": 30 नवंबर 2026",
         ],
       },
       {
@@ -3845,7 +3857,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " प्रतिभागी, लेखक या मतदाता आईडी निर्यात लेबल होते हैं; एक पुनरैप मैप्ड प्रतिभागीआईडी आपका Agora उपयोगकर्ता नाम नहीं है। वर्तमान कथन निर्यात पुनरैप मैप्ड लेखक आईडी का उपयोग करते हैं। हालांकि, एक प्राप्तकर्ता निर्यात किए गए कथन पाठ, टाइमस्टैम्प या अन्य संदर्भ की तुलना Agora पर उपयोगकर्ता नामों के साथ प्रदर्शित कथनों से कर सकता है, एक निर्यात की गई आईडी को उपयोगकर्ता नाम या व्यक्ति से मैन्युअल रूप से जोड़ सकता है, और अन्य रिकॉर्ड्स को लिंक कर सकता है जो उस आईडी को साझा करते हैं। साझा आईडी कथनों, किसी भी शामिल व्यक्तिगत मतों और एक ही निर्यात पीढ़ी में फ़ाइलों में सर्वेक्षण उत्तरों को लिंक कर सकते हैं। इसलिए उपयोगकर्ता नाम फ़ील्ड को हटाने से गुमनामी की गारंटी नहीं मिलती है। मुक्त-पाठ उत्तर, विशिष्ट मतदान पैटर्न और छोटे समूह के परिणाम भी किसी की पहचान कर सकते हैं। प्रमाणीकरण ईमेल पते मानक व्यक्तिगत सर्वेक्षण-प्रतिक्रिया CSV में शामिल नहीं होते हैं; फिर भी एक उत्तर में संपर्क विवरण हो सकते हैं जो आप प्रदान करने का विकल्प चुनते हैं। ",
+              " comments.csv में author-name फ़ील्ड में वही नाम होता है जो आपके कथन के साथ दिखता है। अगर कोई नाम नहीं दिखता, तो यह फ़ील्ड खाली रहता है। आपके सार्वजनिक Agora उपयोगकर्ता नाम से अलग-अलग चर्चाओं में आपकी गतिविधियों को आपस में जोड़ा जा सकता है। अगर किसी चर्चा के लिए छद्मनाम बनाया जाता है, तो उसका उपयोग केवल उसी चर्चा में होता है। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " अगर किसी व्यक्ति को एक ही निर्यात के दो ऐसे रिकॉर्ड देखने की अनुमति है जिनमें एक ही प्रतिभागी आईडी या छद्मनाम है, तो वह जान सकता है कि दोनों एक ही प्रतिभागी के हैं। यह आपके मतों और सर्वेक्षण के उत्तरों पर भी लागू होता है, भले ही आप कोई कथन प्रकाशित न करें। किसी प्रतिभागी के सर्वेक्षण के उत्तर केवल मालिक स्तर की अनुमति वाले लोग देख सकते हैं। छद्मनाम इस्तेमाल करने पर भी कोई व्यक्ति आपके शब्दों, दर्ज समय या मतदान के तरीके से आपको पहचान सकता है। सर्वेक्षण के व्यक्तिगत उत्तरों वाली मानक CSV फ़ाइल में लॉग इन करने के लिए इस्तेमाल किया गया ईमेल पता शामिल नहीं होता। हालांकि, अगर आप स्वयं किसी उत्तर में संपर्क विवरण देते हैं, तो वे उसमें दिखाई दे सकते हैं। ",
             ],
           },
           {
@@ -5402,7 +5420,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["تاريخ آخر تحديث"],
           },
-          ": 2026/10/14 (YYYY/MM/DD)",
+          ": 2026/11/30 (YYYY/MM/DD)",
         ],
       },
       {
@@ -5615,7 +5633,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " معرّفات المشاركين أو المؤلفين أو المصوّتين (IDs) في الملفات المصدّرة هي تسميات للسجلات؛ ولا يمثّل participantId المعاد تعيينه اسم المستخدم الخاص بك في Agora. وتستخدم ملفات تصدير المقترحات الحالية معرّفات مؤلفين (IDs) معاد تعيينها. ومع ذلك، يمكن للمتلقي مقارنة نص المقترح المصدّر أو طوابعه الزمنية أو غير ذلك من السياق بالمقترحات المعروضة إلى جانب أسماء المستخدمين في Agora، وربط معرّف مصدّر (ID) يدويًا باسم مستخدم أو شخص، وربط السجلات الأخرى التي تشترك في ذلك المعرّف (ID). ويمكن للمعرّفات المشتركة (IDs) ربط المقترحات وأي أصوات فردية مشمولة وإجابات الاستبيانات عبر الملفات الناتجة عن عملية إنشاء التصدير نفسها. ولذلك فإن إزالة حقل اسم المستخدم لا تضمن إخفاء الهوية. وقد تكشف الإجابات النصية الحرة وأنماط التصويت المميّزة ونتائج المجموعات الصغيرة عن هوية شخص أيضًا. ولا تُدرج عناوين البريد الإلكتروني المستخدمة للمصادقة في ملف CSV القياسي لإجابات الاستبيانات الفردية؛ لكن قد تتضمن الإجابة بيانات اتصال تختار تقديمها. ",
+              " في ملف comments.csv، يعرض حقل author-name الاسم الظاهر بجانب مقترحك. وإذا لم يظهر اسم، يبقى الحقل فارغًا. يمكن ربط أنشطتك في محادثات مختلفة من خلال اسم المستخدم العلني في Agora. وإذا وُلّد لك اسم مستعار لمحادثة ما، فلا يُستخدم إلا في تلك المحادثة. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " ضمن عملية تصدير واحدة، من يستطيع الاطلاع على سجلّين يحملان معرّف المشارك نفسه أو اسمك المستعار نفسه في المحادثة يستطيع معرفة أن السجلّين يعودان إلى المشارك نفسه. يشمل ذلك أصواتك وإجاباتك على الاستبيانات حتى إن لم تنشر أي مقترح. ولا يمكن الاطلاع على الإجابات الفردية للاستبيان إلا لمن يملك صلاحيات بمستوى المالك. وحتى عند استخدام اسم مستعار، قد يتعرّف عليك أحد من كلماتك أو الطوابع الزمنية أو أنماط تصويتك. ولا تُدرج عناوين البريد الإلكتروني المستخدمة للمصادقة في ملف CSV القياسي لإجابات الاستبيانات الفردية؛ لكن قد تتضمن الإجابة بيانات اتصال تختار تقديمها. ",
             ],
           },
           {
@@ -7174,7 +7198,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Última actualización"],
           },
-          ": 2026/10/14 (AAAA/MM/DD)",
+          ": 2026/11/30 (AAAA/MM/DD)",
         ],
       },
       {
@@ -7393,7 +7417,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Los identificadores (ID) de participante, autor o votante de las exportaciones son etiquetas de registros; un participantId reasignado no es su nombre de usuario de Agora. Las exportaciones actuales de enunciados utilizan identificadores de autor reasignados. Sin embargo, un destinatario puede comparar el texto de los enunciados exportados, sus marcas de tiempo u otros elementos del contexto con los enunciados que se muestran junto a nombres de usuario en Agora, asociar manualmente un ID exportado con un nombre de usuario o una persona y vincular otros registros que compartan ese ID. Los ID compartidos pueden vincular enunciados, los votos individuales incluidos y respuestas a encuestas entre archivos de una misma generación de exportación. Por tanto, eliminar el campo del nombre de usuario no garantiza el anonimato. Las respuestas de texto libre, los patrones de votación distintivos y los resultados de grupos pequeños también pueden identificar a alguien. Las direcciones de correo electrónico de autenticación no se incluyen en el CSV estándar de respuestas individuales a encuestas; aun así, una respuesta puede contener datos de contacto que usted decida facilitar. ",
+              " En comments.csv, el campo author-name contiene el nombre que aparece junto a su enunciado. Si no se muestra ningún nombre, queda vacío. Su nombre de usuario público de Agora permite vincular su actividad en distintas conversaciones. Si se genera un seudónimo para una conversación, solo se utiliza en ella. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Dentro de una misma exportación, quien pueda ver dos registros con el mismo identificador de participante o el mismo seudónimo de la conversación puede saber que corresponden a la misma persona. Esto incluye sus votos y respuestas a encuestas, aunque nunca publique un enunciado. Solo quienes tengan permisos de propietario pueden ver las respuestas individuales a encuestas. Incluso con un seudónimo, alguien podría reconocerle por sus palabras, las marcas de tiempo o sus patrones de voto. Las direcciones de correo electrónico de autenticación no se incluyen en el CSV estándar de respuestas individuales a encuestas; aun así, una respuesta puede contener datos de contacto que usted decida facilitar. ",
             ],
           },
           {
@@ -8988,7 +9018,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["تاریخ آخرین به‌روزرسانی"],
           },
-          ": 2026/10/14 (سال/ماه/روز)",
+          ": 2026/11/30 (سال/ماه/روز)",
         ],
       },
       {
@@ -9201,7 +9231,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " شناسه‌های مشارکت‌کننده، نویسنده یا رأی‌دهنده در خروجی‌ها برچسب‌هایی برای سوابق هستند؛ participantId بازنگاشت‌شده، نام کاربری شما در Agora نیست. خروجی‌های فعلیِ گزاره‌ها از شناسه‌های بازنگاشت‌شدهٔ نویسندگان استفاده می‌کنند. بااین‌حال، دریافت‌کننده می‌تواند متن گزارهٔ خروجی‌گرفته‌شده، مهرهای زمانی یا سایر اطلاعات زمینه‌ای را با گزاره‌هایی که در Agora همراه نام کاربری نمایش داده می‌شوند مقایسه کند، شناسهٔ خروجی را به‌صورت دستی به یک نام کاربری یا شخص مرتبط سازد و سوابق دیگرِ دارای همان شناسه را به هم پیوند دهد. شناسه‌های مشترک می‌توانند گزاره‌ها، هر رأی فردیِ گنجانده‌شده و پاسخ‌های نظرسنجی را میان فایل‌های یک نوبت تولید خروجی به هم پیوند دهند. بنابراین حذف فیلد نام کاربری تضمین‌کنندهٔ ناشناس بودن نیست. پاسخ‌های متنی آزاد، الگوهای رأی‌دهی متمایز و نتایج گروه‌های کوچک نیز ممکن است هویت فرد را مشخص کنند. نشانی‌های رایانامهٔ احراز هویت در CSV استانداردِ پاسخ‌های فردی نظرسنجی گنجانده نمی‌شوند؛ بااین‌حال، پاسخ می‌تواند حاوی اطلاعات تماسی باشد که خودتان تصمیم به ارائهٔ آن گرفته‌اید. ",
+              " در فایل comments.csv، ستون author-name نامی را نشان می‌دهد که کنار گزارهٔ شما دیده می‌شود. اگر نامی نمایش داده نشود، این ستون خالی می‌ماند. از طریق نام کاربری عمومی شما در Agora می‌توان فعالیت‌هایتان را در گفت‌وگوهای مختلف به هم مرتبط کرد. اگر برای گفت‌وگویی نام مستعار تولید شود، آن نام فقط در همان گفت‌وگو به کار می‌رود. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " در یک خروجی واحد، هر کسی که به دو سابقه با شناسهٔ مشارکت‌کنندهٔ یکسان یا با همان نام مستعار شما در گفت‌وگو دسترسی داشته باشد، می‌تواند تشخیص دهد که هر دو به یک مشارکت‌کننده تعلق دارند. این موضوع شامل رأی‌ها و پاسخ‌های نظرسنجی شما نیز می‌شود، حتی اگر هیچ گزاره‌ای منتشر نکنید. فقط افرادی با سطح دسترسی مالک می‌توانند پاسخ‌های فردی نظرسنجی را ببینند. حتی با نام مستعار نیز ممکن است کسی شما را از روی نوشته‌ها، زمان ثبت فعالیت یا الگوی رأی‌دهی‌تان بشناسد. نشانی‌های رایانامهٔ احراز هویت در CSV استانداردِ پاسخ‌های فردی نظرسنجی گنجانده نمی‌شوند؛ بااین‌حال، پاسخ می‌تواند حاوی اطلاعات تماسی باشد که خودتان تصمیم به ارائهٔ آن گرفته‌اید. ",
             ],
           },
           {
@@ -10762,7 +10798,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Dernière mise à jour le"],
           },
-          ": 2026/10/14 (AAAA/MM/JJ)",
+          ": 2026/11/30 (AAAA/MM/JJ)",
         ],
       },
       {
@@ -10979,7 +11015,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Les identifiants de participant, d’auteur ou de votant figurant dans les exports servent à désigner les enregistrements ; un participantId remappé n’est pas votre nom d’utilisateur Agora. Les exports actuels de propositions utilisent des identifiants d’auteur remappés. Toutefois, un destinataire peut comparer le texte des propositions exportées, les horodatages ou d’autres éléments de contexte avec les propositions affichées sur Agora à côté des noms d’utilisateur, associer manuellement un identifiant (ID) exporté à un nom d’utilisateur ou à une personne, puis relier les autres enregistrements qui partagent cet identifiant (ID). Des identifiants communs peuvent relier les propositions, les éventuels votes individuels inclus et les réponses aux questionnaires entre les fichiers d’une même génération d’export. La suppression d’un champ de nom d’utilisateur ne garantit donc pas l’anonymat. Les réponses en texte libre, les profils de vote distinctifs et les résultats de petits groupes peuvent également permettre d’identifier une personne. Les adresses e-mail d’authentification ne sont pas incluses dans le CSV standard des réponses individuelles aux questionnaires ; une réponse peut néanmoins contenir les coordonnées que vous choisissez de fournir. ",
+              " Dans comments.csv, le champ author-name contient le nom affiché à côté de votre proposition. Si aucun nom n’est affiché, le champ reste vide. Votre nom d’utilisateur public Agora peut relier vos activités d’une conversation à l’autre. Si un pseudonyme est généré pour une conversation, il n’est utilisé que dans celle-ci. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Dans un même export, toute personne qui voit deux enregistrements portant le même identifiant de participant ou le même pseudonyme peut les rattacher à la même personne. Cela vaut pour vos votes et vos réponses aux questionnaires, même si vous ne publiez aucune proposition. Seules les personnes disposant de droits de propriétaire peuvent consulter les réponses individuelles aux questionnaires. Même sous pseudonyme, vos propos, les horodatages ou vos habitudes de vote peuvent permettre de vous reconnaître. Les adresses e-mail d’authentification ne sont pas incluses dans le CSV standard des réponses individuelles aux questionnaires ; une réponse peut néanmoins contenir les coordonnées que vous choisissez de fournir. ",
             ],
           },
           {
@@ -12590,7 +12632,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["עודכן לאחרונה בתאריך"],
           },
-          ": 2026/10/14 (YYYY/MM/DD)",
+          ": 2026/11/30 (YYYY/MM/DD)",
         ],
       },
       {
@@ -12803,7 +12845,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " מזהי משתתפים, מחברים או מצביעים (ID) בייצוא הם תוויות לרשומות; participantId שמופה מחדש אינו שם המשתמש שלכם ב־Agora. ייצואי ההיגדים הקיימים משתמשים במזהי מחברים שמופו מחדש. עם זאת, מקבל הייצוא יכול להשוות את טקסט ההיגדים, חותמות הזמן או פרטים הקשריים אחרים שבייצוא להיגדים המוצגים ב־Agora לצד שמות משתמש, לשייך ידנית מזהה שיוצא לשם משתמש או לאדם, ולקשר רשומות אחרות הנושאות אותו מזהה. מזהים משותפים יכולים לקשר בין היגדים, הצבעות אישיות שנכללו ותשובות לסקרים בקבצים שנוצרו באותו תהליך הפקת ייצוא. לפיכך, הסרת שדה שם המשתמש אינה מבטיחה אנונימיות. גם תשובות בטקסט חופשי, דפוסי הצבעה ייחודיים ותוצאות של קבוצות קטנות עשויים לזהות אדם. כתובות הדואר האלקטרוני המשמשות לאימות אינן נכללות בקובץ ה־CSV הרגיל של תשובות אישיות לסקרים; עם זאת, תשובה עשויה לכלול פרטי קשר שבחרתם למסור. ",
+              " בקובץ comments.csv, השדה author-name מכיל את השם שמוצג לצד ההיגד שלכם. אם לא מוצג שם, השדה נשאר ריק. שם המשתמש הציבורי שלכם ב־Agora יכול לקשר בין הפעילויות שלכם בשיחות שונות. אם נוצר עבורכם כינוי לשיחה מסוימת, הוא משמש רק באותה שיחה. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " באותו ייצוא, מי שיכול לראות שתי רשומות עם אותו מזהה משתתף או עם אותו כינוי שלכם בשיחה יכול לדעת ששתיהן שייכות לאותו משתתף. הדבר נכון גם להצבעות ולתשובות שלכם לסקרים, אפילו אם מעולם לא פרסמתם היגד. רק בעלי הרשאות ברמת בעלים יכולים לעיין בתשובות אישיות לסקר. גם אם השתמשתם בכינוי, ייתכן שמישהו יזהה אתכם לפי המילים שלכם, חותמות הזמן או דפוסי ההצבעה. כתובות הדואר האלקטרוני המשמשות לאימות אינן נכללות בקובץ ה־CSV הרגיל של תשובות אישיות לסקרים; עם זאת, תשובה עשויה לכלול פרטי קשר שבחרתם למסור. ",
             ],
           },
           {
@@ -14358,7 +14406,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最終更新日"],
           },
-          "：2026/10/14（YYYY/MM/DD）",
+          "：2026/11/30（YYYY/MM/DD）",
         ],
       },
       {
@@ -14571,7 +14619,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " エクスポート内の参加者ID、投稿者IDまたは投票者IDは記録を識別するためのラベルであり、置き換えられたparticipantIdは利用者のAgoraのユーザー名ではありません。現在の意見文エクスポートでは、置き換えられた投稿者IDを使用しています。ただし、受領者は、エクスポートされた意見文の本文、タイムスタンプその他の文脈情報を、Agoraでユーザー名とともに表示される意見文と照合することで、エクスポートされたIDをユーザー名や個人に手作業で結び付け、同じIDを共有する他の記録とも関連付けることができます。共通のIDによって、同じエクスポート生成処理に含まれるファイル間で、意見文、含まれている個々の投票、およびアンケート回答を関連付けることができます。したがって、ユーザー名のフィールドを取り除いても、匿名性は保証されません。自由記述の回答、特徴的な投票パターンおよび少人数グループの結果から個人が特定されることもあります。認証用のメールアドレスは、標準の個別アンケート回答CSVには含まれませんが、回答には利用者が自ら提供した連絡先が含まれる場合があります。 ",
+              " comments.csv の author-name 欄には、意見文の横に表示される名前が入ります。名前が表示されない場合は空欄です。Agora の公開ユーザー名から、異なる対話での活動を結び付けることができます。対話用に生成された仮名は、その対話でのみ使われます。 ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 一回のエクスポートで、同じ参加者IDまたは同じ対話用の仮名が付いた二つの記録を閲覧できる人は、両方が同じ参加者のものだと分かります。意見文を投稿しなくても、投票とアンケート回答を照合できます。個別のアンケート回答を閲覧できるのは、所有者権限を持つ人だけです。仮名を使っていても、発言や投稿日時、投票傾向から、あなたが誰であるか分かることがあります。認証用のメールアドレスは、標準の個別アンケート回答CSVには含まれませんが、回答には利用者が自ら提供した連絡先が含まれる場合があります。 ",
             ],
           },
           {
@@ -16132,7 +16186,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Акыркы жаңыртылган күнү"],
           },
-          ": 2026/10/14 (YYYY/MM/DD)",
+          ": 2026/11/30 (YYYY/MM/DD)",
         ],
       },
       {
@@ -16349,7 +16403,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Экспорттогу катышуучунун, автордун же добуш берүүчүнүн ID белгилери — жазуулардын энбелгилери; кайра белгиленген participantId сиздин Agora колдонуучу атыңыз эмес. Учурдагы билдирүү экспортторунда кайра белгиленген автор ID белгилери колдонулат. Бирок алуучу экспорттолгон билдирүүнүн текстин, убакыт белгилерин же башка контекстти Agora платформасында колдонуучунун аты менен бирге көрсөтүлгөн билдирүүлөргө салыштырып, экспорттолгон ID белгисин колдонуучунун аты же адам менен кол менен байланыштыра жана ошол эле ID белгисине ээ башка жазууларды өз ара байланыштыра алат. Бирдей ID белгилери бир экспортту түзүүнүн алкагындагы ар башка файлдарда билдирүүлөрдү, камтылган жеке добуштарды жана сурамжылоо жоопторун байланыштыра алат. Ошондуктан колдонуучунун аты талаасын алып салуу анонимдүүлүктү кепилдебейт. Эркин тексттик жооптор, өзгөчө добуш берүү үлгүлөрү жана чакан топтордун жыйынтыктары да адамды аныктоого мүмкүндүк бериши мүмкүн. Аутентификация үчүн колдонулган электрондук почта даректери жеке сурамжылоо жоопторунун стандарттуу CSV файлына кирбейт; бирок жооптун өзүндө сиз берүүнү тандаган байланыш маалыматтары болушу мүмкүн. ",
+              " comments.csv файлындагы author-name талаасында билдирүүңүздүн жанында көрсөтүлгөн ат жазылат. Эгер ат көрсөтүлбөсө, талаа бош калат. Agora платформасындагы жалпыга ачык колдонуучу атыңыз аркылуу ар кайсы талкуулардагы аракеттериңизди байланыштырууга болот. Эгер талкуу үчүн каймана ат түзүлсө, ал ошол талкууда гана колдонулат. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Бир экспорттогу эки жазууда катышуучунун бир эле ID белгиси же ошол талкуудагы бир эле каймана аты көрсөтүлсө, эки жазууну тең көрө алган адам алардын бир катышуучуга таандык экенин биле алат. Сиз эч кандай билдирүү жазбасаңыз да, добуштарыңыз менен сурамжылоодогу жоопторуңузду ушундай жол менен байланыштырууга болот. Сурамжылоодогу жеке жоопторду ээсинин деңгээлинде укугу бар адамдар гана көрө алышат. Каймана ат колдонсоңуз да, сөздөрүңүз, убакыт белгилери же добуш берүү өзгөчөлүктөрүңүз аркылуу сизди таанып коюшу мүмкүн. Аутентификация үчүн колдонулган электрондук почта даректери жеке сурамжылоо жоопторунун стандарттуу CSV файлына кирбейт; бирок жооптун өзүндө сиз берүүнү тандаган байланыш маалыматтары болушу мүмкүн. ",
             ],
           },
           {
@@ -17944,7 +18004,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Дата последнего обновления"],
           },
-          ": 2026/10/14 (ГГГГ/ММ/ДД)",
+          ": 2026/11/30 (ГГГГ/ММ/ДД)",
         ],
       },
       {
@@ -18157,7 +18217,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Идентификаторы (ID) участников, авторов или голосующих в экспортных файлах служат обозначениями записей; переназначенный participantId не является вашим именем пользователя Agora. В текущих экспортных файлах утверждений используются переназначенные идентификаторы авторов. Однако получатель может сопоставить экспортированный текст утверждений, временные метки или другие контекстные сведения с утверждениями, отображаемыми в Agora вместе с именами пользователей, вручную связать экспортированный идентификатор с именем пользователя или человеком и связать между собой другие записи с тем же идентификатором. Общие идентификаторы могут связывать утверждения, включённые индивидуальные голоса и ответы на опросы в разных файлах, созданных в рамках одной операции экспорта. Поэтому удаление поля имени пользователя не гарантирует анонимность. Ответы в свободной форме, характерные сочетания голосов и результаты малых групп также могут позволить установить личность. Адреса электронной почты для аутентификации не включаются в стандартный CSV-файл индивидуальных ответов на опросы; тем не менее ответ может содержать контактные данные, которые вы решили указать. ",
+              " В файле comments.csv поле author-name содержит имя, указанное рядом с вашим утверждением. Если имя не указано, поле остаётся пустым. По публичному имени пользователя Agora можно связать ваши действия в разных обсуждениях. Если для обсуждения создаётся псевдоним, он используется только в этом обсуждении. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " В рамках одной выгрузки тот, кому доступны две записи с одним и тем же идентификатором участника или одним и тем же псевдонимом в обсуждении, может определить, что обе записи относятся к одному участнику. Так можно связать ваши голоса и ответы на опросы, даже если вы не опубликовали ни одного утверждения. Индивидуальные ответы на опросы доступны только пользователям с правами владельца. Даже под псевдонимом вас могут узнать по вашим словам, времени публикации или характеру голосования. Адреса электронной почты для аутентификации не включаются в стандартный CSV-файл индивидуальных ответов на опросы; тем не менее ответ может содержать контактные данные, которые вы решили указать. ",
             ],
           },
           {
@@ -19740,7 +19806,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最后更新日期"],
           },
-          "：2026/10/14（YYYY/MM/DD）",
+          "：2026/11/30（YYYY/MM/DD）",
         ],
       },
       {
@@ -19953,7 +20019,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 导出文件中的参与者、作者或投票者ID是记录的标签；重新映射的 participantId 并非您的 Agora 用户名。目前的陈述导出文件使用重新映射的作者ID。不过，接收者可以将导出的陈述文本、时间戳或其他背景信息与 Agora 上随用户名一同显示的陈述进行比较，手动将导出的ID与用户名或个人对应起来，并关联使用同一ID的其他记录。共享ID可将同一次导出生成过程中的不同文件里的陈述、所包含的任何个人投票和问卷答案关联起来。因此，移除用户名字段并不能保证匿名性。自由文本答案、独特的投票模式和小群体结果也可能识别出某个人。标准个人问卷答复CSV不包含身份验证电子邮件地址；但答案仍可能包含您自行提供的联系方式。 ",
+              " 在 comments.csv 中，author-name 一栏记录您的陈述旁显示的名称。如果未显示名称，该栏为空。您的 Agora 公开用户名可用于关联您在不同对话中的活动。如果为某场对话生成了化名，该化名仅在这场对话中使用。 ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 在同一次导出中，如果两条记录带有相同的参与者 ID，或在同一场对话中使用同一个化名，任何能查看这两条记录的人都能看出它们属于同一位参与者。即使您从未发表陈述，您的投票和问卷答复也可以通过这种方式关联起来。只有具备所有者权限的人才能查看个人问卷答复。即使使用化名，他人仍可能通过您的用词、时间戳或投票模式认出您。标准个人问卷答复CSV不包含身份验证电子邮件地址；但答案仍可能包含您自行提供的联系方式。 ",
             ],
           },
           {
@@ -21488,7 +21560,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最後更新日期"],
           },
-          "：2026/10/14（YYYY/MM/DD）",
+          "：2026/11/30（YYYY/MM/DD）",
         ],
       },
       {
@@ -21701,7 +21773,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 匯出資料中的參與者、作者或投票者 ID 是紀錄的標籤；重新對應的 participantId 並非您的 Agora 使用者名稱。目前的陳述匯出資料使用重新對應的作者 ID。然而，接收者可以將匯出的陳述文字、時間戳記或其他脈絡資訊，與 Agora 上附有使用者名稱的陳述比較，手動將匯出 ID 與使用者名稱或個人建立關聯，再連結使用相同 ID 的其他紀錄。共用 ID 可將同一次匯出產生作業中不同檔案的陳述、所含的個別投票及問卷回答連結起來。因此，移除使用者名稱欄位並不保證匿名。自由文字回答、獨特投票模式及小群體結果，也可能識別出某人。標準個別問卷回答 CSV 不包含用於身分驗證的電子郵件地址；不過，回答仍可能包含您自行選擇提供的聯絡資料。 ",
+              " 在 comments.csv 中，author-name 欄位記錄您的陳述旁顯示的名稱。若未顯示名稱，欄位會留白。您的 Agora 公開使用者名稱可用來連結您在不同對話中的活動。如果某場對話為您產生了化名，該化名只會用於這場對話。 ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 在同一次匯出中，如果兩筆紀錄有相同的參與者 ID，或在同一場對話中使用同一個化名，任何能查看這兩筆紀錄的人都能看出它們來自同一位參與者。即使您從未發表陳述，您的投票與問卷回答仍可透過這種方式連結。只有具備擁有者權限的人才能查看個別問卷回答。即使使用化名，他人仍可能從您的用詞、時間戳記或投票模式認出您。標準個別問卷回答 CSV 不包含用於身分驗證的電子郵件地址；不過，回答仍可能包含您自行選擇提供的聯絡資料。 ",
             ],
           },
           {

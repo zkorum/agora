@@ -94,12 +94,12 @@ export async function requestConversationImport(
     // Perform dry-run parsing to validate CSV schema and content
     // This catches malformed CSV, missing columns, or invalid data early
     try {
-        const { parseSummaryCsv, parseCommentsCsv, parseVotesCsv } =
+        const { parseSummaryCsv, validateCommentsCsv, parseVotesCsv } =
             await import("../polisCsvParser.js");
 
         // Parse all CSV files to validate schema and content
         await parseSummaryCsv(summaryContent);
-        await parseCommentsCsv(commentsContent);
+        await validateCommentsCsv(commentsContent);
         await parseVotesCsv(votesContent);
 
         // If we get here, all CSV files are valid

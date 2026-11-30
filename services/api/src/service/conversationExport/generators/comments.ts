@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import sanitizeHtml from "sanitize-html";
 import {
     analysisSnapshotOpinionTable,
@@ -9,6 +9,7 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { formatDatetime } from "../utils.js";
 import { buildCsvBuffer } from "./csv.js";
 import type {
@@ -29,28 +30,26 @@ export const commentHeaders = [
     "votes",
     "moderated",
     "comment_text",
+    "author-name",
 ] as const;
 
 interface CommentExportOpinion {
     authorId: string | undefined;
+    username: string;
+    isSeed: boolean;
     content: string;
     contentPlainText: string | null;
     createdAt: Date;
     numAgrees: number;
     numDisagrees: number;
     numPasses: number;
-    moderationId: number | null;
-    moderationAction: string | null;
+    moderationAction:
+        | typeof opinionModerationTable.$inferSelect.moderationAction
+        | null;
 }
 
 const HIDDEN_MODERATION_ACTION = "hide";
 const MOVED_MODERATION_ACTION = "move";
-
-function isHiddenOpinion(
-    opinion: Pick<CommentExportOpinion, "moderationAction">,
-): boolean {
-    return opinion.moderationAction === HIDDEN_MODERATION_ACTION;
-}
 
 /**
  * Strip all HTML tags from content for CSV export.
@@ -86,9 +85,11 @@ export function buildCommentRows({
 }: {
     opinions: CommentExportOpinion[];
     participantMap: ExportParticipantMap;
-}): Record<string, string | number | null>[] {
+}) {
     return opinions
-        .filter((opinion) => !isHiddenOpinion(opinion))
+        .filter(
+            (opinion) => opinion.moderationAction !== HIDDEN_MODERATION_ACTION,
+        )
         .map((opinion, index) => {
             const authorId =
                 opinion.authorId === undefined
@@ -110,15 +111,21 @@ export function buildCommentRows({
                     opinion.numDisagrees +
                     opinion.numPasses,
                 moderated:
-                    opinion.moderationId === null
-                        ? 0 // unmoderated
-                        : opinion.moderationAction === MOVED_MODERATION_ACTION
-                          ? -1 // moved opinions remain in moderation history
-                          : 1, // approved (fallback, though no explicit "approve" action exists)
+                    opinion.moderationAction === MOVED_MODERATION_ACTION
+                        ? -1
+                        : 0,
                 comment_text:
                     opinion.contentPlainText ??
                     stripHtmlForCsv(opinion.content),
-            };
+                // Seed statements are displayed without personal attribution.
+                "author-name":
+                    opinion.isSeed || authorId === null
+                        ? null
+                        : opinion.username,
+            } satisfies Record<
+                (typeof commentHeaders)[number],
+                string | number | null
+            >;
         });
 }
 
@@ -129,10 +136,13 @@ export const commentsGenerator: CsvGenerator = {
     fileType: "comments",
     minimumAccessLevel: "public",
     async generate(params: GeneratorParams): Promise<CsvGeneratorResult> {
-        const { db, conversationId, participantMap } = params;
+        const { conversationId, participantMap } = params;
+        // Public downloads must observe committed deletions, moderation and name changes.
+        const db = getPrimaryDatabase(params.db);
 
-        const latestViewSnapshotRows = await db
+        const latestView = db
             .select({
+                conversationId: conversationViewSnapshotTable.conversationId,
                 analysisSnapshotId:
                     conversationViewSnapshotTable.analysisSnapshotId,
             })
@@ -150,26 +160,22 @@ export const commentsGenerator: CsvGenerator = {
                 desc(conversationViewSnapshotTable.createdAt),
                 desc(conversationViewSnapshotTable.id),
             )
-            .limit(1);
-
-        if (latestViewSnapshotRows.length === 0) {
-            throw new Error(
-                `Missing conversation view snapshot counts for conversation ${String(conversationId)}`,
-            );
-        }
-        const latestViewSnapshot = latestViewSnapshotRows[0];
+            .limit(1)
+            .as("latest_view");
 
         // Hidden opinions are moderator-only. Moved opinions stay in the
         // Sensemaker moderation history as moderated=-1.
-        const opinions = await db
+        const opinions = db
             .select({
+                conversationId: opinionTable.conversationId,
                 opinionId: opinionTable.id,
                 authorId: opinionTable.authorId,
+                username: userTable.username,
+                isSeed: opinionTable.isSeed,
                 isAuthorDeleted: userTable.isDeleted,
                 content: opinionContentTable.content,
                 contentPlainText: opinionContentTable.contentPlainText,
                 createdAt: opinionTable.createdAt,
-                moderationId: opinionModerationTable.id,
                 moderationAction: opinionModerationTable.moderationAction,
             })
             .from(opinionTable)
@@ -198,57 +204,60 @@ export const commentsGenerator: CsvGenerator = {
                     ),
                 ),
             )
-            .orderBy(opinionTable.createdAt);
+            .as("export_opinions");
 
-        const opinionCountsById = new Map<
-            number,
-            { numAgrees: number; numDisagrees: number; numPasses: number }
-        >();
-        if (
-            latestViewSnapshot.analysisSnapshotId !== null &&
-            opinions.length > 0
-        ) {
-            const snapshotOpinionRows = await db
-                .select({
-                    opinionId: analysisSnapshotOpinionTable.opinionId,
-                    numAgrees: analysisSnapshotOpinionTable.numAgrees,
-                    numDisagrees: analysisSnapshotOpinionTable.numDisagrees,
-                    numPasses: analysisSnapshotOpinionTable.numPasses,
-                })
-                .from(analysisSnapshotOpinionTable)
-                .where(
-                    and(
-                        eq(
-                            analysisSnapshotOpinionTable.analysisSnapshotId,
-                            latestViewSnapshot.analysisSnapshotId,
-                        ),
-                        inArray(
-                            analysisSnapshotOpinionTable.opinionId,
-                            opinions.map((opinion) => opinion.opinionId),
-                        ),
+        const counts = db
+            .select({
+                analysisSnapshotId:
+                    analysisSnapshotOpinionTable.analysisSnapshotId,
+                opinionId: analysisSnapshotOpinionTable.opinionId,
+                numAgrees: analysisSnapshotOpinionTable.numAgrees,
+                numDisagrees: analysisSnapshotOpinionTable.numDisagrees,
+                numPasses: analysisSnapshotOpinionTable.numPasses,
+            })
+            .from(analysisSnapshotOpinionTable)
+            .as("counts");
+
+        // Starting from the view distinguishes a valid empty export from a missing view.
+        const records = await db
+            .select()
+            .from(latestView)
+            .leftJoin(
+                opinions,
+                eq(opinions.conversationId, latestView.conversationId),
+            )
+            .leftJoin(
+                counts,
+                and(
+                    eq(
+                        counts.analysisSnapshotId,
+                        latestView.analysisSnapshotId,
                     ),
-                );
-            for (const row of snapshotOpinionRows) {
-                opinionCountsById.set(row.opinionId, {
-                    numAgrees: row.numAgrees,
-                    numDisagrees: row.numDisagrees,
-                    numPasses: row.numPasses,
-                });
-            }
+                    eq(counts.opinionId, opinions.opinionId),
+                ),
+            )
+            .orderBy(opinions.createdAt, opinions.opinionId);
+        if (records.length === 0) {
+            throw new Error(
+                `Missing conversation view snapshot counts for conversation ${String(conversationId)}`,
+            );
         }
-
-        const opinionsWithCounts = opinions.map((opinion) => {
-            const counts = opinionCountsById.get(opinion.opinionId);
-            return {
-                ...opinion,
-                authorId: opinion.isAuthorDeleted
-                    ? undefined
-                    : opinion.authorId,
-                numAgrees: counts?.numAgrees ?? 0,
-                numDisagrees: counts?.numDisagrees ?? 0,
-                numPasses: counts?.numPasses ?? 0,
-            };
-        });
+        const opinionsWithCounts = records.flatMap(
+            ({ export_opinions: opinion, counts }) => {
+                if (opinion === null) return [];
+                return [
+                    {
+                        ...opinion,
+                        authorId: opinion.isAuthorDeleted
+                            ? undefined
+                            : opinion.authorId,
+                        numAgrees: counts?.numAgrees ?? 0,
+                        numDisagrees: counts?.numDisagrees ?? 0,
+                        numPasses: counts?.numPasses ?? 0,
+                    },
+                ];
+            },
+        );
 
         // Generate CSV rows following Sensemaker's expected comments.csv shape.
         const rows = buildCommentRows({
@@ -259,6 +268,7 @@ export const commentsGenerator: CsvGenerator = {
         const csvBuffer = await buildCsvBuffer({
             headers: commentHeaders,
             rows,
+            escapeFormulaFields: ["author-name", "comment_text"],
         });
 
         return {

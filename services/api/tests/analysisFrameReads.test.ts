@@ -7,7 +7,10 @@ import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fetchAnalysisFrameGroupLabelsByFrameKey } from "../src/service/comment.js";
 import { getDescriptionTextsByGroupId } from "../src/service/opinionGroupAnalysis.js";
-import { commentsGenerator } from "../src/service/conversationExport/generators/comments.js";
+import {
+    commentHeaders,
+    commentsGenerator,
+} from "../src/service/conversationExport/generators/comments.js";
 import { createExportParticipantMap } from "../src/service/conversationExport/generators/participantMap.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { readDbFixtureSql } from "./dbFixture.js";
@@ -405,6 +408,18 @@ describe("published analysis frame reads", () => {
 
     it("fresh exports omit deleted-account personal statements and unlink surviving seeds", async () => {
         const frame = await publishedFrame();
+        const participantMap = createExportParticipantMap();
+        const generate = () =>
+            commentsGenerator.generate({
+                db: withReplicas(db, [replicaDb]),
+                conversationId: frame.viewValues.conversationId,
+                conversationSlugId: frame.conversationSlugId,
+                participantMap,
+                exportAccessLevel: "public",
+            });
+        const empty = await generate();
+        expect(empty.recordCount).toBe(0);
+        expect(empty.csvBuffer.toString("utf8")).toBe(commentHeaders.join(","));
         const author = first(
             await db
                 .insert(schema.userTable)
@@ -435,7 +450,7 @@ describe("published analysis frame reads", () => {
                         conversationContentId:
                             frame.viewValues.conversationContentId,
                         content: isSeed
-                            ? "Surviving project seed"
+                            ? "=Surviving project seed"
                             : "Private personal source",
                     })
                     .returning(),
@@ -444,20 +459,22 @@ describe("published analysis frame reads", () => {
                 .update(schema.opinionTable)
                 .set({ currentContentId: content.id })
                 .where(eq(schema.opinionTable.id, opinion.id));
+            if (isSeed) {
+                await db.insert(schema.analysisSnapshotOpinionTable).values({
+                    analysisSnapshotId: frame.frameKey.analysisSnapshotId,
+                    opinionId: opinion.id,
+                    localOpinionIndex: 0,
+                    numAgrees: 2,
+                    numPasses: 3,
+                });
+            }
         }
-        const participantMap = createExportParticipantMap();
-        const result = await commentsGenerator.generate({
-            db,
-            conversationId: frame.viewValues.conversationId,
-            conversationSlugId: frame.conversationSlugId,
-            participantMap,
-            exportAccessLevel: "public",
-        });
+        const result = await generate();
         expect(result.recordCount).toBe(1);
         const csv = result.csvBuffer.toString("utf8");
-        expect(csv).toContain("Surviving project seed");
         expect(csv).not.toContain("Private personal source");
-        expect(csv.split("\n").at(1)?.split(",").at(3)).toBe("");
+        expect(csv).not.toContain(author.username);
+        expect(csv).toContain(",0,,2,0,3,5,0,'=Surviving project seed,");
         expect(
             participantMap.getOrCreateExportParticipantId({ userId: "active" }),
         ).toBe(0);
