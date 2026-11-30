@@ -243,7 +243,9 @@ To visualize how it works, checkout the staging environment.
 
 ### CSV Export Feature
 
-The API provides a conversation export feature that allows users to download conversation data (opinions and votes) as CSV files. Exports are stored in AWS S3 with secure pre-signed download URLs.
+The API exports statements and permitted survey data as CSV files stored in AWS S3 with pre-signed download URLs.
+
+In Agora's `comments.csv`, `author-name` is display attribution only. Import matches numeric participant IDs within the import, never usernames to Agora accounts. In files with both `comment_text` and `author-name`, the writer prefixes spreadsheet-formula text with an apostrophe and doubles any original leading apostrophe. Agora removes that escape from statement text on import. Polis `comment-body` and older Agora `comment_text` files without `author-name` use raw text.
 
 #### Environment Variables
 

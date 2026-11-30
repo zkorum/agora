@@ -1,6 +1,6 @@
 import {
     parseSummaryCsv,
-    parseCommentsCsv,
+    validateCommentsCsv,
     parseVotesCsv,
 } from "./polisCsvParser.js";
 import { CSV_UPLOAD_FIELD_NAMES } from "@/shared-app-api/csvUpload.js";
@@ -57,7 +57,7 @@ export async function validateIndividualCsvFiles({
     const commentsContent = files[CSV_UPLOAD_FIELD_NAMES.COMMENTS_FILE];
     if (commentsContent !== undefined) {
         try {
-            await parseCommentsCsv(commentsContent);
+            await validateCommentsCsv(commentsContent);
             result.commentsFile = {
                 isValid: true,
             };
