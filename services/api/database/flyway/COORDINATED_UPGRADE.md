@@ -1,14 +1,14 @@
-# V0116 coordinated upgrade
+# V0117 coordinated upgrade
 
 These files are staged for review. No application database has been migrated.
-Use the **Flyway chain**, not the unsplit Drizzle SQL. Upstream V0115
-(`equal_golden_guardian`, project-document compression) is the unchanged
-baseline. From there, `pnpm db:migrate` applies V0115.1 (ticket retirement)
-and then the V0116 phases in order.
+Use the **Flyway chain**, not the unsplit Drizzle SQL. Upstream V0116
+(`old_jamie_braddock`, German and Hindi display languages) is the unchanged
+baseline. From there, `pnpm db:migrate` applies V0116.1 (ticket retirement)
+and then the V0117 phases in order.
 
 | Version | Purpose |
 | --- | --- |
-| V0116 | Generated expansion/renames; nullable role; native enum-label rename and additions |
+| V0117 | Generated expansion/renames; nullable role; native enum-label rename and additions |
 | .0.1 | Concurrent builds for existing-table indexes/uniqueness; short attachment/swap steps |
 | .1 | Replace comparison scoring functions and account-source trigger |
 | .2 | Prepared historical Admin-role backfill |
@@ -34,7 +34,7 @@ procedures. The directory backfill updates only eligible default-project rows.
 Do not independently edit both copies.
 
 One generated Drizzle migration and snapshot record the complete delta from
-upstream V0115. The deployment split corrects generation limitations: backfill
+upstream V0116. The deployment split corrects generation limitations: backfill
 before NOT NULL/FKs, native enum rename instead of invalid string casting, and
 forward SQL-function replacements. The base phase commits new enum labels before
 the concurrent indexes and CHECK constraints use them. The split omits 306
@@ -95,7 +95,7 @@ node scripts/stage_coordinated_migration.mjs --write
   restage an already-applied version.
 - Drain incompatible writers for this breaking table/enum/contract cutover.
   Ownership/live-refresh scripts retain their original stopped-writer requirement.
-- V0116 fails before DDL if nonempty legacy `group_sources_snapshot` needs
+- V0117 fails before DDL if nonempty legacy `group_sources_snapshot` needs
   classification; .11 rechecks before dropping the column. No blobs are erased
   to make a migration pass. .12 refuses orphan organizations/projects rather
   than inventing an Admin/owner.
@@ -121,7 +121,7 @@ Detailed intent and sequencing: `doc/coordinated-backfill-order.md`.
 Local verification covers final-schema catalog parity, one-row batch boundaries,
 failure/retry, frozen evidence, and writer compatibility during concurrent index
 creation and FK validation. A separate Flyway 11.20.3 / PostgreSQL 16 rehearsal
-applied the SQL history through V0115, seeded legacy rows, and applied V0115.1
-followed by all 17 V0116 phases; `validate` passed and a second `migrate` had
+applied the SQL history through V0115, seeded legacy rows, and applied the ticket retirement
+followed by all 17 coordinated phases under their earlier version numbers; `validate` passed and a second `migrate` had
 no work. Preexisting
-Flyway files through V0115 are unchanged. No application migration was run.
+Flyway files through upstream V0116 are unchanged. No application migration was run.

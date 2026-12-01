@@ -17,6 +17,18 @@ export const analysisOpinionTextTranslations: Record<
     moderatedStatement: "[moderated]",
     deletedAccount: "[deleted account]",
   },
+  de: {
+    unavailableStatement: "[Aussage nicht verfügbar]",
+    deletedAccount: "[gelöschtes Konto]",
+    deletedStatement: "[gelöscht]",
+    moderatedStatement: "[moderiert]",
+  },
+  hi: {
+    unavailableStatement: "[कथन उपलब्ध नहीं है]",
+    deletedAccount: "[हटाया गया खाता]",
+    deletedStatement: "[हटाया गया]",
+    moderatedStatement: "[मॉडरेशन हुआ]",
+  },
   ar: {
     deletedStatement: "[محذوفة]",
     unavailableStatement: "[المقترح غير متاح]",

@@ -19,6 +19,26 @@ export const closedVoteWithdrawalTranslations = {
     success: "Your votes were withdrawn from Live inputs.",
     failure: "Could not confirm withdrawal. Refresh and try again.",
   },
+  de: {
+    withdraw: "Meine Stimmen zurückziehen",
+    title: "Alle Ihre Stimmen zurückziehen?",
+    message:
+      "Künftige Live-Berechnungen berücksichtigen Ihre Stimmen nicht mehr. Die Ergebnisse zum Abschluss bleiben unverändert. Sie können erst wieder abstimmen, wenn die Diskussion erneut geöffnet wird.",
+    cancel: "Abbrechen",
+    success: "Ihre Stimmen wurden aus den Live-Daten entfernt.",
+    failure:
+      "Die Rücknahme konnte nicht bestätigt werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
+  },
+  hi: {
+    withdraw: "मेरे वोट वापस लें",
+    title: "अपने सभी वोट वापस लें?",
+    message:
+      "आगे की लाइव गणनाओं में आपका कोई वोट शामिल नहीं होगा। समापन के परिणाम नहीं बदलेंगे। चर्चा फिर से खुलने पर ही आप दोबारा वोट दे सकेंगे।",
+    cancel: "रद्द करें",
+    success: "आपके वोट लाइव गणनाओं से हटा दिए गए हैं।",
+    failure:
+      "वोट वापस लेने की पुष्टि नहीं हो सकी। पेज रीफ़्रेश करके फिर कोशिश करें।",
+  },
   fr: {
     withdraw: "Retirer mes votes",
     title: "Retirer tous vos votes ?",

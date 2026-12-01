@@ -76,6 +76,160 @@ const english = {
 
 export const qvVotingTranslations = {
   en: english,
+  de: {
+    title: "Quadratische Abstimmung",
+    instruction:
+      "Geben Sie den Aussagen mehr Stimmen, die Ihnen besonders wichtig sind.",
+    explanation:
+      "Die Kosten pro Aussage entsprechen dem Quadrat der Stimmenzahl: Drei Stimmen kosten neun Punkte. Insgesamt stehen Ihnen {budget} Punkte zur Verfügung.",
+    signedHelp:
+      "Mit positiven Stimmen unterstützen Sie eine Aussage. Mit negativen Stimmen drücken Sie aus, dass Sie sie nicht unterstützen.",
+    supportOnlyHelp:
+      "Hier sind nur Stimmen zur Unterstützung möglich. Setzen Sie die Stimmenzahl auf null, um Ihre Unterstützung zurückzunehmen.",
+    support: "Unterstützen",
+    opposition: "Nicht unterstützen",
+    item: "Aussage",
+    votes: "Stimmen",
+    credits: "Punkte",
+    creditCost: "{credits} Punkte",
+    oneCredit: "1 Punkt",
+    increase: "Unterstützung erhöhen für: {title}",
+    decrease: "Unterstützung verringern für: {title}",
+    voteValue: "Stimmen für {title}: {votes}",
+    squareLabel:
+      "Stimmen: {votes}. Eingesetzte Punkte: {credits} von {budget}.",
+    remaining: "Verbleibende Punkte: {remaining} von {budget}",
+    unused: "Sie müssen nicht alle Punkte einsetzen.",
+    unsaved: "Sie haben ungespeicherte Änderungen.",
+    localOnly:
+      "Die Änderungen gelten nur auf dieser Seite und werden nicht gezählt.",
+    save: "Antwort speichern",
+    retryCommand: "Ausstehende Anfrage erneut versuchen",
+    savedBaseline:
+      "Ihre gespeicherte Antwort liegt vor. Erst beim erneuten Speichern wird sie durch Ihre Änderungen ersetzt.",
+    notSaved:
+      "Noch keine Antwort gespeichert. Ihre Antwort zählt erst, wenn Sie sie ausdrücklich speichern.",
+    saved: "Antwort gespeichert.",
+    withdrawn: "Gespeicherte Antwort zurückgezogen.",
+    saveError:
+      "Die Anfrage wurde nicht angenommen. Ihre lokalen Änderungen bleiben erhalten.",
+    commandUncertain:
+      "Das Ergebnis konnte nicht bestätigt werden. Wiederholen Sie die ausstehende Anfrage, bevor Sie weitere Änderungen speichern oder verwerfen.",
+    sessionRefreshError:
+      "Ihre Sitzung konnte nicht aktualisiert werden. Aktualisieren Sie sie, bevor Sie fortfahren.",
+    responseConflict:
+      "Ihre gespeicherte Antwort wurde an anderer Stelle geändert oder dieser Stand ist veraltet. Verwerfen Sie die lokalen Änderungen, um die aktuell gespeicherte Antwort zu laden.",
+    withdraw: "Gespeicherte Antwort zurückziehen",
+    withdrawTitle: "Gespeicherte Antwort zurückziehen?",
+    withdrawMessage:
+      "Ihre gespeicherte Antwort zählt dann nicht mehr. Lokale Änderungen werden gelöscht. Solange die Abstimmung offen ist, können Sie eine neue Antwort speichern.",
+    savingUnavailable:
+      "Nur Vorschau. Diese Verteilung wird weder gespeichert noch gezählt.",
+    discard: "Änderungen verwerfen",
+    discardTitle: "Änderungen verwerfen?",
+    discardMessage:
+      "Ihre ungespeicherten Änderungen gehen verloren. Eine bereits gespeicherte Antwort bleibt unverändert.",
+    keepEditing: "Bearbeitung beibehalten",
+    pendingLeaveMessage:
+      "Eine Anfrage ist noch offen; Ihre Antwort wurde möglicherweise bereits gespeichert. Wenn Sie die Seite verlassen, gehen lokale Änderungen verloren. Die Anfrage wird dadurch nicht abgebrochen.",
+    closed:
+      "Die Abstimmung ist geschlossen. Sie können Ihre Antwort weder bearbeiten noch einreichen.",
+    locked: "Solange die Aktivität gesperrt ist, kann nicht abgestimmt werden.",
+    changed:
+      "Die Aussagen haben sich geändert. Verwerfen Sie Ihre lokalen Änderungen, um die aktuellen Aussagen zu laden.",
+    loadError: "Die Aussagen konnten nicht geladen werden.",
+    retry: "Erneut versuchen",
+    empty: "Noch keine Aussagen zur Priorisierung.",
+    itemUnavailable:
+      "Der Text der Aussage ist nicht verfügbar. Über diese Aussage kann nicht abgestimmt werden.",
+    analysisTitle: "Ergebnisse der quadratischen Abstimmung",
+    analysisOpen:
+      "Die Gesamtergebnisse stehen nach Abschluss der Aktivität zur Verfügung.",
+    analysisUnavailable: "Noch keine Ergebnisse verfügbar.",
+    analysisCalculating: "Ergebnisse werden berechnet …",
+    analysisFailed: "Die Ergebnisse konnten nicht berechnet werden.",
+    analysisEmpty:
+      "Es wurden keine gültigen gespeicherten Antworten berücksichtigt.",
+    basedOnParticipants: "Berücksichtigte Teilnehmende: {count}",
+    netVotes: "Nettostimmen: {count}",
+    supportVotes: "Stimmen dafür: {count}",
+    oppositionVotes: "Stimmen dagegen: {count}",
+    backToItems: "Aussagen ansehen",
+  },
+  hi: {
+    title: "द्विघात मतदान",
+    instruction:
+      "जो कथन आपके लिए ज़्यादा महत्त्वपूर्ण हैं, उन्हें ज़्यादा वोट दें।",
+    explanation:
+      "हर कथन पर लगाए गए वोटों की संख्या का वर्ग उसकी लागत है: 3 वोट के लिए 9 अंक लगते हैं। आपके पास कुल {budget} अंक हैं।",
+    signedHelp:
+      "कथन का समर्थन करने के लिए धनात्मक वोट दें। समर्थन नहीं करते हैं तो ऋणात्मक वोट दें।",
+    supportOnlyHelp:
+      "इस गतिविधि में केवल समर्थन के वोट दिए जा सकते हैं। समर्थन हटाने के लिए वोटों की संख्या शून्य करें।",
+    support: "समर्थन करें",
+    opposition: "समर्थन न करें",
+    item: "कथन",
+    votes: "मत",
+    credits: "अंक",
+    creditCost: "{credits} अंक",
+    oneCredit: "1 अंक",
+    increase: "समर्थन बढ़ाएँ: {title}",
+    decrease: "समर्थन घटाएँ: {title}",
+    voteValue: "{title} के लिए वोट: {votes}",
+    squareLabel:
+      "वोट: {votes}। इस्तेमाल किए गए अंक: {budget} में से {credits}।",
+    remaining: "शेष अंक: {budget} में से {remaining}",
+    unused: "सभी अंक खर्च करना ज़रूरी नहीं है।",
+    unsaved: "आपके बदलाव अभी सहेजे नहीं गए हैं।",
+    localOnly: "ये बदलाव केवल इस पेज पर हैं और गिनती में शामिल नहीं हैं।",
+    save: "उत्तर सहेजें",
+    retryCommand: "लंबित अनुरोध के लिए फिर कोशिश करें",
+    savedBaseline:
+      "आपका सहेजा हुआ उत्तर दर्ज है। दोबारा सहेजने पर ही आपके बदलाव उसकी जगह लेंगे।",
+    notSaved:
+      "अभी कोई उत्तर सहेजा नहीं गया है। आपके सहेजने पर ही उत्तर गिना जाएगा।",
+    saved: "उत्तर सहेज लिया गया।",
+    withdrawn: "सहेजा हुआ उत्तर वापस ले लिया गया।",
+    saveError: "अनुरोध स्वीकार नहीं हुआ। आपके स्थानीय बदलाव सुरक्षित हैं।",
+    commandUncertain:
+      "नतीजे की पुष्टि नहीं हो सकी। बदलाव सहेजने या छोड़ने से पहले लंबित अनुरोध के लिए फिर कोशिश करें।",
+    sessionRefreshError:
+      "आपका सत्र रीफ़्रेश नहीं हो सका। जारी रखने से पहले इसे रीफ़्रेश करें।",
+    responseConflict:
+      "आपका सहेजा हुआ उत्तर कहीं और बदल गया है या यह प्रति पुरानी है। मौजूदा सहेजा हुआ उत्तर लोड करने के लिए स्थानीय बदलाव छोड़ें।",
+    withdraw: "सहेजा हुआ उत्तर वापस लें",
+    withdrawTitle: "अपना सहेजा हुआ उत्तर वापस लें?",
+    withdrawMessage:
+      "आपका सहेजा हुआ उत्तर अब नहीं गिना जाएगा। स्थानीय बदलाव हटा दिए जाएँगे। मतदान खुला रहने तक आप नया उत्तर सहेज सकते हैं।",
+    savingUnavailable:
+      "यह केवल पूर्वावलोकन है। अंकों का यह बँटवारा न सहेजा जाएगा, न गिना जाएगा।",
+    discard: "बदलाव छोड़ें",
+    discardTitle: "अपने बदलाव छोड़ें?",
+    discardMessage:
+      "बिना सहेजे बदलाव खो जाएँगे। पहले से सहेजा हुआ उत्तर नहीं बदलेगा।",
+    keepEditing: "संपादित करना जारी रखें",
+    pendingLeaveMessage:
+      "एक अनुरोध अभी लंबित है। हो सकता है उत्तर पहले ही सहेजा जा चुका हो। पेज छोड़ने से स्थानीय बदलाव हट जाएँगे, लेकिन अनुरोध रद्द नहीं होगा।",
+    closed: "मतदान बंद है। आप उत्तर बदल या भेज नहीं सकते।",
+    locked: "गतिविधि लॉक रहने तक मतदान उपलब्ध नहीं है।",
+    changed: "कथन बदल गए हैं। मौजूदा कथन लोड करने के लिए स्थानीय बदलाव छोड़ें।",
+    loadError: "कथन लोड नहीं हो सके।",
+    retry: "फिर कोशिश करें",
+    empty: "प्राथमिकता तय करने के लिए अभी कोई कथन नहीं है।",
+    itemUnavailable:
+      "कथन का पाठ उपलब्ध नहीं है। इस कथन पर वोट नहीं दिया जा सकता।",
+    analysisTitle: "द्विघात मतदान के परिणाम",
+    analysisOpen: "गतिविधि समाप्त होने के बाद सामूहिक परिणाम उपलब्ध होंगे।",
+    analysisUnavailable: "परिणाम अभी उपलब्ध नहीं हैं।",
+    analysisCalculating: "परिणाम की गणना हो रही है…",
+    analysisFailed: "परिणाम की गणना नहीं हो सकी।",
+    analysisEmpty: "कोई पात्र सहेजा हुआ उत्तर शामिल नहीं हुआ।",
+    basedOnParticipants: "शामिल प्रतिभागी: {count}",
+    netVotes: "शुद्ध वोट: {count}",
+    supportVotes: "समर्थन में वोट: {count}",
+    oppositionVotes: "विरोध में वोट: {count}",
+    backToItems: "कथन देखें",
+  },
   fr: {
     analysisCalculating: "Calcul des résultats…",
     analysisFailed: "Les résultats n’ont pas pu être calculés.",

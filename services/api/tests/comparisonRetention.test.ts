@@ -68,8 +68,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             await pool.end();
         }
         for (const migration of [
-            "../database/flyway/V0116.10__prepare_comparison_retention.sql",
-            "../database/flyway/V0116.14__protect_retained_analysis_inputs.sql",
+            "../database/flyway/V0117.10__prepare_comparison_retention.sql",
+            "../database/flyway/V0117.14__protect_retained_analysis_inputs.sql",
         ]) {
             await db.transaction(async (tx) => {
                 await tx.execute(

@@ -71,7 +71,7 @@ describe("complete retained Polis evidence contracts", () => {
                 sql.raw(
                     await readFile(
                         new URL(
-                            "../database/flyway/V0116.14__protect_retained_analysis_inputs.sql",
+                            "../database/flyway/V0117.14__protect_retained_analysis_inputs.sql",
                             import.meta.url,
                         ),
                         "utf8",

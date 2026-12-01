@@ -5,8 +5,8 @@ approval to apply migrations. Generated SQL and snapshots were not changed
 during this session-history review.
 
 Follow-up: the user subsequently approved placing the prepared sources into
-fractional Flyway files. The unpublished packaging was moved to V0116 after
-upstream's project-document compression migration, preserving the data/contract
+fractional Flyway files. The unpublished packaging was moved to V0117 after
+upstream's German and Hindi display-language migration, preserving the data/contract
 ordering and dedicated `.0.1` concurrent-index and `.13` validation phases. See
 [`COORDINATED_UPGRADE.md`](../services/api/database/flyway/COORDINATED_UPGRADE.md)
 for the actual files, ordering and remaining deployment gates.
@@ -115,8 +115,8 @@ Prepared paths below are relative to `services/api/scripts/`.
 | `prepare-deletion-intent-backfill.sql` | Intent/hidden/retirement-cycle columns and compatible scoring/AI triggers | Dependent source-intent validation and live refresh | Discovery times are not historical deletion requests; preserve seed content and frozen evidence. |
 | Data part of `prepare-realtime-retention-contract.sql` | Delivery timestamps/replay floor and compatible event readers | Retention/pruning enablement and replay verification | Preserve IDs/topics; timestamp legacy delivered rows at discovery; scrub obsolete free text. Never guess delivery age for pending events. |
 | `refresh-deleted-account-live-inputs.sql` | Ownership repair, source normalization, correct eligibility and renamed scoring functions | Compatible workers reconcile live results | Update working counts/dirty revisions only. Preserve finalized results/history. Record once rather than rerunning arbitrary maintenance. |
-| Retired ticket entitlement removal (`V0115.1`) | V0115 applied; incompatible writers drained | V0116 and the ticket-free runtime contract | Use the exact hash-pinned migration. Do not broaden the purge or change deployed checksums. |
-| `backfill-default-project-directory-visibility.sql` (`V0116.15`) | Existing conversation indexing intent and current content, after lifecycle repairs | Deploying project-aware feed/crawler discovery | List qualifying active auto-provisioned projects only; keep named projects and conversation flags unchanged. |
+| Retired ticket entitlement removal (`V0116.1`) | V0116 applied; incompatible writers drained | V0117 and the ticket-free runtime contract | Use the exact hash-pinned migration. Do not broaden the purge or change deployed checksums. |
+| `backfill-default-project-directory-visibility.sql` (`V0117.15`) | Existing conversation indexing intent and current content, after lifecycle repairs | Deploying project-aware feed/crawler discovery | List qualifying active auto-provisioned projects only; keep named projects and conversation flags unchanged. |
 
 The participant-policy plan explicitly gives existing mapping configs true and
 comparison configs false. QV has no permission field. This changes creation
@@ -163,7 +163,7 @@ did not connect to it. An incomplete old-schema audit does not mean zero blocker
 
 Count missing roles, orphan owners/admins, cross-owned vote pointers, participant
 mismatches, invalid comparison answers, legacy blobs, unfinished closes and
-retained results without exact captures. From the V0115 baseline, ticket
+retained results without exact captures. From the V0116 baseline, ticket
 retirement runs first in the normal forward migration.
 
 Remove verified serializer-only SQL; hold destructive column removal if legacy
@@ -226,7 +226,7 @@ already online-safe merely because they can be put in fractional SQL files.
   account-source and comparison retained-input contracts after their schema
   prerequisites, coordinated with compatible writers.
 - Put database-only contracts and approved data work in ordered fractional
-  Flyway phases. `V0116.1` cannot repair a failure earlier inside V0116.
+  Flyway phases. `V0117.1` cannot repair a failure earlier inside V0117.
 
 ### G. Rehearse, enable and observe
 

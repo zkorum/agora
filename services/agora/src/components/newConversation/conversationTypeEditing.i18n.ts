@@ -5,6 +5,18 @@ export const conversationTypeEditingTranslations = {
     changed:
       "The settings changed elsewhere. Reload the editor to use the current settings. Your edits have been kept.",
   },
+  de: {
+    fixed:
+      "Nach der Veröffentlichung lassen sich Aktivitätstyp, Abstimmungsverfahren und feste Abstimmungsregeln nicht mehr ändern. Ihre Änderungen bleiben erhalten.",
+    changed:
+      "Die Einstellungen wurden an anderer Stelle geändert. Laden Sie den Editor neu, um die aktuellen Einstellungen zu verwenden. Ihre Änderungen bleiben erhalten.",
+  },
+  hi: {
+    fixed:
+      "प्रकाशन के बाद गतिविधि का प्रकार, मतदान का तरीका और उसके तय नियम बदले नहीं जा सकते। आपके बदलाव सुरक्षित हैं।",
+    changed:
+      "सेटिंग कहीं और बदली गई हैं। मौजूदा सेटिंग इस्तेमाल करने के लिए संपादक फिर से लोड करें। आपके बदलाव सुरक्षित हैं।",
+  },
   fr: {
     fixed:
       "Le type, la méthode de vote et les règles de vote fixes de l’activité ne peuvent plus changer après publication. Vos modifications sont conservées.",

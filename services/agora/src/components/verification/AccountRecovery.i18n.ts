@@ -24,6 +24,59 @@ export const accountRecoveryTranslations = {
     historicalContentNotice:
       "Saved results may keep your statements and existing translations without your name. To remove that text too, delete the statements before deleting your account. Withdrawing votes does not erase saved voting data.",
   },
+  de: {
+    title: "Konto wiederherstellen",
+    instructions:
+      "Weisen Sie vor Ablauf der hinterlegten 15-Tage-Frist nach, dass das Konto Ihnen gehört, um die Löschung abzubrechen. Separat gelöschte Inhalte und zurückgezogene Stimmen werden nicht wiederhergestellt.",
+    confirm:
+      "Ich möchte die Löschung abbrechen und mein Konto wiederherstellen",
+    email: "E-Mail",
+    phone: "Telefon",
+    passport: "Reisepassprüfung",
+    guest: "Gastkonto dieses Browsers wiederherstellen",
+    continue: "Weiter",
+    unavailable:
+      "Wiederherstellung nicht möglich. Prüfen Sie Ihren Nachweis und die Frist. Für Hilfe oder Anfragen zu personenbezogenen Daten schreiben Sie an legal@zkorum.com.",
+    required:
+      "Dieses Konto ist zur Löschung vorgemerkt. Für die Wiederherstellung ist Ihre ausdrückliche Bestätigung erforderlich.",
+    guestHelp:
+      "Zur Wiederherstellung des Gastkontos brauchen Sie die ursprünglichen Schlüssel aus diesem Browser. Wenn Sie den Browserspeicher leeren, geht dieser Nachweis verloren.",
+    deleteMessage:
+      "Ihr Zugriff endet sofort und alle Sitzungen werden widerrufen. Ihre Stimmen und persönlichen Aussagen werden von der Live-Analyse ausgeschlossen; historische Zahlen bleiben unverändert. Vor Ablauf der 15-Tage-Frist können Sie das Konto mit einem verifizierten Nachweis ausdrücklich wiederherstellen. Bereits bereitgestellte CSV-Exporte behalten ihr festes Ablaufdatum (höchstens 30 Tage). Für eine umgehende Löschung schreiben Sie an legal@zkorum.com.",
+    guestDeleteMessage:
+      "Ihr Zugriff endet sofort. Ihre Stimmen und persönlichen Aussagen werden von der Live-Analyse ausgeschlossen; historische Zahlen bleiben unverändert. Vor Ablauf der 15-Tage-Frist können Sie das Konto mit den ursprünglichen Schlüsseln aus diesem Browser ausdrücklich wiederherstellen. Wenn Sie den Browserspeicher leeren, geht dieser Nachweis verloren. Bereits bereitgestellte CSV-Exporte behalten ihr festes Ablaufdatum (höchstens 30 Tage). Für eine umgehende Löschung schreiben Sie an legal@zkorum.com.",
+    activeAccount:
+      "Melden Sie sich ab, bevor Sie ein anderes Konto wiederherstellen.",
+    manageContent: "Meine Aussagen verwalten",
+    historicalContentNotice:
+      "Gespeicherte Ergebnisse können Ihre Aussagen und bestehende Übersetzungen ohne Ihren Namen enthalten. Wenn Sie auch diesen Text entfernen möchten, löschen Sie die Aussagen vor Ihrem Konto. Das Zurückziehen von Stimmen löscht keine gespeicherten Abstimmungsdaten.",
+  },
+  hi: {
+    title: "अपना खाता बहाल करें",
+    instructions:
+      "खाता हटाने का अनुरोध रद्द करने के लिए दर्ज 15 दिन की समय-सीमा समाप्त होने से पहले स्वामित्व का प्रमाण दें। अलग से हटाई गई सामग्री और वापस लिए गए वोट बहाल नहीं होंगे।",
+    confirm:
+      "मैं खाता हटाने का अनुरोध रद्द करके अपना खाता बहाल करना चाहता/चाहती हूँ",
+    email: "ईमेल",
+    phone: "फ़ोन",
+    passport: "पासपोर्ट सत्यापन",
+    guest: "इस ब्राउज़र का अतिथि खाता बहाल करें",
+    continue: "जारी रखें",
+    unavailable:
+      "खाता बहाल नहीं हो सकता। अपना पहचान प्रमाण और समय-सीमा जाँचें। मदद या निजी डेटा से जुड़े अनुरोध के लिए legal@zkorum.com पर लिखें।",
+    required:
+      "यह खाता हटाए जाने वाला है। इसे बहाल करने के लिए आपकी स्पष्ट पुष्टि ज़रूरी है।",
+    guestHelp:
+      "अतिथि खाता बहाल करने के लिए इस ब्राउज़र में सहेजी गई मूल कुंजियाँ चाहिए। ब्राउज़र का स्टोरेज साफ़ करने पर यह प्रमाण मिट जाता है।",
+    deleteMessage:
+      "पहुँच तुरंत समाप्त हो जाएगी और सभी सत्र रद्द हो जाएँगे। आपके वोट और निजी कथन लाइव विश्लेषण से बाहर होंगे; पुराने आँकड़े नहीं बदलेंगे। 15 दिन की समय-सीमा समाप्त होने से पहले आप सत्यापित पहचान प्रमाण देकर अपना खाता बहाल करने की स्पष्ट पुष्टि कर सकते हैं। पहले से उपलब्ध CSV निर्यात की तय अवधि (अधिकतम 30 दिन) नहीं बदलेगी। शीघ्र डेटा मिटवाने के लिए legal@zkorum.com पर लिखें।",
+    guestDeleteMessage:
+      "पहुँच तुरंत समाप्त हो जाएगी। आपके वोट और निजी कथन लाइव विश्लेषण से बाहर होंगे; पुराने आँकड़े नहीं बदलेंगे। 15 दिन की समय-सीमा समाप्त होने से पहले आप इस ब्राउज़र में मौजूद मूल कुंजियों से खाता बहाल करने की स्पष्ट पुष्टि कर सकते हैं। ब्राउज़र का स्टोरेज साफ़ करने पर यह प्रमाण मिट जाता है। पहले से उपलब्ध CSV निर्यात की तय अवधि (अधिकतम 30 दिन) नहीं बदलेगी। शीघ्र डेटा मिटवाने के लिए legal@zkorum.com पर लिखें।",
+    activeAccount: "दूसरा खाता बहाल करने से पहले लॉग आउट करें।",
+    manageContent: "मेरे कथन प्रबंधित करें",
+    historicalContentNotice:
+      "सहेजे गए परिणाम में आपके कथन और मौजूदा अनुवाद आपके नाम के बिना रह सकते हैं। अगर आप यह पाठ भी हटाना चाहते हैं तो खाता हटाने से पहले कथन हटाएँ। वोट वापस लेने से सहेजे गए मतदान आँकड़े नहीं मिटते।",
+  },
   fr: {
     title: "Récupérer votre compte",
     instructions:

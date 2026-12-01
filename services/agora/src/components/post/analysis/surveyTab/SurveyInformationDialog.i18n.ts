@@ -17,6 +17,20 @@ export const surveyInformationDialogTranslations: Record<
     privacy:
       "If privacy suppression is enabled for a question, public results hide very small groups across all checkpoints. Owners can switch between the suppressed public view and the full aggregate view.\n\nOnce privacy suppression is enabled for a question, it cannot be turned off, so participants can rely on that public privacy guarantee.",
   },
+  de: {
+    privacy:
+      "Ist für eine Frage der Schutz kleiner Gruppen aktiviert, werden sehr kleine Gruppen in allen öffentlich einsehbaren Zwischenständen ausgeblendet. Eigentümer können zwischen der öffentlichen Ansicht und den vollständigen zusammengefassten Ergebnissen wechseln.\n\nDieser Schutz lässt sich für die betreffende Frage nicht wieder ausschalten. Darauf können sich die Teilnehmenden verlassen.",
+    title: "Umfrage",
+    description:
+      "Hier sehen Sie, wie die in der ausgewählten Analyse berücksichtigten Personen die einzelnen Umfragefragen beantwortet haben. Die Gesamtergebnisse fassen ihre Antworten zusammen. Wenn es Meinungsgruppen gibt, können Sie die Antworten nach Gruppe vergleichen.",
+  },
+  hi: {
+    privacy:
+      "अगर किसी प्रश्न के लिए गोपनीयता सुरक्षा चालू है, तो हर सहेजे गए चरण के सार्वजनिक परिणाम में बहुत छोटे समूह छिपे रहते हैं। स्वामी सार्वजनिक दृश्य और पूरे समेकित परिणाम के बीच बदल सकते हैं।\n\nकिसी प्रश्न के लिए यह सुरक्षा चालू करने के बाद इसे बंद नहीं किया जा सकता। प्रतिभागी इस गोपनीयता पर भरोसा कर सकते हैं।",
+    title: "सर्वेक्षण",
+    description:
+      "यहाँ आप देख सकते हैं कि चुने गए विश्लेषण में शामिल प्रतिभागियों ने सर्वेक्षण के हर प्रश्न का क्या उत्तर दिया। समग्र परिणाम में इन सबके उत्तर शामिल हैं। अगर राय समूह हैं, तो आप उनके उत्तरों की तुलना कर सकते हैं।",
+  },
   ar: {
     title: "الاستبيان",
     description:

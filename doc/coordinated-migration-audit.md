@@ -5,7 +5,7 @@ for the project-wide intent review, additional generation findings, and proposed
 
 Reviewed 2026-11-14 against HEAD `a64f5281` and the dirty working tree.
 
-**Status: Drizzle v1 conversion and the rebased V0116 fractional deployment split
+**Status: Drizzle v1 conversion and the rebased V0117 fractional deployment split
 are staged for review, not production deployment approval.**
 One raw RC5 migration now supersedes the unpublished schema drafts. The Flyway
 split reuses the prepared SQL sources and places required data work before
@@ -208,10 +208,10 @@ adds the new vote ownership/account FKs before the planned data repairs. These
 are the ordering/correction blockers detailed below, not reasons to repeat the
 interactive rename prompts.
 
-### Approved fractional placement (now V0116)
+### Approved fractional placement (now V0117)
 
 Following the user's explicit instruction to place the prepared sources in
-fractional Flyway files, `V0116` contains generated expansion/renames with
+fractional Flyway files, `V0117` contains generated expansion/renames with
 the narrowly required corrections. `.1` replaces affected scoring functions;
 `.2`–`.7` provide historical roles, subtype, ownership, intent, replay and live
 refresh; `.8`–`.10` install prepared identity/device/comparison contracts;
@@ -220,7 +220,7 @@ governance after checking existing owner/Admin integrity. `.14` installs retaine
 Polis and participant-eligibility guards; `.15` backfills default-project discovery.
 
 The prepared bodies are reused, not replaced by a new backfill policy. The
-consolidated Drizzle source and snapshot start from upstream V0115. A hash-pinned reviewed
+consolidated Drizzle source and snapshot follow upstream V0116. A hash-pinned reviewed
 mapping makes the copier verify all deployment phases instead of replaying the
 raw draft. See `services/api/database/flyway/COORDINATED_UPGRADE.md`.
 
@@ -325,9 +325,9 @@ All paths below are under `services/api/scripts/`.
 | `prepare-organization-governance.sql` | After role backfill, required role/indexes and existing organization/project reconciliation | Multi-table trigger installation needs brief metadata locks. Trigger creation alone does not prove legacy data meets the invariant. |
 | `prepare-comparison-retention-contract.sql` | After renamed nullable comparison sources and all `ranking_input_*` tables; coordinate compatible scoring writer | Sealing/immutability/unlink guards; drain incompatible scoring writers. Legacy evidence blockers must remain blockers. |
 
-`services/api/database/flyway/V0115.1__retire_zupass.sql` is hash-pinned by
-the soft-delete policy. It runs after the deployed V0115 baseline and before
-V0116; its approved SQL is unchanged.
+`services/api/database/flyway/V0116.1__retire_zupass.sql` is hash-pinned by
+the soft-delete policy. It runs after the V0116 baseline and before
+V0117; its approved SQL is unchanged.
 
 ### Fractional versions must separate real phases
 

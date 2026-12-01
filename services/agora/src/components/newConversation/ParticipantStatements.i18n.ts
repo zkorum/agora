@@ -13,6 +13,35 @@ export const participantStatementsTranslations = {
     failed: "Could not submit this statement. Your draft has been kept.",
     created: "Statement added.",
   },
+  de: {
+    reload: "Einstellung neu laden",
+    label: "Teilnehmenden erlauben, Aussagen hinzuzufügen",
+    help: "Solange die Aktivität offen ist, können Teilnehmende neue Aussagen einreichen. Wenn Sie diese Option deaktivieren, bleiben vorhandene Aussagen und Stimmen erhalten.",
+    disabled: "Neue Aussagen sind deaktiviert. Ihr Entwurf bleibt erhalten.",
+    changed:
+      "Die Einstellung wurde in einer anderen Sitzung geändert. Laden Sie sie vor dem Speichern neu. Ihre Änderungen bleiben erhalten.",
+    add: "Eine Aussage hinzufügen",
+    submit: "Senden",
+    close: "Schließen",
+    placeholder: "Aussage verfassen",
+    failed:
+      "Die Aussage konnte nicht übermittelt werden. Ihr Entwurf bleibt erhalten.",
+    created: "Aussage hinzugefügt.",
+  },
+  hi: {
+    reload: "सेटिंग फिर से लोड करें",
+    label: "प्रतिभागियों को कथन जोड़ने दें",
+    help: "गतिविधि खुली रहने तक प्रतिभागी नए कथन जोड़ सकते हैं। इसे बंद करने पर मौजूदा कथन और वोट बने रहेंगे।",
+    disabled: "नए कथन जोड़ना बंद है। आपका ड्राफ़्ट सुरक्षित है।",
+    changed:
+      "दूसरे सत्र में यह सेटिंग बदल गई है। सहेजने से पहले इसे फिर से लोड करें। आपके बदलाव सुरक्षित हैं।",
+    add: "एक कथन जोड़ें",
+    submit: "जमा करें",
+    close: "बंद करें",
+    placeholder: "कथन लिखें",
+    failed: "कथन भेजा नहीं जा सका। आपका ड्राफ़्ट सुरक्षित है।",
+    created: "कथन जोड़ दिया गया।",
+  },
   fr: {
     reload: "Recharger le paramètre",
     label: "Autoriser les participants à ajouter des propositions",

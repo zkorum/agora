@@ -59,10 +59,10 @@ statistics snapshot is tombstoned. Numerical-input deletion protection treats an
 active reused publication as a retention root. The cross-conversation FK and
 PostgreSQL binding trigger protect reference scope, provenance and immutability.
 
-The generated V0116 migration includes this reference plus the previously pending
-account/content flags and eligibility tables. V0116.10 upgrades comparison
+The generated V0117 migration includes this reference plus the previously pending
+account/content flags and eligibility tables. V0117.10 upgrades comparison
 binding/retention functions and installs the reuse trigger. These files were
-generated/authored but not applied to an application database. V0116.14 installs
+generated/authored but not applied to an application database. V0117.14 installs
 the retained-participant eligibility trigger contract.
 Neither migration enables automatic cleanup or post-closure recalculation.
 
@@ -81,8 +81,8 @@ Missing legacy baseline certificates remain explicitly unsupported; no live-data
 backfill or inferred account association is performed. The readiness audit reports
 these closed baseline gaps as informational, separately from purge data blockers.
 
-The consolidated V0116 schema creates the baseline table.
-`services/api/database/flyway/V0116.10__prepare_comparison_retention.sql`
+The consolidated V0117 schema creates the baseline table.
+`services/api/database/flyway/V0117.10__prepare_comparison_retention.sql`
 installs its PostgreSQL functions and triggers.
 
 ### Complete Polis evidence follow-up — 2026-11-17
@@ -102,7 +102,7 @@ matrix. The retained reader resolves numerical evidence after unlinking, validat
 the stored catalogue/hash/projection, and reports missing private cleanup eligibility
 without inventing it. Legacy V1/placeholder input remains uncertified.
 
-Flyway phase `V0116.14__protect_retained_analysis_inputs.sql` protects certified input,
+Flyway phase `V0117.14__protect_retained_analysis_inputs.sql` protects certified input,
 direct baseline references and publication retention. Publication and retirement
 share root locks, so a new V2 result cannot lose its baseline certificate during
 publication. PostgreSQL enforces relational scope and projections; zstd/hash and
@@ -124,21 +124,21 @@ The close and original survey evidence remain retention roots. View
 content-reference erasure remains allowed without changing numerical provenance.
 These tables contain no account IDs or raw answers.
 
-Flyway phase `V0116.14__protect_retained_analysis_inputs.sql` checks lifecycle
+Flyway phase `V0117.14__protect_retained_analysis_inputs.sql` checks lifecycle
 freshness, native checkpoint scope and immutability after the consolidated
 structural migration. No application database was migrated.
 
 `polis_analysis_close_generation` binds a retained-input rerun to its close.
-Phase `V0116.14` makes the binding immutable. It adds no account links
+Phase `V0117.14` makes the binding immutable. It adds no account links
 or raw input.
 
-`V0116.14` allows a derived Closing capture to link directly to certified complete
+`V0117.14` allows a derived Closing capture to link directly to certified complete
 evidence behind that bound close's original checkpoint. The derived capture
 holds only the projected numerical evidence and its certificate; participant
 eligibility inserts and updates cannot attach account links to it. This is not
 a publication or result-selection contract.
 
-`V0116.14` protects pinned captures and staged Closing views. The worker
+`V0117.14` protects pinned captures and staged Closing views. The worker
 publishes the replacement only once every bound spec has a result. The original
 snapshot and its survey evidence remain unchanged.
 
@@ -314,7 +314,7 @@ blanket exemption from exceptional cross-copy erasure. Assess retained locators
 as part of that erasure policy. Physical purge and that policy are not implemented
 or enabled by the Gathering backend.
 
-The coordinated V0116 Flyway chain commits the enum addition before its use.
+The coordinated V0117 Flyway chain commits the enum addition before its use.
 It must precede deployment of API code that queries Gathering roots.
 
 ## Updated retention decision — 2026-11-11
@@ -486,7 +486,7 @@ Stage 5; Stage 3 does not create or enable a deletion worker.
 
 ## Migration and external enablement gates
 
-The V0116 Flyway chain includes the schema and fractional data/contract phases
+The V0117 Flyway chain includes the schema and fractional data/contract phases
 for stages 3/4 and comparison closing. No application-database migration has been run. Review populated-data
 compatibility, composite FKs and staging script order before application:
 

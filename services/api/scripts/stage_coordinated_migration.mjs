@@ -15,10 +15,10 @@ import {
     boundedLiveRefresh,
 } from "./coordinated_migration_batches.mjs";
 
-export const source = "20261122091916_coordinated_activity_upgrade";
+export const source = "20261127170000_coordinated_activity_upgrade";
 const sourceSha256 =
     "617ef45581d199f65981fc75cc998a6c1789f06f3d8d50968089450997f605ba";
-const baseName = `V0116__${source}.sql`;
+const baseName = `V0117__${source}.sql`;
 const delimiter = "--> statement-breakpoint";
 const legacyContextGuard = `DO $$
 BEGIN
@@ -326,35 +326,35 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
     });
     const prepared = [
         {
-            name: "V0116.2__backfill_organization_roles.sql",
+            name: "V0117.2__backfill_organization_roles.sql",
             path: "prepare-organization-role-backfill.sql",
         },
         {
-            name: "V0116.4__repair_guest_merge_vote_ownership.sql",
+            name: "V0117.4__repair_guest_merge_vote_ownership.sql",
             path: "repair-guest-merge-vote-ownership.sql",
         },
         {
-            name: "V0116.5__backfill_deletion_intent.sql",
+            name: "V0117.5__backfill_deletion_intent.sql",
             path: "prepare-deletion-intent-backfill.sql",
         },
         {
-            name: "V0116.6__prepare_realtime_retention.sql",
+            name: "V0117.6__prepare_realtime_retention.sql",
             path: "prepare-realtime-retention-contract.sql",
         },
         {
-            name: "V0116.7__refresh_deleted_account_live_inputs.sql",
+            name: "V0117.7__refresh_deleted_account_live_inputs.sql",
             path: "refresh-deleted-account-live-inputs.sql",
         },
         {
-            name: "V0116.8__prepare_participant_unlink.sql",
+            name: "V0117.8__prepare_participant_unlink.sql",
             path: "prepare-participant-unlink-contract.sql",
         },
         {
-            name: "V0116.9__prepare_device_retirement.sql",
+            name: "V0117.9__prepare_device_retirement.sql",
             path: "prepare-device-retirement-contract.sql",
         },
         {
-            name: "V0116.10__prepare_comparison_retention.sql",
+            name: "V0117.10__prepare_comparison_retention.sql",
             path: "prepare-comparison-retention-contract.sql",
         },
     ];
@@ -364,19 +364,19 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
             sql: `-- Fail before DDL/backfills if legacy context cannot be safely dropped.\n${legacyContextGuard}\n\n${expand.join(`\n${delimiter}\n`)}`,
         }),
         phase({
-            name: "V0116.0.1__build_existing_indexes.sql",
+            name: "V0117.0.1__build_existing_indexes.sql",
             sql: onlineIndexes.join(`\n${delimiter}\n`),
             transactional: false,
         }),
         phase({
-            name: "V0116.1__refresh_comparison_scoring_functions.sql",
+            name: "V0117.1__refresh_comparison_scoring_functions.sql",
             sql: [
                 ...replacements,
                 body(await read("prepare-ranking-account-source-contract.sql")),
             ].join("\n\n"),
         }),
         phase({
-            name: "V0116.3__backfill_comparison_subtypes.sql",
+            name: "V0117.3__backfill_comparison_subtypes.sql",
             sql: boundedUpdates({
                 prefix: "agora_upgrade_0116_3",
                 expected: 1,
@@ -391,27 +391,27 @@ WHERE conversation_type = 'prioritizing' AND ranking_config_id IS NOT NULL
         const sourceSql = body(await read(path));
         let sql = sourceSql;
         let transactional = true;
-        if (name.startsWith("V0116.2__")) {
+        if (name.startsWith("V0117.2__")) {
             sql = boundedUpdates({
                 sql,
                 prefix: "agora_upgrade_0116_2",
                 expected: 1,
             });
             transactional = false;
-        } else if (name.startsWith("V0116.4__")) {
+        } else if (name.startsWith("V0117.4__")) {
             sql = boundedOwnership(sql);
             transactional = false;
-        } else if (name.startsWith("V0116.5__")) {
+        } else if (name.startsWith("V0117.5__")) {
             sql = boundedUpdates({
                 sql,
                 prefix: "agora_upgrade_0116_5",
                 expected: 7,
             });
             transactional = false;
-        } else if (name.startsWith("V0116.6__")) {
+        } else if (name.startsWith("V0117.6__")) {
             sql = boundedReplay(sql);
             transactional = false;
-        } else if (name.startsWith("V0116.7__")) {
+        } else if (name.startsWith("V0117.7__")) {
             sql = boundedLiveRefresh(sql);
             transactional = false;
         }
@@ -425,7 +425,7 @@ WHERE conversation_type = 'prioritizing' AND ranking_config_id IS NOT NULL
     }
     phases.push(
         phase({
-            name: "V0116.11__enforce_coordinated_constraints.sql",
+            name: "V0117.11__enforce_coordinated_constraints.sql",
             sql: `-- Do not erase unclassified legacy numerical/account context.
 ${legacyContextGuard}
 
@@ -437,7 +437,7 @@ ${constraints.join(`\n${delimiter}\n`)}`,
     );
     phases.push(
         phase({
-            name: "V0116.13__validate_coordinated_constraints.sql",
+            name: "V0117.13__validate_coordinated_constraints.sql",
             sql: [
                 "ALTER TABLE organization_membership VALIDATE CONSTRAINT organization_membership_role_required;",
                 // PostgreSQL can use the validated check to avoid another heap scan.
@@ -449,7 +449,7 @@ ${constraints.join(`\n${delimiter}\n`)}`,
     );
     phases.push(
         phase({
-            name: "V0116.12__prepare_organization_governance.sql",
+            name: "V0117.12__prepare_organization_governance.sql",
             sql: `-- Deferred triggers protect new mutations, not preexisting orphan rows.
 DO $$
 BEGIN
@@ -472,7 +472,7 @@ $$;
 ${body(await read("prepare-organization-governance.sql"))}`,
         }),
         phase({
-            name: "V0116.14__protect_retained_analysis_inputs.sql",
+            name: "V0117.14__protect_retained_analysis_inputs.sql",
             sql: [
                 body(await read("prepare-polis-retention-contract.sql")),
                 body(
@@ -483,7 +483,7 @@ ${body(await read("prepare-organization-governance.sql"))}`,
             ].join("\n\n"),
         }),
         phase({
-            name: "V0116.15__backfill_default_project_directory_visibility.sql",
+            name: "V0117.15__backfill_default_project_directory_visibility.sql",
             sql: await read(
                 "backfill-default-project-directory-visibility.sql",
             ),

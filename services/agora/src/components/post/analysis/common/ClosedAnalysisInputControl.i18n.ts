@@ -25,6 +25,31 @@ export const closedAnalysisInputTranslations = {
       "Update failed. Showing the last completed result: {served}.",
     saveFailed: "Could not change inputs.",
   },
+  de: {
+    closing: "Daten zum Abschluss",
+    live: "Live-Daten",
+    switchMode: "{mode} verwenden",
+    showing: "Angezeigt: {served}",
+    pending:
+      "{requested} wird aktualisiert. Angezeigt wird weiterhin: {served}.",
+    refreshing: "Aktualisierung läuft. Zuletzt berechnetes Ergebnis: {served}.",
+    failed:
+      "{requested} konnte nicht aktualisiert werden. Angezeigt wird weiterhin: {served}.",
+    refreshFailed:
+      "Aktualisierung fehlgeschlagen. Zuletzt berechnetes Ergebnis: {served}.",
+    saveFailed: "Die Datengrundlage konnte nicht gewechselt werden.",
+  },
+  hi: {
+    closing: "समापन के समय के आँकड़े",
+    live: "लाइव आँकड़े",
+    switchMode: "{mode} इस्तेमाल करें",
+    showing: "अभी दिख रहा है: {served}",
+    pending: "{requested} अपडेट हो रहा है। अभी भी {served} दिख रहा है।",
+    refreshing: "अपडेट हो रहा है। पिछला पूरा परिणाम दिख रहा है: {served}।",
+    failed: "{requested} अपडेट नहीं हो सका। अभी भी {served} दिख रहा है।",
+    refreshFailed: "अपडेट नहीं हो सका। पिछला पूरा परिणाम दिख रहा है: {served}।",
+    saveFailed: "गणना के लिए आँकड़े बदले नहीं जा सके।",
+  },
   fr: {
     closing: "Données à la clôture",
     live: "Données actuelles",

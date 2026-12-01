@@ -72,6 +72,78 @@ export const qvItemsTranslations = {
     reloadItems: "Recargar propuestas actuales",
     loadError: "No se pudieron cargar las propuestas.",
   },
+  de: {
+    qv: "Quadratische Abstimmung",
+    bws: "Best-Worst-Skalierung (BWS)",
+    pairwise: "Paarvergleich",
+    pairwiseDescription: "Vergleichen Sie jeweils zwei Aussagen.",
+    chooseMethod: "Priorisierungsverfahren wählen",
+    qvDescription:
+      "Verteilen Sie Punkte, um zu zeigen, wie stark Sie Aussagen unterstützen oder ablehnen.",
+    bwsDescription:
+      "Wählen Sie zum Vergleich jeweils die wichtigste und die unwichtigste Aussage.",
+    items: "Aussagen zur Priorisierung",
+    title: "Titel (erforderlich)",
+    description: "Beschreibung (optional)",
+    add: "Aussage hinzufügen",
+    remove: "Aussage entfernen",
+    up: "Nach oben verschieben",
+    down: "Nach unten verschieben",
+    preview: "Vorschau",
+    edit: "Bearbeiten",
+    invalid:
+      "Jede Aussage braucht einen Titel innerhalb der zulässigen Länge. Prüfen Sie auch die Beschreibung.",
+    needItem: "Fügen Sie mindestens eine Aussage hinzu.",
+    opposition: "Gegenstimmen zulassen",
+    oppositionHelp:
+      "Teilnehmende können Punkte sowohl für als auch gegen Aussagen einsetzen.",
+    budget:
+      "Jede Person erhält {credits} Punkte. Drei Stimmen für eine Aussage kosten neun Punkte.",
+    locked:
+      "Nach der ersten gespeicherten Antwort können Aussagen weder bearbeitet noch gelöscht werden.",
+    closed:
+      "Solange die Aktivität geschlossen ist, lassen sich Aussagen nicht ändern.",
+    notAllowed: "Sie können die Aussagen in dieser Aktivität nicht bearbeiten.",
+    conflict:
+      "Die Aussagen haben sich geändert oder die Teilnahme hat begonnen. Ihre Änderungen bleiben vorerst erhalten. Laden Sie die aktuellen Aussagen, um fortzufahren. Damit ersetzen Sie Ihre Änderungen an den Aussagen.",
+    reloadItems: "Aktuelle Aussagen neu laden",
+    loadError: "Aussagen konnten nicht geladen werden.",
+  },
+  hi: {
+    qv: "द्विघात मतदान",
+    bws: "सबसे अधिक और सबसे कम महत्त्व का आकलन (BWS)",
+    pairwise: "जोड़ी में तुलना",
+    pairwiseDescription: "एक बार में दो कथनों की तुलना करें।",
+    chooseMethod: "प्राथमिकता तय करने का तरीका चुनें",
+    qvDescription:
+      "अंक बाँटकर बताएँ कि आप किस कथन का कितना समर्थन या विरोध करते हैं।",
+    bwsDescription:
+      "तुलना के लिए सबसे महत्त्वपूर्ण और सबसे कम महत्त्वपूर्ण कथन चुनें।",
+    items: "प्राथमिकता तय करने के लिए कथन",
+    title: "शीर्षक (आवश्यक)",
+    description: "विवरण (वैकल्पिक)",
+    add: "कथन जोड़ें",
+    remove: "कथन हटाएँ",
+    up: "ऊपर ले जाएँ",
+    down: "नीचे ले जाएँ",
+    preview: "पूर्वावलोकन",
+    edit: "संपादित करें",
+    invalid: "हर कथन का शीर्षक तय सीमा में होना चाहिए। उसका विवरण भी जाँचें।",
+    needItem: "कम से कम एक कथन जोड़ें।",
+    opposition: "विरोध में वोट देने दें",
+    oppositionHelp:
+      "प्रतिभागी कथनों के समर्थन और विरोध, दोनों के लिए अंक खर्च कर सकते हैं।",
+    budget:
+      "हर प्रतिभागी को {credits} अंक मिलते हैं। एक कथन को 3 वोट देने में 9 अंक लगते हैं।",
+    locked:
+      "पहला उत्तर सहेजे जाने के बाद कथनों में बदलाव नहीं किया जा सकता और न ही उन्हें हटाया जा सकता है।",
+    closed: "गतिविधि बंद रहने तक कथन बदले नहीं जा सकते।",
+    notAllowed: "आप इस गतिविधि के कथन संपादित नहीं कर सकते।",
+    conflict:
+      "कथन बदल गए हैं या भागीदारी शुरू हो गई है। आपके बदलाव अभी सुरक्षित हैं। जारी रखने के लिए मौजूदा कथन फिर से लोड करें। ये आपके संपादित कथनों की जगह ले लेंगे।",
+    reloadItems: "मौजूदा कथन फिर से लोड करें",
+    loadError: "कथन लोड नहीं हो सके।",
+  },
   fr: {
     qv: "Vote quadratique",
     bws: "Comparaison meilleur–pire (BWS)",

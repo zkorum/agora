@@ -15,6 +15,35 @@ export const comparisonModerationTranslations = {
     retry: "Retry",
     error: "Could not complete the request. Please try again.",
   },
+  de: {
+    moderate: "Aussage moderieren",
+    reason: "Grund",
+    original: "Aussage und Begründung in der Originalsprache",
+    hidden: "Versteckt",
+    moved: "Verschoben",
+    visibility:
+      "Wenn Sie eine Aussage verschieben, können alle mit Zugriff auf die Diskussion die Aussage und Ihre Begründung im Moderationsverlauf lesen. Wenn Sie sie ausblenden, können das nur die Moderierenden der Plattform.",
+    restore: "Wiederherstellen",
+    empty: "Keine moderierten Aussagen.",
+    more: "Mehr anzeigen",
+    retry: "Erneut versuchen",
+    error:
+      "Die Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
+  },
+  hi: {
+    moderate: "कथन का मॉडरेशन करें",
+    reason: "कारण",
+    original: "कथन और कारण उनकी मूल भाषा में",
+    hidden: "छिपा हुआ",
+    moved: "स्थानांतरित किया गया",
+    visibility:
+      "कथन को स्थानांतरित करने पर चर्चा देखने वाला कोई भी व्यक्ति मॉडरेशन इतिहास में कथन और आपका कारण पढ़ सकता है। कथन छिपाने पर वहाँ इन्हें केवल साइट मॉडरेटर पढ़ सकते हैं।",
+    restore: "बहाल करें",
+    empty: "किसी कथन का मॉडरेशन नहीं हुआ है।",
+    more: "और दिखाएं",
+    retry: "फिर कोशिश करें",
+    error: "अनुरोध पूरा नहीं हो सका। कृपया फिर कोशिश करें।",
+  },
   fr: {
     moderate: "Modérer la proposition",
     reason: "Motif",

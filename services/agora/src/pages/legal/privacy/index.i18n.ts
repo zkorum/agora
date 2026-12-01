@@ -1415,6 +1415,2780 @@ export const privacyPolicyContent = {
       },
     ],
   },
+  de: {
+    title: "Datenschutzerklärung",
+    automatedTranslationNotice: {
+      title: "Automatische Übersetzung",
+      statement:
+        "Diese Datenschutzerklärung wurde automatisch übersetzt. Die englische Version ist die einzige maßgebliche Version und hat im Falle von Unstimmigkeiten Vorrang.",
+      viewEnglish: "Verbindliche englische Fassung ansehen",
+      returnToTranslation: "Zur Übersetzung zurückkehren",
+    },
+    nodes: [
+      {
+        tag: "p",
+        children: [
+          {
+            tag: "strong",
+            children: ["Zuletzt aktualisiert am"],
+          },
+          ": 2026/10/14 (YYYY/MM/DD)",
+        ],
+      },
+      {
+        tag: "p",
+        children: [
+          " Das Agora Citizen Network wurde entwickelt von ",
+          {
+            tag: "a",
+            children: ["ZKorum SAS"],
+            href: "https://www.societe.com/societe/zkorum-984736173.html",
+            external: true,
+          },
+          ". ",
+        ],
+      },
+      {
+        tag: "p",
+        children: [
+          " ZKorum SAS („Agora“ oder „wir“) ist für die in dieser Erklärung beschriebenen personenbezogenen Daten verantwortlich. ",
+        ],
+      },
+      {
+        tag: "p",
+        children: [
+          " Kontakt: ",
+          {
+            tag: "a",
+            children: ["legal@zkorum.com"],
+            href: "mailto:legal@zkorum.com",
+          },
+          ". Für Personen mit Wohnsitz in Kalifornien gilt auch Abschnitt 7. ",
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["Sichtbarkeit von Inhalten und Teilnahmeaufzeichnungen"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Veröffentlichte Inhalte und Ergebnisse sind grundsätzlich öffentlich, soweit keine Zugriffsbeschränkungen gelten. Nicht gelistete Diskussionen können über einen Link zugänglich bleiben; der Ausschluss aus der Suche macht sie nicht vertraulich. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Zum Lesen benötigen Sie kein Konto. Für die Teilnahme gilt: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Gäste:"],
+                  },
+                  " Wo dies zulässig ist, können Sie über ein gerätegebundenes Konto teilnehmen. Gehen die gespeicherten Schlüssel verloren, sind Zugriff oder Wiederherstellung unter Umständen nicht mehr möglich. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Registrierte Konten:"],
+                  },
+                  " Verfügbare Prüfverfahren sind unter anderem: ",
+                  {
+                    tag: "ul",
+                    children: [
+                      {
+                        tag: "li",
+                        children: [
+                          { tag: "strong", children: ["E-Mail-Adresse:"] },
+                          " Ein Einmalcode bestätigt die Kontrolle über die Adresse, nicht Ihre Identität oder Einzigartigkeit. ",
+                        ],
+                      },
+                      {
+                        tag: "li",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["Telefonnummer:"],
+                          },
+                          " Verifiziert mittels eines einmaligen Codes, der per SMS gesendet wird ",
+                        ],
+                      },
+                      {
+                        tag: "li",
+                        children: [
+                          {
+                            tag: "a",
+                            children: ["Rarimo"],
+                            href: "https://rarimo.com/privacy-notice.html",
+                            external: true,
+                          },
+                          ": Reisepass-basierte Zero-Knowledge Proof (ZKP) Verifizierung ",
+                        ],
+                      },
+                    ],
+                  },
+                  " Für Diskussionen kann ein bestimmtes Verfahren erforderlich sein. Bei der Reisepassprüfung werden Angaben zur Berechtigung offengelegt, nicht Ihr Passbild, Ihre Passnummer, Ihr Name oder Ihr Foto. ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              {
+                tag: "strong",
+                children: ["Kontoverbesserungen:"],
+              },
+              " Gastaktivitäten lassen sich mit einem registrierten Konto zusammenführen. Bereits getroffene Entscheidungen dieses Kontos haben Vorrang. Die Zusammenführung ist unumkehrbar und kann nicht zwei registrierte Konten verbinden. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Ihr gewählter oder automatisch erzeugter Benutzername kann bei veröffentlichten Inhalten erscheinen. Er muss nicht Ihr echter Name sein. ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["Wer kann Ihre Informationen sehen?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Der Zugriff hängt von der Aktivität und den Berechtigungen ab: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  "Veröffentlichte Inhalte, Ergebnisse, Benutzernamen sowie Projekt- und Organisationskontakte können öffentlich zugänglich sein, kopiert oder indexiert werden.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Anmeldedaten, private Schlüssel und Kontoeinstellungen werden nicht veröffentlicht.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  " Teilnahme ist bis zur Entkopplung mit dem Konto verknüpft. Teilnehmende können ihre eigene Punkteverteilung bei der quadratischen Abstimmung (QV) abrufen. Die Aufbewahrung der QV-Eingaben veröffentlicht weder einzelne Stimmzettel noch ermöglicht sie deren Export. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Einzelne Umfrageantworten und vollständige Ergebnisse einschließlich nicht ausgeblendeter Aggregate erfordern Eigentümerberechtigungen. In öffentlichen Zusammenfassungen können kleine Gruppen ausgeblendet sein.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Wo Exporte aktiviert sind, können alle mit Zugriff auf die Diskussion, auch gerätegebundene Gäste, Standardexporte abrufen. Sie enthalten Aussagen, neu zugeordnete Verfasser-IDs, Zeitstempel, Stimmensummen und zulässige Umfrageaggregate.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Exporte einzelner Stimmen enthalten, soweit angeboten, Entscheidungen, Teilnehmer-IDs, Verweise auf Aussagen und Zeitstempel. Über weitere Offenlegungen von Teilnahmedaten und ihre Empfänger informieren wir im Voraus und holen bei Bedarf eine Einwilligung ein.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  " Meldungen, Moderationsgründe und relevante Identitäten sind für befugte Mitarbeitende oder Organisatoren zugänglich. ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Gemeinsame Export-IDs können Aussagen, Stimmen und Umfrageantworten verbinden. Trotz neu zugeordneter IDs können Texte, Zeitstempel, Abstimmungsmuster oder kleine Gruppen Rückschlüsse auf Personen zulassen. Standardexporte von Umfragen enthalten keine Anmelde-E-Mail-Adressen; Freitextantworten können jedoch Kontaktdaten enthalten. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Diese Regeln gelten unabhängig vom Exportformat. Empfänger können Dateien im Rahmen des geltenden Rechts aufbewahren, zusammenführen oder erneut veröffentlichen. Abschnitt 3.6 erläutert den Umgang mit unabhängigen Kopien. ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["Geplante AT-Protokoll-Migration"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Bei einem möglichen Wechsel zum AT Protocol könnten öffentliche Inhalte, einzelne Stimmen und Kennungen an unabhängige Dienste außerhalb der Kontrolle von Agora übermittelt werden, auch außerhalb des EWR. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Regelungen für zugangsbeschränkte Diskussionen stehen noch nicht fest. Zugriffskontrollen sind keine Ende-zu-Ende-Verschlüsselung und können berechtigte Leser nicht am Kopieren hindern. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Vor einer Migration erläutern wir die Änderungen und Wahlmöglichkeiten, aktualisieren diese Erklärung und holen erforderliche Einwilligungen ein. Dies gestattet keine Veröffentlichung bestehender zugangsbeschränkter Teilnahmedaten. ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["Dienstleister Dritter"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Anbieter verarbeiten die für ihre Dienste erforderlichen Informationen, darunter Netzwerkadressen. Ihre Datenschutzhinweise erläutern die jeweilige Verarbeitung: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Rarimo"],
+                    href: "https://rarimo.com/privacy-notice.html",
+                    external: true,
+                  },
+                  " (global) für Zero-Knowledge-Identitätsnachweise. Kann IP-Adressen für Sicherheits- und Dienstbetrieb verarbeiten. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Twilio"],
+                    href: "https://www.twilio.com/en-us/legal/privacy",
+                    external: true,
+                  },
+                  " erhält Ihre vollständige Telefonnummer zur SMS-Verifizierung und Missbrauchsprävention. Agora speichert einen geschützten Hash sowie Teile der Nummer und Länderinformationen. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Cloudflare"],
+                    href: "https://www.cloudflare.com/privacypolicy/",
+                    external: true,
+                  },
+                  " verarbeitet Netzwerk- und Browsersignale, um Missbrauch zu erkennen und den Dienst zu verbessern. Aktivierte Proxy- und Sicherheitsdienste verarbeiten auch Datenverkehr und Inhalte. Siehe die ",
+                  {
+                    tag: "a",
+                    children: ["Turnstile Privacy Addendum"],
+                    href: "https://www.cloudflare.com/turnstile-privacy-policy/",
+                    external: true,
+                  },
+                  ". ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Amazon Web Services"],
+                    href: "https://aws.amazon.com/privacy/",
+                    external: true,
+                  },
+                  " bietet Hosting, Speicher, E-Mail und Diagnostik in der Regel in Irland an; die KI-Verarbeitung mit Bedrock/Mistral erfolgt in den USA. Für E-Mails werden Empfängeradressen und Nachrichten benötigt, für KI relevanter Text und Kontext. Die vollständige Protokollierung von Bedrock-Ein- und -Ausgaben ist deaktiviert. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Google Cloud Platform"],
+                    href: "https://cloud.google.com/terms/cloud-privacy-notice",
+                    external: true,
+                  },
+                  " verarbeitet Text in den USA für optionale Übersetzungen und als Ausweichdienst für die Spracherkennung. Die automatische Spracherkennung lässt sich auch bei ausgeschalteter Übersetzung nicht deaktivieren. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Plausible Analytics"],
+                    href: "https://plausible.io/data-policy",
+                    external: true,
+                  },
+                  " erstellt cookielose Analysen anhand von Seiten- und technischen Informationen, ohne Anmeldedaten oder Entwürfe zu verwenden. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Sentry"],
+                    href: "https://sentry.io/privacy/",
+                    external: true,
+                  },
+                  " erhält über unsere EU-Konfiguration Diagnosedaten und bei Fehlern ausgelöste, maskierte Aufzeichnungen der Interaktionen, einschließlich Browser-, Seiten-, Routen-, Interaktions- und Netzwerkinformationen. Die Maskierung garantiert keine Anonymität. ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Unser selbst gehosteter Reacher-Dienst prüft E-Mail-Adressen anhand der vollständigen Adresse und kann Mailserver oder Prüfdienste kontaktieren. KI- und Übersetzungsanfragen enthalten keine begleitenden Konto- oder Kontaktkennungen; identifizierende Angaben im Text selbst werden jedoch nicht entfernt. ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["Cookies und Analysen"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Wir verwenden weder Werbe- noch websiteübergreifende Tracking-Cookies und verkaufen keine Daten zu Werbezwecken. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Der Browser speichert Schlüssel, Sitzungsinformationen, Einstellungen und Entwürfe, bis sein Speicher geleert wird. Lokales Speichern lädt Entwürfe nicht automatisch hoch. Erst Einreichen, Import oder angeforderte KI-Verarbeitung überträgt die betreffenden Eingaben. Eine Löschung auf dem Server kann nicht jede lokale Kopie entfernen. ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["1. Wann gilt diese Datenschutzerklärung?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Diese Erklärung gilt, wenn Sie unsere Website oder Apps nutzen oder uns kontaktieren. ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: [
+              "2. Welche personenbezogenen Daten verarbeiten wir und warum?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Wir erhalten Daten von Ihnen, Ihrem Gerät sowie von Organisatoren oder aus Importen. Die Tabelle nennt Zwecke und Rechtsgrundlagen; Abschnitt 6 erläutert Ihre Rechte. ",
+            ],
+          },
+          {
+            tag: "table",
+            children: [
+              {
+                tag: "thead",
+                children: [
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "th",
+                        children: ["Welche personenbezogenen Daten?"],
+                      },
+                      {
+                        tag: "th",
+                        children: ["Warum?"],
+                      },
+                      {
+                        tag: "th",
+                        children: ["Rechtsgrundlage?"],
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                tag: "tbody",
+                children: [
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["Gerätekennungen und Sitzungen"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Öffentliche Schlüsselkennungen, Browser- und Geräteinformationen sowie Sitzungsstatus zur Authentifizierung, Wiederherstellung und Missbrauchsprävention. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Berechtigtes Interesse"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Altdaten zur Veranstaltungsticketprüfung",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Frühere Prüfkennungen, Daten und Metadaten; sie werden nicht mehr für Zugang oder Teilnahmeberechtigung genutzt. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Berechtigtes Interesse"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Authentifizierungsdaten – Telefonnummer",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Nummernprüfung, geschützter Hash, Teile der Nummer, Länderinformationen und Missbrauchsschutzdaten zur Authentifizierung. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Berechtigtes Interesse"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Authentifizierungsdaten – Reisepass Null-Wissen-Nachweis (Rarimo)",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Aus dem Reisepass abgeleitete Eindeutigkeitskennung, Staatsangehörigkeit, Geschlecht und Nachweis der Altersgrenze zur Prüfung von Berechtigung und Inhaberschaft, ohne vollständiges Geburtsdatum. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Berechtigtes Interesse"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["Kontoinformationen"],
+                          },
+                          " (Benutzername, Sprachen, Einstellungen, Status und Berechtigungen) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Zur Verwaltung Ihres Kontos, Ihrer Einstellungen, Berechtigungen und Benachrichtigungen. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Ihre Zustimmung"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["Ihre Handlungen"],
+                          },
+                          " (Diskussionen, Aussagen, Zustimmung/Ablehnung/Überspringen, Umfrageauswahl und Freitextantworten, Best-Worst- und Paarvergleiche sowie die Punkteverteilung bei der quadratischen Abstimmung) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Inhalte, Entscheidungen und Zeitstempel für Teilnahme und Ergebnisse. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Ihre Zustimmung"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["IP-Adresse"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Zum Schutz des Dienstes und zur Abwehr von Angriffen. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Berechtigtes Interesse"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["Pseudonyme technische Daten"],
+                          },
+                          " (Kennungen, Fehler, Anzahlen, Zeitmessungen und technischer Kontext) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Für Zuverlässigkeit und Sicherheit. Infrastruktur- und Anbieterprotokolle können auch Informationen zu Netzwerk, Anfragen oder Datenbank enthalten. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Berechtigtes Interesse"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["Kommunikation"],
+                          },
+                          " (Kontaktdaten, Nachrichten, Meldungen und Daten) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Zur Kommunikation mit Ihnen und zur Bearbeitung von Anfragen oder Meldungen. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Berechtigtes Interesse an der Kommunikation mit Ihnen. ",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Die oben genannten personenbezogenen Daten.",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Zur Erfüllung gesetzlicher Pflichten und rechtmäßiger Behördenanfragen. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Unsere gesetzliche Verpflichtung."],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Die oben genannten personenbezogenen Daten.",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Zur Verhinderung von Betrug, unerwünschten Nachrichten und unbefugten Aktivitäten. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Unsere gesetzliche Verpflichtung."],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Die oben genannten personenbezogenen Daten.",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["Um uns in Rechtsverfahren zu verteidigen."],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Berechtigtes Interesse an der Abwehr von Rechtsansprüchen. ",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Die oben genannten personenbezogenen Daten.",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Für Fusionen, Übernahmen oder Aufspaltungen, auch mit Beteiligten außerhalb der EU. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Berechtigtes Interesse an Unternehmenstransaktionen. ",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["Konten-Upgrade/Datenzusammenführung"],
+                          },
+                          " (Nutzerinhalte, Geräte und Einstellungen) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " Zur Übertragung von Gastaktivitäten auf ein registriertes Konto. ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Ihre Einwilligung und unser berechtigtes Interesse.",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["E-Mail-Authentifizierung"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Adresse, Konto-/Gerätezuordnung, Prüfcodes und Prüfstatus sowie Missbrauchsschutzdaten für Anmeldung und Wiederherstellung.",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Berechtigtes Interesse an der Kontoverifizierung und der Verhinderung von Missbrauch.",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Abgeleitete Analyse- und Rangordnungsinformationen",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Meinungsgruppen, Präferenzen und Ergebnisse auf Basis individueller numerischer Eingaben: Polis-Stimmenmatrizen, BWS- und Paarvergleiche sowie QV-Punkteverteilungen.",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Einwilligung in die Teilnahme und Analyse sowie, soweit erforderlich, eine zusätzliche Voraussetzung für sensible Daten. Für die weitere Aufbewahrung nach Widerruf ist eine eigenständige Rechtsgrundlage erforderlich.",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Projekte, Organisationen, Dokumente und Importe",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Berechtigungen, Kontakte, Dateien und Inhalte für die Verwaltung. Importe können Aussagen, Stimmen, Teilnehmerkennungen und Zeitstempel von Personen enthalten, die den Dienst nicht nutzen.",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Angeforderte Dienste und berechtigte Interessen an autorisierten Projekten und Importen unter Wahrung der Rechte Betroffener und weiterer erforderlicher rechtlicher Voraussetzungen.",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Automatische Sprachdetektion, optionale KI-Unterstützung und dynamische Übersetzung",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Text, unveröffentlichte Entwürfe, Aussagen, Zusammenfassungen und Verarbeitungsmetadaten zur Spracherkennung, angeforderten Übersetzung sowie für KI-Vorschläge und -Beschreibungen.",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Die Rechtsgrundlage des zugrunde liegenden Inhalts; wo erforderlich, gesonderte Einwilligung für die optionale Verarbeitung.",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "E-Mail-Benachrichtigungen zur Diskussion, wenn aktiviert",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Adressen, Einstellungen, Sprache, Zustellverlauf, Aktionslinks sowie Abmeldungen und Beschwerden für gewählte Benachrichtigungen und deren Zustellung.",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Einwilligung, soweit erforderlich; angeforderte Änderungen von Einstellungen; berechtigtes Interesse an zuverlässiger, missbrauchsfreier Zustellung.",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "Löschung, Wiederherstellung und eingeschränkte Fallaufzeichnungen",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Anträge, Nachweise der Inhaberschaft, Fristen sowie begrenzte Fall- und Löschungsnachweise zur Wiederherstellung, Löschung und Verhinderung der Wiederherstellung gelöschter Daten.",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "Ihr Antrag, gesetzliche Pflichten und begründete Interessen an Sicherheit oder Rechtsansprüchen.",
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Inhalte und Abstimmungsmuster können politische Meinungen oder andere sensible Angaben offenbaren. Dafür ist eine einschlägige rechtliche Voraussetzung zu erfüllen, einschließlich ausdrücklicher Einwilligung, wo erforderlich. Vermeiden Sie unnötige persönliche Angaben über sich oder andere.",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["3. Mit wem teilen wir Ihre persönlichen Daten?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.1. Je nach Funktion und Berechtigungen zählen zu den Empfängern: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  "Sie selbst, für Kontozugriff und die Ausübung Ihrer Rechte;",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Besucher, für öffentliche Informationen und die oben beschriebenen zulässigen Exporte;",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Befugte Organisatoren und Mitarbeitende für Verwaltung, zugangsbeschränkte Antworten, Exporte und Moderation. Organisatoren sind für ihre anschließende Nutzung und Erhebung verantwortlich;",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Unser Personal und unsere Anbieter mit angemessenen Zugriffsbeschränkungen und Vereinbarungen zur Auftragsverarbeitung; sowie",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  " Behörden, soweit die Offenlegung gesetzlich vorgeschrieben ist. ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.2. Zur Verarbeitung außerhalb des EWR gehören KI- und Übersetzungsdienste in den USA sowie weltweite Prüf- und Sicherheitsdienste. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.3. Wo erforderlich, stützen sich Übermittlungen auf geltende Angemessenheitsbeschlüsse, genehmigte Rahmenregelungen oder Standardvertragsklauseln mit einschlägigen Sicherheitsmaßnahmen. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.4. Auskünfte zu Empfängern, Standorten und geltenden Schutzmaßnahmen bei Übermittlungen einschließlich vertraglicher Garantien erhalten Sie unter legal@zkorum.com. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.5. Wir können anonyme Aggregate aufbewahren oder weitergeben. Allein das Entfernen von Kontoverknüpfungen garantiert keine Anonymität: Identifizierbare Texte, Muster und Kleingruppenergebnisse bleiben personenbezogene Daten. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "3.6. Wir erteilen erforderliche Anweisungen zur Löschung, Berichtigung oder Einschränkung und benachrichtigen Empfänger. Unabhängige Downloads, Veröffentlichungen oder Suchmaschinenkopien können wir nicht aus der Ferne löschen. Anbieter dürfen Daten für eigene rechtmäßige Zwecke aufbewahren. Antworten Sie einem Organisator, erhält er Ihre E-Mail-Adresse und Nachricht.",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: [
+              "4. Wie lange speichern wir Ihre personenbezogenen Daten?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.1. Wir bewahren Kontodaten auf, solange sie für die Zwecke in Abschnitt 2 erforderlich sind. Ein Widerruf beendet die einwilligungsbasierte Verarbeitung, sofern keine eigenständige Rechtsgrundlage gilt. Abschnitt 6.7 erläutert Kontolöschung und Wiederherstellung. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.2. Wird die Kontolöschung angenommen, endet der Zugriff und die Teilnahme wird bei neuen Live-Berechnungen nicht mehr berücksichtigt. Persönliche Aussagen werden in Live-Ansichten ausgeblendet. Gespeicherte Zwischenstände und Momentaufnahmen können zulässige Aussagetexte und vorhandene Übersetzungen ohne öffentliche Zuordnung zum Konto behalten; numerische Eingaben und gespeicherte Ergebnisse bleiben unverändert. Offene Ergebnisse werden zeitversetzt aktualisiert. Erforderliche Wiederherstellungsdaten bleiben 15 Tage lang privat und können anschließend endgültig gelöscht werden. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Die numerischen Eingaben gespeicherter Ergebnisse bewahren wir für Abstimmungsanalysen und Neuberechnungen unbefristet auf. Kontoverknüpfungen werden bei der endgültigen Bereinigung entfernt.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Die Bereinigung erfolgt ohne unangemessene Verzögerung, muss aber nicht bei Ablauf der Wiederherstellungsfrist abgeschlossen sein. Verzögerungen verlängern weder die Wiederherstellungsmöglichkeit noch gesetzliche Fristen.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.3. Aufbewahrt werden die Eingaben, die in gespeicherte Ergebnisse eingeflossen sind, nicht jeder Stimmzettel und jede Berechnung. Bei einer gewöhnlichen Löschung werden gespeicherte Zahlen nicht neu berechnet. Gesonderte Berichtigungen oder Analysen können sie ändern. Historische KI-Beschreibungen werden nicht automatisch umgeschrieben; für identifizierende Auszüge gelten weiterhin Löschungsrechte. Bei berechtigter Löschung werden betroffene Ausgaben und Übersetzungen entfernt oder geschwärzt, ohne Ersatz zu erzeugen. Bei Wiedereröffnung bleibt gelöschte oder dauerhaft entkoppelte Teilnahme ausgeschlossen. Mit einer Diskussion oder einem Projekt werden die ausschließlich dazugehörigen Ergebnisse und Eingaben entfernt. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Solange eine Diskussion geschlossen ist, können Live-Ergebnisse mit aktuell zulässigen Eingaben aktualisiert werden. Abschlussergebnisse beruhen auf den beim Schließen gesicherten Eingaben. Moderation kann das Abschlussergebnis unter demselben Zwischenstandslink aktualisieren, bis es bei Wiedereröffnung unter diesem Link festgeschrieben wird. Für Meinungsgruppenanalysen können wir geprüfte Umfrageantworten über eine nur im jeweiligen Zwischenstand gültige Teilnehmernummer verknüpfen und aufbewahren, um Gruppensummen neu zu berechnen. Diese Datensätze enthalten keinen Freitext und veröffentlichen keine individuellen Entscheidungen. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.4. Dateien bleiben erhalten, solange ihr Projekt oder eine andere zulässige gemeinsame Nutzung sie benötigt. Bestehende Exporte können später gelöschte Inhalte enthalten. Downloads laufen spätestens 30 Tage nach Erstellung ohne Verlängerung ab. Eine gewöhnliche Löschung schreibt sie nicht um; neue Exporte berücksichtigen den aktuellen Löschstand. Abgelaufene Dateien werden zeitnah bereinigt. Für gesonderte Löschungsanträge gilt Abschnitt 6. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.5. Prüfcodes sowie Aktions- und Wiederherstellungstoken laufen ab und werden bereinigt. Erforderliche Nachweise zu Missbrauchsschutz und ausgemusterten Zugangsdaten bleiben für ihren Schutzzweck erhalten.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.6. E-Mail-Einstellungen, Abmeldungen und Zustellnachweise werden aufbewahrt, um Ihre Wahl zu berücksichtigen und Fehler zu beheben. Bei Kontolöschung werden Ihre Links ungültig und unnötige Empfängerdaten entfernt. Rohdaten zu Zustellereignissen werden nach Verarbeitung oder Fehlerbehebung gelöscht.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.7. Unsere CloudWatch-Anwendungs- und Datenbankprotokolle werden jeweils 180 Tage aufbewahrt. Fristen der Anbieter variieren. Eine Kontolöschung löscht nicht jedes Protokoll. Zugangsbeschränkte Nachweise für Support, Moderation, Sicherheit oder Rechtsangelegenheiten können länger für ihren konkreten Zweck erhalten bleiben, nicht als vollständiges Kontoarchiv.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.8. Gelöschte Daten können nach ihrer Entfernung aus dem laufenden System noch höchstens 30 Tage in zugangsbeschränkten Sicherungen verbleiben. Sie stehen dort nicht zur gewöhnlichen Nutzung bereit. Kopieren oder Wiederherstellen startet die Frist nicht neu; Löschanweisungen werden erneut umgesetzt, bevor wiederhergestellte Daten zugänglich werden.",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: [
+              "5. Wie stellen wir die Sicherheit Ihrer persönlichen Daten sicher?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Wir setzen angemessene Zugriffskontrollen, Verschlüsselung, zugangsbeschränkte Sicherungen, Datenminimierung und Sicherheitsüberwachung ein. Die Authentifizierung nutzt Prüfcodes und kryptografische Schlüssel statt gespeicherter Kontopasswörter. Kein Dienst kann absolute Sicherheit garantieren. ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: [
+              "6. Ihre Rechte bezüglich Ihrer personenbezogenen Daten",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.1. Nutzen Sie die Kontofunktionen oder schreiben Sie an legal@zkorum.com, auch bei importierten Daten über Personen ohne Konto. Identität oder Inhaberschaft prüfen wir verhältnismäßig, nicht zwingend anhand von Ausweisdokumenten. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.2. Je nach Verarbeitung und Rechtsgrundlage haben Sie folgende Rechte: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: ["Recht auf Auskunft über Ihre Daten"],
+              },
+              {
+                tag: "li",
+                children: ["Recht auf Berichtigung Ihrer Daten"],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Recht auf Widerspruch gegen die Verarbeitung Ihrer personenbezogenen Daten",
+                ],
+              },
+              {
+                tag: "li",
+                children: ["Recht auf Einschränkung der Datenverarbeitung"],
+              },
+              {
+                tag: "li",
+                children: ["Recht auf Löschung Ihrer Daten"],
+              },
+              {
+                tag: "li",
+                children: [
+                  "Recht auf Widerruf Ihrer zuvor erteilten Einwilligung",
+                ],
+              },
+              {
+                tag: "li",
+                children: ["Recht auf Datenübertragbarkeit"],
+              },
+              {
+                tag: "li",
+                children: [
+                  " Recht, Beschwerden bei der zuständigen Datenschutzbehörde einzureichen. ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.3. Gesetzlich zulässige oder vorgeschriebene Einschränkungen dieser Rechte erläutern wir Ihnen. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.4. Die Ausübung Ihrer Rechte ist kostenlos. Wir antworten ohne unangemessene Verzögerung, in der Regel binnen eines Monats. Bei komplexen oder zahlreichen Anträgen können bis zu zwei weitere Monate nötig sein; eine Verlängerung begründen wir im ersten Monat. Bei offensichtlich unbegründeten oder exzessiven Anträgen müssen wir eine rechtmäßige Ablehnung oder angemessene Gebühr begründen. Antwortfristen rechtfertigen keinen Aufschub einer erforderlichen Löschung. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.5. Im Rahmen Ihrer Berechtigungen können Sie Inhalte und Einstellungen verwalten und unterstützte Beiträge nach den Regeln für offene bzw. geschlossene Aktivitäten ändern oder zurückziehen. Konto- und Inhaltslöschung sind getrennte Vorgänge. Soll Ihr Text auch aus gespeicherten Zwischenständen entfernt werden, verwalten Sie die Inhalte vor der Kontolöschung. Eine ausdrückliche Inhaltslöschung entfernt Text, Versionen, Übersetzungen und Zuordnung ohne Wiederherstellungsfrist aus der Anzeige. Für einen berechtigten Löschungsantrag müssen Sie nicht jeden Beitrag selbst löschen. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Wo dies nach Abschluss möglich ist, können Sie Ihren gesamten Abstimmungsbeitrag zurückziehen, nicht einzelne Stimmen oder Vergleiche. Damit bleibt er bei neuen Live-Berechnungen unberücksichtigt; aufbewahrte Eingaben und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Ziehen Sie eine Pflichtumfrage zurück, zählen Ihre Stimmen nicht mehr für Live-Berechnungen. Bei einer freiwilligen Umfrage betrifft die Rücknahme nur die Umfrageantworten. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Rücknahmen verändern keine gespeicherten Ergebnisse. Nach dauerhafter Entkopplung lassen sich getrennte numerische Datensätze über das Konto weder abrufen noch ändern oder zurückziehen. Auch ein neues Konto kann sie nicht wieder beanspruchen.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Eine Projektlöschung umfasst die zugehörigen Diskussionen, Dokumente sowie die ausschließlich diesem Projekt gehörenden Ergebnisse und Eingaben. Vor der Löschung einer Organisation müssen ihre allein gehaltenen Projekte übertragen oder gesondert gelöscht werden. Gemeinsam gehaltene Projekte bleiben bei den übrigen Eigentümern. Eine Löschung ist kein umkehrbares Archivieren.",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["6.6. Sicherheitsaufzeichnungen:"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Begrenzte Nachweise zu Missbrauchsschutz, gesperrten Zugangsdaten, Abmeldungen, Löschung, Sicherheit oder Rechtsangelegenheiten können zweckgebunden erhalten bleiben. Nicht aufbewahrt werden dafür vollständige Authentifizierungsnachweise, geheime Prüfdaten oder eine allgemeine Kopie Ihres gelöschten Kontos. ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["6.7. Wie Sie Ihr Konto löschen:"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Beantragen Sie die Löschung über die Kontofunktionen. Verhindern Ihre Aufgaben in einer Organisation die Löschung auf diesem Weg, kontaktieren Sie uns. Erst mit Annahme des Antrags beginnt die 15-tägige Wiederherstellungsfrist; ein abgelehnter Antrag setzt sie nicht in Gang. Abschnitt 4 erläutert, was ausgeblendet, gelöscht oder aufbewahrt wird. ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Bei Annahme:"],
+                  },
+                  " Sitzungen werden widerrufen; weitere kontobezogene E-Mails und private Vorgänge werden gestoppt. Bereits ausgelöste Vorgänge können noch abgeschlossen werden. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["In den nächsten 15 Tagen:"],
+                  },
+                  " Die Wiederherstellung setzt einen Nachweis der Inhaberschaft und den ausdrücklichen Widerruf der Löschung vor Fristablauf voraus, mit einem unterstützten Nachweis oder den ursprünglichen Geräteschlüsseln des Gastkontos. Reine Wiederherstellungsdaten sind vom gewöhnlichen Zugriff, historischen Ansichten und neuen Exporten ausgeschlossen. Für bestehende Exporte gilt Abschnitt 4.4. ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Nach Ablauf der 15-tägigen Frist:"],
+                  },
+                  " Ihr Konto kann nicht mehr wiederhergestellt werden. Die Bereinigung entfernt private Konto- und Wiederherstellungsdaten sowie unnötige Kontoverknüpfungen. Gespeicherte Ergebnisse können weiterhin zulässige Aussagetexte und vorhandene Übersetzungen enthalten, ohne Ihren Benutzernamen oder Profillink. Haben Sie die Aussage selbst gelöscht, bleiben ihr Text und ihre Übersetzungen auch dort verborgen. ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Die Wiederherstellung macht zulässige Daten wieder zugänglich, die allein wegen der Kontolöschung verborgen waren. Sie reaktiviert keine widerrufenen Sitzungen und macht gesonderte Löschungen, Rücknahmen, Gastkonto-Zusammenführungen oder Moderationsentscheidungen nicht rückgängig.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Gemeinsame Organisationen und Projekte sowie Beiträge anderer bleiben bei einer Kontolöschung bestehen. Projekteigene Startaussagen bleiben ohne öffentliche Zuordnung zu Ihnen erhalten. Ihre Löschung erfordert eine gesonderte Berechtigung.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " Für gesetzliche Löschungsanträge müssen Sie den Ablauf der Wiederherstellungsfrist nicht abwarten. Mit der Kontolöschung verzichten Sie nicht auf Ihre gesetzlichen Datenschutzrechte. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.8. Beschwerden richten Sie an ",
+              {
+                tag: "a",
+                children: ["legal@zkorum.com"],
+                href: "mailto:legal@zkorum.com",
+              },
+              " oder direkt an eine zuständige Datenschutzaufsichtsbehörde, etwa die französische CNIL (",
+              {
+                tag: "a",
+                children: ["www.cnil.fr"],
+                href: "http://www.cnil.fr/",
+                external: true,
+              },
+              "). ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: [
+              "7. Wichtige Informationen für Teilnehmende in Kalifornien",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.1. Nach dem California Consumer Privacy Act (CCPA) entsprechen die in den letzten 12 Monaten erhobenen, verwendeten und weitergegebenen Kategorien den oben genannten, jeweils für die angegebenen Zwecke. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.2. Wir haben keine personenbezogenen Informationen gegen Geld oder eine andere geldwerte Gegenleistung verkauft. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.3. Über den in Abschnitt 6 genannten Weg können Sie Auskunft, Löschung und Informationen über unsere Verfahren verlangen. Wir prüfen Anträge und können einen Nachweis verlangen, dass eine Vertretung in Ihrem Namen handeln darf. ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.4. Die Ausübung Ihrer Rechte wirkt sich nicht auf Preise oder Dienstqualität aus, außer soweit dies gesetzlich zulässig ist. ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["8. Änderungen dieser Datenschutzerklärung"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Über wesentliche Änderungen beim Datenschutz informieren wir Sie per E-Mail oder in Agora. Die aktuelle Erklärung und ihr Änderungsdatum finden Sie auf unserer Website. ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["9. Haben Sie Fragen?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " Kontaktieren Sie unsere für den Datenschutz zuständige Person: ",
+              {
+                tag: "a",
+                children: ["legal@zkorum.com"],
+                href: "mailto:legal@zkorum.com",
+              },
+              ". ",
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  hi: {
+    title: "गोपनीयता नीति",
+    automatedTranslationNotice: {
+      title: "स्वचालित अनुवाद",
+      statement:
+        "इस गोपनीयता नीति का स्वचालित रूप से अनुवाद किया गया है। अंग्रेजी संस्करण ही एकमात्र आधिकारिक संस्करण है और किसी भी विसंगति की स्थिति में मान्य होगा।",
+      viewEnglish: "प्रामाणिक अंग्रेज़ी संस्करण देखें",
+      returnToTranslation: "अनुवाद पर वापस जाएँ",
+    },
+    nodes: [
+      {
+        tag: "p",
+        children: [
+          {
+            tag: "strong",
+            children: ["अंतिम बार अपडेट किया गया:"],
+          },
+          ": 2026/10/14 (YYYY/MM/DD)",
+        ],
+      },
+      {
+        tag: "p",
+        children: [
+          " Agora Citizen Network विकसित किया गया है: ",
+          {
+            tag: "a",
+            children: ["ZKorum SAS"],
+            href: "https://www.societe.com/societe/zkorum-984736173.html",
+            external: true,
+          },
+          ". ",
+        ],
+      },
+      {
+        tag: "p",
+        children: [
+          " इस सूचना में वर्णित निजी डेटा के लिए ZKorum SAS (“Agora” या “हम”) ज़िम्मेदार है। ",
+        ],
+      },
+      {
+        tag: "p",
+        children: [
+          " संपर्क: ",
+          {
+            tag: "a",
+            children: ["legal@zkorum.com"],
+            href: "mailto:legal@zkorum.com",
+          },
+          "। कैलिफ़ोर्निया के निवासी अनुभाग 7 देखें। ",
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["सामग्री की दृश्यता और भागीदारी रिकॉर्ड"],
+          },
+          {
+            tag: "p",
+            children: [
+              " पहुँच संबंधी प्रतिबंधों के अधीन, प्रकाशित सामग्री और परिणाम सामान्यतः सार्वजनिक होते हैं। असूचीबद्ध चर्चाएँ लिंक से उपलब्ध रह सकती हैं; खोज से बाहर होने का अर्थ यह नहीं कि वे गोपनीय हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " आप बिना खाते के सामग्री देख सकते हैं। भाग लेने के लिए: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["अतिथि:"],
+                  },
+                  " जहाँ अनुमति हो, आप डिवाइस से जुड़े खाते के ज़रिए भाग ले सकते हैं। सहेजी गई कुंजियाँ खोने पर खाते तक पहुँच या उसकी बहाली संभव नहीं रह सकती। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["पंजीकृत खाते:"],
+                  },
+                  " उपलब्ध सत्यापन विधियों में शामिल हैं: ",
+                  {
+                    tag: "ul",
+                    children: [
+                      {
+                        tag: "li",
+                        children: [
+                          { tag: "strong", children: ["ईमेल पता:"] },
+                          " एक बार इस्तेमाल होने वाला कोड पते पर आपका नियंत्रण सिद्ध करता है, आपकी पहचान या यह नहीं कि आप एक ही बार पंजीकृत हैं। ",
+                        ],
+                      },
+                      {
+                        tag: "li",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["फ़ोन नंबर:"],
+                          },
+                          " एसएमएस के माध्यम से भेजे गए एक बार के कोड से सत्यापित ",
+                        ],
+                      },
+                      {
+                        tag: "li",
+                        children: [
+                          {
+                            tag: "a",
+                            children: ["Rarimo"],
+                            href: "https://rarimo.com/privacy-notice.html",
+                            external: true,
+                          },
+                          ": पासपोर्ट-आधारित ज़ीरो-नॉलेज प्रूफ (ZKP) सत्यापन ",
+                        ],
+                      },
+                    ],
+                  },
+                  " चर्चाओं में कोई विशेष विधि आवश्यक हो सकती है। पासपोर्ट सत्यापन में पात्रता संबंधी जानकारी प्रकट होती है, आपके पासपोर्ट की छवि, नंबर, नाम या फ़ोटो नहीं। ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              {
+                tag: "strong",
+                children: ["खाता उन्नयन:"],
+              },
+              " अतिथि की गतिविधि को पंजीकृत खाते में मिलाया जा सकता है। उस खाते के मौजूदा चयनों को प्राथमिकता मिलती है। यह विलय वापस नहीं लिया जा सकता और इससे दो पंजीकृत खाते नहीं जोड़े जा सकते। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " प्रकाशित सामग्री के साथ आपका चुना हुआ या स्वतः बना उपयोगकर्ता नाम दिख सकता है। यह आपका असली नाम होना ज़रूरी नहीं है। ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["आपकी जानकारी कौन देख सकता है?"],
+          },
+          {
+            tag: "p",
+            children: [" पहुँच गतिविधि और अनुमतियों पर निर्भर करती है: "],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  "प्रकाशित सामग्री, परिणाम, उपयोगकर्ता नाम और परियोजना या संगठन के संपर्क सार्वजनिक हो सकते हैं। उनकी प्रतिलिपि बनाई जा सकती है या उन्हें खोज सूचकांक में शामिल किया जा सकता है।",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "प्रमाणीकरण विवरण, निजी कुंजियाँ और खाते की सेटिंग प्रकाशित नहीं की जातीं।",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  " संबंध हटाए जाने तक भागीदारी खाते से जुड़ी रहती है। प्रतिभागी द्विघात मतदान (QV) में अपने अंकों का बँटवारा देख सकते हैं। QV के इनपुट सुरक्षित रखने से व्यक्तिगत मतपत्र न तो प्रकाशित होते हैं, न उनका निर्यात उपलब्ध होता है। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "सर्वेक्षण के व्यक्तिगत उत्तर और पूरे परिणाम देखने के लिए स्वामी-स्तर की अनुमति चाहिए। इसमें बिना छिपाए गए समेकित आँकड़े भी शामिल हैं। सार्वजनिक आँकड़ों में छोटे समूह छिपाए जा सकते हैं।",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "जहाँ निर्यात चालू है, वहाँ चर्चा तक पहुँच रखने वाला कोई भी व्यक्ति, डिवाइस से जुड़े अतिथि भी, मानक निर्यात प्राप्त कर सकता है। इनमें कथन, लेखकों को दोबारा दी गई आईडी, समय-मुद्राएँ, वोटों के योग और अनुमत समेकित सर्वेक्षण परिणाम होते हैं।",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "जहाँ व्यक्तिगत वोटों का निर्यात उपलब्ध है, उसमें चयन, प्रतिभागी आईडी, कथनों के संदर्भ और समय-मुद्राएँ होती हैं। भागीदारी के किसी अतिरिक्त प्रकटीकरण और उसके प्राप्तकर्ताओं की जानकारी पहले दी जाती है और जहाँ ज़रूरी हो, सहमति ली जाती है।",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  " रिपोर्ट, मॉडरेशन के कारण और संबंधित व्यक्तियों की पहचान अधिकृत कर्मचारियों या आयोजकों को उपलब्ध होती हैं। ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " साझी निर्यात आईडी से कथन, वोट और सर्वेक्षण उत्तर आपस में जोड़े जा सकते हैं। नई आईडी दिए जाने पर भी पाठ, समय-मुद्राओं, मतदान के पैटर्न या छोटे समूहों से प्रतिभागियों की पहचान हो सकती है। मानक सर्वेक्षण निर्यात में लॉगिन ईमेल नहीं होते, लेकिन खुले उत्तरों में संपर्क विवरण हो सकते हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " ये नियम निर्यात के प्रारूप पर निर्भर नहीं करते। क़ानून के अधीन प्राप्तकर्ता फ़ाइलें रख सकते हैं, उन्हें जोड़ सकते हैं या फिर प्रकाशित कर सकते हैं। स्वतंत्र प्रतियों के बारे में अनुभाग 3.6 देखें। ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["AT Protocol माइग्रेशन की योजना"],
+          },
+          {
+            tag: "p",
+            children: [
+              " AT Protocol पर संभावित स्थानांतरण से सार्वजनिक सामग्री, व्यक्तिगत वोट और पहचानकर्ता Agora के नियंत्रण से बाहर स्वतंत्र सेवाओं के साथ साझा हो सकते हैं, जिनमें यूरोपीय आर्थिक क्षेत्र के बाहर की सेवाएँ भी शामिल हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " प्रतिबंधित चर्चाओं की व्यवस्था अभी तय नहीं है। पहुँच नियंत्रण एंड-टू-एंड एन्क्रिप्शन नहीं हैं और अधिकृत पाठकों को डेटा की प्रतिलिपि बनाने से नहीं रोक सकते। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " स्थानांतरण से पहले हम बदलाव और विकल्प बताएँगे, यह सूचना अपडेट करेंगे और आवश्यक सहमति लेंगे। इससे मौजूदा प्रतिबंधित भागीदारी को प्रकाशित करने की अनुमति नहीं मिलती। ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["तृतीय-पक्ष सेवाएँ"],
+          },
+          {
+            tag: "p",
+            children: [
+              " प्रदाता अपनी सेवाओं के लिए ज़रूरी जानकारी संसाधित करते हैं, जिसमें नेटवर्क पते शामिल हैं। उनके गोपनीयता नोटिस बताते हैं कि वे डेटा कैसे संसाधित करते हैं: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Rarimo"],
+                    href: "https://rarimo.com/privacy-notice.html",
+                    external: true,
+                  },
+                  " (वैश्विक) शून्य-ज्ञान पहचान प्रमाणों के लिए। सुरक्षा और सेवा संचालन के लिए आईपी पतों को संसाधित कर सकता है। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Twilio"],
+                    href: "https://www.twilio.com/en-us/legal/privacy",
+                    external: true,
+                  },
+                  " को SMS सत्यापन और दुरुपयोग की रोकथाम के लिए आपका पूरा नंबर मिलता है। Agora एक सुरक्षित हैश और नंबर के कुछ हिस्से तथा देश संबंधी जानकारी रखता है। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Cloudflare"],
+                    href: "https://www.cloudflare.com/privacypolicy/",
+                    external: true,
+                  },
+                  " दुरुपयोग का पता लगाने और सेवा सुधारने के लिए नेटवर्क और ब्राउज़र संकेत संसाधित करता है। सक्रिय प्रॉक्सी और सुरक्षा सेवाएँ ट्रैफ़िक और सामग्री भी संभालती हैं। देखें: ",
+                  {
+                    tag: "a",
+                    children: ["Turnstile Privacy Addendum"],
+                    href: "https://www.cloudflare.com/turnstile-privacy-policy/",
+                    external: true,
+                  },
+                  ". ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Amazon Web Services"],
+                    href: "https://aws.amazon.com/privacy/",
+                    external: true,
+                  },
+                  " होस्टिंग, भंडारण, ईमेल और निदान सामान्यतः आयरलैंड में तथा Bedrock/Mistral एआई प्रसंस्करण अमेरिका में प्रदान करता है। ईमेल के लिए प्राप्तकर्ता के पते और संदेश चाहिए; एआई संबंधित पाठ और संदर्भ इस्तेमाल करता है। Bedrock के पूरे इनपुट और आउटपुट की लॉगिंग बंद है। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Google Cloud Platform"],
+                    href: "https://cloud.google.com/terms/cloud-privacy-notice",
+                    external: true,
+                  },
+                  " वैकल्पिक अनुवाद और ज़रूरत पड़ने पर भाषा पहचान के लिए अमेरिका में पाठ संसाधित करता है। अनुवाद बंद होने पर भी स्वतः भाषा पहचान बंद नहीं की जा सकती। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Plausible Analytics"],
+                    href: "https://plausible.io/data-policy",
+                    external: true,
+                  },
+                  " पेज और तकनीकी जानकारी से बिना कुकी के विश्लेषण करता है। इसके लिए लॉगिन विवरण या ड्राफ़्ट नहीं लिए जाते। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "a",
+                    children: ["Sentry"],
+                    href: "https://sentry.io/privacy/",
+                    external: true,
+                  },
+                  " को हमारी यूरोपीय संघ की कॉन्फ़िगरेशन के ज़रिए निदान संबंधी डेटा और त्रुटि होने पर रिकॉर्ड किए गए छिपे विवरण वाले इंटरैक्शन रीप्ले मिलते हैं। इनमें ब्राउज़र, पेज, रूट, इंटरैक्शन और नेटवर्क की जानकारी शामिल है। विवरण छिपाने से गुमनामी की गारंटी नहीं होती। ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " हमारा स्वयं होस्ट किया गया Reacher पूरा ईमेल पता इस्तेमाल करके उसकी वैधता जाँचता है और मेल सर्वर या सत्यापन प्रदाताओं से संपर्क कर सकता है। एआई और अनुवाद अनुरोधों के साथ खाता या संपर्क पहचानकर्ता नहीं भेजे जाते, लेकिन पाठ के भीतर मौजूद पहचान योग्य जानकारी नहीं हटाई जाती। ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["कुकीज़ और विश्लेषण"],
+          },
+          {
+            tag: "p",
+            children: [
+              " हम विज्ञापन या कई वेबसाइटों पर नज़र रखने वाली कुकी इस्तेमाल नहीं करते और विज्ञापन के लिए डेटा नहीं बेचते। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " ब्राउज़र में कुंजियाँ, सत्र की जानकारी, प्राथमिकताएँ और ड्राफ़्ट तब तक रहते हैं जब तक स्टोरेज साफ़ न किया जाए। स्थानीय रूप से सहेजने से ड्राफ़्ट अपलोड नहीं होते। भेजने, आयात करने या एआई प्रसंस्करण का अनुरोध करने पर संबंधित इनपुट भेजा जाता है। सर्वर से हटाने पर डिवाइस की हर प्रति नहीं मिटती। ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["1. यह गोपनीयता नीति कब लागू होती है?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " यह सूचना तब लागू होती है जब आप हमारी वेबसाइट या ऐप इस्तेमाल करते हैं या हमसे संपर्क करते हैं। ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: [
+              "2. हम कौन सा व्यक्तिगत डेटा संसाधित करते हैं और क्यों?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " हमें आपसे, आपके डिवाइस से और आयोजकों या आयात के ज़रिए डेटा मिलता है। तालिका में उद्देश्य और क़ानूनी आधार दिए हैं; आपके अधिकार अनुभाग 6 में बताए गए हैं। ",
+            ],
+          },
+          {
+            tag: "table",
+            children: [
+              {
+                tag: "thead",
+                children: [
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "th",
+                        children: ["कौन सा व्यक्तिगत डेटा?"],
+                      },
+                      {
+                        tag: "th",
+                        children: ["क्यों?"],
+                      },
+                      {
+                        tag: "th",
+                        children: ["कानूनी आधार?"],
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                tag: "tbody",
+                children: [
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["डिवाइस पहचानकर्ता और सत्र"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " प्रमाणीकरण, बहाली और दुरुपयोग की रोकथाम के लिए सार्वजनिक कुंजी पहचानकर्ता, ब्राउज़र व डिवाइस की जानकारी और सत्र की स्थिति। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["वैध हित"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "बंद हो चुकी कार्यक्रम-टिकट जाँच के रिकॉर्ड",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " पुराने सत्यापन पहचानकर्ता, तिथियाँ और मेटाडेटा; अब इनका उपयोग पहुँच या पात्रता तय करने के लिए नहीं होता। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["वैध हित"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["प्रमाणीकरण डेटा - फ़ोन नंबर"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " प्रमाणीकरण के लिए नंबर का सत्यापन, सुरक्षित हैश, नंबर का हिस्सा और देश की जानकारी तथा दुरुपयोग-रोधी रिकॉर्ड। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["वैध हित"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "प्रमाणीकरण डेटा - पासपोर्ट जीरो-नॉलेज प्रूफ (Rarimo)",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " पात्रता और स्वामित्व की जाँच के लिए पासपोर्ट से प्राप्त अद्वितीयता पहचानकर्ता, नागरिकता, लिंग और आयु-सीमा का प्रमाण; पूरी जन्मतिथि नहीं ली जाती। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["वैध हित"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["खाता जानकारी"],
+                          },
+                          " (उपयोगकर्ता नाम, भाषाएँ, प्राथमिकताएँ, स्थिति और अनुमतियाँ) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " आपके खाते, प्राथमिकताओं, अनुमतियों और सूचनाओं के प्रबंधन के लिए। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["आपकी सहमति"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["आपके द्वारा की गई क्रियाएँ"],
+                          },
+                          " (चर्चाएँ, कथन, सहमति/असहमति/छोड़ने के वोट, सर्वेक्षण के चयन व खुले उत्तर, सबसे अधिक/कम पसंद और जोड़ी में तुलनाएँ तथा द्विघात मतदान में अंकों का बँटवारा) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " भागीदारी और परिणामों के लिए सामग्री, चयन और समय-मुद्राएँ। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["आपकी सहमति"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["IP पता"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " सेवा की सुरक्षा और हमलों की रोकथाम के लिए। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["वैध हित"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["छद्मनामिक तकनीकी डेटा"],
+                          },
+                          " (पहचानकर्ता, त्रुटियाँ, गिनती, समय-माप और तकनीकी संदर्भ) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " विश्वसनीयता और सुरक्षा के लिए। बुनियादी ढाँचे और प्रदाताओं के लॉग में नेटवर्क, अनुरोध या डेटाबेस संबंधी जानकारी भी हो सकती है। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["वैध हित"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["चर्चा"],
+                          },
+                          " (संपर्क विवरण, संदेश, रिपोर्ट और तिथियाँ) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " आपसे संवाद करने और अनुरोधों या रिपोर्ट पर कार्रवाई करने के लिए। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [" आपसे संवाद करने में वैध हित। "],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["उपरोक्त व्यक्तिगत डेटा।"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " क़ानूनी दायित्व और अधिकारियों के विधिसम्मत अनुरोध पूरे करने के लिए। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["हमारा कानूनी दायित्व।"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["उपरोक्त व्यक्तिगत डेटा।"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " धोखाधड़ी, अनचाहे संदेश और अनधिकृत गतिविधि रोकने के लिए। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["हमारा कानूनी दायित्व।"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["उपरोक्त व्यक्तिगत डेटा।"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "कानूनी कार्यवाही में अपना बचाव करने के लिए।",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " क़ानूनी दावों के विरुद्ध बचाव में वैध हित। ",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["उपरोक्त व्यक्तिगत डेटा।"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " विलय, अधिग्रहण या विभाजन के लिए, यूरोपीय संघ के बाहर के पक्षों के साथ भी। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [" व्यावसायिक लेन-देन में वैध हित। "],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["खाता उन्नयन/विलय डेटा"],
+                          },
+                          " (उपयोगकर्ता सामग्री, डिवाइस और प्राथमिकताएँ) ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          " अतिथि की गतिविधि पंजीकृत खाते में स्थानांतरित करने के लिए। ",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: ["आपकी सहमति और हमारा वैध हित।"],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          { tag: "strong", children: ["ईमेल प्रमाणीकरण"] },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "लॉगिन और बहाली के लिए पता, खाते या डिवाइस का संबंध, सत्यापन कोड और स्थिति तथा दुरुपयोग-रोधी रिकॉर्ड।",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "खाता प्रमाणीकरण और दुरुपयोग की रोकथाम में वैध हित।",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "व्युत्पन्न विश्लेषण और रैंकिंग जानकारी",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "व्यक्तिगत संख्यात्मक इनपुट के आधार पर राय समूह, वरीयताएँ और परिणाम: Polis वोट मैट्रिक्स, BWS व जोड़ी में तुलना के चयन और QV अंकों का बँटवारा।",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "भागीदारी और विश्लेषण के लिए सहमति तथा जहाँ आवश्यक हो, संवेदनशील डेटा के लिए एक अतिरिक्त शर्त। सहमति वापस लेने के बाद डेटा रखना जारी रखने के लिए स्वतंत्र क़ानूनी आधार चाहिए।",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["परियोजनाएँ, संगठन, दस्तावेज़ और आयात"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "प्रशासन के लिए अनुमतियाँ, संपर्क, फ़ाइलें और सामग्री। आयात में सेवा का उपयोग न करने वालों के कथन, वोट, प्रतिभागी पहचानकर्ता और समय-मुद्राएँ हो सकती हैं।",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "अनुरोधित सेवाएँ और अधिकृत परियोजनाओं व आयात में वैध हित, प्रभावित लोगों के अधिकारों और अन्य आवश्यक क़ानूनी शर्तों का सम्मान करते हुए।",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "स्वचालित भाषा पहचान, वैकल्पिक AI सहायता और गतिशील अनुवाद",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "भाषा पहचान, अनुरोधित अनुवाद और एआई के सुझावों व विवरणों के लिए पाठ, अप्रकाशित ड्राफ़्ट, कथन, सारांश और प्रसंस्करण मेटाडेटा।",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "मूल सामग्री पर लागू क़ानूनी आधार; जहाँ आवश्यक हो, वैकल्पिक प्रसंस्करण के लिए विशिष्ट सहमति।",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: ["चर्चा ईमेल अपडेट, यदि सक्षम है"],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "चुने गए अपडेट और उनके वितरण के प्रबंधन के लिए पते, प्राथमिकताएँ, भाषा, वितरण इतिहास, कार्रवाई लिंक और सदस्यता रद्द करने के अनुरोध या शिकायतें।",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "जहाँ आवश्यक हो सहमति; प्राथमिकताओं में अनुरोधित बदलाव; विश्वसनीय और दुरुपयोग-मुक्त वितरण में वैध हित।",
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    tag: "tr",
+                    children: [
+                      {
+                        tag: "td",
+                        children: [
+                          {
+                            tag: "strong",
+                            children: [
+                              "हटाना, पुनर्प्राप्त करना और प्रतिबंधित मामले के रिकॉर्ड",
+                            ],
+                          },
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "बहाली, डेटा मिटाने और मिटे डेटा की बहाली रोकने के लिए अनुरोध, स्वामित्व जाँच, समय-सीमाएँ और मामले व सफ़ाई के सीमित प्रमाण।",
+                        ],
+                      },
+                      {
+                        tag: "td",
+                        children: [
+                          "आपका अनुरोध, क़ानूनी दायित्व और सुरक्षा या क़ानूनी दावों से जुड़े उचित हित।",
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "सामग्री और मतदान के पैटर्न से राजनीतिक राय या अन्य संवेदनशील जानकारी प्रकट हो सकती है। इसके लिए लागू क़ानूनी शर्त पूरी होनी चाहिए, जिसमें जहाँ आवश्यक हो स्पष्ट सहमति शामिल है। अपने या दूसरों के बारे में अनावश्यक निजी जानकारी देने से बचें।",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["3. हम आपका व्यक्तिगत डेटा किसके साथ साझा करते हैं?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.1. सुविधा और अनुमतियों के अनुसार प्राप्तकर्ताओं में शामिल हैं: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  "आप स्वयं, खाते तक पहुँच और अधिकारों के अनुरोधों के लिए;",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "आगंतुक, सार्वजनिक जानकारी और ऊपर वर्णित अनुमत निर्यात के लिए;",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "अधिकृत आयोजक और कर्मचारी, प्रशासन, प्रतिबंधित उत्तर, निर्यात और मॉडरेशन के लिए। आयोजक अपने बाद के उपयोग और संग्रह के लिए ज़िम्मेदार हैं;",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  "हमारे कर्मचारी और प्रदाता, उपयुक्त पहुँच प्रतिबंधों और प्रसंस्करण समझौतों के अधीन; और",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  " प्राधिकरण, जहाँ प्रकटीकरण क़ानून द्वारा आवश्यक हो। ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.2. यूरोपीय आर्थिक क्षेत्र के बाहर प्रसंस्करण में अमेरिका में एआई और अनुवाद तथा वैश्विक सत्यापन और सुरक्षा सेवाएँ शामिल हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.3. जहाँ आवश्यक हो, स्थानांतरण लागू पर्याप्तता निर्णयों, स्वीकृत ढाँचों या संबंधित सुरक्षा उपायों सहित मानक अनुबंध खंडों पर आधारित होते हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.4. प्राप्तकर्ताओं, स्थानों और लागू स्थानांतरण सुरक्षा उपायों, जिनमें अनुबंधगत सुरक्षा भी शामिल है, की जानकारी के लिए legal@zkorum.com पर लिखें। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 3.5. हम गुमनाम समेकित आँकड़े रख या साझा कर सकते हैं। केवल खाता संबंध हटाने से गुमनामी की गारंटी नहीं होती: पहचान योग्य पाठ, पैटर्न और छोटे समूहों के परिणाम निजी डेटा बने रहते हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "3.6. हम मिटाने, सुधार या प्रतिबंध के आवश्यक निर्देश देते हैं और प्राप्तकर्ताओं को सूचित करते हैं, लेकिन स्वतंत्र डाउनलोड, प्रकाशन या खोज इंजन की प्रतियाँ दूर से नहीं मिटा सकते। प्रदाता अपने विधिसम्मत उद्देश्यों के लिए रिकॉर्ड रख सकते हैं। आयोजक को जवाब देने पर आपका ईमेल पता और संदेश उससे साझा होते हैं।",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["4. हम आपका व्यक्तिगत डेटा कितने समय तक रखते हैं?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.1. अनुभाग 2 के उद्देश्यों के लिए आवश्यक होने तक हम खाते का डेटा रखते हैं। स्वतंत्र क़ानूनी आधार न होने पर सहमति वापस लेते ही उस पर आधारित प्रसंस्करण समाप्त होता है। खाता हटाने और बहाली के लिए अनुभाग 6.7 देखें। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.2. खाता हटाने का अनुरोध स्वीकार होने पर पहुँच बंद हो जाती है और भागीदारी नई लाइव गणनाओं के लिए अपात्र हो जाती है। निजी कथन लाइव दृश्य से छिप जाते हैं। सुरक्षित किए गए चरणों और स्नैपशॉट में अनुमत कथन और मौजूदा अनुवाद खाते से सार्वजनिक संबद्धता के बिना रह सकते हैं; संख्यात्मक इनपुट और सहेजे गए परिणाम अपरिवर्तित रहते हैं। खुले परिणाम अलग से अपडेट होते हैं। बहाली के लिए आवश्यक डेटा 15 दिन निजी रहता है और फिर स्थायी सफ़ाई के योग्य हो जाता है। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "मतदान के विश्लेषण और पुनर्गणना के लिए हम सहेजे गए परिणामों के संख्यात्मक इनपुट अनिश्चित काल तक रखते हैं। स्थायी सफ़ाई के समय खाते से उनके संबंध हटाए जाते हैं।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "सफ़ाई बिना अनुचित देरी के होती है, लेकिन बहाली की समय-सीमा पर उसका पूरा होना ज़रूरी नहीं है। देरी से बहाली या क़ानूनी समय-सीमा नहीं बढ़ती।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.3. केवल सहेजे गए परिणामों में इस्तेमाल इनपुट रखे जाते हैं, हर मतपत्र या गणना नहीं। सामान्य विलोपन से सहेजे गए आँकड़ों की पुनर्गणना नहीं होती; अलग से किए गए सुधार या पुनर्विश्लेषण से वे बदल सकते हैं। पुराने एआई विवरण स्वतः नहीं लिखे जाते; पहचान योग्य अंशों पर मिटाने का अधिकार बना रहता है। जहाँ यह अधिकार लागू है, प्रभावित आउटपुट और अनुवाद हटा दिए जाते हैं या उनका संबंधित अंश मिटाया जाता है, बिना नया विवरण बनाए। दोबारा खोलने पर हटाई गई या स्थायी रूप से अलग की गई भागीदारी शामिल नहीं होती। चर्चा या परियोजना हटाने पर केवल उसके स्वामित्व वाले परिणाम और इनपुट भी हटते हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "चर्चा बंद रहने पर भी मौजूदा पात्र इनपुट से लाइव परिणाम अपडेट हो सकते हैं। समापन परिणाम में बंद करते समय सुरक्षित किए गए इनपुट लगते हैं। मॉडरेशन से उसी सहेजे गए चरण के लिंक पर समापन परिणाम बदल सकता है; चर्चा फिर खुलने पर उस लिंक का परिणाम स्थिर हो जाता है। राय समूहों के योग की पुनर्गणना के लिए हम सत्यापित सर्वेक्षण चयन उस चरण की स्थानीय प्रतिभागी संख्या से जोड़कर रख सकते हैं। इन रिकॉर्ड में खुला पाठ नहीं होता और व्यक्तिगत चयन प्रकाशित नहीं होते। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 4.4. फ़ाइलें तब तक रहती हैं जब तक उनकी परियोजना या किसी अन्य वैध साझा उपयोग को उनकी ज़रूरत है। मौजूदा निर्यात में बाद में हटाई गई सामग्री हो सकती है; बनाने के अधिकतम 30 दिन बाद डाउनलोड की अवधि समाप्त हो जाती है और बढ़ाई नहीं जाती। सामान्य विलोपन से मौजूदा निर्यात नहीं बदलते; नए निर्यात वर्तमान स्थिति के अनुसार बनते हैं। अवधि बीतने पर फ़ाइलों की शीघ्र सफ़ाई होती है। विशेष विलोपन अनुरोधों पर अनुभाग 6 लागू होता है। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.5. सत्यापन कोड और कार्रवाई या बहाली के टोकन की अवधि समाप्त होने पर उनकी सफ़ाई होती है। दुरुपयोग की रोकथाम और निष्क्रिय किए गए पहचान प्रमाणों के आवश्यक रिकॉर्ड उनके सुरक्षात्मक उद्देश्य के लिए रखे जाते हैं।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.6. आपकी पसंद का सम्मान करने और विफलताएँ सुलझाने के लिए ईमेल प्राथमिकताएँ, सदस्यता रद्द करने के रिकॉर्ड और वितरण रिकॉर्ड रखे जाते हैं। खाता हटाने पर आपके लिंक अमान्य होते हैं और प्राप्तकर्ता के अनावश्यक विवरण हटते हैं। वितरण घटनाओं का कच्चा डेटा प्रसंस्करण या त्रुटि समाधान के बाद मिटाया जाता है।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.7. हमारे CloudWatch ऐप और डेटाबेस लॉग की हर प्रविष्टि 180 दिन तक रहती है। प्रदाताओं की अवधि अलग हो सकती है। खाता हटाने से हर लॉग नहीं मिटता। सहायता, मॉडरेशन, सुरक्षा या क़ानूनी मामलों के सीमित पहुँच वाले प्रमाण अपने विशिष्ट उद्देश्य के लिए अधिक समय तक रह सकते हैं, पूरे खाते के संग्रह के रूप में नहीं।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.8. चालू सिस्टम से हटाने के बाद मिटाया गया डेटा सीमित पहुँच वाले बैकअप में अधिकतम 30 दिन रह सकता है और सामान्य उपयोग के लिए उपलब्ध नहीं होता। प्रति बनाने या बहाल करने पर यह अवधि दोबारा शुरू नहीं होती; बहाल डेटा उपलब्ध कराने से पहले मिटाने के निर्देश फिर लागू किए जाते हैं।",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["5. हम आपके व्यक्तिगत डेटा को कैसे सुरक्षित रखते हैं?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " हम आनुपातिक पहुँच नियंत्रण, एन्क्रिप्शन, प्रतिबंधित बैकअप, न्यूनतम डेटा संग्रह और सुरक्षा निगरानी अपनाते हैं। प्रमाणीकरण में खाते के सहेजे हुए पासवर्ड की जगह सत्यापन कोड और क्रिप्टोग्राफ़िक कुंजियाँ इस्तेमाल होती हैं। कोई सेवा पूर्ण सुरक्षा की गारंटी नहीं दे सकती। ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["6. आपके व्यक्तिगत डेटा के संबंध में आपके अधिकार"],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.1. खाते के विकल्प इस्तेमाल करें या legal@zkorum.com पर लिखें। यह सेवा का उपयोग न करने वालों के आयातित डेटा पर भी लागू है। पहचान या स्वामित्व की जाँच आवश्यकता के अनुपात में होती है; पहचान दस्तावेज़ हमेशा ज़रूरी नहीं होते। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.2. प्रसंस्करण और क़ानूनी आधार के अनुसार आपके ये अधिकार हैं: ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: ["अपने डेटा तक पहुंचने का अधिकार"],
+              },
+              {
+                tag: "li",
+                children: ["अपने डेटा को संशोधित करने का अधिकार"],
+              },
+              {
+                tag: "li",
+                children: [
+                  "अपने व्यक्तिगत डेटा के प्रसंस्करण पर आपत्ति करने का अधिकार",
+                ],
+              },
+              {
+                tag: "li",
+                children: ["डेटा प्रसंस्करण को प्रतिबंधित करने का अधिकार"],
+              },
+              {
+                tag: "li",
+                children: ["अपने डेटा को मिटाने का अधिकार"],
+              },
+              {
+                tag: "li",
+                children: ["अपनी पहले दी गई सहमति वापस लेने का अधिकार"],
+              },
+              {
+                tag: "li",
+                children: ["अपने डेटा को स्थानांतरित करने का अधिकार"],
+              },
+              {
+                tag: "li",
+                children: [
+                  " सक्षम डेटा संरक्षण प्राधिकरण के पास शिकायत दर्ज करने का अधिकार। ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.3. इन अधिकारों पर क़ानून द्वारा अनुमत या आवश्यक किसी भी सीमा का कारण हम बताते हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.4. अधिकारों के अनुरोध निःशुल्क हैं। हम बिना अनुचित देरी के, सामान्यतः एक महीने में, जवाब देते हैं। जटिल या अनेक अनुरोधों में दो और महीने लग सकते हैं; किसी विस्तार का कारण पहले महीने में बताया जाएगा। स्पष्ट रूप से निराधार या अत्यधिक अनुरोधों के लिए विधिसम्मत अस्वीकृति या उचित शुल्क का औचित्य हमें देना होगा। जवाब देने की अवधि आवश्यक विलोपन में देरी का आधार नहीं है। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.5. अपनी अनुमतियों के भीतर आप सामग्री और प्राथमिकताएँ प्रबंधित कर सकते हैं तथा खुली या बंद गतिविधि के नियमों के अधीन समर्थित भागीदारी बदल या वापस ले सकते हैं। खाता हटाना और सामग्री हटाना अलग कार्रवाइयाँ हैं। सहेजे गए चरणों से भी अपना पाठ हटाने के लिए खाता हटाने से पहले सामग्री प्रबंधित करें। सामग्री को स्पष्ट रूप से हटाने पर पाठ, संस्करण, अनुवाद और लेखक की पहचान छिप जाती है, और बहाली की कोई अवधि नहीं होती। लागू विलोपन अनुरोध के लिए हर योगदान स्वयं हटाना ज़रूरी नहीं है। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "जहाँ समापन के बाद सुविधा उपलब्ध है, आप अपना पूरा मतदान योगदान वापस ले सकते हैं, अलग-अलग वोट या तुलनाएँ नहीं। इससे योगदान नई लाइव गणनाओं से बाहर होता है; सुरक्षित इनपुट या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। अनिवार्य सर्वेक्षण से उत्तर वापस लेने पर आपके वोट लाइव गणनाओं से बाहर होते हैं; वैकल्पिक सर्वेक्षण में केवल सर्वेक्षण के उत्तर प्रभावित होते हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "वापस लेने से सहेजे गए परिणाम नहीं बदलते। स्थायी रूप से संबंध हटने के बाद खाते के विकल्पों से अलग संख्यात्मक रिकॉर्ड न प्राप्त किए जा सकते हैं, न बदले या वापस लिए जा सकते हैं। नया खाता भी उन पर दावा नहीं कर सकता।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "परियोजना हटाने में उसकी चर्चाएँ, दस्तावेज़ और केवल उसके स्वामित्व वाले परिणाम व इनपुट शामिल हैं। संगठन हटाने से पहले केवल उसके स्वामित्व वाली परियोजनाएँ हस्तांतरित या अलग से हटानी होती हैं; साझा परियोजनाएँ अन्य स्वामियों के साथ बनी रहती हैं। विलोपन वापस लिया जा सकने वाला संग्रहण नहीं है।",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["6.6. सुरक्षा रिकॉर्ड:"],
+          },
+          {
+            tag: "p",
+            children: [
+              " दुरुपयोग रोकने, अवरुद्ध पहचान प्रमाणों, सदस्यता रद्द करने, विलोपन, सुरक्षा या क़ानूनी मामलों के सीमित प्रमाण उनके विशिष्ट उद्देश्यों के लिए रह सकते हैं। इनमें पूरे प्रमाणीकरण प्रमाण, सत्यापन के गोपनीय विवरण या हटाए गए खाते की सामान्य प्रति शामिल नहीं होती। ",
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["6.7. अपना खाता कैसे हटाएं:"],
+          },
+          {
+            tag: "p",
+            children: [
+              " खाते के विकल्पों से विलोपन का अनुरोध करें। अगर संगठन की ज़िम्मेदारियाँ इस तरीके से खाता हटाने में बाधा हैं तो हमसे संपर्क करें। अनुरोध स्वीकार होने पर ही 15 दिन की बहाली अवधि शुरू होती है, अस्वीकार होने पर नहीं। अनुभाग 4 बताता है कि क्या छिपाया, मिटाया या रखा जाता है। ",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["स्वीकृति पर:"],
+                  },
+                  " सत्र रद्द होते हैं और खाते से जुड़े आगे के ईमेल व निजी कार्य बंद हो जाते हैं। पहले से भेजी गई कार्रवाइयाँ पूरी हो सकती हैं। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["अगले 15 दिनों के दौरान:"],
+                  },
+                  " बहाली के लिए समय-सीमा से पहले समर्थित पहचान प्रमाण या अतिथि डिवाइस की मूल कुंजियों से स्वामित्व सत्यापित करना और विलोपन स्पष्ट रूप से रद्द करना ज़रूरी है। केवल बहाली के लिए रखे डेटा को सामान्य पहुँच, पुराने दृश्यों और नए निर्यात से बाहर रखा जाता है। मौजूदा निर्यात पर अनुभाग 4.4 लागू है। ",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  { tag: "strong", children: ["15-दिन की समय सीमा पर:"] },
+                  " अब आपका खाता बहाल नहीं हो सकता। सफ़ाई में निजी खाता और बहाली डेटा तथा खाते के अनावश्यक संबंध हटते हैं। सहेजे गए परिणामों में अनुमत कथन और मौजूदा अनुवाद आपके उपयोगकर्ता नाम या प्रोफ़ाइल लिंक के बिना दिख सकते हैं। अगर आपने कथन स्वयं हटाया था तो उसका पाठ और अनुवाद सहेजे गए परिणामों में भी छिपे रहेंगे। ",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "बहाली से केवल वह अन्यथा अनुमत डेटा लौटता है जो सिर्फ़ खाता हटाने के कारण छिपा था। रद्द सत्र फिर सक्रिय नहीं होते और अलग से किए गए विलोपन, वापसी, अतिथि खाते के विलय या मॉडरेशन के फ़ैसले नहीं पलटते।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "साझा संगठन, परियोजनाएँ और दूसरों के योगदान खाता हटाने के बाद भी रहते हैं। परियोजना के शुरुआती कथन सार्वजनिक रूप से आपका नाम बताए बिना बने रहते हैं। उन्हें हटाने के लिए अलग अनुमति चाहिए।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " वैधानिक विलोपन अनुरोध के लिए खाते की बहाली अवधि समाप्त होने तक इंतज़ार करना ज़रूरी नहीं है। खाता हटाने से आपके वैधानिक डेटा-सुरक्षा अधिकार समाप्त नहीं होते। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 6.8. शिकायत के लिए संपर्क करें: ",
+              {
+                tag: "a",
+                children: ["legal@zkorum.com"],
+                href: "mailto:legal@zkorum.com",
+              },
+              " या सीधे सक्षम डेटा संरक्षण प्राधिकरण से, जिसमें फ़्रांस का CNIL भी शामिल है (",
+              {
+                tag: "a",
+                children: ["www.cnil.fr"],
+                href: "http://www.cnil.fr/",
+                external: true,
+              },
+              "). ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["7. कैलिफ़ोर्निया निवासियों के लिए महत्वपूर्ण जानकारी"],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.1. कैलिफ़ोर्निया उपभोक्ता गोपनीयता अधिनियम (CCPA) के अनुसार पिछले 12 महीनों में एकत्र, उपयोग और साझा की गई श्रेणियाँ ऊपर वर्णित श्रेणियाँ हैं, बताए गए उद्देश्यों के लिए। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.2. हमने पैसे या किसी अन्य मूल्यवान प्रतिफल के बदले निजी जानकारी नहीं बेची है। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.3. अनुभाग 6 के माध्यम से आप पहुँच, विलोपन और हमारी प्रक्रियाओं की जानकारी माँग सकते हैं। हम अनुरोधों का सत्यापन करते हैं और प्रतिनिधि को आपकी ओर से कार्य करने की अनुमति का प्रमाण माँग सकते हैं। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 7.4. अपने अधिकारों का प्रयोग करने पर कीमत या सेवा की गुणवत्ता नहीं बदलेगी, सिवाय जहाँ क़ानून इसकी अनुमति देता है। ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["8. गोपनीयता नीति में परिवर्तन"],
+          },
+          {
+            tag: "p",
+            children: [
+              " गोपनीयता में महत्त्वपूर्ण बदलाव की सूचना हम ईमेल से या Agora में देते हैं। नवीनतम सूचना और उसकी अपडेट तिथि हमारी वेबसाइट पर उपलब्ध हैं। ",
+            ],
+          },
+        ],
+      },
+      {
+        tag: "section",
+        children: [
+          {
+            tag: "h2",
+            children: ["9. क्या आपके कोई प्रश्न हैं?"],
+          },
+          {
+            tag: "p",
+            children: [
+              " हमारे गोपनीयता प्रबंधक से संपर्क करें: ",
+              {
+                tag: "a",
+                children: ["legal@zkorum.com"],
+                href: "mailto:legal@zkorum.com",
+              },
+              ". ",
+            ],
+          },
+        ],
+      },
+    ],
+  },
   ar: {
     title: "سياسة الخصوصية",
     automatedTranslationNotice: {

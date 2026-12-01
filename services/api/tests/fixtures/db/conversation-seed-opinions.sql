@@ -31,7 +31,7 @@ CREATE TYPE "conversation_view_snapshot_reason_enum" AS ENUM('analysis_completed
 
 CREATE TYPE "directory_visibility" AS ENUM('listed', 'unlisted');
 
-CREATE TYPE "display_language_code" AS ENUM('en', 'es', 'fr', 'zh-Hant', 'zh-Hans', 'ja', 'ar', 'fa', 'he', 'ky', 'ru');
+CREATE TYPE "display_language_code" AS ENUM('en', 'es', 'fr', 'zh-Hant', 'zh-Hans', 'ja', 'ar', 'fa', 'he', 'ky', 'ru', 'de', 'hi');
 
 CREATE TYPE "email_reachability" AS ENUM('safe', 'risky', 'invalid', 'unknown');
 

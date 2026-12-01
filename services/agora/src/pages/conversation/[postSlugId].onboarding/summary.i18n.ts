@@ -47,6 +47,53 @@ export const conversationSurveySummaryTranslations: Record<
       "Withdraw your answers to this required survey? Your votes will be excluded from new calculations that use currently eligible votes. This does not erase saved results.",
     failedToWithdrawMessage: "Failed to withdraw your survey response.",
   },
+  de: {
+    confirmRequiredWithdrawMessage:
+      "Antworten auf diese Pflichtumfrage zurückziehen? Ihre Stimmen werden bei neuen Berechnungen auf Grundlage aktuell gültiger Stimmen ausgeschlossen. Gespeicherte Ergebnisse werden nicht gelöscht.",
+    failedToLoadSurveyTitle: "Umfrage konnte nicht geladen werden",
+    tryAgainLabel: "Erneut versuchen",
+    reviewAnswersTitle: "Ihre Antworten überprüfen",
+    continueSurveyTitle: "Ihre Umfrage fortführen",
+    summaryDescriptionComplete:
+      "Überprüfen oder bearbeiten Sie Ihre Umfrageantworten, bevor Sie zur Diskussion zurückkehren.",
+    summaryDescriptionPending:
+      "Einige Fragen erfordern noch Aufmerksamkeit, bevor die Teilnahme vollständig freigeschaltet wird.",
+    questionStatusSaved: "Gespeichert",
+    questionStatusPassed: "Bestanden",
+    questionStatusNeedsUpdate: "Benötigt Aktualisierung",
+    questionStatusRequiredMissing: "Erforderlich",
+    questionStatusNotAnswered: "Nicht beantwortet",
+    editAnswerLabel: "Bearbeiten",
+    withdrawResponseLabel: "Antwort zurückziehen",
+    withdrawDialogCancelLabel: "Abbrechen",
+    confirmWithdrawMessage:
+      "Antworten auf diese freiwillige Umfrage zurückziehen? Ihre Stimmen zählen weiterhin, sofern sie die übrigen Voraussetzungen erfüllen.",
+    failedToWithdrawMessage:
+      "Es ist fehlgeschlagen, Ihre Umfrageantwort zurückzuziehen.",
+  },
+  hi: {
+    confirmRequiredWithdrawMessage:
+      "इस अनिवार्य सर्वेक्षण के अपने उत्तर वापस लें? अभी पात्र वोटों पर आधारित नई गणनाओं में आपके वोट शामिल नहीं होंगे। सहेजे गए परिणाम नहीं मिटेंगे।",
+    failedToLoadSurveyTitle: "सर्वेक्षण लोड करने में विफल",
+    tryAgainLabel: "फिर से प्रयास करें",
+    reviewAnswersTitle: "अपने उत्तरों की समीक्षा करें",
+    continueSurveyTitle: "अपना सर्वेक्षण जारी रखें",
+    summaryDescriptionComplete:
+      "चर्चा पर वापस जाने से पहले अपने सर्वेक्षण उत्तरों की समीक्षा करें या संपादित करें।",
+    summaryDescriptionPending:
+      "पूरी भागीदारी अनलॉक होने से पहले कुछ प्रश्नों पर ध्यान देने की आवश्यकता है।",
+    questionStatusSaved: "सहेजा गया",
+    questionStatusPassed: "पारित",
+    questionStatusNeedsUpdate: "अपडेट की आवश्यकता है",
+    questionStatusRequiredMissing: "आवश्यक",
+    questionStatusNotAnswered: "उत्तर नहीं दिया गया",
+    editAnswerLabel: "संपादित करें",
+    withdrawResponseLabel: "उत्तर वापस लें",
+    withdrawDialogCancelLabel: "रद्द करें",
+    confirmWithdrawMessage:
+      "इस वैकल्पिक सर्वेक्षण के अपने उत्तर वापस लें? अन्य शर्तें पूरी होने पर आपके वोट गिने जाते रहेंगे।",
+    failedToWithdrawMessage: "आपके सर्वेक्षण उत्तर को वापस लेने में विफल रहा।",
+  },
   ar: {
     failedToLoadSurveyTitle: "فشل تحميل الاستبيان",
     tryAgainLabel: "حاول مرة أخرى",

@@ -19,6 +19,20 @@ export const organizationRoleTranslations: Record<
     roleLabel: "Organization role",
     editRole: "Change role",
   },
+  de: {
+    admin: "Admin",
+    manager: "Projektverwaltung",
+    moderator: "Moderator/in",
+    roleLabel: "Rolle in der Organisation",
+    editRole: "Rolle ändern",
+  },
+  hi: {
+    admin: "व्यवस्थापक",
+    manager: "प्रबंधक",
+    moderator: "मॉडरेटर",
+    roleLabel: "संगठन में भूमिका",
+    editRole: "भूमिका बदलें",
+  },
   fr: {
     admin: "Administrateur",
     manager: "Gestionnaire",

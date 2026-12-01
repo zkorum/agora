@@ -89,29 +89,33 @@ export function projectEmailUpdatesLabels() {
 export function projectLanguageLabels() {
   return {
     en: "English",
-    fr: "Français",
-    es: "Español",
     ar: "العربية",
-    fa: "فارسی",
-    he: "עברית",
-    ja: "日本語",
     "zh-Hans": "简体中文",
     "zh-Hant": "繁體中文",
+    fr: "Français",
+    de: "Deutsch",
+    he: "עברית",
+    hi: "हिन्दी",
+    ja: "日本語",
     ky: "Кыргызча",
+    fa: "فارسی",
     ru: "Русский",
+    es: "Español",
   } satisfies Record<ProjectLanguageCode, string>;
 }
 
 export const projectLanguageSearchText = {
   en: "en English",
-  fr: "fr French français",
-  es: "es Spanish español",
   ar: "ar Arabic",
-  fa: "fa Persian Farsi",
-  he: "he Hebrew",
-  ja: "ja Japanese",
   "zh-Hans": "zh-Hans Chinese simplified",
   "zh-Hant": "zh-Hant Chinese traditional",
+  fr: "fr French français",
+  de: "de German",
+  he: "he Hebrew",
+  hi: "hi Hindi हिंदी",
+  ja: "ja Japanese",
   ky: "ky Kyrgyz",
+  fa: "fa Persian Farsi",
   ru: "ru Russian",
+  es: "es Spanish español",
 } satisfies Record<ProjectLanguageCode, string>;

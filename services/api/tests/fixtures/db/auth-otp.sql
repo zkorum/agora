@@ -9,7 +9,7 @@ CREATE TYPE "conversation_language_settings_source" AS ENUM('conversation_overri
 
 CREATE TYPE "conversation_type" AS ENUM('gathering', 'polis', 'prioritizing');
 
-CREATE TYPE "display_language_code" AS ENUM('en', 'es', 'fr', 'zh-Hant', 'zh-Hans', 'ja', 'ar', 'fa', 'he', 'ky', 'ru');
+CREATE TYPE "display_language_code" AS ENUM('en', 'es', 'fr', 'zh-Hant', 'zh-Hans', 'ja', 'ar', 'fa', 'he', 'ky', 'ru', 'de', 'hi');
 
 CREATE TYPE "email_reachability" AS ENUM('safe', 'risky', 'invalid', 'unknown');
 

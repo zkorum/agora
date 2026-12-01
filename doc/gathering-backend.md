@@ -121,7 +121,7 @@ Admission-setting events include `settings.gathering.allowNewResponses`.
 ## Rollout and remaining boundaries
 
 Gathering schema changes are included in the
-[coordinated V0116 upgrade](../services/api/database/flyway/COORDINATED_UPGRADE.md).
+[coordinated V0117 upgrade](../services/api/database/flyway/COORDINATED_UPGRADE.md).
 The base phase creates the configuration, response, history, and translation
 tables and commits the new conversation and translation-source enum values.
 Later phases can then build the indexes and enforce the subtype and translation
@@ -168,7 +168,7 @@ Scheduling reads only identities and translation coverage, in 500-response pages
 it does not load response text to decide which work is missing. Display assembly,
 scheduling and interactive requests live in separate translation modules.
 
-V0116 includes the translation schema. Enum values are committed in the base
+V0117 includes the translation schema. Enum values are committed in the base
 phase before the concurrent translation indexes and validated constraints use
 them. No application database was migrated.
 

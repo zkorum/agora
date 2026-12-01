@@ -19,8 +19,8 @@ import { z } from "zod";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
-const baselineFolder = "20261114165054_equal_golden_guardian";
-const finalFolder = "20261122091916_coordinated_activity_upgrade";
+const baselineFolder = "20261127165742_old_jamie_braddock";
+const finalFolder = "20261127170000_coordinated_activity_upgrade";
 type UpgradePhase = { name: string; sql: string; transactional: boolean };
 
 async function readCatalog(database: postgres.Sql) {
@@ -215,7 +215,7 @@ describe("ordered populated coordinated upgrade", () => {
         const flywayDirectory = new URL("../database/flyway/", import.meta.url);
         const phaseOrder = new Intl.Collator("en", { numeric: true });
         const files = (await readdir(flywayDirectory))
-            .filter((file) => /^V0116(?:\.\d+)*__.*\.sql$/.test(file))
+            .filter((file) => /^V0117(?:\.\d+)*__.*\.sql$/.test(file))
             .sort((a, b) =>
                 phaseOrder.compare(
                     a.split("__")[0] ?? a,
@@ -646,8 +646,8 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("permits a normal table writer while an actual concurrent migration index waits", async () => {
-        await applyThrough("V0116");
-        const indexPhase = phases.find(({ name }) => name === "V0116.0.1");
+        await applyThrough("V0117");
+        const indexPhase = phases.find(({ name }) => name === "V0117.0.1");
         const statement = indexPhase?.sql
             .split("--> statement-breakpoint")
             .find((sql) =>
@@ -732,9 +732,9 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("permits a normal writer while the migrated FK validation lock is held", async () => {
-        await applyThrough("V0116.12");
+        await applyThrough("V0117.12");
         const validation = phases
-            .find(({ name }) => name === "V0116.13")
+            .find(({ name }) => name === "V0117.13")
             ?.sql.split("--> statement-breakpoint")
             .find((sql) =>
                 sql.includes(
@@ -769,7 +769,7 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("retains completed batches on failure and safely retries missing roles", async () => {
-        await applyThrough("V0116.1");
+        await applyThrough("V0117.1");
         await client.unsafe(`
             CREATE FUNCTION fail_second_role_batch() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
@@ -780,7 +780,7 @@ describe("ordered populated coordinated upgrade", () => {
             CREATE TRIGGER fail_second_role_batch BEFORE UPDATE ON organization_membership
             FOR EACH ROW EXECUTE FUNCTION fail_second_role_batch();
         `);
-        const roles = phases.find(({ name }) => name === "V0116.2");
+        const roles = phases.find(({ name }) => name === "V0117.2");
         if (roles === undefined) throw new Error("Missing role phase");
         await expect(executePhase(roles)).rejects.toThrow(
             "induced batch failure",
@@ -820,8 +820,8 @@ describe("ordered populated coordinated upgrade", () => {
             VALUES (101, 101, 100, 'Different opinion');
             UPDATE vote_content SET opinion_content_id = 101 WHERE id = 100;
         `);
-        await applyThrough("V0116.3");
-        const repair = phases.find(({ name }) => name === "V0116.4");
+        await applyThrough("V0117.3");
+        const repair = phases.find(({ name }) => name === "V0117.4");
         if (repair === undefined) throw new Error("Missing ownership phase");
         await expect(executePhase(repair)).rejects.toThrow(
             "references a different statement",
@@ -863,12 +863,12 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("refuses preexisting orphan organizations instead of inventing an Admin", async () => {
-        await applyThrough("V0116.11");
+        await applyThrough("V0117.11");
         await client.unsafe(`
             INSERT INTO organization (slug, display_name, default_language_code, directory_visibility, is_full_image_path)
             VALUES ('orphan', 'Orphan', 'en', 'unlisted', false)
         `);
-        const governance = phases.find(({ name }) => name === "V0116.12");
+        const governance = phases.find(({ name }) => name === "V0117.12");
         if (governance === undefined)
             throw new Error("Missing governance phase");
         await expect(

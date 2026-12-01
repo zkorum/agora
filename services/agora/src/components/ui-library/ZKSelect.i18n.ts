@@ -9,6 +9,8 @@ export const zkSelectTranslations: Record<
   ZKSelectTranslations
 > = {
   en: { noResults: "No results" },
+  de: { noResults: "Keine Ergebnisse" },
+  hi: { noResults: "कोई परिणाम नहीं" },
   ar: { noResults: "لا توجد نتائج" },
   es: { noResults: "Sin resultados" },
   fa: { noResults: "نتیجه‌ای یافت نشد" },

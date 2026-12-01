@@ -26,6 +26,28 @@ export const pairwiseVotingTranslations: Record<
     scoring:
       "Your choices are converted into preference scores using a mathematical model. Solidago, an open-source aggregation algorithm, combines these scores with other participants’ contributions, weighted by trust level.",
   },
+  de: {
+    title: "Welche Aussage hat für Sie Vorrang?",
+    choose: "Diese Aussage wählen",
+    selected: "Ausgewählt",
+    details: "Details ansehen",
+    contentUnavailable: "Der Inhalt der Aussage ist noch nicht verfügbar.",
+    how: "Vergleichen Sie zwei Aussagen und wählen Sie die für Sie wichtigere. Jede Auswahl wird automatisch gespeichert. Mit „Rückgängig“ ändern Sie Ihre letzte Auswahl.",
+    why: "Das System wählt Paare, bei denen noch ein Vergleich fehlt. Vergleiche, die sich aus Ihren bisherigen Entscheidungen ableiten lassen, werden übersprungen. Jede Auswahl fließt in die Analyse ein.",
+    scoring:
+      "Ein mathematisches Modell berechnet aus Ihrer Auswahl Präferenzwerte. Der quelloffene Algorithmus Solidago führt sie mit den Beiträgen anderer Teilnehmender zusammen und gewichtet sie nach Vertrauensniveau.",
+  },
+  hi: {
+    title: "आप किस कथन को प्राथमिकता देंगे?",
+    choose: "यह कथन चुनें",
+    selected: "चुना गया",
+    details: "विवरण देखें",
+    contentUnavailable: "कथन की सामग्री अभी उपलब्ध नहीं है।",
+    how: "दो कथनों की तुलना करें और जिसे आप प्राथमिकता देंगे, उसे चुनें। हर चयन अपने आप सहेजा जाता है। पिछला चयन बदलने के लिए ‘पूर्ववत करें’ चुनें।",
+    why: "सिस्टम ऐसे जोड़े चुनता है जिनकी तुलना अभी बाकी है। जिनकी तुलना आपके पिछले चयनों से समझ आ जाती है, उन्हें छोड़ दिया जाता है। हर चयन विश्लेषण में शामिल होता है।",
+    scoring:
+      "एक गणितीय मॉडल आपके चयनों को वरीयता अंकों में बदलता है। ओपन-सोर्स एल्गोरिदम Solidago भरोसे के स्तर के अनुसार इन अंकों को भार देकर अन्य प्रतिभागियों के योगदान के साथ जोड़ता है।",
+  },
   fr: {
     title: "Choisissez la proposition à prioriser",
     choose: "Choisir cette proposition",

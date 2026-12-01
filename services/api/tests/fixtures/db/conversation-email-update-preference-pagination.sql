@@ -13,7 +13,7 @@ CREATE TYPE "conversation_type" AS ENUM('gathering', 'polis', 'prioritizing');
 
 CREATE TYPE "directory_visibility" AS ENUM('listed', 'unlisted');
 
-CREATE TYPE "display_language_code" AS ENUM('en', 'es', 'fr', 'zh-Hant', 'zh-Hans', 'ja', 'ar', 'fa', 'he', 'ky', 'ru');
+CREATE TYPE "display_language_code" AS ENUM('en', 'es', 'fr', 'zh-Hant', 'zh-Hans', 'ja', 'ar', 'fa', 'he', 'ky', 'ru', 'de', 'hi');
 
 CREATE TYPE "event_slug" AS ENUM('devconnect-2025');
 
