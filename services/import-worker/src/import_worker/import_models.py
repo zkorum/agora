@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from import_worker.generated_shared_types import MAX_LENGTH_CONVERSATION_TITLE
 
@@ -88,12 +88,16 @@ class CommentCsvRow(BaseModel):
     timestamp: int
     datetime: str
     comment_id: int = Field(alias="comment-id")
-    author_id: int = Field(alias="author-id")
+    author_id: int | Literal[""] = Field(alias="author-id")
+    # Display attribution only; imported users are keyed by numeric participant IDs.
+    author_name: str | None = Field(default=None, alias="author-name")
     agrees: int = Field(ge=0)
     disagrees: int = Field(ge=0)
+    passes: int | None = Field(default=None, ge=0)
+    votes: int | None = Field(default=None, ge=0)
     moderated: int
     importance: int | None = Field(default=None, ge=0)
-    comment_body: str = Field(alias="comment-body")
+    comment_body: str = Field(validation_alias=AliasChoices("comment-body", "comment_text"))
 
     @field_validator("moderated")
     @classmethod

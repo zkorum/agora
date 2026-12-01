@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parse } from "fast-csv";
+import { parse, parseString } from "fast-csv";
 import { Readable } from "stream";
 
 // Define Zod schemas for CSV validation
@@ -17,24 +17,28 @@ export const PolisSummaryCsvSchema = z
     })
     .strict();
 
-export const PolisCommentCsvSchema = z
-    .object({
-        timestamp: z.coerce.number().int(),
-        datetime: z.string(),
-        "comment-id": z.coerce.number().int(),
-        "author-id": z.coerce.number().int(),
-        agrees: z.coerce.number().int().min(0),
-        disagrees: z.coerce.number().int().min(0),
-        moderated: z.coerce
-            .number()
-            .int()
-            .refine((val) => val === -1 || val === 0 || val === 1, {
-                message: "moderated must be -1, 0, or 1",
-            }),
-        importance: z.coerce.number().int().min(0).optional(),
-        "comment-body": z.string(),
-    })
-    .strict();
+// Unlike Number(), the worker's integer parser rejects blank cells, hex and exponents.
+const commentInteger = z
+    .string()
+    .regex(/^[+-]?\d+(?:\.0+)?$/u, "Expected a decimal integer")
+    .pipe(z.coerce.number<string>().int());
+const commentCount = commentInteger.pipe(z.number().nonnegative());
+
+const commentCsvSchema = z.strictObject({
+    timestamp: commentInteger,
+    datetime: z.string(),
+    "comment-id": commentInteger,
+    // A retained seed statement may have no author. Zero is a real ID.
+    "author-id": z.union([z.literal(""), commentInteger]),
+    "author-name": z.string().optional(),
+    agrees: commentCount,
+    disagrees: commentCount,
+    passes: commentCount.optional(),
+    votes: commentCount.optional(),
+    moderated: commentInteger.pipe(z.number().min(-1).max(1)),
+    importance: commentCount.optional(),
+    "comment-body": z.string(),
+});
 
 export const PolisVoteCsvSchema = z
     .object({
@@ -53,7 +57,6 @@ export const PolisVoteCsvSchema = z
     .strict();
 
 export type PolisSummaryCsv = z.infer<typeof PolisSummaryCsvSchema>;
-export type PolisCommentCsv = z.infer<typeof PolisCommentCsvSchema>;
 export type PolisVoteCsv = z.infer<typeof PolisVoteCsvSchema>;
 
 /**
@@ -133,102 +136,44 @@ export function parseSummaryCsv(csvContent: string): Promise<PolisSummaryCsv> {
     });
 }
 
-/**
- * Parse and validate comments CSV content
- */
-export function parseCommentsCsv(
-    csvContent: string,
-): Promise<PolisCommentCsv[]> {
-    return new Promise((resolve, reject) => {
-        const comments: PolisCommentCsv[] = [];
-        const errors: string[] = [];
-        let rowNumber = 1; // Start at 1 (header row)
-        const stream = Readable.from([csvContent]);
-        const MAX_ERRORS = 10; // Stop after collecting this many errors
-        const TIMEOUT_MS = 30000; // 30 second timeout
-        let isComplete = false;
-
-        // Set timeout to prevent hanging
-        const timeoutId = setTimeout(() => {
-            if (!isComplete) {
-                isComplete = true;
-                stream.destroy();
-                reject(
-                    new Error(
-                        "Comments CSV parsing timed out after 30 seconds. File may be too large or incorrectly formatted.",
-                    ),
-                );
-            }
-        }, TIMEOUT_MS);
-
-        const cleanup = () => {
-            clearTimeout(timeoutId);
-            isComplete = true;
-        };
-
-        stream
-            .pipe(
-                parse({
-                    headers: true, // First row contains headers
-                    trim: true,
-                    skipLines: 0,
-                }),
-            )
-            .on("data", (row: Record<string, string>) => {
-                if (isComplete) return;
-
-                rowNumber++;
-                try {
-                    const validated = PolisCommentCsvSchema.parse(row);
-                    comments.push(validated);
-                } catch (error) {
-                    errors.push(
-                        `Row ${String(rowNumber)}: ${
-                            error instanceof Error
-                                ? error.message
-                                : String(error)
-                        }`,
-                    );
-
-                    // Early termination: stop if we have too many errors
-                    if (errors.length >= MAX_ERRORS) {
-                        cleanup();
-                        stream.destroy();
-                        const expectedColumns = getSchemaColumns(
-                            PolisCommentCsvSchema,
-                        );
-                        reject(
-                            new Error(
-                                `Comments CSV validation failed (showing first ${String(MAX_ERRORS)} errors):\n${errors.join("\n")}\n\nThis file may be the wrong type. Expected columns: ${expectedColumns.join(", ")}`,
-                            ),
-                        );
-                    }
-                }
-            })
-            .on("end", () => {
-                if (isComplete) return;
-                cleanup();
-
-                if (errors.length > 0) {
-                    reject(
-                        new Error(
-                            `Comments CSV validation failed:\n${errors.join("\n")}`,
-                        ),
-                    );
-                } else if (comments.length === 0) {
-                    reject(new Error("Comments CSV contains no data rows"));
-                } else {
-                    resolve(comments);
-                }
-            })
-            .on("error", (error: Error) => {
-                if (isComplete) return;
-                cleanup();
-                reject(
-                    new Error(`Failed to parse comments CSV: ${error.message}`),
-                );
-            });
+// Both upload endpoints only validate here. The import worker consumes the rows.
+export async function validateCommentsCsv(csvContent: string): Promise<void> {
+    const parser = parseString(csvContent, {
+        headers: (headers) =>
+            headers.map((header) =>
+                header === "comment_text" ? "comment-body" : header,
+            ),
+        trim: true,
     });
+    const timeout = setTimeout(
+        () =>
+            parser.destroy(
+                new Error("Comments CSV parsing timed out after 30 seconds"),
+            ),
+        30_000,
+    );
+    const errors: string[] = [];
+    let rowNumber = 1;
+    try {
+        for await (const row of parser) {
+            rowNumber++;
+            const result = commentCsvSchema.safeParse(row);
+            if (!result.success) {
+                errors.push(
+                    `Row ${String(rowNumber)}: ${result.error.message}`,
+                );
+                if (errors.length === 10) break;
+            }
+        }
+    } finally {
+        clearTimeout(timeout);
+    }
+    if (errors.length > 0) {
+        throw new Error(
+            `Comments CSV validation failed (up to 10 errors):\n${errors.join("\n")}\n\nRecognized columns: ${getSchemaColumns(commentCsvSchema).join(", ")}. Agora exports use comment_text for comment-body.`,
+        );
+    }
+    if (rowNumber === 1) throw new Error("Comments CSV contains no data rows");
 }
 
 /**
