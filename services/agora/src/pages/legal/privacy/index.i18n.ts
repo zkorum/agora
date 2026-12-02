@@ -250,7 +250,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " In comments.csv, author-name shows the name displayed beside your statement. If no name is displayed, the field is blank. Your public Agora username can link your activity across conversations. If a conversation uses a generated pseudonym, that name is used only within that conversation. ",
+              " In comments.csv, author-name reads “Seed statement” for seed statements. For other statements, it shows the name displayed beside the statement, or is blank if no name is displayed. Your public Agora username can link your activity across conversations. If a conversation uses a generated pseudonym, that name is used only within that conversation. ",
             ],
           },
           {
@@ -1627,7 +1627,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " In comments.csv steht im Feld author-name der Name, der neben Ihrer Aussage angezeigt wird. Wird kein Name angezeigt, bleibt das Feld leer. Über Ihren öffentlichen Agora-Benutzernamen lassen sich Ihre Beiträge in verschiedenen Diskussionen miteinander verknüpfen. Ein eigens für eine Diskussion erzeugtes Pseudonym wird nur innerhalb dieser Diskussion verwendet. ",
+              " In comments.csv steht bei Startaussagen „Seed statement“ im Feld author-name. Bei anderen Aussagen enthält das Feld den neben der Aussage angezeigten Namen oder bleibt leer, wenn kein Name angezeigt wird. Über Ihren öffentlichen Agora-Benutzernamen lassen sich Ihre Beiträge in verschiedenen Diskussionen miteinander verknüpfen. Ein eigens für eine Diskussion erzeugtes Pseudonym wird nur innerhalb dieser Diskussion verwendet. ",
             ],
           },
           {
@@ -3036,7 +3036,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " comments.csv में author-name फ़ील्ड में वही नाम होता है जो आपके कथन के साथ दिखता है। अगर कोई नाम नहीं दिखता, तो यह फ़ील्ड खाली रहता है। आपके सार्वजनिक Agora उपयोगकर्ता नाम से अलग-अलग चर्चाओं में आपकी गतिविधियों को आपस में जोड़ा जा सकता है। अगर किसी चर्चा के लिए छद्मनाम बनाया जाता है, तो उसका उपयोग केवल उसी चर्चा में होता है। ",
+              " comments.csv में शुरुआती कथनों के लिए author-name फ़ील्ड में “Seed statement” लिखा होता है। अन्य कथनों के लिए इसमें कथन के साथ दिखाया गया नाम होता है। अगर कोई नाम नहीं दिखता, तो यह फ़ील्ड खाली रहता है। आपके सार्वजनिक Agora उपयोगकर्ता नाम से अलग-अलग चर्चाओं में आपकी गतिविधियों को आपस में जोड़ा जा सकता है। अगर किसी चर्चा के लिए छद्मनाम बनाया जाता है, तो उसका उपयोग केवल उसी चर्चा में होता है। ",
             ],
           },
           {
@@ -4412,7 +4412,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " في ملف comments.csv، يعرض حقل author-name الاسم الظاهر بجانب مقترحك. وإذا لم يظهر اسم، يبقى الحقل فارغًا. يمكن ربط أنشطتك في محادثات مختلفة من خلال اسم المستخدم العلني في Agora. وإذا وُلّد لك اسم مستعار لمحادثة ما، فلا يُستخدم إلا في تلك المحادثة. ",
+              " في ملف comments.csv، يعرض حقل author-name عبارة «Seed statement» للمقترحات الأولية. أما للمقترحات الأخرى فيعرض الاسم الظاهر بجانب المقترح أو يبقى فارغًا إذا لم يظهر اسم. يمكن ربط أنشطتك في محادثات مختلفة من خلال اسم المستخدم العلني في Agora. وإذا وُلّد لك اسم مستعار لمحادثة ما، فلا يُستخدم إلا في تلك المحادثة. ",
             ],
           },
           {
@@ -5782,7 +5782,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " En comments.csv, el campo author-name contiene el nombre que aparece junto a su enunciado. Si no se muestra ningún nombre, queda vacío. Su nombre de usuario público de Agora permite vincular su actividad en distintas conversaciones. Si se genera un seudónimo para una conversación, solo se utiliza en ella. ",
+              " En comments.csv, el campo author-name contiene «Seed statement» para las proposiciones iniciales. Para los demás enunciados, contiene el nombre que aparece junto al enunciado o queda vacío si no se muestra ninguno. Su nombre de usuario público de Agora permite vincular su actividad en distintas conversaciones. Si se genera un seudónimo para una conversación, solo se utiliza en ella. ",
             ],
           },
           {
@@ -7192,7 +7192,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " در فایل comments.csv، ستون author-name نامی را نشان می‌دهد که کنار گزارهٔ شما دیده می‌شود. اگر نامی نمایش داده نشود، این ستون خالی می‌ماند. از طریق نام کاربری عمومی شما در Agora می‌توان فعالیت‌هایتان را در گفت‌وگوهای مختلف به هم مرتبط کرد. اگر برای گفت‌وگویی نام مستعار تولید شود، آن نام فقط در همان گفت‌وگو به کار می‌رود. ",
+              " در فایل comments.csv، ستون author-name برای گزاره‌های اولیه عبارت «Seed statement» را نشان می‌دهد. برای سایر گزاره‌ها، نامی را نشان می‌دهد که کنار گزاره دیده می‌شود و اگر نامی نمایش داده نشود، خالی می‌ماند. از طریق نام کاربری عمومی شما در Agora می‌توان فعالیت‌هایتان را در گفت‌وگوهای مختلف به هم مرتبط کرد. اگر برای گفت‌وگویی نام مستعار تولید شود، آن نام فقط در همان گفت‌وگو به کار می‌رود. ",
             ],
           },
           {
@@ -8566,7 +8566,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Dans comments.csv, le champ author-name contient le nom affiché à côté de votre proposition. Si aucun nom n’est affiché, le champ reste vide. Votre nom d’utilisateur public Agora peut relier vos activités d’une conversation à l’autre. Si un pseudonyme est généré pour une conversation, il n’est utilisé que dans celle-ci. ",
+              " Dans comments.csv, le champ author-name contient « Seed statement » pour les propositions initiales. Pour les autres propositions, il contient le nom affiché à côté de la proposition ou reste vide si aucun nom n’est affiché. Votre nom d’utilisateur public Agora peut relier vos activités d’une conversation à l’autre. Si un pseudonyme est généré pour une conversation, il n’est utilisé que dans celle-ci. ",
             ],
           },
           {
@@ -9988,7 +9988,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " בקובץ comments.csv, השדה author-name מכיל את השם שמוצג לצד ההיגד שלכם. אם לא מוצג שם, השדה נשאר ריק. שם המשתמש הציבורי שלכם ב־Agora יכול לקשר בין הפעילויות שלכם בשיחות שונות. אם נוצר עבורכם כינוי לשיחה מסוימת, הוא משמש רק באותה שיחה. ",
+              " בקובץ comments.csv, השדה author-name מכיל את הטקסט „Seed statement” עבור הצהרות ראשוניות. בהיגדים אחרים הוא מכיל את השם שמוצג לצד ההיגד, או נשאר ריק אם לא מוצג שם. שם המשתמש הציבורי שלכם ב־Agora יכול לקשר בין הפעילויות שלכם בשיחות שונות. אם נוצר עבורכם כינוי לשיחה מסוימת, הוא משמש רק באותה שיחה. ",
             ],
           },
           {
@@ -11354,7 +11354,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " comments.csv の author-name 欄には、意見文の横に表示される名前が入ります。名前が表示されない場合は空欄です。Agora の公開ユーザー名から、異なる対話での活動を結び付けることができます。対話用に生成された仮名は、その対話でのみ使われます。 ",
+              " comments.csv の author-name 欄には、初期の意見の場合は「Seed statement」と記載されます。それ以外の意見では、意見文の横に表示される名前が入り、名前が表示されない場合は空欄です。Agora の公開ユーザー名から、異なる対話での活動を結び付けることができます。対話用に生成された仮名は、その対話でのみ使われます。 ",
             ],
           },
           {
@@ -12726,7 +12726,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " comments.csv файлындагы author-name талаасында билдирүүңүздүн жанында көрсөтүлгөн ат жазылат. Эгер ат көрсөтүлбөсө, талаа бош калат. Agora платформасындагы жалпыга ачык колдонуучу атыңыз аркылуу ар кайсы талкуулардагы аракеттериңизди байланыштырууга болот. Эгер талкуу үчүн каймана ат түзүлсө, ал ошол талкууда гана колдонулат. ",
+              " comments.csv файлындагы author-name талаасында баштапкы пикирлер үчүн «Seed statement» деп жазылат. Башка пикирлер үчүн пикирдин жанында көрсөтүлгөн ат жазылат же ат көрсөтүлбөсө, талаа бош калат. Agora платформасындагы жалпыга ачык колдонуучу атыңыз аркылуу ар кайсы талкуулардагы аракеттериңизди байланыштырууга болот. Эгер талкуу үчүн каймана ат түзүлсө, ал ошол талкууда гана колдонулат. ",
             ],
           },
           {
@@ -14121,7 +14121,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " В файле comments.csv поле author-name содержит имя, указанное рядом с вашим утверждением. Если имя не указано, поле остаётся пустым. По публичному имени пользователя Agora можно связать ваши действия в разных обсуждениях. Если для обсуждения создаётся псевдоним, он используется только в этом обсуждении. ",
+              " В файле comments.csv в поле author-name для начальных высказываний указано «Seed statement». Для остальных высказываний поле содержит имя, показанное рядом с высказыванием, или остаётся пустым, если имя не указано. По публичному имени пользователя Agora можно связать ваши действия в разных обсуждениях. Если для обсуждения создаётся псевдоним, он используется только в этом обсуждении. ",
             ],
           },
           {
@@ -15513,7 +15513,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 在 comments.csv 中，author-name 一栏记录您的陈述旁显示的名称。如果未显示名称，该栏为空。您的 Agora 公开用户名可用于关联您在不同对话中的活动。如果为某场对话生成了化名，该化名仅在这场对话中使用。 ",
+              " 在 comments.csv 中，初始意见的 author-name 一栏显示“Seed statement”。对于其他陈述，该栏记录陈述旁显示的名称；如果未显示名称，则留空。您的 Agora 公开用户名可用于关联您在不同对话中的活动。如果为某场对话生成了化名，该化名仅在这场对话中使用。 ",
             ],
           },
           {
@@ -16851,7 +16851,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 在 comments.csv 中，author-name 欄位記錄您的陳述旁顯示的名稱。若未顯示名稱，欄位會留白。您的 Agora 公開使用者名稱可用來連結您在不同對話中的活動。如果某場對話為您產生了化名，該化名只會用於這場對話。 ",
+              " 在 comments.csv 中，初始意見的 author-name 欄位顯示「Seed statement」。對於其他陳述，該欄位記錄陳述旁顯示的名稱；若未顯示名稱，則留白。您的 Agora 公開使用者名稱可用來連結您在不同對話中的活動。如果某場對話為您產生了化名，該化名只會用於這場對話。 ",
             ],
           },
           {

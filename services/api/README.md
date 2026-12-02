@@ -245,7 +245,9 @@ To visualize how it works, checkout the staging environment.
 
 The API exports statements and permitted survey data as CSV files stored in AWS S3 with pre-signed download URLs.
 
-In Agora's `comments.csv`, `author-name` is display attribution only. Import matches numeric participant IDs within the import, never usernames to Agora accounts. In files with both `comment_text` and `author-name`, the writer prefixes spreadsheet-formula text with an apostrophe and doubles any original leading apostrophe. Agora removes that escape from statement text on import. Polis `comment-body` and older Agora `comment_text` files without `author-name` use raw text.
+In Agora's `comments.csv`, `author-name` follows `author-id`. It contains `Seed statement` for seed rows and the displayed name, when available, for participant statements. This field is for display only: import matches numeric participant IDs within the import, never usernames to Agora accounts.
+
+In files with both `comment_text` and `author-name`, the writer prefixes spreadsheet-formula text with an apostrophe and doubles any original leading apostrophe. Agora removes that escape from statement text on import. Polis `comment-body` and older Agora `comment_text` files without `author-name` use raw text.
 
 #### Environment Variables
 

@@ -714,8 +714,7 @@ describe("published analysis frame reads", () => {
 
     it("fresh exports omit deleted-account personal statements and unlink surviving seeds", async () => {
         const frame = await publishedFrame();
-        const participantMap = createExportParticipantMap();
-        const generate = () =>
+        const generate = (participantMap = createExportParticipantMap()) =>
             commentsGenerator.generate({
                 db: withReplicas(db, [replicaDb]),
                 conversationId: frame.viewValues.conversationId,
@@ -732,7 +731,6 @@ describe("published analysis frame reads", () => {
                 .values({
                     id: randomUUID(),
                     username: randomUUID().slice(0, 16),
-                    isDeleted: true,
                 })
                 .returning(),
         );
@@ -775,12 +773,29 @@ describe("published analysis frame reads", () => {
                 });
             }
         }
-        const result = await generate();
+        const active = await generate();
+        expect(active.recordCount).toBe(2);
+        const activeCsv = active.csvBuffer.toString("utf8");
+        expect(activeCsv).toContain(
+            `,0,${author.username},0,0,0,0,0,Private personal source`,
+        );
+        expect(activeCsv).toContain(
+            ",0,Seed statement,2,0,3,5,0,'=Surviving project seed",
+        );
+
+        await db
+            .update(schema.userTable)
+            .set({ isDeleted: true })
+            .where(eq(schema.userTable.id, author.id));
+        const participantMap = createExportParticipantMap();
+        const result = await generate(participantMap);
         expect(result.recordCount).toBe(1);
         const csv = result.csvBuffer.toString("utf8");
         expect(csv).not.toContain("Private personal source");
         expect(csv).not.toContain(author.username);
-        expect(csv).toContain(",0,,2,0,3,5,0,'=Surviving project seed,");
+        expect(csv).toContain(
+            ",0,,Seed statement,2,0,3,5,0,'=Surviving project seed",
+        );
         expect(
             participantMap.getOrCreateExportParticipantId({ userId: "active" }),
         ).toBe(0);

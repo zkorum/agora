@@ -24,17 +24,17 @@ export const commentHeaders = [
     "datetime",
     "comment-id",
     "author-id",
+    "author-name",
     "agrees",
     "disagrees",
     "passes",
     "votes",
     "moderated",
     "comment_text",
-    "author-name",
 ] as const;
 
 interface CommentExportOpinion {
-    authorId: string | undefined;
+    authorId: string | null;
     username: string | null;
     isSeed: boolean;
     content: string;
@@ -92,17 +92,21 @@ export function buildCommentRows({
         )
         .map((opinion, index) => {
             const authorId =
-                opinion.authorId === undefined
+                opinion.authorId === null
                     ? null
                     : participantMap.getOrCreateExportParticipantId({
                           userId: opinion.authorId,
                       });
+            const participantName = authorId === null ? null : opinion.username;
 
             return {
                 timestamp: Math.floor(opinion.createdAt.getTime() / 1000),
                 datetime: formatDatetime(opinion.createdAt),
                 "comment-id": index, // Remap comment_id to 0-based index
                 "author-id": authorId, // Remap author_id to 0-based index per conversation
+                "author-name": opinion.isSeed
+                    ? "Seed statement"
+                    : participantName,
                 agrees: opinion.numAgrees,
                 disagrees: opinion.numDisagrees,
                 passes: opinion.numPasses,
@@ -117,11 +121,6 @@ export function buildCommentRows({
                 comment_text:
                     opinion.contentPlainText ??
                     stripHtmlForCsv(opinion.content),
-                // Seed statements are displayed without personal attribution.
-                "author-name":
-                    opinion.isSeed || authorId === null
-                        ? null
-                        : opinion.username,
             } satisfies Record<
                 (typeof commentHeaders)[number],
                 string | number | null
@@ -169,17 +168,23 @@ export const commentsGenerator: CsvGenerator = {
             .select({
                 conversationId: opinionTable.conversationId,
                 opinionId: opinionTable.id,
-                authorId: opinionTable.authorId,
+                authorId: userTable.id.as("author_id"),
                 username: userTable.username,
                 isSeed: opinionTable.isSeed,
-                isAuthorDeleted: userTable.isDeleted,
                 content: opinionContentTable.content,
                 contentPlainText: opinionContentTable.contentPlainText,
                 createdAt: opinionTable.createdAt,
                 moderationAction: opinionModerationTable.moderationAction,
             })
             .from(opinionTable)
-            .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
+            // Keep surviving seeds, but only expose an active author's identity.
+            .leftJoin(
+                userTable,
+                and(
+                    eq(userTable.id, opinionTable.authorId),
+                    eq(userTable.isDeleted, false),
+                ),
+            )
             .innerJoin(
                 opinionContentTable,
                 eq(opinionTable.currentContentId, opinionContentTable.id),
@@ -248,9 +253,6 @@ export const commentsGenerator: CsvGenerator = {
                 return [
                     {
                         ...opinion,
-                        authorId: opinion.isAuthorDeleted
-                            ? undefined
-                            : opinion.authorId ?? undefined,
                         numAgrees: counts?.numAgrees ?? 0,
                         numDisagrees: counts?.numDisagrees ?? 0,
                         numPasses: counts?.numPasses ?? 0,

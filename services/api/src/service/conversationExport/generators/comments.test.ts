@@ -10,8 +10,8 @@ describe("buildCommentRows", () => {
         const rows = buildCommentRows({
             opinions: [
                 {
-                    authorId: undefined,
-                    username: "former_admin",
+                    authorId: null,
+                    username: null,
                     isSeed: true,
                     content: "Project seed",
                     contentPlainText: "Project seed",
@@ -27,7 +27,7 @@ describe("buildCommentRows", () => {
         expect(rows).toMatchObject([
             {
                 "author-id": null,
-                "author-name": null,
+                "author-name": "Seed statement",
                 comment_text: "Project seed",
                 agrees: 2,
                 disagrees: 1,
@@ -58,34 +58,17 @@ describe("buildCommentRows", () => {
             participantMap: createExportParticipantMap(),
         });
 
-        expect(rows).toHaveLength(1);
-        expect(Object.keys(rows[0])).toEqual(commentHeaders);
-        expect(rows[0]).toMatchObject({
-            timestamp: 1767323045,
-            datetime: "Fri Jan 02 03:04:05 GMT+0 2026",
-            "comment-id": 0,
-            "author-id": 0,
-            "author-name": "river",
-            agrees: 2,
-            disagrees: 3,
-            passes: 4,
-            votes: 9,
-            moderated: 0,
-            comment_text: "Hello, world",
-        });
-        expect(rows[0]).not.toHaveProperty("comment-body");
-
         const csvBuffer = await buildCsvBuffer({
             headers: commentHeaders,
             rows,
         });
 
-        expect(csvBuffer.toString("utf8").split("\n")[0]).toBe(
-            "timestamp,datetime,comment-id,author-id,agrees,disagrees,passes,votes,moderated,comment_text,author-name",
-        );
-        await expect(
-            validateCommentsCsv(csvBuffer.toString("utf8")),
-        ).resolves.toBeUndefined();
+        const csv = csvBuffer.toString("utf8");
+        expect(csv.split("\n")).toEqual([
+            "timestamp,datetime,comment-id,author-id,author-name,agrees,disagrees,passes,votes,moderated,comment_text",
+            '1767323045,Fri Jan 02 03:04:05 GMT+0 2026,0,0,river,2,3,4,9,0,"Hello, world"',
+        ]);
+        await expect(validateCommentsCsv(csv)).resolves.toBeUndefined();
     });
 
     it("omits hidden opinions but keeps moved opinions as moderated", () => {
@@ -132,7 +115,10 @@ describe("buildCommentRows", () => {
         });
 
         expect(rows).toHaveLength(2);
-        expect(rows[0]).toMatchObject({ "author-id": 0, "author-name": null });
+        expect(rows[0]).toMatchObject({
+            "author-id": 0,
+            "author-name": "Seed statement",
+        });
         expect(rows.map((row) => row.comment_text)).toEqual([
             "Visible",
             "Moved",
