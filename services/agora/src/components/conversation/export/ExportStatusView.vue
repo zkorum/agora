@@ -173,14 +173,18 @@
                 color="var(--primary-color)"
                 aria-hidden="true"
               />
-              <span class="file-name">{{ exportStatusQuery.data.value.bundle.fileName }}</span>
+              <span class="file-name">{{
+                exportStatusQuery.data.value.bundle.fileName
+              }}</span>
             </div>
 
             <dl class="file-details">
               <div class="file-detail-item">
                 <dt class="detail-label">{{ t("fileSize") }}:</dt>
                 <dd class="detail-value">
-                  {{ formatFileSize(exportStatusQuery.data.value.bundle.fileSize) }}
+                  {{
+                    formatFileSize(exportStatusQuery.data.value.bundle.fileSize)
+                  }}
                 </dd>
               </div>
             </dl>
@@ -193,9 +197,15 @@
                     : t('download')
                 "
                 icon="pi pi-download"
-                :disabled="isUrlExpired(exportStatusQuery.data.value.bundle.urlExpiresAt)"
+                :disabled="
+                  isUrlExpired(exportStatusQuery.data.value.bundle.urlExpiresAt)
+                "
                 :aria-label="`${t('download')} ${exportStatusQuery.data.value.bundle.fileName}`"
-                @click="handleDownload(exportStatusQuery.data.value.bundle.downloadUrl)"
+                @click="
+                  handleDownload(
+                    exportStatusQuery.data.value.bundle.downloadUrl
+                  )
+                "
               />
             </div>
           </div>
@@ -297,7 +307,6 @@ import { useRouter } from "vue-router";
 
 interface Props {
   exportSlugId: string;
-  allowTransientNotFound: boolean;
 }
 
 const { t } = useComponentI18n<ExportStatusViewTranslations>(
@@ -316,9 +325,8 @@ const { showNotifyMessage } = useNotify();
 const formatDateTime = useLocalizedDateTimeFormatter();
 
 const exportStatusQuery = useExportStatusQuery({
-  exportSlugId: props.exportSlugId,
+  exportSlugId: () => props.exportSlugId,
   enabled: computed(() => isAuthInitialized.value && isGuestOrLoggedIn.value),
-  allowTransientNotFound: computed(() => props.allowTransientNotFound),
 });
 
 const deleteExportMutation = useDeleteExportMutation();
@@ -337,7 +345,7 @@ function handleDeleteExport(): void {
   }).onOk(() => {
     deleteExportMutation.mutate(
       {
-        exportSlugId: props.exportSlugId,
+        exportSlugId: exportData.exportSlugId,
         conversationSlugId: exportData.conversationSlugId,
       },
       {

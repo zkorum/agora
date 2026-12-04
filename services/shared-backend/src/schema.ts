@@ -1086,6 +1086,7 @@ export const conversationViewSnapshotReasonEnum = pgEnum(
 // A user must have at least 1 validated primary email and 1 device associated with it.
 // The "at least one" conditon is not enforced directly in the SQL model yet. It is done in the application code.
 /** @service scoring-worker, shared-analysis-worker, import-worker, content-translation-worker */
+/** @service export-worker */
 export const userTable = pgTable(
     "user",
     {
@@ -1132,6 +1133,7 @@ export const userTable = pgTable(
     ],
 );
 
+/** @service export-worker */
 export const organizationMembershipTable = pgTable(
     "organization_membership",
     {
@@ -1297,6 +1299,7 @@ export const userDisplayLanguageTable = pgTable("user_display_language", {
 });
 
 /** @service import-worker */
+/** @service export-worker */
 export const organizationTable = pgTable(
     "organization",
     {
@@ -1388,6 +1391,7 @@ export const organizationLocalizationTable = pgTable(
 );
 
 /** @service scoring-worker, api, math-updater, import-worker, content-translation-worker */
+/** @service export-worker */
 export const projectTable = pgTable(
     "project",
     {
@@ -1727,6 +1731,7 @@ export const projectDocumentLocalizationTable = pgTable(
 );
 
 /** @service api */
+/** @service export-worker */
 export const projectExternalOrganizationTable = pgTable(
     "project_external_organization",
     {
@@ -1808,6 +1813,7 @@ export const projectExternalOrganizationLocalizationTable = pgTable(
 );
 
 /** @service api */
+/** @service export-worker */
 export const projectOrganizationAttributionTable = pgTable(
     "project_organization_attribution",
     {
@@ -1935,6 +1941,7 @@ export const projectContactTable = pgTable(
 );
 
 /** @service scoring-worker, api, math-updater, shared-analysis-worker, import-worker */
+/** @service export-worker */
 export const projectOrganizationOwnershipTable = pgTable(
     "project_organization_ownership",
     {
@@ -1989,6 +1996,7 @@ export const organizationMembershipCapabilityTable = pgTable(
 );
 
 /** @service api */
+/** @service export-worker */
 export const organizationMembershipAllProjectCapabilityTable = pgTable(
     "organization_membership_all_project_capability",
     {
@@ -2606,6 +2614,7 @@ export const otpEmailDestinationStateTable = pgTable(
 );
 
 /** @service shared-analysis-worker, import-worker, content-translation-worker, scoring-worker */
+/** @service export-worker */
 export const conversationContentTable = pgTable(
     "conversation_content",
     {
@@ -2643,6 +2652,7 @@ export const conversationContentTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker, import-worker */
+/** @service export-worker */
 export const polisConversationConfigTable = pgTable(
     "polis_conversation_config",
     {
@@ -2741,6 +2751,7 @@ export const rankingConversationConfigTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker, import-worker, content-translation-worker */
+/** @service export-worker */
 export const conversationTable = pgTable(
     "conversation",
     {
@@ -3098,6 +3109,7 @@ export const rankingItemExternalSourceTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyConfigTable = pgTable(
     "survey_config",
     {
@@ -3136,6 +3148,7 @@ export const surveyConfigTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker, content-translation-worker */
+/** @service export-worker */
 export const surveyQuestionTable = pgTable(
     "survey_question",
     {
@@ -3304,6 +3317,7 @@ export const projectContentTranslationTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker, content-translation-worker */
+/** @service export-worker */
 export const surveyQuestionContentTable = pgTable(
     "survey_question_content",
     {
@@ -3385,6 +3399,7 @@ export const surveyQuestionContentTranslationTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker, content-translation-worker */
+/** @service export-worker */
 export const surveyQuestionOptionTable = pgTable(
     "survey_question_option",
     {
@@ -3423,6 +3438,7 @@ export const surveyQuestionOptionTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker, content-translation-worker */
+/** @service export-worker */
 export const surveyQuestionOptionContentTable = pgTable(
     "survey_question_option_content",
     {
@@ -3505,6 +3521,7 @@ export const surveyQuestionOptionContentTranslationTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyResponseTable = pgTable(
     "survey_response",
     {
@@ -3553,6 +3570,7 @@ export const surveyResponseTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyAnswerTable = pgTable(
     "survey_answer",
     {
@@ -3614,6 +3632,7 @@ export const surveyAnswerTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyAnswerOptionTable = pgTable(
     "survey_answer_option",
     {
@@ -3668,6 +3687,7 @@ export const surveyAnswerOptionTable = pgTable(
 );
 
 /** @service shared-analysis-worker, import-worker, content-translation-worker */
+/** @service export-worker */
 export const opinionTable = pgTable(
     "opinion",
     {
@@ -3733,6 +3753,7 @@ export const opinionTable = pgTable(
 );
 
 /** @service shared-analysis-worker, import-worker, content-translation-worker */
+/** @service export-worker */
 export const opinionContentTable = pgTable(
     "opinion_content",
     {
@@ -4105,6 +4126,7 @@ export const conversationParticipantTable = pgTable(
 
 // like or dislike on opinions for each user
 /** @service shared-analysis-worker, import-worker */
+/** @service export-worker */
 export const voteTable = pgTable(
     "vote",
     {
@@ -4160,6 +4182,7 @@ export const voteTable = pgTable(
 );
 
 /** @service shared-analysis-worker, import-worker */
+/** @service export-worker */
 export const voteContentTable = pgTable("vote_content", {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     voteId: integer("vote_id") //
@@ -4294,6 +4317,7 @@ export const conversationModerationTable = pgTable(
 );
 
 /** @service shared-analysis-worker, import-worker, content-translation-worker */
+/** @service export-worker */
 export const opinionModerationTable = pgTable(
     "opinion_moderation",
     {
@@ -4406,6 +4430,7 @@ export const notificationNewOpinionTable = pgTable(
     ],
 );
 
+/** @service export-worker */
 export const notificationExportTable = pgTable(
     "notification_export",
     {
@@ -4461,6 +4486,7 @@ export const notificationImportTable = pgTable(
 );
 
 /** @service import-worker */
+/** @service export-worker */
 export const notificationTable = pgTable(
     "notification",
     {
@@ -4494,6 +4520,7 @@ export const notificationTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const analysisSpecTable = pgTable("analysis_spec", {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     analysisFamily: analysisFamilyEnum("analysis_family").notNull(),
@@ -4506,6 +4533,7 @@ export const analysisSpecTable = pgTable("analysis_spec", {
 });
 
 /** @service api, shared-analysis-worker, import-worker */
+/** @service export-worker */
 export const opinionGroupSpecTable = pgTable(
     "opinion_group_spec",
     {
@@ -4537,6 +4565,7 @@ export const opinionGroupSpecTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupVariantTable = pgTable(
     "opinion_group_variant",
     {
@@ -4565,6 +4594,7 @@ export const opinionGroupVariantTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const analysisInputSnapshotTable = pgTable(
     "analysis_input_snapshot",
     {
@@ -4574,6 +4604,8 @@ export const analysisInputSnapshotTable = pgTable(
             .references(() => conversationTable.id),
         dataGeneration: integer("data_generation").notNull(),
         inputHash: varchar("input_hash", { length: 64 }).notNull(),
+        // Commits to the exact counted revisions without retaining a voter-to-row map.
+        voteRevisionDigest: varchar("vote_revision_digest", { length: 64 }),
         opinionCount: integer("opinion_count").notNull(),
         participantCount: integer("participant_count").notNull(),
         voteCount: integer("vote_count").notNull(),
@@ -4686,6 +4718,7 @@ export const analysisWorkStateTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const analysisSnapshotTable = pgTable(
     "analysis_snapshot",
     {
@@ -4722,6 +4755,7 @@ export const analysisSnapshotTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const analysisSnapshotResultTable = pgTable(
     "analysis_snapshot_result",
     {
@@ -4758,6 +4792,7 @@ export const analysisSnapshotResultTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker, content-translation-worker */
+/** @service export-worker */
 export const analysisSnapshotOpinionTable = pgTable(
     "analysis_snapshot_opinion",
     {
@@ -4830,6 +4865,7 @@ export const surveyAggregateSnapshotTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyAggregateQuestionTable = pgTable(
     "survey_aggregate_question",
     {
@@ -4870,6 +4906,7 @@ export const surveyAggregateQuestionTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyAggregateOptionTable = pgTable(
     "survey_aggregate_option",
     {
@@ -4900,6 +4937,7 @@ export const surveyAggregateOptionTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyAggregateResultTable = pgTable(
     "survey_aggregate_result",
     {
@@ -4921,6 +4959,7 @@ export const surveyAggregateResultTable = pgTable(
         suppressedCount: integer("suppressed_count"),
         suppressedPercentage: real("suppressed_percentage"),
         fullCount: integer("full_count").notNull(),
+        respondentCount: integer("respondent_count"),
         fullPercentage: real("full_percentage"),
         isSuppressed: boolean("is_suppressed").notNull(),
         suppressionReason:
@@ -5131,6 +5170,7 @@ export const opinionGroupLineageTable = pgTable("opinion_group_lineage", {
 });
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupCandidateTable = pgTable(
     "opinion_group_candidate",
     {
@@ -5318,6 +5358,7 @@ export const opinionGroupCandidateOpinionMetricsTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupCandidateAssessmentTable = pgTable(
     "opinion_group_candidate_assessment",
     {
@@ -5341,6 +5382,7 @@ export const opinionGroupCandidateAssessmentTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker, import-worker, content-translation-worker */
+/** @service export-worker */
 export const conversationViewSnapshotTable = pgTable(
     "conversation_view_snapshot",
     {
@@ -5422,6 +5464,7 @@ export const conversationViewSnapshotTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker, content-translation-worker, scoring-worker */
+/** @service export-worker */
 export const realtimeEventOutboxTable = pgTable(
     "realtime_event_outbox",
     {
@@ -5573,6 +5616,7 @@ export const conversationViewSnapshotCheckpointReasonTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupTable = pgTable(
     "opinion_group",
     {
@@ -5609,6 +5653,7 @@ export const opinionGroupTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupUserTable = pgTable(
     "opinion_group_user",
     {
@@ -5649,6 +5694,7 @@ export const opinionGroupUserTable = pgTable(
 // every opinion in the snapshot. The representative* columns are only populated
 // when that opinion is a representative opinion for the group.
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupOpinionStatsTable = pgTable(
     "opinion_group_opinion_stats",
     {
@@ -5705,6 +5751,12 @@ export const opinionGroupOpinionStatsTable = pgTable(
     ],
 );
 
+export const activityExportFormatEnum = pgEnum("activity_export_format", [
+    "xlsx",
+    "parquet",
+]);
+
+/** @service export-worker */
 export const conversationExportGenerationTable = pgTable(
     "conversation_export_generation",
     {
@@ -5721,6 +5773,10 @@ export const conversationExportGenerationTable = pgTable(
             precision: 0,
         }).notNull(),
         attempts: integer("attempts").notNull().default(0),
+        format: activityExportFormatEnum("format"),
+        includeVotes: boolean("include_votes").notNull().default(false),
+        leaseToken: uuid("lease_token"),
+        leaseExpiresAt: timestamp("lease_expires_at"),
         nextAttemptAt: timestamp("next_attempt_at", {
             mode: "date",
             precision: 0,
@@ -5750,6 +5806,16 @@ export const conversationExportGenerationTable = pgTable(
         index("conversation_export_generation_conversation_idx").on(
             t.conversationId,
         ),
+        check(
+            "export_generation_lease_pair",
+            sql`(${t.leaseToken} IS NULL) = (${t.leaseExpiresAt} IS NULL)`,
+        ),
+        index("native_export_due_idx")
+            .on(t.nextAttemptAt, t.id)
+            .where(sql`${t.format} IS NOT NULL AND ${t.status} = 'queued'`),
+        index("native_export_expired_lease_idx")
+            .on(t.leaseExpiresAt)
+            .where(sql`${t.format} IS NOT NULL AND ${t.status} = 'processing'`),
         index("conversation_export_generation_collecting_due_idx")
             .on(t.collectingEndsAt, t.createdAt)
             .where(sql`${t.status} = 'collecting'`),
@@ -5761,10 +5827,11 @@ export const conversationExportGenerationTable = pgTable(
             .where(sql`${t.status} = 'collecting'`),
         uniqueIndex("conversation_export_generation_processing_unique")
             .on(t.conversationId)
-            .where(sql`${t.status} = 'processing'`),
+            .where(sql`${t.status} = 'processing' AND ${t.format} IS NULL`),
     ],
 );
 
+/** @service export-worker */
 export const conversationExportRequestTable = pgTable(
     "conversation_export_request",
     {
@@ -5829,6 +5896,7 @@ export const conversationExportRequestTable = pgTable(
     ],
 );
 
+/** @service export-worker */
 export const conversationExportArtifactTable = pgTable(
     "conversation_export_artifact",
     {
@@ -5841,7 +5909,7 @@ export const conversationExportArtifactTable = pgTable(
         subjectUserId: uuid("subject_user_id").references(() => userTable.id),
         status: exportArtifactStatusEnum("status").notNull().default("queued"),
         fileName: varchar("file_name", { length: 160 }).notNull(),
-        fileSize: integer("file_size"),
+        fileSize: bigint("file_size", { mode: "number" }),
         recordCount: integer("record_count"),
         s3Key: text("s3_key"),
         failureReason: exportFailureReasonEnum("failure_reason"),
@@ -5869,6 +5937,7 @@ export const conversationExportArtifactTable = pgTable(
     ],
 );
 
+/** @service export-worker */
 export const conversationExportRequestFileTable = pgTable(
     "conversation_export_request_file",
     {

@@ -3,6 +3,10 @@ import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 export interface ExportPageTranslations {
   pageTitle: string;
   pageDescription: string;
+  format: string;
+  spreadsheet: string;
+  dataPackage: string;
+  includeVotes: string;
   previousExports: string;
   conversationLoadError: string;
   exportRequestError: string;
@@ -24,8 +28,12 @@ export const exportPageTranslations: Record<
 > = {
   en: {
     pageTitle: "Export Conversation",
-    pageDescription:
-      "Download a CSV export of all statements and votes for this conversation.",
+    pageDescription: "Choose the file to generate for this activity.",
+    format: "File format",
+    spreadsheet: "Spreadsheet",
+    dataPackage: "Analytical data package",
+    includeVotes:
+      "Include individual vote rows when the counted revisions can be verified",
     previousExports: "Previous Exports",
     conversationLoadError:
       "Failed to load conversation details. Please try again.",
@@ -47,8 +55,12 @@ export const exportPageTranslations: Record<
   },
   de: {
     pageTitle: "Diskussion exportieren",
-    pageDescription:
-      "Laden Sie eine CSV-Exportdatei aller Aussagen und Stimmen für diese Diskussion herunter.",
+    pageDescription: "Wählen Sie das Dateiformat für den Export.",
+    format: "Dateiformat",
+    spreadsheet: "Tabelle",
+    dataPackage: "Datenpaket zur Analyse",
+    includeVotes:
+      "Einzelne Stimmen einschließen, wenn die gezählten Stimmen überprüfbar sind",
     previousExports: "Vorherige Exporte",
     conversationLoadError:
       "Fehler beim Laden der Diskussionsdetails. Bitte versuchen Sie es erneut.",
@@ -71,8 +83,11 @@ export const exportPageTranslations: Record<
   },
   hi: {
     pageTitle: "चर्चा निर्यात करें",
-    pageDescription:
-      "इस चर्चा के सभी कथनों और मतों का CSV निर्यात डाउनलोड करें।",
+    pageDescription: "निर्यात के लिए फ़ाइल का प्रारूप चुनें।",
+    format: "फ़ाइल का प्रारूप",
+    spreadsheet: "स्प्रेडशीट",
+    dataPackage: "विश्लेषण के लिए डेटा पैकेज",
+    includeVotes: "सत्यापन संभव होने पर गिने गए मतों का अलग-अलग विवरण शामिल करें",
     previousExports: "पिछले निर्यात",
     conversationLoadError:
       "चर्चा विवरण लोड करने में विफल। कृपया पुनः प्रयास करें।",
@@ -94,7 +109,11 @@ export const exportPageTranslations: Record<
   },
   ar: {
     pageTitle: "تصدير المحادثة",
-    pageDescription: "قم بتنزيل ملف CSV لجميع المقترحات والأصوات لهذه المحادثة.",
+    pageDescription: "اختر الملف المراد إنشاؤه لهذا النشاط.",
+    format: "تنسيق الملف",
+    spreadsheet: "جدول بيانات",
+    dataPackage: "حزمة بيانات تحليلية",
+    includeVotes: "تضمين الأصوات الفردية عند إمكانية التحقق منها",
     previousExports: "الصادرات السابقة",
     conversationLoadError: "فشل تحميل تفاصيل المحادثة. يرجى المحاولة مرة أخرى.",
     exportRequestError: "فشل إنشاء التصدير. يرجى المحاولة مرة أخرى.",
@@ -116,7 +135,11 @@ export const exportPageTranslations: Record<
   es: {
     pageTitle: "Exportar Conversación",
     pageDescription:
-      "Descargue una exportación CSV de todas las proposiciones y votos de esta conversación.",
+      "Elige el archivo que quieres generar para esta actividad.",
+    format: "Formato de archivo",
+    spreadsheet: "Hoja de cálculo",
+    dataPackage: "Paquete de datos analíticos",
+    includeVotes: "Incluir los votos individuales cuando puedan verificarse",
     previousExports: "Exportaciones Anteriores",
     conversationLoadError:
       "Error al cargar los detalles de la conversación. Por favor, inténtelo de nuevo.",
@@ -139,8 +162,11 @@ export const exportPageTranslations: Record<
   },
   fa: {
     pageTitle: "خروجی گفتگو",
-    pageDescription:
-      "یک خروجی CSV از تمام گزاره‌ها و آراء این گفتگو دانلود کنید.",
+    pageDescription: "فایل مورد نظر برای این فعالیت را انتخاب کنید.",
+    format: "قالب فایل",
+    spreadsheet: "صفحه‌گسترده",
+    dataPackage: "بستهٔ داده‌های تحلیلی",
+    includeVotes: "در صورت امکان تأیید، رأی‌های فردی را هم اضافه کن",
     previousExports: "خروجی‌های قبلی",
     conversationLoadError:
       "بارگذاری جزئیات گفتگو ناموفق بود. لطفاً دوباره تلاش کنید.",
@@ -162,11 +188,13 @@ export const exportPageTranslations: Record<
   },
   he: {
     pageTitle: "ייצוא שיחה",
-    pageDescription:
-      "הורידו קובץ CSV של כל ההצהרות וההצבעות עבור שיחה זו.",
+    pageDescription: "בחרו את הקובץ שברצונכם ליצור לפעילות זו.",
+    format: "פורמט הקובץ",
+    spreadsheet: "גיליון אלקטרוני",
+    dataPackage: "חבילת נתונים לניתוח",
+    includeVotes: "לכלול הצבעות בודדות כאשר ניתן לאמת אותן",
     previousExports: "ייצואים קודמים",
-    conversationLoadError:
-      "טעינת פרטי השיחה נכשלה. אנא נסו שוב.",
+    conversationLoadError: "טעינת פרטי השיחה נכשלה. אנא נסו שוב.",
     exportRequestError: "יצירת הייצוא נכשלה. אנא נסו שוב.",
     exportCooldownMinutes:
       "תקופת המתנה לייצוא פעילה. תוכלו לבקש ייצוא נוסף בעוד {minutes} דקות.",
@@ -174,31 +202,30 @@ export const exportPageTranslations: Record<
       "תקופת המתנה לייצוא פעילה. תוכלו לבקש ייצוא נוסף בעוד {seconds} שניות.",
     viewConversation: "צפייה בשיחה",
     requestExportAriaLabel: "בקשת ייצוא נתוני שיחה",
-    errorActiveExportInProgress:
-      "ייצוא כבר מתבצע. אנא המתינו לסיומו.",
+    errorActiveExportInProgress: "ייצוא כבר מתבצע. אנא המתינו לסיומו.",
     errorConversationNotFound: "השיחה לא נמצאה",
-    errorNoOpinions:
-      "לשיחה זו אין הצהרות לייצוא. הוסיפו הצהרות תחילה.",
-    errorUnsupportedConversationType:
-      "ייצוא עדיין אינו זמין לשיחות תעדוף.",
+    errorNoOpinions: "לשיחה זו אין הצהרות לייצוא. הוסיפו הצהרות תחילה.",
+    errorUnsupportedConversationType: "ייצוא עדיין אינו זמין לשיחות תעדוף.",
     exportFeatureDisabled: "תכונת הייצוא מושבתת",
   },
   fr: {
     pageTitle: "Exporter la Conversation",
-    pageDescription:
-      "Téléchargez un export CSV de toutes les propositions et votes pour cette conversation.",
+    pageDescription: "Choisissez le fichier à générer pour cette activité.",
+    format: "Format du fichier",
+    spreadsheet: "Tableur",
+    dataPackage: "Données pour l’analyse",
+    includeVotes:
+      "Inclure les votes individuels lorsque les votes comptabilisés sont vérifiables",
     previousExports: "Exports Précédents",
     conversationLoadError:
       "Échec du chargement des détails de la conversation. Veuillez réessayer.",
-    exportRequestError:
-      "Échec de la création de l'export. Veuillez réessayer.",
+    exportRequestError: "Échec de la création de l'export. Veuillez réessayer.",
     exportCooldownMinutes:
       "Période d'attente active. Vous pouvez demander un autre export dans {minutes} minute(s).",
     exportCooldownSeconds:
       "Période d'attente active. Vous pouvez demander un autre export dans {seconds} seconde(s).",
     viewConversation: "Voir la conversation",
-    requestExportAriaLabel:
-      "Demander l'export des données de conversation",
+    requestExportAriaLabel: "Demander l'export des données de conversation",
     errorActiveExportInProgress:
       "Un export est déjà en cours. Veuillez attendre qu'il soit terminé.",
     errorConversationNotFound: "Conversation introuvable",
@@ -210,7 +237,11 @@ export const exportPageTranslations: Record<
   },
   "zh-Hans": {
     pageTitle: "导出对话",
-    pageDescription: "下载此对话的所有意见和投票的CSV导出。",
+    pageDescription: "选择要为此活动生成的文件。",
+    format: "文件格式",
+    spreadsheet: "电子表格",
+    dataPackage: "分析数据包",
+    includeVotes: "包含可验证的个人投票记录",
     previousExports: "以前的导出",
     conversationLoadError: "无法加载对话详情。请重试。",
     exportRequestError: "无法创建导出。请重试。",
@@ -227,7 +258,11 @@ export const exportPageTranslations: Record<
   },
   "zh-Hant": {
     pageTitle: "匯出對話",
-    pageDescription: "下載此對話的所有意見和投票的CSV匯出。",
+    pageDescription: "選擇要為此活動產生的檔案。",
+    format: "檔案格式",
+    spreadsheet: "試算表",
+    dataPackage: "分析資料套件",
+    includeVotes: "包含可驗證的個人投票紀錄",
     previousExports: "先前的匯出",
     conversationLoadError: "無法載入對話詳情。請重試。",
     exportRequestError: "無法建立匯出。請重試。",
@@ -244,8 +279,11 @@ export const exportPageTranslations: Record<
   },
   ja: {
     pageTitle: "会話をエクスポート",
-    pageDescription:
-      "この会話のすべての意見と投票のCSVエクスポートをダウンロードします。",
+    pageDescription: "この活動について作成するファイルを選んでください。",
+    format: "ファイル形式",
+    spreadsheet: "スプレッドシート",
+    dataPackage: "分析用データパッケージ",
+    includeVotes: "検証できた場合に個々の投票を含める",
     previousExports: "以前のエクスポート",
     conversationLoadError:
       "会話の詳細を読み込めませんでした。もう一度お試しください。",
@@ -268,8 +306,11 @@ export const exportPageTranslations: Record<
   },
   ky: {
     pageTitle: "Талкууну экспорттоо",
-    pageDescription:
-      "Бул талкуунун бардык пикирлери жана добуштарынын CSV экспортун жүктөп алыңыз.",
+    pageDescription: "Бул иш-чара үчүн түзүлө турган файлды тандаңыз.",
+    format: "Файл форматы",
+    spreadsheet: "Электрондук жадыбал",
+    dataPackage: "Талдоо үчүн маалымат топтому",
+    includeVotes: "Текшерүүгө мүмкүн болгон жеке добуштарды кошуу",
     previousExports: "Мурунку экспорттор",
     conversationLoadError:
       "Талкуу маалыматтарын жүктөө ишке ашкан жок. Кайра аракет кылыңыз.",
@@ -291,8 +332,11 @@ export const exportPageTranslations: Record<
   },
   ru: {
     pageTitle: "Экспорт обсуждения",
-    pageDescription:
-      "Скачайте CSV-экспорт всех высказываний и голосов этого обсуждения.",
+    pageDescription: "Выберите файл для этого обсуждения.",
+    format: "Формат файла",
+    spreadsheet: "Электронная таблица",
+    dataPackage: "Пакет данных для анализа",
+    includeVotes: "Включить отдельные голоса, если их можно подтвердить",
     previousExports: "Предыдущие экспорты",
     conversationLoadError:
       "Не удалось загрузить данные обсуждения. Пожалуйста, попробуйте ещё раз.",

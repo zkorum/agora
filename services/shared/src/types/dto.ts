@@ -3489,6 +3489,13 @@ export class Dto {
     static requestConversationExportRequest = z
         .object({
             conversationSlugId: zodSlugId,
+            options: z
+                .object({
+                    format: z.enum(["xlsx", "parquet"]),
+                    includeVotes: z.boolean(),
+                })
+                .strict()
+                .optional(),
         })
         .strict();
     static requestConversationExportResponse = z.union([

@@ -2,19 +2,22 @@ import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgre
 import {
     and,
     asc,
-    count,
     desc,
     eq,
+    gt,
+    inArray,
     isNotNull,
     isNull,
     lt,
     lte,
     ne,
+    notExists,
     or,
     sql,
 } from "drizzle-orm";
 import JSZip from "jszip";
 import { config, log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import { httpErrors } from "@fastify/sensible";
 import {
     conversationContentTable,
@@ -25,7 +28,10 @@ import {
     conversationTable,
     opinionModerationTable,
     opinionTable,
+    surveyConfigTable,
+    userTable,
 } from "@/shared-backend/schema.js";
+import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
     deleteFromS3,
     downloadFromS3,
@@ -35,13 +41,13 @@ import {
 import type {
     GetConversationExportHistoryResponse,
     GetConversationExportStatusResponse,
+    RequestConversationExportRequest,
     RequestConversationExportResponse,
 } from "@/shared/types/dto.js";
 import type {
     ExportBundleInfo,
     ExportFailureReason,
     ExportFileAudience,
-    ExportFileInfo,
     ExportFileType,
 } from "@/shared/types/zod.js";
 import {
@@ -57,8 +63,10 @@ import {
     generateDownloadFileName,
     generateFileName,
 } from "./utils.js";
-import { createExportNotification } from "./notifications.js";
-import { getActiveSurveyConfigRecord } from "../survey.js";
+import {
+    createExportNotification,
+    enqueueExportStartedNotification,
+} from "./notifications.js";
 import type { ExportAccessLevel } from "./generators/base.js";
 import { getConversationViewAccessLevelForConversation } from "@/service/conversationAccess.js";
 import { generateRandomSlugId } from "@/crypto.js";
@@ -71,13 +79,8 @@ const EXPORT_WORKER_POLL_INTERVAL_MS = 1_000;
 const EXPORT_WORKER_MAX_GENERATIONS_PER_TICK = 5;
 const EXPORT_WORKER_MAX_ATTEMPTS = 3;
 
-type ExportRequestStatus =
-    (typeof conversationExportRequestTable.$inferSelect)["status"];
 type ExportArtifactStatus =
     (typeof conversationExportArtifactTable.$inferSelect)["status"];
-type ExportCancellationReason = NonNullable<
-    (typeof conversationExportRequestTable.$inferSelect)["cancellationReason"]
->;
 
 interface ExportWorker {
     shutdown: () => Promise<void>;
@@ -198,8 +201,6 @@ async function generateExportBundleZip({
 
 interface ConversationExportConversationRecord {
     id: number;
-    slugId: string;
-    title: string;
     projectId: number;
     conversationType: typeof conversationTable.$inferSelect.conversationType;
 }
@@ -214,25 +215,19 @@ async function findConversationRecord({
     const conversations = await db
         .select({
             id: conversationTable.id,
-            slugId: conversationTable.slugId,
-            title: conversationContentTable.title,
             projectId: conversationTable.projectId,
             conversationType: conversationTable.conversationType,
         })
         .from(conversationTable)
-        .innerJoin(
-            conversationContentTable,
-            eq(conversationTable.currentContentId, conversationContentTable.id),
-        )
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
                 eq(conversationTable.isImporting, false),
+                isNotNull(conversationTable.currentContentId),
             ),
         )
         .limit(1);
-
-    return conversations[0];
+    return conversations.at(0);
 }
 
 function isConversationExportSupported({
@@ -255,16 +250,17 @@ function assertConversationExportSupported({
     }
 }
 
-async function getOpinionCount({
+async function hasExportableOpinion({
     db,
     conversationId,
 }: {
     db: PostgresDatabase;
     conversationId: number;
-}): Promise<number> {
-    const [{ count: opinionCount }] = await db
-        .select({ count: count() })
+}): Promise<boolean> {
+    const rows = await db
+        .select({ id: opinionTable.id })
         .from(opinionTable)
+        .innerJoin(userTable, eq(userTable.id, opinionTable.authorId))
         .leftJoin(
             opinionModerationTable,
             and(
@@ -275,15 +271,16 @@ async function getOpinionCount({
         .where(
             and(
                 eq(opinionTable.conversationId, conversationId),
-                isNotNull(opinionTable.currentContentId),
+                currentOpinionSourceCondition(),
                 or(
                     isNull(opinionModerationTable.moderationAction),
                     ne(opinionModerationTable.moderationAction, "hide"),
                 ),
             ),
-        );
+        )
+        .limit(1);
 
-    return opinionCount;
+    return rows.length !== 0;
 }
 
 async function buildFileRequirements({
@@ -297,9 +294,17 @@ async function buildFileRequirements({
     userId: string;
     exportAccessLevel: ExportAccessLevel;
 }): Promise<FileRequirement[]> {
-    const hasSurvey =
-        (await getActiveSurveyConfigRecord({ db, conversationId })) !==
-        undefined;
+    const activeSurvey = await db
+        .select({ id: surveyConfigTable.id })
+        .from(surveyConfigTable)
+        .where(
+            and(
+                eq(surveyConfigTable.conversationId, conversationId),
+                isNull(surveyConfigTable.deletedAt),
+            ),
+        )
+        .limit(1);
+    const hasSurvey = activeSurvey.length !== 0;
     const generators = getExportGenerators({ exportAccessLevel, hasSurvey });
     const requirements: FileRequirement[] = [];
 
@@ -346,7 +351,7 @@ async function findJoinableGeneration({
 }): Promise<{ generationId: number; createdAt: Date } | undefined> {
     const collectingGenerations = await db
         .select({
-            id: conversationExportGenerationTable.id,
+            generationId: conversationExportGenerationTable.id,
             createdAt: conversationExportGenerationTable.createdAt,
         })
         .from(conversationExportGenerationTable)
@@ -362,25 +367,21 @@ async function findJoinableGeneration({
         .orderBy(desc(conversationExportGenerationTable.createdAt))
         .limit(1);
 
-    if (collectingGenerations.length > 0) {
-        return {
-            generationId: collectingGenerations[0].id,
-            createdAt: collectingGenerations[0].createdAt,
-        };
-    }
     // Processing work may already have captured a pre-deletion view. Only
     // collecting work, serialized by the generation lock, can accept new requests.
-    return undefined;
+    return collectingGenerations.at(0);
 }
 
 async function createGeneration({
     db,
     conversationId,
     now,
+    options,
 }: {
     db: PostgresDatabase;
     conversationId: number;
     now: Date;
+    options: RequestConversationExportParams["options"];
 }): Promise<number> {
     for (let attempt = 0; attempt < 5; attempt += 1) {
         const slugId = generateRandomSlugId();
@@ -392,7 +393,10 @@ async function createGeneration({
             .values({
                 slugId,
                 conversationId,
-                status: "collecting",
+                status: options === undefined ? "collecting" : "queued",
+                format: options?.format,
+                includeVotes: options?.includeVotes,
+                nextAttemptAt: options === undefined ? null : now,
                 collectingEndsAt,
                 createdAt: now,
                 updatedAt: now,
@@ -416,56 +420,36 @@ async function ensureArtifacts({
     db: PostgresDatabase;
     generationId: number;
     requirements: FileRequirement[];
-}): Promise<ArtifactRecord[]> {
-    for (const requirement of requirements) {
-        await db
-            .insert(conversationExportArtifactTable)
-            .values({
+}) {
+    const projection = {
+        id: conversationExportArtifactTable.id,
+        fileType: conversationExportArtifactTable.fileType,
+        audience: conversationExportArtifactTable.audience,
+        subjectUserId: conversationExportArtifactTable.subjectUserId,
+    };
+    const inserted = await db
+        .insert(conversationExportArtifactTable)
+        .values(
+            requirements.map((requirement) => ({
                 generationId,
                 fileType: requirement.fileType,
                 audience: requirement.audience,
                 subjectUserId: requirement.subjectUserId,
-                status: "queued",
                 fileName: getArtifactFileName({
                     fileType: requirement.fileType,
                 }),
-            })
-            .onConflictDoNothing();
-    }
-
-    return await getArtifactsForRequirements({
-        db,
-        generationId,
-        requirements,
-    });
-}
-
-async function getArtifactsForRequirements({
-    db,
-    generationId,
-    requirements,
-}: {
-    db: PostgresDatabase;
-    generationId: number;
-    requirements: FileRequirement[];
-}): Promise<ArtifactRecord[]> {
+            })),
+        )
+        .onConflictDoNothing()
+        .returning(projection);
+    if (inserted.length === requirements.length) return inserted;
+    // Only the shared legacy collecting generation can already have artifacts.
     const artifacts = await db
-        .select({
-            id: conversationExportArtifactTable.id,
-            fileType: conversationExportArtifactTable.fileType,
-            audience: conversationExportArtifactTable.audience,
-            subjectUserId: conversationExportArtifactTable.subjectUserId,
-            status: conversationExportArtifactTable.status,
-            fileName: conversationExportArtifactTable.fileName,
-            fileSize: conversationExportArtifactTable.fileSize,
-            recordCount: conversationExportArtifactTable.recordCount,
-            s3Key: conversationExportArtifactTable.s3Key,
-        })
+        .select(projection)
         .from(conversationExportArtifactTable)
         .where(eq(conversationExportArtifactTable.generationId, generationId));
 
-    const matchedArtifacts: ArtifactRecord[] = [];
-    for (const requirement of requirements) {
+    return requirements.map((requirement) => {
         const artifact = artifacts.find(
             (candidate) =>
                 candidate.fileType === requirement.fileType &&
@@ -477,10 +461,8 @@ async function getArtifactsForRequirements({
                 `Missing export artifact ${requirement.fileType}/${requirement.audience} for generation ${String(generationId)}`,
             );
         }
-        matchedArtifacts.push(artifact);
-    }
-
-    return matchedArtifacts;
+        return artifact;
+    });
 }
 
 interface ExportRequestNotificationRecord {
@@ -491,26 +473,14 @@ interface ExportRequestNotificationRecord {
     conversationSlugId: string;
     conversationTitle: string;
     failureReason: ExportFailureReason | null;
-    cancellationReason: ExportCancellationReason | null;
 }
 
 interface RequestConversationExportParams {
+    options?: RequestConversationExportRequest["options"];
     db: PostgresDatabase;
     conversationSlugId: string;
     userId: string;
-    realtimeSSEManager?: RealtimeSSEManager;
 }
-
-type RequestCreationResult =
-    | { status: "active_export_in_progress" }
-    | { status: "cooldown_active"; cooldownEndsAt: Date }
-    | {
-          status: "queued";
-          requestId: number;
-          exportSlugId: string;
-          createdAt: Date;
-          expiresAt: Date;
-      };
 
 interface CreateRequestResult {
     requestId: number;
@@ -533,13 +503,34 @@ async function findActiveRequest({
     db: PostgresDatabase;
     conversationId: number;
     userId: string;
-}): Promise<{ exportSlugId: string; createdAt: Date } | undefined> {
+}) {
     const activeRequests = await db
         .select({
             exportSlugId: conversationExportRequestTable.slugId,
             createdAt: conversationExportRequestTable.createdAt,
+            expiresAt: conversationExportRequestTable.expiresAt,
+            format: conversationExportGenerationTable.format,
+            includeVotes: conversationExportGenerationTable.includeVotes,
+            audience: conversationExportRequestFileTable.audience,
         })
         .from(conversationExportRequestTable)
+        .innerJoin(
+            conversationExportGenerationTable,
+            eq(
+                conversationExportGenerationTable.id,
+                conversationExportRequestTable.generationId,
+            ),
+        )
+        .leftJoin(
+            conversationExportRequestFileTable,
+            and(
+                eq(
+                    conversationExportRequestFileTable.requestId,
+                    conversationExportRequestTable.id,
+                ),
+                eq(conversationExportRequestFileTable.fileType, "bundle"),
+            ),
+        )
         .where(
             and(
                 eq(
@@ -554,10 +545,10 @@ async function findActiveRequest({
         .orderBy(desc(conversationExportRequestTable.createdAt))
         .limit(1);
 
-    return activeRequests[0];
+    return activeRequests.at(0);
 }
 
-async function findCooldown({
+async function findCooldownEnd({
     db,
     conversationId,
     userId,
@@ -567,13 +558,7 @@ async function findCooldown({
     conversationId: number;
     userId: string;
     now: Date;
-}): Promise<
-    | {
-          cooldownEndsAt: Date;
-          lastExportSlugId: string;
-      }
-    | undefined
-> {
+}): Promise<Date | undefined> {
     if (config.EXPORT_CONVOS_COOLDOWN_SECONDS <= 0) {
         return undefined;
     }
@@ -583,7 +568,6 @@ async function findCooldown({
     );
     const lastRequests = await db
         .select({
-            exportSlugId: conversationExportRequestTable.slugId,
             createdAt: conversationExportRequestTable.createdAt,
         })
         .from(conversationExportRequestTable)
@@ -596,27 +580,20 @@ async function findCooldown({
                 eq(conversationExportRequestTable.userId, userId),
                 eq(conversationExportRequestTable.status, "completed"),
                 isNull(conversationExportRequestTable.deletedAt),
+                gt(conversationExportRequestTable.expiresAt, now),
+                gt(conversationExportRequestTable.createdAt, cooldownStart),
             ),
         )
         .orderBy(desc(conversationExportRequestTable.createdAt))
         .limit(1);
 
-    if (lastRequests.length === 0) {
-        return undefined;
-    }
-
-    const lastRequest = lastRequests[0];
-    if (lastRequest.createdAt <= cooldownStart) {
-        return undefined;
-    }
-
-    return {
-        cooldownEndsAt: new Date(
-            lastRequest.createdAt.getTime() +
-                config.EXPORT_CONVOS_COOLDOWN_SECONDS * 1000,
-        ),
-        lastExportSlugId: lastRequest.exportSlugId,
-    };
+    const lastRequest = lastRequests.at(0);
+    return lastRequest === undefined
+        ? undefined
+        : new Date(
+              lastRequest.createdAt.getTime() +
+                  config.EXPORT_CONVOS_COOLDOWN_SECONDS * 1000,
+          );
 }
 
 async function createRequest({
@@ -633,7 +610,7 @@ async function createRequest({
     userId: string;
     now: Date;
     generationCreatedAt: Date;
-}): Promise<CreateRequestResult | undefined> {
+}): Promise<CreateRequestResult> {
     for (let attempt = 0; attempt < 5; attempt += 1) {
         const slugId = generateRandomSlugId();
         const expiresAt = getExpiresAt({ now: generationCreatedAt });
@@ -649,133 +626,171 @@ async function createRequest({
                 createdAt: now,
                 updatedAt: now,
             })
-            .onConflictDoNothing()
-            .returning({ id: conversationExportRequestTable.id });
+            .onConflictDoNothing({
+                target: conversationExportRequestTable.slugId,
+            })
+            .returning({
+                requestId: conversationExportRequestTable.id,
+                exportSlugId: conversationExportRequestTable.slugId,
+                createdAt: conversationExportRequestTable.createdAt,
+                expiresAt: conversationExportRequestTable.expiresAt,
+            });
 
         if (inserted.length === 1) {
-            return {
-                requestId: inserted[0].id,
-                exportSlugId: slugId,
-                createdAt: now,
-                expiresAt,
-            };
-        }
-
-        const activeRequest = await findActiveRequest({
-            db,
-            conversationId,
-            userId,
-        });
-        if (activeRequest !== undefined) {
-            return undefined;
+            return inserted[0];
         }
     }
 
     throw new Error("Failed to allocate a unique export request");
 }
 
-async function linkRequestArtifacts({
-    db,
-    requestId,
-    artifacts,
-}: {
-    db: PostgresDatabase;
-    requestId: number;
-    artifacts: ArtifactRecord[];
-}): Promise<void> {
-    for (const artifact of artifacts) {
-        await db
-            .insert(conversationExportRequestFileTable)
-            .values({
-                requestId,
-                artifactId: artifact.id,
-                fileType: artifact.fileType,
-                audience: artifact.audience,
-            })
-            .onConflictDoNothing();
-    }
-}
-
 export async function requestConversationExport({
     db,
     conversationSlugId,
     userId,
-    realtimeSSEManager,
+    options,
 }: RequestConversationExportParams): Promise<RequestConversationExportResponse> {
-    const conversation = await findConversationRecord({
-        db,
-        conversationSlugId,
-    });
-    if (conversation === undefined) {
-        return { success: false, reason: "conversation_not_found" };
-    }
+    return await db.transaction(
+        async (tx): Promise<RequestConversationExportResponse> => {
+            // This advisory lock coordinates only exports. Cleanup takes it exclusively
+            // after activity deletion; native submissions can enter concurrently.
+            // Read eligibility in the next statement to see a deletion that won the lock.
+            const scope = await tx
+                .select({
+                    lock:
+                        options === undefined
+                            ? sql`pg_advisory_xact_lock(${conversationTable.id}::bigint)`
+                            : sql`pg_advisory_xact_lock_shared(${conversationTable.id}::bigint)`,
+                })
+                .from(conversationTable)
+                .where(eq(conversationTable.slugId, conversationSlugId));
+            if (scope.length === 0) {
+                return { success: false, reason: "conversation_not_found" };
+            }
+            const conversation = await findConversationRecord({
+                db: tx,
+                conversationSlugId,
+            });
+            if (conversation === undefined) {
+                return { success: false, reason: "conversation_not_found" };
+            }
 
-    if (!isConversationExportSupported({ conversation })) {
-        return { success: false, reason: "unsupported_conversation_type" };
-    }
+            if (!isConversationExportSupported({ conversation })) {
+                return {
+                    success: false,
+                    reason: "unsupported_conversation_type",
+                };
+            }
 
-    const exportAccessLevel =
-        await getConversationViewAccessLevelForConversation({
-            db,
-            userId,
-            projectId: conversation.projectId,
-        });
-
-    const opinionCount = await getOpinionCount({
-        db,
-        conversationId: conversation.id,
-    });
-    if (opinionCount === 0) {
-        return { success: false, reason: "no_opinions" };
-    }
-
-    const requirements = await buildFileRequirements({
-        db,
-        conversationId: conversation.id,
-        userId,
-        exportAccessLevel,
-    });
-
-    const creationResult: RequestCreationResult = await db.transaction(
-        async (tx): Promise<RequestCreationResult> => {
-            await lockConversationForExport({
+            const hasOpinion = await hasExportableOpinion({
                 db: tx,
                 conversationId: conversation.id,
             });
+            if (!hasOpinion) {
+                return { success: false, reason: "no_opinions" };
+            }
 
+            // Both formats share the requester/activity active slot. Only legacy CSV generation
+            // also shares mutable work across requesters. PostgreSQL's one- and two-key advisory
+            // lock spaces do not overlap; a hash collision merely serializes unrelated requests.
+            await tx.execute(
+                sql`SELECT pg_advisory_xact_lock(${conversation.id}::integer, hashtext(${userId}::text))`,
+            );
+
+            const exportAccessLevel =
+                await getConversationViewAccessLevelForConversation({
+                    db: tx,
+                    userId,
+                    projectId: conversation.projectId,
+                });
+            if (options?.includeVotes && exportAccessLevel !== "owner") {
+                throw httpErrors.forbidden(
+                    "Individual votes require owner access",
+                );
+            }
             const now = new Date();
             const activeRequest = await findActiveRequest({
                 db: tx,
                 conversationId: conversation.id,
                 userId,
             });
-            if (activeRequest !== undefined) {
-                return { status: "active_export_in_progress" };
+            if (activeRequest !== undefined && activeRequest.expiresAt <= now) {
+                // Release the partial unique slot even when the expiry sweep hasn't run.
+                await tx
+                    .update(conversationExportRequestTable)
+                    .set({ deletedAt: now, updatedAt: now })
+                    .where(
+                        and(
+                            eq(
+                                conversationExportRequestTable.slugId,
+                                activeRequest.exportSlugId,
+                            ),
+                            isNull(conversationExportRequestTable.deletedAt),
+                        ),
+                    );
+            } else if (activeRequest !== undefined) {
+                if (
+                    options?.format === activeRequest.format &&
+                    options.includeVotes === activeRequest.includeVotes &&
+                    activeRequest.audience ===
+                        getBundleAudience({ exportAccessLevel })
+                ) {
+                    return {
+                        success: true,
+                        status: "queued",
+                        exportSlugId: activeRequest.exportSlugId,
+                        createdAt: activeRequest.createdAt,
+                        expiresAt: activeRequest.expiresAt,
+                    };
+                }
+                return { success: false, reason: "active_export_in_progress" };
             }
 
-            const cooldown = await findCooldown({
+            const cooldownEndsAt = await findCooldownEnd({
                 db: tx,
                 conversationId: conversation.id,
                 userId,
                 now,
             });
-            if (cooldown !== undefined) {
+            if (cooldownEndsAt !== undefined) {
                 return {
+                    success: true,
                     status: "cooldown_active",
-                    cooldownEndsAt: cooldown.cooldownEndsAt,
+                    cooldownEndsAt,
                 };
             }
 
-            const joinableGeneration = await findJoinableGeneration({
-                db: tx,
-                conversationId: conversation.id,
-            });
+            const requirements: FileRequirement[] =
+                options === undefined
+                    ? await buildFileRequirements({
+                          db: tx,
+                          conversationId: conversation.id,
+                          userId,
+                          exportAccessLevel,
+                      })
+                    : [
+                          {
+                              fileType: "bundle",
+                              audience: getBundleAudience({
+                                  exportAccessLevel,
+                              }),
+                              subjectUserId: null,
+                          },
+                      ];
+            const joinableGeneration =
+                options === undefined
+                    ? await findJoinableGeneration({
+                          db: tx,
+                          conversationId: conversation.id,
+                      })
+                    : undefined;
             const generationId =
                 joinableGeneration?.generationId ??
                 (await createGeneration({
                     db: tx,
                     conversationId: conversation.id,
                     now,
+                    options,
                 }));
             const artifacts = await ensureArtifacts({
                 db: tx,
@@ -791,62 +806,31 @@ export async function requestConversationExport({
                 now,
                 generationCreatedAt: joinableGeneration?.createdAt ?? now,
             });
-            if (request === undefined) {
-                return { status: "active_export_in_progress" };
-            }
-
-            await linkRequestArtifacts({
-                db: tx,
-                requestId: request.requestId,
-                artifacts,
+            await tx.insert(conversationExportRequestFileTable).values(
+                artifacts.map(({ id, fileType, audience }) => ({
+                    requestId: request.requestId,
+                    artifactId: id,
+                    fileType,
+                    audience,
+                })),
+            );
+            await enqueueExportStartedNotification({
+                tx,
+                userId,
+                exportRequestId: request.requestId,
+                conversationId: conversation.id,
+                exportSlugId: request.exportSlugId,
             });
 
             return {
                 status: "queued",
-                requestId: request.requestId,
+                success: true,
                 exportSlugId: request.exportSlugId,
                 createdAt: request.createdAt,
                 expiresAt: request.expiresAt,
             };
         },
     );
-
-    if (creationResult.status === "active_export_in_progress") {
-        return { success: false, reason: "active_export_in_progress" };
-    }
-
-    if (creationResult.status === "cooldown_active") {
-        return {
-            success: true,
-            status: "cooldown_active",
-            cooldownEndsAt: creationResult.cooldownEndsAt,
-        };
-    }
-
-    await createExportNotification({
-        db,
-        userId,
-        exportRequestId: creationResult.requestId,
-        conversationId: conversation.id,
-        notification: {
-            type: "export_started",
-            conversationTitle: conversation.title,
-            routeTarget: {
-                type: "export",
-                conversationSlugId: conversation.slugId,
-                exportSlugId: creationResult.exportSlugId,
-            },
-        },
-        realtimeSSEManager,
-    });
-
-    return {
-        success: true,
-        status: "queued",
-        exportSlugId: creationResult.exportSlugId,
-        createdAt: creationResult.createdAt,
-        expiresAt: creationResult.expiresAt,
-    };
 }
 
 interface GetConversationExportStatusParams {
@@ -855,31 +839,16 @@ interface GetConversationExportStatusParams {
     userId: string;
 }
 
-interface RequestStatusRecord {
-    id: number;
-    exportSlugId: string;
-    status: ExportRequestStatus;
-    conversationId: number;
-    conversationSlugId: string;
-    conversationProjectId: number;
-    failureReason: ExportFailureReason | null;
-    cancellationReason: ExportCancellationReason | null;
-    createdAt: Date;
-    expiresAt: Date;
-    deletedAt: Date | null;
-}
-
 async function getRequestStatusRecord({
     db,
     exportSlugId,
     userId,
-}: GetConversationExportStatusParams): Promise<RequestStatusRecord> {
+}: GetConversationExportStatusParams) {
     const requests = await db
         .select({
             id: conversationExportRequestTable.id,
             exportSlugId: conversationExportRequestTable.slugId,
             status: conversationExportRequestTable.status,
-            conversationId: conversationTable.id,
             conversationSlugId: conversationTable.slugId,
             conversationProjectId: conversationTable.projectId,
             failureReason: conversationExportRequestTable.failureReason,
@@ -891,6 +860,13 @@ async function getRequestStatusRecord({
             deletedAt: conversationExportRequestTable.deletedAt,
         })
         .from(conversationExportRequestTable)
+        .innerJoin(
+            userTable,
+            and(
+                eq(userTable.id, conversationExportRequestTable.userId),
+                eq(userTable.isDeleted, false),
+            ),
+        )
         .innerJoin(
             conversationExportGenerationTable,
             eq(
@@ -909,6 +885,9 @@ async function getRequestStatusRecord({
             and(
                 eq(conversationExportRequestTable.slugId, exportSlugId),
                 eq(conversationExportRequestTable.userId, userId),
+                isNotNull(conversationTable.currentContentId),
+                eq(conversationTable.isImporting, false),
+                ne(conversationTable.conversationType, "ranking"),
             ),
         )
         .limit(1);
@@ -984,38 +963,7 @@ function parseCompletedArtifact(
     };
 }
 
-async function buildFileInfo({
-    artifact,
-    bucketName,
-    requestExpiresAt,
-}: {
-    artifact: CompletedArtifactRecord;
-    bucketName: string;
-    requestExpiresAt: Date;
-}): Promise<ExportFileInfo> {
-    const { url, expiresAt } = await generatePresignedUrl({
-        s3Key: artifact.s3Key,
-        bucketName,
-        expiresIn: Math.max(
-            0,
-            Math.min(
-                config.EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS,
-                Math.floor((requestExpiresAt.getTime() - Date.now()) / 1000),
-            ),
-        ),
-    });
-
-    return {
-        fileType: artifact.fileType,
-        fileName: artifact.fileName,
-        fileSize: artifact.fileSize,
-        recordCount: artifact.recordCount,
-        downloadUrl: url,
-        urlExpiresAt: expiresAt,
-    };
-}
-
-async function buildBundleInfo({
+async function signExportArtifact({
     artifact,
     bucketName,
     requestExpiresAt,
@@ -1024,14 +972,19 @@ async function buildBundleInfo({
     bucketName: string;
     requestExpiresAt: Date;
 }): Promise<ExportBundleInfo> {
+    const signingDate = new Date();
     const { url, expiresAt } = await generatePresignedUrl({
         s3Key: artifact.s3Key,
         bucketName,
+        region: config.EXPORT_CONVOS_AWS_S3_REGION,
+        signingDate,
         expiresIn: Math.max(
             0,
             Math.min(
                 config.EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS,
-                Math.floor((requestExpiresAt.getTime() - Date.now()) / 1000),
+                Math.floor(
+                    (requestExpiresAt.getTime() - signingDate.getTime()) / 1000,
+                ),
             ),
         ),
     });
@@ -1060,70 +1013,76 @@ async function loadExportStatusSnapshot({
 }: GetConversationExportStatusParams): Promise<ExportStatusSnapshot> {
     // A separate polling request cannot carry the worker's returned state.
     // Load request, access, and artifact metadata together in a fresh writer-side view.
-    return await db.transaction(async (tx): Promise<ExportStatusSnapshot> => {
-        const request = await getRequestStatusRecord({
-            db: tx,
-            exportSlugId,
-            userId,
-        });
-        const exportAccessLevel =
-            await getConversationViewAccessLevelForConversation({
+    return await db.transaction(
+        async (tx): Promise<ExportStatusSnapshot> => {
+            const request = await getRequestStatusRecord({
                 db: tx,
+                exportSlugId,
                 userId,
-                projectId: request.conversationProjectId,
             });
-        const baseResponse = {
-            exportSlugId: request.exportSlugId,
-            conversationSlugId: request.conversationSlugId,
-            createdAt: request.createdAt,
-            expiresAt: request.expiresAt,
-        };
-        if (request.deletedAt !== null || request.expiresAt < new Date()) {
-            return {
-                ...baseResponse,
-                status: "expired",
-                failureReason: request.failureReason ?? undefined,
-                cancellationReason: request.cancellationReason ?? undefined,
-                deletedAt: request.deletedAt ?? request.expiresAt,
+            const baseResponse = {
+                exportSlugId: request.exportSlugId,
+                conversationSlugId: request.conversationSlugId,
+                createdAt: request.createdAt,
+                expiresAt: request.expiresAt,
             };
-        }
-        switch (request.status) {
-            case "processing":
-                return { ...baseResponse, status: "processing" };
-            case "failed":
+            if (request.deletedAt !== null || request.expiresAt < new Date()) {
                 return {
                     ...baseResponse,
-                    status: "failed",
+                    status: "expired",
                     failureReason: request.failureReason ?? undefined,
-                };
-            case "cancelled":
-                return {
-                    ...baseResponse,
-                    status: "cancelled",
-                    cancellationReason: request.cancellationReason ?? "",
-                };
-            case "completed": {
-                const artifacts = await getRequestArtifacts({
-                    db: tx,
-                    requestId: request.id,
-                });
-                return {
-                    ...baseResponse,
-                    status: "completed",
-                    artifacts: artifacts
-                        .filter((artifact) =>
-                            canAccessArtifactAudience({
-                                audience: artifact.audience,
-                                subjectUserId: artifact.subjectUserId,
-                                userId,
-                                exportAccessLevel,
-                            }),
-                        )
-                        .map(parseCompletedArtifact),
+                    cancellationReason: request.cancellationReason ?? undefined,
+                    deletedAt: request.deletedAt ?? request.expiresAt,
                 };
             }
-        }
-    });
+            switch (request.status) {
+                case "processing":
+                    return { ...baseResponse, status: "processing" };
+                case "failed":
+                    return {
+                        ...baseResponse,
+                        status: "failed",
+                        failureReason: request.failureReason ?? undefined,
+                    };
+                case "cancelled":
+                    return {
+                        ...baseResponse,
+                        status: "cancelled",
+                        cancellationReason: request.cancellationReason ?? "",
+                    };
+                case "completed": {
+                    const artifacts = await getRequestArtifacts({
+                        db: tx,
+                        requestId: request.id,
+                    });
+                    const exportAccessLevel = artifacts.some(
+                        (artifact) => artifact.audience === "owner",
+                    )
+                        ? await getConversationViewAccessLevelForConversation({
+                              db: tx,
+                              userId,
+                              projectId: request.conversationProjectId,
+                          })
+                        : "public";
+                    return {
+                        ...baseResponse,
+                        status: "completed",
+                        artifacts: artifacts
+                            .filter((artifact) =>
+                                canAccessArtifactAudience({
+                                    audience: artifact.audience,
+                                    subjectUserId: artifact.subjectUserId,
+                                    userId,
+                                    exportAccessLevel,
+                                }),
+                            )
+                            .map(parseCompletedArtifact),
+                    };
+                }
+            }
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function getConversationExportStatus(
@@ -1149,20 +1108,21 @@ export async function getConversationExportStatus(
     const files = await Promise.all(
         artifacts
             .filter((artifact) => artifact.fileType !== "bundle")
-            .map(
-                async (artifact) =>
-                    await buildFileInfo({
-                        artifact,
-                        bucketName,
-                        requestExpiresAt: snapshot.expiresAt,
-                    }),
-            ),
+            .map(async (artifact) => ({
+                ...(await signExportArtifact({
+                    artifact,
+                    bucketName,
+                    requestExpiresAt: snapshot.expiresAt,
+                })),
+                fileType: artifact.fileType,
+                recordCount: artifact.recordCount,
+            })),
     );
     const bundleArtifact = artifacts.find(
         (artifact) => artifact.fileType === "bundle",
     );
     const bundle = bundleArtifact
-        ? await buildBundleInfo({
+        ? await signExportArtifact({
               artifact: bundleArtifact,
               bucketName,
               requestExpiresAt: snapshot.expiresAt,
@@ -1239,16 +1199,19 @@ interface ClaimedGenerationRecord {
 }
 
 function readyGenerationCondition(now: Date) {
-    return or(
-        and(
-            eq(conversationExportGenerationTable.status, "collecting"),
-            lte(conversationExportGenerationTable.collectingEndsAt, now),
-        ),
-        and(
-            eq(conversationExportGenerationTable.status, "queued"),
-            or(
-                isNull(conversationExportGenerationTable.nextAttemptAt),
-                lte(conversationExportGenerationTable.nextAttemptAt, now),
+    return and(
+        isNull(conversationExportGenerationTable.format),
+        or(
+            and(
+                eq(conversationExportGenerationTable.status, "collecting"),
+                lte(conversationExportGenerationTable.collectingEndsAt, now),
+            ),
+            and(
+                eq(conversationExportGenerationTable.status, "queued"),
+                or(
+                    isNull(conversationExportGenerationTable.nextAttemptAt),
+                    lte(conversationExportGenerationTable.nextAttemptAt, now),
+                ),
             ),
         ),
     );
@@ -1593,7 +1556,7 @@ async function getProcessingRequestsForGeneration({
 }: {
     db: PostgresDatabase;
     generationId: number;
-}): Promise<ExportRequestNotificationRecord[]> {
+}) {
     return await db
         .select({
             id: conversationExportRequestTable.id,
@@ -1602,9 +1565,6 @@ async function getProcessingRequestsForGeneration({
             conversationId: conversationExportRequestTable.conversationId,
             conversationSlugId: conversationTable.slugId,
             conversationTitle: conversationContentTable.title,
-            failureReason: conversationExportRequestTable.failureReason,
-            cancellationReason:
-                conversationExportRequestTable.cancellationReason,
         })
         .from(conversationExportRequestTable)
         .innerJoin(
@@ -1691,7 +1651,6 @@ async function markGenerationCompletedAndRequests({
                 conversationSlugId: generation.conversationSlugId,
                 conversationTitle: generation.conversationTitle,
                 failureReason: null,
-                cancellationReason: null,
             })),
         };
     });
@@ -1770,7 +1729,6 @@ async function markGenerationFailedAndRequests({
         return requests.map((request) => ({
             ...request,
             failureReason: failure.reason,
-            cancellationReason: null,
         }));
     });
 }
@@ -2063,44 +2021,45 @@ async function deleteUnreferencedArtifactsForGenerations({
         return;
     }
 
-    const uniqueGenerationIds = Array.from(new Set(generationIds));
-    for (const generationId of uniqueGenerationIds) {
-        const artifacts = await db.transaction(async (tx) => {
-            const [{ count: activeRequestCount }] = await tx
-                .select({ count: count() })
-                .from(conversationExportRequestTable)
-                .where(
-                    and(
-                        eq(
-                            conversationExportRequestTable.generationId,
-                            generationId,
-                        ),
-                        isNull(conversationExportRequestTable.deletedAt),
-                    ),
-                );
-
-            if (activeRequestCount > 0) {
-                return [];
-            }
-
-            return await tx
-                .select({
-                    id: conversationExportArtifactTable.id,
-                    s3Key: conversationExportArtifactTable.s3Key,
-                })
-                .from(conversationExportArtifactTable)
-                .where(
-                    eq(
+    // The requests may have been deleted in the immediately preceding transaction.
+    const primary = getPrimaryDatabase(db);
+    const activeReference = primary
+        .select({ id: conversationExportRequestTable.id })
+        .from(conversationExportRequestTable)
+        .where(
+            and(
+                eq(
+                    conversationExportRequestTable.generationId,
+                    conversationExportArtifactTable.generationId,
+                ),
+                isNull(conversationExportRequestTable.deletedAt),
+            ),
+        );
+    const uniqueGenerationIds = [...new Set(generationIds)];
+    const batchSize = 500;
+    for (
+        let offset = 0;
+        offset < uniqueGenerationIds.length;
+        offset += batchSize
+    ) {
+        const artifacts = await primary
+            .select({
+                id: conversationExportArtifactTable.id,
+                s3Key: conversationExportArtifactTable.s3Key,
+            })
+            .from(conversationExportArtifactTable)
+            .where(
+                and(
+                    inArray(
                         conversationExportArtifactTable.generationId,
-                        generationId,
+                        uniqueGenerationIds.slice(offset, offset + batchSize),
                     ),
-                );
-        });
+                    isNotNull(conversationExportArtifactTable.s3Key),
+                    notExists(activeReference),
+                ),
+            );
 
-        if (artifacts.length === 0) {
-            continue;
-        }
-
+        const deletedIds: number[] = [];
         for (const artifact of artifacts) {
             if (artifact.s3Key === null) {
                 continue;
@@ -2111,20 +2070,22 @@ async function deleteUnreferencedArtifactsForGenerations({
                     s3Key: artifact.s3Key,
                     bucketName: config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME,
                 });
+                deletedIds.push(artifact.id);
             } catch (error) {
-                log.error(
+                logApiError({
+                    logger: log,
+                    level: "error",
+                    event: { event: "application_error" },
                     error,
-                    `Failed to delete export artifact ${artifact.s3Key}`,
-                );
+                });
             }
         }
 
+        if (deletedIds.length === 0) continue;
         await db
             .update(conversationExportArtifactTable)
             .set({ s3Key: null, fileSize: null, updatedAt: new Date() })
-            .where(
-                eq(conversationExportArtifactTable.generationId, generationId),
-            );
+            .where(inArray(conversationExportArtifactTable.id, deletedIds));
     }
 }
 
@@ -2186,11 +2147,14 @@ function currentGenerationAttempt(generation: ClaimedGenerationRecord) {
 }
 
 function staleGenerationCondition(staleBefore: Date) {
-    return or(
-        lt(conversationExportGenerationTable.heartbeatAt, staleBefore),
-        and(
-            isNull(conversationExportGenerationTable.heartbeatAt),
-            lt(conversationExportGenerationTable.updatedAt, staleBefore),
+    return and(
+        isNull(conversationExportGenerationTable.format),
+        or(
+            lt(conversationExportGenerationTable.heartbeatAt, staleBefore),
+            and(
+                isNull(conversationExportGenerationTable.heartbeatAt),
+                lt(conversationExportGenerationTable.updatedAt, staleBefore),
+            ),
         ),
     );
 }
@@ -2264,51 +2228,52 @@ export async function deleteAllConversationExports({
     conversationId,
 }: DeleteAllConversationExportsParams): Promise<number> {
     const now = new Date();
-    const requests = await db
-        .update(conversationExportRequestTable)
-        .set({ deletedAt: now, updatedAt: now })
-        .where(
-            and(
-                eq(
-                    conversationExportRequestTable.conversationId,
-                    conversationId,
+    const requests = await db.transaction(async (tx) => {
+        await lockConversationForExport({ db: tx, conversationId });
+        // Same lock order as publication: generation, then request. S3 runs after commit.
+        await tx
+            .update(conversationExportGenerationTable)
+            .set({
+                status: "failed",
+                failureReason: "processing_error",
+                failedAt: now,
+                leaseToken: null,
+                leaseExpiresAt: null,
+                updatedAt: now,
+            })
+            .where(
+                and(
+                    eq(
+                        conversationExportGenerationTable.conversationId,
+                        conversationId,
+                    ),
+                    inArray(conversationExportGenerationTable.status, [
+                        "collecting",
+                        "queued",
+                        "processing",
+                    ]),
                 ),
-                isNull(conversationExportRequestTable.deletedAt),
-            ),
-        )
-        .returning({
-            generationId: conversationExportRequestTable.generationId,
-        });
-
-    if (requests.length === 0) {
-        return 0;
-    }
-
-    await db
-        .update(conversationExportGenerationTable)
-        .set({
-            status: "failed",
-            failureReason: "processing_error",
-            failedAt: now,
-            updatedAt: now,
-        })
-        .where(
-            and(
-                eq(
-                    conversationExportGenerationTable.conversationId,
-                    conversationId,
+            );
+        return await tx
+            .update(conversationExportRequestTable)
+            .set({ deletedAt: now, updatedAt: now })
+            .where(
+                and(
+                    eq(
+                        conversationExportRequestTable.conversationId,
+                        conversationId,
+                    ),
+                    isNull(conversationExportRequestTable.deletedAt),
                 ),
-                or(
-                    eq(conversationExportGenerationTable.status, "collecting"),
-                    eq(conversationExportGenerationTable.status, "queued"),
-                    eq(conversationExportGenerationTable.status, "processing"),
-                ),
-            ),
-        );
+            )
+            .returning({
+                generationId: conversationExportRequestTable.generationId,
+            });
+    });
 
     await deleteUnreferencedArtifactsForGenerations({
         db,
-        generationIds: requests.map((request) => request.generationId),
+        generationIds: requests.map((r) => r.generationId),
     });
 
     return requests.length;

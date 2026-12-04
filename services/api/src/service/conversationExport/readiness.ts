@@ -1,5 +1,5 @@
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import {
     conversationExportRequestTable,
@@ -59,6 +59,8 @@ export async function getExportReadinessForConversation({
         }
 
         const conversationId = conversationRecord.id;
+        const now = new Date();
+        const cooldownStart = new Date(now.getTime() - cooldownSeconds * 1000);
 
         // Resolve active and completed requests in one read so a completion
         // between two queries cannot produce contradictory readiness state.
@@ -78,9 +80,21 @@ export async function getExportReadinessForConversation({
                     eq(conversationExportRequestTable.userId, userId),
                     or(
                         eq(conversationExportRequestTable.status, "processing"),
-                        eq(conversationExportRequestTable.status, "completed"),
+                        cooldownSeconds > 0
+                            ? and(
+                                  eq(
+                                      conversationExportRequestTable.status,
+                                      "completed",
+                                  ),
+                                  gt(
+                                      conversationExportRequestTable.createdAt,
+                                      cooldownStart,
+                                  ),
+                              )
+                            : undefined,
                     ),
                     isNull(conversationExportRequestTable.deletedAt),
+                    gt(conversationExportRequestTable.expiresAt, now),
                 ),
             )
             .orderBy(
@@ -98,13 +112,7 @@ export async function getExportReadinessForConversation({
             };
         }
 
-        const now = new Date();
-        const cooldownTime = new Date(now.getTime() - cooldownSeconds * 1000);
-        if (
-            cooldownSeconds > 0 &&
-            latestExport?.status === "completed" &&
-            latestExport.createdAt > cooldownTime
-        ) {
+        if (latestExport?.status === "completed") {
             const cooldownEndsAt = new Date(
                 latestExport.createdAt.getTime() + cooldownSeconds * 1000,
             );

@@ -1,12 +1,9 @@
-import {
-  type ApiV1ModerationConversationWithdrawPostRequest,
-  DefaultApiAxiosParamCreator,
-  DefaultApiFactory,
-} from "src/api";
+import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
 import type {
   GetConversationExportHistoryResponse,
   GetConversationExportStatusResponse,
   GetExportReadinessResponse,
+  RequestConversationExportRequest,
   RequestConversationExportResponse,
 } from "src/shared/types/dto";
 import { Dto } from "src/shared/types/dto";
@@ -47,12 +44,8 @@ export function useBackendConversationExportApi() {
   }
 
   async function requestNewExport(
-    conversationSlugId: string
+    params: RequestConversationExportRequest
   ): Promise<RequestConversationExportResponse> {
-    const params: ApiV1ModerationConversationWithdrawPostRequest = {
-      conversationSlugId,
-    };
-
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1ConversationExportRequestPost(
         params

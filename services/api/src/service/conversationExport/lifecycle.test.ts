@@ -51,6 +51,8 @@ vi.mock("@/app.js", () => ({
         EXPORT_CONVOS_AWS_S3_BUCKET_NAME: "test-exports",
         EXPORT_CONVOS_AWS_S3_REGION: "eu-west-1",
         EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS: 300,
+        EXPORT_CONVOS_COOLDOWN_SECONDS: 0,
+        EXPORT_CONVOS_EXPIRY_DAYS: 30,
     },
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
@@ -60,10 +62,10 @@ vi.mock("../s3.js", () => ({
     deleteFromS3: mocks.delete,
     generatePresignedUrl: mocks.sign,
 }));
-vi.mock("./notifications.js", () => ({
+vi.mock("./notifications.js", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./notifications.js")>()),
     createExportNotification: mocks.notify,
 }));
-vi.mock("../survey.js", () => ({ getActiveSurveyConfigRecord: vi.fn() }));
 vi.mock("../conversationAccess.js", () => ({
     getConversationViewAccessLevelForConversation: mocks.access,
 }));
@@ -87,6 +89,7 @@ import {
     createExportWorker,
     getConversationExportHistory,
     getConversationExportStatus,
+    requestConversationExport,
 } from "./core.js";
 import { getExportReadinessForConversation } from "./readiness.js";
 
@@ -190,6 +193,14 @@ describe("export lifecycle with a stale replica", () => {
 
     async function seedDatabase(database: PostgresJsDatabase): Promise<void> {
         await database.transaction(async (tx) => {
+            await tx.delete(schema.notificationExportTable);
+            await tx.delete(schema.notificationTable);
+            await tx.delete(schema.realtimeEventOutboxTable);
+            await tx
+                .update(schema.opinionTable)
+                .set({ currentContentId: null });
+            await tx.delete(schema.opinionContentTable);
+            await tx.delete(schema.opinionTable);
             await tx.delete(conversationExportRequestFileTable);
             await tx.delete(conversationExportRequestTable);
             await tx.delete(conversationExportArtifactTable);
@@ -311,6 +322,102 @@ describe("export lifecycle with a stale replica", () => {
             .from(conversationExportGenerationTable);
         return generation;
     }
+
+    it("admits a primary-only statement and commits one job and started event for duplicate native submissions", async () => {
+        await primary.transaction(async (tx) => {
+            await tx.delete(conversationExportRequestFileTable);
+            await tx.delete(conversationExportRequestTable);
+            await tx.delete(conversationExportArtifactTable);
+            await tx.delete(conversationExportGenerationTable);
+            const [opinion] = await tx
+                .insert(schema.opinionTable)
+                .values({
+                    slugId: "native01",
+                    authorId: USER_ID,
+                    conversationId: 1,
+                })
+                .returning({ id: schema.opinionTable.id });
+            const [revision] = await tx
+                .insert(schema.opinionContentTable)
+                .values({
+                    conversationContentId: 1,
+                    opinionId: opinion.id,
+                    content: "Statement",
+                })
+                .returning({ id: schema.opinionContentTable.id });
+            await tx
+                .update(schema.opinionTable)
+                .set({ currentContentId: revision.id })
+                .where(eq(schema.opinionTable.id, opinion.id));
+        });
+        const submit = () =>
+            requestConversationExport({
+                db,
+                userId: USER_ID,
+                conversationSlugId: "convo01",
+                options: { format: "xlsx", includeVotes: false },
+            });
+        // A separate vote-buffer transaction can lock the same conversation even
+        // while admission is still open and holds the requester deduplication lock.
+        mocks.access
+            .mockResolvedValue("owner")
+            .mockImplementationOnce(async () => {
+                await primary.transaction(async (voter) => {
+                    await voter
+                        .select({ id: conversationTable.id })
+                        .from(conversationTable)
+                        .where(eq(conversationTable.id, 1))
+                        .for("no key update", { noWait: true });
+                });
+                return "owner";
+            });
+        const [first, duplicate] = await Promise.all([submit(), submit()]);
+        expect(first).toMatchObject({ success: true, status: "queued" });
+        expect(duplicate).toEqual(first);
+        expect(
+            await primary.select().from(conversationExportGenerationTable),
+        ).toHaveLength(1);
+        expect(
+            await primary.select().from(conversationExportRequestFileTable),
+        ).toHaveLength(1);
+        expect(
+            await primary.select().from(schema.notificationTable),
+        ).toMatchObject([{ notificationType: "export_started" }]);
+        expect(
+            await primary.select().from(schema.realtimeEventOutboxTable),
+        ).toMatchObject([{ eventType: "native_export_notification" }]);
+        await runWorker();
+        expect(mocks.generate).not.toHaveBeenCalled();
+    });
+
+    it("does not sign after activity deletion even if export cleanup has not run", async () => {
+        await runWorker();
+        await primary.update(conversationTable).set({ currentContentId: null });
+        await expect(
+            getConversationExportStatus({
+                db,
+                userId: USER_ID,
+                exportSlugId: "export1",
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        expect(mocks.sign).not.toHaveBeenCalled();
+    });
+
+    it("does not issue a new download for a deleted requester", async () => {
+        await runWorker();
+        await primary
+            .update(userTable)
+            .set({ isDeleted: true })
+            .where(eq(userTable.id, USER_ID));
+        await expect(
+            getConversationExportStatus({
+                db,
+                userId: USER_ID,
+                exportSlugId: "export1",
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        expect(mocks.sign).not.toHaveBeenCalled();
+    });
 
     it.each(["collecting", "queued"] satisfies ("collecting" | "queued")[])(
         "checks a future %s generation without transactions or metadata joins despite a stale replica",
@@ -716,6 +823,9 @@ describe("export lifecycle with a stale replica", () => {
             bundle: undefined,
         });
         expect(mocks.sign).toHaveBeenCalledOnce();
+        expect(mocks.sign).toHaveBeenCalledWith(
+            expect.objectContaining({ region: "eu-west-1" }),
+        );
         expect(mocks.sign.mock.calls.map(([params]) => params.s3Key)).toEqual([
             "exports/conversations/convo01/gener01/redacted/comments.csv",
         ]);

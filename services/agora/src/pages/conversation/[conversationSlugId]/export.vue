@@ -36,21 +36,24 @@
               error: { title: t('conversationLoadError') },
             }"
           >
-            <div
+            <SpaLink
               v-if="conversationQuery.data.value"
-              tabindex="0"
-              role="button"
+              :to="{
+                name: '/conversation/[postSlugId]/',
+                params: { postSlugId: conversationSlugId },
+              }"
               :aria-label="t('viewConversation')"
-              @click="navigateToConversation"
-              @keydown.enter="navigateToConversation"
-              @keydown.space="navigateToConversation"
             >
               <TranslatedPostContent
-                :extended-post-data="conversationQuery.data.value.conversationData"
-                :initial-display-content="conversationQuery.data.value.displayContent"
+                :extended-post-data="
+                  conversationQuery.data.value.conversationData
+                "
+                :initial-display-content="
+                  conversationQuery.data.value.displayContent
+                "
                 :compact-mode="true"
               />
-            </div>
+            </SpaLink>
           </AsyncStateHandler>
 
           <template v-if="isExportPageAvailable">
@@ -59,8 +62,26 @@
                 {{ t("pageDescription") }}
               </p>
 
+              <fieldset>
+                <legend>{{ t("format") }}</legend>
+                <label
+                  ><input v-model="format" type="radio" value="xlsx" />
+                  {{ t("spreadsheet") }} (.xlsx)</label
+                >
+                <label
+                  ><input v-model="format" type="radio" value="parquet" />
+                  {{ t("dataPackage") }} (Parquet)</label
+                >
+              </fieldset>
+              <label v-if="canIncludeVotes">
+                <input v-model="includeVotes" type="checkbox" />
+                {{ t("includeVotes") }}
+              </label>
               <RequestExportButton
-                :disabled="readinessQuery.data.value?.status !== 'ready'"
+                :disabled="
+                  readinessQuery.data.value?.status !== 'ready' ||
+                  requestExportMutation.isPending.value
+                "
                 :aria-label="t('requestExportAriaLabel')"
                 @request="handleRequestExport"
               />
@@ -86,7 +107,6 @@
 </template>
 
 <script setup lang="ts">
-import { useNow } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import ActiveExportBanner from "src/components/conversation/export/ActiveExportBanner.vue";
 import CooldownBanner from "src/components/conversation/export/CooldownBanner.vue";
@@ -97,9 +117,11 @@ import WidthWrapper from "src/components/navigation/WidthWrapper.vue";
 import TranslatedPostContent from "src/components/post/display/TranslatedPostContent.vue";
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
 import PullToRefresh from "src/components/ui/PullToRefresh.vue";
+import SpaLink from "src/components/ui-library/SpaLink.vue";
 import { usePageLayout } from "src/composables/layout/usePageLayout";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { isNetworkOffline } from "src/composables/useNetworkStatus";
+import type { RequestConversationExportRequest } from "src/shared/types/dto";
 import { useAuthenticationStore } from "src/stores/authentication";
 import {
   useExportHistoryQuery,
@@ -110,7 +132,7 @@ import { useConversationQuery } from "src/utils/api/post/useConversationQuery";
 import { processEnv } from "src/utils/processEnv";
 import { getSingleRouteParam } from "src/utils/router/params";
 import { useNotify } from "src/utils/ui/notify";
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import {
@@ -118,7 +140,10 @@ import {
   exportPageTranslations,
 } from "./export.i18n";
 
-const { isActive } = usePageLayout({ enableFooter: false, addBottomPadding: true });
+const { isActive } = usePageLayout({
+  enableFooter: false,
+  addBottomPadding: true,
+});
 
 const { t } = useComponentI18n<ExportPageTranslations>(exportPageTranslations);
 const router = useRouter();
@@ -178,23 +203,29 @@ watch(
 );
 
 const exportHistoryQuery = useExportHistoryQuery({
-  conversationSlugId: conversationSlugId.value,
+  conversationSlugId,
   enabled: isExportPageAvailable,
 });
 
 const readinessQuery = useExportReadinessQuery({
-  conversationSlugId: conversationSlugId.value,
+  conversationSlugId,
   enabled: isExportPageAvailable,
 });
 
 const requestExportMutation = useRequestExportMutation();
-
-async function navigateToConversation(): Promise<void> {
-  await router.push({
-    name: "/conversation/[postSlugId]/",
-    params: { postSlugId: conversationSlugId.value },
-  });
-}
+const format =
+  ref<NonNullable<RequestConversationExportRequest["options"]>["format"]>(
+    "xlsx"
+  );
+const includeVotes = ref(false);
+const canIncludeVotes = computed(
+  () =>
+    conversationQuery.data.value?.conversationData.interaction
+      .conversationCapabilities.canEdit === true
+);
+watch([conversationSlugId, canIncludeVotes], () => {
+  includeVotes.value = false;
+});
 
 function handleRefresh(done: () => void): void {
   if (isNetworkOffline.value) {
@@ -210,7 +241,10 @@ function handleRefresh(done: () => void): void {
   ];
 
   if (isExportPageAvailable.value) {
-    refreshPromises.push(exportHistoryQuery.refetch(), readinessQuery.refetch());
+    refreshPromises.push(
+      exportHistoryQuery.refetch(),
+      readinessQuery.refetch()
+    );
   }
 
   void Promise.all(refreshPromises).finally(() => {
@@ -218,14 +252,17 @@ function handleRefresh(done: () => void): void {
   });
 }
 
-// Reactive time using VueUse
-const now = useNow({ interval: 1000 });
-
 async function handleRequestExport(): Promise<void> {
+  const submittedSlug = conversationSlugId.value;
   try {
-    const result = await requestExportMutation.mutateAsync(
-      conversationSlugId.value
-    );
+    const result = await requestExportMutation.mutateAsync({
+      conversationSlugId: submittedSlug,
+      options: {
+        format: format.value,
+        includeVotes: canIncludeVotes.value && includeVotes.value,
+      },
+    });
+    if (!isActive.value || conversationSlugId.value !== submittedSlug) return;
 
     // Handle failure responses (success: false)
     if (!result.success) {
@@ -242,19 +279,8 @@ async function handleRequestExport(): Promise<void> {
 
     // Handle cooldown response (success: true, but cooldown active)
     if (result.status === "cooldown_active") {
-      // Validate cooldownEndsAt is present (Zod can't narrow nested discriminated unions)
-      if (result.cooldownEndsAt === undefined) {
-        console.error(
-          "[Export] Invalid response: cooldown_active status but cooldownEndsAt is undefined",
-          result
-        );
-        showNotifyMessage(t("exportRequestError"));
-        return;
-      }
-
       // Calculate remaining time
-      const cooldownEnd = new Date(result.cooldownEndsAt);
-      const remainingMs = cooldownEnd.getTime() - now.value.getTime();
+      const remainingMs = result.cooldownEndsAt.getTime() - Date.now();
       const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
 
       // Format duration message with manual placeholder replacement
@@ -276,16 +302,7 @@ async function handleRequestExport(): Promise<void> {
       return;
     }
 
-    // Success (queued) - validate exportSlugId is present
-    if (result.exportSlugId === undefined) {
-      console.error(
-        "[Export] Invalid response: queued status but exportSlugId is undefined",
-        result
-      );
-      showNotifyMessage(t("exportRequestError"));
-      return;
-    }
-
+    includeVotes.value = false;
     // Navigate to export status page
     await router.push({
       name: "/conversation/[conversationSlugId]/export.[exportId]",
@@ -293,11 +310,10 @@ async function handleRequestExport(): Promise<void> {
         conversationSlugId: conversationSlugId.value,
         exportId: result.exportSlugId,
       },
-      query: { fresh: "1" },
     });
-  } catch (error) {
-    console.error("[Export] Failed to request export:", error);
-    showNotifyMessage(t("exportRequestError"));
+  } catch {
+    if (isActive.value && conversationSlugId.value === submittedSlug)
+      showNotifyMessage(t("exportRequestError"));
   }
 }
 </script>

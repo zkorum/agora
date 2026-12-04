@@ -46,12 +46,16 @@ import {
     type RealtimeSSEManager,
 } from "./realtimeSSE.js";
 import { authStateChangedPayload } from "./authSession.js";
+import { fetchExportNotificationEvents } from "./conversationExport/notifications.js";
 import {
     fetchDeliveredEventUpperBound,
     initializeRealtimeDispatch,
 } from "./realtimeEventDispatch.js";
 
 const REALTIME_EVENT_OUTBOX_CHANNEL = "realtime_event_outbox";
+const exportNotificationPayload = z.object({
+    notificationId: z.int().positive(),
+});
 const EVENT_CATCHUP_INTERVAL_MS = 30 * 1000;
 const EVENT_CATCHUP_BATCH_SIZE = 1_000;
 
@@ -1328,10 +1332,38 @@ export function createRealtimeEventOutboxBridge({
                 return;
             }
 
+            const notificationIds = new Map<number, number>();
+            for (const row of rows) {
+                if (
+                    row.id === null ||
+                    row.eventType !== "native_export_notification"
+                )
+                    continue;
+                const event = exportNotificationPayload.safeParse(row.payload);
+                if (event.success)
+                    notificationIds.set(row.id, event.data.notificationId);
+            }
+            const exportEvents = await fetchExportNotificationEvents({
+                db: primaryDb,
+                notificationIds: [...notificationIds.values()],
+            });
             for (const row of rows) {
                 if (row.id === null) continue;
                 try {
-                    broadcastOutboxRow(row);
+                    if (row.eventType === "native_export_notification") {
+                        const notificationId = notificationIds.get(row.id);
+                        const event =
+                            notificationId === undefined
+                                ? undefined
+                                : exportEvents.get(notificationId);
+                        if (event)
+                            realtimeSSEManager.broadcastToUser(
+                                event.userId,
+                                event.notification,
+                            );
+                    } else {
+                        broadcastOutboxRow(row);
+                    }
                 } catch (error: unknown) {
                     throw new Error(
                         `[RealtimeOutbox] Failed to process catch-up row ${String(row.id)}`,

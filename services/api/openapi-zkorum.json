@@ -49222,6 +49222,26 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "options": {
+                                        "type": "object",
+                                        "properties": {
+                                            "format": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "xlsx",
+                                                    "parquet"
+                                                ]
+                                            },
+                                            "includeVotes": {
+                                                "type": "boolean"
+                                            }
+                                        },
+                                        "required": [
+                                            "format",
+                                            "includeVotes"
+                                        ],
+                                        "additionalProperties": false
                                     }
                                 },
                                 "required": [

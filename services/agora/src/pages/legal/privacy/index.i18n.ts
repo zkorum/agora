@@ -65,7 +65,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Last updated on"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/04 (YYYY/MM/DD)",
         ],
       },
       {
@@ -104,12 +104,12 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["Content visibility and participation records"],
+            children: ["Agora is a public, pseudonymous platform"],
           },
           {
             tag: "p",
             children: [
-              " Published conversations, statements, ranking items, project pages and public results can generally be viewed without an account, subject to any implemented access restrictions. Participation information may also be disclosed through the permitted exports described below. Authentication credentials, private keys and private account settings are not published as part of those exports. Participant identifiers, content and other context may allow records to be linked to a person. ",
+              "Most published content on Agora, including statements and public results, can be read without an account. You participate under a username that need not be your real name. This is pseudonymous participation: what you write or how you vote may still identify you. Some participation records are available only to authorized organizers, as explained below.",
             ],
           },
           {
@@ -243,31 +243,42 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Individual votes, survey answers and ranking choices are associated with your account on our servers while that association is retained. Their disclosure depends on the activity and export rules; they are not all promised confidential. Authorized organizers may access individual survey responses and full results, including through exports. ",
+                  "We link votes, survey answers and ranking choices to your account while we retain that association. A public result does not by itself make the underlying individual choices public.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Public survey aggregates may be suppressed to reduce disclosure of small groups. Organizer access can include unsuppressed aggregates. Aggregation or replacing an account ID does not, by itself, make information anonymous.",
+                  "Reports, moderation explanations and relevant reporter or administrator identities are available to the staff or organizers who handle them.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["What can someone download about my participation?"],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Anyone with access to the conversation. "],
+                  },
+                  "Where exports are enabled, registered users and device-based guests can download visible statements, their timestamps and vote totals, and the report’s opinion-group and survey results. They need not have participated. Public survey results may hide small counts. Public spreadsheets and analytical data packages do not list usernames, individual votes, individual survey answers or who belongs to each group.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Where exports are enabled, registered users and device-based guests with access to a conversation can request and download its standard exports, even if they are not an organizer or participant. Standard statement exports, such as comments.csv, include statement text, remapped author IDs, timestamps and agree/disagree/pass totals; public survey files can include questions, answer options and permitted aggregate results. Individual survey-response and full survey-result files require owner-level permission. A conversation link is not a confidentiality guarantee, including for unlisted conversations.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Where votes.csv or another individual-vote export is offered, its records can include individual agree/disagree/pass values, voter/participant IDs, statement references and timestamps. Owner-level survey-response exports can include participant IDs, selected options, free-text answers, response status and creation/update/completion times; full survey-result exports can include aggregates without public small-group suppression. The contents and permitted audience of an individual-participation export are disclosed for the feature before participation. An export's file format does not make its records anonymous or expand who is authorized to receive them.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " Reports, moderation explanations and relevant reporter/administrator identities are available to authorized staff or organizers responsible for handling them, rather than forming a public activity history. ",
+                  {
+                    tag: "strong",
+                    children: ["Organizers with owner-level permission. "],
+                  },
+                  "Their export links your username to your opinion-group memberships and saved survey responses. These can include selected options, written replies and optional questions you skipped, even if you never voted or finished the survey. Organizers can see whether Agora recorded survey completion and can access survey totals without the public small-group limits. They can also choose to include verified individual votes: the statement, your counted choice (agree, disagree or unsure) and when it was recorded.",
                 ],
               },
             ],
@@ -281,13 +292,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Within one export, anyone who can see two records with the same participant ID or pseudonym can tell they belong to the same participant. This includes your votes and survey answers, even if you never post a statement. Only people with owner-level access can see individual survey answers. Even under a pseudonym, someone may recognize you from your words, timestamps or voting patterns. Authentication email addresses are not included in the standard individual survey-response CSV; an answer can nevertheless contain contact details that you choose to provide. ",
+              "One participant number links your records within an activity export. Even in a public export, someone could match your statement and its timestamp to your username on Agora. We do not export login or verification details, but what you write may identify you. Owner-level survey CSV files can also include the dates a response was created, updated or completed.",
             ],
           },
           {
             tag: "p",
             children: [
-              " Downloadable exports can be provided as CSV files, ZIP archives containing multiple files, or other supported spreadsheet, structured-data or report formats. Future export types may include publicly displayed usernames as author attribution, as well as participant labels, published content and the participation/results authorized for that export. We identify additional attribution or participation disclosures and their audience before they apply, with any notice or consent required by law. This does not authorize exporting private authentication credentials or extending access to restricted responses. The same access, retention and deletion rules apply regardless of file format. Recipients can keep and combine downloaded files and may independently republish them; republication remains subject to applicable law and any relevant restrictions. Our deletion process cannot remotely erase every independently held copy, as explained in section 3.6. ",
+              "An export captures a snapshot when Agora generates the file. If you clear an optional answer, a new snapshot can show a skip, but not your former answer. If you withdraw your survey, new snapshots exclude your individual responses. Report totals may still reflect earlier participation. We issue download links to the requester. Recipients can keep or share downloaded copies, which we cannot recall (section 3.6). We will explain new disclosures and who can receive them before they apply, with notice or consent where required by law.",
             ],
           },
           {
@@ -724,7 +735,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " To publish the content you submit, record your participation, resume ranking sessions and provide current and historical results. Participation records include account association, timestamps, candidate sets/comparison order and survey response/completion state. Deleting a statement or your account removes the affected personal statements from current views and analysis and replaces their text with '[deleted]' in our checkpoints, without displaying their translations, username or profile link. Account recovery and permanent cleanup follow section 6.7. Lawfully retained agree/disagree/pass votes can continue contributing on other eligible statements under sections 4 and 6.7. Authorized organizers can access the survey responses/results described in section 3. ",
+                          " To publish your content, record participation, resume ranking sessions and let people review and analyze results, including through the public and owner-level exports described above. Participation records include account association, timestamps, candidate sets/comparison order and survey response/completion state. Deleting a statement or your account removes the affected personal statements from current views and analysis and replaces their text with '[deleted]' in our checkpoints, without displaying their translations, username or profile link. Account recovery and permanent cleanup follow section 6.7. Lawfully retained agree/disagree/pass votes can continue contributing on other eligible statements under sections 4 and 6.7. ",
                         ],
                       },
                       {
@@ -1132,13 +1143,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Other visitors, for published content, public attributions, contact details and public results, including participant identifiers, any usernames supplied as disclosed public attribution and any individual votes included in permitted exports requested by registered users or device-based guests with access to the conversation;",
+                  "Other visitors, for published content, public attributions, public contact details and results. Users with access to a conversation can also request its public export as described above;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Authorized organizers and organization/project staff, for administering conversations, individual survey responses, private/full results, permitted exports and moderation. Shared participant IDs can link answers, statements and any included individual votes across exported files. Recipients may associate those IDs with usernames or people by comparing public statement text, timestamps or other information. Organizers are responsible for their own authorized subsequent use and any additional information they collect;",
+                  "Authorized organizers and organization or project staff, for running and moderating conversations. Only those with owner-level permission receive the restricted activity export described above. Organizers are responsible for their own use of the data and any additional information they collect;",
                 ],
               },
               {
@@ -1221,13 +1232,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. Historical checkpoints record results at a particular time. Their numbers, group sizes and ranks are not retrospectively recomputed solely because someone later deletes participation. We can retain privacy-safe historical output while its parent conversation/project remains. Deleting a statement or its author's account replaces the affected personal statement's text with '[deleted]' in our checkpoints and removes its translations and public author attribution from those views. We apply the same redaction to affected exports and other controlled copies; private account-recovery data follows section 4.2. Safe historical agreement/disagreement/pass counts and other numerical results can remain frozen without retaining the author's account link or original text. This deletion does not rerun the original numerical computation or regenerate historical AI labels, summaries or their translations. Stored AI descriptions are separate historical output and remain subject to applicable erasure rights and lawful-retention limits. Where an AI description itself requires erasure, we remove or redact the existing stored output and affected translations without generating a replacement for the historical checkpoint. Applicable input erasure can remove a historical matrix while safe saved results remain. Small aggregates and individual voting patterns are not automatically anonymous; identifying output remains subject to applicable rights and lawful-retention limits. Deleting a conversation or project removes its owned historical report and participation graph as well. ",
+              " 4.3. Historical checkpoints record results at a particular time. Their numbers, group sizes and ranks are not retrospectively recomputed solely because someone later deletes participation. We can retain privacy-safe historical output while its parent conversation/project remains. Deleting a statement or its author's account replaces the affected personal statement's text with '[deleted]' in our checkpoints and removes its translations and public author attribution from those views. Newly generated activity exports exclude the deleted personal statement. Section 4.4 covers files already generated; section 4.2 covers private account-recovery data. Safe historical agreement/disagreement/pass counts and other numerical results can remain frozen without retaining the author's account link or original text. This deletion does not rerun the original numerical computation or regenerate historical AI labels, summaries or their translations. Stored AI descriptions are separate historical output and remain subject to applicable erasure rights and lawful-retention limits. Where an AI description itself requires erasure, we remove or redact the existing stored output and affected translations without generating a replacement for the historical checkpoint. Applicable input erasure can remove a historical matrix while safe saved results remain. Small aggregates and individual voting patterns are not automatically anonymous; identifying output remains subject to applicable rights and lawful-retention limits. Deleting a conversation or project removes its owned historical report and participation graph as well. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. Static assets and uploaded files associated with an organization/project remain while needed by that entity or another valid shared reference. Parent deletion or removal of an exclusively owned asset triggers cleanup; active assets do not have the log/backup expiry period. Generated conversation exports have a displayed request expiry, normally 30 days under the default configuration, applying to their individual files and downloadable bundles. Deletion or applicable erasure can require earlier invalidation, removal or regeneration of affected CSVs, ZIP bundles and other export formats; the normal expiry is not permission to keep distributing erased information. Shared artifacts are reclaimed when no eligible request still needs them, and cleanup is retried on failure. Expiring/deleting our object does not erase a recipient's downloaded copy. ",
+              " 4.4. Static assets and uploaded files associated with an organization/project remain while needed by that entity or another valid shared reference. Parent deletion or removal of an exclusively owned asset triggers cleanup; active assets do not have the log/backup expiry period. Conversation exports expire on the date shown, normally after 30 days. A change to your participation does not automatically rewrite an existing file. If erasure requires earlier action, we must stop distributing the affected information, for example by removing the file or replacing it with a redacted copy. Removing a file from Agora does not erase a recipient's downloaded copy. ",
             ],
           },
           {
@@ -1585,7 +1596,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Immediate:"],
                   },
-                  " Account access and ordinary authentication are disabled and existing sessions are revoked. Statements submitted through your personal participation are excluded from current views and analysis. Their text is replaced with '[deleted]' in our checkpoints, without their translations, username or profile link; affected exports and other controlled displays are invalidated or redacted as well. Your lawfully retained agree/disagree/pass votes on other eligible statements can continue to contribute; account closure alone does not withdraw them. Related email delivery is stopped as appropriate. Copies already downloaded or published through independent services are handled under section 3.6. ",
+                  " Account access and ordinary authentication are disabled and existing sessions are revoked. Statements submitted through your personal participation are excluded from current views and analysis. Their text is replaced with '[deleted]' in our checkpoints, without their translations, username or profile link. New activity exports exclude your personal statements and individual survey responses; section 4.4 explains what happens to existing files. Your lawfully retained agree/disagree/pass votes on other eligible statements can continue to contribute; account closure alone does not withdraw them. Related email delivery is stopped as appropriate. Copies already downloaded or published through independent services are handled under section 3.6. ",
                 ],
               },
               {

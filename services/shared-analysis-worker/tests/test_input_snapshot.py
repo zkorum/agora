@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from uuid import UUID
 
 import zstandard as zstd
@@ -75,3 +76,23 @@ def test_canonical_json_bytes_are_stable() -> None:
     right = canonical_json_bytes({"a": [2, 3], "b": 1})
 
     assert left == right
+
+
+def test_revision_evidence_changes_when_identical_choices_are_recast() -> None:
+    first = VoteInputRow(
+        conversation_id=10, data_generation=3, user_id=USER_A, opinion_id=100,
+        opinion_content_id=1000, vote="agree", vote_revision_id=4,
+    )
+    second = replace(first, user_id=USER_B, vote_revision_id=9)
+
+    def snapshot(rows: list[VoteInputRow]):
+        return prepare_input_snapshot(conversation_id=10, data_generation=3, rows=rows)
+
+    original = snapshot([first, second])
+    assert original.vote_revision_digest is not None
+    assert snapshot([second, first]).vote_revision_digest == original.vote_revision_digest
+    recast = snapshot([first, replace(second, vote_revision_id=11)])
+    assert original.votes == recast.votes
+    assert original.vote_revision_digest != recast.vote_revision_digest
+    assert original.input_hash != recast.input_hash
+    assert snapshot([first, replace(second, vote_revision_id=None)]).vote_revision_digest is None

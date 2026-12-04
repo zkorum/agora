@@ -1,0 +1,220 @@
+"""Worker-private, sequential row files for one consistent export attempt."""
+
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, TextIO, TypedDict
+
+
+class Credit(TypedDict):
+    name: str
+    role: str
+
+
+class Project(TypedDict):
+    title: str
+    slug: str
+    credits: list[Credit]
+
+
+class ActivityMetadata(TypedDict):
+    title: str
+    activityId: str
+    project: Project
+    activityType: str
+    votingPresentation: str
+    status: str
+    createdAt: str
+    editedAt: str
+    exportedAt: str
+    facilitatorPreference: int | None
+    audience: Literal["owner", "public"]
+
+
+class ResourceAvailability(TypedDict):
+    status: Literal["included", "unavailable", "not_requested", "not_authorized"]
+
+
+class ExportMetadata(ActivityMetadata):
+    formatVersion: int
+    inputMode: str
+    computedAt: str | None
+    countedVoters: int | None
+    countedVotes: int | None
+    voteRows: str
+    participantCount: int
+    statementCount: int
+    optionalResources: dict[str, ResourceAvailability]
+
+
+type CellValue = str | int | float | None
+
+
+class CapturedRow(dict[str, CellValue]):
+    def text(self, field: str) -> str:
+        value = self[field]
+        if not isinstance(value, str):
+            raise ValueError(f"Expected text for {field}")
+        return value
+
+    def integer(self, field: str) -> int:
+        value = self[field]
+        if not isinstance(value, int):
+            raise ValueError(f"Expected integer for {field}")
+        return value
+
+
+@dataclass(frozen=True)
+class Resource:
+    description: str
+    fields: tuple[tuple[str, str], ...]
+    key: tuple[str, ...]
+
+
+def resource(description: str, *, columns: str, key: str) -> Resource:
+    fields = tuple((name, kind) for name, kind in (column.split(":") for column in columns.split()))
+    return Resource(description, fields, tuple(key.split()))
+
+
+TOTALS = "agrees:integer disagrees:integer passes:integer"
+SURVEY = (
+    "question_id:string option_id:string question:string answer:string count:integer "
+    "respondents:integer percentage:number suppressed:boolean"
+)
+RESOURCES = {
+    "participants": resource(
+        "People identifiable in the permitted records.",
+        columns="participant_id:integer username:string",
+        key="participant_id",
+    ),
+    "statements": resource(
+        "Visible statements and their counted votes in the report frame.",
+        columns="statement_id:integer participant_id:integer revision:string "
+        f"text:string created_at:datetime {TOTALS}",
+        key="statement_id",
+    ),
+    "variants": resource(
+        "Available ways to group voters in the same report. Do not sum variants.",
+        columns="variant_id:string group_count:integer is_default:boolean "
+        "is_auto:boolean grouped_participants:integer selection_score:number "
+        "silhouette_score:number clarity_score:number balance_score:number",
+        key="variant_id",
+    ),
+    "groups": resource(
+        "Group sizes within each variant.",
+        columns="variant_id:string group_id:integer member_count:integer",
+        key="variant_id group_id",
+    ),
+    "group-memberships": resource(
+        "Assigned participants; group IDs are local to the variant.",
+        columns="variant_id:string participant_id:integer group_id:integer",
+        key="variant_id participant_id",
+    ),
+    "group-statement-counts": resource(
+        "Votes from group members only.",
+        columns=f"variant_id:string group_id:integer statement_id:integer {TOTALS}",
+        key="variant_id group_id statement_id",
+    ),
+    "survey-answers": resource(
+        "Current individual responses, one row per selected option, written answer or saved skip.",
+        columns="answer_id:integer participant_id:integer question_id:string "
+        "option_id:string question:string answer:string other_text:string "
+        "skipped:boolean completion_recorded:boolean",
+        key="answer_id",
+    ),
+    "survey-aggregates": resource(
+        "Overall option totals in the report's survey snapshot.",
+        columns=SURVEY,
+        key="question_id option_id",
+    ),
+    "group-survey-aggregates": resource(
+        "Survey snapshot option totals by group.",
+        columns=f"variant_id:string group_id:integer {SURVEY}",
+        key="variant_id group_id question_id option_id",
+    ),
+    "effective-votes": resource(
+        "The verified counted revision, not a vote event history.",
+        columns="participant_id:integer statement_id:integer choice:string recorded_at:datetime",
+        key="participant_id statement_id",
+    ),
+}
+DEFINITIONS = {
+    "skipped": "An optional question was saved without an answer. Unvisited questions have no row.",
+    "completion_recorded": "Survey completion was recorded. Repeated on each row; not a count.",
+    "participant_id": "One export-local ID links a person's included records. Not a global ID.",
+    "group_id": "Identifies a group in one variant only. Missing assignment means ungrouped.",
+    "choice": "Counted choice; pass means Unsure. No row in an included table means no vote.",
+    "recorded_at": "UTC time the counted vote revision was persisted.",
+    "passes": "Explicit Unsure votes. Missing votes do not count as Unsure.",
+    "respondents": "People who answered in this scope. Blank if not retained or suppressed.",
+    "percentage": "Percent of respondents (0–100 in Parquet). Blank if undefined or suppressed.",
+    "silhouette_score": "Raw silhouette (-1 to 1).",
+    "clarity_score": "Clarity (0–1) = (silhouette + 1) / 2, bounded to 0–1.",
+    "balance_score": "Balance (0–1) measures how evenly participants are split across groups.",
+    "selection_score": "Overall score (0–1): 65% clarity and 35% balance when both are available.",
+    "is_auto": "Highest selection score, breaking ties toward the larger group count.",
+    "is_default": "Available facilitator preference, otherwise Auto. Locked variants use Auto.",
+}
+
+
+class Capture:
+    def __init__(self, directory: Path):
+        self.directory = directory
+        self.resources: dict[str, Resource] = {}
+        self._files: dict[str, TextIO] = {}
+        self._counts: dict[str, int] = {}
+        self._group_parts: dict[tuple[str, int], str] = {}
+
+    def include(self, name: str) -> None:
+        self.resources[name] = RESOURCES[name]
+        self._counts[name] = 0
+
+    def add(self, name: str, *values: CellValue) -> None:
+        self._write(name, values, part=name)
+
+    def add_group_counts(self, variant: str, group: int, *values: int) -> None:
+        # Workbook sheets join one group to the statement file at a time. Never
+        # materialize every variant's group and statement counts in memory.
+        key = variant, group
+        if key not in self._group_parts:
+            self._group_parts[key] = f"group-counts-{len(self._group_parts)}"
+        self._write(
+            "group-statement-counts", (variant, group, *values), part=self._group_parts[key]
+        )
+
+    def _write(self, name: str, values: tuple[CellValue, ...], *, part: str) -> None:
+        self._counts[name] += 1
+        if part not in self._files:
+            self._files[part] = (self.directory / part).open("x", encoding="utf-8")
+        self._files[part].write(
+            json.dumps(values, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
+        )
+
+    def discard_votes(self) -> None:
+        name = "effective-votes"
+        del self.resources[name], self._counts[name]
+        file = self._files.pop(name, None)
+        if file is not None:
+            file.close()
+            (self.directory / name).unlink()
+
+    def count(self, name: str) -> int:
+        return self._counts[name]
+
+    def close(self) -> None:
+        for file in self._files.values():
+            file.close()
+
+    def rows(self, name: str, *, group: tuple[str, int] | None = None) -> Iterator[CapturedRow]:
+        columns = [field for field, _ in self.resources[name].fields]
+        if group is not None:
+            parts = [self._group_parts[group]] if group in self._group_parts else []
+        elif name == "group-statement-counts":
+            parts = list(self._group_parts.values())
+        else:
+            parts = [name] if name in self._files else []
+        for part in parts:
+            with (self.directory / part).open(encoding="utf-8") as file:
+                for line in file:
+                    yield CapturedRow(zip(columns, json.loads(line), strict=True))

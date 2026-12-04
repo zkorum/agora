@@ -7435,8 +7435,8 @@ server.after(() => {
             return await conversationExportService.requestConversationExport({
                 db: db,
                 conversationSlugId: request.body.conversationSlugId,
+                options: request.body.options,
                 userId: deviceStatus.userId,
-                realtimeSSEManager,
             });
         },
     });
