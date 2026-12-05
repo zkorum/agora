@@ -45,7 +45,6 @@ import {
     zodLanguagePreferences,
     zodEventSlug,
     zodExportStatus,
-    zodExportFileInfo,
     zodExportBundleInfo,
     zodDateTimeFlexible,
     zodExportFailureReason,
@@ -3495,8 +3494,7 @@ export class Dto {
                     format: z.enum(["xlsx", "parquet"]),
                     includeVotes: z.boolean(),
                 })
-                .strict()
-                .optional(),
+                .strict(),
         })
         .strict();
     static requestConversationExportResponse = z.union([
@@ -3549,13 +3547,12 @@ export class Dto {
                     expiresAt: zodDateTimeFlexible,
                 })
                 .strict(),
-            // Completed - always has files
+            // A completed export has a download only while its audience is still permitted.
             z
                 .object({
                     status: z.literal("completed"),
                     exportSlugId: zodSlugId,
                     conversationSlugId: zodSlugId,
-                    files: z.array(zodExportFileInfo),
                     bundle: zodExportBundleInfo.optional(),
                     createdAt: zodDateTimeFlexible,
                     expiresAt: zodDateTimeFlexible,

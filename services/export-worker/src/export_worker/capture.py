@@ -477,10 +477,18 @@ def capture_individual_answers(
 ) -> None:
     answer, option, resp = m.SurveyAnswer, m.SurveyAnswerOption, m.SurveyResponse
     question, option_def = m.SurveyQuestion, m.SurveyQuestionOption
+    participants = (
+        select(resp.participant_id, m.User.username)
+        .select_from(resp)
+        .join(m.User, m.User.id == resp.participant_id)
+        .where(
+            resp.conversation_id == conversation_id,
+            resp.withdrawn_at.is_(None),
+            ~m.User.is_deleted,
+        )
+    )
     query = (
-        select(
-            resp.participant_id,
-            m.User.username,
+        participants.add_columns(
             question.slug_id,
             option_def.slug_id,
             m.SurveyQuestionContent.question_text,
@@ -501,8 +509,6 @@ def capture_individual_answers(
             question.is_required,
             resp.completed_at.is_not(None),
         )
-        .select_from(resp)
-        .join(m.User, m.User.id == resp.participant_id)
         .join(answer, answer.survey_response_id == resp.id)
         .join(question, question.id == answer.survey_question_id)
         .join(m.SurveyQuestionContent, m.SurveyQuestionContent.id == question.current_content_id)
@@ -520,10 +526,7 @@ def capture_individual_answers(
             m.SurveyQuestionOptionContent.id == option_def.current_content_id,
         )
         .where(
-            resp.conversation_id == conversation_id,
-            resp.withdrawn_at.is_(None),
             question.survey_config_id == config_id,
-            ~m.User.is_deleted,
             answer.deleted_at.is_(None),
             answer.answered_question_semantic_version == question.current_semantic_version,
             # A saved choice with no selections can be a skip. A selected option
@@ -533,6 +536,7 @@ def capture_individual_answers(
         .order_by(resp.id, question.display_order, option_def.display_order)
     )
     # Start from saved answers: opening a question alone does not record a skip.
+    completions_with_answers: set[UUID] = set()
     for (
         user,
         username,
@@ -551,6 +555,8 @@ def capture_individual_answers(
             value = None
         if value is None and required and not survey_optional:
             continue
+        if completed:
+            completions_with_answers.add(user)
         out.add(
             "survey-answers",
             out.count("survey-answers"),
@@ -563,6 +569,23 @@ def capture_individual_answers(
             value is None,
             completed,
         )
+
+    # Completion belongs to the response and can survive the last exportable answer.
+    completions = participants.where(resp.completed_at.is_not(None)).order_by(resp.id)
+    for user, username in session.execute(completions.execution_options(yield_per=1024)).tuples():
+        if user not in completions_with_answers:
+            out.add(
+                "survey-answers",
+                out.count("survey-answers"),
+                roster.person(user, username),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                True,
+            )
 
 
 def verified_votes(

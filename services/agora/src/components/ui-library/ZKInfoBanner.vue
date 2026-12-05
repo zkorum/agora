@@ -7,8 +7,9 @@
     />
     <div class="banner-content">
       <span class="banner-text">{{ message }}</span>
+      <SpaLink v-if="link" :to="link.to">{{ link.label }}</SpaLink>
       <PrimeButton
-        v-if="actionLabel"
+        v-else-if="actionLabel"
         :label="actionLabel"
         :severity="presentation.buttonSeverity"
         size="small"
@@ -21,7 +22,9 @@
 <script setup lang="ts">
 import Button from "primevue/button";
 import { computed } from "vue";
+import type { RouteLocationRaw } from "vue-router";
 
+import SpaLink from "./SpaLink.vue";
 import ZKIcon from "./ZKIcon.vue";
 
 defineOptions({
@@ -32,6 +35,7 @@ defineOptions({
 
 const props = withDefaults(defineProps<Props>(), {
   actionLabel: undefined,
+  link: undefined,
   variant: "info",
 });
 
@@ -42,6 +46,7 @@ const emit = defineEmits<{
 export interface Props {
   message: string;
   actionLabel?: string;
+  link?: { label: string; to: RouteLocationRaw };
   variant?: "error" | "info" | "warning";
 }
 

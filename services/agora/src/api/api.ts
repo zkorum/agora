@@ -5407,7 +5407,7 @@ export type ApiV1ConversationExportRequestPost200ResponseAnyOf2ReasonEnum = type
 
 export interface ApiV1ConversationExportRequestPostRequest {
     'conversationSlugId': string;
-    'options'?: ApiV1ConversationExportRequestPostRequestOptions;
+    'options': ApiV1ConversationExportRequestPostRequestOptions;
 }
 export interface ApiV1ConversationExportRequestPostRequestOptions {
     'format': ApiV1ConversationExportRequestPostRequestOptionsFormatEnum;
@@ -5444,7 +5444,6 @@ export interface ApiV1ConversationExportStatusPost200ResponseOneOf1 {
     'status': ApiV1ConversationExportStatusPost200ResponseOneOf1StatusEnum;
     'exportSlugId': string;
     'conversationSlugId': string;
-    'files': Array<ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInner>;
     'bundle'?: ApiV1ConversationExportStatusPost200ResponseOneOf1Bundle;
     'createdAt': string;
     'expiresAt': string;
@@ -5462,31 +5461,6 @@ export interface ApiV1ConversationExportStatusPost200ResponseOneOf1Bundle {
     'downloadUrl': string;
     'urlExpiresAt': string;
 }
-export interface ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInner {
-    'fileType': ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum;
-    'fileName': string;
-    'fileSize': number;
-    'recordCount': number;
-    'downloadUrl': string;
-    'urlExpiresAt': string;
-}
-
-export const ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum = {
-    Bundle: 'bundle',
-    Comments: 'comments',
-    Votes: 'votes',
-    Participants: 'participants',
-    Summary: 'summary',
-    Stats: 'stats',
-    SurveyQuestions: 'survey_questions',
-    SurveyQuestionOptions: 'survey_question_options',
-    SurveyParticipantResponses: 'survey_participant_responses',
-    SurveyPublicAggregates: 'survey_public_aggregates',
-    SurveyFullAggregates: 'survey_full_aggregates',
-} as const;
-
-export type ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum = typeof ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum[keyof typeof ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum];
-
 export interface ApiV1ConversationExportStatusPost200ResponseOneOf2 {
     'status': ApiV1ConversationExportStatusPost200ResponseOneOf2StatusEnum;
     'exportSlugId': string;

@@ -22,9 +22,7 @@
             <!-- Cooldown Banner -->
             <CooldownBanner
               v-if="readinessQuery.data.value?.status === 'cooldown'"
-              :cooldown-ends-at="
-                readinessQuery.data.value.cooldownEndsAt.toISOString()
-              "
+              :cooldown-ends-at="readinessQuery.data.value.cooldownEndsAt"
               :last-export-slug-id="readinessQuery.data.value.lastExportSlugId"
               :conversation-slug-id="conversationSlugId"
             />
@@ -77,13 +75,14 @@
                 <input v-model="includeVotes" type="checkbox" />
                 {{ t("includeVotes") }}
               </label>
-              <RequestExportButton
+              <PrimeButton
+                :label="t('generateFile')"
+                icon="pi pi-file"
                 :disabled="
                   readinessQuery.data.value?.status !== 'ready' ||
                   requestExportMutation.isPending.value
                 "
-                :aria-label="t('requestExportAriaLabel')"
-                @request="handleRequestExport"
+                @click="handleRequestExport"
               />
             </section>
 
@@ -108,10 +107,11 @@
 
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
+import PrimeButton from "primevue/button";
 import ActiveExportBanner from "src/components/conversation/export/ActiveExportBanner.vue";
 import CooldownBanner from "src/components/conversation/export/CooldownBanner.vue";
 import ExportHistoryList from "src/components/conversation/export/ExportHistoryList.vue";
-import RequestExportButton from "src/components/conversation/export/RequestExportButton.vue";
+import { useExportCooldownText } from "src/components/conversation/export/useExportCooldownText";
 import { StandardMenuBar } from "src/components/navigation/header/variants";
 import WidthWrapper from "src/components/navigation/WidthWrapper.vue";
 import TranslatedPostContent from "src/components/post/display/TranslatedPostContent.vue";
@@ -146,11 +146,12 @@ const { isActive } = usePageLayout({
 });
 
 const { t } = useComponentI18n<ExportPageTranslations>(exportPageTranslations);
+const { formatWait } = useExportCooldownText();
 const router = useRouter();
 const { showNotifyMessage } = useNotify();
 
 const authStore = useAuthenticationStore();
-const { isAuthInitialized, isGuestOrLoggedIn } = storeToRefs(authStore);
+const { isAuthInitialized, isGuestOrLoggedIn, userId } = storeToRefs(authStore);
 
 const route = useRoute();
 const conversationSlugId = computed(() => {
@@ -214,16 +215,14 @@ const readinessQuery = useExportReadinessQuery({
 
 const requestExportMutation = useRequestExportMutation();
 const format =
-  ref<NonNullable<RequestConversationExportRequest["options"]>["format"]>(
-    "xlsx"
-  );
+  ref<RequestConversationExportRequest["options"]["format"]>("xlsx");
 const includeVotes = ref(false);
 const canIncludeVotes = computed(
   () =>
     conversationQuery.data.value?.conversationData.interaction
       .conversationCapabilities.canEdit === true
 );
-watch([conversationSlugId, canIncludeVotes], () => {
+watch([conversationSlugId, userId, canIncludeVotes], () => {
   includeVotes.value = false;
 });
 
@@ -254,6 +253,11 @@ function handleRefresh(done: () => void): void {
 
 async function handleRequestExport(): Promise<void> {
   const submittedSlug = conversationSlugId.value;
+  const requester = userId.value;
+  const isCurrentRequest = () =>
+    isActive.value &&
+    userId.value === requester &&
+    conversationSlugId.value === submittedSlug;
   try {
     const result = await requestExportMutation.mutateAsync({
       conversationSlugId: submittedSlug,
@@ -262,7 +266,7 @@ async function handleRequestExport(): Promise<void> {
         includeVotes: canIncludeVotes.value && includeVotes.value,
       },
     });
-    if (!isActive.value || conversationSlugId.value !== submittedSlug) return;
+    if (!isCurrentRequest()) return;
 
     // Handle failure responses (success: false)
     if (!result.success) {
@@ -279,26 +283,9 @@ async function handleRequestExport(): Promise<void> {
 
     // Handle cooldown response (success: true, but cooldown active)
     if (result.status === "cooldown_active") {
-      // Calculate remaining time
-      const remainingMs = result.cooldownEndsAt.getTime() - Date.now();
-      const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-
-      // Format duration message with manual placeholder replacement
-      let message: string;
-      if (remainingSeconds < 60) {
-        message = t("exportCooldownSeconds").replace(
-          "{seconds}",
-          String(remainingSeconds)
-        );
-      } else {
-        const minutes = Math.ceil(remainingSeconds / 60);
-        message = t("exportCooldownMinutes").replace(
-          "{minutes}",
-          String(minutes)
-        );
-      }
-
-      showNotifyMessage(message);
+      showNotifyMessage(
+        formatWait(result.cooldownEndsAt.getTime() - Date.now())
+      );
       return;
     }
 
@@ -312,8 +299,7 @@ async function handleRequestExport(): Promise<void> {
       },
     });
   } catch {
-    if (isActive.value && conversationSlugId.value === submittedSlug)
-      showNotifyMessage(t("exportRequestError"));
+    if (isCurrentRequest()) showNotifyMessage(t("exportRequestError"));
   }
 }
 </script>

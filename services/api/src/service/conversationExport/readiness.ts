@@ -3,6 +3,7 @@ import { and, desc, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import {
     conversationExportRequestTable,
+    conversationExportGenerationTable,
     conversationTable,
 } from "@/shared-backend/schema.js";
 import type { GetExportReadinessResponse } from "@/shared/types/dto.js";
@@ -11,7 +12,7 @@ interface GetExportReadinessForConversationParams {
     db: PostgresDatabase;
     conversationSlugId: string;
     userId: string;
-    cooldownSeconds?: number;
+    cooldownSeconds: number;
 }
 
 /**
@@ -27,7 +28,7 @@ export async function getExportReadinessForConversation({
     db,
     conversationSlugId,
     userId,
-    cooldownSeconds = 300,
+    cooldownSeconds,
 }: GetExportReadinessForConversationParams): Promise<GetExportReadinessResponse> {
     // Readiness is a separate request: resolve conversation and export state
     // together in a fresh writer-side transaction rather than a replica snapshot.
@@ -71,6 +72,16 @@ export async function getExportReadinessForConversation({
                 status: conversationExportRequestTable.status,
             })
             .from(conversationExportRequestTable)
+            .innerJoin(
+                conversationExportGenerationTable,
+                and(
+                    eq(
+                        conversationExportGenerationTable.id,
+                        conversationExportRequestTable.generationId,
+                    ),
+                    isNotNull(conversationExportGenerationTable.format),
+                ),
+            )
             .where(
                 and(
                     eq(

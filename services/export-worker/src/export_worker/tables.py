@@ -117,7 +117,8 @@ RESOURCES = {
         key="variant_id group_id statement_id",
     ),
     "survey-answers": resource(
-        "Current individual responses, one row per selected option, written answer or saved skip.",
+        "Current individual responses: selected options, written answers, saved skips "
+        "and recorded completions without a current answer.",
         columns="answer_id:integer participant_id:integer question_id:string "
         "option_id:string question:string answer:string other_text:string "
         "skipped:boolean completion_recorded:boolean",
@@ -141,7 +142,8 @@ RESOURCES = {
 }
 DEFINITIONS = {
     "skipped": "An optional question was saved without an answer. Unvisited questions have no row.",
-    "completion_recorded": "Survey completion was recorded. Repeated on each row; not a count.",
+    "completion_recorded": "Survey completion was recorded. Repeated on answer rows; "
+    "a completion with no current answers has one row with no question or skip.",
     "participant_id": "One export-local ID links a person's included records. Not a global ID.",
     "group_id": "Identifies a group in one variant only. Missing assignment means ungrouped.",
     "choice": "Counted choice; pass means Unsure. No row in an included table means no vote.",

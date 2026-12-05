@@ -29,7 +29,10 @@ def test_owner_export_includes_current_answers_skips_and_recorded_completion_wit
     m.Base.metadata.create_all(postgres_db, tables=[model.__table__ for model in models])
     now = datetime.now()
     timestamps = {"created_at": now, "updated_at": now}
-    people = {name: uuid4() for name in ("partial", "complete", "withdrawn", "deleted", "cleared")}
+    people = {
+        name: uuid4()
+        for name in ("partial", "complete", "withdrawn", "deleted", "cleared", "completion_only")
+    }
     with postgres_db.begin() as conn:
         conn.execute(
             insert(m.SurveyConfig).values(id=1, conversation_id=1, is_optional=True, **timestamps)
@@ -50,7 +53,7 @@ def test_owner_export_includes_current_answers_skips_and_recorded_completion_wit
                     participant_id=user_id,
                     conversation_id=1,
                     withdrawn_at=now if name == "withdrawn" else None,
-                    completed_at=now if name in {"complete", "cleared"} else None,
+                    completed_at=None if name == "partial" else now,
                     **timestamps,
                 )
             )
@@ -125,6 +128,7 @@ def test_owner_export_includes_current_answers_skips_and_recorded_completion_wit
             )
 
         answer(1, 1, html="<p>Still here</p>")  # Saved before plain-text columns were introduced.
+        answer(1, 2)  # Continued past this choice but never finished the survey.
         choice = answer(2, 2)
         select_option(choice, 1)
         select_option(choice, 2, deleted=True)  # Participant deselected it.
@@ -167,6 +171,7 @@ def test_owner_export_includes_current_answers_skips_and_recorded_completion_wit
         ("partial", 0),
         ("complete", 1),
         ("cleared", 2),
+        ("completion_only", 3),
     ]
     assert [
         (
@@ -180,10 +185,12 @@ def test_owner_export_includes_current_answers_skips_and_recorded_completion_wit
         for r in capture.rows("survey-answers")
     ] == [
         (0, "q1", "Still here", None, False, False),
+        (0, "q2", None, None, True, False),
         (1, "q2", "Choice 1", "Note 1", False, True),
         (1, "q2", "Choice 4", None, False, True),
         (2, "q1", None, None, True, True),
         (2, "q2", None, None, True, True),
+        (3, None, None, None, None, True),
     ]
 
     with Session(postgres_db) as session, closing(Capture(tmp_path)) as public:

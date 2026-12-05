@@ -11,16 +11,3 @@ export function formatFileSize(bytes: number): string {
   const formattedSize = Math.round((bytes / Math.pow(k, i)) * 100) / 100;
   return `${formattedSize} ${sizes[i]}`;
 }
-
-/**
- * Checks if a URL has expired based on the expiration date
- * @param expiresAt - The expiration date (Date object or ISO string)
- * @returns True if the URL has expired, false otherwise
- */
-export function isUrlExpired(expiresAt: Date | string): boolean {
-  const expirationTime =
-    typeof expiresAt === "string"
-      ? new Date(expiresAt).getTime()
-      : expiresAt.getTime();
-  return expirationTime < Date.now();
-}

@@ -8,27 +8,8 @@ import {
     realtimeEventOutboxTable,
 } from "@/shared-backend/schema.js";
 import { generateRandomSlugId } from "@/crypto.js";
-import { log } from "@/app.js";
-import { logApiError } from "@/logging/privacy.js";
 import type { NotificationContent } from "../notificationDto.js";
 import { buildNotification } from "../notificationDto.js";
-import type { RealtimeSSEManager } from "../realtimeSSE.js";
-
-type ExportCancellationReason = NonNullable<
-    (typeof notificationExportTable.$inferSelect)["cancellationReason"]
->;
-
-type ExportNotificationContent =
-    | Extract<
-          NotificationContent,
-          { type: "export_started" | "export_completed" | "export_failed" }
-      >
-    | (Omit<
-          Extract<NotificationContent, { type: "export_cancelled" }>,
-          "cancellationReason"
-      > & {
-          cancellationReason: ExportCancellationReason;
-      });
 
 export async function fetchExportNotificationEvents({
     db,
@@ -102,102 +83,40 @@ export async function fetchExportNotificationEvents({
     return events;
 }
 
-interface ExportNotificationParams {
-    userId: string;
-    exportRequestId: number;
-    conversationId: number;
-    notification: ExportNotificationContent;
-}
-
-type ExportNotificationIdentity = Omit<
-    ExportNotificationParams,
-    "notification"
-> & {
-    tx: PostgresJsDatabase;
-    exportSlugId: string;
-};
-
-async function insertExportNotification({
+export async function enqueueExportStartedNotification({
     tx,
     userId,
     exportRequestId,
     conversationId,
-    notification,
     exportSlugId,
-}: ExportNotificationIdentity & {
-    notification: ExportNotificationContent | { type: "export_started" };
-}) {
-    const slugId = generateRandomSlugId();
+}: {
+    tx: PostgresJsDatabase;
+    userId: string;
+    exportRequestId: number;
+    conversationId: number;
+    exportSlugId: string;
+}): Promise<void> {
     const [record] = await tx
         .insert(notificationTable)
         .values({
-            slugId,
+            slugId: generateRandomSlugId(),
             userId,
-            notificationType: notification.type,
+            notificationType: "export_started",
         })
-        .returning({
-            notificationId: notificationTable.id,
-            createdAt: notificationTable.createdAt,
-            isRead: notificationTable.isRead,
+        .returning({ notificationId: notificationTable.id });
+    const { notificationId } = record;
+    await tx
+        .insert(notificationExportTable)
+        .values({
+            notificationId,
+            exportRequestId,
+            exportSlugId,
+            conversationId,
         });
-    await tx.insert(notificationExportTable).values({
-        notificationId: record.notificationId,
-        exportRequestId,
-        exportSlugId,
-        conversationId,
-        failureReason:
-            notification.type === "export_failed"
-                ? notification.failureReason
-                : undefined,
-        cancellationReason:
-            notification.type === "export_cancelled"
-                ? notification.cancellationReason
-                : undefined,
-    });
-    return { ...record, slugId };
-}
-
-export async function enqueueExportStartedNotification(
-    params: ExportNotificationIdentity,
-): Promise<void> {
-    const { notificationId } = await insertExportNotification({
-        ...params,
-        notification: { type: "export_started" },
-    });
-    await params.tx.insert(realtimeEventOutboxTable).values({
-        eventType: "native_export_notification",
-        payload: { notificationId },
-    });
-}
-
-export async function createExportNotification({
-    db,
-    realtimeSSEManager,
-    ...params
-}: ExportNotificationParams & {
-    db: PostgresJsDatabase;
-    realtimeSSEManager: RealtimeSSEManager | undefined;
-}): Promise<void> {
-    const { notification, userId } = params;
-    try {
-        const record = await db.transaction(
-            async (tx) =>
-                await insertExportNotification({
-                    tx,
-                    ...params,
-                    exportSlugId: notification.routeTarget.exportSlugId,
-                }),
-        );
-        realtimeSSEManager?.broadcastToUser(
-            userId,
-            buildNotification({ content: notification, record }),
-        );
-    } catch (error: unknown) {
-        logApiError({
-            logger: log,
-            level: "error",
-            event: { event: "application_error" },
-            error,
+    await tx
+        .insert(realtimeEventOutboxTable)
+        .values({
+            eventType: "native_export_notification",
+            payload: { notificationId },
         });
-    }
 }

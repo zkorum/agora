@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type { GetConversationExportStatusResponse } from "src/shared/types/dto";
+import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 
 import { axiosInstance } from "../client";
@@ -15,10 +16,16 @@ export function useExportHistoryQuery({
   enabled?: MaybeRefOrGetter<boolean>;
 }) {
   const { fetchExportHistory } = useBackendConversationExportApi();
+  const viewerScope = useViewerQueryScope();
 
   return useQuery({
     queryKey: computed(
-      () => ["exportHistory", toValue(conversationSlugId)] as const
+      () =>
+        [
+          "exportHistory",
+          toValue(conversationSlugId),
+          viewerScope.value,
+        ] as const
     ),
     queryFn: ({ queryKey: [, slug] }) => fetchExportHistory(slug),
     enabled: computed(() => toValue(enabled)),
@@ -30,10 +37,12 @@ export function useExportHistoryQuery({
 export function useRequestExportMutation() {
   const { requestNewExport } = useBackendConversationExportApi();
   const queryClient = useQueryClient();
+  const viewerScope = useViewerQueryScope();
 
   return useMutation({
     mutationFn: requestNewExport,
-    onSuccess: (data, variables) => {
+    onMutate: () => viewerScope.value,
+    onSuccess: (data, variables, requester) => {
       if (data.success && data.status === "queued") {
         const status: GetConversationExportStatusResponse = {
           status: "processing",
@@ -43,7 +52,7 @@ export function useRequestExportMutation() {
           expiresAt: data.expiresAt,
         };
         queryClient.setQueryData<GetConversationExportStatusResponse>(
-          ["exportStatus", data.exportSlugId],
+          ["exportStatus", data.exportSlugId, requester],
           (previous) => previous ?? status
         );
       }
@@ -91,9 +100,12 @@ export function useExportStatusQuery({
   enabled?: MaybeRefOrGetter<boolean>;
 }) {
   const { fetchExportStatus } = useBackendConversationExportApi();
+  const viewerScope = useViewerQueryScope();
 
   return useQuery({
-    queryKey: computed(() => ["exportStatus", toValue(exportSlugId)] as const),
+    queryKey: computed(
+      () => ["exportStatus", toValue(exportSlugId), viewerScope.value] as const
+    ),
     queryFn: ({ queryKey: [, slug] }) => fetchExportStatus(slug),
     enabled: computed(
       () => toValue(enabled) && toValue(exportSlugId).length > 0
@@ -120,19 +132,21 @@ export function useExportReadinessQuery({
   enabled?: MaybeRefOrGetter<boolean>;
 }) {
   const { fetchExportReadiness } = useBackendConversationExportApi();
+  const viewerScope = useViewerQueryScope();
 
   return useQuery({
     queryKey: computed(
-      () => ["exportReadiness", toValue(conversationSlugId)] as const
+      () =>
+        [
+          "exportReadiness",
+          toValue(conversationSlugId),
+          viewerScope.value,
+        ] as const
     ),
     queryFn: ({ queryKey: [, slug] }) => fetchExportReadiness(slug),
     enabled: computed(() => toValue(enabled)),
     staleTime: 0, // Always stale
     refetchInterval: (query) => {
-      // Poll every 3 seconds when:
-      // - "active": User's export is processing (detect completion)
-      // - "cooldown": Detect cooldown expiration OR other users changing cooldown time
-      // - "ready": No polling needed (saves resources)
       const status = query.state.data?.status;
       return status === "active" || status === "cooldown" ? 3000 : false;
     },

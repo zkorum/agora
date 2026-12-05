@@ -245,9 +245,9 @@ To visualize how it works, checkout the staging environment.
 
 The API authorizes export requests and signs private S3 downloads. The
 [export worker](../export-worker/README.md) processes XLSX and Parquet jobs from
-PostgreSQL. Requests without format options use the API's legacy CSV generator.
+PostgreSQL. Requests must specify `xlsx` or `parquet` and whether to include individual votes.
 
-In Agora's `comments.csv`, `author-name` is display attribution only. Import matches numeric participant IDs within the import, never usernames to Agora accounts. In files with both `comment_text` and `author-name`, the writer prefixes spreadsheet-formula text with an apostrophe and doubles any original leading apostrophe. Agora removes that escape from statement text on import. Polis `comment-body` and older Agora `comment_text` files without `author-name` use raw text.
+See the [worker rollout instructions](../export-worker/README.md#production-rollout) for retiring earlier exports and their download links.
 
 #### Environment Variables
 
@@ -278,28 +278,10 @@ The application uses the AWS SDK default credential provider chain, which checks
 
 #### IAM Permissions
 
-The IAM role or user must have the following S3 permissions:
-
-```json
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Effect": "Allow",
-            "Action": [
-                "s3:PutObject",
-                "s3:GetObject",
-                "s3:DeleteObject",
-                "s3:ListBucket"
-            ],
-            "Resource": [
-                "arn:aws:s3:::agora-conversation-exports/*",
-                "arn:aws:s3:::agora-conversation-exports"
-            ]
-        }
-    ]
-}
-```
+Grant the API role `s3:GetObject` and `s3:DeleteObject` on
+`arn:aws:s3:::<export-bucket>/exports/conversations/native/*` and `s3:ListBucket`
+on the bucket for the startup check. The worker has
+separate permissions for upload and cleanup.
 
 #### S3 Bucket Setup
 

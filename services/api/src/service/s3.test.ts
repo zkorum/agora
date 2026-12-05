@@ -65,24 +65,22 @@ describe("S3 HTTP representation metadata", () => {
         }
     });
 
-    it("leaves ordinary CSV exports unencoded", async () => {
+    it("leaves uncompressed documents unencoded", async () => {
         const send = vi
             .spyOn(S3Client.prototype, "send")
             .mockResolvedValue(undefined);
         await uploadToS3({
-            s3Key: "export.csv",
-            bucketName: "exports",
-            buffer: Buffer.from("statement,votes\n"),
-            fileName: "export.csv",
+            s3Key: "document.txt",
+            bucketName: "documents",
+            buffer: Buffer.from("Document"),
+            contentType: "text/plain",
         });
         const command = send.mock.calls.at(0)?.at(0);
         expect(command).toBeInstanceOf(PutObjectCommand);
         if (command instanceof PutObjectCommand) {
             expect(command.input.ContentEncoding).toBeUndefined();
-            expect(command.input.ContentType).toBe("text/csv");
-            expect(command.input.ContentDisposition).toBe(
-                'attachment; filename="export.csv"',
-            );
+            expect(command.input.ContentType).toBe("text/plain");
+            expect(command.input.ContentDisposition).toBeUndefined();
         }
     });
 });

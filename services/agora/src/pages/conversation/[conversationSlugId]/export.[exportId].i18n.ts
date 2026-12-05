@@ -10,7 +10,7 @@ export const exportStatusPageTranslations: Record<
   ExportStatusPageTranslations
 > = {
   en: {
-    pageTitle: "Export Status",
+    pageTitle: "Export status",
     exportFeatureDisabled: "Export feature is disabled",
   },
   de: {
@@ -18,7 +18,7 @@ export const exportStatusPageTranslations: Record<
     exportFeatureDisabled: "Exportfunktion ist deaktiviert",
   },
   hi: {
-    pageTitle: "निर्यात स्थिति",
+    pageTitle: "निर्यात की स्थिति",
     exportFeatureDisabled: "निर्यात सुविधा अक्षम है",
   },
   ar: {
@@ -26,7 +26,7 @@ export const exportStatusPageTranslations: Record<
     exportFeatureDisabled: "ميزة التصدير معطلة",
   },
   es: {
-    pageTitle: "Estado de Exportación",
+    pageTitle: "Estado de la exportación",
     exportFeatureDisabled: "La función de exportación está deshabilitada",
   },
   fa: {
@@ -38,8 +38,8 @@ export const exportStatusPageTranslations: Record<
     exportFeatureDisabled: "תכונת הייצוא מושבתת",
   },
   fr: {
-    pageTitle: "État de l'Export",
-    exportFeatureDisabled: "La fonction d'export est désactivée",
+    pageTitle: "État de l’export",
+    exportFeatureDisabled: "La fonction d’export est désactivée",
   },
   "zh-Hans": {
     pageTitle: "导出状态",
@@ -50,7 +50,7 @@ export const exportStatusPageTranslations: Record<
     exportFeatureDisabled: "匯出功能已停用",
   },
   ja: {
-    pageTitle: "エクスポートステータス",
+    pageTitle: "エクスポートの状況",
     exportFeatureDisabled: "エクスポート機能は無効です",
   },
   ky: {

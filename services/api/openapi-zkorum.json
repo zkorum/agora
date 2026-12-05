@@ -49245,7 +49245,8 @@
                                     }
                                 },
                                 "required": [
-                                    "conversationSlugId"
+                                    "conversationSlugId",
+                                    "options"
                                 ],
                                 "additionalProperties": false
                             }
@@ -49437,60 +49438,6 @@
                                                     "type": "string",
                                                     "maxLength": 10
                                                 },
-                                                "files": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "fileType": {
-                                                                "type": "string",
-                                                                "enum": [
-                                                                    "bundle",
-                                                                    "comments",
-                                                                    "votes",
-                                                                    "participants",
-                                                                    "summary",
-                                                                    "stats",
-                                                                    "survey_questions",
-                                                                    "survey_question_options",
-                                                                    "survey_participant_responses",
-                                                                    "survey_public_aggregates",
-                                                                    "survey_full_aggregates"
-                                                                ]
-                                                            },
-                                                            "fileName": {
-                                                                "type": "string"
-                                                            },
-                                                            "fileSize": {
-                                                                "type": "integer",
-                                                                "exclusiveMinimum": true,
-                                                                "maximum": 9007199254740991
-                                                            },
-                                                            "recordCount": {
-                                                                "type": "integer",
-                                                                "minimum": 0,
-                                                                "maximum": 9007199254740991
-                                                            },
-                                                            "downloadUrl": {
-                                                                "type": "string",
-                                                                "format": "uri"
-                                                            },
-                                                            "urlExpiresAt": {
-                                                                "type": "string",
-                                                                "format": "date-time"
-                                                            }
-                                                        },
-                                                        "required": [
-                                                            "fileType",
-                                                            "fileName",
-                                                            "fileSize",
-                                                            "recordCount",
-                                                            "downloadUrl",
-                                                            "urlExpiresAt"
-                                                        ],
-                                                        "additionalProperties": false
-                                                    }
-                                                },
                                                 "bundle": {
                                                     "type": "object",
                                                     "properties": {
@@ -49532,7 +49479,6 @@
                                                 "status",
                                                 "exportSlugId",
                                                 "conversationSlugId",
-                                                "files",
                                                 "createdAt",
                                                 "expiresAt"
                                             ],

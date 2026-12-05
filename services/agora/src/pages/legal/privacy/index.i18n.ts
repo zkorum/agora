@@ -259,6 +259,12 @@ export const privacyPolicyContent = {
             children: ["What can someone download about my participation?"],
           },
           {
+            tag: "p",
+            children: [
+              "You can request one Excel workbook (XLSX) or a ZIP file of Parquet tables for analysis. The same privacy rules apply to both formats. What you can download depends on your permissions.",
+            ],
+          },
+          {
             tag: "ul",
             children: [
               {
@@ -268,7 +274,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Anyone with access to the conversation. "],
                   },
-                  "Where exports are enabled, registered users and device-based guests can download visible statements, their timestamps and vote totals, and the report’s opinion-group and survey results. They need not have participated. Public survey results may hide small counts. Public spreadsheets and analytical data packages do not list usernames, individual votes, individual survey answers or who belongs to each group.",
+                  "Where exports are enabled, registered users and device-based guests can download the visible statements and when they were posted, even if they did not participate. The file includes vote totals, opinion-group results and survey totals when available in the report. Public survey results may hide small counts. The public file does not list participants’ usernames, individual votes, individual survey answers or who belongs to each group.",
                 ],
               },
               {
@@ -278,7 +284,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organizers with owner-level permission. "],
                   },
-                  "Their export links your username to your opinion-group memberships and saved survey responses. These can include selected options, written replies and optional questions you skipped, even if you never voted or finished the survey. Organizers can see whether Agora recorded survey completion and can access survey totals without the public small-group limits. They can also choose to include verified individual votes: the statement, your counted choice (agree, disagree or unsure) and when it was recorded.",
+                  "Organizers can link your username to your statements, opinion groups and saved survey responses. Even if you never voted or finished the survey, they can see your selected options, written replies and which optional questions were recorded as skipped. Continuing past a blank optional question records a skip. Going back or closing the survey does not save changes to the question you are viewing. If Agora recorded that you completed the survey, organizers can see that even when no answers remain. They can also see survey totals without the public limits on small counts. Individual votes are included only if the organizer requests them and Agora can verify which votes the report counted. Each entry identifies the statement, your choice (agree, disagree or unsure) and when it was recorded.",
                 ],
               },
             ],
@@ -286,19 +292,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " In comments.csv, author-name shows the name displayed beside your statement. If no name is displayed, the field is blank. Your public Agora username can link your activity across conversations. If a conversation uses a generated pseudonym, that name is used only within that conversation. ",
+              "One participant number links your records within an activity export. Even without a list of usernames, someone could identify you by finding the same statement and posting time under your username on Agora. We do not export login or verification details, but what you write may identify you.",
             ],
           },
           {
             tag: "p",
             children: [
-              "One participant number links your records within an activity export. Even in a public export, someone could match your statement and its timestamp to your username on Agora. We do not export login or verification details, but what you write may identify you. Owner-level survey CSV files can also include the dates a response was created, updated or completed.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              "An export captures a snapshot when Agora generates the file. If you clear an optional answer, a new snapshot can show a skip, but not your former answer. If you withdraw your survey, new snapshots exclude your individual responses. Report totals may still reflect earlier participation. We issue download links to the requester. Recipients can keep or share downloaded copies, which we cannot recall (section 3.6). We will explain new disclosures and who can receive them before they apply, with notice or consent where required by law.",
+              "If you clear an optional answer, a new export can show a saved skip, but not your former answer. If you withdraw from the survey or delete your account, new exports exclude your individual survey responses. Report totals may still reflect earlier participation. These changes do not update files that have already been generated (section 4.4). We issue a time-limited download link to the requester. Anyone who receives that link can use it while it is valid. Recipients can keep or share downloaded copies, which we cannot recall (section 3.6). Before disclosing information in a new way, we explain what will be shared and with whom, and give notice or seek consent where required by law.",
             ],
           },
           {
@@ -729,13 +729,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["Actions you take"],
                           },
-                          " (Conversations, statements, agree/disagree/pass votes, survey choices/free-text answers, and best/worst ranking comparisons) ",
+                          " (Conversations, statements, agree, disagree or unsure votes, survey choices/free-text answers, and best/worst ranking comparisons) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " To publish your content, record participation, resume ranking sessions and let people review and analyze results, including through the public and owner-level exports described above. Participation records include account association, timestamps, candidate sets/comparison order and survey response/completion state. Deleting a statement or your account removes the affected personal statements from current views and analysis and replaces their text with '[deleted]' in our checkpoints, without displaying their translations, username or profile link. Account recovery and permanent cleanup follow section 6.7. Lawfully retained agree/disagree/pass votes can continue contributing on other eligible statements under sections 4 and 6.7. ",
+                          " To publish your content, record participation, resume ranking sessions and let people review and analyze results, including through the public and owner-level exports described above. Participation records include account association, timestamps, candidate sets/comparison order and survey response/completion state. Deleting a statement or your account removes the affected personal statements from current views and analysis and replaces their text with '[deleted]' in our checkpoints, without displaying their translations, username or profile link. Account recovery and permanent cleanup follow section 6.7. Lawfully retained agree, disagree or unsure votes can continue contributing on other eligible statements under sections 4 and 6.7. ",
                         ],
                       },
                       {
@@ -1214,7 +1214,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Deleting a statement and deleting your account use the same statement-redaction rule: affected personal statements are removed from current views and future analysis, and their text is replaced with '[deleted]' in our checkpoints without translations, username or profile link. Account deletion applies this rule to statements submitted through your personal participation. During the account's 15-day recovery window, source text, translations and associations needed for recovery are retained privately; they are permanently erased after that window under section 6.7. Explicit statement deletion has no recovery window. Account deletion does not itself withdraw your agree/disagree/pass votes on other eligible statements. Working voting patterns can remain as distinct conversation-specific participation while necessary and lawful for continued analysis of the surviving conversation, including a justified reopening purpose, without keeping their account, email or phone association after permanent cleanup. Individual voting patterns are not guaranteed anonymous merely because that association is removed. Your withdrawal and erasure rights continue to apply. ",
+              " 4.2. Deleting a statement and deleting your account use the same statement-redaction rule: affected personal statements are removed from current views and future analysis, and their text is replaced with '[deleted]' in our checkpoints without translations, username or profile link. Account deletion applies this rule to statements submitted through your personal participation. During the account's 15-day recovery window, source text, translations and associations needed for recovery are retained privately; they are permanently erased after that window under section 6.7. Explicit statement deletion has no recovery window. Account deletion does not itself withdraw your agree, disagree or unsure votes on other eligible statements. Working voting patterns can remain as distinct conversation-specific participation while necessary and lawful for continued analysis of the surviving conversation, including a justified reopening purpose, without keeping their account, email or phone association after permanent cleanup. Individual voting patterns are not guaranteed anonymous merely because that association is removed. Your withdrawal and erasure rights continue to apply. ",
             ],
           },
           {
@@ -1232,13 +1232,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. Historical checkpoints record results at a particular time. Their numbers, group sizes and ranks are not retrospectively recomputed solely because someone later deletes participation. We can retain privacy-safe historical output while its parent conversation/project remains. Deleting a statement or its author's account replaces the affected personal statement's text with '[deleted]' in our checkpoints and removes its translations and public author attribution from those views. Newly generated activity exports exclude the deleted personal statement. Section 4.4 covers files already generated; section 4.2 covers private account-recovery data. Safe historical agreement/disagreement/pass counts and other numerical results can remain frozen without retaining the author's account link or original text. This deletion does not rerun the original numerical computation or regenerate historical AI labels, summaries or their translations. Stored AI descriptions are separate historical output and remain subject to applicable erasure rights and lawful-retention limits. Where an AI description itself requires erasure, we remove or redact the existing stored output and affected translations without generating a replacement for the historical checkpoint. Applicable input erasure can remove a historical matrix while safe saved results remain. Small aggregates and individual voting patterns are not automatically anonymous; identifying output remains subject to applicable rights and lawful-retention limits. Deleting a conversation or project removes its owned historical report and participation graph as well. ",
+              " 4.3. Historical checkpoints record results at a particular time. Their numbers, group sizes and ranks are not retrospectively recomputed solely because someone later deletes participation. We can retain privacy-safe historical output while its parent conversation/project remains. Deleting a statement or its author's account replaces the affected personal statement's text with '[deleted]' in our checkpoints and removes its translations and public author attribution from those views. Newly generated activity exports exclude the deleted personal statement. Section 4.4 covers files already generated; section 4.2 covers private account-recovery data. Safe historical counts for agree, disagree and unsure and other numerical results can remain frozen without retaining the author's account link or original text. This deletion does not rerun the original numerical computation or regenerate historical AI labels, summaries or their translations. Stored AI descriptions are separate historical output and remain subject to applicable erasure rights and lawful-retention limits. Where an AI description itself requires erasure, we remove or redact the existing stored output and affected translations without generating a replacement for the historical checkpoint. Applicable input erasure can remove a historical matrix while safe saved results remain. Small aggregates and individual voting patterns are not automatically anonymous; identifying output remains subject to applicable rights and lawful-retention limits. Deleting a conversation or project removes its owned historical report and participation graph as well. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. Static assets and uploaded files associated with an organization/project remain while needed by that entity or another valid shared reference. Parent deletion or removal of an exclusively owned asset triggers cleanup; active assets do not have the log/backup expiry period. Conversation exports expire on the date shown, normally after 30 days. A change to your participation does not automatically rewrite an existing file. If erasure requires earlier action, we must stop distributing the affected information, for example by removing the file or replacing it with a redacted copy. Removing a file from Agora does not erase a recipient's downloaded copy. ",
+              " 4.4. Static assets and uploaded files associated with an organization/project remain while needed by that entity or another valid shared reference. Parent deletion or removal of an exclusively owned asset triggers cleanup; active assets do not have the log/backup expiry period. Conversation exports expire on the date shown, normally after 30 days. A change to your participation does not automatically rewrite an existing file. If erasure requires earlier action, we stop distributing the affected information, for example by removing the file or replacing it with a redacted copy. Removing a file from Agora does not erase a recipient's downloaded copy. ",
             ],
           },
           {
@@ -1596,7 +1596,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Immediate:"],
                   },
-                  " Account access and ordinary authentication are disabled and existing sessions are revoked. Statements submitted through your personal participation are excluded from current views and analysis. Their text is replaced with '[deleted]' in our checkpoints, without their translations, username or profile link. New activity exports exclude your personal statements and individual survey responses; section 4.4 explains what happens to existing files. Your lawfully retained agree/disagree/pass votes on other eligible statements can continue to contribute; account closure alone does not withdraw them. Related email delivery is stopped as appropriate. Copies already downloaded or published through independent services are handled under section 3.6. ",
+                  " Account access and ordinary authentication are disabled and existing sessions are revoked. Statements submitted through your personal participation are excluded from current views and analysis. Their text is replaced with '[deleted]' in our checkpoints, without their translations, username or profile link. New activity exports exclude your personal statements and individual survey responses; section 4.4 explains what happens to existing files. Your lawfully retained agree, disagree or unsure votes on other eligible statements can continue to contribute; account closure alone does not withdraw them. Related email delivery is stopped as appropriate. Copies already downloaded or published through independent services are handled under section 3.6. ",
                 ],
               },
               {
@@ -1845,7 +1845,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Zuletzt aktualisiert am"],
           },
-          ": 30. November 2026",
+          ": 4. Dezember 2026",
         ],
       },
       {
@@ -1884,12 +1884,14 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["Sichtbarkeit von Inhalten und Teilnahmeaufzeichnungen"],
+            children: [
+              "Agora ist eine öffentliche Plattform, auf der Sie unter einem Pseudonym teilnehmen",
+            ],
           },
           {
             tag: "p",
             children: [
-              " Veröffentlichte Diskussionen, Aussagen, Ranglistenpunkte, Projektseiten und öffentliche Ergebnisse können grundsätzlich ohne Konto eingesehen werden, vorbehaltlich etwaiger implementierter Zugangsbeschränkungen. Teilnahmeinformationen können auch über die unten beschriebenen erlaubten Exporte offengelegt werden. Authentifizierungsdaten, private Schlüssel und private Kontoeinstellungen werden nicht als Teil dieser Exporte veröffentlicht. Teilnehmeridentifikatoren, Inhalte und anderer Kontext können es ermöglichen, Aufzeichnungen einer Person zuzuordnen. ",
+              "Die meisten auf Agora veröffentlichten Inhalte, darunter Aussagen und öffentliche Ergebnisse, können Sie ohne Konto lesen. Sie nehmen unter einem Benutzernamen teil, der nicht Ihr echter Name sein muss. Ein Pseudonym garantiert keine Anonymität: Was Sie schreiben oder wie Sie abstimmen, kann Rückschlüsse auf Ihre Identität zulassen. Einige Teilnahmedaten sind nur für berechtigte Organisatoren zugänglich, wie im Folgenden erläutert.",
             ],
           },
           {
@@ -2025,31 +2027,52 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Einzelne Stimmen, Umfrageantworten und Rangfolgeentscheidungen werden mit Ihrem Konto auf unseren Servern verknüpft, wobei diese Verknüpfung beibehalten wird. Ihre Offenlegung hängt von den Aktivitäts- und Exportregeln ab; sie sind nicht alle vertraulich garantiert. Berechtigte Organisatoren können auf einzelne Umfrageantworten und vollständige Ergebnisse zugreifen, auch über Exporte hinweg. ",
+                  "Wir verknüpfen Stimmen, Umfrageantworten und Ranglistenentscheidungen mit Ihrem Konto, solange wir diese Zuordnung speichern. Ein öffentliches Ergebnis macht die zugrunde liegenden Einzelentscheidungen nicht automatisch öffentlich.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Öffentliche Umfrage-Aggregierte können unterdrückt werden, um die Offenlegung kleiner Gruppen zu reduzieren. Der Zugriff des Organisators kann unterdrückte Aggregierte umfassen. Die Aggregation oder der Ersatz einer Konten-ID macht die Informationen nicht automatisch anonym.",
+                  "Meldungen, Begründungen für Moderationsentscheidungen und gegebenenfalls die Identität der meldenden oder administrierenden Personen sind für die zuständigen Mitarbeitenden oder Organisatoren einsehbar.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: [
+              "Welche Informationen über meine Teilnahme können andere herunterladen?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Sie können eine Excel-Arbeitsmappe (XLSX) oder ein ZIP-Archiv mit Parquet-Tabellen zur Analyse anfordern. Für beide Formate gelten dieselben Datenschutzregeln. Welche Daten Sie herunterladen können, hängt von Ihren Berechtigungen ab.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: [
+                      "Alle Personen mit Zugriff auf die Diskussion. ",
+                    ],
+                  },
+                  "Wenn Exporte aktiviert sind, können registrierte Nutzer und Gäste mit einem gerätegebundenen Konto die sichtbaren Aussagen samt Veröffentlichungszeitpunkt herunterladen, auch ohne selbst teilgenommen zu haben. Soweit im Bericht verfügbar, enthält die Datei Stimmzahlen sowie Ergebnisse zu Meinungsgruppen und Umfragen. In öffentlichen Umfrageergebnissen können kleine Fallzahlen ausgeblendet sein. Die öffentliche Datei enthält weder die Benutzernamen der Teilnehmenden noch einzelne Stimmen, individuelle Umfrageantworten oder Angaben zur Gruppenzugehörigkeit einzelner Personen.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Wenn Exporte aktiviert sind, können registrierte Nutzer und gerätebasierte Gäste mit Zugriff auf eine Diskussion deren Standardexporte anfordern und herunterladen, auch wenn sie weder Organisator noch Teilnehmende sind. Standard-Aussagenexporte, wie comments.csv, enthalten den Text der Aussage, neu zugeordneten Autoren-IDs, Zeitstempel und die Gesamtzahlen zu Stimme zu/Stimme nicht zu/Unsicher; öffentliche Umfrage-Dateien können Fragen, Antwortoptionen und zulässige aggregierte Ergebnisse enthalten. Einzelne Umfrage-Antwort- und vollständige Umfrage-Ergebnisdateien erfordern Berechtigungen auf Eigentümerebene. Ein Link zu einer Diskussion ist keine Vertraulichkeitsgarantie, auch nicht für nicht gelistete Diskussionen.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Wenn votes.csv oder ein anderer Export individueller Stimmen angeboten wird, können dessen Aufzeichnungen individuelle Werte für Stimme zu/Stimme nicht zu/Unsicher, IDs von Wähler/Teilnehmenden, Referenzen zu Aussagen und Zeitstempel enthalten. Eigentümer-Ebene Umfrage-Antwort-Exporte können Teilnehmer-IDs, ausgewählte Optionen, Antworten im Freitext, den Antwortstatus sowie Erstellungs-/Aktualisierungs-/Abschlusszeiten enthalten; vollständige Umfrage-Ergebnis-Exporte können Aggregierte ohne öffentliche Unterdrückung kleiner Gruppen enthalten. Der Inhalt und die zulässige Zielgruppe eines individuellen Teilnahme-Exports werden vor der Teilnahme für dieses Feature offengelegt. Das Dateiformat eines Exports macht dessen Aufzeichnungen nicht anonym und erweitert nicht, wer sie empfangen darf.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " Berichte, Moderationserklärungen und relevante Reporter-/Administrator-Identitäten stehen autorisiertem Personal oder Organisatoren zur Verfügung, die für deren Bearbeitung zuständig sind, anstatt eine öffentliche Aktivitätsgeschichte zu bilden. ",
+                  {
+                    tag: "strong",
+                    children: ["Organisatoren mit Eigentümerberechtigung. "],
+                  },
+                  "Diese Organisatoren können Ihren Benutzernamen Ihren Aussagen, Meinungsgruppen und gespeicherten Umfrageantworten zuordnen. Sie sehen ausgewählte Optionen, Freitextantworten und freiwillige Fragen, die als übersprungen gespeichert wurden, auch wenn Sie nie abgestimmt oder die Umfrage nicht beendet haben. Wenn Sie bei einer freiwilligen Frage ohne Antwort weitergehen, wird sie als übersprungen gespeichert. Wenn Sie zurückgehen oder die Umfrage schließen, werden Änderungen an der aktuellen Frage nicht gespeichert. Ein erfasster Umfrageabschluss bleibt auch ohne gespeicherte Antworten sichtbar. Für diese Organisatoren werden kleine Fallzahlen nicht ausgeblendet. Einzelstimmen sind nur enthalten, wenn sie angefordert wurden und Agora überprüfen kann, welche Stimmen in den Bericht eingeflossen sind. Jeder Eintrag enthält die Aussage, Ihre Stimmabgabe („Stimme zu“, „Stimme nicht zu“ oder „Unsicher“) und den Erfassungszeitpunkt.",
                 ],
               },
             ],
@@ -2057,19 +2080,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " In comments.csv steht im Feld author-name der Name, der neben Ihrer Aussage angezeigt wird. Wird kein Name angezeigt, bleibt das Feld leer. Über Ihren öffentlichen Agora-Benutzernamen lassen sich Ihre Beiträge in verschiedenen Diskussionen miteinander verknüpfen. Ein eigens für eine Diskussion erzeugtes Pseudonym wird nur innerhalb dieser Diskussion verwendet. ",
+              "Innerhalb eines Exports verbindet eine Teilnehmernummer Ihre Einträge miteinander. Selbst bei einem öffentlichen Export könnte jemand Ihre Aussage und deren Zeitstempel Ihrem Benutzernamen auf Agora zuordnen. Wir exportieren keine Anmelde- oder Verifizierungsdaten. Was Sie schreiben, kann Sie jedoch erkennbar machen.",
             ],
           },
           {
             tag: "p",
             children: [
-              " Wer in einem Export zwei Datensätze mit derselben Teilnehmer-ID oder demselben Pseudonym sehen kann, kann erkennen, dass sie von derselben Person stammen. Das gilt auch für Ihre Stimmen und Umfrageantworten, selbst wenn Sie keine Aussage veröffentlichen. Einzelne Umfrageantworten sind nur mit Berechtigungen auf Eigentümerebene einsehbar. Auch unter einem Pseudonym können andere Sie an Ihrer Wortwahl, an Zeitstempeln oder an Ihrem Abstimmungsverhalten erkennen. Die zur Anmeldung verwendete E-Mail-Adresse ist im Standardexport der einzelnen Umfrageantworten nicht enthalten. Ihre Antworten können jedoch Kontaktdaten enthalten, die Sie selbst angeben. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Exportierbare Daten können als CSV-Dateien, ZIP-Archive mit mehreren Dateien oder in anderen unterstützten Tabellenkarten-, strukturierte Daten- oder Berichtsformaten bereitgestellt werden. Zukünftige Exporttypen könnten öffentlich angezeigte Benutzernamen als Urheberangabe sowie Teilnehmerbezeichnungen, veröffentlichten Inhalt und die für diesen Export genehmigte Teilnahme/Ergebnisse umfassen. Wir identifizieren zusätzliche Angaben zur Urheberschaft oder Teilnahme und deren Zielgruppe, bevor diese gelten, wobei jede gesetzlich vorgeschriebene Mitteilung oder Zustimmung eingeholt wird. Dies berechtigt nicht zum Export privater Authentifizierungsdaten oder zur Erweiterung des Zugriffs auf eingeschränkte Antworten. Die gleichen Zugriffs-, Aufbewahrungs- und Löschregeln gelten unabhängig vom Dateiformat. Empfänger können heruntergeladene Dateien aufbewahren und kombinieren und diese unabhängig erneut veröffentlichen; die erneute Veröffentlichung unterliegt dem geltenden Recht und allen relevanten Beschränkungen. Unser Löschprozess kann nicht jede unabhängig aufbewahrte Kopie aus der Ferne löschen, wie in Abschnitt 3.6 erläutert. ",
+              "Wenn Sie eine freiwillige Antwort löschen, kann ein neuer Export die Frage als übersprungen ausweisen, aber nicht Ihre frühere Antwort enthalten. Ziehen Sie Ihre Teilnahme an der Umfrage zurück oder löschen Sie Ihr Konto, enthalten neue Exporte Ihre individuellen Umfrageantworten nicht mehr. Frühere Beiträge können sich weiterhin in den Gesamtergebnissen niederschlagen. Solche Änderungen wirken sich nicht auf bereits erstellte Dateien aus (Abschnitt 4.4). Wer einen Export anfordert, erhält einen befristeten Downloadlink. Jeder, der diesen Link erhält, kann ihn während seiner Gültigkeit nutzen. Heruntergeladene Kopien können aufbewahrt und weitergegeben werden; wir können sie nicht zurückholen (Abschnitt 3.6). Vor einer neuen Art der Offenlegung erklären wir, welche Daten an wen gehen, und informieren Sie oder holen Ihre Einwilligung ein, soweit gesetzlich vorgeschrieben.",
             ],
           },
           {
@@ -2508,13 +2525,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["Ihre Handlungen"],
                           },
-                          " (Diskussionen, Aussagen, Zustimmungs-/Ablehnungs-/Pass-Stimmen, Umfrageauswahlen/Freitextantworten und beste/schlechteste Ranglistenvergleiche) ",
+                          " (Diskussionen, Aussagen, Stimmen für „Stimme zu“, „Stimme nicht zu“ oder „Unsicher“, Umfrageauswahlen/Freitextantworten und beste/schlechteste Ranglistenvergleiche) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " Um den von Ihnen eingereichten Inhalt zu veröffentlichen, Ihre Teilnahme zu protokollieren, Ranglisten-Sitzungen fortzusetzen und aktuelle sowie historische Ergebnisse bereitzustellen. Teilnahmeaufzeichnungen umfassen die Kontozugehörigkeit, Zeitstempel, Kandidatensätze/Vergleichsreihenfolge und den Zustand der Umfrageantwort/Abschluss. Die Löschung einer Aussage oder Ihres Kontos entfernt die betroffenen persönlichen Aussagen aus aktuellen Ansichten und Analysen und ersetzt ihren Text durch '[gelöscht]' in unseren Analyseständen, ohne deren Übersetzungen, Benutzernamen oder Profillinks anzuzeigen. Die Kontowiederherstellung und endgültige Bereinigung folgen Abschnitt 6.7. Rechtmäßig aufbewahrte Zustimmungs-/Ablehnungs-/Pass-Stimmen können weiterhin an anderen berechtigten Aussagen gemäß den Abschnitten 4 und 6.7 teilnehmen. Autorisierte Organisatoren können auf die in Abschnitt 3 beschriebenen Umfrageantworten/Ergebnisse zugreifen. ",
+                          " Um Ihre Inhalte zu veröffentlichen, Ihre Teilnahme zu erfassen, Ranglistensitzungen fortzusetzen und die Auswertung der Ergebnisse zu ermöglichen, unter anderem mit den oben beschriebenen öffentlichen Exporten und Exporten für Personen mit Eigentümerberechtigung. Teilnahmeaufzeichnungen umfassen die Kontozugehörigkeit, Zeitstempel, Kandidatensätze/Vergleichsreihenfolge und den Zustand der Umfrageantwort/Abschluss. Die Löschung einer Aussage oder Ihres Kontos entfernt die betroffenen persönlichen Aussagen aus aktuellen Ansichten und Analysen und ersetzt ihren Text durch '[gelöscht]' in unseren Analyseständen, ohne deren Übersetzungen, Benutzernamen oder Profillinks anzuzeigen. Die Kontowiederherstellung und endgültige Bereinigung folgen Abschnitt 6.7. Rechtmäßig aufbewahrte Stimmen für „Stimme zu“, „Stimme nicht zu“ oder „Unsicher“ können gemäß den Abschnitten 4 und 6.7 weiterhin für andere Aussagen zählen, die in die Auswertung einfließen. ",
                         ],
                       },
                       {
@@ -2935,13 +2952,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Andere Teilnehmende, für veröffentlichte Inhalte, öffentliche Zuschreibungen, Kontaktdaten und öffentliche Ergebnisse, einschließlich Teilnehmeridentifikatoren, aller als öffentlich angegebenen Benutzernamen und aller einzelnen Stimmen, die in den von registrierten Nutzern oder gerätebasierten Gästen mit Zugriff auf die Diskussion angeforderten erlaubten Exporten enthalten sind;",
+                  "Andere Besucher, soweit es um veröffentlichte Inhalte, öffentliche Namensnennungen, öffentliche Kontaktdaten und Ergebnisse geht. Wer Zugriff auf eine Diskussion hat, kann wie oben beschrieben auch ihren öffentlichen Export anfordern;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Autorisierte Organisatoren und Organisation-/Projektmitarbeiter, für die Verwaltung von Diskussionen, individuelle Umfrageantworten, private/vollständige Ergebnisse, erlaubte Exporte und Moderation. Geteilte Teilnehmer-IDs können Antworten, Aussagen und alle enthaltenen einzelnen Stimmen über exportierte Dateien hinweg verknüpfen. Empfänger können diese IDs mit Benutzernamen oder Personen verknüpfen, indem sie öffentlichen Aussagetext, Zeitstempel oder andere Informationen vergleichen. Organisatoren sind für ihre eigene autorisierte weitere Nutzung und alle zusätzlichen Informationen, die sie sammeln, verantwortlich;",
+                  "Berechtigte Organisatoren und Mitarbeitende der Organisation oder des Projekts, um Diskussionen zu betreuen und zu moderieren. Nur Personen mit Eigentümerberechtigung erhalten den oben beschriebenen eingeschränkten Export. Organisatoren sind für ihre eigene Nutzung der Daten und die von ihnen zusätzlich erhobenen Informationen verantwortlich;",
                 ],
               },
               {
@@ -3008,7 +3025,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Das Löschen einer Aussage und das Löschen Ihres Kontos unterliegen derselben Regelung zur Ausschlussbearbeitung: Betroffene persönliche Aussagen werden aus aktuellen Ansichten und zukünftigen Analysen entfernt, und ihr Text wird in unseren Analyseständen ohne Übersetzungen, Benutzernamen oder Profil-Link durch '[gelöscht]' ersetzt. Die Kontolöschung wendet diese Regelung auf Aussagen an, die über Ihre persönliche Teilnahme eingereicht wurden. Während des 15-tägigen Wiederherstellungsfensters des Kontos werden die Quelldaten, Übersetzungen und Zuordnungen, die für die Wiederherstellung benötigt werden, privat aufbewahrt; sie werden nach Ablauf dieses Fensters gemäß Abschnitt 6.7 dauerhaft gelöscht. Die explizite Löschung einer Aussage hat kein Wiederherstellungsfenster. Die Kontolöschung zieht nicht automatisch Ihre Zustimmungs-/Ablehnungs-/Unsicherheitsstimmungen zu anderen berechtigten Aussagen zurück. Arbeitsmuster der Abstimmung können als eigenständige, kontextspezifische Teilnahme erhalten bleiben, wenn dies für die notwendige und rechtmäßige Fortsetzung der Analyse der verbleibenden Diskussion, einschließlich eines begründeten Zwecks der erneuten Öffnung, erforderlich ist, ohne dass deren Kontoverbindung, E-Mail- oder Telefonverbindung beibehalten wird, nachdem die endgültige Bereinigung erfolgt ist. Einzelne Abstimmungsmuster sind nicht automatisch anonym, nur weil diese Zuordnung entfernt wird. Ihre Rechte auf Widerruf und Löschung bleiben bestehen. ",
+              " 4.2. Das Löschen einer Aussage und das Löschen Ihres Kontos unterliegen derselben Regelung zur Ausschlussbearbeitung: Betroffene persönliche Aussagen werden aus aktuellen Ansichten und zukünftigen Analysen entfernt, und ihr Text wird in unseren Analyseständen ohne Übersetzungen, Benutzernamen oder Profil-Link durch '[gelöscht]' ersetzt. Die Kontolöschung wendet diese Regelung auf Aussagen an, die über Ihre persönliche Teilnahme eingereicht wurden. Während des 15-tägigen Wiederherstellungsfensters des Kontos werden die Quelldaten, Übersetzungen und Zuordnungen, die für die Wiederherstellung benötigt werden, privat aufbewahrt; sie werden nach Ablauf dieses Fensters gemäß Abschnitt 6.7 dauerhaft gelöscht. Die explizite Löschung einer Aussage hat kein Wiederherstellungsfenster. Wenn Sie Ihr Konto löschen, ziehen Sie damit nicht automatisch Ihre Stimmen („Stimme zu“, „Stimme nicht zu“ oder „Unsicher“) zu anderen Aussagen zurück, die weiterhin in die Auswertung einfließen. Arbeitsmuster der Abstimmung können als eigenständige, kontextspezifische Teilnahme erhalten bleiben, wenn dies für die notwendige und rechtmäßige Fortsetzung der Analyse der verbleibenden Diskussion, einschließlich eines begründeten Zwecks der erneuten Öffnung, erforderlich ist, ohne dass deren Kontoverbindung, E-Mail- oder Telefonverbindung beibehalten wird, nachdem die endgültige Bereinigung erfolgt ist. Einzelne Abstimmungsmuster sind nicht automatisch anonym, nur weil diese Zuordnung entfernt wird. Ihre Rechte auf Widerruf und Löschung bleiben bestehen. ",
             ],
           },
           {
@@ -3026,13 +3043,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. Historische Analysestände speichern Ergebnisse zu einem bestimmten Zeitpunkt. Ihre Zahlen, Gruppengrößen und Ränge werden nicht nachträglich neu berechnet, nur weil jemand später eine Teilnahme löscht. Wir können ein datenschutzkonformes historisches Ergebnis beibehalten, auch wenn die übergeordnete Diskussion/das Projekt bestehen bleibt. Das Löschen einer Aussage oder des Kontos des Autors ersetzt den Text der betroffenen persönlichen Aussage in unseren Analyseständen durch '[gelöscht]' und entfernt deren Übersetzungen sowie die öffentliche Autorenzuordnung aus diesen Ansichten. Wir wenden dieselbe Redaktion auf betroffene Exporte und andere kontrollierte Kopien an; private Daten zur Kontowiederherstellung unterliegen Abschnitt 4.2. Sichere historische Zählungen von Zustimmung/Ablehnung/Unsicherheit und andere numerische Ergebnisse können eingefroren bleiben, ohne den Link zum Konto des Autors oder den ursprünglichen Text zu behalten. Dieses Löschen führt nicht zu einer erneuten numerischen Berechnung oder zur Neuerzeugung historischer KI-Bezeichnungen, Zusammenfassungen oder deren Übersetzungen. Gespeicherte KI-Beschreibungen sind ein separates historisches Ergebnis und unterliegen den geltenden Löschrechten und gesetzlichen Aufbewahrungsfristen. Wenn eine KI-Beschreibung selbst gelöscht werden muss, entfernen oder redigieren wir das vorhandene gespeicherte Ergebnis und betroffene Übersetzungen, ohne einen Ersatz für den historischen Analysestand zu generieren. Anwendbare Eingabedatenlöschung kann eine historische Matrix entfernen, während sichere gespeicherte Ergebnisse verbleiben. Kleine Aggregaten und individuelle Abstimmungsmuster sind nicht automatisch anonym; identifizierende Ergebnisse unterliegen den geltenden Rechten und gesetzlichen Aufbewahrungsfristen. Das Löschen einer Diskussion oder eines Projekts entfernt auch dessen zugehörigen historischen Bericht und Teilnahme-Graph. ",
+              " 4.3. Historische Analysestände speichern Ergebnisse zu einem bestimmten Zeitpunkt. Ihre Zahlen, Gruppengrößen und Ränge werden nicht nachträglich neu berechnet, nur weil jemand später eine Teilnahme löscht. Wir können frühere Ergebnisse unter Wahrung des Datenschutzes aufbewahren, solange die zugehörige Diskussion oder das Projekt besteht. Das Löschen einer Aussage oder des Kontos des Autors ersetzt den Text der betroffenen persönlichen Aussage in unseren Analyseständen durch '[gelöscht]' und entfernt deren Übersetzungen sowie die öffentliche Autorenzuordnung aus diesen Ansichten. Neu erstellte Aktivitätsexporte enthalten die gelöschte persönliche Aussage nicht. Für bereits erstellte Dateien gilt Abschnitt 4.4, für private Daten zur Kontowiederherstellung Abschnitt 4.2. Sichere historische Zählungen von Zustimmung/Ablehnung/Unsicherheit und andere numerische Ergebnisse können eingefroren bleiben, ohne den Link zum Konto des Autors oder den ursprünglichen Text zu behalten. Dieses Löschen führt nicht zu einer erneuten numerischen Berechnung oder zur Neuerzeugung historischer KI-Bezeichnungen, Zusammenfassungen oder deren Übersetzungen. Gespeicherte KI-Beschreibungen sind ein separates historisches Ergebnis und unterliegen den geltenden Löschrechten und gesetzlichen Aufbewahrungsfristen. Wenn eine KI-Beschreibung selbst gelöscht werden muss, entfernen oder redigieren wir das vorhandene gespeicherte Ergebnis und betroffene Übersetzungen, ohne einen Ersatz für den historischen Analysestand zu generieren. Anwendbare Eingabedatenlöschung kann eine historische Matrix entfernen, während sichere gespeicherte Ergebnisse verbleiben. Kleine Gruppenstatistiken und individuelle Abstimmungsmuster sind nicht automatisch anonym; identifizierende Ergebnisse unterliegen den geltenden Rechten und gesetzlichen Aufbewahrungsfristen. Das Löschen einer Diskussion oder eines Projekts entfernt auch dessen zugehörigen historischen Bericht und Teilnahme-Graph. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. Statische Assets und hochgeladene Dateien, die mit einer Organisation/einem Projekt verbunden sind, bleiben erhalten, solange diese Einheit oder eine andere gültige gemeinsame Referenz sie benötigt. Die Löschung oder Entfernung eines ausschließlich besessenen Assets löst eine Bereinigung aus; aktive Assets unterliegen nicht der Protokoll-/Sicherungsfrist. Generierte Diskussionsexporte haben eine angezeigte Anforderungsfrist, normalerweise 30 Tage bei der Standardkonfiguration, die sich auf ihre einzelnen Dateien und herunterladbaren Pakete bezieht. Löschung oder anwendbare Entfernung kann eine frühere Ungültigkeitserklärung, Entfernung oder Neuerstellung betroffener CSVs, ZIP-Pakete und anderer Exportformate erfordern; die normale Frist ist kein Recht, gelöschte Informationen weiter zu verbreiten. Gemeinsam genutzte Artefakte werden zurückgeholt, wenn kein berechtigter Anforderung mehr darauf angewiesen ist, und die Bereinigung wird bei Fehlschlag erneut versucht. Das Verfallsdatum/die Löschung unseres Objekts löscht nicht die heruntergeladene Kopie eines Empfängers. ",
+              " 4.4. Statische Ressourcen und hochgeladene Dateien einer Organisation oder eines Projekts bleiben gespeichert, solange sie dort oder über einen anderen gültigen Verweis benötigt werden. Das Löschen der übergeordneten Organisation bzw. des Projekts oder das Entfernen einer ausschließlich dort genutzten Ressource löst die Bereinigung aus. Für aktive Ressourcen gelten nicht die Aufbewahrungsfristen für Protokolle oder Sicherungskopien. Diskussionsexporte laufen am angezeigten Datum ab, in der Regel nach 30 Tagen. Wenn sich Ihre Teilnahme ändert, werden bereits erstellte Dateien nicht automatisch angepasst. Erfordert eine Löschung früheres Handeln, stellen wir die Weitergabe der betroffenen Informationen ein, etwa indem wir die Datei entfernen oder durch eine entsprechend bereinigte Kopie ersetzen. Das Entfernen einer Datei von Agora löscht keine von einem Empfänger heruntergeladene Kopie. ",
             ],
           },
           {
@@ -3404,7 +3421,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Sofort:"],
                   },
-                  " Der Kontozugriff und die normale Authentifizierung sind deaktiviert und bestehende Sitzungen werden widerrufen. Aussagen, die über Ihre persönliche Teilhabe eingereicht wurden, werden von aktuellen Ansichten und Analysen ausgeschlossen. Ihr Text wird in unseren Analyseständen durch '[gelöscht]' ersetzt, ohne deren Übersetzungen, Benutzernamen oder Profil-Link; betroffene Exporte und andere kontrollierte Darstellungen werden ebenfalls ungültig oder zensiert. Ihre rechtmäßig gespeicherten Zustimmungs-/Ablehnungs-/Unsicherheits-Stimmen zu anderen berechtigten Aussagen können weiterhin berücksichtigt werden; die Kontoschließung zieht sie nicht zurück. Die zugehörige E-Mail-Zustellung wird entsprechend gestoppt. Kopien, die bereits über unabhängige Dienste heruntergeladen oder veröffentlicht wurden, werden gemäß Abschnitt 3.6 behandelt. ",
+                  " Der Kontozugriff und die normale Authentifizierung sind deaktiviert und bestehende Sitzungen werden widerrufen. Aussagen, die über Ihre persönliche Teilhabe eingereicht wurden, werden von aktuellen Ansichten und Analysen ausgeschlossen. Ihr Text wird in unseren Analyseständen durch '[gelöscht]' ersetzt, ohne deren Übersetzungen, Benutzernamen oder Profil-Link. Neu erstellte Aktivitätsexporte enthalten weder Ihre persönlichen Aussagen noch Ihre individuellen Umfrageantworten. Abschnitt 4.4 erläutert, was mit bestehenden Dateien geschieht. Ihre rechtmäßig gespeicherten Stimmen für „Stimme zu“, „Stimme nicht zu“ oder „Unsicher“ zu anderen Aussagen, die in die Auswertung einfließen, können weiterhin berücksichtigt werden; die Kontoschließung zieht sie nicht zurück. Die zugehörige E-Mail-Zustellung wird entsprechend gestoppt. Kopien, die bereits über unabhängige Dienste heruntergeladen oder veröffentlicht wurden, werden gemäß Abschnitt 3.6 behandelt. ",
                 ],
               },
               {
@@ -3658,7 +3675,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["अंतिम बार अपडेट किया गया:"],
           },
-          ": 30 नवंबर 2026",
+          ": 4 दिसंबर 2026",
         ],
       },
       {
@@ -3697,12 +3714,14 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["सामग्री की दृश्यता और भागीदारी रिकॉर्ड"],
+            children: [
+              "Agora एक सार्वजनिक मंच है जहाँ आप छद्मनाम से भाग लेते हैं",
+            ],
           },
           {
             tag: "p",
             children: [
-              " सामान्य तौर पर, किसी खाते के बिना प्रकाशित चर्चाओं, कथनों, रैंकिंग मदों, परियोजना पृष्ठों और सार्वजनिक परिणामों को देखा जा सकता है, लागू पहुंच प्रतिबंधों के अधीन। भागीदारी की जानकारी नीचे वर्णित अनुमत निर्यात के माध्यम से भी प्रकट की जा सकती है। प्रमाणीकरण क्रेडेंशियल, निजी कुंजियाँ और निजी खाता सेटिंग्स उन निर्यातों का हिस्सा के रूप में प्रकाशित नहीं की जाती हैं। प्रतिभागी पहचानकर्ता, सामग्री और अन्य संदर्भ रिकॉर्ड को किसी व्यक्ति से जोड़ सकते हैं। ",
+              "Agora पर प्रकाशित अधिकांश सामग्री, जैसे कथन और सार्वजनिक परिणाम, बिना खाते के पढ़ी जा सकती है। आप एक उपयोगकर्ता नाम से भाग लेते हैं; यह आपका असली नाम होना ज़रूरी नहीं है। फिर भी, आप क्या लिखते हैं या कैसे मत देते हैं, इससे आपकी पहचान हो सकती है। जैसा कि नीचे बताया गया है, भागीदारी के कुछ रिकॉर्ड केवल अधिकृत आयोजक ही देख सकते हैं।",
             ],
           },
           {
@@ -3836,31 +3855,50 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " व्यक्तिगत मत, सर्वेक्षण उत्तर और रैंकिंग विकल्प हमारे सर्वर पर आपके खाते से जुड़े होते हैं जबकि वह जुड़ाव बनाए रखा जाता है। उनका खुलासा गतिविधि और निर्यात नियमों पर निर्भर करता है; वे सभी गोपनीय नहीं हैं। अधिकृत आयोजक व्यक्तिगत सर्वेक्षण प्रतिक्रियाओं और पूर्ण परिणामों तक पहुँच सकते हैं, निर्यात के माध्यम से भी। ",
+                  "जब तक हम आपके खाते से संबंध बनाए रखते हैं, आपके मत, सर्वेक्षण के उत्तर और रैंकिंग में किए गए आपके चयन उस खाते से जुड़े रहते हैं। किसी परिणाम के सार्वजनिक होने का यह अर्थ नहीं है कि उसके पीछे हर व्यक्ति का चयन भी सार्वजनिक हो जाता है।",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "छोटे समूहों के प्रकटीकरण को कम करने के लिए सार्वजनिक सर्वेक्षण योगों को दबाया जा सकता है। आयोजक पहुँच में बिना दबाए गए योग शामिल हो सकते हैं। किसी खाते की आईडी का समूहीकरण या प्रतिस्थापन अपने आप में जानकारी को गुमनाम नहीं बनाता है।",
+                  "रिपोर्ट, सामग्री के मॉडरेशन से जुड़े निर्णयों के कारण और जहाँ प्रासंगिक हो, रिपोर्ट करने वाले व्यक्ति या संबंधित प्रशासक की पहचान, मामले को संभालने वाले कर्मचारियों या आयोजकों को उपलब्ध होती है।",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: [
+              "दूसरे लोग मेरी भागीदारी से जुड़ी कौन-सी जानकारी डाउनलोड कर सकते हैं?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "आप एक एक्सेल वर्कबुक (XLSX) या विश्लेषण के लिए Parquet तालिकाओं की एक ZIP फ़ाइल माँग सकते हैं। दोनों प्रारूपों पर गोपनीयता के एक ही नियम लागू होते हैं। आप क्या डाउनलोड कर सकते हैं, यह आपकी अनुमतियों पर निर्भर करता है।",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["चर्चा तक पहुँच रखने वाला कोई भी व्यक्ति। "],
+                  },
+                  "जहाँ निर्यात की सुविधा चालू है, पंजीकृत उपयोगकर्ता और डिवाइस से जुड़े खाते वाले अतिथि दिखाई देने वाले कथन और उनके प्रकाशन का समय डाउनलोड कर सकते हैं, भले ही उन्होंने चर्चा में भाग न लिया हो। रिपोर्ट में उपलब्ध होने पर फ़ाइल में मतों की कुल संख्या, मत समूहों के परिणाम और सर्वेक्षण के कुल आँकड़े भी होते हैं। सार्वजनिक सर्वेक्षण परिणामों में कम संख्या वाले आँकड़े छिपाए जा सकते हैं। सार्वजनिक फ़ाइल में प्रतिभागियों के उपयोगकर्ता नाम, व्यक्तिगत मत, सर्वेक्षण के व्यक्तिगत उत्तर या समूहों की सदस्य सूची नहीं दी जाती।",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "जहाँ निर्यात सक्षम है, पंजीकृत उपयोगकर्ता और डिवाइस-आधारित अतिथि जो चर्चा तक पहुँच रखते हैं, वे इसका मानक निर्यात अनुरोध और डाउनलोड कर सकते हैं, भले ही वे आयोजक या प्रतिभागी न हों। मानक कथन निर्यात, जैसे comments.csv, में कथन पाठ, पुनर्रचित लेखक आईडी, टाइमस्टैम्प और सहमत/असहमत/पास की कुल संख्या शामिल होती है; सार्वजनिक सर्वेक्षण फ़ाइलों में प्रश्न, उत्तर विकल्प और अनुमत एकत्रित परिणाम शामिल हो सकते हैं। व्यक्तिगत सर्वेक्षण-प्रतिक्रिया और पूर्ण सर्वेक्षण-परिणाम फ़ाइलों के लिए मालिक-स्तर की अनुमति आवश्यक है। एक चर्चा लिंक गोपनीयता की गारंटी नहीं है, जिसमें गैर-सूचीबद्ध चर्चाएँ भी शामिल हैं।",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "जहाँ votes.csv या कोई अन्य व्यक्तिगत-मत निर्यात पेश किया जाता है, उसके रिकॉर्ड में व्यक्तिगत सहमत/असहमत/पास मान, मतदाता/प्रतिभागी आईडी, कथन संदर्भ और टाइमस्टैम्प शामिल हो सकते हैं। मालिक-स्तर के सर्वेक्षण-प्रतिक्रिया निर्यात में प्रतिभागी आईडी, चयनित विकल्प, मुक्त-पाठ उत्तर, प्रतिक्रिया स्थिति और निर्माण/अपडेट/पूर्णता समय शामिल हो सकते हैं; पूर्ण सर्वेक्षण-परिणाम निर्यात में सार्वजनिक छोटे-समूह दमन के बिना एकत्रित मान शामिल हो सकते हैं। व्यक्तिगत-भागीदारी निर्यात की सामग्री और अनुमत दर्शक भागीदारी से पहले सुविधा के लिए प्रकट किए जाते हैं। एक निर्यात का फ़ाइल प्रारूप उसके रिकॉर्ड को गुमनाम या यह नहीं बढ़ाता कि उन्हें कौन प्राप्त करने के लिए अधिकृत है।",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " रिपोर्ट, मॉडरेशन के कारण और प्रासंगिक रिपोर्टर/प्रशासक पहचान उन अधिकृत कर्मचारियों या आयोजकों के लिए उपलब्ध हैं जो उन्हें संभालते हैं, न कि एक सार्वजनिक गतिविधि इतिहास बनाते हैं। ",
+                  {
+                    tag: "strong",
+                    children: ["स्वामी-स्तर की अनुमति वाले आयोजक। "],
+                  },
+                  "ये आयोजक आपके उपयोगकर्ता नाम को आपके कथनों, मत समूहों और सर्वेक्षण के सहेजे गए उत्तरों से जोड़ सकते हैं। आपने कभी मत न दिया हो या सर्वेक्षण पूरा न किया हो, तब भी वे चुने हुए विकल्प, लिखित उत्तर और वे वैकल्पिक प्रश्न देख सकते हैं जो छोड़े गए के रूप में दर्ज हैं। वैकल्पिक प्रश्न खाली छोड़कर आगे बढ़ने पर वह छोड़ा हुआ दर्ज होता है। पीछे जाने या सर्वेक्षण बंद करने पर मौजूदा प्रश्न में किए गए बदलाव सहेजे नहीं जाते। यदि Agora ने सर्वेक्षण पूरा होना दर्ज किया है, तो कोई उत्तर शेष न रहने पर भी आयोजक यह देख सकते हैं। वे कम संख्या वाले आँकड़ों पर लागू सार्वजनिक सीमाओं के बिना कुल आँकड़े भी देख सकते हैं। व्यक्तिगत मत तभी शामिल होते हैं जब आयोजक उन्हें माँगे और Agora पुष्टि कर सके कि रिपोर्ट में कौन-से मत गिने गए थे। हर रिकॉर्ड में कथन, आपका चयन (सहमत, असहमत या तय नहीं) और उसके दर्ज होने का समय होता है।",
                 ],
               },
             ],
@@ -3868,19 +3906,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " comments.csv में author-name फ़ील्ड में वही नाम होता है जो आपके कथन के साथ दिखता है। अगर कोई नाम नहीं दिखता, तो यह फ़ील्ड खाली रहता है। आपके सार्वजनिक Agora उपयोगकर्ता नाम से अलग-अलग चर्चाओं में आपकी गतिविधियों को आपस में जोड़ा जा सकता है। अगर किसी चर्चा के लिए छद्मनाम बनाया जाता है, तो उसका उपयोग केवल उसी चर्चा में होता है। ",
+              "एक निर्यात के भीतर एक ही प्रतिभागी संख्या आपके रिकॉर्ड को आपस में जोड़ती है। सार्वजनिक फ़ाइल में भी कोई व्यक्ति कथन और उसके प्रकाशन के समय का मिलान करके Agora पर आपका उपयोगकर्ता नाम पता कर सकता है। हम लॉगिन या सत्यापन संबंधी विवरण निर्यात नहीं करते, लेकिन आपकी लिखी बातों से आपकी पहचान हो सकती है।",
             ],
           },
           {
             tag: "p",
             children: [
-              " अगर किसी व्यक्ति को एक ही निर्यात के दो ऐसे रिकॉर्ड देखने की अनुमति है जिनमें एक ही प्रतिभागी आईडी या छद्मनाम है, तो वह जान सकता है कि दोनों एक ही प्रतिभागी के हैं। यह आपके मतों और सर्वेक्षण के उत्तरों पर भी लागू होता है, भले ही आप कोई कथन प्रकाशित न करें। किसी प्रतिभागी के सर्वेक्षण के उत्तर केवल मालिक स्तर की अनुमति वाले लोग देख सकते हैं। छद्मनाम इस्तेमाल करने पर भी कोई व्यक्ति आपके शब्दों, दर्ज समय या मतदान के तरीके से आपको पहचान सकता है। सर्वेक्षण के व्यक्तिगत उत्तरों वाली मानक CSV फ़ाइल में लॉग इन करने के लिए इस्तेमाल किया गया ईमेल पता शामिल नहीं होता। हालांकि, अगर आप स्वयं किसी उत्तर में संपर्क विवरण देते हैं, तो वे उसमें दिखाई दे सकते हैं। ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " डाउनलोड किए जा सकने वाले निर्यात CSV फ़ाइलों, कई फ़ाइलों वाले ZIP संग्रह, या अन्य समर्थित स्प्रेडशीट, संरचित-डेटा या रिपोर्ट प्रारूपों के रूप में प्रदान किए जा सकते हैं। भविष्य के निर्यात प्रकारों में लेखक श्रेय के रूप में सार्वजनिक रूप से प्रदर्शित उपयोगकर्ता नाम, प्रतिभागी लेबल, प्रकाशित सामग्री और उस निर्यात के लिए अधिकृत भागीदारी/परिणाम शामिल हो सकते हैं। हम लागू होने से पहले अतिरिक्त श्रेय या भागीदारी खुलासों और उनके दर्शकों की पहचान करते हैं, जिसमें कानून द्वारा आवश्यक कोई नोटिस या सहमति हो। यह निजी प्रमाणीकरण क्रेडेंशियल्स को निर्यात करने या प्रतिबंधित प्रतिक्रियाओं तक पहुंच का विस्तार करने का अधिकार नहीं देता है। फ़ाइल प्रारूप की परवाह किए बिना समान पहुंच, प्रतिधारण और विलोपन नियम लागू होते हैं। प्राप्तकर्ता डाउनलोड की गई फ़ाइलों को रख सकते हैं और संयोजित कर सकते हैं और उन्हें स्वतंत्र रूप से पुन: प्रकाशित कर सकते हैं; पुन: प्रकाशन लागू कानून और किसी भी प्रासंगिक प्रतिबंध के अधीन रहता है। हमारी विलोपन प्रक्रिया स्वतंत्र रूप से रखी गई हर प्रति को दूर से मिटा नहीं सकती है, जैसा कि धारा 3.6 में समझाया गया है। ",
+              "यदि आप किसी वैकल्पिक प्रश्न का उत्तर मिटाते हैं, तो नई फ़ाइल में प्रश्न छोड़ा हुआ दिख सकता है, लेकिन आपका पुराना उत्तर नहीं दिखेगा। यदि आप सर्वेक्षण से अपनी भागीदारी वापस लेते हैं या अपना खाता मिटाते हैं, तो नई फ़ाइलों में आपके व्यक्तिगत सर्वेक्षण उत्तर शामिल नहीं होते। रिपोर्ट के कुल आँकड़ों में आपकी पिछली भागीदारी का असर रह सकता है। इन बदलावों से पहले बनी फ़ाइलें नहीं बदलतीं (अनुभाग 4.4)। फ़ाइल माँगने वाले को एक डाउनलोड लिंक मिलता है। जब तक लिंक मान्य है, जिसे भी यह मिले वह फ़ाइल डाउनलोड कर सकता है। प्राप्तकर्ता डाउनलोड की हुई प्रतियाँ रख या साझा कर सकते हैं; हम उन्हें वापस नहीं ले सकते (अनुभाग 3.6)। जानकारी किसी नए तरीके से साझा करने से पहले हम बताते हैं कि कौन-सी जानकारी किसके साथ साझा की जाएगी। जहाँ कानून के तहत ज़रूरी हो, हम सूचना देते हैं या आपकी सहमति लेते हैं।",
             ],
           },
           {
@@ -4317,13 +4349,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["आपके द्वारा की गई क्रियाएँ"],
                           },
-                          " (चर्चाएँ, कथन, सहमत/असहमत/पास मत, सर्वेक्षण विकल्प/मुक्त-पाठ उत्तर, और सर्वश्रेष्ठ/सबसे खराब रैंकिंग तुलनाएँ) ",
+                          " (चर्चाएँ, कथन, ‘सहमत’, ‘असहमत’ या ‘तय नहीं’ वाले मत, सर्वेक्षण विकल्प/मुक्त-पाठ उत्तर, और सर्वश्रेष्ठ/सबसे खराब रैंकिंग तुलनाएँ) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " आपके द्वारा प्रस्तुत सामग्री को प्रकाशित करने, आपकी भागीदारी को रिकॉर्ड करने, रैंकिंग सत्र फिर से शुरू करने और वर्तमान और ऐतिहासिक परिणाम प्रदान करने के लिए। भागीदारी रिकॉर्ड में खाता जुड़ाव, टाइमस्टैम्प, उम्मीदवार सेट/तुलना क्रम और सर्वेक्षण प्रतिक्रिया/पूर्णता स्थिति शामिल है। किसी कथन या आपके खाते को हटाने से वर्तमान दृश्यों और विश्लेषण से प्रभावित व्यक्तिगत कथन हट जाते हैं और हमारे चेकपॉइंट में उनके पाठ को '[हटाया गया]' से बदल दिया जाता है, बिना उनके अनुवाद, उपयोगकर्ता नाम या प्रोफ़ाइल लिंक प्रदर्शित किए। खाता पुनर्प्राप्ति और स्थायी सफाई अनुभाग 6.7 का पालन करती है। कानूनी रूप से बनाए रखा गया सहमत/असहमत/पास मत अन्य पात्र कथनों पर अनुभाग 4 और 6.7 के तहत योगदान देना जारी रख सकता है। अधिकृत आयोजक अनुभाग 3 में वर्णित सर्वेक्षण प्रतिक्रियाओं/परिणामों तक पहुँच सकते हैं। ",
+                          " आपकी सामग्री प्रकाशित करने, भागीदारी दर्ज करने, रैंकिंग के सत्र फिर से शुरू करने और लोगों को परिणामों की समीक्षा तथा विश्लेषण करने देने के लिए, जिसमें ऊपर बताए गए सार्वजनिक और स्वामी-स्तरीय निर्यात भी शामिल हैं। भागीदारी रिकॉर्ड में खाता जुड़ाव, टाइमस्टैम्प, उम्मीदवार सेट/तुलना क्रम और सर्वेक्षण प्रतिक्रिया/पूर्णता स्थिति शामिल है। किसी कथन या आपके खाते को हटाने से वर्तमान दृश्यों और विश्लेषण से प्रभावित व्यक्तिगत कथन हट जाते हैं और हमारे चेकपॉइंट में उनके पाठ को '[हटाया गया]' से बदल दिया जाता है, बिना उनके अनुवाद, उपयोगकर्ता नाम या प्रोफ़ाइल लिंक प्रदर्शित किए। खाता पुनर्प्राप्ति और स्थायी सफाई अनुभाग 6.7 का पालन करती है। अनुभाग 4 और 6.7 के अनुसार, दूसरे पात्र कथनों पर कानून के तहत रखे गए मत (‘सहमत’, ‘असहमत’ या ‘तय नहीं’) अब भी गिने जा सकते हैं। ",
                         ],
                       },
                       {
@@ -4729,13 +4761,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "अन्य आगंतुक, प्रकाशित सामग्री, सार्वजनिक श्रेय, संपर्क विवरण और सार्वजनिक परिणामों के लिए, जिसमें प्रतिभागी पहचानकर्ता, कोई भी उपयोगकर्ता नाम जो प्रकट सार्वजनिक श्रेय के रूप में प्रदान किया गया हो और पंजीकृत उपयोगकर्ताओं या चर्चा तक पहुँच वाले डिवाइस-आधारित मेहमानों द्वारा अनुरोधित अनुमत निर्यात में शामिल कोई भी व्यक्तिगत मत शामिल है;",
+                  "प्रकाशित सामग्री, सार्वजनिक रूप से दिए गए लेखक के नाम, सार्वजनिक संपर्क विवरण और परिणामों के लिए अन्य आगंतुक। जिन उपयोगकर्ताओं को किसी चर्चा तक पहुँच है, वे ऊपर बताए अनुसार उसके सार्वजनिक निर्यात का अनुरोध भी कर सकते हैं;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "अधिकृत आयोजक और संगठन/परियोजना कर्मचारी, चर्चाओं के प्रबंधन, व्यक्तिगत सर्वेक्षण प्रतिक्रियाओं, निजी/पूर्ण परिणामों, अनुमत निर्यात और मॉडरेशन के लिए। साझा प्रतिभागी आईडी निर्यात की गई फ़ाइलों में उत्तरों, कथनों और किसी भी शामिल व्यक्तिगत मत को लिंक कर सकती है। प्राप्तकर्ता सार्वजनिक कथन पाठ, टाइमस्टैम्प या अन्य जानकारी की तुलना करके उन आईडी को उपयोगकर्ता नामों या लोगों से जोड़ सकते हैं। आयोजक अपने स्वयं के अधिकृत बाद के उपयोग और उनके द्वारा एकत्र की गई किसी भी अतिरिक्त जानकारी के लिए जिम्मेदार हैं;",
+                  "चर्चाओं के संचालन और मॉडरेशन के लिए अधिकृत आयोजक और संगठन या परियोजना के कर्मचारी। ऊपर बताया गया सीमित पहुँच वाला निर्यात केवल स्वामी-स्तर की अनुमति रखने वालों को मिलता है। आयोजक डेटा के अपने उपयोग और अपने द्वारा एकत्र की जाने वाली अतिरिक्त जानकारी के लिए ज़िम्मेदार हैं;",
                 ],
               },
               {
@@ -4800,7 +4832,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. किसी कथन को हटाने और अपने खाते को हटाने में एक ही कथन-संशोधन नियम का उपयोग होता है: प्रभावित व्यक्तिगत कथन वर्तमान दृश्यों और भविष्य के विश्लेषण से हटा दिए जाते हैं, और उनके पाठ को हमारे चेकपॉइंट में बिना अनुवाद, उपयोगकर्ता नाम या प्रोफ़ाइल लिंक के '[हटाया गया]' से बदल दिया जाता है। खाता विलोपन आपकी व्यक्तिगत भागीदारी के माध्यम से प्रस्तुत किए गए कथनों पर इस नियम को लागू करता है। खाते की 15-दिन की पुनर्प्राप्ति अवधि के दौरान, पुनर्प्राप्ति के लिए आवश्यक स्रोत पाठ, अनुवाद और जुड़ाव निजी तौर पर रखे जाते हैं; उस अवधि के बाद उन्हें धारा 6.7 के तहत स्थायी रूप से मिटा दिया जाता है। स्पष्ट कथन विलोपन की कोई पुनर्प्राप्ति अवधि नहीं होती है। खाता विलोपन स्वयं अन्य योग्य कथनों पर आपके सहमत/असहमत/पार मतों को वापस नहीं लेता है। काम करने वाले मतदान पैटर्न चल रही चर्चा के निरंतर विश्लेषण के लिए आवश्यक और कानूनी होने पर उस चर्चा में भागीदारी के रूप में बने रह सकते हैं, जिसमें उचित पुन: खोलने का उद्देश्य शामिल है, बिना उनके खाते, ईमेल या फ़ोन जुड़ाव को स्थायी सफाई के बाद बनाए रखे। व्यक्तिगत मतदान पैटर्न केवल इसलिए गुमनाम नहीं होते क्योंकि वह जुड़ाव हटा दिया जाता है। आपके वापस लेने और मिटाने के अधिकार लागू रहते हैं। ",
+              " 4.2. किसी कथन को हटाने और अपने खाते को हटाने में एक ही कथन-संशोधन नियम का उपयोग होता है: प्रभावित व्यक्तिगत कथन वर्तमान दृश्यों और भविष्य के विश्लेषण से हटा दिए जाते हैं, और उनके पाठ को हमारे चेकपॉइंट में बिना अनुवाद, उपयोगकर्ता नाम या प्रोफ़ाइल लिंक के '[हटाया गया]' से बदल दिया जाता है। खाता विलोपन आपकी व्यक्तिगत भागीदारी के माध्यम से प्रस्तुत किए गए कथनों पर इस नियम को लागू करता है। खाते की 15-दिन की पुनर्प्राप्ति अवधि के दौरान, पुनर्प्राप्ति के लिए आवश्यक स्रोत पाठ, अनुवाद और जुड़ाव निजी तौर पर रखे जाते हैं; उस अवधि के बाद उन्हें धारा 6.7 के तहत स्थायी रूप से मिटा दिया जाता है। स्पष्ट कथन विलोपन की कोई पुनर्प्राप्ति अवधि नहीं होती है। खाता विलोपन स्वयं अन्य योग्य कथनों पर आपके ‘सहमत’, ‘असहमत’ या ‘तय नहीं’ वाले मतों को वापस नहीं लेता है। काम करने वाले मतदान पैटर्न चल रही चर्चा के निरंतर विश्लेषण के लिए आवश्यक और कानूनी होने पर उस चर्चा में भागीदारी के रूप में बने रह सकते हैं, जिसमें उचित पुन: खोलने का उद्देश्य शामिल है, बिना उनके खाते, ईमेल या फ़ोन जुड़ाव को स्थायी सफाई के बाद बनाए रखे। व्यक्तिगत मतदान पैटर्न केवल इसलिए गुमनाम नहीं होते क्योंकि वह जुड़ाव हटा दिया जाता है। आपके वापस लेने और मिटाने के अधिकार लागू रहते हैं। ",
             ],
           },
           {
@@ -4818,13 +4850,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. ऐतिहासिक जाँच बिंदु एक विशेष समय पर परिणामों को रिकॉर्ड करते हैं। उनकी संख्याएँ, समूह आकार और रैंक केवल इसलिए वापस नहीं गिने जाते क्योंकि बाद में कोई भागीदारी हटा देता है। हम गोपनीयता-सुरक्षित ऐतिहासिक आउटपुट बनाए रख सकते हैं जबकि उसकी मूल चर्चा/परियोजना बनी रहती है। किसी कथन या उसके लेखक के खाते को हटाने से हमारे जाँच बिंदुओं में प्रभावित व्यक्तिगत कथन का पाठ '[हटाया गया]' से बदल जाता है और उन दृश्यों से उसके अनुवाद और सार्वजनिक लेखक श्रेय हटा दिए जाते हैं। हम प्रभावित निर्यात और अन्य नियंत्रित प्रतियों पर भी यही संपादन लागू करते हैं; निजी खाता-पुनर्प्राप्ति डेटा धारा 4.2 का पालन करता है। सुरक्षित ऐतिहासिक सहमति/असहमति/पास गणना और अन्य संख्यात्मक परिणाम लेखक के खाते के लिंक या मूल पाठ को बनाए रखे बिना स्थिर रह सकते हैं। यह विलोपन मूल संख्यात्मक गणना को फिर से नहीं चलाता है या ऐतिहासिक AI लेबल, सारांश या उनके अनुवाद उत्पन्न नहीं करता है। संग्रहीत AI विवरण एक अलग ऐतिहासिक आउटपुट हैं और लागू मिटाने के अधिकारों और कानूनी-प्रतिधारण सीमाओं के अधीन रहते हैं। जहाँ AI विवरण को स्वयं मिटाने की आवश्यकता होती है, हम ऐतिहासिक जाँच बिंदु के लिए प्रतिस्थापन उत्पन्न किए बिना मौजूदा संग्रहीत आउटपुट और प्रभावित अनुवाद को हटाते या संपादित करते हैं। लागू इनपुट विलोपन एक ऐतिहासिक मैट्रिक्स को हटा सकता है जबकि सुरक्षित सहेजे गए परिणाम बने रहते हैं। छोटे समुच्चय और व्यक्तिगत मतदान पैटर्न स्वचालित रूप से गुमनाम नहीं होते हैं; पहचान योग्य आउटपुट लागू अधिकारों और कानूनी-प्रतिधारण सीमाओं के अधीन रहता है। किसी चर्चा या परियोजना को हटाने से उसकी स्वामित्व वाली ऐतिहासिक रिपोर्ट और भागीदारी ग्राफ भी हट जाती है। ",
+              " 4.3. ऐतिहासिक जाँच बिंदु एक विशेष समय पर परिणामों को रिकॉर्ड करते हैं। उनकी संख्याएँ, समूह आकार और रैंक केवल इसलिए वापस नहीं गिने जाते क्योंकि बाद में कोई भागीदारी हटा देता है। हम गोपनीयता-सुरक्षित ऐतिहासिक आउटपुट बनाए रख सकते हैं जबकि उसकी मूल चर्चा/परियोजना बनी रहती है। किसी कथन या उसके लेखक के खाते को हटाने से हमारे जाँच बिंदुओं में प्रभावित व्यक्तिगत कथन का पाठ '[हटाया गया]' से बदल जाता है और उन दृश्यों से उसके अनुवाद और सार्वजनिक लेखक श्रेय हटा दिए जाते हैं। नई गतिविधि निर्यात फ़ाइलों में हटाया गया व्यक्तिगत कथन शामिल नहीं होता। पहले से बनी फ़ाइलों के लिए अनुभाग 4.4 और खाता पुनर्प्राप्ति से जुड़े निजी डेटा के लिए अनुभाग 4.2 देखें। सुरक्षित ऐतिहासिक ‘सहमत’, ‘असहमत’ और ‘तय नहीं’ वाले मतों की गिनती और अन्य संख्यात्मक परिणाम लेखक के खाते के लिंक या मूल पाठ को बनाए रखे बिना स्थिर रह सकते हैं। यह विलोपन मूल संख्यात्मक गणना को फिर से नहीं चलाता है या ऐतिहासिक AI लेबल, सारांश या उनके अनुवाद उत्पन्न नहीं करता है। संग्रहीत AI विवरण एक अलग ऐतिहासिक आउटपुट हैं और लागू मिटाने के अधिकारों और कानूनी-प्रतिधारण सीमाओं के अधीन रहते हैं। जहाँ AI विवरण को स्वयं मिटाने की आवश्यकता होती है, हम ऐतिहासिक जाँच बिंदु के लिए प्रतिस्थापन उत्पन्न किए बिना मौजूदा संग्रहीत आउटपुट और प्रभावित अनुवाद को हटाते या संपादित करते हैं। लागू इनपुट विलोपन एक ऐतिहासिक मैट्रिक्स को हटा सकता है जबकि सुरक्षित सहेजे गए परिणाम बने रहते हैं। छोटे समुच्चय और व्यक्तिगत मतदान पैटर्न स्वचालित रूप से गुमनाम नहीं होते हैं; पहचान योग्य आउटपुट लागू अधिकारों और कानूनी-प्रतिधारण सीमाओं के अधीन रहता है। किसी चर्चा या परियोजना को हटाने से उसकी स्वामित्व वाली ऐतिहासिक रिपोर्ट और भागीदारी ग्राफ भी हट जाती है। ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. किसी संगठन/परियोजना से जुड़े स्थिर संपत्ति और अपलोड की गई फ़ाइलें तब तक बनी रहती हैं जब तक उस इकाई या किसी अन्य वैध साझा संदर्भ को उनकी आवश्यकता होती है। माता-पिता का विलोपन या विशेष रूप से स्वामित्व वाली संपत्ति को हटाना सफाई को ट्रिगर करता है; सक्रिय संपत्तियों पर लॉग/बैकअप समाप्ति अवधि लागू नहीं होती है। उत्पन्न चर्चा निर्यात में एक प्रदर्शित अनुरोध समाप्ति होती है, जो सामान्य रूप से डिफ़ॉल्ट कॉन्फ़िगरेशन के तहत 30 दिन होती है, जो उनकी व्यक्तिगत फ़ाइलों और डाउनलोड करने योग्य बंडलों पर लागू होती है। विलोपन या लागू मिटाना प्रभावित CSVs, ZIP बंडलों और अन्य निर्यात प्रारूपों के पहले से अमान्य होने, हटाने या पुन: उत्पन्न होने की आवश्यकता हो सकती है; सामान्य समाप्ति मिटाई गई जानकारी को वितरित करने की अनुमति नहीं है। साझा कलाकृतियाँ तब वापस ले ली जाती हैं जब किसी योग्य अनुरोध को उनकी आवश्यकता नहीं होती है, और विफलता पर सफाई का प्रयास किया जाता है। हमारे ऑब्जेक्ट की समाप्ति/विलोपन प्राप्तकर्ता की डाउनलोड की गई प्रति को मिटाता नहीं है। ",
+              " 4.4. किसी संगठन या परियोजना से जुड़े स्थिर संसाधन और अपलोड की गई फ़ाइलें तब तक रखी जाती हैं जब तक उस इकाई को उनकी आवश्यकता हो या कोई अन्य मान्य साझा संदर्भ उनका उपयोग करता हो। संबंधित संगठन या परियोजना को हटाने पर, या केवल उसी की संपत्ति वाले संसाधन को हटाने पर, सफ़ाई शुरू होती है। सक्रिय संसाधनों पर लॉग और बैकअप की समय-सीमा लागू नहीं होती। चर्चा की निर्यात फ़ाइलें दिखाई गई तारीख को समाप्त होती हैं, आम तौर पर 30 दिन बाद। आपकी भागीदारी में बदलाव से मौजूदा फ़ाइल अपने आप नहीं बदलती। यदि जानकारी मिटाने के लिए पहले कार्रवाई करना आवश्यक हो, तो हम उस जानकारी का वितरण रोक देते हैं, जैसे फ़ाइल हटाकर या उसकी जगह ऐसी प्रति उपलब्ध कराकर जिसमें वह जानकारी न हो। Agora से फ़ाइल हटाने से प्राप्तकर्ता की डाउनलोड की हुई प्रति नहीं मिटती। ",
             ],
           },
           {
@@ -5182,7 +5214,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["तत्काल:"],
                   },
-                  " खाता एक्सेस और सामान्य प्रमाणीकरण अक्षम कर दिया गया है और मौजूदा सत्र रद्द कर दिए गए हैं। आपकी व्यक्तिगत भागीदारी के माध्यम से प्रस्तुत कथन वर्तमान दृश्यों और विश्लेषण से बाहर रखे जाते हैं। उनके पाठ को हमारे चेकपॉइंट में '[हटाया गया]' से बदल दिया जाता है, उनकी अनुवादों, उपयोगकर्ता नाम या प्रोफ़ाइल लिंक के बिना; प्रभावित निर्यात और अन्य नियंत्रित प्रदर्शन भी अमान्य या संपादित कर दिए जाते हैं। अन्य पात्र कथनों पर आपके कानूनी रूप से रखे गए सहमत/असहमत/तय नहीं मत योगदान देना जारी रख सकते हैं; केवल खाता बंद करने से वे वापस नहीं लिए जाते हैं। संबंधित ईमेल वितरण उचित रूप से रोक दिया जाता है। पहले से डाउनलोड की गई या स्वतंत्र सेवाओं के माध्यम से प्रकाशित प्रतियां धारा 3.6 के तहत संभाली जाती हैं। ",
+                  " खाता एक्सेस और सामान्य प्रमाणीकरण अक्षम कर दिया गया है और मौजूदा सत्र रद्द कर दिए गए हैं। आपकी व्यक्तिगत भागीदारी के माध्यम से प्रस्तुत कथन वर्तमान दृश्यों और विश्लेषण से बाहर रखे जाते हैं। उनके पाठ को हमारे चेकपॉइंट में '[हटाया गया]' से बदल दिया जाता है। वहाँ उनका अनुवाद, आपका उपयोगकर्ता नाम या आपकी प्रोफ़ाइल का लिंक नहीं दिखाया जाता। नई गतिविधि निर्यात फ़ाइलों में आपके व्यक्तिगत कथन और सर्वेक्षण के व्यक्तिगत उत्तर शामिल नहीं होते। मौजूदा फ़ाइलों का क्या होता है, यह अनुभाग 4.4 में बताया गया है। दूसरे पात्र कथनों पर आपके जो मत (‘सहमत’, ‘असहमत’ या ‘तय नहीं’) कानून के अनुसार रखे गए हैं, वे अब भी गिनती में शामिल हो सकते हैं। केवल खाता बंद करने से ये मत वापस नहीं लिए जाते। संबंधित ईमेल वितरण उचित रूप से रोक दिया जाता है। पहले से डाउनलोड की गई या स्वतंत्र सेवाओं के माध्यम से प्रकाशित प्रतियां धारा 3.6 के तहत संभाली जाती हैं। ",
                 ],
               },
               {
@@ -5431,7 +5463,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["تاريخ آخر تحديث"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/04 (YYYY/MM/DD)",
         ],
       },
       {
@@ -5470,12 +5502,12 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["إتاحة المحتوى وسجلات المشاركة"],
+            children: ["Agora منصة عامة تتيح المشاركة باسم مستعار"],
           },
           {
             tag: "p",
             children: [
-              " يمكن عمومًا الاطلاع على المحادثات والمقترحات وعناصر الترتيب وصفحات المشاريع والنتائج العامة المنشورة دون حساب، مع مراعاة أي قيود وصول مطبّقة. وقد تُكشف معلومات المشاركة أيضًا من خلال عمليات التصدير المسموح بها والموضّحة أدناه. ولا تُنشر بيانات اعتماد المصادقة أو المفاتيح الخاصة أو إعدادات الحساب الخاصة ضمن تلك الملفات المصدّرة. وقد تتيح معرّفات المشاركين والمحتوى وغير ذلك من السياق ربط السجلات بشخص معيّن. ",
+              "يمكن قراءة معظم المحتوى المنشور على Agora، بما فيه المقترحات والنتائج العامة، من دون حساب. وتشارك باسم مستخدم لا يلزم أن يكون اسمك الحقيقي. لكن الاسم المستعار لا يضمن إخفاء هويتك، فقد يتعرّف الآخرون إليك مما تكتبه أو من طريقة تصويتك. وبعض سجلات المشاركة لا يطّلع عليها إلا المنظّمون المخوّلون، على النحو المبيّن أدناه.",
             ],
           },
           {
@@ -5612,31 +5644,48 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " ترتبط الأصوات الفردية وإجابات الاستبيانات وخيارات الترتيب بحسابك على خوادمنا ما دام ذلك الارتباط محتفظًا به. ويعتمد الكشف عنها على قواعد النشاط والتصدير؛ ولا نتعهد بسرّيتها جميعًا. ويمكن للمنظّمين المصرّح لهم الوصول إلى إجابات الاستبيانات الفردية والنتائج الكاملة، بما في ذلك من خلال التصدير. ",
+                  "نربط أصواتك وإجاباتك عن الاستبيانات وخياراتك في الترتيب بحسابك ما دمنا نحتفظ بهذا الارتباط. ولا يعني نشر نتيجة أن الخيارات الفردية التي تستند إليها تصبح علنية تلقائيًا.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "قد تُحجب النتائج التجميعية العامة للاستبيانات للحد من الكشف عن معلومات المجموعات الصغيرة. وقد يشمل وصول المنظّمين نتائج تجميعية غير محجوبة. ولا يؤدي التجميع أو استبدال معرّف الحساب (ID)، في حد ذاته، إلى جعل المعلومات مجهولة الهوية.",
+                  "يمكن للموظفين أو المنظّمين المعنيين بمعالجة البلاغات الاطّلاع على تلك البلاغات وأسباب قرارات الإشراف، وعند الاقتضاء على هوية المبلّغين أو المسؤولين المعنيين.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["ما المعلومات التي يمكن للآخرين تنزيلها عن مشاركتي؟"],
+          },
+          {
+            tag: "p",
+            children: [
+              "يمكنك طلب مصنّف Excel‏ (XLSX) أو ملف ZIP يحتوي على جداول Parquet للتحليل. وتسري قواعد الخصوصية نفسها على الصيغتين. أما ما يمكنك تنزيله فيعتمد على صلاحياتك.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["كل من يحق له الوصول إلى المحادثة. "],
+                  },
+                  "عند تفعيل التصدير، يمكن للمستخدمين المسجّلين والضيوف الذين ترتبط حساباتهم بأجهزتهم تنزيل المقترحات الظاهرة وأوقات نشرها، حتى لو لم يشاركوا في المحادثة. ويتضمن الملف إجماليات الأصوات ونتائج مجموعات الرأي والاستبيانات متى توفرت في التقرير. وقد تُحجب الأعداد الصغيرة في نتائج الاستبيانات العامة. ولا يعرض الملف العام أسماء حسابات المشاركين، ولا أصواتهم أو إجاباتهم الفردية، ولا قائمة أعضاء كل مجموعة.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "عندما يكون التصدير مفعّلًا، يمكن للمستخدمين المسجّلين والضيوف ذوي الحسابات القائمة على الأجهزة الذين يملكون حق الوصول إلى محادثة طلب ملفاتها المصدّرة القياسية وتنزيلها، حتى لو لم يكونوا منظّمين أو مشاركين. وتشمل ملفات تصدير المقترحات القياسية، مثل comments.csv، نص المقترح ومعرّفات المؤلفين (IDs) المعاد تعيينها والطوابع الزمنية وإجماليات الموافقة/عدم الموافقة/التجاوز؛ وقد تشمل ملفات الاستبيانات العامة الأسئلة وخيارات الإجابة والنتائج التجميعية المسموح بها. وتتطلب ملفات إجابات الاستبيانات الفردية ونتائج الاستبيانات الكاملة صلاحيات بمستوى المالك. ولا يشكّل رابط المحادثة ضمانًا للسرّية، بما في ذلك بالنسبة إلى المحادثات غير المدرجة.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "عندما يُتاح votes.csv أو أي ملف آخر لتصدير الأصوات الفردية، فقد تشمل سجلاته قيم الموافقة/عدم الموافقة/التجاوز الفردية ومعرّفات المصوّتين أو المشاركين (IDs) ومراجع المقترحات والطوابع الزمنية. وقد تشمل ملفات تصدير إجابات الاستبيانات المتاحة بصلاحيات المالك معرّفات المشاركين (IDs) والخيارات المحدّدة والإجابات النصية الحرة وحالة الإجابة وأوقات الإنشاء والتحديث والإكمال؛ وقد تشمل ملفات تصدير نتائج الاستبيانات الكاملة نتائج تجميعية دون الحجب العام الخاص بالمجموعات الصغيرة. ويُوضّح محتوى ملف تصدير المشاركة الفردية والجمهور المسموح له بالاطلاع عليه ضمن الميزة قبل المشاركة. ولا يجعل تنسيق الملف المصدّر سجلاته مجهولة الهوية، ولا يوسّع نطاق الأشخاص المصرّح لهم بتلقيها.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " تتاح البلاغات وتفسيرات قرارات الإشراف على المحتوى وهويات مقدّمي البلاغات والمشرفين ذات الصلة للموظفين أو المنظّمين المصرّح لهم والمسؤولين عن معالجتها، بدلًا من أن تشكّل سجل نشاط عامًا. ",
+                  {
+                    tag: "strong",
+                    children: ["المنظّمون الذين يتمتعون بصلاحيات المالك. "],
+                  },
+                  "يمكن لهؤلاء المنظّمين ربط اسم المستخدم الخاص بك بمقترحاتك ومجموعات الرأي التي تنتمي إليها وإجاباتك المحفوظة عن الاستبيانات. ويمكنهم رؤية الخيارات التي حدّدتها والإجابات التي كتبتها والأسئلة الاختيارية التي سُجّلت على أنها متخطّاة، حتى إن لم تصوّت قط أو لم تكمل الاستبيان. إذا تابعت من دون الإجابة عن سؤال اختياري، يُسجَّل أنك تخطّيته. أمّا الرجوع أو إغلاق الاستبيان فلا يحفظ أي تغيير في إجابتك عن السؤال الحالي. وإذا سجّلت Agora إكمال الاستبيان، يمكن للمنظّمين رؤية ذلك حتى إن لم تبقَ أي إجابة. ويمكنهم الاطّلاع على الإجماليات من دون القيود المطبّقة على عرض الأعداد الصغيرة للعموم. ولا تُدرَج الأصوات الفردية إلا بطلب من المنظّم وإذا أمكن لـ Agora التحقّق من الأصوات التي احتُسبت في التقرير. ويبيّن كل سجل المقترح وخيارك (أوافق أو لا أوافق أو غير متأكد) ووقت تسجيله.",
                 ],
               },
             ],
@@ -5644,19 +5693,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " في ملف comments.csv، يعرض حقل author-name الاسم الظاهر بجانب مقترحك. وإذا لم يظهر اسم، يبقى الحقل فارغًا. يمكن ربط أنشطتك في محادثات مختلفة من خلال اسم المستخدم العلني في Agora. وإذا وُلّد لك اسم مستعار لمحادثة ما، فلا يُستخدم إلا في تلك المحادثة. ",
+              "يربط رقم مشارك واحد سجلاتك بعضها ببعض ضمن عملية التصدير الواحدة. وحتى في الملف المتاح للعموم، قد يستطيع أحدهم مطابقة المقترح ووقت نشره مع اسم المستخدم على Agora. ولا نصدّر بيانات الدخول أو التحقّق من الهوية، لكن ما تكتبه قد يدلّ على هويتك.",
             ],
           },
           {
             tag: "p",
             children: [
-              " ضمن عملية تصدير واحدة، من يستطيع الاطلاع على سجلّين يحملان معرّف المشارك نفسه أو اسمك المستعار نفسه في المحادثة يستطيع معرفة أن السجلّين يعودان إلى المشارك نفسه. يشمل ذلك أصواتك وإجاباتك على الاستبيانات حتى إن لم تنشر أي مقترح. ولا يمكن الاطلاع على الإجابات الفردية للاستبيان إلا لمن يملك صلاحيات بمستوى المالك. وحتى عند استخدام اسم مستعار، قد يتعرّف عليك أحد من كلماتك أو الطوابع الزمنية أو أنماط تصويتك. ولا تُدرج عناوين البريد الإلكتروني المستخدمة للمصادقة في ملف CSV القياسي لإجابات الاستبيانات الفردية؛ لكن قد تتضمن الإجابة بيانات اتصال تختار تقديمها. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " يمكن توفير الملفات المصدّرة القابلة للتنزيل في صورة ملفات CSV أو أرشيفات ZIP تضم عدة ملفات أو غير ذلك من تنسيقات جداول البيانات أو البيانات المنظّمة أو التقارير المدعومة. وقد تشمل أنواع التصدير المستقبلية أسماء المستخدمين المعروضة علنًا لنسبة المحتوى إلى مؤلفيه، إلى جانب تسميات المشاركين والمحتوى المنشور والمشاركة أو النتائج المصرّح بها لذلك التصدير. ونحدّد أي كشف إضافي عن بيانات النسبة أو المشاركة والجمهور الذي يتلقاها قبل سريانه، مع تقديم أي إشعار أو الحصول على أي موافقة يقتضيها القانون. ولا يجيز ذلك تصدير بيانات اعتماد المصادقة الخاصة أو توسيع الوصول إلى الإجابات المقيّدة. وتسري قواعد الوصول والاحتفاظ والحذف نفسها بصرف النظر عن تنسيق الملف. ويمكن للمتلقين الاحتفاظ بالملفات المنزّلة ودمجها، وقد يعيدون نشرها بصورة مستقلة؛ ويظل إعادة النشر خاضعًا للقانون المنطبق وأي قيود ذات صلة. ولا يمكن لعملية الحذف لدينا محو كل نسخة محتفظ بها بصورة مستقلة عن بُعد، كما هو موضّح في القسم 3.6. ",
+              "إذا محوت إجابة عن سؤال اختياري، فقد يبيّن ملف جديد أنك تخطّيت السؤال، لكنه لا يعرض إجابتك السابقة. وإذا سحبت مشاركتك في الاستبيان أو حذفت حسابك، لا تتضمن الملفات الجديدة إجاباتك الفردية. وقد تظل مشاركتك السابقة محسوبة في إجماليات التقرير. ولا تغيّر هذه الإجراءات الملفات التي أُنشئت بالفعل (القسم 4.4). ويحصل من طلب التصدير على رابط تنزيل مؤقت. ويمكن لأي شخص يصله الرابط استخدامه ما دام صالحًا. ويمكن للمستلمين الاحتفاظ بالنسخ المنزّلة أو مشاركتها، ولا نستطيع استرجاعها (القسم 3.6). وقبل الإفصاح عن المعلومات بطريقة جديدة، نوضّح ما سنشاركه ومع من، ونوجّه إشعارًا أو نطلب الموافقة متى أوجب القانون ذلك.",
             ],
           },
           {
@@ -6089,13 +6132,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["الإجراءات التي تتخذها"],
                           },
-                          " (المحادثات والمقترحات وأصوات الموافقة/عدم الموافقة/التجاوز وخيارات الاستبيانات والإجابات النصية الحرة ومقارنات الترتيب بين الأفضل والأسوأ) ",
+                          " (المحادثات والمقترحات وأصوات الموافقة أو عدم الموافقة أو عدم التأكد وخيارات الاستبيانات والإجابات النصية الحرة ومقارنات الترتيب بين الأفضل والأسوأ) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " لنشر المحتوى الذي تقدّمه وتسجيل مشاركتك واستئناف جلسات الترتيب وتوفير النتائج الحالية والتاريخية. وتشمل سجلات المشاركة الارتباط بالحساب والطوابع الزمنية ومجموعات العناصر المرشّحة وترتيب المقارنات وحالة الإجابة على الاستبيان وإكماله. ويؤدي حذف مقترح أو حسابك إلى إزالة المقترحات الشخصية المتأثرة من العروض الحالية والتحليل، واستبدال نصها بـ '[deleted]' في نقاط الحفظ لدينا، دون عرض ترجماتها أو اسم المستخدم أو رابط الملف الشخصي. ويخضع استرداد الحساب والتنظيف النهائي للقسم 6.7. ويمكن لأصوات الموافقة/عدم الموافقة/التجاوز المحتفظ بها بصورة مشروعة أن تظل مساهمة في مقترحات أخرى مستوفية للشروط بموجب القسمين 4 و6.7. ويمكن للمنظّمين المصرّح لهم الوصول إلى إجابات الاستبيانات ونتائجها الموضّحة في القسم 3. ",
+                          " لنشر محتواك وتسجيل مشاركتك واستئناف جلسات الترتيب وإتاحة مراجعة النتائج وتحليلها، بما في ذلك من خلال ملفات التصدير العامة وتلك المتاحة بصلاحيات المالك والموضّحة أعلاه. وتشمل سجلات المشاركة الارتباط بالحساب والطوابع الزمنية ومجموعات العناصر المرشّحة وترتيب المقارنات وحالة الإجابة على الاستبيان وإكماله. ويؤدي حذف مقترح أو حسابك إلى إزالة المقترحات الشخصية المتأثرة من العروض الحالية والتحليل، واستبدال نصها بـ '[محذوفة]' في نقاط الحفظ لدينا، دون عرض ترجماتها أو اسم المستخدم أو رابط الملف الشخصي. ويخضع استرداد الحساب والتنظيف النهائي للقسم 6.7. ويمكن لأصوات الموافقة أو عدم الموافقة أو عدم التأكد المحتفظ بها بصورة مشروعة أن تظل مساهمة في مقترحات أخرى مستوفية للشروط بموجب القسمين 4 و6.7. ",
                         ],
                       },
                       {
@@ -6504,13 +6547,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "الزوار الآخرون، بالنسبة إلى المحتوى المنشور وبيانات النسبة العلنية وبيانات الاتصال والنتائج العامة، بما في ذلك معرّفات المشاركين وأي أسماء مستخدمين مقدّمة كبيانات نسبة علنية معلنة وأي أصوات فردية مشمولة في ملفات التصدير المسموح بها التي يطلبها مستخدمون مسجّلون أو ضيوف ذوو حسابات قائمة على الأجهزة يملكون حق الوصول إلى المحادثة؛",
+                  "الزوّار الآخرون، فيما يتعلق بالمحتوى المنشور ونسبته علنًا إلى أصحابه وبيانات الاتصال العامة والنتائج. ويمكن لمن يحق لهم الوصول إلى محادثة طلب ملف التصدير العام الخاص بها على النحو المبيّن أعلاه؛",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "المنظّمون المصرّح لهم وموظفو المنظمات والمشاريع، لأغراض إدارة المحادثات وإجابات الاستبيانات الفردية والنتائج الخاصة أو الكاملة وملفات التصدير المسموح بها والإشراف على المحتوى. ويمكن لمعرّفات المشاركين المشتركة (IDs) ربط الإجابات والمقترحات وأي أصوات فردية مشمولة عبر الملفات المصدّرة. وقد يربط المتلقون تلك المعرّفات (IDs) بأسماء مستخدمين أو أشخاص من خلال مقارنة نص المقترح العلني أو الطوابع الزمنية أو معلومات أخرى. ويكون المنظّمون مسؤولين عن استخدامهم اللاحق المصرّح به وعن أي معلومات إضافية يجمعونها؛",
+                  "المنظّمون المخوّلون وموظفو المنظمة أو المشروع، لإدارة المحادثات والإشراف عليها. ولا يتلقى ملف التصدير المقيّد الموضّح أعلاه إلا من يتمتعون بصلاحيات المالك. ويتحمّل المنظّمون مسؤولية استخدامهم للبيانات وأي معلومات إضافية يجمعونها؛",
                 ],
               },
               {
@@ -6575,7 +6618,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. يخضع حذف مقترح وحذف حسابك لقاعدة تنقيح المقترحات نفسها: تُزال المقترحات الشخصية المتأثرة من العروض الحالية والتحليل المستقبلي، ويُستبدل نصها بـ '[deleted]' في نقاط الحفظ لدينا دون ترجمات أو اسم مستخدم أو رابط ملف شخصي. ويطبّق حذف الحساب هذه القاعدة على المقترحات المقدّمة من خلال مشاركتك الشخصية. وخلال مهلة استرداد الحساب البالغة 15 يومًا، نحتفظ بصورة خاصة بالنص المصدر والترجمات والارتباطات اللازمة للاسترداد؛ وتُمحى نهائيًا بعد انتهاء تلك المهلة بموجب القسم 6.7. ولا توجد مهلة استرداد للحذف الصريح للمقترح. ولا يسحب حذف الحساب في ذاته أصوات الموافقة/عدم الموافقة/التجاوز التي أدليت بها على مقترحات أخرى مستوفية للشروط. وقد تبقى أنماط التصويت المستخدمة في التحليل كمشاركة متميّزة خاصة بكل محادثة ما دام ذلك ضروريًا ومشروعًا للتحليل المستمر للمحادثة المتبقية، بما في ذلك غرض مبرّر لإعادة فتحها، دون الاحتفاظ بارتباطها بالحساب أو البريد الإلكتروني أو الهاتف بعد التنظيف النهائي. ولا يُضمن أن تكون أنماط التصويت الفردية مجهولة الهوية لمجرد إزالة ذلك الارتباط. وتظل حقوقك في السحب والمحو سارية. ",
+              " 4.2. يخضع حذف مقترح وحذف حسابك لقاعدة تنقيح المقترحات نفسها: تُزال المقترحات الشخصية المتأثرة من العروض الحالية والتحليل المستقبلي، ويُستبدل نصها بـ '[محذوفة]' في نقاط الحفظ لدينا دون ترجمات أو اسم مستخدم أو رابط ملف شخصي. ويطبّق حذف الحساب هذه القاعدة على المقترحات المقدّمة من خلال مشاركتك الشخصية. وخلال مهلة استرداد الحساب البالغة 15 يومًا، نحتفظ بصورة خاصة بالنص المصدر والترجمات والارتباطات اللازمة للاسترداد؛ وتُمحى نهائيًا بعد انتهاء تلك المهلة بموجب القسم 6.7. ولا توجد مهلة استرداد للحذف الصريح للمقترح. ولا يسحب حذف الحساب في ذاته أصوات الموافقة أو عدم الموافقة أو عدم التأكد التي أدليت بها على مقترحات أخرى مستوفية للشروط. وقد تبقى أنماط التصويت المستخدمة في التحليل كمشاركة متميّزة خاصة بكل محادثة ما دام ذلك ضروريًا ومشروعًا للتحليل المستمر للمحادثة المتبقية، بما في ذلك غرض مبرّر لإعادة فتحها، دون الاحتفاظ بارتباطها بالحساب أو البريد الإلكتروني أو الهاتف بعد التنظيف النهائي. ولا يُضمن أن تكون أنماط التصويت الفردية مجهولة الهوية لمجرد إزالة ذلك الارتباط. وتظل حقوقك في السحب والمحو سارية. ",
             ],
           },
           {
@@ -6593,13 +6636,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. تسجّل نقاط الحفظ التاريخية النتائج في وقت معيّن. ولا يُعاد حساب أرقامها أو أحجام مجموعاتها أو مراتبها بأثر رجعي لمجرد أن شخصًا يحذف مشاركته لاحقًا. ويمكننا الاحتفاظ بمخرجات تاريخية تراعي الخصوصية ما دامت المحادثة الأصل قائمة أو كان المشروع الأصل قائمًا. ويؤدي حذف مقترح أو حساب مؤلفه إلى استبدال نص المقترح الشخصي المتأثر بـ '[deleted]' في نقاط الحفظ لدينا، وإزالة ترجماته وبيانات نسبته العلنية إلى مؤلفه من تلك العروض. ونطبّق التنقيح نفسه على الملفات المصدّرة المتأثرة والنسخ الأخرى الخاضعة لسيطرتنا؛ وتخضع بيانات استرداد الحساب الخاصة للقسم 4.2. ويمكن أن تظل أعداد الموافقة/عدم الموافقة/التجاوز التاريخية الآمنة وغيرها من النتائج الرقمية ثابتة دون الاحتفاظ بارتباطها بحساب المؤلف أو بالنص الأصلي. ولا يعيد هذا الحذف إجراء الحسابات الرقمية الأصلية أو توليد تسميات الذكاء الاصطناعي (AI) التاريخية أو ملخصاته التاريخية أو ترجماتها. وتُعد أوصاف الذكاء الاصطناعي (AI) المخزّنة مخرجات تاريخية منفصلة، وتظل خاضعة لحقوق المحو المنطبقة وحدود الاحتفاظ المشروع. وعندما يتطلب وصف ذكاء اصطناعي (AI) في ذاته المحو، نزيل المخرجات المخزّنة القائمة والترجمات المتأثرة أو ننقّحها دون توليد بديل لنقطة الحفظ التاريخية. وقد يؤدي محو المدخلات المنطبق إلى إزالة مصفوفة تاريخية مع بقاء النتائج المحفوظة الآمنة. ولا تكون النتائج التجميعية الصغيرة وأنماط التصويت الفردية مجهولة الهوية تلقائيًا؛ وتظل المخرجات الكاشفة للهوية خاضعة للحقوق المنطبقة وحدود الاحتفاظ المشروع. ويؤدي حذف محادثة أو مشروع إلى إزالة تقريره التاريخي المملوك له وشبكة مشاركته أيضًا. ",
+              " 4.3. تسجّل نقاط الحفظ التاريخية النتائج في وقت معيّن. ولا يُعاد حساب أرقامها أو أحجام مجموعاتها أو مراتبها بأثر رجعي لمجرد أن شخصًا يحذف مشاركته لاحقًا. ويمكننا الاحتفاظ بمخرجات تاريخية تراعي الخصوصية ما دامت المحادثة الأصل قائمة أو كان المشروع الأصل قائمًا. ويؤدي حذف مقترح أو حساب مؤلفه إلى استبدال نص المقترح الشخصي المتأثر بـ '[محذوفة]' في نقاط الحفظ لدينا، وإزالة ترجماته وبيانات نسبته العلنية إلى مؤلفه من تلك العروض. لا تتضمن ملفات النشاط المصدَّرة حديثًا المقترح الشخصي المحذوف. ويتناول القسم 4.4 الملفات التي سبق إنشاؤها، والقسم 4.2 البيانات الخاصة باسترداد الحساب. ويمكن أن تظل أعداد الموافقة أو عدم الموافقة أو عدم التأكد التاريخية الآمنة وغيرها من النتائج الرقمية ثابتة دون الاحتفاظ بارتباطها بحساب المؤلف أو بالنص الأصلي. ولا يعيد هذا الحذف إجراء الحسابات الرقمية الأصلية أو توليد تسميات الذكاء الاصطناعي (AI) التاريخية أو ملخصاته التاريخية أو ترجماتها. وتُعد أوصاف الذكاء الاصطناعي (AI) المخزّنة مخرجات تاريخية منفصلة، وتظل خاضعة لحقوق المحو المنطبقة وحدود الاحتفاظ المشروع. وعندما يتطلب وصف ذكاء اصطناعي (AI) في ذاته المحو، نزيل المخرجات المخزّنة القائمة والترجمات المتأثرة أو ننقّحها دون توليد بديل لنقطة الحفظ التاريخية. وقد يؤدي محو المدخلات المنطبق إلى إزالة مصفوفة تاريخية مع بقاء النتائج المحفوظة الآمنة. ولا تكون النتائج التجميعية الصغيرة وأنماط التصويت الفردية مجهولة الهوية تلقائيًا؛ وتظل المخرجات الكاشفة للهوية خاضعة للحقوق المنطبقة وحدود الاحتفاظ المشروع. ويؤدي حذف محادثة أو مشروع إلى إزالة تقريره التاريخي المملوك له وشبكة مشاركته أيضًا. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. تبقى الموارد الثابتة والملفات المرفوعة المرتبطة بمنظمة أو مشروع ما دامت لازمة لذلك الكيان أو لأي مرجع مشترك آخر صالح. ويؤدي حذف الكيان الأصل أو إزالة مورد مملوك حصريًا إلى بدء التنظيف؛ ولا تسري على الموارد النشطة مدة انتهاء السجلات أو النسخ الاحتياطية. ويكون لملفات تصدير المحادثات المنشأة موعد انتهاء لطلب التصدير يُعرض للمستخدم، ويبلغ عادة 30 يومًا وفق الإعداد الافتراضي، ويسري على ملفاتها الفردية وحزمها القابلة للتنزيل. وقد يقتضي الحذف أو المحو المنطبق إبطال ملفات القيم المفصولة بفواصل (CSVs) أو حزم ZIP أو غيرها من تنسيقات التصدير المتأثرة أو إزالتها أو إعادة إنشائها قبل ذلك الموعد؛ ولا يشكّل موعد الانتهاء المعتاد إذنًا بمواصلة توزيع معلومات ممحوة. وتُزال الموارد المشتركة عندما لا يعود أي طلب مستوفٍ للشروط بحاجة إليها، ويُعاد التنظيف عند الفشل. ولا يؤدي انتهاء صلاحية الكائن لدينا أو حذفه إلى محو النسخة التي نزّلها المتلقي. ",
+              " 4.4. تبقى الموارد الثابتة والملفات المرفوعة المرتبطة بمنظمة أو بمشروع ما دامت تلك الجهة بحاجة إليها أو ما دام هناك مرجع مشترك صالح آخر يستخدمها. ويبدأ التنظيف عند حذف الجهة الأصلية أو إزالة مورد يخصّها وحدها. ولا تسري مدة الاحتفاظ بالسجلات والنسخ الاحتياطية على الموارد النشطة. وتنتهي صلاحية ملفات تصدير المحادثات في التاريخ المعروض، وعادةً بعد 30 يومًا. ولا يؤدي تغيير مشاركتك إلى تعديل ملف موجود تلقائيًا. وإذا استلزم المحو اتخاذ إجراء قبل ذلك، نوقف توزيع المعلومات المعنية، مثلًا بإزالة الملف أو استبداله بنسخة حُذفت منها تلك المعلومات. ولا تؤدي إزالة ملف من Agora إلى محو النسخة التي نزّلها أحد المستلمين. ",
             ],
           },
           {
@@ -6878,7 +6921,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. تتيح لك أدوات التحكم المتاحة حذف مقترحاتك ومحادثاتك، وسحب الأصوات أو إجابات الاستبيانات، وتغيير مشاركتك في الترتيب حيثما يكون ذلك مدعومًا، وإدارة التفضيلات واللغات. ويمكن للمالكين المصرّح لهم حذف مستندات المشاريع أو عناصر الترتيب أو المحادثات أو المشاريع ضمن حدود صلاحياتهم. ويؤدي حذف مقترح أو حسابك إلى استبدال نص المقترح الشخصي المتأثر بـ '[deleted]' في نقاط الحفظ لدينا، وإزالة ترجماته وبيانات نسبته العلنية إلى مؤلفه من تلك العروض. ولا يلزم حذف كل مقترح على حدة قبل حذف حسابك للحصول على ذلك التنقيح. ويُخفى المحتوى الفردي المحذوف صراحة فورًا، ولا يخضع لمهلة استرداد الحساب البالغة 15 يومًا؛ ولا يعيد استرداد الحساب المحتوى المحذوف بصورة مستقلة أو الأصوات المسحوبة. ولا يجوز بقاء المخرجات الرقمية التاريخية إلا بموجب قواعد نقاط الحفظ المراعية للخصوصية الواردة في القسم 4.3. ",
+              " 6.5. تتيح لك أدوات التحكم المتاحة حذف مقترحاتك ومحادثاتك، وسحب الأصوات أو إجابات الاستبيانات، وتغيير مشاركتك في الترتيب حيثما يكون ذلك مدعومًا، وإدارة التفضيلات واللغات. ويمكن للمالكين المصرّح لهم حذف مستندات المشاريع أو عناصر الترتيب أو المحادثات أو المشاريع ضمن حدود صلاحياتهم. ويؤدي حذف مقترح أو حسابك إلى استبدال نص المقترح الشخصي المتأثر بـ '[محذوفة]' في نقاط الحفظ لدينا، وإزالة ترجماته وبيانات نسبته العلنية إلى مؤلفه من تلك العروض. ولا يلزم حذف كل مقترح على حدة قبل حذف حسابك للحصول على ذلك التنقيح. ويُخفى المحتوى الفردي المحذوف صراحة فورًا، ولا يخضع لمهلة استرداد الحساب البالغة 15 يومًا؛ ولا يعيد استرداد الحساب المحتوى المحذوف بصورة مستقلة أو الأصوات المسحوبة. ولا يجوز بقاء المخرجات الرقمية التاريخية إلا بموجب قواعد نقاط الحفظ المراعية للخصوصية الواردة في القسم 4.3. ",
             ],
           },
           {
@@ -6957,7 +7000,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["فورًا:"],
                   },
-                  " يُعطّل الوصول إلى الحساب والمصادقة المعتادة، وتُلغى الجلسات القائمة. وتُستبعد المقترحات المقدّمة من خلال مشاركتك الشخصية من العروض الحالية والتحليل. ويُستبدل نصها بـ '[deleted]' في نقاط الحفظ لدينا، دون ترجماتها أو اسم المستخدم أو رابط الملف الشخصي؛ كما تُبطل أو تُنقّح الملفات المصدّرة المتأثرة والعروض الأخرى الخاضعة لسيطرتنا. ويمكن لأصوات الموافقة/عدم الموافقة/التجاوز التي أدليت بها على مقترحات أخرى مستوفية للشروط والمحتفظ بها بصورة مشروعة أن تظل مساهمة؛ ولا يسحبها إغلاق الحساب وحده. ويُوقف إرسال البريد الإلكتروني المرتبط بحسب الاقتضاء. وتُعالج النسخ التي سبق تنزيلها أو نشرها عبر خدمات مستقلة بموجب القسم 3.6. ",
+                  " يُعطّل الوصول إلى الحساب والمصادقة المعتادة، وتُلغى الجلسات القائمة. وتُستبعد المقترحات المقدّمة من خلال مشاركتك الشخصية من العروض الحالية والتحليل. ويُستبدل نصها بـ '[محذوفة]' في نقاط الحفظ لدينا، دون ترجماتها أو اسم المستخدم أو رابط الملف الشخصي. لا تتضمن ملفات النشاط المصدَّرة حديثًا مقترحاتك الشخصية أو إجاباتك الفردية عن الاستبيانات؛ ويوضّح القسم 4.4 ما يحدث للملفات الموجودة. ويمكن للأصوات التي أدليت بها على مقترحات أخرى مستوفية للشروط (أوافق أو لا أوافق أو غير متأكد) أن تظل محسوبة ما دام الاحتفاظ بها مشروعًا. فإغلاق حسابك لا يسحبها تلقائيًا. ويُوقف إرسال البريد الإلكتروني المرتبط بحسب الاقتضاء. وتُعالج النسخ التي سبق تنزيلها أو نشرها عبر خدمات مستقلة بموجب القسم 3.6. ",
                 ],
               },
               {
@@ -7016,13 +7059,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " يزيل التنظيف النهائي بيانات اعتماد الحساب وارتباطات الأجهزة والإعدادات الخاصة وتفاصيل المصادقة والتسليم غير الضرورية وسجلات المشاركة الخاصة، مع مراعاة الاستثناءات المقيّدة المحدّدة الموضّحة أعلاه. ويمحو نهائيًا النص المصدر للمقترحات الشخصية المتأثرة وإصداراتها وترجماتها من النسخ الخاضعة لسيطرتنا في الأنظمة الحية، بما في ذلك بيانات الاسترداد الخاصة. وتبقى إدخالاتها في نقاط الحفظ '[deleted]' حيث يُحتفظ بمخرجات رقمية آمنة وثابتة. ويزيل التنظيف ارتباطات الحساب وبيانات الاعتماد غير الضرورية وتخصيص المجموعات المرتبط بالحساب. ويمكن أن تبقى بنية التصويت الضرورية الخاصة بكل محادثة بموجب القسم 4.2؛ وهي ليست ملف حساب يمكن الوصول إليه. ",
+                  " يزيل التنظيف النهائي بيانات اعتماد الحساب وارتباطات الأجهزة والإعدادات الخاصة وتفاصيل المصادقة والتسليم غير الضرورية وسجلات المشاركة الخاصة، مع مراعاة الاستثناءات المقيّدة المحدّدة الموضّحة أعلاه. ويمحو نهائيًا النص المصدر للمقترحات الشخصية المتأثرة وإصداراتها وترجماتها من النسخ الخاضعة لسيطرتنا في الأنظمة الحية، بما في ذلك بيانات الاسترداد الخاصة. وتبقى إدخالاتها في نقاط الحفظ '[محذوفة]' حيث يُحتفظ بمخرجات رقمية آمنة وثابتة. ويزيل التنظيف ارتباطات الحساب وبيانات الاعتماد غير الضرورية وتخصيص المجموعات المرتبط بالحساب. ويمكن أن تبقى بنية التصويت الضرورية الخاصة بكل محادثة بموجب القسم 4.2؛ وهي ليست ملف حساب يمكن الوصول إليه. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " يخضع حذف الحساب والحذف الصريح للمقترح لقاعدة العرض '[deleted]' في نقاط الحفظ وتنقيح النص نفسها. ويكمن الفرق في توقيت الاسترداد: إذ يحتفظ حذف الحساب بصورة خاصة بمصادر قابلة للاسترداد لمدة 15 يومًا، بينما لا توجد فترة استرداد للمقترحات المحذوفة بصورة مستقلة. ويمكن أن تظل أرقام نقاط الحفظ التاريخية ثابتة، ولا يُعاد توليد أوصاف الذكاء الاصطناعي (AI) التاريخية ضمن الحذف. ويُعالج المحو المنطبق للمعلومات في وصف ذكاء اصطناعي (AI) مخزّن بإزالة المخرجات القائمة أو تنقيحها بموجب القسم 4.3، دون توليد بديل. وقد تظل أنماط التصويت الفردية والنتائج التجميعية الصغيرة كاشفة لهوية شخص من خلال سياقها؛ ولا تُعامل إزالة روابط الحساب وحدها بوصفها إخفاءً للهوية أو إذنًا بالاحتفاظ غير المحدود. ",
+                  " يخضع حذف الحساب والحذف الصريح للمقترح لقاعدة العرض '[محذوفة]' في نقاط الحفظ وتنقيح النص نفسها. ويكمن الفرق في توقيت الاسترداد: إذ يحتفظ حذف الحساب بصورة خاصة بمصادر قابلة للاسترداد لمدة 15 يومًا، بينما لا توجد فترة استرداد للمقترحات المحذوفة بصورة مستقلة. ويمكن أن تظل أرقام نقاط الحفظ التاريخية ثابتة، ولا يُعاد توليد أوصاف الذكاء الاصطناعي (AI) التاريخية ضمن الحذف. ويُعالج المحو المنطبق للمعلومات في وصف ذكاء اصطناعي (AI) مخزّن بإزالة المخرجات القائمة أو تنقيحها بموجب القسم 4.3، دون توليد بديل. وقد تظل أنماط التصويت الفردية والنتائج التجميعية الصغيرة كاشفة لهوية شخص من خلال سياقها؛ ولا تُعامل إزالة روابط الحساب وحدها بوصفها إخفاءً للهوية أو إذنًا بالاحتفاظ غير المحدود. ",
                 ],
               },
               {
@@ -7209,7 +7252,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Última actualización"],
           },
-          ": 2026/11/30 (AAAA/MM/DD)",
+          ": 2026/12/04 (AAAA/MM/DD)",
         ],
       },
       {
@@ -7249,13 +7292,13 @@ export const privacyPolicyContent = {
           {
             tag: "h2",
             children: [
-              "Visibilidad del contenido y registros de participación",
+              "Agora es una plataforma pública en la que se participa con seudónimo",
             ],
           },
           {
             tag: "p",
             children: [
-              " Las conversaciones, los enunciados, los elementos de clasificación, las páginas de proyectos y los resultados públicos que se hayan publicado pueden, por lo general, consultarse sin una cuenta, con sujeción a las restricciones de acceso que se hayan establecido. La información sobre la participación también puede comunicarse mediante las exportaciones permitidas que se describen a continuación. Las credenciales de autenticación, las claves privadas y los ajustes privados de la cuenta no se publican como parte de dichas exportaciones. Los identificadores de participantes, el contenido y otros elementos del contexto pueden permitir vincular los registros con una persona. ",
+              "La mayoría de los contenidos publicados en Agora, incluidos los enunciados y los resultados públicos, pueden leerse sin cuenta. Usted participa con un nombre de usuario que no tiene por qué ser su nombre real. El seudónimo no garantiza el anonimato: lo que escriba o su forma de votar pueden identificarle. Como se explica a continuación, solo los organizadores autorizados tienen acceso a ciertos datos de participación.",
             ],
           },
           {
@@ -7396,31 +7439,52 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Los votos individuales, las respuestas a encuestas y las elecciones de clasificación están asociados a su cuenta en nuestros servidores mientras se conserve esa asociación. Su comunicación depende de las reglas de la actividad y de exportación; no se garantiza que todos sean confidenciales. Los organizadores autorizados pueden acceder a las respuestas individuales a encuestas y a los resultados completos, incluso mediante exportaciones. ",
+                  "Vinculamos los votos, las respuestas a encuestas y las decisiones de clasificación a su cuenta mientras conservamos ese vínculo. Que un resultado sea público no convierte por sí solo en públicas las decisiones individuales en las que se basa.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Los resultados agregados públicos de las encuestas pueden ocultarse para reducir la divulgación de información sobre grupos pequeños. El acceso de los organizadores puede incluir resultados agregados sin esas ocultaciones. La agregación o la sustitución de un identificador (ID) de cuenta no convierte, por sí sola, la información en anónima.",
+                  "El personal o los organizadores que tramitan las denuncias pueden consultar esas denuncias, los motivos de las decisiones de moderación y, cuando corresponda, la identidad de quienes denunciaron o de los administradores implicados.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: [
+              "¿Qué información sobre mi participación se puede descargar?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Puede solicitar un libro de Excel (XLSX) o un archivo ZIP con tablas Parquet para su análisis. Se aplican las mismas reglas de privacidad a ambos formatos. Lo que puede descargar depende de sus permisos.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: [
+                      "Cualquier persona con acceso a la conversación. ",
+                    ],
+                  },
+                  "Si la exportación está habilitada, los usuarios registrados y los invitados con una cuenta vinculada al dispositivo pueden descargar los enunciados visibles y sus fechas de publicación, aunque no hayan participado. El archivo incluye los totales de votos y los resultados de grupos de opinión y encuestas que estén disponibles en el informe. En los resultados públicos de las encuestas pueden ocultarse los recuentos pequeños. El archivo público no indica los nombres de usuario de los participantes, sus votos o respuestas individuales ni quién pertenece a cada grupo.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Cuando las exportaciones estén habilitadas, los usuarios registrados y los invitados con cuenta basada en el dispositivo que tengan acceso a una conversación pueden solicitar y descargar sus exportaciones estándar, aunque no sean organizadores ni participantes. Las exportaciones estándar de enunciados, como comments.csv, incluyen el texto de los enunciados, identificadores de autor reasignados, marcas de tiempo y totales de votos de acuerdo, desacuerdo o abstención; los archivos públicos de encuestas pueden incluir preguntas, opciones de respuesta y los resultados agregados permitidos. Los archivos de respuestas individuales a encuestas y de resultados completos de encuestas requieren permisos de nivel de propietario. Un enlace de conversación no garantiza la confidencialidad, ni siquiera en el caso de conversaciones no listadas.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Cuando se ofrezca votes.csv u otra exportación de votos individuales, sus registros pueden incluir valores individuales de acuerdo, desacuerdo o abstención, identificadores de votantes o participantes, referencias a enunciados y marcas de tiempo. Las exportaciones de respuestas a encuestas disponibles con permisos de nivel de propietario pueden incluir identificadores de participantes, opciones seleccionadas, respuestas de texto libre, el estado de la respuesta y las fechas y horas de creación, actualización y finalización; las exportaciones de resultados completos de encuestas pueden incluir resultados agregados sin las ocultaciones aplicadas a grupos pequeños en la versión pública. El contenido y los destinatarios permitidos de una exportación de participación individual se comunican en la funcionalidad antes de participar. El formato de archivo de una exportación no convierte sus registros en anónimos ni amplía el grupo de personas autorizadas a recibirlos.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " Las denuncias, las explicaciones de moderación y las identidades pertinentes de denunciantes y administradores están a disposición del personal o de los organizadores autorizados responsables de gestionarlas, en lugar de formar parte de un historial público de actividad. ",
+                  {
+                    tag: "strong",
+                    children: ["Organizadores con permisos de propietario. "],
+                  },
+                  "Estos organizadores pueden relacionar su nombre de usuario con sus enunciados, sus grupos de opinión y sus respuestas guardadas a las encuestas. Pueden ver las opciones elegidas, las respuestas escritas y las preguntas opcionales que figuran como omitidas, aunque nunca haya votado o no haya terminado la encuesta. Si continúa sin responder a una pregunta opcional, esta se registra como omitida. Si vuelve atrás o cierra la encuesta, no se guardan los cambios en la pregunta actual. Si Agora registró que terminó la encuesta, los organizadores pueden verlo incluso cuando ya no queda ninguna respuesta. También pueden consultar los totales sin las restricciones públicas sobre los recuentos pequeños. Los votos individuales solo se incluyen si el organizador los solicita y Agora puede verificar cuáles se contabilizaron en el informe. Cada registro indica el enunciado, su elección (de acuerdo, en desacuerdo o con dudas) y el momento en que se registró.",
                 ],
               },
             ],
@@ -7428,19 +7492,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " En comments.csv, el campo author-name contiene el nombre que aparece junto a su enunciado. Si no se muestra ningún nombre, queda vacío. Su nombre de usuario público de Agora permite vincular su actividad en distintas conversaciones. Si se genera un seudónimo para una conversación, solo se utiliza en ella. ",
+              "Un mismo número de participante vincula sus registros dentro de una exportación. Incluso en una exportación pública, alguien podría relacionar un enunciado y su marca de tiempo con su nombre de usuario en Agora. No exportamos sus datos de acceso ni de verificación, pero alguien podría reconocerle por lo que escriba.",
             ],
           },
           {
             tag: "p",
             children: [
-              " Dentro de una misma exportación, quien pueda ver dos registros con el mismo identificador de participante o el mismo seudónimo de la conversación puede saber que corresponden a la misma persona. Esto incluye sus votos y respuestas a encuestas, aunque nunca publique un enunciado. Solo quienes tengan permisos de propietario pueden ver las respuestas individuales a encuestas. Incluso con un seudónimo, alguien podría reconocerle por sus palabras, las marcas de tiempo o sus patrones de voto. Las direcciones de correo electrónico de autenticación no se incluyen en el CSV estándar de respuestas individuales a encuestas; aun así, una respuesta puede contener datos de contacto que usted decida facilitar. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Las exportaciones descargables pueden facilitarse como archivos CSV, archivos ZIP que contengan varios archivos u otros formatos compatibles de hojas de cálculo, datos estructurados o informes. Los futuros tipos de exportación podrían incluir nombres de usuario mostrados públicamente como atribución de autoría, así como etiquetas de participantes, contenido publicado y la participación o los resultados autorizados para esa exportación. Identificaremos las comunicaciones adicionales de atribución o participación y sus destinatarios antes de que resulten aplicables, con la información o el consentimiento que exija la ley. Esto no autoriza a exportar credenciales privadas de autenticación ni a ampliar el acceso a respuestas restringidas. Se aplican las mismas reglas de acceso, conservación y eliminación con independencia del formato de archivo. Los destinatarios pueden conservar y combinar los archivos descargados y podrían volver a publicarlos de forma independiente; esa nueva publicación sigue sujeta a la legislación aplicable y a las restricciones pertinentes. Nuestro procedimiento de eliminación no puede borrar de forma remota todas las copias conservadas de manera independiente, como se explica en la sección 3.6. ",
+              "Si borra una respuesta opcional, una nueva exportación puede indicar que omitió la pregunta, pero no mostrará su respuesta anterior. Si retira su participación en la encuesta o elimina su cuenta, las nuevas exportaciones excluyen sus respuestas individuales. Los totales del informe aún pueden reflejar su participación anterior. Estos cambios no modifican los archivos ya generados (sección 4.4). Quien solicita la exportación recibe un enlace de descarga temporal. Cualquier persona que reciba ese enlace puede usarlo mientras siga vigente. Los destinatarios pueden conservar o compartir las copias descargadas, que no podemos recuperar (sección 3.6). Antes de comunicar datos de una forma nueva, explicamos qué se compartirá y con quién, y le avisamos o solicitamos su consentimiento cuando lo exige la ley.",
             ],
           },
           {
@@ -7877,13 +7935,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["Acciones que realiza"],
                           },
-                          " (Conversaciones, enunciados, votos de acuerdo, desacuerdo o abstención, elecciones y respuestas de texto libre en encuestas, y comparaciones de mejor y peor opción para clasificaciones) ",
+                          " (Conversaciones, enunciados, votos de acuerdo, desacuerdo o duda, elecciones y respuestas de texto libre en encuestas, y comparaciones de mejor y peor opción para clasificaciones) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " Para publicar el contenido que envíe, registrar su participación, reanudar sesiones de clasificación y ofrecer resultados actuales e históricos. Los registros de participación incluyen la asociación con la cuenta, marcas de tiempo, conjuntos de candidatos y orden de las comparaciones, y el estado de respuesta y finalización de encuestas. Eliminar un enunciado o su cuenta retira los enunciados personales afectados de las vistas y los análisis actuales y sustituye su texto por '[deleted]' en nuestros puntos de control, sin mostrar sus traducciones, su nombre de usuario ni el enlace a su perfil. La recuperación de la cuenta y la limpieza permanente se rigen por la sección 6.7. Los votos de acuerdo, desacuerdo o abstención conservados lícitamente pueden seguir contribuyendo a otros enunciados que cumplan los requisitos conforme a las secciones 4 y 6.7. Los organizadores autorizados pueden acceder a las respuestas y los resultados de encuestas descritos en la sección 3. ",
+                          " Para publicar su contenido, registrar su participación, reanudar las sesiones de clasificación y permitir la consulta y el análisis de los resultados, entre otros medios mediante las exportaciones públicas y las reservadas a propietarios descritas anteriormente. Los registros de participación incluyen la asociación con la cuenta, marcas de tiempo, conjuntos de candidatos y orden de las comparaciones, y el estado de respuesta y finalización de encuestas. Eliminar un enunciado o su cuenta retira los enunciados personales afectados de las vistas y los análisis actuales y sustituye su texto por '[eliminada]' en nuestros puntos de control, sin mostrar sus traducciones, su nombre de usuario ni el enlace a su perfil. La recuperación de la cuenta y la limpieza permanente se rigen por la sección 6.7. Los votos de acuerdo, desacuerdo o duda conservados lícitamente pueden seguir contribuyendo a otros enunciados que cumplan los requisitos conforme a las secciones 4 y 6.7. ",
                         ],
                       },
                       {
@@ -8308,13 +8366,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Otros visitantes, para el contenido publicado, las atribuciones públicas, los datos de contacto y los resultados públicos, incluidos los identificadores de participantes, los nombres de usuario facilitados como atribución pública previamente comunicada y los votos individuales incluidos en exportaciones permitidas solicitadas por usuarios registrados o invitados con cuenta basada en el dispositivo que tengan acceso a la conversación;",
+                  "Otros visitantes, en relación con el contenido publicado, la atribución pública de autoría, los datos de contacto públicos y los resultados. Quienes tengan acceso a una conversación también pueden solicitar su exportación pública en los términos descritos anteriormente;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Los organizadores autorizados y el personal de organizaciones o proyectos, para administrar conversaciones, respuestas individuales a encuestas, resultados privados o completos, exportaciones permitidas y moderación. Los identificadores de participantes compartidos pueden vincular respuestas, enunciados y los votos individuales incluidos entre los archivos exportados. Los destinatarios pueden asociar esos identificadores con nombres de usuario o personas comparando el texto público de los enunciados, marcas de tiempo u otra información. Los organizadores son responsables de su propio uso posterior autorizado y de cualquier información adicional que recopilen;",
+                  "Organizadores autorizados y personal de la organización o del proyecto, para gestionar y moderar las conversaciones. Solo quienes tengan permisos de propietario reciben la exportación restringida descrita anteriormente. Los organizadores son responsables de su propio uso de los datos y de la información adicional que recopilen;",
                 ],
               },
               {
@@ -8381,7 +8439,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. La eliminación de un enunciado y la eliminación de su cuenta utilizan la misma regla de supresión del texto de los enunciados: los enunciados personales afectados se retiran de las vistas actuales y de los análisis futuros, y su texto se sustituye por '[deleted]' en nuestros puntos de control, sin traducciones, nombre de usuario ni enlace al perfil. La eliminación de la cuenta aplica esta regla a los enunciados enviados mediante su participación personal. Durante el plazo de recuperación de 15 días de la cuenta, el texto de origen, las traducciones y las asociaciones necesarias para la recuperación se conservan de forma privada; se suprimen de manera permanente una vez finalizado ese plazo, conforme a la sección 6.7. La eliminación explícita de un enunciado no tiene plazo de recuperación. La eliminación de la cuenta no retira por sí misma sus votos de acuerdo, desacuerdo o abstención sobre otros enunciados que cumplan los requisitos. Los patrones de votación utilizados en los análisis en curso pueden permanecer como participación diferenciada y específica de la conversación mientras sean necesarios y lícitos para continuar el análisis de la conversación que subsista, incluida una finalidad de reapertura justificada, sin conservar su asociación con la cuenta, el correo electrónico o el teléfono tras la limpieza permanente. No se garantiza que los patrones de votación individuales sean anónimos por el mero hecho de eliminar esa asociación. Sus derechos de retirada y de supresión siguen siendo aplicables. ",
+              " 4.2. La eliminación de un enunciado y la eliminación de su cuenta utilizan la misma regla de supresión del texto de los enunciados: los enunciados personales afectados se retiran de las vistas actuales y de los análisis futuros, y su texto se sustituye por '[eliminada]' en nuestros puntos de control, sin traducciones, nombre de usuario ni enlace al perfil. La eliminación de la cuenta aplica esta regla a los enunciados enviados mediante su participación personal. Durante el plazo de recuperación de 15 días de la cuenta, el texto de origen, las traducciones y las asociaciones necesarias para la recuperación se conservan de forma privada; se suprimen de manera permanente una vez finalizado ese plazo, conforme a la sección 6.7. La eliminación explícita de un enunciado no tiene plazo de recuperación. La eliminación de la cuenta no retira por sí misma sus votos de acuerdo, desacuerdo o duda sobre otros enunciados que cumplan los requisitos. Los patrones de votación utilizados en los análisis en curso pueden permanecer como participación diferenciada y específica de la conversación mientras sean necesarios y lícitos para continuar el análisis de la conversación que subsista, incluida una finalidad de reapertura justificada, sin conservar su asociación con la cuenta, el correo electrónico o el teléfono tras la limpieza permanente. No se garantiza que los patrones de votación individuales sean anónimos por el mero hecho de eliminar esa asociación. Sus derechos de retirada y de supresión siguen siendo aplicables. ",
             ],
           },
           {
@@ -8399,13 +8457,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. Los puntos de control históricos registran los resultados en un momento determinado. Sus cifras, tamaños de grupo y posiciones no se recalculan retrospectivamente por el mero hecho de que alguien elimine posteriormente su participación. Podemos conservar resultados históricos que no comprometan la privacidad mientras siga existiendo su conversación o proyecto principal. La eliminación de un enunciado o de la cuenta de su autor sustituye el texto del enunciado personal afectado por '[deleted]' en nuestros puntos de control y retira sus traducciones y la atribución pública de su autoría de esas vistas. Aplicamos la misma ocultación a las exportaciones afectadas y a otras copias bajo nuestro control; los datos privados de recuperación de cuentas se rigen por la sección 4.2. Los recuentos históricos de acuerdo, desacuerdo o abstención y otros resultados numéricos que no comprometan la privacidad pueden permanecer congelados sin conservar el vínculo con la cuenta del autor ni el texto original. Esta eliminación no vuelve a ejecutar el cálculo numérico original ni regenera las etiquetas históricas de AI, los resúmenes ni sus traducciones. Las descripciones de AI almacenadas son resultados históricos independientes y siguen sujetas a los derechos de supresión aplicables y a los límites de conservación lícita. Cuando una descripción de AI requiera por sí misma supresión, retiramos u ocultamos el resultado ya almacenado y las traducciones afectadas sin generar un sustituto para el punto de control histórico. La supresión aplicable de datos de entrada puede eliminar una matriz histórica mientras se conservan los resultados guardados que no comprometan la privacidad. Los resultados agregados pequeños y los patrones de votación individuales no son automáticamente anónimos; los resultados identificativos siguen sujetos a los derechos aplicables y a los límites de conservación lícita. Eliminar una conversación o un proyecto también retira el informe histórico y el grafo de participación que le pertenecen. ",
+              " 4.3. Los puntos de control históricos registran los resultados en un momento determinado. Sus cifras, tamaños de grupo y posiciones no se recalculan retrospectivamente por el mero hecho de que alguien elimine posteriormente su participación. Podemos conservar resultados históricos que no comprometan la privacidad mientras siga existiendo su conversación o proyecto principal. La eliminación de un enunciado o de la cuenta de su autor sustituye el texto del enunciado personal afectado por '[eliminada]' en nuestros puntos de control y retira sus traducciones y la atribución pública de su autoría de esas vistas. Las nuevas exportaciones excluyen el enunciado personal eliminado. La sección 4.4 trata los archivos ya generados y la sección 4.2, los datos privados de recuperación de la cuenta. Los recuentos históricos de acuerdo, desacuerdo o duda y otros resultados numéricos que no comprometan la privacidad pueden permanecer congelados sin conservar el vínculo con la cuenta del autor ni el texto original. Esta eliminación no vuelve a ejecutar el cálculo numérico original ni regenera las etiquetas históricas de AI, los resúmenes ni sus traducciones. Las descripciones de AI almacenadas son resultados históricos independientes y siguen sujetas a los derechos de supresión aplicables y a los límites de conservación lícita. Cuando una descripción de AI requiera por sí misma supresión, retiramos u ocultamos el resultado ya almacenado y las traducciones afectadas sin generar un sustituto para el punto de control histórico. La supresión aplicable de datos de entrada puede eliminar una matriz histórica mientras se conservan los resultados guardados que no comprometan la privacidad. Los resultados agregados pequeños y los patrones de votación individuales no son automáticamente anónimos; los resultados identificativos siguen sujetos a los derechos aplicables y a los límites de conservación lícita. Eliminar una conversación o un proyecto también retira el informe histórico y el grafo de participación que le pertenecen. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. Los recursos estáticos y los archivos subidos asociados a una organización o proyecto permanecen mientras los necesite esa entidad u otra referencia compartida válida. La eliminación de la entidad principal o la retirada de un recurso de propiedad exclusiva desencadena su limpieza; a los recursos activos no se les aplica el plazo de vencimiento de registros o copias de seguridad. Las exportaciones de conversaciones generadas tienen una fecha de vencimiento de la solicitud que se muestra al usuario, normalmente de 30 días con la configuración predeterminada, aplicable a sus archivos individuales y paquetes descargables. La eliminación o una supresión aplicable puede exigir la invalidación, retirada o regeneración anticipada de los CSV, paquetes ZIP y otros formatos de exportación afectados; el vencimiento ordinario no autoriza a seguir distribuyendo información suprimida. Los archivos y objetos compartidos se eliminan cuando ninguna solicitud que cumpla los requisitos siga necesitándolos, y la limpieza se reintenta en caso de fallo. El vencimiento o la eliminación de nuestro objeto no borra la copia descargada por un destinatario. ",
+              " 4.4. Los recursos estáticos y los archivos subidos asociados a una organización o proyecto se conservan mientras los necesite esa entidad u otra referencia compartida válida. La eliminación de la entidad o de un recurso que le pertenezca en exclusiva inicia la limpieza; los plazos de conservación de registros y copias de seguridad no se aplican a los recursos activos. Las exportaciones de conversaciones caducan en la fecha indicada, normalmente al cabo de 30 días. Los cambios en su participación no modifican automáticamente un archivo existente. Si el derecho de supresión exige actuar antes, dejamos de distribuir la información afectada, por ejemplo, retirando el archivo o sustituyéndolo por una copia sin esa información. Retirar un archivo de Agora no borra la copia que haya descargado un destinatario. ",
             ],
           },
           {
@@ -8694,7 +8752,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Los controles disponibles le permiten eliminar sus propios enunciados o conversaciones, retirar votos o respuestas a encuestas, modificar su participación en clasificaciones cuando se admita y gestionar preferencias e idiomas. Los propietarios autorizados pueden eliminar documentos de proyectos, elementos de clasificación, conversaciones o proyectos dentro de sus permisos. Eliminar un enunciado o su cuenta sustituye el texto del enunciado personal afectado por '[deleted]' en nuestros puntos de control y retira sus traducciones y la atribución pública de su autoría de esas vistas. No es necesario eliminar cada enunciado por separado antes de eliminar su cuenta para obtener esa supresión del texto. La eliminación explícita de contenido individual lo oculta de inmediato y no está sujeta al plazo de recuperación de 15 días de la cuenta; la recuperación de la cuenta no restablece el contenido eliminado de forma independiente ni los votos retirados. Los resultados numéricos históricos solo pueden permanecer conforme a las reglas de puntos de control que protegen la privacidad de la sección 4.3. ",
+              " 6.5. Los controles disponibles le permiten eliminar sus propios enunciados o conversaciones, retirar votos o respuestas a encuestas, modificar su participación en clasificaciones cuando se admita y gestionar preferencias e idiomas. Los propietarios autorizados pueden eliminar documentos de proyectos, elementos de clasificación, conversaciones o proyectos dentro de sus permisos. Eliminar un enunciado o su cuenta sustituye el texto del enunciado personal afectado por '[eliminada]' en nuestros puntos de control y retira sus traducciones y la atribución pública de su autoría de esas vistas. No es necesario eliminar cada enunciado por separado antes de eliminar su cuenta para obtener esa supresión del texto. La eliminación explícita de contenido individual lo oculta de inmediato y no está sujeta al plazo de recuperación de 15 días de la cuenta; la recuperación de la cuenta no restablece el contenido eliminado de forma independiente ni los votos retirados. Los resultados numéricos históricos solo pueden permanecer conforme a las reglas de puntos de control que protegen la privacidad de la sección 4.3. ",
             ],
           },
           {
@@ -8773,7 +8831,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["De inmediato:"],
                   },
-                  " Se deshabilitan el acceso a la cuenta y la autenticación ordinaria y se revocan las sesiones existentes. Los enunciados enviados mediante su participación personal se excluyen de las vistas y los análisis actuales. Su texto se sustituye por '[deleted]' en nuestros puntos de control, sin sus traducciones, nombre de usuario ni enlace al perfil; las exportaciones afectadas y las demás vistas bajo nuestro control también se invalidan o se oculta en ellas la información afectada. Sus votos de acuerdo, desacuerdo o abstención conservados lícitamente sobre otros enunciados que cumplan los requisitos pueden seguir contribuyendo; el cierre de la cuenta por sí solo no los retira. Se detienen los envíos de correo electrónico relacionados según corresponda. Las copias ya descargadas o publicadas mediante servicios independientes se gestionan conforme a la sección 3.6. ",
+                  " Se deshabilitan el acceso a la cuenta y la autenticación ordinaria y se revocan las sesiones existentes. Los enunciados enviados mediante su participación personal se excluyen de las vistas y los análisis actuales. Su texto se sustituye por '[eliminada]' en nuestros puntos de control, sin sus traducciones, nombre de usuario ni enlace al perfil. Las nuevas exportaciones excluyen sus enunciados personales y sus respuestas individuales a encuestas; la sección 4.4 explica qué ocurre con los archivos existentes. Sus votos de acuerdo, desacuerdo o duda conservados lícitamente sobre otros enunciados que cumplan los requisitos pueden seguir contribuyendo; el cierre de la cuenta por sí solo no los retira. Se detienen los envíos de correo electrónico relacionados según corresponda. Las copias ya descargadas o publicadas mediante servicios independientes se gestionan conforme a la sección 3.6. ",
                 ],
               },
               {
@@ -8832,13 +8890,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " La limpieza permanente elimina las credenciales de la cuenta, las asociaciones con dispositivos, los ajustes privados, los detalles innecesarios de autenticación y entrega y los registros privados de participación, con sujeción a las excepciones restringidas específicas descritas anteriormente. Suprime de forma permanente el texto de origen, las versiones y las traducciones de los enunciados personales afectados de las copias de los sistemas en producción bajo nuestro control, incluidos los datos privados de recuperación. Sus entradas en los puntos de control permanecen como '[deleted]' cuando se conservan resultados numéricos congelados que no comprometan la privacidad. La limpieza elimina las asociaciones innecesarias con cuentas o credenciales y la personalización de grupos vinculada a la cuenta. La estructura de votación necesaria y específica de la conversación puede permanecer conforme a la sección 4.2; no constituye un perfil de cuenta accesible. ",
+                  " La limpieza permanente elimina las credenciales de la cuenta, las asociaciones con dispositivos, los ajustes privados, los detalles innecesarios de autenticación y entrega y los registros privados de participación, con sujeción a las excepciones restringidas específicas descritas anteriormente. Suprime de forma permanente el texto de origen, las versiones y las traducciones de los enunciados personales afectados de las copias de los sistemas en producción bajo nuestro control, incluidos los datos privados de recuperación. Sus entradas en los puntos de control permanecen como '[eliminada]' cuando se conservan resultados numéricos congelados que no comprometan la privacidad. La limpieza elimina las asociaciones innecesarias con cuentas o credenciales y la personalización de grupos vinculada a la cuenta. La estructura de votación necesaria y específica de la conversación puede permanecer conforme a la sección 4.2; no constituye un perfil de cuenta accesible. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " La eliminación de la cuenta y la eliminación explícita de un enunciado utilizan la misma visualización de '[deleted]' en los puntos de control y la misma regla de supresión del texto. La diferencia reside en los plazos de recuperación: la eliminación de la cuenta conserva de forma privada las fuentes recuperables durante 15 días, mientras que los enunciados eliminados de manera independiente no tienen plazo de recuperación. Las cifras de los puntos de control históricos pueden permanecer congeladas, y las descripciones históricas de AI no se regeneran como parte de la eliminación. La supresión aplicable de información contenida en una descripción de AI almacenada se realiza retirando u ocultando el resultado existente conforme a la sección 4.3, sin generar un sustituto. Los patrones de votación individuales y los resultados agregados pequeños pueden seguir identificando a alguien por su contexto; la mera eliminación de los vínculos con la cuenta no se considera anonimización ni autorización para una conservación ilimitada. ",
+                  " La eliminación de la cuenta y la eliminación explícita de un enunciado utilizan la misma visualización de '[eliminada]' en los puntos de control y la misma regla de supresión del texto. La diferencia reside en los plazos de recuperación: la eliminación de la cuenta conserva de forma privada las fuentes recuperables durante 15 días, mientras que los enunciados eliminados de manera independiente no tienen plazo de recuperación. Las cifras de los puntos de control históricos pueden permanecer congeladas, y las descripciones históricas de AI no se regeneran como parte de la eliminación. La supresión aplicable de información contenida en una descripción de AI almacenada se realiza retirando u ocultando el resultado existente conforme a la sección 4.3, sin generar un sustituto. Los patrones de votación individuales y los resultados agregados pequeños pueden seguir identificando a alguien por su contexto; la mera eliminación de los vínculos con la cuenta no se considera anonimización ni autorización para una conservación ilimitada. ",
                 ],
               },
               {
@@ -9029,7 +9087,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["تاریخ آخرین به‌روزرسانی"],
           },
-          ": 2026/11/30 (سال/ماه/روز)",
+          ": 2026/12/04 (سال/ماه/روز)",
         ],
       },
       {
@@ -9068,12 +9126,14 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["قابلیت مشاهدهٔ محتوا و سوابق مشارکت"],
+            children: [
+              "Agora بستری عمومی است که در آن با نام مستعار مشارکت می‌کنید",
+            ],
           },
           {
             tag: "p",
             children: [
-              " گفت‌وگوها، گزاره‌ها، گزینه‌های رتبه‌بندی، صفحه‌های پروژه و نتایج عمومیِ منتشرشده، با رعایت هرگونه محدودیت دسترسیِ اعمال‌شده، عموماً بدون حساب کاربری قابل مشاهده‌اند. اطلاعات مشارکت نیز ممکن است از طریق خروجی‌های مجازِ توضیح‌داده‌شده در ادامه افشا شود. اعتبارنامه‌های احراز هویت، کلیدهای خصوصی و تنظیمات خصوصی حساب کاربری در این خروجی‌ها منتشر نمی‌شوند. شناسه‌های مشارکت‌کنندگان، محتوا و سایر اطلاعات زمینه‌ای ممکن است امکان پیوند دادن سوابق به یک شخص را فراهم کنند. ",
+              "بیشتر مطالب منتشرشده در Agora، از جمله گزاره‌ها و نتایج عمومی، بدون حساب کاربری هم قابل خواندن است. شما با نام کاربری مشارکت می‌کنید و لازم نیست این نام، نام واقعی‌تان باشد. با این حال، نام مستعار ناشناس‌ماندن شما را تضمین نمی‌کند: دیگران ممکن است از روی نوشته‌ها یا شیوهٔ رأی‌دادنتان شما را بشناسند. همان‌طور که در ادامه توضیح می‌دهیم، بعضی از سوابق مشارکت فقط در دسترس برگزارکنندگان مجاز است.",
             ],
           },
           {
@@ -9210,31 +9270,50 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " رأی‌های فردی، پاسخ‌های نظرسنجی و انتخاب‌های رتبه‌بندی، تا زمانی که این پیوند حفظ می‌شود، در سرورهای ما به حساب شما مرتبط‌اند. افشای آن‌ها به قواعد فعالیت و خروجی‌گیری بستگی دارد؛ محرمانگیِ همهٔ آن‌ها تضمین نشده است. برگزارکنندگان مجاز ممکن است به پاسخ‌های فردی نظرسنجی و نتایج کامل، از جمله از طریق خروجی‌ها، دسترسی داشته باشند. ",
+                  "تا زمانی که پیوند با حساب شما را نگه می‌داریم، رأی‌ها، پاسخ‌های نظرسنجی و انتخاب‌هایتان در رتبه‌بندی به همان حساب مرتبط‌اند. عمومی‌بودن یک نتیجه، به‌خودی‌خود انتخاب‌های تک‌تک افراد را عمومی نمی‌کند.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "ممکن است نتایج تجمیعی عمومیِ نظرسنجی برای کاهش افشای اطلاعات گروه‌های کوچک پنهان شوند. دسترسی برگزارکننده می‌تواند شامل نتایج تجمیعیِ پنهان‌نشده باشد. تجمیع یا جایگزینی شناسهٔ حساب، به‌خودی‌خود اطلاعات را ناشناس نمی‌کند.",
+                  "گزارش‌های تخلف، دلیل تصمیم‌های مدیریتی دربارهٔ محتوا و در موارد مرتبط، هویت گزارش‌دهنده یا مدیر مربوط، در دسترس کارکنان یا برگزارکنندگانی است که به موضوع رسیدگی می‌کنند.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: [
+              "دیگران چه اطلاعاتی دربارهٔ مشارکت من می‌توانند دریافت کنند؟",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "می‌توانید یک فایل اکسل (XLSX) یا یک فایل ZIP حاوی جدول‌های Parquet برای تحلیل درخواست کنید. هر دو قالب تابع مقررات یکسانی برای حریم خصوصی هستند. اینکه چه داده‌هایی را می‌توانید دریافت کنید به سطح دسترسی شما بستگی دارد.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["هر کسی که به گفت‌وگو دسترسی دارد. "],
+                  },
+                  "اگر خروجی‌گیری فعال باشد، کاربران ثبت‌نام‌شده و مهمانانی که حسابشان به دستگاه وابسته است می‌توانند گزاره‌های قابل مشاهده و زمان انتشارشان را دریافت کنند، حتی اگر در گفت‌وگو شرکت نکرده باشند. مجموع رأی‌ها، نتایج گروه‌های نظر و آمار کلی نظرسنجی‌ها در صورتی در فایل می‌آیند که در گزارش موجود باشند. در نتایج عمومی نظرسنجی ممکن است آمار مربوط به تعداد اندکی از افراد نمایش داده نشود. در فایل عمومی، نام کاربری شرکت‌کنندگان، رأی‌ها یا پاسخ‌های فردی و نام اعضای هر گروه درج نمی‌شود.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "در مواردی که خروجی‌گیری فعال است، کاربران ثبت‌شده و مهمانان مبتنی بر دستگاه که به گفت‌وگویی دسترسی دارند می‌توانند خروجی‌های استاندارد آن را درخواست و دریافت کنند، حتی اگر برگزارکننده یا مشارکت‌کننده نباشند. خروجی‌های استاندارد گزاره‌ها، مانند comments.csv، شامل متن گزاره، شناسه‌های بازنگاشت‌شدهٔ نویسندگان، مهرهای زمانی و مجموع رأی‌های موافق/مخالف/عبور هستند؛ فایل‌های عمومی نظرسنجی می‌توانند شامل پرسش‌ها، گزینه‌های پاسخ و نتایج تجمیعی مجاز باشند. فایل‌های پاسخ‌های فردی نظرسنجی و نتایج کامل نظرسنجی به مجوز در سطح مالک نیاز دارند. پیوند گفت‌وگو، از جمله در مورد گفت‌وگوهای فهرست‌نشده، تضمین محرمانگی نیست.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "در مواردی که votes.csv یا خروجی دیگری از رأی‌های فردی ارائه می‌شود، سوابق آن می‌تواند شامل مقدار فردیِ موافق/مخالف/عبور، شناسه‌های رأی‌دهنده/مشارکت‌کننده، ارجاعات به گزاره‌ها و مهرهای زمانی باشد. خروجی‌های پاسخ نظرسنجی در سطح مالک می‌توانند شامل شناسه‌های مشارکت‌کنندگان، گزینه‌های انتخاب‌شده، پاسخ‌های متنی آزاد، وضعیت پاسخ و زمان‌های ایجاد/به‌روزرسانی/تکمیل باشند؛ خروجی‌های کامل نتایج نظرسنجی می‌توانند شامل نتایج تجمیعی بدون پنهان‌سازی عمومیِ گروه‌های کوچک باشند. محتوا و مخاطبان مجازِ خروجیِ مشارکت فردی، پیش از مشارکت، در ارتباط با آن قابلیت اعلام می‌شوند. قالب فایل خروجی، سوابق آن را ناشناس نمی‌کند و دامنهٔ اشخاص مجاز به دریافت آن‌ها را گسترش نمی‌دهد.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " گزارش‌ها، توضیحات مربوط به نظارت بر محتوا و هویت‌های مرتبطِ گزارش‌دهندگان/مدیران در اختیار کارکنان یا برگزارکنندگان مجازِ مسئول رسیدگی به آن‌ها قرار دارند و سابقهٔ عمومی فعالیت را تشکیل نمی‌دهند. ",
+                  {
+                    tag: "strong",
+                    children: ["برگزارکنندگانی که دسترسی در سطح مالک دارند. "],
+                  },
+                  "این برگزارکنندگان می‌توانند نام کاربری شما را به گزاره‌هایتان، گروه‌های نظری که در آن‌ها عضو هستید و پاسخ‌های ذخیره‌شدهٔ شما به نظرسنجی پیوند دهند. حتی اگر هرگز رأی نداده یا نظرسنجی را تمام نکرده باشید، می‌توانند گزینه‌هایی را که انتخاب کرده‌اید، پاسخ‌هایی را که نوشته‌اید و پرسش‌های اختیاری‌ای را که ردشده ثبت شده‌اند ببینند. اگر پرسشی اختیاری را خالی بگذارید و ادامه دهید، آن پرسش ردشده ثبت می‌شود. اگر به عقب برگردید یا نظرسنجی را ببندید، تغییرات پاسخ فعلی ذخیره نمی‌شود. اگر Agora پایان نظرسنجی را ثبت کرده باشد، حتی وقتی پاسخی باقی نمانده باشد این موضوع برای برگزارکنندگان قابل مشاهده است. آن‌ها آمار کلی را نیز بدون محدودیت‌های نمایش عمومیِ گروه‌های کوچک می‌بینند. رأی‌های فردی تنها به درخواست برگزارکننده و در صورتی در فایل می‌آیند که Agora بتواند تأیید کند کدام رأی‌ها در گزارش شمرده شده‌اند. هر ردیف شامل گزاره، انتخاب شما (موافقم، مخالفم یا مطمئن نیستم) و زمان ثبت آن است.",
                 ],
               },
             ],
@@ -9242,19 +9321,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " در فایل comments.csv، ستون author-name نامی را نشان می‌دهد که کنار گزارهٔ شما دیده می‌شود. اگر نامی نمایش داده نشود، این ستون خالی می‌ماند. از طریق نام کاربری عمومی شما در Agora می‌توان فعالیت‌هایتان را در گفت‌وگوهای مختلف به هم مرتبط کرد. اگر برای گفت‌وگویی نام مستعار تولید شود، آن نام فقط در همان گفت‌وگو به کار می‌رود. ",
+              "در هر خروجی، یک شمارهٔ مشارکت‌کننده سوابق شما را به هم پیوند می‌دهد. حتی در خروجی عمومی، ممکن است کسی گزاره و زمان ثبت آن را با نام کاربری شما در Agora تطبیق دهد. اطلاعات ورود یا احراز هویت را در خروجی نمی‌گنجانیم، اما نوشته‌هایتان ممکن است هویت شما را آشکار کند.",
             ],
           },
           {
             tag: "p",
             children: [
-              " در یک خروجی واحد، هر کسی که به دو سابقه با شناسهٔ مشارکت‌کنندهٔ یکسان یا با همان نام مستعار شما در گفت‌وگو دسترسی داشته باشد، می‌تواند تشخیص دهد که هر دو به یک مشارکت‌کننده تعلق دارند. این موضوع شامل رأی‌ها و پاسخ‌های نظرسنجی شما نیز می‌شود، حتی اگر هیچ گزاره‌ای منتشر نکنید. فقط افرادی با سطح دسترسی مالک می‌توانند پاسخ‌های فردی نظرسنجی را ببینند. حتی با نام مستعار نیز ممکن است کسی شما را از روی نوشته‌ها، زمان ثبت فعالیت یا الگوی رأی‌دهی‌تان بشناسد. نشانی‌های رایانامهٔ احراز هویت در CSV استانداردِ پاسخ‌های فردی نظرسنجی گنجانده نمی‌شوند؛ بااین‌حال، پاسخ می‌تواند حاوی اطلاعات تماسی باشد که خودتان تصمیم به ارائهٔ آن گرفته‌اید. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " خروجی‌های قابل دریافت ممکن است به‌شکل فایل‌های CSV، بایگانی‌های ZIP حاوی چند فایل، یا دیگر قالب‌های پشتیبانی‌شدهٔ صفحه‌گسترده، دادهٔ ساختاریافته یا گزارش ارائه شوند. انواع آتی خروجی ممکن است شامل نام‌های کاربریِ نمایش‌داده‌شده به‌صورت عمومی به‌عنوان انتساب به نویسنده، و نیز برچسب‌های مشارکت‌کنندگان، محتوای منتشرشده و مشارکت/نتایج مجاز برای همان خروجی باشند. افشاهای اضافیِ انتساب یا مشارکت و مخاطبان آن‌ها را پیش از اعمالشان، همراه با هر اطلاع‌رسانی یا رضایتِ الزامی طبق قانون، مشخص می‌کنیم. این امر مجوز خروجی‌گیری از اعتبارنامه‌های خصوصی احراز هویت یا گسترش دسترسی به پاسخ‌های محدودشده نیست. قواعد یکسانِ دسترسی، نگهداری و حذف، صرف‌نظر از قالب فایل، اعمال می‌شوند. دریافت‌کنندگان می‌توانند فایل‌های دریافت‌شده را نگه دارند و ترکیب کنند و ممکن است مستقلاً آن‌ها را بازنشر کنند؛ بازنشر همچنان تابع قانون قابل اعمال و هر محدودیت مرتبط است. فرایند حذف ما نمی‌تواند همهٔ نسخه‌های مستقلاً نگهداری‌شده را از راه دور محو کند؛ این موضوع در بخش 3.6 توضیح داده شده است. ",
+              "اگر پاسختان به پرسشی اختیاری را پاک کنید، خروجی تازه ممکن است نشان دهد که از آن پرسش گذشته‌اید، اما پاسخ قبلی شما را نشان نمی‌دهد. اگر از نظرسنجی انصراف دهید یا حسابتان را حذف کنید، پاسخ‌های فردی شما به نظرسنجی در خروجی‌های تازه نمی‌آیند. آمار کلی گزارش ممکن است همچنان بازتاب مشارکت قبلی شما باشد. فایل‌هایی که پیش از این ساخته شده‌اند به همان صورت باقی می‌مانند (بخش 4.4). درخواست‌کننده یک پیوند موقت برای دریافت فایل می‌گیرد. تا زمانی که این پیوند معتبر است، هر کسی که آن را دریافت کند می‌تواند از آن استفاده کند. دریافت‌کنندگان می‌توانند نسخه‌های دریافت‌شده را نگه دارند یا به اشتراک بگذارند؛ ما نمی‌توانیم این نسخه‌ها را پس بگیریم (بخش 3.6). پیش از افشای اطلاعات به شیوه‌ای تازه، توضیح می‌دهیم چه اطلاعاتی در اختیار چه کسانی قرار می‌گیرد و هرجا قانون ایجاب کند، اطلاع می‌دهیم یا رضایت می‌گیریم.",
             ],
           },
           {
@@ -9687,13 +9760,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["اقداماتی که انجام می‌دهید"],
                           },
-                          " (گفت‌وگوها، گزاره‌ها، رأی‌های موافق/مخالف/عبور، انتخاب‌ها/پاسخ‌های متنی آزادِ نظرسنجی و مقایسه‌های بهترین/بدترین در رتبه‌بندی) ",
+                          " (گفت‌وگوها، گزاره‌ها، رأی‌های «موافقم»، «مخالفم» یا «مطمئن نیستم»، انتخاب‌ها/پاسخ‌های متنی آزادِ نظرسنجی و مقایسه‌های بهترین/بدترین در رتبه‌بندی) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " برای انتشار محتوای ارسالی شما، ثبت مشارکت شما، ادامهٔ نشست‌های رتبه‌بندی و ارائهٔ نتایج فعلی و تاریخی. سوابق مشارکت شامل ارتباط با حساب، مهرهای زمانی، مجموعه‌های گزینه‌های مورد مقایسه/ترتیب مقایسه و وضعیت پاسخ/تکمیل نظرسنجی هستند. حذف یک گزاره یا حساب شما، گزاره‌های شخصیِ مشمول حذف را از نماهای فعلی و تحلیل کنار می‌گذارد و متن آن‌ها را در نقاط ثبت تاریخی ما با '[deleted]' جایگزین می‌کند، بدون نمایش ترجمه‌ها، نام کاربری یا پیوند نمایهٔ آن‌ها. بازیابی حساب و پاک‌سازی دائمی تابع بخش 6.7 هستند. رأی‌های موافق/مخالف/عبور که به‌طور قانونی نگهداری شده‌اند می‌توانند مطابق بخش‌های 4 و 6.7 همچنان در سایر گزاره‌های واجد شرایط اثر داشته باشند. برگزارکنندگان مجاز می‌توانند به پاسخ‌ها/نتایج نظرسنجیِ توضیح‌داده‌شده در بخش 3 دسترسی داشته باشند. ",
+                          " برای انتشار محتوای شما، ثبت مشارکت، ازسرگیری نشست‌های رتبه‌بندی و فراهم‌کردن امکان بررسی و تحلیل نتایج، از جمله از طریق خروجی‌های عمومی و خروجی‌های سطح مالک که در بالا توضیح دادیم. سوابق مشارکت شامل ارتباط با حساب، مهرهای زمانی، مجموعه‌های گزینه‌های مورد مقایسه/ترتیب مقایسه و وضعیت پاسخ/تکمیل نظرسنجی هستند. حذف یک گزاره یا حساب شما، گزاره‌های شخصیِ مشمول حذف را از نماهای فعلی و تحلیل کنار می‌گذارد و متن آن‌ها را در نقاط ثبت تاریخی ما با '[حذف‌شده]' جایگزین می‌کند، بدون نمایش ترجمه‌ها، نام کاربری یا پیوند نمایهٔ آن‌ها. بازیابی حساب و پاک‌سازی دائمی تابع بخش 6.7 هستند. رأی‌های «موافقم»، «مخالفم» یا «مطمئن نیستم» که به‌طور قانونی نگهداری شده‌اند می‌توانند مطابق بخش‌های 4 و 6.7 همچنان در سایر گزاره‌های واجد شرایط اثر داشته باشند. ",
                         ],
                       },
                       {
@@ -10104,13 +10177,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "دیگر بازدیدکنندگان، برای محتوای منتشرشده، انتساب‌های عمومی، اطلاعات تماس و نتایج عمومی، از جمله شناسه‌های مشارکت‌کنندگان، هر نام کاربریِ ارائه‌شده به‌عنوان انتساب عمومیِ اعلام‌شده و هر رأی فردیِ گنجانده‌شده در خروجی‌های مجازی که کاربران ثبت‌شده یا مهمانان مبتنی بر دستگاهِ دارای دسترسی به گفت‌وگو درخواست کرده‌اند؛",
+                  "دیگر بازدیدکنندگان، برای مشاهدهٔ محتوای منتشرشده، نام پدیدآورنده در مواردی که عمومی است، اطلاعات تماس عمومی و نتایج. کسانی که به یک گفت‌وگو دسترسی دارند می‌توانند مطابق توضیح بالا خروجی عمومی آن را نیز درخواست کنند؛",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "برگزارکنندگان مجاز و کارکنان سازمان/پروژه، برای ادارهٔ گفت‌وگوها، پاسخ‌های فردی نظرسنجی، نتایج خصوصی/کامل، خروجی‌های مجاز و نظارت بر محتوا. شناسه‌های مشترک مشارکت‌کنندگان می‌توانند پاسخ‌ها، گزاره‌ها و هر رأی فردیِ گنجانده‌شده را میان فایل‌های خروجی به هم پیوند دهند. دریافت‌کنندگان ممکن است با مقایسهٔ متن عمومیِ گزاره‌ها، مهرهای زمانی یا سایر اطلاعات، آن شناسه‌ها را به نام‌های کاربری یا اشخاص مرتبط کنند. برگزارکنندگان مسئول استفادهٔ مجاز بعدیِ خود و هر اطلاعات اضافی‌ای هستند که گردآوری می‌کنند؛",
+                  "برگزارکنندگان مجاز و کارکنان سازمان یا پروژه، برای ادارهٔ گفت‌وگوها و نظارت بر آن‌ها. فقط کسانی که دسترسی در سطح مالک دارند خروجی محدودِ یادشده را دریافت می‌کنند. برگزارکنندگان مسئول نحوهٔ استفادهٔ خود از داده‌ها و هرگونه اطلاعات اضافی‌اند که گردآوری می‌کنند؛",
                 ],
               },
               {
@@ -10175,7 +10248,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. حذف یک گزاره و حذف حساب شما از قاعدهٔ یکسانِ پوشاندن متن گزاره استفاده می‌کنند: گزاره‌های شخصیِ مشمول حذف از نماهای فعلی و تحلیل‌های آتی کنار گذاشته می‌شوند و متن آن‌ها در نقاط ثبت تاریخی ما با '[deleted]' جایگزین می‌شود، بدون ترجمه‌ها، نام کاربری یا پیوند نمایه. حذف حساب این قاعده را بر گزاره‌های ارسال‌شده از طریق مشارکت شخصی شما اعمال می‌کند. در مهلت 15 روزهٔ بازیابی حساب، متن منبع، ترجمه‌ها و ارتباطات لازم برای بازیابی به‌صورت خصوصی نگهداری می‌شوند؛ پس از آن مهلت، مطابق بخش 6.7 به‌طور دائمی محو می‌شوند. حذف صریح گزاره مهلت بازیابی ندارد. حذف حساب به‌خودی‌خود رأی‌های موافق/مخالف/عبور شما به سایر گزاره‌های واجد شرایط را پس نمی‌گیرد. الگوهای رأی‌دهیِ مورد استفاده در تحلیل می‌توانند تا زمانی که برای ادامهٔ تحلیلِ گفت‌وگوی باقی‌مانده، از جمله هدف موجهِ بازگشایی، لازم و قانونی باشند به‌صورت مشارکت متمایزِ مختص گفت‌وگو باقی بمانند، بدون نگهداری ارتباط آن‌ها با حساب، رایانامه یا تلفن پس از پاک‌سازی دائمی. الگوهای فردی رأی‌دهی صرفاً به‌دلیل حذف آن ارتباط، ناشناس بودنشان تضمین نمی‌شود. حقوق شما برای انصراف از مشارکت، پس‌گرفتن رضایت و محو همچنان اعمال می‌شوند. ",
+              " 4.2. حذف یک گزاره و حذف حساب شما از قاعدهٔ یکسانِ پوشاندن متن گزاره استفاده می‌کنند: گزاره‌های شخصیِ مشمول حذف از نماهای فعلی و تحلیل‌های آتی کنار گذاشته می‌شوند و متن آن‌ها در نقاط ثبت تاریخی ما با '[حذف‌شده]' جایگزین می‌شود، بدون ترجمه‌ها، نام کاربری یا پیوند نمایه. حذف حساب این قاعده را بر گزاره‌های ارسال‌شده از طریق مشارکت شخصی شما اعمال می‌کند. در مهلت 15 روزهٔ بازیابی حساب، متن منبع، ترجمه‌ها و ارتباطات لازم برای بازیابی به‌صورت خصوصی نگهداری می‌شوند؛ پس از آن مهلت، مطابق بخش 6.7 به‌طور دائمی محو می‌شوند. حذف صریح گزاره مهلت بازیابی ندارد. حذف حساب به‌خودی‌خود رأی‌های «موافقم»، «مخالفم» یا «مطمئن نیستم» شما به سایر گزاره‌های واجد شرایط را پس نمی‌گیرد. الگوهای رأی‌دهیِ مورد استفاده در تحلیل می‌توانند تا زمانی که برای ادامهٔ تحلیلِ گفت‌وگوی باقی‌مانده، از جمله هدف موجهِ بازگشایی، لازم و قانونی باشند به‌صورت مشارکت متمایزِ مختص گفت‌وگو باقی بمانند، بدون نگهداری ارتباط آن‌ها با حساب، رایانامه یا تلفن پس از پاک‌سازی دائمی. الگوهای فردی رأی‌دهی صرفاً به‌دلیل حذف آن ارتباط، ناشناس بودنشان تضمین نمی‌شود. حقوق شما برای انصراف از مشارکت، پس‌گرفتن رضایت و محو همچنان اعمال می‌شوند. ",
             ],
           },
           {
@@ -10193,13 +10266,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. نقاط ثبت تاریخی، نتایج را در زمانی مشخص ثبت می‌کنند. اعداد، اندازهٔ گروه‌ها و رتبه‌های آن‌ها صرفاً به‌دلیل آنکه فردی بعداً مشارکتش را حذف می‌کند، به‌صورت گذشته‌نگر دوباره محاسبه نمی‌شوند. می‌توانیم خروجی تاریخیِ ایمن از نظر حریم خصوصی را تا زمانی که گفت‌وگو/پروژهٔ مادرِ آن باقی است نگه داریم. حذف یک گزاره یا حساب نویسندهٔ آن، متن گزارهٔ شخصیِ مشمول حذف را در نقاط ثبت تاریخی ما با '[deleted]' جایگزین می‌کند و ترجمه‌ها و انتساب عمومیِ نویسندهٔ آن را از آن نماها حذف می‌کند. همین پوشاندن اطلاعات را بر خروجی‌های متأثر و سایر نسخه‌های تحت کنترل اعمال می‌کنیم؛ داده‌های خصوصیِ بازیابی حساب تابع بخش 4.2 هستند. شمارش‌های تاریخیِ ایمنِ موافق/مخالف/عبور و سایر نتایج عددی می‌توانند بدون نگهداری پیوند حساب نویسنده یا متن اصلی ثابت بمانند. این حذف، محاسبهٔ عددی اصلی را دوباره اجرا نمی‌کند و برچسب‌ها، خلاصه‌ها یا ترجمه‌های تاریخیِ هوش مصنوعی را بازتولید نمی‌کند. توصیف‌های ذخیره‌شدهٔ هوش مصنوعی خروجی تاریخیِ جداگانه‌اند و همچنان تابع حقوق قابل اعمالِ محو و حدود نگهداری قانونی هستند. اگر خود یک توصیف هوش مصنوعی نیازمند محو باشد، خروجی ذخیره‌شدهٔ موجود و ترجمه‌های متأثر را بدون تولید جایگزین برای نقطهٔ ثبت تاریخی حذف می‌کنیم یا اطلاعات مربوط را در آن‌ها می‌پوشانیم. محو قابل اعمالِ ورودی می‌تواند ماتریس تاریخی را حذف کند، درحالی‌که نتایج ذخیره‌شدهٔ ایمن باقی بمانند. نتایج تجمیعی کوچک و الگوهای فردی رأی‌دهی به‌صورت خودکار ناشناس نیستند؛ خروجی هویت‌آشکارکن همچنان تابع حقوق قابل اعمال و حدود نگهداری قانونی است. حذف گفت‌وگو یا پروژه، گزارش تاریخیِ متعلق به آن و گراف مشارکت آن را نیز حذف می‌کند. ",
+              " 4.3. نقاط ثبت تاریخی، نتایج را در زمانی مشخص ثبت می‌کنند. اعداد، اندازهٔ گروه‌ها و رتبه‌های آن‌ها صرفاً به‌دلیل آنکه فردی بعداً مشارکتش را حذف می‌کند، به‌صورت گذشته‌نگر دوباره محاسبه نمی‌شوند. می‌توانیم خروجی تاریخیِ ایمن از نظر حریم خصوصی را تا زمانی که گفت‌وگو/پروژهٔ مادرِ آن باقی است نگه داریم. حذف یک گزاره یا حساب نویسندهٔ آن، متن گزارهٔ شخصیِ مشمول حذف را در نقاط ثبت تاریخی ما با '[حذف‌شده]' جایگزین می‌کند و ترجمه‌ها و انتساب عمومیِ نویسندهٔ آن را از آن نماها حذف می‌کند. گزارهٔ شخصی حذف‌شده در خروجی‌های تازهٔ فعالیت درج نمی‌شود. بخش 4.4 دربارهٔ فایل‌هایی است که پیش‌تر ایجاد شده‌اند و بخش 4.2 دربارهٔ داده‌های خصوصی بازیابی حساب است. شمارش‌های تاریخیِ ایمنِ «موافقم»، «مخالفم» یا «مطمئن نیستم» و سایر نتایج عددی می‌توانند بدون نگهداری پیوند حساب نویسنده یا متن اصلی ثابت بمانند. این حذف، محاسبهٔ عددی اصلی را دوباره اجرا نمی‌کند و برچسب‌ها، خلاصه‌ها یا ترجمه‌های تاریخیِ هوش مصنوعی را بازتولید نمی‌کند. توصیف‌های ذخیره‌شدهٔ هوش مصنوعی خروجی تاریخیِ جداگانه‌اند و همچنان تابع حقوق قابل اعمالِ محو و حدود نگهداری قانونی هستند. اگر خود یک توصیف هوش مصنوعی نیازمند محو باشد، خروجی ذخیره‌شدهٔ موجود و ترجمه‌های متأثر را بدون تولید جایگزین برای نقطهٔ ثبت تاریخی حذف می‌کنیم یا اطلاعات مربوط را در آن‌ها می‌پوشانیم. محو قابل اعمالِ ورودی می‌تواند ماتریس تاریخی را حذف کند، درحالی‌که نتایج ذخیره‌شدهٔ ایمن باقی بمانند. نتایج تجمیعی کوچک و الگوهای فردی رأی‌دهی به‌صورت خودکار ناشناس نیستند؛ خروجی هویت‌آشکارکن همچنان تابع حقوق قابل اعمال و حدود نگهداری قانونی است. حذف گفت‌وگو یا پروژه، گزارش تاریخیِ متعلق به آن و گراف مشارکت آن را نیز حذف می‌کند. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. منابع ثابت و فایل‌های بارگذاری‌شدهٔ مرتبط با سازمان/پروژه تا زمانی باقی می‌مانند که آن نهاد یا ارجاع مشترکِ معتبر دیگری به آن‌ها نیاز داشته باشد. حذف موجودیت مادر یا حذف منبعی با مالکیت انحصاری، پاک‌سازی را آغاز می‌کند؛ منابع فعال دورهٔ انقضای گزارش رویداد/پشتیبان را ندارند. خروجی‌های تولیدشدهٔ گفت‌وگو دارای مهلت انقضای درخواستِ نمایش‌داده‌شده هستند که در پیکربندی پیش‌فرض معمولاً 30 روز است و بر فایل‌های منفرد و بسته‌های قابل دریافت آن‌ها اعمال می‌شود. حذف یا محوِ قابل اعمال می‌تواند ابطال، حذف یا بازتولید زودترِ CSVها، بسته‌های ZIP و سایر قالب‌های خروجیِ متأثر را لازم کند؛ انقضای معمول، مجوز ادامهٔ توزیع اطلاعات محوشده نیست. مصنوعات مشترک زمانی پاک‌سازی می‌شوند که هیچ درخواست واجد شرایطی همچنان به آن‌ها نیاز نداشته باشد و در صورت شکست، پاک‌سازی دوباره تلاش می‌شود. انقضا/حذف شیء ما، نسخهٔ دریافت‌شدهٔ دریافت‌کننده را محو نمی‌کند. ",
+              " 4.4. منابع ثابت و فایل‌های بارگذاری‌شدهٔ مرتبط با یک سازمان یا پروژه تا زمانی حفظ می‌شوند که آن نهاد یا مرجع مشترک معتبر دیگری به آن‌ها نیاز داشته باشد. با حذف نهاد اصلی یا برداشتن منبعی که منحصراً به آن تعلق دارد، پاک‌سازی آغاز می‌شود. مهلت نگهداری گزارش‌های سیستمی و نسخه‌های پشتیبان برای منابع فعال صادق نیست. اعتبار فایل خروجی گفت‌وگو در تاریخ اعلام‌شده، معمولاً پس از ۳۰ روز، به پایان می‌رسد. تغییر در مشارکت شما فایل موجود را خودبه‌خود بازنویسی نمی‌کند. اگر برای رعایت الزام حذف داده‌ها لازم باشد زودتر اقدام کنیم، توزیع اطلاعات مربوط را متوقف می‌کنیم، برای نمونه با برداشتن فایل یا جایگزین‌کردن آن با نسخه‌ای که آن اطلاعات از آن حذف شده است. برداشتن فایل از Agora نسخه‌ای را که دریافت‌کننده قبلاً دریافت کرده پاک نمی‌کند. ",
             ],
           },
           {
@@ -10476,7 +10549,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. ابزارهای موجود به شما امکان می‌دهند گزاره‌ها/گفت‌وگوهای خود را حذف کنید، رأی‌ها یا پاسخ‌های نظرسنجی را پس بگیرید، در موارد پشتیبانی‌شده مشارکت رتبه‌بندی را تغییر دهید و ترجیحات/زبان‌ها را مدیریت کنید. مالکان مجاز می‌توانند در حدود مجوزهای خود اسناد پروژه، گزینه‌های رتبه‌بندی، گفت‌وگوها یا پروژه‌ها را حذف کنند. حذف یک گزاره یا حساب شما، متن گزارهٔ شخصیِ مشمول حذف را در نقاط ثبت تاریخی ما با '[deleted]' جایگزین می‌کند و ترجمه‌ها و انتساب عمومی نویسندهٔ آن را از آن نماها حذف می‌کند. برای اعمال این پوشاندن اطلاعات، لازم نیست پیش از حذف حساب هر گزاره را جداگانه حذف کنید. حذف صریحِ محتوای منفرد بلافاصله آن را پنهان می‌کند و تابع مهلت 15 روزهٔ بازیابی حساب نیست؛ بازیابی حساب، محتوای مستقلاً حذف‌شده یا رأی‌های پس‌گرفته‌شده را بازنمی‌گرداند. خروجی عددی تاریخی فقط طبق قواعد نقاط ثبت تاریخیِ ایمن از نظر حریم خصوصی در بخش 4.3 می‌تواند باقی بماند. ",
+              " 6.5. ابزارهای موجود به شما امکان می‌دهند گزاره‌ها/گفت‌وگوهای خود را حذف کنید، رأی‌ها یا پاسخ‌های نظرسنجی را پس بگیرید، در موارد پشتیبانی‌شده مشارکت رتبه‌بندی را تغییر دهید و ترجیحات/زبان‌ها را مدیریت کنید. مالکان مجاز می‌توانند در حدود مجوزهای خود اسناد پروژه، گزینه‌های رتبه‌بندی، گفت‌وگوها یا پروژه‌ها را حذف کنند. حذف یک گزاره یا حساب شما، متن گزارهٔ شخصیِ مشمول حذف را در نقاط ثبت تاریخی ما با '[حذف‌شده]' جایگزین می‌کند و ترجمه‌ها و انتساب عمومی نویسندهٔ آن را از آن نماها حذف می‌کند. برای اعمال این پوشاندن اطلاعات، لازم نیست پیش از حذف حساب هر گزاره را جداگانه حذف کنید. حذف صریحِ محتوای منفرد بلافاصله آن را پنهان می‌کند و تابع مهلت 15 روزهٔ بازیابی حساب نیست؛ بازیابی حساب، محتوای مستقلاً حذف‌شده یا رأی‌های پس‌گرفته‌شده را بازنمی‌گرداند. خروجی عددی تاریخی فقط طبق قواعد نقاط ثبت تاریخیِ ایمن از نظر حریم خصوصی در بخش 4.3 می‌تواند باقی بماند. ",
             ],
           },
           {
@@ -10555,7 +10628,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["بلافاصله:"],
                   },
-                  " دسترسی به حساب و احراز هویت معمول غیرفعال می‌شوند و نشست‌های موجود لغو می‌شوند. گزاره‌های ارسال‌شده از طریق مشارکت شخصی شما از نماهای فعلی و تحلیل کنار گذاشته می‌شوند. متن آن‌ها در نقاط ثبت تاریخی ما با '[deleted]' جایگزین می‌شود، بدون ترجمه‌ها، نام کاربری یا پیوند نمایهٔ آن‌ها؛ خروجی‌های متأثر و سایر نمایش‌های تحت کنترل نیز باطل می‌شوند یا اطلاعات مربوط در آن‌ها پوشانده می‌شود. رأی‌های موافق/مخالف/عبور شما به سایر گزاره‌های واجد شرایط که به‌طور قانونی نگهداری شده‌اند می‌توانند همچنان اثر داشته باشند؛ بستن حساب به‌تنهایی آن‌ها را پس نمی‌گیرد. ارسال رایانامهٔ مرتبط، حسب مورد، متوقف می‌شود. نسخه‌هایی که قبلاً دریافت شده‌اند یا از طریق خدمات مستقل منتشر شده‌اند طبق بخش 3.6 رسیدگی می‌شوند. ",
+                  " دسترسی به حساب و احراز هویت معمول غیرفعال می‌شوند و نشست‌های موجود لغو می‌شوند. گزاره‌های ارسال‌شده از طریق مشارکت شخصی شما از نماهای فعلی و تحلیل کنار گذاشته می‌شوند. متن آن‌ها در نقاط ثبت تاریخی ما با '[حذف‌شده]' جایگزین می‌شود، بدون ترجمه‌ها، نام کاربری یا پیوند نمایهٔ آن‌ها. خروجی‌های تازهٔ فعالیت شامل گزاره‌های شخصی و پاسخ‌های فردی شما به نظرسنجی نیستند. بخش 4.4 توضیح می‌دهد که فایل‌های موجود چه می‌شوند. رأی‌های «موافقم»، «مخالفم» یا «مطمئن نیستم» شما به سایر گزاره‌های واجد شرایط که به‌طور قانونی نگهداری شده‌اند می‌توانند همچنان اثر داشته باشند؛ بستن حساب به‌تنهایی آن‌ها را پس نمی‌گیرد. ارسال رایانامهٔ مرتبط، حسب مورد، متوقف می‌شود. نسخه‌هایی که قبلاً دریافت شده‌اند یا از طریق خدمات مستقل منتشر شده‌اند طبق بخش 3.6 رسیدگی می‌شوند. ",
                 ],
               },
               {
@@ -10614,13 +10687,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " پاک‌سازی دائمی، اعتبارنامه‌های حساب، ارتباطات دستگاه، تنظیمات خصوصی، جزئیات غیرضروریِ احراز هویت/تحویل و سوابق خصوصی مشارکت را با رعایت استثناهای مشخص و محدودشدهٔ توضیح‌داده‌شده در بالا حذف می‌کند. متن منبع، نسخه‌ها و ترجمه‌های گزاره‌های شخصیِ مشمول حذف را از نسخه‌های سامانه‌های فعالِ تحت کنترل ما، از جمله داده‌های خصوصی بازیابی، به‌طور دائمی محو می‌کند. هرجا خروجی عددیِ ایمن و ثابت نگهداری می‌شود، مدخل‌های آن گزاره‌ها در نقاط ثبت تاریخی همچنان '[deleted]' می‌مانند. پاک‌سازی، ارتباطات غیرضروریِ حساب/اعتبارنامه و شخصی‌سازی گروه‌ها با پیوند به حساب را حذف می‌کند. ساختار لازمِ رأی‌دهیِ مختص گفت‌وگو می‌تواند طبق بخش 4.2 باقی بماند؛ این ساختار نمایهٔ قابل دسترسیِ حساب نیست. ",
+                  " پاک‌سازی دائمی، اعتبارنامه‌های حساب، ارتباطات دستگاه، تنظیمات خصوصی، جزئیات غیرضروریِ احراز هویت/تحویل و سوابق خصوصی مشارکت را با رعایت استثناهای مشخص و محدودشدهٔ توضیح‌داده‌شده در بالا حذف می‌کند. متن منبع، نسخه‌ها و ترجمه‌های گزاره‌های شخصیِ مشمول حذف را از نسخه‌های سامانه‌های فعالِ تحت کنترل ما، از جمله داده‌های خصوصی بازیابی، به‌طور دائمی محو می‌کند. هرجا خروجی عددیِ ایمن و ثابت نگهداری می‌شود، مدخل‌های آن گزاره‌ها در نقاط ثبت تاریخی همچنان '[حذف‌شده]' می‌مانند. پاک‌سازی، ارتباطات غیرضروریِ حساب/اعتبارنامه و شخصی‌سازی گروه‌ها با پیوند به حساب را حذف می‌کند. ساختار لازمِ رأی‌دهیِ مختص گفت‌وگو می‌تواند طبق بخش 4.2 باقی بماند؛ این ساختار نمایهٔ قابل دسترسیِ حساب نیست. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " حذف حساب و حذف صریح گزاره از نمایش یکسانِ '[deleted]' و قاعدهٔ یکسانِ پوشاندن متن در نقاط ثبت تاریخی استفاده می‌کنند. تفاوت در زمان‌بندی بازیابی است: حذف حساب منابع قابل بازیابی را برای 15 روز به‌صورت خصوصی نگه می‌دارد، درحالی‌که گزاره‌های مستقلاً حذف‌شده دورهٔ بازیابی ندارند. اعداد نقاط ثبت تاریخی می‌توانند ثابت بمانند و توصیف‌های تاریخی هوش مصنوعی در جریان حذف بازتولید نمی‌شوند. محو قابل اعمالِ اطلاعات در یک توصیف ذخیره‌شدهٔ هوش مصنوعی با حذف یا پوشاندن اطلاعات خروجی موجود طبق بخش 4.3 و بدون تولید جایگزین انجام می‌شود. الگوهای فردی رأی‌دهی و نتایج تجمیعی کوچک همچنان می‌توانند از طریق زمینهٔ خود هویت فرد را مشخص کنند؛ حذف پیوندهای حساب به‌تنهایی ناشناس‌سازی یا مجوز نگهداری نامحدود تلقی نمی‌شود. ",
+                  " حذف حساب و حذف صریح گزاره از نمایش یکسانِ '[حذف‌شده]' و قاعدهٔ یکسانِ پوشاندن متن در نقاط ثبت تاریخی استفاده می‌کنند. تفاوت در زمان‌بندی بازیابی است: حذف حساب منابع قابل بازیابی را برای 15 روز به‌صورت خصوصی نگه می‌دارد، درحالی‌که گزاره‌های مستقلاً حذف‌شده دورهٔ بازیابی ندارند. اعداد نقاط ثبت تاریخی می‌توانند ثابت بمانند و توصیف‌های تاریخی هوش مصنوعی در جریان حذف بازتولید نمی‌شوند. محو قابل اعمالِ اطلاعات در یک توصیف ذخیره‌شدهٔ هوش مصنوعی با حذف یا پوشاندن اطلاعات خروجی موجود طبق بخش 4.3 و بدون تولید جایگزین انجام می‌شود. الگوهای فردی رأی‌دهی و نتایج تجمیعی کوچک همچنان می‌توانند از طریق زمینهٔ خود هویت فرد را مشخص کنند؛ حذف پیوندهای حساب به‌تنهایی ناشناس‌سازی یا مجوز نگهداری نامحدود تلقی نمی‌شود. ",
                 ],
               },
               {
@@ -10809,7 +10882,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Dernière mise à jour le"],
           },
-          ": 2026/11/30 (AAAA/MM/JJ)",
+          ": 2026/12/04 (AAAA/MM/JJ)",
         ],
       },
       {
@@ -10848,12 +10921,14 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["Visibilité des contenus et données de participation"],
+            children: [
+              "Agora est une plateforme publique où l’on participe sous pseudonyme",
+            ],
           },
           {
             tag: "p",
             children: [
-              " Les conversations publiées, les propositions, les éléments de classement, les pages de projet et les résultats publics peuvent généralement être consultés sans compte, sous réserve des éventuelles restrictions d’accès mises en place. Des informations relatives à la participation peuvent également être communiquées au moyen des exports autorisés décrits ci-dessous. Les moyens d’authentification, les clés privées et les paramètres privés du compte ne sont pas publiés dans ces exports. Les identifiants des participants, le contenu et d’autres éléments de contexte peuvent permettre de rattacher les données à une personne. ",
+              "La plupart des contenus publiés sur Agora, notamment les propositions et les résultats publics, sont consultables sans compte. Vous participez sous un nom d’utilisateur qui n’a pas à être votre vrai nom. Un pseudonyme ne garantit pas l’anonymat : vos écrits ou vos votes peuvent permettre de vous identifier. Comme expliqué ci-dessous, certaines données de participation ne sont accessibles qu’aux organisateurs autorisés.",
             ],
           },
           {
@@ -10994,31 +11069,54 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Les votes individuels, les réponses aux questionnaires et les choix de classement sont associés à votre compte sur nos serveurs tant que cette association est conservée. Leur divulgation dépend des règles applicables à l’activité et aux exports ; leur confidentialité n’est pas garantie dans tous les cas. Les organisateurs autorisés peuvent accéder aux réponses individuelles aux questionnaires et aux résultats complets, notamment au moyen d’exports. ",
+                  "Nous rattachons vos votes, vos réponses aux questionnaires et vos choix de classement à votre compte tant que nous conservons ce lien. La publication d’un résultat ne rend pas à elle seule les choix individuels publics.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Certains agrégats publics des questionnaires peuvent être masqués afin de limiter la divulgation d’informations sur de petits groupes. L’accès des organisateurs peut inclure des agrégats non masqués. L’agrégation ou le remplacement d’un identifiant de compte (ID) ne rend pas, à lui seul, les informations anonymes.",
+                  "Les signalements, les motifs des décisions de modération et, le cas échéant, l’identité des personnes ayant fait un signalement ou des administrateurs concernés sont accessibles au personnel ou aux organisateurs chargés du dossier.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: [
+              "Quelles informations sur ma participation peut-on télécharger ?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Vous pouvez demander un classeur Excel (XLSX) ou une archive ZIP contenant des tables Parquet pour l’analyse. Les mêmes règles de confidentialité s’appliquent aux deux formats. Les données que vous pouvez télécharger dépendent de vos droits.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: [
+                      "Toute personne ayant accès à la conversation. ",
+                    ],
+                  },
+                  "Lorsque les exports sont activés, les utilisateurs inscrits et les invités dont le compte est lié à un appareil peuvent télécharger les propositions visibles et leur date de publication, même sans avoir participé. Le fichier contient les totaux des votes et les résultats des groupes d’opinion et des questionnaires lorsqu’ils figurent dans le rapport. Les résultats publics d’un questionnaire peuvent masquer les petits effectifs. L’export public n’indique ni les noms d’utilisateur des participants, ni leurs votes ou réponses individuels, ni la composition de chaque groupe.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Lorsque les exports sont activés, les utilisateurs enregistrés et les invités disposant d’un compte lié à leur appareil qui ont accès à une conversation peuvent demander et télécharger ses exports standard, même s’ils n’en sont ni organisateurs ni participants. Les exports standard de propositions, tels que comments.csv, comprennent le texte des propositions, des identifiants d’auteur remappés, des horodatages et les totaux des votes « d’accord », « pas d’accord » et « passer » ; les fichiers publics des questionnaires peuvent comprendre les questions, les options de réponse et les résultats agrégés autorisés. Les fichiers de réponses individuelles et de résultats complets des questionnaires nécessitent une autorisation de niveau propriétaire. Un lien vers une conversation ne garantit pas sa confidentialité, y compris lorsqu’elle n’est pas répertoriée.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Lorsque votes.csv ou un autre export de votes individuels est proposé, ses données peuvent comprendre les valeurs individuelles « d’accord », « pas d’accord » ou « passer », les identifiants des votants ou participants, les références des propositions et les horodatages. Les exports de réponses aux questionnaires accessibles au niveau propriétaire peuvent comprendre les identifiants des participants, les options sélectionnées, les réponses en texte libre, l’état des réponses et les dates et heures de création, de modification et de finalisation ; les exports de résultats complets des questionnaires peuvent comprendre des agrégats sans le masquage des petits groupes appliqué aux résultats publics. Le contenu et les destinataires autorisés d’un export de participations individuelles sont indiqués pour la fonctionnalité concernée avant la participation. Le format d’un fichier d’export ne rend pas ses données anonymes et n’élargit pas le cercle des personnes autorisées à les recevoir.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " Les signalements, les motifs de modération et l’identité des auteurs des signalements ou des administrateurs concernés sont accessibles au personnel ou aux organisateurs autorisés chargés de leur traitement, plutôt que de constituer un historique public d’activité. ",
+                  {
+                    tag: "strong",
+                    children: [
+                      "Organisateurs disposant des droits de propriétaire. ",
+                    ],
+                  },
+                  "Ces organisateurs peuvent associer votre nom d’utilisateur à vos propositions, à vos groupes d’opinion et à vos réponses enregistrées aux questionnaires. Ils peuvent voir les options choisies, les réponses écrites et les questions facultatives enregistrées comme sautées, même si vous n’avez jamais voté ou terminé le questionnaire. Si vous continuez sans répondre à une question facultative, elle est enregistrée comme sautée. Si vous revenez en arrière ou fermez le questionnaire, les modifications apportées à votre réponse en cours ne sont pas enregistrées. Si Agora a enregistré que vous avez terminé le questionnaire, cette information reste visible même s’il ne reste aucune réponse. Ces organisateurs ont également accès aux totaux sans masquage des petits effectifs. Les votes individuels ne figurent dans le fichier que si l’organisateur les demande et qu’Agora peut vérifier lesquels ont été comptabilisés dans le rapport. Chaque ligne indique la proposition, votre choix (« d’accord », « pas d’accord » ou « incertain ») et le moment où il a été enregistré.",
                 ],
               },
             ],
@@ -11026,19 +11124,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Dans comments.csv, le champ author-name contient le nom affiché à côté de votre proposition. Si aucun nom n’est affiché, le champ reste vide. Votre nom d’utilisateur public Agora peut relier vos activités d’une conversation à l’autre. Si un pseudonyme est généré pour une conversation, il n’est utilisé que dans celle-ci. ",
+              "Dans un même export, un numéro de participant relie vos contributions entre elles. Même dans un export public, quelqu’un pourrait retrouver votre nom d’utilisateur sur Agora à partir du texte et de l’horodatage de votre proposition. Nous n’exportons pas vos données de connexion ou de vérification, mais vos écrits peuvent vous identifier.",
             ],
           },
           {
             tag: "p",
             children: [
-              " Dans un même export, toute personne qui voit deux enregistrements portant le même identifiant de participant ou le même pseudonyme peut les rattacher à la même personne. Cela vaut pour vos votes et vos réponses aux questionnaires, même si vous ne publiez aucune proposition. Seules les personnes disposant de droits de propriétaire peuvent consulter les réponses individuelles aux questionnaires. Même sous pseudonyme, vos propos, les horodatages ou vos habitudes de vote peuvent permettre de vous reconnaître. Les adresses e-mail d’authentification ne sont pas incluses dans le CSV standard des réponses individuelles aux questionnaires ; une réponse peut néanmoins contenir les coordonnées que vous choisissez de fournir. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Les exports téléchargeables peuvent être fournis sous forme de fichiers CSV, d’archives ZIP contenant plusieurs fichiers ou d’autres formats pris en charge de tableur, de données structurées ou de rapport. De futurs types d’export pourraient inclure les noms d’utilisateur affichés publiquement comme mention d’auteur, ainsi que les libellés de participant, les contenus publiés et les participations ou résultats autorisés pour l’export concerné. Nous indiquons les divulgations supplémentaires de données d’attribution ou de participation et leurs destinataires avant leur mise en œuvre, avec toute information ou tout consentement requis par la loi. Cela n’autorise pas l’export de moyens d’authentification privés ni l’élargissement de l’accès aux réponses restreintes. Les mêmes règles d’accès, de conservation et de suppression s’appliquent quel que soit le format du fichier. Les destinataires peuvent conserver et combiner les fichiers téléchargés et peuvent les republier de manière indépendante ; cette republication reste soumise au droit applicable et à toute restriction pertinente. Notre procédure de suppression ne peut pas effacer à distance toutes les copies détenues de manière indépendante, comme l’explique la section 3.6. ",
+              "Si vous effacez votre réponse à une question facultative, un nouvel export peut indiquer que vous avez sauté cette question, mais il ne contient plus votre réponse précédente. Si vous retirez votre participation au questionnaire ou supprimez votre compte, les nouveaux exports ne contiennent plus vos réponses individuelles. Les totaux du rapport peuvent continuer à refléter votre participation passée. Ces changements ne modifient pas les fichiers déjà créés (section 4.4). La personne qui demande l’export reçoit un lien de téléchargement temporaire. Toute personne à qui ce lien est transmis peut l’utiliser tant qu’il est valide. Les destinataires peuvent conserver ou partager les copies téléchargées, que nous ne pouvons pas récupérer (section 3.6). Avant toute nouvelle forme de communication de données, nous expliquons quelles informations seront transmises et à qui. Nous vous en informons ou recueillons votre consentement lorsque la loi l’exige.",
             ],
           },
           {
@@ -11481,13 +11573,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["Actions que vous effectuez"],
                           },
-                          " (Conversations, propositions, votes « d’accord », « pas d’accord » ou « passer », choix et réponses en texte libre aux questionnaires, et comparaisons du meilleur et du pire pour les classements) ",
+                          " (Conversations, propositions, votes « d’accord », « pas d’accord » ou « incertain », choix et réponses en texte libre aux questionnaires, et comparaisons du meilleur et du pire pour les classements) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " Pour publier les contenus que vous soumettez, enregistrer votre participation, reprendre les sessions de classement et fournir des résultats actuels et historiques. Les données de participation comprennent l’association au compte, les horodatages, les ensembles de candidats et l’ordre des comparaisons, ainsi que l’état des réponses et de la finalisation des questionnaires. La suppression d’une proposition ou de votre compte retire les propositions personnelles concernées des vues et analyses actuelles et remplace leur texte par « [deleted] » dans nos instantanés historiques, sans afficher leurs traductions, votre nom d’utilisateur ni de lien vers votre profil. La récupération du compte et le nettoyage définitif suivent la section 6.7. Les votes « d’accord », « pas d’accord » ou « passer » conservés licitement peuvent continuer à contribuer aux résultats d’autres propositions admissibles conformément aux sections 4 et 6.7. Les organisateurs autorisés peuvent accéder aux réponses et résultats des questionnaires décrits à la section 3. ",
+                          " Pour publier vos contenus, enregistrer votre participation, reprendre les sessions de classement et permettre la consultation et l’analyse des résultats, notamment au moyen des exports publics et des exports réservés aux propriétaires décrits ci-dessus. Les données de participation comprennent l’association au compte, les horodatages, les ensembles de candidats et l’ordre des comparaisons, ainsi que l’état des réponses et de la finalisation des questionnaires. La suppression d’une proposition ou de votre compte retire les propositions personnelles concernées des vues et analyses actuelles et remplace leur texte par « [supprimée] » dans nos instantanés historiques, sans afficher leurs traductions, votre nom d’utilisateur ni de lien vers votre profil. La récupération du compte et le nettoyage définitif suivent la section 6.7. Les votes « d’accord », « pas d’accord » ou « incertain » conservés licitement peuvent continuer à contribuer aux résultats d’autres propositions admissibles conformément aux sections 4 et 6.7. ",
                         ],
                       },
                       {
@@ -11914,13 +12006,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Les autres visiteurs, pour les contenus publiés, les mentions publiques d’attribution, les coordonnées et les résultats publics, y compris les identifiants de participant, les éventuels noms d’utilisateur fournis comme attribution publique annoncée et les votes individuels inclus dans les exports autorisés demandés par des utilisateurs enregistrés ou des invités disposant d’un compte lié à leur appareil et ayant accès à la conversation ;",
+                  "Les autres visiteurs, pour les contenus publiés, les mentions publiques d’attribution, les coordonnées publiques et les résultats. Les personnes ayant accès à une conversation peuvent aussi en demander l’export public décrit ci-dessus ;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Les organisateurs autorisés et le personnel des organisations ou projets, pour l’administration des conversations, les réponses individuelles aux questionnaires, les résultats privés ou complets, les exports autorisés et la modération. Des identifiants de participant communs peuvent relier les réponses, les propositions et les éventuels votes individuels inclus entre les fichiers exportés. Les destinataires peuvent associer ces identifiants à des noms d’utilisateur ou à des personnes en comparant le texte public des propositions, les horodatages ou d’autres informations. Les organisateurs sont responsables de leurs propres utilisations ultérieures autorisées et de toute information supplémentaire qu’ils collectent ;",
+                  "Les organisateurs autorisés et le personnel de l’organisation ou du projet, pour gérer et modérer les conversations. Seules les personnes disposant des droits de propriétaire reçoivent l’export à accès restreint décrit ci-dessus. Les organisateurs sont responsables de leur propre utilisation des données et des informations supplémentaires qu’ils recueillent ;",
                 ],
               },
               {
@@ -11987,7 +12079,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. La suppression d’une proposition et la suppression de votre compte obéissent à la même règle d’occultation des propositions : les propositions personnelles concernées sont retirées des vues actuelles et des analyses futures, et leur texte est remplacé par « [deleted] » dans nos instantanés historiques, sans traduction, nom d’utilisateur ni lien vers le profil. La suppression du compte applique cette règle aux propositions soumises dans le cadre de votre participation personnelle. Pendant le délai de récupération de 15 jours du compte, le texte source, les traductions et les associations nécessaires à la récupération sont conservés de manière privée ; ils sont définitivement effacés après ce délai conformément à la section 6.7. La suppression explicite d’une proposition ne bénéficie d’aucun délai de récupération. La suppression du compte ne retire pas, à elle seule, vos votes « d’accord », « pas d’accord » ou « passer » sur d’autres propositions admissibles. Les profils de vote utilisés pour les analyses en cours peuvent subsister comme participations distinctes propres à chaque conversation tant que cela est nécessaire et licite pour poursuivre l’analyse de la conversation subsistante, y compris à des fins justifiées de réouverture, sans conserver après le nettoyage définitif leur association au compte, à l’adresse e-mail ou au numéro de téléphone. La suppression de cette association ne garantit pas l’anonymat des profils de vote individuels. Vos droits de retrait et d’effacement continuent de s’appliquer. ",
+              " 4.2. La suppression d’une proposition et la suppression de votre compte obéissent à la même règle d’occultation des propositions : les propositions personnelles concernées sont retirées des vues actuelles et des analyses futures, et leur texte est remplacé par « [supprimée] » dans nos instantanés historiques, sans traduction, nom d’utilisateur ni lien vers le profil. La suppression du compte applique cette règle aux propositions soumises dans le cadre de votre participation personnelle. Pendant le délai de récupération de 15 jours du compte, le texte source, les traductions et les associations nécessaires à la récupération sont conservés de manière privée ; ils sont définitivement effacés après ce délai conformément à la section 6.7. La suppression explicite d’une proposition ne bénéficie d’aucun délai de récupération. La suppression du compte ne retire pas, à elle seule, vos votes « d’accord », « pas d’accord » ou « incertain » sur d’autres propositions admissibles. Les profils de vote utilisés pour les analyses en cours peuvent subsister comme participations distinctes propres à chaque conversation tant que cela est nécessaire et licite pour poursuivre l’analyse de la conversation subsistante, y compris à des fins justifiées de réouverture, sans conserver après le nettoyage définitif leur association au compte, à l’adresse e-mail ou au numéro de téléphone. La suppression de cette association ne garantit pas l’anonymat des profils de vote individuels. Vos droits de retrait et d’effacement continuent de s’appliquer. ",
             ],
           },
           {
@@ -12005,13 +12097,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. Les instantanés historiques enregistrent les résultats à un moment donné. Leurs chiffres, les tailles des groupes et les rangs ne sont pas recalculés rétroactivement au seul motif qu’une personne supprime ultérieurement sa participation. Nous pouvons conserver des résultats historiques ne portant pas atteinte à la vie privée tant que la conversation ou le projet dont ils dépendent subsiste. La suppression d’une proposition ou du compte de son auteur remplace le texte de la proposition personnelle concernée par « [deleted] » dans nos instantanés et retire de ces vues ses traductions et les mentions publiques d’attribution à l’auteur. Nous appliquons la même occultation aux exports concernés et aux autres copies que nous contrôlons ; les données privées de récupération du compte suivent la section 4.2. Les décomptes historiques de votes « d’accord », « pas d’accord » ou « passer » et les autres résultats numériques ne portant pas atteinte à la vie privée peuvent rester figés sans conserver le lien avec le compte de l’auteur ni le texte d’origine. Cette suppression ne relance pas le calcul numérique d’origine et ne régénère pas les libellés, résumés historiques produits par intelligence artificielle (AI) ou leurs traductions. Les descriptions stockées produites par intelligence artificielle (AI) constituent des résultats historiques distincts et restent soumises aux droits d’effacement applicables et aux limites de conservation licite. Lorsqu’une description produite par intelligence artificielle (AI) doit elle-même être effacée, nous supprimons ou occultons le résultat existant stocké et les traductions concernées sans générer de remplacement pour l’instantané historique. L’effacement applicable des données d’entrée peut entraîner la suppression d’une matrice historique tandis que les résultats enregistrés ne portant pas atteinte à la vie privée subsistent. Les petits agrégats et les profils de vote individuels ne sont pas automatiquement anonymes ; les résultats identifiants restent soumis aux droits applicables et aux limites de conservation licite. La suppression d’une conversation ou d’un projet supprime également le rapport historique et le graphe de participation qui lui appartiennent. ",
+              " 4.3. Les instantanés historiques enregistrent les résultats à un moment donné. Leurs chiffres, les tailles des groupes et les rangs ne sont pas recalculés rétroactivement au seul motif qu’une personne supprime ultérieurement sa participation. Nous pouvons conserver des résultats historiques ne portant pas atteinte à la vie privée tant que la conversation ou le projet dont ils dépendent subsiste. La suppression d’une proposition ou du compte de son auteur remplace le texte de la proposition personnelle concernée par « [supprimée] » dans nos instantanés et retire de ces vues ses traductions et les mentions publiques d’attribution à l’auteur. Les nouveaux exports ne contiennent pas la proposition personnelle supprimée. Les fichiers déjà créés relèvent de la section 4.4 ; les données privées de récupération du compte, de la section 4.2. Les décomptes historiques de votes « d’accord », « pas d’accord » ou « incertain » et les autres résultats numériques ne portant pas atteinte à la vie privée peuvent rester figés sans conserver le lien avec le compte de l’auteur ni le texte d’origine. Cette suppression ne relance pas le calcul numérique d’origine et ne régénère pas les libellés, résumés historiques produits par intelligence artificielle (AI) ou leurs traductions. Les descriptions stockées produites par intelligence artificielle (AI) constituent des résultats historiques distincts et restent soumises aux droits d’effacement applicables et aux limites de conservation licite. Lorsqu’une description produite par intelligence artificielle (AI) doit elle-même être effacée, nous supprimons ou occultons le résultat existant stocké et les traductions concernées sans générer de remplacement pour l’instantané historique. L’effacement applicable des données d’entrée peut entraîner la suppression d’une matrice historique tandis que les résultats enregistrés ne portant pas atteinte à la vie privée subsistent. Les petits agrégats et les profils de vote individuels ne sont pas automatiquement anonymes ; les résultats identifiants restent soumis aux droits applicables et aux limites de conservation licite. La suppression d’une conversation ou d’un projet supprime également le rapport historique et le graphe de participation qui lui appartiennent. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. Les ressources statiques et fichiers téléversés associés à une organisation ou à un projet subsistent tant qu’ils sont nécessaires à cette entité ou à une autre référence partagée valide. La suppression de l’entité parente ou le retrait d’une ressource détenue exclusivement déclenche le nettoyage ; les ressources actives ne sont pas soumises au délai d’expiration des journaux ou des sauvegardes. Les exports de conversations générés comportent une échéance affichée pour la demande, normalement de 30 jours dans la configuration par défaut, qui s’applique à leurs fichiers individuels et aux archives téléchargeables. Une suppression ou un effacement applicable peut exiger l’invalidation, la suppression ou la régénération anticipée des CSV, des archives ZIP et des autres formats d’export concernés ; l’expiration normale n’autorise pas à continuer de diffuser des informations effacées. Les fichiers et autres éléments partagés sont supprimés lorsqu’aucune demande admissible n’en a encore besoin, et le nettoyage est réessayé en cas d’échec. L’expiration ou la suppression de notre objet n’efface pas la copie téléchargée par un destinataire. ",
+              " 4.4. Les ressources statiques et les fichiers téléversés associés à une organisation ou à un projet sont conservés tant que cette entité ou un autre usage partagé valide en a besoin. La suppression de l’entité ou d’une ressource qui lui appartient exclusivement déclenche le nettoyage ; les délais de conservation des journaux et sauvegardes ne s’appliquent pas aux ressources actives. Les exports de conversation expirent à la date indiquée, généralement après 30 jours. Les changements que vous apportez à votre participation ne se répercutent pas automatiquement sur les fichiers déjà créés. Si le droit à l’effacement exige d’agir plus tôt, nous cessons de diffuser les informations concernées, par exemple en retirant le fichier ou en le remplaçant par une copie expurgée. Retirer un fichier d’Agora n’efface pas la copie téléchargée par un destinataire. ",
             ],
           },
           {
@@ -12306,7 +12398,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Les commandes disponibles vous permettent de supprimer vos propres propositions ou conversations, de retirer des votes ou des réponses aux questionnaires, de modifier votre participation aux classements lorsque cette possibilité est prise en charge, et de gérer vos préférences et vos langues. Les propriétaires autorisés peuvent supprimer des documents de projet, des éléments de classement, des conversations ou des projets dans les limites de leurs autorisations. La suppression d’une proposition ou de votre compte remplace le texte des propositions personnelles concernées par « [deleted] » dans nos instantanés historiques et retire de ces vues leurs traductions et les mentions publiques d’attribution à l’auteur. Il n’est pas nécessaire de supprimer chaque proposition séparément avant de supprimer votre compte pour obtenir cette occultation. Les contenus individuels explicitement supprimés sont immédiatement masqués et ne bénéficient pas du délai de récupération de 15 jours du compte ; la récupération du compte ne rétablit ni les contenus supprimés indépendamment ni les votes retirés. Les résultats numériques historiques ne peuvent subsister que dans les conditions de protection de la vie privée applicables aux instantanés à la section 4.3. ",
+              " 6.5. Les commandes disponibles vous permettent de supprimer vos propres propositions ou conversations, de retirer des votes ou des réponses aux questionnaires, de modifier votre participation aux classements lorsque cette possibilité est prise en charge, et de gérer vos préférences et vos langues. Les propriétaires autorisés peuvent supprimer des documents de projet, des éléments de classement, des conversations ou des projets dans les limites de leurs autorisations. La suppression d’une proposition ou de votre compte remplace le texte des propositions personnelles concernées par « [supprimée] » dans nos instantanés historiques et retire de ces vues leurs traductions et les mentions publiques d’attribution à l’auteur. Il n’est pas nécessaire de supprimer chaque proposition séparément avant de supprimer votre compte pour obtenir cette occultation. Les contenus individuels explicitement supprimés sont immédiatement masqués et ne bénéficient pas du délai de récupération de 15 jours du compte ; la récupération du compte ne rétablit ni les contenus supprimés indépendamment ni les votes retirés. Les résultats numériques historiques ne peuvent subsister que dans les conditions de protection de la vie privée applicables aux instantanés à la section 4.3. ",
             ],
           },
           {
@@ -12385,7 +12477,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Immédiatement :"],
                   },
-                  " L’accès au compte et l’authentification ordinaire sont désactivés et les sessions existantes sont révoquées. Les propositions soumises dans le cadre de votre participation personnelle sont exclues des vues et analyses actuelles. Leur texte est remplacé par « [deleted] » dans nos instantanés historiques, sans leurs traductions, votre nom d’utilisateur ni de lien vers votre profil ; les exports concernés et les autres affichages que nous contrôlons sont également invalidés ou occultés. Vos votes « d’accord », « pas d’accord » ou « passer » conservés licitement sur d’autres propositions admissibles peuvent continuer à contribuer aux résultats ; la seule clôture du compte ne les retire pas. Les envois d’e-mails associés sont arrêtés selon les besoins. Les copies déjà téléchargées ou publiées par l’intermédiaire de services indépendants sont traitées conformément à la section 3.6. ",
+                  " L’accès au compte et l’authentification ordinaire sont désactivés et les sessions existantes sont révoquées. Les propositions soumises dans le cadre de votre participation personnelle sont exclues des vues et analyses actuelles. Leur texte est remplacé par « [supprimée] » dans nos instantanés historiques, sans leurs traductions, votre nom d’utilisateur ni de lien vers votre profil. Les nouveaux exports ne contiennent ni vos propositions personnelles ni vos réponses individuelles aux questionnaires ; la section 4.4 explique ce qu’il advient des fichiers existants. Vos votes « d’accord », « pas d’accord » ou « incertain » conservés licitement sur d’autres propositions admissibles peuvent continuer à contribuer aux résultats ; la seule clôture du compte ne les retire pas. Les envois d’e-mails associés sont arrêtés selon les besoins. Les copies déjà téléchargées ou publiées par l’intermédiaire de services indépendants sont traitées conformément à la section 3.6. ",
                 ],
               },
               {
@@ -12444,13 +12536,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Le nettoyage définitif supprime les moyens d’authentification du compte, les associations aux appareils, les paramètres privés, les détails devenus inutiles d’authentification ou de livraison et les données privées de participation, sous réserve des exceptions particulières à accès restreint décrites ci-dessus. Il efface définitivement le texte source, les versions et les traductions des propositions personnelles concernées dans les copies des systèmes en production que nous contrôlons, y compris les données privées de récupération. Leurs entrées dans les instantanés restent marquées « [deleted] » lorsque des résultats numériques figés ne portant pas atteinte à la vie privée sont conservés. Le nettoyage supprime les associations devenues inutiles au compte ou aux moyens d’authentification et la personnalisation de groupe liée au compte. La structure de vote nécessaire propre à chaque conversation peut subsister conformément à la section 4.2 ; elle ne constitue pas un profil de compte accessible. ",
+                  " Le nettoyage définitif supprime les moyens d’authentification du compte, les associations aux appareils, les paramètres privés, les détails devenus inutiles d’authentification ou de livraison et les données privées de participation, sous réserve des exceptions particulières à accès restreint décrites ci-dessus. Il efface définitivement le texte source, les versions et les traductions des propositions personnelles concernées dans les copies des systèmes en production que nous contrôlons, y compris les données privées de récupération. Leurs entrées dans les instantanés restent marquées « [supprimée] » lorsque des résultats numériques figés ne portant pas atteinte à la vie privée sont conservés. Le nettoyage supprime les associations devenues inutiles au compte ou aux moyens d’authentification et la personnalisation de groupe liée au compte. La structure de vote nécessaire propre à chaque conversation peut subsister conformément à la section 4.2 ; elle ne constitue pas un profil de compte accessible. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " La suppression du compte et la suppression explicite d’une proposition utilisent le même affichage « [deleted] » dans les instantanés et la même règle d’occultation du texte. La différence tient au délai de récupération : la suppression du compte conserve de manière privée les sources récupérables pendant 15 jours, tandis que les propositions supprimées indépendamment ne bénéficient d’aucun délai de récupération. Les chiffres des instantanés historiques peuvent rester figés, et les descriptions historiques produites par intelligence artificielle (AI) ne sont pas régénérées dans le cadre de la suppression. L’effacement applicable d’informations figurant dans une description stockée produite par intelligence artificielle (AI) est réalisé par suppression ou occultation du résultat existant conformément à la section 4.3, sans génération d’un remplacement. Les profils de vote individuels et les petits agrégats peuvent encore permettre d’identifier une personne en raison de leur contexte ; la seule suppression des liens avec le compte n’est pas assimilée à une anonymisation et n’autorise pas une conservation illimitée. ",
+                  " La suppression du compte et la suppression explicite d’une proposition utilisent le même affichage « [supprimée] » dans les instantanés et la même règle d’occultation du texte. La différence tient au délai de récupération : la suppression du compte conserve de manière privée les sources récupérables pendant 15 jours, tandis que les propositions supprimées indépendamment ne bénéficient d’aucun délai de récupération. Les chiffres des instantanés historiques peuvent rester figés, et les descriptions historiques produites par intelligence artificielle (AI) ne sont pas régénérées dans le cadre de la suppression. L’effacement applicable d’informations figurant dans une description stockée produite par intelligence artificielle (AI) est réalisé par suppression ou occultation du résultat existant conformément à la section 4.3, sans génération d’un remplacement. Les profils de vote individuels et les petits agrégats peuvent encore permettre d’identifier une personne en raison de leur contexte ; la seule suppression des liens avec le compte n’est pas assimilée à une anonymisation et n’autorise pas une conservation illimitée. ",
                 ],
               },
               {
@@ -12643,7 +12735,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["עודכן לאחרונה בתאריך"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/04 (YYYY/MM/DD)",
         ],
       },
       {
@@ -12682,12 +12774,12 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["חשיפת תוכן ורשומות השתתפות"],
+            children: ["Agora היא פלטפורמה ציבורית שבה משתתפים בכינוי"],
           },
           {
             tag: "p",
             children: [
-              " בדרך כלל ניתן לצפות בשיחות, בהיגדים, בפריטי דירוג, בדפי מיזמים ובתוצאות פומביות שפורסמו גם ללא חשבון, בכפוף להגבלות גישה שהוחלו. מידע על השתתפות עשוי להיחשף גם באמצעות הייצואים המותרים המתוארים להלן. פרטי אימות, מפתחות פרטיים והגדרות חשבון פרטיות אינם מתפרסמים במסגרת ייצואים אלה. מזהי משתתפים, תוכן ופרטים הקשריים אחרים עשויים לאפשר לקשר רשומות לאדם מסוים. ",
+              "אפשר לקרוא את רוב התכנים המתפרסמים ב־Agora, ובהם היגדים ותוצאות פומביות, גם ללא חשבון. אתם משתתפים בשם משתמש שאינו חייב להיות שמכם האמיתי. כינוי אינו מבטיח אנונימיות: אפשר לזהות אתכם לפי מה שכתבתם או לפי אופן הצבעתכם. כפי שמוסבר להלן, חלק מרשומות ההשתתפות זמינות רק למארגנים מורשים.",
             ],
           },
           {
@@ -12824,31 +12916,48 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " הצבעות אישיות, תשובות לסקרים ובחירות דירוג מקושרות לחשבונכם בשרתים שלנו כל עוד הקישור נשמר. חשיפתן תלויה בכללי הפעילות והייצוא; אין התחייבות שכולן יישמרו חסויות. מארגנים מורשים עשויים לקבל גישה לתשובות אישיות לסקרים ולתוצאות המלאות, לרבות באמצעות ייצוא. ",
+                  "כל עוד אנו שומרים את הקשר לחשבונכם, ההצבעות שלכם, תשובותיכם לסקרים והבחירות שלכם בדירוג מקושרות אליו. פרסום תוצאה אינו הופך כשלעצמו את הבחירות של כל משתתף לפומביות.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "תוצאות מצרפיות פומביות של סקרים עשויות להיות מוסתרות כדי לצמצם חשיפה של קבוצות קטנות. הגישה למארגנים עשויה לכלול תוצאות מצרפיות שלא הוסתרו. איגוד נתונים או החלפת מזהה חשבון (ID) אינם, כשלעצמם, הופכים את המידע לאנונימי.",
+                  "דיווחים, נימוקים להחלטות ניהול תוכן ובמידת העניין גם זהות המדווחים או המנהלים הרלוונטיים זמינים לאנשי הצוות או למארגנים המטפלים בעניין.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["איזה מידע על ההשתתפות שלי אפשר להוריד?"],
+          },
+          {
+            tag: "p",
+            children: [
+              "תוכלו לבקש חוברת עבודה אחת של Excel‏ (XLSX) או קובץ ZIP ובו טבלאות Parquet לניתוח. אותם כללי פרטיות חלים על שני הפורמטים. ההרשאות שלכם קובעות מה תוכלו להוריד.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["כל מי שיש לו גישה לשיחה. "],
+                  },
+                  "כאשר הייצוא מופעל, משתמשים רשומים ואורחים שהחשבון שלהם מקושר למכשיר יכולים להוריד את ההיגדים הגלויים ואת מועדי פרסומם, גם אם לא השתתפו בשיחה. הקובץ כולל את סיכומי ההצבעות ואת התוצאות של קבוצות הדעה והסקרים, ככל שהם זמינים בדוח. בתוצאות סקר פומביות ייתכן שיוסתרו נתונים הנוגעים למספר קטן של משיבים. הקובץ הפומבי אינו מציג את שמות המשתמש של המשתתפים, את ההצבעות או התשובות האישיות שלהם או את רשימת החברים בכל קבוצה.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "כאשר ייצוא מופעל, משתמשים רשומים ואורחים בעלי חשבון המבוסס על מכשיר שיש להם גישה לשיחה יכולים לבקש ולהוריד את הייצואים הרגילים שלה, גם אם אינם מארגנים או משתתפים. ייצואי היגדים רגילים, כגון comments.csv, כוללים את טקסט ההיגד, מזהי מחברים (ID) שמופו מחדש, חותמות זמן וסיכומי הצבעות הסכמה/אי־הסכמה/דילוג; קובצי סקרים פומביים עשויים לכלול שאלות, אפשרויות תשובה ותוצאות מצרפיות מותרות. קובצי תשובות אישיות לסקרים וקובצי תוצאות מלאות של סקרים מחייבים הרשאה ברמת בעלים. קישור לשיחה אינו ערובה לחיסיון, גם כאשר השיחה אינה מופיעה ברשימות.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "כאשר מוצע votes.csv או ייצוא אחר של הצבעות אישיות, הרשומות שבו עשויות לכלול ערכי הסכמה/אי־הסכמה/דילוג אישיים, מזהי מצביעים או משתתפים (ID), הפניות להיגדים וחותמות זמן. ייצואי תשובות לסקרים המיועדים לבעלי הרשאה ברמת בעלים עשויים לכלול מזהי משתתפים (ID), אפשרויות שנבחרו, תשובות בטקסט חופשי, מצב התשובה ומועדי יצירה, עדכון והשלמה; ייצואי תוצאות מלאות של סקרים עשויים לכלול תוצאות מצרפיות ללא ההסתרה הפומבית החלה על קבוצות קטנות. תוכנו של ייצוא השתתפות אישית והקהל המורשה לקבלו מוצגים עבור התכונה לפני ההשתתפות. פורמט הקובץ של הייצוא אינו הופך את הרשומות לאנונימיות ואינו מרחיב את מעגל המורשים לקבלן.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " דיווחים, הסברים להחלטות פיקוח על תוכן וזהויות רלוונטיות של מדווחים ומנהלים זמינים לאנשי צוות מורשים או למארגנים האחראים לטיפול בהם, ואינם מהווים היסטוריית פעילות פומבית. ",
+                  {
+                    tag: "strong",
+                    children: ["מארגנים בעלי הרשאות ברמת הבעלים. "],
+                  },
+                  "מארגנים אלה יכולים לקשר בין שם המשתמש שלכם לבין ההיגדים שפרסמתם, קבוצות הדעה שאליהן אתם משתייכים והתשובות השמורות שלכם בסקר. הם יכולים לראות אפשרויות שבחרתם, תשובות שכתבתם ושאלות רשות שסומנו כשאלות שדילגתם עליהן, גם אם מעולם לא הצבעתם או לא סיימתם את הסקר. אם תמשיכו בלי לענות על שאלת רשות, יירשם שדילגתם עליה. אם תחזרו לאחור או תסגרו את הסקר, השינויים בתשובה הנוכחית לא יישמרו. אם Agora תיעדה את השלמת הסקר, המארגנים יכולים לראות זאת גם כשלא נותרו תשובות. הם יכולים לראות גם סיכומים ללא המגבלות החלות על הצגת נתונים של קבוצות קטנות לציבור. הצבעות בודדות נכללות רק אם המארגן מבקש זאת ו־Agora יכולה לאמת אילו הצבעות נספרו בדוח. בכל רשומה מופיעים ההיגד, הבחירה שלכם (הסכמה, אי־הסכמה או חוסר ודאות) והמועד שבו תועדה.",
                 ],
               },
             ],
@@ -12856,19 +12965,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " בקובץ comments.csv, השדה author-name מכיל את השם שמוצג לצד ההיגד שלכם. אם לא מוצג שם, השדה נשאר ריק. שם המשתמש הציבורי שלכם ב־Agora יכול לקשר בין הפעילויות שלכם בשיחות שונות. אם נוצר עבורכם כינוי לשיחה מסוימת, הוא משמש רק באותה שיחה. ",
+              "בתוך כל קובץ ייצוא, מספר משתתף אחד מקשר בין הרשומות שלכם. אפילו בקובץ פומבי אפשר להשוות בין היגד וחותמת הזמן שלו לבין המידע המוצג ב־Agora ולמצוא את שם המשתמש שלכם. איננו מייצאים פרטי כניסה או אימות, אך התוכן שכתבתם עלול לזהות אתכם.",
             ],
           },
           {
             tag: "p",
             children: [
-              " באותו ייצוא, מי שיכול לראות שתי רשומות עם אותו מזהה משתתף או עם אותו כינוי שלכם בשיחה יכול לדעת ששתיהן שייכות לאותו משתתף. הדבר נכון גם להצבעות ולתשובות שלכם לסקרים, אפילו אם מעולם לא פרסמתם היגד. רק בעלי הרשאות ברמת בעלים יכולים לעיין בתשובות אישיות לסקר. גם אם השתמשתם בכינוי, ייתכן שמישהו יזהה אתכם לפי המילים שלכם, חותמות הזמן או דפוסי ההצבעה. כתובות הדואר האלקטרוני המשמשות לאימות אינן נכללות בקובץ ה־CSV הרגיל של תשובות אישיות לסקרים; עם זאת, תשובה עשויה לכלול פרטי קשר שבחרתם למסור. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " ייצואים להורדה יכולים להינתן כקובצי CSV, כארכיוני ZIP הכוללים כמה קבצים, או בפורמטים נתמכים אחרים של גיליונות אלקטרוניים, נתונים מובנים או דוחות. סוגי ייצוא עתידיים עשויים לכלול שמות משתמש המוצגים לציבור לצורך ייחוס למחבר, וכן תוויות משתתפים, תוכן שפורסם וההשתתפות או התוצאות שהותרו לאותו ייצוא. אנו נבהיר אילו חשיפות נוספות של ייחוס או השתתפות יוחלו ומי יהיה קהל היעד שלהן לפני החלתן, תוך מתן כל הודעה או קבלת כל הסכמה הנדרשות לפי דין. אין בכך היתר לייצא פרטי אימות פרטיים או להרחיב גישה לתשובות מוגבלות. אותם כללי גישה, שמירה ומחיקה חלים ללא קשר לפורמט הקובץ. מקבלי ייצוא יכולים לשמור קבצים שהורדו ולשלבם, ועשויים לפרסם אותם מחדש באופן עצמאי; פרסום מחדש כפוף לדין החל ולהגבלות רלוונטיות. תהליך המחיקה שלנו אינו יכול למחוק מרחוק כל עותק המוחזק באופן עצמאי, כמוסבר בסעיף 3.6. ",
+              "אם תמחקו תשובה לשאלת רשות, קובץ חדש עשוי להראות שבחרתם לדלג עליה, אבל לא יציג את התשובה שמחקתם. אם תחזרו בכם מהשתתפותכם בסקר או תמחקו את חשבונכם, קבצים חדשים לא יכללו את תשובותיכם האישיות לסקר. הסיכומים בדוח עדיין עשויים לשקף השתתפות קודמת. שינויים אלה אינם משנים קבצים שכבר נוצרו (סעיף 4.4). מי שביקש את הייצוא מקבל קישור זמני להורדה. כל מי שמקבל את הקישור יכול להשתמש בו כל עוד הוא בתוקף. הנמענים יכולים לשמור או לשתף עותקים שהורידו, ואין באפשרותנו לקחת את העותקים האלה בחזרה (סעיף 3.6). לפני מסירת מידע בדרך חדשה נסביר איזה מידע יימסר ולמי, ונמסור הודעה או נבקש הסכמה ככל שנדרש על פי דין.",
             ],
           },
           {
@@ -13301,13 +13404,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["פעולות שאתם מבצעים"],
                           },
-                          " (שיחות, היגדים, הצבעות הסכמה/אי־הסכמה/דילוג, בחירות בסקרים ותשובות בטקסט חופשי, והשוואות דירוג של הפריט הטוב ביותר והגרוע ביותר) ",
+                          " (שיחות, היגדים, הצבעות הסכמה, אי־הסכמה או חוסר ודאות, בחירות בסקרים ותשובות בטקסט חופשי, והשוואות דירוג של הפריט הטוב ביותר והגרוע ביותר) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " כדי לפרסם את התוכן שאתם שולחים, לתעד את השתתפותכם, להמשיך מושבי דירוג ולספק תוצאות נוכחיות והיסטוריות. רשומות ההשתתפות כוללות קישור לחשבון, חותמות זמן, קבוצות מועמדים וסדר השוואות, ומצב המענה לסקר והשלמתו. מחיקת היגד או חשבונכם מסירה את ההיגדים האישיים הנוגעים בדבר מהתצוגות ומהניתוח הנוכחיים, ומחליפה את הטקסט שלהם ב־'[deleted]' בתמונות המצב שלנו, ללא הצגת תרגומיהם, שם המשתמש או קישור לפרופיל. שחזור החשבון והניקוי הסופי נעשים בהתאם לסעיף 6.7. הצבעות הסכמה/אי־הסכמה/דילוג הנשמרות כדין יכולות להמשיך לתרום לתוצאות של היגדים אחרים העומדים בתנאים לפי סעיפים 4 ו־6.7. מארגנים מורשים יכולים לגשת לתשובות ולתוצאות הסקרים המתוארות בסעיף 3. ",
+                          " כדי לפרסם את התוכן שלכם, לתעד את השתתפותכם, לחדש סבבי דירוג ולאפשר עיון בתוצאות וניתוח שלהן, בין היתר באמצעות הייצוא הפומבי והייצוא לבעלי הרשאות ברמת הבעלים שתוארו לעיל. רשומות ההשתתפות כוללות קישור לחשבון, חותמות זמן, קבוצות מועמדים וסדר השוואות, ומצב המענה לסקר והשלמתו. מחיקת היגד או חשבונכם מסירה את ההיגדים האישיים הנוגעים בדבר מהתצוגות ומהניתוח הנוכחיים, ומחליפה את הטקסט שלהם ב־'[נמחקה]' בתמונות המצב שלנו, ללא הצגת תרגומיהם, שם המשתמש או קישור לפרופיל. שחזור החשבון והניקוי הסופי נעשים בהתאם לסעיף 6.7. הצבעות הסכמה, אי־הסכמה או חוסר ודאות הנשמרות כדין יכולות להמשיך לתרום לתוצאות של היגדים אחרים העומדים בתנאים לפי סעיפים 4 ו־6.7. ",
                         ],
                       },
                       {
@@ -13714,13 +13817,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "מבקרים אחרים, לגבי תוכן שפורסם, ייחוס פומבי, פרטי קשר ותוצאות פומביות, לרבות מזהי משתתפים, שמות משתמש שנכללו כייחוס פומבי שנמסר עליו מידע, והצבעות אישיות הנכללות בייצואים מותרים שהתבקשו בידי משתמשים רשומים או אורחים בעלי חשבון המבוסס על מכשיר שיש להם גישה לשיחה;",
+                  "מבקרים אחרים, לגבי תוכן שפורסם, ייחוס פומבי של תוכן ליוצריו, פרטי קשר פומביים ותוצאות. מי שיש להם גישה לשיחה יכולים גם לבקש את קובץ הייצוא הפומבי שלה, כמתואר לעיל;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "מארגנים מורשים ואנשי צוות של ארגונים ומיזמים, לצורך ניהול שיחות, תשובות אישיות לסקרים, תוצאות פרטיות או מלאות, ייצואים מותרים ופיקוח על תוכן. מזהי משתתפים משותפים (ID) יכולים לקשר תשובות, היגדים והצבעות אישיות שנכללו בין קובצי ייצוא. מקבלי המידע עשויים לשייך מזהים אלה לשמות משתמש או לאנשים באמצעות השוואת טקסט פומבי של היגדים, חותמות זמן או מידע אחר. המארגנים אחראים לשימוש המורשה הנוסף שלהם עצמם ולכל מידע נוסף שהם אוספים;",
+                  "מארגנים מורשים ואנשי צוות של ארגון או מיזם, לצורך ניהול שיחות ופיקוח על התוכן בהן. רק בעלי הרשאה ברמת הבעלים מקבלים את קובץ הייצוא המוגבל בגישה שתואר לעיל. המארגנים אחראים לשימוש שהם עושים בנתונים ולכל מידע נוסף שהם אוספים;",
                 ],
               },
               {
@@ -13785,7 +13888,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. מחיקת היגד ומחיקת חשבונכם נעשות לפי אותו כלל להסרת טקסט היגדים: ההיגדים האישיים הנוגעים בדבר מוסרים מהתצוגות הנוכחיות ומהניתוח העתידי, והטקסט שלהם מוחלף ב־'[deleted]' בתמונות המצב שלנו ללא תרגומים, שם משתמש או קישור לפרופיל. מחיקת חשבון מחילה כלל זה על היגדים שנשלחו במסגרת השתתפותכם האישית. במהלך חלון השחזור בן 15 הימים של החשבון, טקסט המקור, התרגומים והקישורים הנדרשים לשחזור נשמרים באופן פרטי; הם נמחקים לצמיתות לאחר חלון זה בהתאם לסעיף 6.7. למחיקה מפורשת של היגד אין חלון שחזור. מחיקת חשבון אינה כשלעצמה מבטלת את הצבעות ההסכמה/אי־הסכמה/דילוג שלכם על היגדים אחרים העומדים בתנאים. דפוסי הצבעה המשמשים לניתוח השוטף יכולים להישאר כהשתתפות נפרדת וייעודית לשיחה, כל עוד הדבר נחוץ וחוקי לצורך ניתוח מתמשך של השיחה שנותרה, לרבות למטרה מוצדקת של פתיחה מחדש, מבלי לשמור את קישורם לחשבון, לדואר אלקטרוני או לטלפון לאחר הניקוי הסופי. אין ערובה שדפוסי הצבעה אישיים יהיו אנונימיים רק משום שהקישור הוסר. זכויותיכם לחזור בכם מהשתתפות או מהסכמה ולבקש מחיקה ממשיכות לחול. ",
+              " 4.2. מחיקת היגד ומחיקת חשבונכם נעשות לפי אותו כלל להסרת טקסט היגדים: ההיגדים האישיים הנוגעים בדבר מוסרים מהתצוגות הנוכחיות ומהניתוח העתידי, והטקסט שלהם מוחלף ב־'[נמחקה]' בתמונות המצב שלנו ללא תרגומים, שם משתמש או קישור לפרופיל. מחיקת חשבון מחילה כלל זה על היגדים שנשלחו במסגרת השתתפותכם האישית. במהלך חלון השחזור בן 15 הימים של החשבון, טקסט המקור, התרגומים והקישורים הנדרשים לשחזור נשמרים באופן פרטי; הם נמחקים לצמיתות לאחר חלון זה בהתאם לסעיף 6.7. למחיקה מפורשת של היגד אין חלון שחזור. מחיקת חשבון אינה כשלעצמה מבטלת את הצבעות ההסכמה, אי־הסכמה או חוסר ודאות שלכם על היגדים אחרים העומדים בתנאים. דפוסי הצבעה המשמשים לניתוח השוטף יכולים להישאר כהשתתפות נפרדת וייעודית לשיחה, כל עוד הדבר נחוץ וחוקי לצורך ניתוח מתמשך של השיחה שנותרה, לרבות למטרה מוצדקת של פתיחה מחדש, מבלי לשמור את קישורם לחשבון, לדואר אלקטרוני או לטלפון לאחר הניקוי הסופי. אין ערובה שדפוסי הצבעה אישיים יהיו אנונימיים רק משום שהקישור הוסר. זכויותיכם לחזור בכם מהשתתפות או מהסכמה ולבקש מחיקה ממשיכות לחול. ",
             ],
           },
           {
@@ -13803,13 +13906,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. תמונות מצב היסטוריות מתעדות תוצאות במועד מסוים. המספרים, גדלי הקבוצות והדירוגים שלהן אינם מחושבים מחדש בדיעבד רק משום שאדם מוחק בהמשך את השתתפותו. אנו יכולים לשמור פלט היסטורי בטוח מבחינת הפרטיות כל עוד השיחה או המיזם שאליהם הוא שייך נותרו קיימים. מחיקת היגד או חשבונו של מחברו מחליפה את טקסט ההיגד האישי הנוגע בדבר ב־'[deleted]' בתמונות המצב שלנו ומסירה את תרגומיו ואת הייחוס הפומבי למחבר מאותן תצוגות. אנו מחילים אותה הסרת מידע גם על ייצואים מושפעים ועל עותקים אחרים שבשליטתנו; נתוני שחזור חשבון פרטיים כפופים לסעיף 4.2. ספירות היסטוריות בטוחות של הסכמה/אי־הסכמה/דילוג ותוצאות מספריות אחרות יכולות להישאר קפואות מבלי לשמור את הקישור לחשבון המחבר או את הטקסט המקורי. מחיקה זו אינה מפעילה מחדש את החישוב המספרי המקורי ואינה יוצרת מחדש תוויות היסטוריות של בינה מלאכותית (AI), סיכומים או תרגומים שלהם. תיאורי בינה מלאכותית (AI) שנשמרו הם פלט היסטורי נפרד, והם נותרים כפופים לזכויות מחיקה החלות לפי דין ולמגבלות שמירה חוקית. כאשר תיאור בינה מלאכותית (AI) עצמו מחייב מחיקה, אנו מסירים את הפלט הקיים שנשמר ואת התרגומים המושפעים, או מוחקים מתוכם את המידע הנוגע בדבר, מבלי ליצור תחליף לתמונת המצב ההיסטורית. מחיקת קלט החלה לפי דין יכולה להסיר מטריצה היסטורית בעוד תוצאות שמורות ובטוחות נותרות. נתונים מצרפיים של קבוצות קטנות ודפוסי הצבעה אישיים אינם אנונימיים באופן אוטומטי; פלט מזהה נותר כפוף לזכויות החלות לפי דין ולמגבלות שמירה חוקית. מחיקת שיחה או מיזם מסירה גם את הדוח ההיסטורי שבבעלותם ואת גרף ההשתתפות שלהם. ",
+              " 4.3. תמונות מצב היסטוריות מתעדות תוצאות במועד מסוים. המספרים, גדלי הקבוצות והדירוגים שלהן אינם מחושבים מחדש בדיעבד רק משום שאדם מוחק בהמשך את השתתפותו. אנו יכולים לשמור פלט היסטורי בטוח מבחינת הפרטיות כל עוד השיחה או המיזם שאליהם הוא שייך נותרו קיימים. מחיקת היגד או חשבונו של מחברו מחליפה את טקסט ההיגד האישי הנוגע בדבר ב־'[נמחקה]' בתמונות המצב שלנו ומסירה את תרגומיו ואת הייחוס הפומבי למחבר מאותן תצוגות. קובצי ייצוא חדשים אינם כוללים את ההיגד האישי שנמחק. סעיף 4.4 עוסק בקבצים שכבר נוצרו, וסעיף 4.2 עוסק בנתונים הפרטיים המשמשים לשחזור החשבון. ספירות היסטוריות בטוחות של הסכמה, אי־הסכמה או חוסר ודאות ותוצאות מספריות אחרות יכולות להישאר קפואות מבלי לשמור את הקישור לחשבון המחבר או את הטקסט המקורי. מחיקה זו אינה מפעילה מחדש את החישוב המספרי המקורי ואינה יוצרת מחדש תוויות היסטוריות של בינה מלאכותית (AI), סיכומים או תרגומים שלהם. תיאורי בינה מלאכותית (AI) שנשמרו הם פלט היסטורי נפרד, והם נותרים כפופים לזכויות מחיקה החלות לפי דין ולמגבלות שמירה חוקית. כאשר תיאור בינה מלאכותית (AI) עצמו מחייב מחיקה, אנו מסירים את הפלט הקיים שנשמר ואת התרגומים המושפעים, או מוחקים מתוכם את המידע הנוגע בדבר, מבלי ליצור תחליף לתמונת המצב ההיסטורית. מחיקת קלט החלה לפי דין יכולה להסיר מטריצה היסטורית בעוד תוצאות שמורות ובטוחות נותרות. נתונים מצרפיים של קבוצות קטנות ודפוסי הצבעה אישיים אינם אנונימיים באופן אוטומטי; פלט מזהה נותר כפוף לזכויות החלות לפי דין ולמגבלות שמירה חוקית. מחיקת שיחה או מיזם מסירה גם את הדוח ההיסטורי שבבעלותם ואת גרף ההשתתפות שלהם. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. נכסים סטטיים וקבצים שהועלו המשויכים לארגון או למיזם נותרים כל עוד הם נחוצים לאותה ישות או להפניה משותפת תקפה אחרת. מחיקת הישות שאליה הם שייכים או הסרת נכס שבבעלות בלעדית מפעילות ניקוי; תקופת הפקיעה של יומנים וגיבויים אינה חלה על נכסים פעילים. לייצואי שיחות שנוצרו יש מועד פקיעה המוצג עבור הבקשה, בדרך כלל 30 ימים לפי הגדרת ברירת המחדל, והוא חל על הקבצים הבודדים ועל החבילות להורדה. מחיקה או מימוש זכות מחיקה החלה לפי דין עשויים לחייב ביטול תוקף, הסרה או יצירה מחדש מוקדמים יותר של קובצי CSV מושפעים, חבילות ZIP ופורמטי ייצוא אחרים; מועד הפקיעה הרגיל אינו היתר להמשיך להפיץ מידע שנמחק. תוצרים משותפים מוסרים כאשר אין עוד בקשה תקפה הזקוקה להם, ובמקרה של כשל נעשים ניסיונות ניקוי חוזרים. פקיעה או מחיקה של האובייקט שלנו אינן מוחקות עותק שהנמען הוריד. ",
+              " 4.4. משאבים סטטיים וקבצים שהועלו לארגון או למיזם נשמרים כל עוד הם דרושים לאותו גוף או שיש הפניה משותפת תקפה אחרת אליהם. מחיקת הארגון או המיזם, או הסרה של משאב השייך לו בלבד, מפעילה תהליך ניקוי. תקופת השמירה של יומנים וגיבויים אינה חלה על משאבים פעילים. תוקפם של קובצי ייצוא של שיחות פג בתאריך המוצג, לרוב לאחר 30 יום. שינוי בהשתתפותכם אינו משנה אוטומטית קובץ קיים. אם נדרשת מחיקה לפני מועד זה, אנו מפסיקים להפיץ את המידע הנוגע בדבר, למשל באמצעות הסרת הקובץ או החלפתו בעותק שהמידע הוסר ממנו. הסרת קובץ מ־Agora אינה מוחקת עותק שנמען כבר הוריד. ",
             ],
           },
           {
@@ -14086,7 +14189,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. הבקרות הזמינות מאפשרות לכם למחוק היגדים ושיחות שלכם, לבטל הצבעות או תשובות לסקרים, לשנות השתתפות בדירוג כאשר הדבר נתמך, ולנהל העדפות ושפות. בעלים מורשים יכולים למחוק מסמכי מיזם, פריטי דירוג, שיחות או מיזמים במסגרת הרשאותיהם. מחיקת היגד או חשבונכם מחליפה את טקסט ההיגד האישי הנוגע בדבר ב־'[deleted]' בתמונות המצב שלנו ומסירה את תרגומיו ואת הייחוס הפומבי למחבר מאותן תצוגות. אינכם צריכים למחוק כל היגד בנפרד לפני מחיקת חשבונכם כדי לקבל הסרת מידע זו. תוכן בודד שנמחק במפורש מוסתר מיד ואינו כפוף לחלון שחזור החשבון בן 15 הימים; שחזור חשבון אינו מחזיר תוכן שנמחק בנפרד או הצבעות שבוטלו. פלט מספרי היסטורי יכול להישאר רק לפי הכללים לתמונות מצב בטוחות מבחינת הפרטיות שבסעיף 4.3. ",
+              " 6.5. הבקרות הזמינות מאפשרות לכם למחוק היגדים ושיחות שלכם, לבטל הצבעות או תשובות לסקרים, לשנות השתתפות בדירוג כאשר הדבר נתמך, ולנהל העדפות ושפות. בעלים מורשים יכולים למחוק מסמכי מיזם, פריטי דירוג, שיחות או מיזמים במסגרת הרשאותיהם. מחיקת היגד או חשבונכם מחליפה את טקסט ההיגד האישי הנוגע בדבר ב־'[נמחקה]' בתמונות המצב שלנו ומסירה את תרגומיו ואת הייחוס הפומבי למחבר מאותן תצוגות. אינכם צריכים למחוק כל היגד בנפרד לפני מחיקת חשבונכם כדי לקבל הסרת מידע זו. תוכן בודד שנמחק במפורש מוסתר מיד ואינו כפוף לחלון שחזור החשבון בן 15 הימים; שחזור חשבון אינו מחזיר תוכן שנמחק בנפרד או הצבעות שבוטלו. פלט מספרי היסטורי יכול להישאר רק לפי הכללים לתמונות מצב בטוחות מבחינת הפרטיות שבסעיף 4.3. ",
             ],
           },
           {
@@ -14165,7 +14268,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["מיידית:"],
                   },
-                  " הגישה לחשבון והאימות הרגיל מושבתים, ומושבים קיימים מבוטלים. היגדים שנשלחו במסגרת השתתפותכם האישית אינם נכללים בתצוגות ובניתוח הנוכחיים. הטקסט שלהם מוחלף ב־'[deleted]' בתמונות המצב שלנו, ללא תרגומיהם, שם משתמש או קישור לפרופיל; גם ייצואים מושפעים ותצוגות אחרות שבשליטתנו מבוטלים או עוברים הסרת מידע. הצבעות ההסכמה/אי־הסכמה/דילוג שלכם הנשמרות כדין על היגדים אחרים העומדים בתנאים יכולות להמשיך לתרום לתוצאות; סגירת חשבון לבדה אינה מבטלת אותן. משלוח דואר אלקטרוני קשור מופסק לפי הצורך. עותקים שכבר הורדו או פורסמו באמצעות שירותים עצמאיים מטופלים בהתאם לסעיף 3.6. ",
+                  " הגישה לחשבון והאימות הרגיל מושבתים, ומושבים קיימים מבוטלים. היגדים שנשלחו במסגרת השתתפותכם האישית אינם נכללים בתצוגות ובניתוח הנוכחיים. הטקסט שלהם מוחלף ב־'[נמחקה]' בתמונות המצב שלנו, ללא תרגומיהם, שם משתמש או קישור לפרופיל. קובצי ייצוא חדשים אינם כוללים את ההיגדים האישיים שלכם ואת תשובותיכם האישיות לסקרים; סעיף 4.4 מסביר מה קורה לקבצים קיימים. הצבעות ההסכמה, אי־הסכמה או חוסר ודאות שלכם הנשמרות כדין על היגדים אחרים העומדים בתנאים יכולות להמשיך לתרום לתוצאות; סגירת חשבון לבדה אינה מבטלת אותן. משלוח דואר אלקטרוני קשור מופסק לפי הצורך. עותקים שכבר הורדו או פורסמו באמצעות שירותים עצמאיים מטופלים בהתאם לסעיף 3.6. ",
                 ],
               },
               {
@@ -14224,13 +14327,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " הניקוי הסופי מסיר את פרטי האימות של החשבון, קישורי המכשירים, ההגדרות הפרטיות, פרטי אימות ומסירה שאינם נחוצים ורשומות השתתפות פרטיות, בכפוף לחריגים המסוימים והמצומצמים שתוארו לעיל. הוא מוחק לצמיתות את טקסט המקור, הגרסאות והתרגומים של ההיגדים האישיים הנוגעים בדבר מהעותקים שבשליטתנו במערכות הפעילות, לרבות נתוני שחזור פרטיים. הרשומות שלהם בתמונות המצב נותרות '[deleted]' כאשר נשמר פלט מספרי בטוח וקפוא. הניקוי מסיר קישורים שאינם נחוצים לחשבון או לאמצעי אימות והתאמה אישית קבוצתית המקושרת לחשבון. מבנה הצבעה נחוץ וייעודי לשיחה יכול להישאר בהתאם לסעיף 4.2; הוא אינו פרופיל חשבון נגיש. ",
+                  " הניקוי הסופי מסיר את פרטי האימות של החשבון, קישורי המכשירים, ההגדרות הפרטיות, פרטי אימות ומסירה שאינם נחוצים ורשומות השתתפות פרטיות, בכפוף לחריגים המסוימים והמצומצמים שתוארו לעיל. הוא מוחק לצמיתות את טקסט המקור, הגרסאות והתרגומים של ההיגדים האישיים הנוגעים בדבר מהעותקים שבשליטתנו במערכות הפעילות, לרבות נתוני שחזור פרטיים. הרשומות שלהם בתמונות המצב נותרות '[נמחקה]' כאשר נשמר פלט מספרי בטוח וקפוא. הניקוי מסיר קישורים שאינם נחוצים לחשבון או לאמצעי אימות והתאמה אישית קבוצתית המקושרת לחשבון. מבנה הצבעה נחוץ וייעודי לשיחה יכול להישאר בהתאם לסעיף 4.2; הוא אינו פרופיל חשבון נגיש. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " מחיקת חשבון ומחיקה מפורשת של היגד משתמשות באותה תצוגת '[deleted]' בתמונות מצב ובאותו כלל להסרת טקסט. ההבדל הוא בתזמון השחזור: מחיקת חשבון שומרת באופן פרטי מקורות הניתנים לשחזור במשך 15 ימים, ואילו להיגדים שנמחקו בנפרד אין תקופת שחזור. מספרי תמונות מצב היסטוריות יכולים להישאר קפואים, ותיאורי בינה מלאכותית (AI) היסטוריים אינם נוצרים מחדש כחלק מהמחיקה. מחיקת מידע הנדרשת לפי דין בתיאור בינה מלאכותית (AI) שנשמר מטופלת באמצעות הסרת הפלט הקיים או מחיקת המידע הנוגע בדבר מתוכו בהתאם לסעיף 4.3, ללא יצירת תחליף. דפוסי הצבעה אישיים ונתונים מצרפיים של קבוצות קטנות עדיין יכולים לזהות אדם באמצעות ההקשר שלהם; הסרת קישורים לחשבון בלבד אינה נחשבת לאנונימיזציה או להיתר לשמירה בלתי מוגבלת. ",
+                  " מחיקת חשבון ומחיקה מפורשת של היגד משתמשות באותה תצוגת '[נמחקה]' בתמונות מצב ובאותו כלל להסרת טקסט. ההבדל הוא בתזמון השחזור: מחיקת חשבון שומרת באופן פרטי מקורות הניתנים לשחזור במשך 15 ימים, ואילו להיגדים שנמחקו בנפרד אין תקופת שחזור. מספרי תמונות מצב היסטוריות יכולים להישאר קפואים, ותיאורי בינה מלאכותית (AI) היסטוריים אינם נוצרים מחדש כחלק מהמחיקה. מחיקת מידע הנדרשת לפי דין בתיאור בינה מלאכותית (AI) שנשמר מטופלת באמצעות הסרת הפלט הקיים או מחיקת המידע הנוגע בדבר מתוכו בהתאם לסעיף 4.3, ללא יצירת תחליף. דפוסי הצבעה אישיים ונתונים מצרפיים של קבוצות קטנות עדיין יכולים לזהות אדם באמצעות ההקשר שלהם; הסרת קישורים לחשבון בלבד אינה נחשבת לאנונימיזציה או להיתר לשמירה בלתי מוגבלת. ",
                 ],
               },
               {
@@ -14417,7 +14520,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最終更新日"],
           },
-          "：2026/11/30（YYYY/MM/DD）",
+          "：2026/12/04（YYYY/MM/DD）",
         ],
       },
       {
@@ -14456,12 +14559,12 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["コンテンツの公開範囲と参加記録"],
+            children: ["Agora は仮名で参加する公開プラットフォームです"],
           },
           {
             tag: "p",
             children: [
-              " 公開された対話、意見文、順位付け項目、プロジェクトページおよび公開結果は、実装されたアクセス制限がある場合にはその制限に従うことを条件として、通常、アカウントなしで閲覧できます。参加情報は、後述する許可されたエクスポートを通じても開示されることがあります。認証資格情報、秘密鍵および非公開のアカウント設定は、これらのエクスポートの一部として公開されません。参加者識別子、コンテンツおよびその他の文脈情報によって、記録を特定の個人に結び付けることができる場合があります。 ",
+              "Agora で公開されている意見文や集計結果などの大半は、アカウントがなくても閲覧できます。参加にはユーザー名を使い、実名である必要はありません。ただし仮名でも、書いた内容や投票の傾向から本人が特定されることがあります。以下に説明するとおり、参加記録の一部は権限のある主催者だけが閲覧できます。",
             ],
           },
           {
@@ -14598,31 +14701,50 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 個々の投票、アンケート回答および順位付けの選択は、その関連付けが保持されている間、当社のサーバー上で利用者のアカウントに結び付けられています。その開示は、活動とエクスポートのルールに従い、これらすべてについて秘密保持が約束されているわけではありません。権限を持つ主催者は、エクスポートを含む方法で、個々のアンケート回答および完全な結果にアクセスできます。 ",
+                  "当社は、対応関係を保持している間、投票、アンケートの回答、順位付けの選択をアカウントに関連付けます。結果が公開されても、その基になった個々の選択まで公開されるわけではありません。",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "公開されるアンケートの集計結果は、少人数のグループに関する情報の開示を抑えるため、非表示にされる場合があります。主催者がアクセスできる情報には、この非表示処理を行っていない集計結果が含まれる場合があります。集計することやアカウントIDを置き換えることだけで、情報が匿名になるわけではありません。",
+                  "通報の内容、モデレーションの理由、および関係する通報者や管理者の身元は、その案件を扱うスタッフまたは主催者が確認できます。",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: [
+              "私の参加について、誰がどのような情報をダウンロードできますか？",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Excel ブック（XLSX）か、分析用の Parquet 形式の表をまとめた ZIP ファイルのどちらかを選べます。どちらの形式にも同じプライバシー上のルールが適用されます。ダウンロードできる情報は、ご自身の権限によって異なります。",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["対話にアクセスできる方："],
+                  },
+                  "エクスポートが有効な場合、登録利用者と端末に紐付いたゲストは、その対話に参加していなくても、表示されている意見文とその投稿日時をダウンロードできます。レポートに集計結果があれば、得票数、意見グループの結果、アンケートの集計値もファイルに含まれます。公開されるアンケート結果では、少人数の集計値が伏せられることがあります。公開ファイルには、参加者のユーザー名、個々の投票やアンケート回答、各グループの所属者は記載されません。",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "エクスポートが有効な場合、対話にアクセスできる登録済み利用者および端末ベースのゲストは、主催者でも参加者でもなくても、その対話の標準エクスポートを要求し、ダウンロードできます。comments.csvなどの標準の意見文エクスポートには、意見文の本文、置き換えられた投稿者ID、タイムスタンプ、および賛成・反対・パスの合計が含まれます。公開アンケートのファイルには、質問、回答の選択肢、および公開が許可された集計結果が含まれる場合があります。個々のアンケート回答および完全なアンケート結果のファイルには、所有者レベルの権限が必要です。一覧非掲載の対話を含め、対話のリンクは機密性を保証するものではありません。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "votes.csvその他の個別投票エクスポートが提供される場合、その記録には、個々の賛成・反対・パスの値、投票者・参加者ID、意見文への参照およびタイムスタンプが含まれる場合があります。所有者レベルのアンケート回答エクスポートには、参加者ID、選択した選択肢、自由記述の回答、回答状況、および作成・更新・完了時刻が含まれる場合があります。完全なアンケート結果のエクスポートには、公開用の少人数グループ非表示処理を行っていない集計結果が含まれる場合があります。個別の参加情報のエクスポートについては、その内容および受領を許可される対象を、参加前に当該機能について明示します。エクスポートのファイル形式によって、その記録が匿名になったり、受領を許可される対象が拡大したりすることはありません。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " 通報、モデレーションに関する説明、および関係する通報者・管理者の識別情報は、公開の活動履歴を構成するものではなく、その対応を担当する、権限を持つスタッフまたは主催者が利用できます。 ",
+                  {
+                    tag: "strong",
+                    children: ["所有者権限を持つ主催者："],
+                  },
+                  "主催者は、ユーザー名を、その方の意見文、所属する意見グループ、保存済みのアンケート回答と結び付けられます。一度も投票していなくても、アンケートを完了していなくても、選んだ項目、記述式の回答、スキップとして記録された任意の質問を確認できます。任意の質問に回答せず先へ進むと、スキップとして記録されます。前の画面に戻ったりアンケートを閉じたりした場合、その質問への回答の変更は保存されません。Agora に完了が記録されていれば、回答が一つも残っていなくても主催者には完了したことが分かります。また、公開時の少人数集計の制限なしに集計値を閲覧できます。個々の投票が含まれるのは、主催者が希望し、かつレポートでどの投票が集計されたかを Agora が確認できた場合だけです。各行には意見文、選んだ回答（「同意」「同意しない」「わからない」）、記録日時が含まれます。",
                 ],
               },
             ],
@@ -14630,19 +14752,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " comments.csv の author-name 欄には、意見文の横に表示される名前が入ります。名前が表示されない場合は空欄です。Agora の公開ユーザー名から、異なる対話での活動を結び付けることができます。対話用に生成された仮名は、その対話でのみ使われます。 ",
+              "一つのエクスポート内では、同じ参加者番号で記録を結び付けられます。公開のエクスポートでも、意見文と投稿日時を Agora 上のユーザー名と照合できることがあります。ログインや本人確認の情報は出力しませんが、書いた内容から本人が特定される場合があります。",
             ],
           },
           {
             tag: "p",
             children: [
-              " 一回のエクスポートで、同じ参加者IDまたは同じ対話用の仮名が付いた二つの記録を閲覧できる人は、両方が同じ参加者のものだと分かります。意見文を投稿しなくても、投票とアンケート回答を照合できます。個別のアンケート回答を閲覧できるのは、所有者権限を持つ人だけです。仮名を使っていても、発言や投稿日時、投票傾向から、あなたが誰であるか分かることがあります。認証用のメールアドレスは、標準の個別アンケート回答CSVには含まれませんが、回答には利用者が自ら提供した連絡先が含まれる場合があります。 ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " ダウンロード可能なエクスポートは、CSVファイル、複数のファイルを含むZIPアーカイブ、またはその他の対応する表計算、構造化データもしくは報告書の形式で提供される場合があります。将来のエクスポートの種類には、参加者ラベル、公開コンテンツ、および当該エクスポートについて許可された参加情報・結果に加えて、公開表示されるユーザー名が投稿者表示として含まれる可能性があります。追加の投稿者表示や参加情報の開示、およびその受領対象については、適用前に明示し、法令で求められる通知または同意取得を行います。これは、非公開の認証資格情報のエクスポートや、アクセス制限のある回答へのアクセス拡大を許可するものではありません。ファイル形式を問わず、同じアクセス、保持および削除のルールが適用されます。受領者はダウンロードしたファイルを保持・組み合わせることができ、独自に再公開する場合もあります。再公開には、引き続き適用法令および関係する制限が適用されます。第3.6節で説明するとおり、当社の削除手続きでは、独立して保持されるすべての複製を遠隔で消去することはできません。 ",
+              "任意の質問への回答を消去すると、新しいファイルではスキップしたことが示される場合がありますが、消去前の回答は含まれません。アンケートへの参加を撤回した場合やアカウントを削除した場合、その後のファイルには個々のアンケート回答は含まれません。レポートの集計値には以前の参加が反映されている場合があります。こうした変更で作成済みのファイルが書き換わることはありません（第4.4節）。エクスポートを依頼した方に、有効期限付きのダウンロードリンクを発行します。リンクを受け取った方は、有効期間中であればどなたでも利用できます。受領者はダウンロードしたコピーを保管・共有でき、当社は回収できません（第3.6節）。新たな方法で情報を開示する際は、事前に開示する情報と開示先を説明し、法令により必要な場合には、お知らせするか、同意を求めます。",
             ],
           },
           {
@@ -15075,13 +15191,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["利用者の行動"],
                           },
-                          " （対話、意見文、賛成・反対・パスの投票、アンケートの選択回答・自由記述回答、および最良・最悪を選ぶ順位付けの比較） ",
+                          " （対話、意見文、「同意」「同意しない」「わからない」の投票、アンケートの選択回答・自由記述回答、および最良・最悪を選ぶ順位付けの比較） ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " 利用者が提出したコンテンツを公開し、参加を記録し、順位付けのセッションを再開し、現在および過去の結果を提供するためです。参加記録には、アカウントとの関連付け、タイムスタンプ、候補の集合・比較順序、およびアンケート回答・完了の状態が含まれます。意見文またはアカウントを削除すると、対象となる個人の意見文は現在の表示および分析から取り除かれ、当社のチェックポイントでは本文が「[deleted]」に置き換えられ、その翻訳、ユーザー名またはプロフィールへのリンクは表示されません。アカウントの復旧および恒久的な消去処理は、第6.7節に従います。適法に保持される賛成・反対・パスの投票は、第4節および第6.7節に従って、対象となる他の意見文への寄与を継続することがあります。権限を持つ主催者は、第3節に記載するアンケート回答・結果にアクセスできます。 ",
+                          " コンテンツの公開、参加の記録、順位付けセッションの再開、および結果の閲覧・分析のため。これには上記の公開エクスポートと所有者向けエクスポートが含まれます。参加記録には、アカウントとの関連付け、タイムスタンプ、候補の集合・比較順序、およびアンケート回答・完了の状態が含まれます。意見文またはアカウントを削除すると、対象となる個人の意見文は現在の表示および分析から取り除かれ、当社のチェックポイントでは本文が「[削除済み]」に置き換えられ、その翻訳、ユーザー名またはプロフィールへのリンクは表示されません。アカウントの復旧および恒久的な消去処理は、第6.7節に従います。適法に保持される「同意」「同意しない」「わからない」の投票は、第4節および第6.7節に従って、対象となる他の意見文への寄与を継続することがあります。 ",
                         ],
                       },
                       {
@@ -15492,13 +15608,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "公開されたコンテンツ、公開の投稿者表示、連絡先および公開結果のための、他の閲覧者。これには、参加者識別子、明示された公開の投稿者表示として提供されるユーザー名、および対話にアクセスできる登録済み利用者または端末ベースのゲストが要求した許可されたエクスポートに含まれる個々の投票が含まれます。",
+                  "他の訪問者：公開されたコンテンツ、公開の作成者表示、公開の連絡先および結果について。対話にアクセスできる方は、上記の公開エクスポートを依頼することもできます。",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "対話の管理、個々のアンケート回答、非公開・完全な結果、許可されたエクスポート、およびモデレーションのための、権限を持つ主催者および組織・プロジェクトのスタッフ。共通の参加者IDにより、エクスポートされたファイル間で、回答、意見文、および含まれている個々の投票を関連付けることができます。受領者は、公開された意見文の本文、タイムスタンプその他の情報を照合することで、これらのIDをユーザー名や個人に結び付けることがあります。主催者は、自らの権限に基づくその後の利用、および自らが追加で収集する情報について責任を負います。",
+                  "権限のある主催者および組織・プロジェクトのスタッフ：対話を運営・管理するため。上記の制限付きエクスポートを受け取れるのは所有者権限のある方だけです。主催者は、自らのデータ利用および追加で収集する情報について責任を負います。",
                 ],
               },
               {
@@ -15563,7 +15679,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. 意見文の削除とアカウントの削除には、同じ意見文の情報除去ルールを適用します。対象となる個人の意見文は、現在の表示および今後の分析から取り除かれ、当社のチェックポイントでは本文を「[deleted]」に置き換え、翻訳、ユーザー名またはプロフィールへのリンクを表示しません。アカウントの削除時には、利用者個人の参加として提出された意見文にこのルールを適用します。アカウントの15日間の復旧期間中は、復旧に必要な元のテキスト、翻訳および関連付けを非公開で保持し、その期間後、第6.7節に従って恒久的に消去します。明示的な意見文の削除には復旧期間がありません。アカウントの削除自体によって、対象となる他の意見文に対する利用者の賛成・反対・パスの投票が撤回されることはありません。継続中の分析に用いる投票パターンは、存続する対話の継続的な分析に必要かつ適法な間、正当化される再開の目的を含め、対話固有の独立した参加情報として保持される場合があります。ただし、恒久的な消去処理後は、アカウント、メールアドレスまたは電話番号との関連付けを保持しません。その関連付けを取り除いたというだけで、個々の投票パターンが匿名であることが保証されるわけではありません。利用者の撤回および消去の権利は、引き続き適用されます。 ",
+              " 4.2. 意見文の削除とアカウントの削除には、同じ意見文の情報除去ルールを適用します。対象となる個人の意見文は、現在の表示および今後の分析から取り除かれ、当社のチェックポイントでは本文を「[削除済み]」に置き換え、翻訳、ユーザー名またはプロフィールへのリンクを表示しません。アカウントの削除時には、利用者個人の参加として提出された意見文にこのルールを適用します。アカウントの15日間の復旧期間中は、復旧に必要な元のテキスト、翻訳および関連付けを非公開で保持し、その期間後、第6.7節に従って恒久的に消去します。明示的な意見文の削除には復旧期間がありません。アカウントの削除自体によって、対象となる他の意見文に対する利用者の「同意」「同意しない」「わからない」の投票が撤回されることはありません。継続中の分析に用いる投票パターンは、存続する対話の継続的な分析に必要かつ適法な間、正当化される再開の目的を含め、対話固有の独立した参加情報として保持される場合があります。ただし、恒久的な消去処理後は、アカウント、メールアドレスまたは電話番号との関連付けを保持しません。その関連付けを取り除いたというだけで、個々の投票パターンが匿名であることが保証されるわけではありません。利用者の撤回および消去の権利は、引き続き適用されます。 ",
             ],
           },
           {
@@ -15581,13 +15697,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. 過去のチェックポイントは、特定の時点の結果を記録します。その後に誰かが参加情報を削除したという理由だけで、数値、グループの人数または順位を遡って再計算することはありません。親となる対話・プロジェクトが存続する間、プライバシー上安全な過去の出力を保持することがあります。意見文またはその投稿者のアカウントを削除すると、当社のチェックポイントでは対象となる個人の意見文の本文を「[deleted]」に置き換え、その表示から翻訳および公開の投稿者表示を除去します。対象となるエクスポートおよびその他の管理下の複製にも同じ情報除去を適用します。非公開のアカウント復旧データは、第4.2節に従います。過去の賛成・反対・パスの安全な集計数その他の数値結果は、投稿者のアカウントとの関連付けや元の本文を保持せずに、固定されたまま残る場合があります。この削除によって、元の数値計算を再実行したり、過去のAIラベル、要約またはそれらの翻訳を再生成したりすることはありません。保存されたAIの説明は、別個の過去の出力であり、引き続き適用される消去の権利および適法な保持の制限に従います。AIの説明自体の消去が必要な場合、当社は、過去のチェックポイント用の代替出力を生成せずに、既存の保存された出力および対象となる翻訳を削除し、またはその情報を伏せます。適用される入力の消去によって、過去の行列が削除される一方、安全な保存済み結果が残る場合があります。少人数の集計結果や個々の投票パターンは自動的に匿名になるわけではありません。個人を識別する出力には、引き続き適用される権利および適法な保持の制限が適用されます。対話またはプロジェクトを削除すると、それに属する過去の報告書および参加関係グラフも削除されます。 ",
+              " 4.3. 過去のチェックポイントは、特定の時点の結果を記録します。その後に誰かが参加情報を削除したという理由だけで、数値、グループの人数または順位を遡って再計算することはありません。親となる対話・プロジェクトが存続する間、プライバシー上安全な過去の出力を保持することがあります。意見文またはその投稿者のアカウントを削除すると、当社のチェックポイントでは対象となる個人の意見文の本文を「[削除済み]」に置き換え、その表示から翻訳および公開の投稿者表示を除去します。新しく生成されるエクスポートには、削除された個人の意見文は含まれません。生成済みのファイルについては第4.4節、アカウント復旧用の非公開データについては第4.2節をご覧ください。過去の「同意」「同意しない」「わからない」の安全な集計数その他の数値結果は、投稿者のアカウントとの関連付けや元の本文を保持せずに、固定されたまま残る場合があります。この削除によって、元の数値計算を再実行したり、過去のAIラベル、要約またはそれらの翻訳を再生成したりすることはありません。保存されたAIの説明は、別個の過去の出力であり、引き続き適用される消去の権利および適法な保持の制限に従います。AIの説明自体の消去が必要な場合、当社は、過去のチェックポイント用の代替出力を生成せずに、既存の保存された出力および対象となる翻訳を削除し、またはその情報を伏せます。適用される入力の消去によって、過去の行列が削除される一方、安全な保存済み結果が残る場合があります。少人数の集計結果や個々の投票パターンは自動的に匿名になるわけではありません。個人を識別する出力には、引き続き適用される権利および適法な保持の制限が適用されます。対話またはプロジェクトを削除すると、それに属する過去の報告書および参加関係グラフも削除されます。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. 組織・プロジェクトに関連する静的アセットおよびアップロードされたファイルは、その主体または他の有効な共用の参照先が必要とする間、保持します。親となる対象の削除、または単独で所有されるアセットの除去によって、消去処理が開始されます。使用中のアセットには、ログやバックアップの有効期限は適用されません。生成された対話のエクスポートには、表示された要求の有効期限があり、既定の設定では通常30日間です。この期限は個々のファイルおよびダウンロード可能な一式に適用されます。削除または適用される消去によって、対象のCSV、ZIP一式およびその他のエクスポート形式の早期の無効化、削除または再生成が必要になる場合があります。通常の有効期限は、消去された情報の配布を続けることの許可ではありません。共用の生成物は、それを必要とする有効な要求がなくなった時点で回収し、消去処理が失敗した場合は再試行します。当社のオブジェクトの期限切れや削除によって、受領者がダウンロードした複製が消去されることはありません。 ",
+              " 4.4. 組織やプロジェクトの静的アセットとアップロード済みファイルは、その組織・プロジェクトまたは他の有効な共有参照先で必要な間は保持されます。親の組織・プロジェクトを削除した場合や、専有アセットを取り除いた場合はクリーンアップが始まります。利用中のアセットにはログやバックアップの保存期限は適用されません。対話のエクスポートは表示された日付（通常は30日後）に失効します。参加内容を変更しても既存のファイルは自動的に書き換わりません。消去のため期限を待てない場合、ファイルを削除したり該当情報を除いたコピーに差し替えたりして、その情報の配布を停止します。Agora からファイルを削除しても、受領者がダウンロードしたコピーは消去されません。 ",
             ],
           },
           {
@@ -15866,7 +15982,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. 利用可能な操作機能を用いて、自分の意見文・対話の削除、投票またはアンケート回答の撤回、対応している場合の順位付けへの参加内容の変更、および設定・言語の管理を行えます。権限を持つ所有者は、その権限の範囲内で、プロジェクトの文書、順位付け項目、対話またはプロジェクトを削除できます。意見文またはアカウントを削除すると、当社のチェックポイントでは対象となる個人の意見文の本文を「[deleted]」に置き換え、その表示から翻訳および公開の投稿者表示を除去します。この情報除去を受けるために、アカウントの削除前に各意見文を個別に削除する必要はありません。個々のコンテンツを明示的に削除した場合は、直ちに非表示となり、アカウントの15日間の復旧期間は適用されません。アカウントを復旧しても、別途削除されたコンテンツや撤回された投票は戻りません。過去の数値出力は、第4.3節のプライバシー上安全なチェックポイントのルールに従う場合にのみ残すことができます。 ",
+              " 6.5. 利用可能な操作機能を用いて、自分の意見文・対話の削除、投票またはアンケート回答の撤回、対応している場合の順位付けへの参加内容の変更、および設定・言語の管理を行えます。権限を持つ所有者は、その権限の範囲内で、プロジェクトの文書、順位付け項目、対話またはプロジェクトを削除できます。意見文またはアカウントを削除すると、当社のチェックポイントでは対象となる個人の意見文の本文を「[削除済み]」に置き換え、その表示から翻訳および公開の投稿者表示を除去します。この情報除去を受けるために、アカウントの削除前に各意見文を個別に削除する必要はありません。個々のコンテンツを明示的に削除した場合は、直ちに非表示となり、アカウントの15日間の復旧期間は適用されません。アカウントを復旧しても、別途削除されたコンテンツや撤回された投票は戻りません。過去の数値出力は、第4.3節のプライバシー上安全なチェックポイントのルールに従う場合にのみ残すことができます。 ",
             ],
           },
           {
@@ -15945,7 +16061,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["直ちに："],
                   },
-                  " アカウントへのアクセスと通常の認証を無効にし、既存のセッションを失効させます。利用者個人の参加として提出された意見文は、現在の表示および分析から除外します。当社のチェックポイントでは本文を「[deleted]」に置き換え、翻訳、ユーザー名またはプロフィールへのリンクを表示しません。対象となるエクスポートおよびその他の管理下の表示も、無効化し、または情報を伏せます。対象となる他の意見文に対する、適法に保持される利用者の賛成・反対・パスの投票は、引き続き結果に寄与する場合があります。アカウントの閉鎖だけでは、その投票は撤回されません。関係するメール配信は、適切に停止します。既にダウンロードされた、または独立したサービスを通じて公開された複製は、第3.6節に従って扱います。 ",
+                  " アカウントへのアクセスと通常の認証を無効にし、既存のセッションを失効させます。利用者個人の参加として提出された意見文は、現在の表示および分析から除外します。当社のチェックポイントでは本文を「[削除済み]」に置き換え、翻訳、ユーザー名またはプロフィールへのリンクを表示しません。新しいエクスポートには、利用者個人の意見文や個々のアンケート回答は含まれません。既存のファイルの扱いは第4.4節をご覧ください。対象となる他の意見文に対する、適法に保持される利用者の「同意」「同意しない」「わからない」の投票は、引き続き結果に寄与する場合があります。アカウントの閉鎖だけでは、その投票は撤回されません。関係するメール配信は、適切に停止します。既にダウンロードされた、または独立したサービスを通じて公開された複製は、第3.6節に従って扱います。 ",
                 ],
               },
               {
@@ -16004,13 +16120,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 恒久的な消去処理では、上記で説明した特定の限定的な例外に従い、アカウントの資格情報、端末との関連付け、非公開の設定、不要な認証・配信の詳細、および非公開の参加記録を取り除きます。対象となる個人の意見文の元のテキスト、各バージョンおよび翻訳は、非公開の復旧用データを含め、当社の管理下にある現用システム上の複製から恒久的に消去します。安全な固定済み数値出力を保持する場合、チェックポイント内の当該項目は「[deleted]」のまま残ります。消去処理では、不要なアカウント・資格情報との関連付け、およびアカウントに結び付いたグループの個別化情報を取り除きます。必要な対話固有の投票構造は、第4.2節に従って残る場合がありますが、アクセス可能なアカウントプロフィールではありません。 ",
+                  " 恒久的な消去処理では、上記で説明した特定の限定的な例外に従い、アカウントの資格情報、端末との関連付け、非公開の設定、不要な認証・配信の詳細、および非公開の参加記録を取り除きます。対象となる個人の意見文の元のテキスト、各バージョンおよび翻訳は、非公開の復旧用データを含め、当社の管理下にある現用システム上の複製から恒久的に消去します。安全な固定済み数値出力を保持する場合、チェックポイント内の当該項目は「[削除済み]」のまま残ります。消去処理では、不要なアカウント・資格情報との関連付け、およびアカウントに結び付いたグループの個別化情報を取り除きます。必要な対話固有の投票構造は、第4.2節に従って残る場合がありますが、アクセス可能なアカウントプロフィールではありません。 ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " アカウントの削除と明示的な意見文の削除には、同じ「[deleted]」のチェックポイント表示と本文の情報除去ルールを用います。異なるのは復旧の時期です。アカウントの削除では、復旧可能な元データを15日間非公開で保持しますが、別途削除された意見文には復旧期間がありません。過去のチェックポイントの数値は固定されたまま残ることがあり、削除の一環として過去のAI説明を再生成することはありません。保存されたAI説明内の情報に適用される消去は、第4.3節に従って、代替出力を生成せずに既存の出力を削除し、または情報を伏せることで行います。個々の投票パターンや少人数の集計結果は、その文脈からなお個人を特定できる場合があります。アカウントとの関連付けの除去だけを、匿名化や無制限の保持の許可とはみなしません。 ",
+                  " アカウントの削除と明示的な意見文の削除には、同じ「[削除済み]」のチェックポイント表示と本文の情報除去ルールを用います。異なるのは復旧の時期です。アカウントの削除では、復旧可能な元データを15日間非公開で保持しますが、別途削除された意見文には復旧期間がありません。過去のチェックポイントの数値は固定されたまま残ることがあり、削除の一環として過去のAI説明を再生成することはありません。保存されたAI説明内の情報に適用される消去は、第4.3節に従って、代替出力を生成せずに既存の出力を削除し、または情報を伏せることで行います。個々の投票パターンや少人数の集計結果は、その文脈からなお個人を特定できる場合があります。アカウントとの関連付けの除去だけを、匿名化や無制限の保持の許可とはみなしません。 ",
                 ],
               },
               {
@@ -16197,7 +16313,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Акыркы жаңыртылган күнү"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/04 (YYYY/MM/DD)",
         ],
       },
       {
@@ -16236,12 +16352,14 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["Мазмундун көрүнүктүүлүгү жана катышуу жазуулары"],
+            children: [
+              "Agora — колдонуучулар коомдук талкууга каймана ат менен катышкан платформа",
+            ],
           },
           {
             tag: "p",
             children: [
-              " Жарыяланган талкууларды, билдирүүлөрдү, иреттөө элементтерин, долбоор барактарын жана жалпыга ачык жыйынтыктарды, колдонулган жеткиликтүүлүк чектөөлөрүн эске алуу менен, адатта аккаунтсуз көрүүгө болот. Катышуу тууралуу маалымат төмөндө сүрөттөлгөн уруксат берилген экспорттор аркылуу да ачылышы мүмкүн. Аутентификациялык маалыматтар, купуя ачкычтар жана аккаунттун купуя жөндөөлөрү бул экспорттордун курамында жарыяланбайт. Катышуучулардын идентификаторлору, мазмун жана башка контекст жазууларды белгилүү бир адам менен байланыштырууга мүмкүндүк бериши мүмкүн. ",
+              "Agora платформасында жарыяланган материалдардын көбүн, анын ичинде билдирүүлөрдү жана ачык жыйынтыктарды аккаунтсуз эле окууга болот. Сиз колдонуучу аты менен катышасыз; ал чыныгы атыңыз болушу шарт эмес. Бирок каймана ат сизди эч ким тааный албайт дегенди билдирбейт: жазганыңыз же кандай добуш бергениңиз сизди таанытышы мүмкүн. Төмөндө түшүндүрүлгөндөй, айрым катышуу жазууларын уруксаты бар уюштуруучулар гана көрө алышат.",
             ],
           },
           {
@@ -16382,31 +16500,50 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Жеке добуштар, сурамжылоонун жооптору жана иреттөөдөгү тандоолор, бул байланыш сакталып турганда, серверлерибизде аккаунтуңуз менен байланышкан болот. Алардын ачылышы аракеттин жана экспорттун эрежелерине жараша болот; биз алардын баарынын купуялыгын убада кылбайбыз. Уруксат берилген уюштуруучулар жеке сурамжылоо жоопторуна жана толук жыйынтыктарга, анын ичинде экспорт аркылуу да, кире алышат. ",
+                  "Добуштарыңыз, сурамжылоодогу жоопторуңуз жана иреттөөдө жасаган тандоолоруңуз аккаунтуңуз менен байланыштырылат. Биз бул байланышты сактап турганда ал күчүндө болот. Жыйынтыктын жарыяланышы анын негизиндеги ар бир адамдын тандоосу да жарыяланат дегенди билдирбейт.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Чакан топтор тууралуу маалыматтын ачылышын азайтуу үчүн сурамжылоонун жалпыга ачык топтолгон жыйынтыктары жашырылышы мүмкүн. Уюштуруучулар жашырылбаган топтолгон жыйынтыктарга да кире алышат. Маалыматты топтоо же аккаунттун ID белгисин алмаштыруу өзүнөн өзү маалыматты анонимдүү кылбайт.",
+                  "Даттанууларды, модерация чечимдеринин себептерин жана зарыл болгондо даттанган адамдын же тиешелүү администратордун ким экенин ишти караган кызматкерлер же уюштуруучулар көрө алышат.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: [
+              "Менин катышуум тууралуу ким кандай маалыматты жүктөп ала алат?",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Бир Excel иш китебин (XLSX) же талдоо үчүн Parquet форматындагы жадыбалдар камтылган ZIP архивин сурай аласыз. Эки форматка тең бирдей купуялык эрежелери колдонулат. Эмнени жүктөп ала аларыңыз сизге берилген укуктарга жараша болот.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Талкууга кирүүгө укугу бар ар бир адам. "],
+                  },
+                  "Экспорт иштетилгенде катталган колдонуучулар жана түзмөгү аркылуу кирген коноктор талкууга катышпаса да, көрүнүп турган билдирүүлөрдү жана алардын жарыяланган убактысын жүктөп ала алышат. Отчётто бар болсо, файлга добуштардын жалпы саны, пикир топторунун жана сурамжылоонун жыйынтыктары да кирет. Сурамжылоонун ачык жыйынтыктарында саны аз көрсөткүчтөр жашырылышы мүмкүн. Ачык файлда катышуучулардын колдонуучу аттары, жеке добуштары, сурамжылоого берген жеке жооптору же кайсы топко ким кирери көрсөтүлбөйт.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Экспорт иштетилген жерде, талкууга кире алган катталган колдонуучулар жана түзмөккө негизделген коноктор, уюштуруучу же катышуучу болбосо да, анын стандарттуу экспортторун суратып, жүктөп ала алышат. comments.csv сыяктуу стандарттуу билдирүү экспорттору билдирүүнүн текстин, кайра белгиленген автор ID белгилерин, убакыт белгилерин жана макул/каршы/өткөрүп жиберүү добуштарынын ар бир түрүнүн жалпы санын камтыйт; жалпыга ачык сурамжылоо файлдары суроолорду, жооп варианттарын жана уруксат берилген топтолгон жыйынтыктарды камтышы мүмкүн. Жеке сурамжылоо жоопторунун жана сурамжылоонун толук жыйынтыктарынын файлдары ээсинин деңгээлиндеги уруксатты талап кылат. Талкуунун шилтемеси, анын ичинде тизмеге кирбеген талкуулар үчүн да, купуялыктын кепилдиги эмес.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "votes.csv же жеке добуштардын башка экспорту сунушталганда, анын жазуулары жеке макул/каршы/өткөрүп жиберүү маанилерин, добуш берүүчүнүн/катышуучунун ID белгилерин, билдирүүлөргө шилтемелерди жана убакыт белгилерин камтышы мүмкүн. Ээсинин деңгээлиндеги сурамжылоо жоопторунун экспорттору катышуучунун ID белгилерин, тандалган варианттарды, эркин тексттик жоопторду, жооптун абалын жана түзүлгөн/жаңыртылган/аяктаган убакыттарын камтышы мүмкүн; сурамжылоонун толук жыйынтыктарынын экспорттору жалпыга ачык көрсөтүүдө колдонулуучу чакан топторду жашыруу чарасы колдонулбаган топтолгон жыйынтыктарды камтышы мүмкүн. Жеке катышуунун экспортунун курамы жана аны алууга уруксат берилген адамдар ошол мүмкүнчүлүк үчүн катышуу башталганга чейин маалымдалат. Экспорттун файл форматы анын жазууларын анонимдүү кылбайт жана аларды алууга уруксат берилген адамдардын чөйрөсүн кеңейтпейт.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " Даттануулар, модерациянын түшүндүрмөлөрү жана даттануучунун/администратордун тиешелүү кимдиги аларды кароого жооптуу, уруксат берилген кызматкерлерге же уюштуруучуларга жеткиликтүү болот; алар жалпыга ачык аракеттер тарыхынын бөлүгү эмес. ",
+                  {
+                    tag: "strong",
+                    children: ["Ээсинин укуктары берилген уюштуруучулар. "],
+                  },
+                  "Бул уюштуруучулар колдонуучу атыңызды билдирүүлөрүңүз, сиз кирген пикир топтору жана сурамжылоодо сакталган жоопторуңуз менен байланыштыра алышат. Эч качан добуш бербесеңиз же сурамжылоону аягына чыгарбасаңыз да, алар белгилеген варианттарыңызды, жазган жоопторуңузду жана өткөрүп жиберилди деп белгиленген милдеттүү эмес суроолорду көрө алышат. Милдеттүү эмес суроого жооп бербей улантсаңыз, ал өткөрүп жиберилди деп белгиленет. Артка кайтсаңыз же сурамжылоону жапсаңыз, учурдагы жоопко киргизген өзгөртүүлөрүңүз сакталбайт. Agora сурамжылоону аяктаганыңызды каттаса, бир да жооп калбаган күндө да уюштуруучулар муну көрө алышат. Алар чакан топтор боюнча ачык маалыматка коюлган чектөөлөрсүз жалпы жыйынтыктарды да көрүшөт. Жеке добуштар уюштуруучу сураганда жана Agora отчётто кайсы добуштар эсептелгенин ырастай алганда гана файлга кирет. Ар бир жазууда кайсы билдирүүгө добуш бергениңиз, тандооңуз (макулмун, макул эмесмин же так билбейм) жана ал катталган убакыт көрсөтүлөт.",
                 ],
               },
             ],
@@ -16414,19 +16551,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " comments.csv файлындагы author-name талаасында билдирүүңүздүн жанында көрсөтүлгөн ат жазылат. Эгер ат көрсөтүлбөсө, талаа бош калат. Agora платформасындагы жалпыга ачык колдонуучу атыңыз аркылуу ар кайсы талкуулардагы аракеттериңизди байланыштырууга болот. Эгер талкуу үчүн каймана ат түзүлсө, ал ошол талкууда гана колдонулат. ",
+              "Бир экспорттун ичинде сиздин жазууларыңыз бир катышуучу номери аркылуу байланышат. Ачык экспортто да кимдир бирөө билдирүүнү жана ал жарыяланган убакытты Agora платформасындагы колдонуучу атыңызга дал келтире алат. Биз кирүү же өздүктү ырастоо маалыматтарын экспорттобойбуз, бирок жазганыңыз сизди таанытышы мүмкүн.",
             ],
           },
           {
             tag: "p",
             children: [
-              " Бир экспорттогу эки жазууда катышуучунун бир эле ID белгиси же ошол талкуудагы бир эле каймана аты көрсөтүлсө, эки жазууну тең көрө алган адам алардын бир катышуучуга таандык экенин биле алат. Сиз эч кандай билдирүү жазбасаңыз да, добуштарыңыз менен сурамжылоодогу жоопторуңузду ушундай жол менен байланыштырууга болот. Сурамжылоодогу жеке жоопторду ээсинин деңгээлинде укугу бар адамдар гана көрө алышат. Каймана ат колдонсоңуз да, сөздөрүңүз, убакыт белгилери же добуш берүү өзгөчөлүктөрүңүз аркылуу сизди таанып коюшу мүмкүн. Аутентификация үчүн колдонулган электрондук почта даректери жеке сурамжылоо жоопторунун стандарттуу CSV файлына кирбейт; бирок жооптун өзүндө сиз берүүнү тандаган байланыш маалыматтары болушу мүмкүн. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Жүктөлүүчү экспорттор CSV файлдары, бир нече файлды камтыган ZIP архивдери же колдоого алынган башка электрондук жадыбал, түзүмдөлгөн маалымат же отчет форматтары түрүндө берилиши мүмкүн. Келечектеги экспорт түрлөрү катышуучулардын энбелгилерин, жарыяланган мазмунду жана ошол экспорт үчүн уруксат берилген катышууну/жыйынтыктарды гана эмес, авторлукту көрсөтүү үчүн жалпыга ачык көрүнгөн колдонуучунун аттарын да камтышы мүмкүн. Авторлук же катышуу тууралуу кандай кошумча маалымат ачыларын жана аны кимдер аларын ал ачыла баштаганга чейин маалымдайбыз, мыйзам талап кылган билдирүүлөрдү берип, макулдук талап кылынса аны алабыз. Бул купуя аутентификациялык маалыматтарды экспорттоого же чектелген жоопторго кирүүнү кеңейтүүгө уруксат бербейт. Файлдын форматына карабастан бирдей жеткиликтүүлүк, сактоо жана өчүрүү эрежелери колдонулат. Алуучулар жүктөп алган файлдарын сактап, бириктирип жана өз алдынча кайра жарыялай алышат; кайра жарыялоого колдонулуучу мыйзамдар жана тиешелүү чектөөлөр колдонулат. 3.6-бөлүмдө түшүндүрүлгөндөй, биздин өчүрүү жол-жобобуз өз алдынча сакталган ар бир көчүрмөнү алыстан өчүрө албайт. ",
+              "Милдеттүү эмес суроонун жообун тазаласаңыз, жаңы файлда ал суроону өткөрүп жибергениңиз көрсөтүлүшү мүмкүн, бирок мурунку жообуңуз болбойт. Сурамжылоого катышууңузду кайтарып алсаңыз же аккаунтуңузду өчүрсөңүз, жеке жоопторуңуз жаңы файлдарга кирбейт. Отчёттун жалпы көрсөткүчтөрүндө мурунку катышууңуз дагы эле эске алынышы мүмкүн. Бул өзгөрүүлөр мурда түзүлгөн файлдарды өзгөртпөйт (4.4-бөлүм). Экспортту сураган адамга мөөнөттүү жүктөп алуу шилтемесин беребиз. Шилтемени алган ар бир адам мөөнөтү бүтө электе аны колдоно алат. Алуучулар жүктөп алган көчүрмөлөрүн сактап же башкалар менен бөлүшө алышат; биз ал көчүрмөлөрдү кайтарып ала албайбыз (3.6-бөлүм). Маалыматты жаңы жол менен бөлүшүүдөн мурун кайсы маалымат кимге берилерин түшүндүрөбүз жана мыйзам талап кылганда билдиребиз же макулдугуңузду сурайбыз.",
             ],
           },
           {
@@ -16863,13 +16994,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["Сиз жасаган аракеттер"],
                           },
-                          " (Талкуулар, билдирүүлөр, макул/каршы/өткөрүп жиберүү добуштары, сурамжылоодогу тандоолор/эркин тексттик жооптор жана иреттөөдөгү эң жакшы/эң начар салыштыруулар) ",
+                          " (Талкуулар, билдирүүлөр, «макулмун», «макул эмесмин» же «так билбейм» деген добуштар, сурамжылоодогу тандоолор/эркин тексттик жооптор жана иреттөөдөгү эң жакшы/эң начар салыштыруулар) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " Сиз тапшырган мазмунду жарыялоо, катышууңузду каттоо, иреттөө сеанстарын улантуу жана учурдагы жана тарыхый жыйынтыктарды камсыз кылуу үчүн. Катышуу жазуулары аккаунт менен байланышты, убакыт белгилерин, талапкерлердин топтомун/салыштыруу тартибин жана сурамжылоого жооп берүү/аяктоо абалын камтыйт. Билдирүүнү же аккаунтуңузду өчүрүү тиешелүү жеке билдирүүлөрдү учурдагы көрүнүштөрдөн жана талдоодон алып салат жана көзөмөлдүк кесиндилерибизде алардын текстин '[deleted]' белгисине алмаштырып, котормолорун, колдонуучунун атын же профилдин шилтемесин көрсөтпөйт. Аккаунтту калыбына келтирүү жана биротоло тазалоо 6.7-бөлүмгө ылайык жүргүзүлөт. Мыйзамдуу сакталган макул/каршы/өткөрүп жиберүү добуштары 4 жана 6.7-бөлүмдөргө ылайык башка жарамдуу билдирүүлөрдүн жыйынтыктарына салым кошууну уланта алат. Уруксат берилген уюштуруучулар 3-бөлүмдө сүрөттөлгөн сурамжылоо жоопторуна/жыйынтыктарына кире алышат. ",
+                          " Материалдарыңызды жарыялоо, катышууңузду каттоо, иреттөө сеанстарын улантуу жана адамдарга жыйынтыктарды, анын ичинде жогоруда сүрөттөлгөн ачык экспорт жана ээсине арналган экспорт аркылуу, карап чыгууга жана талдоого мүмкүнчүлүк берүү үчүн. Катышуу жазуулары аккаунт менен байланышты, убакыт белгилерин, талапкерлердин топтомун/салыштыруу тартибин жана сурамжылоого жооп берүү/аяктоо абалын камтыйт. Билдирүүнү же аккаунтуңузду өчүрүү тиешелүү жеке билдирүүлөрдү учурдагы көрүнүштөрдөн жана талдоодон алып салат жана көзөмөлдүк кесиндилерибизде алардын текстин '[өчүрүлгөн]' белгисине алмаштырып, котормолорун, колдонуучунун атын же профилдин шилтемесин көрсөтпөйт. Аккаунтту калыбына келтирүү жана биротоло тазалоо 6.7-бөлүмгө ылайык жүргүзүлөт. Мыйзамдуу сакталган «макулмун», «макул эмесмин» же «так билбейм» деген добуштар 4 жана 6.7-бөлүмдөргө ылайык башка жарамдуу билдирүүлөрдүн жыйынтыгында мындан ары да эсептелиши мүмкүн. ",
                         ],
                       },
                       {
@@ -17296,13 +17427,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Башка келүүчүлөр — жарыяланган мазмун, жалпыга ачык авторлук маалыматтары, байланыш маалыматтары жана жалпыга ачык жыйынтыктар үчүн, анын ичинде катышуучулардын идентификаторлору, маалымдалган жалпыга ачык авторлук катары берилген колдонуучунун аттары жана талкууга кире алган катталган колдонуучулар же түзмөккө негизделген коноктор сураган уруксат берилген экспортторго кирген жеке добуштар үчүн;",
+                  "Башка коноктор — жарыяланган материалдарды, автору тууралуу ачык маалыматты, жалпыга ачык байланыш маалыматтарын жана жыйынтыктарды көрүү үчүн. Талкууга кирүүгө укугу бар колдонуучулар жогоруда сүрөттөлгөн ачык экспортту да сурай алышат;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Уруксат берилген уюштуруучулар жана уюмдун/долбоордун кызматкерлери — талкууларды башкаруу, жеке сурамжылоо жооптору, купуя/толук жыйынтыктар, уруксат берилген экспорттор жана модерация үчүн. Бирдей катышуучу ID белгилери экспорттолгон файлдардын арасында жоопторду, билдирүүлөрдү жана камтылган жеке добуштарды байланыштыра алат. Алуучулар жалпыга ачык билдирүүнүн текстин, убакыт белгилерин же башка маалыматты салыштырып, бул ID белгилерин колдонуучунун аты же адам менен байланыштырышы мүмкүн. Уюштуруучулар өздөрүнүн кийинки уруксат берилген пайдалануусу жана өздөрү чогулткан кошумча маалымат үчүн жооптуу;",
+                  "Уруксат берилген уюштуруучулар жана уюмдун же долбоордун кызматкерлери — талкууларды жүргүзүү жана модерациялоо үчүн. Жогоруда сүрөттөлгөн чектелген экспортту ээсинин укуктары бар адамдар гана алышат. Уюштуруучулар маалыматты өздөрү кандай пайдаланганына жана кошумча чогулткан маалыматтарына жооп беришет;",
                 ],
               },
               {
@@ -17367,7 +17498,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. Билдирүүнү өчүрүүгө жана аккаунтуңузду өчүрүүгө билдирүүнүн маалыматын алып салуунун бирдей эрежеси колдонулат: тиешелүү жеке билдирүүлөр учурдагы көрүнүштөрдөн жана келечектеги талдоодон алынып салынат жана көзөмөлдүк кесиндилерибизде алардын тексти котормолорун, колдонуучунун атын же профилдин шилтемесин көрсөтпөстөн '[deleted]' белгисине алмаштырылат. Аккаунтту өчүрүү бул эрежени жеке катышууңуз аркылуу тапшырылган билдирүүлөргө колдонот. Аккаунттун 15 күндүк калыбына келтирүү мөөнөтүндө калыбына келтирүү үчүн керектүү баштапкы текст, котормолор жана байланыштар купуя сакталат; бул мөөнөттөн кийин алар 6.7-бөлүмгө ылайык биротоло өчүрүлөт. Билдирүүнү өзүнчө атайын өчүрүүдө калыбына келтирүү мөөнөтү жок. Аккаунтту өчүрүү башка жарамдуу билдирүүлөргө берген макул/каршы/өткөрүп жиберүү добуштарыңызды өзүнөн өзү кайтарып албайт. Иштөөчү добуш берүү үлгүлөрү сакталып калган талкууну талдоону улантуу үчүн, анын ичинде негиздүү кайра ачуу максаты үчүн, зарыл жана мыйзамдуу болгон убакытка чейин талкууга гана тиешелүү өзүнчө катышуу катары сакталышы мүмкүн; биротоло тазалоодон кийин алардын аккаунт, электрондук почта же телефон менен байланышы сакталбайт. Бул байланыш алынганы үчүн эле жеке добуш берүү үлгүлөрүнүн анонимдүү болушу кепилденбейт. Макулдукту кайтарып алуу жана өчүрүү укуктарыңыз колдонула берет. ",
+              " 4.2. Билдирүүнү өчүрүүгө жана аккаунтуңузду өчүрүүгө билдирүүнүн маалыматын алып салуунун бирдей эрежеси колдонулат: тиешелүү жеке билдирүүлөр учурдагы көрүнүштөрдөн жана келечектеги талдоодон алынып салынат жана көзөмөлдүк кесиндилерибизде алардын тексти котормолорун, колдонуучунун атын же профилдин шилтемесин көрсөтпөстөн '[өчүрүлгөн]' белгисине алмаштырылат. Аккаунтту өчүрүү бул эрежени жеке катышууңуз аркылуу тапшырылган билдирүүлөргө колдонот. Аккаунттун 15 күндүк калыбына келтирүү мөөнөтүндө калыбына келтирүү үчүн керектүү баштапкы текст, котормолор жана байланыштар купуя сакталат; бул мөөнөттөн кийин алар 6.7-бөлүмгө ылайык биротоло өчүрүлөт. Билдирүүнү өзүнчө атайын өчүрүүдө калыбына келтирүү мөөнөтү жок. Аккаунтту өчүрүү башка жарамдуу билдирүүлөргө берген «макулмун», «макул эмесмин» же «так билбейм» деген добуштарыңызды өзүнөн өзү кайтарып албайт. Иштөөчү добуш берүү үлгүлөрү сакталып калган талкууну талдоону улантуу үчүн, анын ичинде негиздүү кайра ачуу максаты үчүн, зарыл жана мыйзамдуу болгон убакытка чейин талкууга гана тиешелүү өзүнчө катышуу катары сакталышы мүмкүн; биротоло тазалоодон кийин алардын аккаунт, электрондук почта же телефон менен байланышы сакталбайт. Бул байланыш алынганы үчүн эле жеке добуш берүү үлгүлөрүнүн анонимдүү болушу кепилденбейт. Макулдукту кайтарып алуу жана өчүрүү укуктарыңыз колдонула берет. ",
             ],
           },
           {
@@ -17385,13 +17516,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. Тарыхый көзөмөлдүк кесиндилер белгилүү бир учурдагы жыйынтыктарды каттайт. Кимдир бирөө кийин катышуусун өчүргөнү үчүн эле алардын сандары, топторунун көлөмдөрү жана иреттеги орундар артка кайтып кайра эсептелбейт. Тиешелүү негизги талкуу/долбоор сакталып турганда, купуялык жагынан коопсуз тарыхый натыйжаларды сактай алабыз. Билдирүүнү же анын авторунун аккаунтун өчүрүү көзөмөлдүк кесиндилерибизде тиешелүү жеке билдирүүнүн текстин '[deleted]' белгисине алмаштырып, анын котормолорун жана жалпыга ачык авторлук маалыматын бул көрүнүштөрдөн алып салат. Тиешелүү экспортторго жана көзөмөлүбүздөгү башка көчүрмөлөргө да ошол эле маалыматты алып салуу эрежесин колдонобуз; аккаунтту калыбына келтирүүнүн купуя маалыматтарына 4.2-бөлүм колдонулат. Тарыхый макул/каршы/өткөрүп жиберүү добуштарынын коопсуз сандары жана башка сандык жыйынтыктар автордун аккаунтуна шилтеме же баштапкы текст сакталбастан, өзгөрүүсүз бойдон калышы мүмкүн. Бул өчүрүү баштапкы сандык эсептөөнү кайра жүргүзбөйт жана тарыхый AI энбелгилерин, кыскача баяндарды же алардын котормолорун кайра түзбөйт. Сакталган AI сүрөттөмөлөрү өзүнчө тарыхый натыйжа болуп саналат жана аларга колдонулуучу өчүрүү укуктары жана мыйзамдуу сактоо чектери колдонулат. AI сүрөттөмөсүнүн өзүн өчүрүү талап кылынганда, тарыхый көзөмөлдүк кесинди үчүн алмаштыруучу сүрөттөмө түзбөстөн, учурда сакталган натыйжаны жана тиешелүү котормолорду алып салабыз же алардан тиешелүү маалыматты өчүрөбүз. Киргизилген маалыматты колдонулуучу өчүрүү тарыхый матрицаны алып салышы мүмкүн, ал эми коопсуз сакталган жыйынтыктар кала берет. Чакан топтолгон жыйынтыктар жана жеке добуш берүү үлгүлөрү автоматтык түрдө анонимдүү эмес; адамды аныктоочу натыйжаларга колдонулуучу укуктар жана мыйзамдуу сактоо чектери колдонула берет. Талкууну же долбоорду өчүрүү ага таандык тарыхый отчетту жана катышуу графын да алып салат. ",
+              " 4.3. Тарыхый көзөмөлдүк кесиндилер белгилүү бир учурдагы жыйынтыктарды каттайт. Кимдир бирөө кийин катышуусун өчүргөнү үчүн эле алардын сандары, топторунун көлөмдөрү жана иреттеги орундар артка кайтып кайра эсептелбейт. Тиешелүү негизги талкуу/долбоор сакталып турганда, купуялык жагынан коопсуз тарыхый натыйжаларды сактай алабыз. Билдирүүнү же анын авторунун аккаунтун өчүрүү көзөмөлдүк кесиндилерибизде тиешелүү жеке билдирүүнүн текстин '[өчүрүлгөн]' белгисине алмаштырып, анын котормолорун жана жалпыга ачык авторлук маалыматын бул көрүнүштөрдөн алып салат. Жаңы түзүлгөн экспортторго өчүрүлгөн жеке билдирүү кирбейт. Мурун түзүлгөн файлдар тууралуу 4.4-бөлүмдө, аккаунтту калыбына келтирүү үчүн колдонулуучу купуя маалымат тууралуу 4.2-бөлүмдө айтылат. Тарыхый «макулмун», «макул эмесмин» же «так билбейм» деген добуштарынын коопсуз сандары жана башка сандык жыйынтыктар автордун аккаунтуна шилтеме же баштапкы текст сакталбастан, өзгөрүүсүз бойдон калышы мүмкүн. Бул өчүрүү баштапкы сандык эсептөөнү кайра жүргүзбөйт жана тарыхый AI энбелгилерин, кыскача баяндарды же алардын котормолорун кайра түзбөйт. Сакталган AI сүрөттөмөлөрү өзүнчө тарыхый натыйжа болуп саналат жана аларга колдонулуучу өчүрүү укуктары жана мыйзамдуу сактоо чектери колдонулат. AI сүрөттөмөсүнүн өзүн өчүрүү талап кылынганда, тарыхый көзөмөлдүк кесинди үчүн алмаштыруучу сүрөттөмө түзбөстөн, учурда сакталган натыйжаны жана тиешелүү котормолорду алып салабыз же алардан тиешелүү маалыматты өчүрөбүз. Киргизилген маалыматты колдонулуучу өчүрүү тарыхый матрицаны алып салышы мүмкүн, ал эми коопсуз сакталган жыйынтыктар кала берет. Чакан топтолгон жыйынтыктар жана жеке добуш берүү үлгүлөрү автоматтык түрдө анонимдүү эмес; адамды аныктоочу натыйжаларга колдонулуучу укуктар жана мыйзамдуу сактоо чектери колдонула берет. Талкууну же долбоорду өчүрүү ага таандык тарыхый отчетту жана катышуу графын да алып салат. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. Уюмга/долбоорго байланышкан статикалык ресурстар жана жүктөлгөн файлдар ошол субъектке же башка жарактуу жалпы шилтемеге зарыл болгон убакытка чейин сакталат. Негизги объектти өчүрүү же жалгыз өзүнө таандык ресурсту алып салуу тазалоону баштайт; активдүү ресурстарга журналдын/камдык көчүрмөнүн жарактуулук мөөнөтү колдонулбайт. Түзүлгөн талкуу экспортторунун көрсөтүлгөн өтүнүч мөөнөтү бар, ал баштапкы жөндөөлөр боюнча адатта 30 күндү түзөт жана алардын жеке файлдарына жана жүктөлүүчү топтомдоруна колдонулат. Өчүрүү же колдонулуучу маалыматты өчүрүү талабы тиешелүү CSV файлдарын, ZIP топтомдорун жана башка экспорт форматтарын эртерээк жараксыз кылууну, алып салууну же кайра түзүүнү талап кылышы мүмкүн; кадимки жарактуулук мөөнөтү өчүрүлгөн маалыматты таратууну улантууга уруксат эмес. Жалпы колдонулган материалдарга муктаж болгон жарактуу өтүнүч калбаганда алар бошотулат жана тазалоо ийгиликсиз болсо кайра аткарылат. Биздин объекттин мөөнөтүнүн бүтүшү/өчүрүлүшү алуучунун жүктөп алган көчүрмөсүн өчүрбөйт. ",
+              " 4.4. Уюмга же долбоорго байланыштуу туруктуу ресурстар жана жүктөлгөн файлдар ошол уюмга же долбоорго дагы керек болуп турганда же аларды колдонгон башка жарактуу жалпы шилтеме барда сакталат. Уюм же долбоор өчүрүлгөндө же ага гана таандык ресурс алынып салынганда тазалоо башталат. Колдонулуп жаткан ресурстарга журналдар менен камдык көчүрмөлөрдүн сактоо мөөнөтү колдонулбайт. Талкуунун экспортунун мөөнөтү көрсөтүлгөн күнү, адатта 30 күндөн кийин бүтөт. Катышууңузга өзгөртүү киргизсеңиз, мурда түзүлгөн файлдар автоматтык түрдө жаңырбайт. Эгер маалыматты өчүрүү үчүн эртерээк чара көрүү талап кылынса, биз тиешелүү маалыматты таратууну токтотобуз, мисалы, файлды алып салабыз же ал маалымат өчүрүлгөн көчүрмө менен алмаштырабыз. Agora платформасынан файлды алып салуу алуучу жүктөп алган көчүрмөнү өчүрбөйт. ",
             ],
           },
           {
@@ -17682,7 +17813,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Жеткиликтүү башкаруу каражаттары өз билдирүүлөрүңүздү/талкууларыңызды өчүрүүгө, добуштарды же сурамжылоонун жоопторун кайтарып алууга, колдоого алынган жерде иреттөөгө катышууну өзгөртүүгө жана каалоолорду/тилдерди башкарууга мүмкүндүк берет. Уруксат берилген ээлер өз укуктарынын чегинде долбоордун документтерин, иреттөө элементтерин, талкууларды же долбоорлорду өчүрө алышат. Билдирүүнү же аккаунтуңузду өчүрүү көзөмөлдүк кесиндилерибизде тиешелүү жеке билдирүүнүн текстин '[deleted]' белгисине алмаштырып, анын котормолорун жана жалпыга ачык авторлук маалыматын бул көрүнүштөрдөн алып салат. Мындай маалыматты алып салуу үчүн аккаунтуңузду өчүрүүдөн мурун ар бир билдирүүнү өзүнчө өчүрүүнүн кереги жок. Жеке мазмунду атайын өчүрүүдө ал дароо жашырылат жана аккаунттун 15 күндүк калыбына келтирүү мөөнөтүнө баш ийбейт; аккаунтту калыбына келтирүү өзүнчө өчүрүлгөн мазмунду же кайтарылып алынган добуштарды кайтарбайт. Тарыхый сандык натыйжалар 4.3-бөлүмдөгү купуялык жагынан коопсуз көзөмөлдүк кесинди эрежелерине ылайык гана калышы мүмкүн. ",
+              " 6.5. Жеткиликтүү башкаруу каражаттары өз билдирүүлөрүңүздү/талкууларыңызды өчүрүүгө, добуштарды же сурамжылоонун жоопторун кайтарып алууга, колдоого алынган жерде иреттөөгө катышууну өзгөртүүгө жана каалоолорду/тилдерди башкарууга мүмкүндүк берет. Уруксат берилген ээлер өз укуктарынын чегинде долбоордун документтерин, иреттөө элементтерин, талкууларды же долбоорлорду өчүрө алышат. Билдирүүнү же аккаунтуңузду өчүрүү көзөмөлдүк кесиндилерибизде тиешелүү жеке билдирүүнүн текстин '[өчүрүлгөн]' белгисине алмаштырып, анын котормолорун жана жалпыга ачык авторлук маалыматын бул көрүнүштөрдөн алып салат. Мындай маалыматты алып салуу үчүн аккаунтуңузду өчүрүүдөн мурун ар бир билдирүүнү өзүнчө өчүрүүнүн кереги жок. Жеке мазмунду атайын өчүрүүдө ал дароо жашырылат жана аккаунттун 15 күндүк калыбына келтирүү мөөнөтүнө баш ийбейт; аккаунтту калыбына келтирүү өзүнчө өчүрүлгөн мазмунду же кайтарылып алынган добуштарды кайтарбайт. Тарыхый сандык натыйжалар 4.3-бөлүмдөгү купуялык жагынан коопсуз көзөмөлдүк кесинди эрежелерине ылайык гана калышы мүмкүн. ",
             ],
           },
           {
@@ -17761,7 +17892,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Дароо:"],
                   },
-                  " Аккаунтка кирүү жана кадимки аутентификация өчүрүлүп, учурдагы сеанстар жокко чыгарылат. Жеке катышууңуз аркылуу тапшырылган билдирүүлөр учурдагы көрүнүштөрдөн жана талдоодон чыгарылат. Көзөмөлдүк кесиндилерибизде алардын тексти котормолорун, колдонуучунун атын же профилдин шилтемесин көрсөтпөстөн '[deleted]' белгисине алмаштырылат; тиешелүү экспорттор жана көзөмөлүбүздөгү башка көрүнүштөр да жараксыз кылынат же алардан тиешелүү маалымат алынып салынат. Башка жарамдуу билдирүүлөргө берген мыйзамдуу сакталган макул/каршы/өткөрүп жиберүү добуштарыңыз жыйынтыктарга салым кошууну уланта алат; аккаунтту жабуу гана аларды кайтарып албайт. Байланыштуу электрондук каттарды жеткирүү тиешелүү түрдө токтотулат. Мурда жүктөлгөн же көз карандысыз кызматтар аркылуу жарыяланган көчүрмөлөр 3.6-бөлүмгө ылайык каралат. ",
+                  " Аккаунтка кирүү жана кадимки аутентификация өчүрүлүп, учурдагы сеанстар жокко чыгарылат. Жеке катышууңуз аркылуу тапшырылган билдирүүлөр учурдагы көрүнүштөрдөн жана талдоодон чыгарылат. Көзөмөлдүк кесиндилерибизде алардын тексти котормолорун, колдонуучунун атын же профилдин шилтемесин көрсөтпөстөн '[өчүрүлгөн]' белгисине алмаштырылат. Жаңы экспортторго жеке билдирүүлөрүңүз же сурамжылоодогу жеке жоопторуңуз кирбейт. Мурдагы файлдар эмне болору 4.4-бөлүмдө түшүндүрүлөт. Башка жарамдуу билдирүүлөргө берген мыйзамдуу сакталган «макулмун», «макул эмесмин» же «так билбейм» деген добуштарыңыз жыйынтыктарда мындан ары да эсептелиши мүмкүн. Аккаунтуңузду жапканда бул добуштар автоматтык түрдө жокко чыгарылбайт. Байланыштуу электрондук каттарды жеткирүү тиешелүү түрдө токтотулат. Мурда жүктөлгөн же көз карандысыз кызматтар аркылуу жарыяланган көчүрмөлөр 3.6-бөлүмгө ылайык каралат. ",
                 ],
               },
               {
@@ -17820,13 +17951,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Биротоло тазалоо аккаунттун ырастоочу маалыматтарын, түзмөк байланыштарын, купуя жөндөөлөрүн, аутентификациянын/жеткирүүнүн зарыл эмес маалыматтарын жана купуя катышуу жазууларын жогоруда сүрөттөлгөн конкреттүү чектелген өзгөчөлүктөрдү эске алуу менен алып салат. Ал тиешелүү жеке билдирүүлөрдүн баштапкы текстин, версияларын жана котормолорун көзөмөлүбүздөгү иштеп турган тутумдардын көчүрмөлөрүнөн, анын ичинде калыбына келтирүүнүн купуя маалыматтарынан биротоло өчүрөт. Өзгөрүүсүз коопсуз сандык натыйжалар сакталган жерде алардын көзөмөлдүк кесиндидеги жазуулары '[deleted]' бойдон калат. Тазалоо аккаунттун/ырастоочу маалыматтын зарыл эмес байланыштарын жана аккаунтка байланышкан топтук жекелештирүүнү алып салат. Талкууга гана тиешелүү зарыл добуш берүү түзүмү 4.2-бөлүмгө ылайык калышы мүмкүн; ал кирүүгө жеткиликтүү аккаунт профили эмес. ",
+                  " Биротоло тазалоо аккаунттун ырастоочу маалыматтарын, түзмөк байланыштарын, купуя жөндөөлөрүн, аутентификациянын/жеткирүүнүн зарыл эмес маалыматтарын жана купуя катышуу жазууларын жогоруда сүрөттөлгөн конкреттүү чектелген өзгөчөлүктөрдү эске алуу менен алып салат. Ал тиешелүү жеке билдирүүлөрдүн баштапкы текстин, версияларын жана котормолорун көзөмөлүбүздөгү иштеп турган тутумдардын көчүрмөлөрүнөн, анын ичинде калыбына келтирүүнүн купуя маалыматтарынан биротоло өчүрөт. Өзгөрүүсүз коопсуз сандык натыйжалар сакталган жерде алардын көзөмөлдүк кесиндидеги жазуулары '[өчүрүлгөн]' бойдон калат. Тазалоо аккаунттун/ырастоочу маалыматтын зарыл эмес байланыштарын жана аккаунтка байланышкан топтук жекелештирүүнү алып салат. Талкууга гана тиешелүү зарыл добуш берүү түзүмү 4.2-бөлүмгө ылайык калышы мүмкүн; ал кирүүгө жеткиликтүү аккаунт профили эмес. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " Аккаунтту өчүрүүгө жана билдирүүнү өзүнчө атайын өчүрүүгө көзөмөлдүк кесиндиде бирдей '[deleted]' көрсөтүүсү жана тексттеги маалыматты алып салуу эрежеси колдонулат. Айырмасы калыбына келтирүү убактысында: аккаунтту өчүрүүдө калыбына келтирилүүчү баштапкы маалыматтар 15 күн купуя сакталат, ал эми өзүнчө өчүрүлгөн билдирүүлөрдүн калыбына келтирүү мөөнөтү жок. Тарыхый көзөмөлдүк кесиндилердин сандары өзгөрүүсүз калышы мүмкүн жана өчүрүүнүн алкагында тарыхый AI сүрөттөмөлөрү кайра түзүлбөйт. Сакталган AI сүрөттөмөсүндөгү маалыматты колдонулуучу өчүрүү 4.3-бөлүмгө ылайык учурдагы натыйжаны алып салуу же андан тиешелүү маалыматты өчүрүү жолу менен, алмаштыруучу натыйжа түзбөстөн жүргүзүлөт. Жеке добуш берүү үлгүлөрү жана чакан топтолгон жыйынтыктар контексти аркылуу дагы эле адамды аныктай алат; аккаунт менен байланыштарды гана алып салуу анонимдештирүү же чексиз сактоого уруксат катары каралбайт. ",
+                  " Аккаунтту өчүрүүгө жана билдирүүнү өзүнчө атайын өчүрүүгө көзөмөлдүк кесиндиде бирдей '[өчүрүлгөн]' көрсөтүүсү жана тексттеги маалыматты алып салуу эрежеси колдонулат. Айырмасы калыбына келтирүү убактысында: аккаунтту өчүрүүдө калыбына келтирилүүчү баштапкы маалыматтар 15 күн купуя сакталат, ал эми өзүнчө өчүрүлгөн билдирүүлөрдүн калыбына келтирүү мөөнөтү жок. Тарыхый көзөмөлдүк кесиндилердин сандары өзгөрүүсүз калышы мүмкүн жана өчүрүүнүн алкагында тарыхый AI сүрөттөмөлөрү кайра түзүлбөйт. Сакталган AI сүрөттөмөсүндөгү маалыматты колдонулуучу өчүрүү 4.3-бөлүмгө ылайык учурдагы натыйжаны алып салуу же андан тиешелүү маалыматты өчүрүү жолу менен, алмаштыруучу натыйжа түзбөстөн жүргүзүлөт. Жеке добуш берүү үлгүлөрү жана чакан топтолгон жыйынтыктар контексти аркылуу дагы эле адамды аныктай алат; аккаунт менен байланыштарды гана алып салуу анонимдештирүү же чексиз сактоого уруксат катары каралбайт. ",
                 ],
               },
               {
@@ -18015,7 +18146,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Дата последнего обновления"],
           },
-          ": 2026/11/30 (ГГГГ/ММ/ДД)",
+          ": 2026/12/04 (ГГГГ/ММ/ДД)",
         ],
       },
       {
@@ -18054,12 +18185,14 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["Видимость контента и сведения об участии"],
+            children: [
+              "Agora — публичная платформа, на которой можно участвовать под псевдонимом",
+            ],
           },
           {
             tag: "p",
             children: [
-              " Опубликованные обсуждения, утверждения, объекты ранжирования, страницы проектов и общедоступные результаты, как правило, можно просматривать без учётной записи с учётом действующих ограничений доступа. Информация об участии также может раскрываться посредством разрешённого экспорта, описанного ниже. Учётные данные для аутентификации, закрытые ключи и непубличные настройки учётной записи в рамках такого экспорта не публикуются. Идентификаторы участников, контент и другие контекстные сведения могут позволить связать записи с конкретным человеком. ",
+              "Большинство опубликованных в Agora материалов, в том числе утверждения и публичные результаты, можно читать без учётной записи. Вы участвуете под именем пользователя, которое не обязано совпадать с вашим настоящим именем. Псевдоним не гарантирует анонимности: вас могут узнать по тому, что вы пишете или как голосуете. Некоторые сведения об участии доступны только уполномоченным организаторам, как описано ниже.",
             ],
           },
           {
@@ -18196,31 +18329,48 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Пока соответствующая связь сохраняется, индивидуальные голоса, ответы на опросы и выборы при ранжировании связаны с вашей учётной записью на наших серверах. Их раскрытие зависит от правил соответствующей активности и экспорта; мы не обещаем конфиденциальность всех таких сведений. Уполномоченные организаторы могут получать доступ к индивидуальным ответам на опросы и полным результатам, в том числе посредством экспорта. ",
+                  "Пока мы сохраняем связь с вашей учётной записью, к ней привязаны ваши голоса, ответы на вопросы анкет и выбор при ранжировании. Публикация результата сама по себе не делает публичным выбор каждого участника.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Общедоступные агрегированные результаты опросов могут скрываться для снижения риска раскрытия сведений о малых группах. Организаторам могут быть доступны агрегированные результаты без такого скрытия. Само по себе агрегирование или замена идентификатора (ID) учётной записи не делает информацию анонимной.",
+                  "Жалобы, обоснования решений модераторов и, когда это имеет отношение к делу, сведения о личности заявителей или администраторов доступны сотрудникам или организаторам, которые рассматривают дело.",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["Какие данные о моём участии можно скачать?"],
+          },
+          {
+            tag: "p",
+            children: [
+              "Можно запросить одну книгу Excel (XLSX) или ZIP-архив с таблицами Parquet для анализа. Для обоих форматов действуют одинаковые правила конфиденциальности. Какие данные можно скачать, зависит от ваших прав доступа.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Любой, у кого есть доступ к обсуждению. "],
+                  },
+                  "Если экспорт включён, зарегистрированные пользователи и гости с привязкой к устройству могут скачать видимые утверждения с указанием времени публикации, даже если не участвовали в обсуждении. В файл также входят число голосов, результаты по группам мнений и итоги опросов, если они есть в отчёте. В публичных итогах опросов малые значения могут быть скрыты. В общедоступном файле не указаны имена пользователей, отдельные голоса, индивидуальные ответы на вопросы анкет и состав каждой группы.",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Если экспорт включён, зарегистрированные пользователи и гости с привязанными к устройствам учётными записями, имеющие доступ к обсуждению, могут запросить и скачать его стандартные экспортные файлы, даже если они не являются организаторами или участниками. Стандартные экспортные файлы утверждений, например comments.csv, содержат текст утверждений, переназначенные идентификаторы авторов, временные метки и количество голосов каждого типа — «согласен»/«не согласен»/«пропускаю»; общедоступные файлы опросов могут содержать вопросы, варианты ответов и разрешённые агрегированные результаты. Для доступа к файлам с индивидуальными ответами на опросы и полными результатами опросов требуются полномочия уровня владельца. Ссылка на обсуждение не гарантирует конфиденциальность, в том числе если обсуждение не включено в общие списки.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Если предоставляется votes.csv или иной экспорт индивидуальных голосов, записи могут содержать индивидуальные значения «согласен»/«не согласен»/«пропускаю», идентификаторы голосующих или участников, ссылки на утверждения и временные метки. Экспорт ответов на опросы, доступный на уровне владельца, может включать идентификаторы участников, выбранные варианты, ответы в свободной форме, статус ответа и время его создания, обновления и завершения; экспорт полных результатов опросов может включать агрегированные результаты без скрытия данных малых групп, применяемого для общедоступных результатов. Содержание экспорта индивидуального участия и круг лиц, которым разрешён доступ к нему, раскрываются для соответствующей функции до начала участия. Формат экспортного файла не делает его записи анонимными и не расширяет круг лиц, уполномоченных их получать.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " Жалобы, объяснения решений модерации и соответствующие сведения о личности заявителей и администраторов доступны уполномоченным сотрудникам или организаторам, ответственным за их рассмотрение, и не образуют общедоступную историю активности. ",
+                  {
+                    tag: "strong",
+                    children: ["Организаторы с правами владельца. "],
+                  },
+                  "Эти организаторы могут сопоставить ваше имя пользователя с вашими утверждениями, группами мнений и сохранёнными ответами на вопросы анкет. Они видят выбранные варианты, письменные ответы и необязательные вопросы, отмеченные как пропущенные, даже если вы ни разу не голосовали или не закончили опрос. Если вы продолжите, не ответив на необязательный вопрос, он будет отмечен как пропущенный. Если вы вернётесь назад или закроете опрос, изменения в текущем ответе не сохранятся. Если Agora зафиксировала завершение опроса, организаторы видят это, даже когда не осталось ни одного ответа. Они также могут просматривать итоги без ограничений, установленных для малых значений в публичных результатах. Отдельные голоса включаются только по запросу организатора и только если Agora может проверить, какие голоса учтены в отчёте. В каждой записи указаны утверждение, ваш выбор («согласен», «не согласен» или «не уверен») и время его регистрации.",
                 ],
               },
             ],
@@ -18228,19 +18378,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " В файле comments.csv поле author-name содержит имя, указанное рядом с вашим утверждением. Если имя не указано, поле остаётся пустым. По публичному имени пользователя Agora можно связать ваши действия в разных обсуждениях. Если для обсуждения создаётся псевдоним, он используется только в этом обсуждении. ",
+              "В пределах одной выгрузки ваши записи связаны общим номером участника. Даже по публичной выгрузке можно сопоставить ваше утверждение и время его публикации с вашим именем пользователя в Agora. Мы не экспортируем данные для входа или проверки личности, однако вас могут узнать по написанному.",
             ],
           },
           {
             tag: "p",
             children: [
-              " В рамках одной выгрузки тот, кому доступны две записи с одним и тем же идентификатором участника или одним и тем же псевдонимом в обсуждении, может определить, что обе записи относятся к одному участнику. Так можно связать ваши голоса и ответы на опросы, даже если вы не опубликовали ни одного утверждения. Индивидуальные ответы на опросы доступны только пользователям с правами владельца. Даже под псевдонимом вас могут узнать по вашим словам, времени публикации или характеру голосования. Адреса электронной почты для аутентификации не включаются в стандартный CSV-файл индивидуальных ответов на опросы; тем не менее ответ может содержать контактные данные, которые вы решили указать. ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Скачиваемые экспортные материалы могут предоставляться в виде CSV-файлов, ZIP-архивов с несколькими файлами или в других поддерживаемых форматах электронных таблиц, структурированных данных или отчётов. Будущие виды экспорта могут включать публично отображаемые имена пользователей для указания авторства, а также обозначения участников, опубликованный контент и сведения об участии или результатах, разрешённые для такого экспорта. Мы сообщаем о дополнительном раскрытии авторства или участия и круге его получателей до начала его применения, предоставляя уведомления или получая согласие, требуемые законом. Это не разрешает экспортировать непубличные учётные данные для аутентификации или расширять доступ к ответам с ограниченным доступом. Независимо от формата файла действуют одни и те же правила доступа, хранения и удаления. Получатели могут сохранять и объединять скачанные файлы и самостоятельно повторно публиковать их; такая публикация по-прежнему регулируется применимым законодательством и соответствующими ограничениями. Наша процедура удаления не позволяет дистанционно стереть все копии, находящиеся у независимых владельцев, как объясняется в разделе 3.6. ",
+              "Если вы удалите ответ на необязательный вопрос, в новой выгрузке вопрос может быть отмечен как пропущенный, но прежнего ответа в ней не будет. Если вы отзовёте своё участие в опросе или удалите учётную запись, ваши индивидуальные ответы не попадут в новые выгрузки. В итогах отчёта по-прежнему может учитываться ваше прежнее участие. Эти изменения не затрагивают уже созданные файлы (раздел 4.4). Тот, кто запросил экспорт, получает временную ссылку для скачивания. Пока ссылка действительна, ею может воспользоваться любой, кто её получит. Получатели могут хранить скачанные копии и делиться ими; мы не можем их отозвать (раздел 3.6). Прежде чем передавать сведения новым способом, мы объясняем, какие данные и кому будут доступны, и уведомляем вас или запрашиваем ваше согласие, если того требует закон.",
             ],
           },
           {
@@ -18679,13 +18823,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["Ваши действия"],
                           },
-                          " (Обсуждения, утверждения, голоса «согласен»/«не согласен»/«пропускаю», выбранные варианты и ответы в свободной форме в опросах, а также сравнения для ранжирования с выбором лучшего и худшего варианта) ",
+                          " (Обсуждения, утверждения, голоса «согласен», «не согласен» или «не уверен», выбранные варианты и ответы в свободной форме в опросах, а также сравнения для ранжирования с выбором лучшего и худшего варианта) ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " Для публикации отправленного вами контента, регистрации вашего участия, возобновления сеансов ранжирования и предоставления текущих и исторических результатов. Записи об участии включают связь с учётной записью, временные метки, наборы кандидатов и порядок сравнений, а также состояние ответа на опрос и его завершения. При удалении утверждения или вашей учётной записи затронутые личные утверждения удаляются из текущих представлений и анализа, а их текст в наших контрольных снимках заменяется на '[deleted]' без отображения переводов, имени пользователя или ссылки на профиль. Восстановление учётной записи и окончательная очистка осуществляются по разделу 6.7. Правомерно сохраняемые голоса «согласен»/«не согласен»/«пропускаю» могут продолжать учитываться для других допустимых утверждений в соответствии с разделами 4 и 6.7. Уполномоченные организаторы могут получать доступ к ответам на опросы и результатам, описанным в разделе 3. ",
+                          " Для публикации ваших материалов, регистрации вашего участия, возобновления сеансов ранжирования и предоставления возможности просматривать и анализировать результаты, в том числе с помощью описанных выше общедоступных выгрузок и выгрузок для владельцев. Записи об участии включают связь с учётной записью, временные метки, наборы кандидатов и порядок сравнений, а также состояние ответа на опрос и его завершения. При удалении утверждения или вашей учётной записи затронутые личные утверждения удаляются из текущих представлений и анализа, а их текст в наших контрольных снимках заменяется на '[удалено]' без отображения переводов, имени пользователя или ссылки на профиль. Восстановление учётной записи и окончательная очистка осуществляются по разделу 6.7. Правомерно сохраняемые голоса «согласен», «не согласен» или «не уверен» могут продолжать учитываться для других допустимых утверждений в соответствии с разделами 4 и 6.7. ",
                         ],
                       },
                       {
@@ -19100,13 +19244,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Другие посетители — в отношении опубликованного контента, публичного указания авторства, контактных данных и общедоступных результатов, включая идентификаторы участников, имена пользователей, предоставленные для раскрытого публичного указания авторства, и индивидуальные голоса, включённые в разрешённый экспорт, запрошенный зарегистрированными пользователями или гостями с привязанными к устройствам учётными записями, имеющими доступ к обсуждению;",
+                  "Другие посетители — в отношении опубликованных материалов, публичных сведений об авторстве, открытых контактных данных и результатов. Пользователи, имеющие доступ к обсуждению, также могут запросить его общедоступную выгрузку, как описано выше;",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "Уполномоченные организаторы и сотрудники организаций и проектов — для администрирования обсуждений, работы с индивидуальными ответами на опросы, непубличными или полными результатами, разрешённым экспортом и модерацией. Общие идентификаторы участников могут связывать ответы, утверждения и включённые индивидуальные голоса в разных экспортированных файлах. Получатели могут связать эти идентификаторы с именами пользователей или людьми, сопоставляя общедоступный текст утверждений, временные метки или другие сведения. Организаторы несут ответственность за собственное разрешённое последующее использование и любую дополнительную информацию, которую они собирают;",
+                  "Уполномоченные организаторы и сотрудники организации или проекта — для проведения и модерации обсуждений. Описанную выше выгрузку с ограниченным доступом получают только лица с правами владельца. Организаторы отвечают за собственное использование данных и за дополнительную информацию, которую они собирают;",
                 ],
               },
               {
@@ -19171,7 +19315,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. При удалении утверждения и удалении вашей учётной записи применяется одно и то же правило удаления текста утверждений: затронутые личные утверждения исключаются из текущих представлений и будущего анализа, а их текст в наших контрольных снимках заменяется на '[deleted]' без переводов, имени пользователя или ссылки на профиль. При удалении учётной записи это правило распространяется на утверждения, отправленные в рамках вашего личного участия. В течение 15-дневного срока восстановления учётной записи исходный текст, переводы и связи, необходимые для восстановления, сохраняются непублично; после этого срока они окончательно удаляются в соответствии с разделом 6.7. При явном удалении утверждения периода восстановления нет. Удаление учётной записи само по себе не отзывает ваши голоса «согласен»/«не согласен»/«пропускаю» по другим допустимым утверждениям. Рабочие сочетания голосов могут сохраняться как отдельные сведения об участии, специфичные для обсуждения, пока это необходимо и правомерно для продолжения анализа сохранившегося обсуждения, в том числе для обоснованной цели его повторного открытия; после окончательной очистки их связь с учётной записью, электронной почтой или телефоном не сохраняется. Удаление такой связи не гарантирует анонимности индивидуальных сочетаний голосов. Ваши права на отзыв согласия и удаление данных продолжают действовать. ",
+              " 4.2. При удалении утверждения и удалении вашей учётной записи применяется одно и то же правило удаления текста утверждений: затронутые личные утверждения исключаются из текущих представлений и будущего анализа, а их текст в наших контрольных снимках заменяется на '[удалено]' без переводов, имени пользователя или ссылки на профиль. При удалении учётной записи это правило распространяется на утверждения, отправленные в рамках вашего личного участия. В течение 15-дневного срока восстановления учётной записи исходный текст, переводы и связи, необходимые для восстановления, сохраняются непублично; после этого срока они окончательно удаляются в соответствии с разделом 6.7. При явном удалении утверждения периода восстановления нет. Удаление учётной записи само по себе не отзывает ваши голоса «согласен», «не согласен» или «не уверен» по другим допустимым утверждениям. Рабочие сочетания голосов могут сохраняться как отдельные сведения об участии, специфичные для обсуждения, пока это необходимо и правомерно для продолжения анализа сохранившегося обсуждения, в том числе для обоснованной цели его повторного открытия; после окончательной очистки их связь с учётной записью, электронной почтой или телефоном не сохраняется. Удаление такой связи не гарантирует анонимности индивидуальных сочетаний голосов. Ваши права на отзыв согласия и удаление данных продолжают действовать. ",
             ],
           },
           {
@@ -19189,13 +19333,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. Исторические контрольные снимки фиксируют результаты на определённый момент времени. Их числовые показатели, размеры групп и места в рейтинге не пересчитываются задним числом лишь потому, что позднее кто-то удаляет сведения об участии. Мы можем сохранять исторические результаты, безопасные с точки зрения защиты частной жизни, пока существует соответствующее родительское обсуждение или проект. При удалении утверждения или учётной записи его автора текст затронутого личного утверждения в наших контрольных снимках заменяется на '[deleted]', а его переводы и публичное указание авторства удаляются из этих представлений. Такое же удаление сведений применяется к затронутым экспортным материалам и другим подконтрольным копиям; непубличные данные восстановления учётной записи регулируются разделом 4.2. Безопасные исторические количества голосов «согласен»/«не согласен»/«пропускаю» и другие числовые результаты могут оставаться зафиксированными без сохранения связи с учётной записью автора или исходного текста. Такое удаление не запускает повторно исходное числовое вычисление и не создаёт заново исторические метки ИИ (AI), краткие изложения или их переводы. Сохранённые описания ИИ являются отдельными историческими результатами и по-прежнему подпадают под применимые права на удаление данных и ограничения правомерного хранения. Если само описание ИИ требует удаления, мы удаляем существующий сохранённый результат и затронутые переводы полностью либо удаляем из них соответствующую информацию, не создавая замену для исторического контрольного снимка. Применимое удаление исходных данных может привести к удалению исторической матрицы при сохранении безопасных результатов. Небольшие агрегированные наборы данных и индивидуальные сочетания голосов не становятся анонимными автоматически; результаты, позволяющие установить личность, по-прежнему подпадают под применимые права и ограничения правомерного хранения. При удалении обсуждения или проекта также удаляются принадлежащие ему исторический отчёт и граф участия. ",
+              " 4.3. Исторические контрольные снимки фиксируют результаты на определённый момент времени. Их числовые показатели, размеры групп и места в рейтинге не пересчитываются задним числом лишь потому, что позднее кто-то удаляет сведения об участии. Мы можем сохранять исторические результаты, безопасные с точки зрения защиты частной жизни, пока существует соответствующее родительское обсуждение или проект. При удалении утверждения или учётной записи его автора текст затронутого личного утверждения в наших контрольных снимках заменяется на '[удалено]', а его переводы и публичное указание авторства удаляются из этих представлений. В новые выгрузки не включается удалённое личное утверждение. Уже созданные файлы рассматриваются в разделе 4.4, а закрытые данные для восстановления учётной записи — в разделе 4.2. Безопасные исторические количества голосов «согласен», «не согласен» или «не уверен» и другие числовые результаты могут оставаться зафиксированными без сохранения связи с учётной записью автора или исходного текста. Такое удаление не запускает повторно исходное числовое вычисление и не создаёт заново исторические метки ИИ (AI), краткие изложения или их переводы. Сохранённые описания ИИ являются отдельными историческими результатами и по-прежнему подпадают под применимые права на удаление данных и ограничения правомерного хранения. Если само описание ИИ требует удаления, мы удаляем существующий сохранённый результат и затронутые переводы полностью либо удаляем из них соответствующую информацию, не создавая замену для исторического контрольного снимка. Применимое удаление исходных данных может привести к удалению исторической матрицы при сохранении безопасных результатов. Небольшие агрегированные наборы данных и индивидуальные сочетания голосов не становятся анонимными автоматически; результаты, позволяющие установить личность, по-прежнему подпадают под применимые права и ограничения правомерного хранения. При удалении обсуждения или проекта также удаляются принадлежащие ему исторический отчёт и граф участия. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. Статические ресурсы и загруженные файлы, связанные с организацией или проектом, сохраняются, пока они нужны этой сущности или сохраняется иная действующая связь совместного использования. Удаление родительской сущности или ресурса, принадлежащего исключительно ей, запускает очистку; к действующим ресурсам не применяется срок хранения журналов или резервных копий. Созданные экспортные материалы обсуждений имеют отображаемый срок действия запроса, который при настройках по умолчанию обычно составляет 30 дней и распространяется на отдельные файлы и скачиваемые комплекты. Удаление или применимое удаление персональных данных может потребовать более раннего аннулирования, удаления или повторного создания затронутых CSV-файлов, ZIP-комплектов и других форматов экспорта; обычный срок действия не разрешает продолжать распространять удалённую информацию. Совместно используемые материалы удаляются, когда они больше не нужны ни одному действующему запросу, а при сбое очистка повторяется. Истечение срока действия или удаление нашего объекта не удаляет скачанную копию получателя. ",
+              " 4.4. Статические ресурсы и загруженные файлы организации или проекта сохраняются, пока они нужны этой организации или проекту либо на них имеется другая действительная ссылка для совместного использования. Удаление самой организации или проекта либо принадлежащего исключительно им ресурса запускает очистку. К используемым ресурсам сроки хранения журналов и резервных копий не применяются. Срок действия выгрузки обсуждения истекает в указанную дату, обычно через 30 дней. Изменение вашего участия не приводит к автоматической перезаписи существующего файла. Если для удаления данных необходимо принять меры раньше, мы прекращаем распространять соответствующие сведения: например, удаляем файл или заменяем его копией без этих сведений. Удаление файла из Agora не стирает копию, скачанную получателем. ",
             ],
           },
           {
@@ -19484,7 +19628,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Доступные средства управления позволяют удалять собственные утверждения и обсуждения, отзывать голоса или ответы на опросы, изменять участие в ранжировании, если такая возможность поддерживается, и управлять предпочтениями и языками. Уполномоченные владельцы могут удалять документы проектов, объекты ранжирования, обсуждения или проекты в пределах своих полномочий. При удалении утверждения или вашей учётной записи текст затронутого личного утверждения в наших контрольных снимках заменяется на '[deleted]', а его переводы и публичное указание авторства удаляются из этих представлений. Для такого удаления сведений вам не требуется отдельно удалять каждое утверждение до удаления учётной записи. Явно удалённый отдельный контент скрывается немедленно и не подпадает под 15-дневный срок восстановления учётной записи; восстановление учётной записи не возвращает независимо удалённый контент или отозванные голоса. Исторические числовые результаты могут сохраняться только по правилам безопасных с точки зрения защиты частной жизни контрольных снимков из раздела 4.3. ",
+              " 6.5. Доступные средства управления позволяют удалять собственные утверждения и обсуждения, отзывать голоса или ответы на опросы, изменять участие в ранжировании, если такая возможность поддерживается, и управлять предпочтениями и языками. Уполномоченные владельцы могут удалять документы проектов, объекты ранжирования, обсуждения или проекты в пределах своих полномочий. При удалении утверждения или вашей учётной записи текст затронутого личного утверждения в наших контрольных снимках заменяется на '[удалено]', а его переводы и публичное указание авторства удаляются из этих представлений. Для такого удаления сведений вам не требуется отдельно удалять каждое утверждение до удаления учётной записи. Явно удалённый отдельный контент скрывается немедленно и не подпадает под 15-дневный срок восстановления учётной записи; восстановление учётной записи не возвращает независимо удалённый контент или отозванные голоса. Исторические числовые результаты могут сохраняться только по правилам безопасных с точки зрения защиты частной жизни контрольных снимков из раздела 4.3. ",
             ],
           },
           {
@@ -19563,7 +19707,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Немедленно:"],
                   },
-                  " Доступ к учётной записи и обычная аутентификация отключаются, существующие сеансы отзываются. Утверждения, отправленные в рамках вашего личного участия, исключаются из текущих представлений и анализа. Их текст в наших контрольных снимках заменяется на '[deleted]' без переводов, имени пользователя или ссылки на профиль; затронутые экспортные материалы и другие подконтрольные представления также аннулируются или очищаются от соответствующих сведений. Ваши правомерно сохраняемые голоса «согласен»/«не согласен»/«пропускаю» по другим допустимым утверждениям могут продолжать учитываться; само по себе закрытие учётной записи не отзывает их. Связанная доставка электронной почты прекращается в надлежащих случаях. Копии, уже скачанные или опубликованные через независимые сервисы, регулируются разделом 3.6. ",
+                  " Доступ к учётной записи и обычная аутентификация отключаются, существующие сеансы отзываются. Утверждения, отправленные в рамках вашего личного участия, исключаются из текущих представлений и анализа. Их текст в наших контрольных снимках заменяется на '[удалено]' без переводов, имени пользователя или ссылки на профиль. В новые выгрузки не входят ваши личные утверждения и индивидуальные ответы на вопросы анкет; о том, что происходит с существующими файлами, говорится в разделе 4.4. Ваши правомерно сохраняемые голоса «согласен», «не согласен» или «не уверен» по другим допустимым утверждениям могут продолжать учитываться; само по себе закрытие учётной записи не отзывает их. Связанная доставка электронной почты прекращается в надлежащих случаях. Копии, уже скачанные или опубликованные через независимые сервисы, регулируются разделом 3.6. ",
                 ],
               },
               {
@@ -19622,13 +19766,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Окончательная очистка удаляет учётные данные, связи с устройствами, непубличные настройки, ненужные сведения об аутентификации и доставке, а также непубличные записи об участии с учётом конкретных ограниченных исключений, описанных выше. Она навсегда удаляет исходный текст, версии и переводы затронутых личных утверждений из подконтрольных нам копий в действующих системах, включая непубличные данные восстановления. Их записи в контрольных снимках остаются '[deleted]', если сохраняются безопасные зафиксированные числовые результаты. Очистка удаляет ненужные связи с учётной записью и учётными данными и привязанную к учётной записи персонализацию групп. Необходимая структура голосования, специфичная для обсуждения, может сохраняться по разделу 4.2; она не является доступным профилем учётной записи. ",
+                  " Окончательная очистка удаляет учётные данные, связи с устройствами, непубличные настройки, ненужные сведения об аутентификации и доставке, а также непубличные записи об участии с учётом конкретных ограниченных исключений, описанных выше. Она навсегда удаляет исходный текст, версии и переводы затронутых личных утверждений из подконтрольных нам копий в действующих системах, включая непубличные данные восстановления. Их записи в контрольных снимках остаются '[удалено]', если сохраняются безопасные зафиксированные числовые результаты. Очистка удаляет ненужные связи с учётной записью и учётными данными и привязанную к учётной записи персонализацию групп. Необходимая структура голосования, специфичная для обсуждения, может сохраняться по разделу 4.2; она не является доступным профилем учётной записи. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " При удалении учётной записи и явном удалении утверждения применяются одинаковое отображение '[deleted]' в контрольных снимках и правило удаления текста. Различие касается сроков восстановления: при удалении учётной записи источники, которые можно восстановить, непублично сохраняются 15 дней, а у независимо удалённых утверждений периода восстановления нет. Числовые показатели исторических контрольных снимков могут оставаться зафиксированными, и исторические описания ИИ (AI) не создаются заново в рамках удаления. Применимое удаление информации в сохранённом описании ИИ выполняется удалением существующего результата либо удалением из него соответствующей информации по разделу 4.3 без создания замены. Индивидуальные сочетания голосов и небольшие агрегированные наборы данных всё ещё могут позволить установить личность по контексту; одно лишь удаление связей с учётной записью не считается анонимизацией или разрешением на неограниченное хранение. ",
+                  " При удалении учётной записи и явном удалении утверждения применяются одинаковое отображение '[удалено]' в контрольных снимках и правило удаления текста. Различие касается сроков восстановления: при удалении учётной записи источники, которые можно восстановить, непублично сохраняются 15 дней, а у независимо удалённых утверждений периода восстановления нет. Числовые показатели исторических контрольных снимков могут оставаться зафиксированными, и исторические описания ИИ (AI) не создаются заново в рамках удаления. Применимое удаление информации в сохранённом описании ИИ выполняется удалением существующего результата либо удалением из него соответствующей информации по разделу 4.3 без создания замены. Индивидуальные сочетания голосов и небольшие агрегированные наборы данных всё ещё могут позволить установить личность по контексту; одно лишь удаление связей с учётной записью не считается анонимизацией или разрешением на неограниченное хранение. ",
                 ],
               },
               {
@@ -19817,7 +19961,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最后更新日期"],
           },
-          "：2026/11/30（YYYY/MM/DD）",
+          "：2026/12/04（YYYY/MM/DD）",
         ],
       },
       {
@@ -19856,12 +20000,12 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["内容可见性与参与记录"],
+            children: ["Agora 是一个使用化名参与的公开平台"],
           },
           {
             tag: "p",
             children: [
-              " 在遵守已实施的任何访问限制的前提下，已发布的对话、陈述、排名项目、项目页面和公开结果通常无需账户即可查看。参与信息也可能通过下文所述的获准导出功能披露。身份验证凭据、私钥和私密账户设置不会作为这些导出内容的一部分公开。参与者标识符、内容及其他背景信息可能使记录与某个人关联起来。 ",
+              "Agora 上发布的大部分内容，包括陈述和公开结果，无需账户即可阅读。您使用用户名参与，不必使用真名。但化名并不保证匿名：您写的内容或投票方式仍可能让他人认出您。如下所述，有些参与记录只有获得授权的组织者才能查看。",
             ],
           },
           {
@@ -19998,31 +20142,48 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 在我们保留相关关联期间，您的个人投票、问卷答案和排名选择会在我们的服务器上与您的账户关联。其披露取决于活动和导出规则；我们并不承诺所有此类信息均属保密。经授权的组织者可以访问个人问卷答复和完整结果，包括通过导出方式访问。 ",
+                  "在我们保留关联关系期间，您的投票、问卷回答和排序选择都与您的账户关联。公开结果本身并不意味着每个人的具体选择也会公开。",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "为减少对小群体信息的披露，公开的问卷汇总结果可能受到隐藏处理。组织者可访问的内容可能包括未作此类隐藏处理的汇总结果。将信息汇总或替换账户ID，本身并不会使信息匿名化。",
+                  "举报内容、作出管理决定的理由，以及相关举报人或管理员的身份信息，供处理该事项的工作人员或组织者查看。",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["他人可以下载哪些与我参与活动有关的信息？"],
+          },
+          {
+            tag: "p",
+            children: [
+              "您可以申请一份 Excel 工作簿（XLSX），或一个包含 Parquet 数据表的 ZIP 压缩包，用于分析。两种格式适用相同的隐私规则。您可以下载哪些内容取决于您的权限。",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["任何有权访问该对话的人："],
+                  },
+                  "启用导出功能时，注册用户和通过设备参与的访客均可下载可见的陈述及其发布时间，无需参与过该对话。如果报告中有相应数据，文件还会包含票数、意见群组结果及问卷统计。公开的问卷结果可能隐藏人数较少的统计项。公开文件不列出参与者的用户名、逐条投票记录、个人问卷回答或各群组的成员名单。",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "启用导出功能时，有权访问某项对话的注册用户和基于设备的访客，即使不是组织者或参与者，也可以请求并下载该对话的标准导出文件。标准陈述导出文件（例如 comments.csv）包含陈述文本、重新映射的作者ID、时间戳，以及同意/不同意/跳过的总数；公开问卷文件可能包含问题、答案选项和获准披露的汇总结果。个人问卷答复文件和完整问卷结果文件需要所有者级别的权限。对话链接不构成保密保证，未列出的对话亦如此。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "如果提供 votes.csv 或其他个人投票导出文件，其记录可能包含个人的同意/不同意/跳过值、投票者/参与者ID、陈述引用和时间戳。所有者级别的问卷答复导出文件可能包含参与者ID、所选选项、自由文本答案、答复状态以及创建/更新/完成时间；完整问卷结果导出文件可能包含未应用公开小群体隐藏措施的汇总结果。个人参与记录导出文件的内容及获准接收群体，会在参与前针对该功能予以披露。导出文件的格式不会使其中的记录匿名化，也不会扩大获准接收这些记录的人员范围。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " 举报、内容审核说明及相关举报人/管理员身份，仅向负责处理的经授权工作人员或组织者提供，不构成公开的活动历史。 ",
+                  {
+                    tag: "strong",
+                    children: ["具有所有者权限的组织者："],
+                  },
+                  "这些组织者可以将您的用户名与您的陈述、所属意见群组及已保存的问卷回答关联起来。即使您从未投票或未完成问卷，他们也能看到您选中的选项、填写的文字以及标为已跳过的选答题。如果您不作答就继续，该选答题会被标为已跳过。返回上一页或关闭问卷不会保存您对当前答案的修改。如果 Agora 已记录您完成问卷，即使没有留下任何答案，组织者也能看到这项记录。他们还可以查看不受公开结果的小样本限制的问卷统计。只有在组织者提出要求，且 Agora 能够核实哪些投票已计入报告时，文件才会包含逐条投票记录。每条记录列出对应的陈述、您的选择（同意、不同意或不确定）及记录时间。",
                 ],
               },
             ],
@@ -20030,19 +20191,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 在 comments.csv 中，author-name 一栏记录您的陈述旁显示的名称。如果未显示名称，该栏为空。您的 Agora 公开用户名可用于关联您在不同对话中的活动。如果为某场对话生成了化名，该化名仅在这场对话中使用。 ",
+              "同一份导出文件中的参与者编号可以将您的不同记录关联起来。即使在公开导出文件中，他人也可能根据陈述及其时间戳找到您在 Agora 上的用户名。我们不导出登录或身份验证信息，但您写的内容可能暴露您的身份。",
             ],
           },
           {
             tag: "p",
             children: [
-              " 在同一次导出中，如果两条记录带有相同的参与者 ID，或在同一场对话中使用同一个化名，任何能查看这两条记录的人都能看出它们属于同一位参与者。即使您从未发表陈述，您的投票和问卷答复也可以通过这种方式关联起来。只有具备所有者权限的人才能查看个人问卷答复。即使使用化名，他人仍可能通过您的用词、时间戳或投票模式认出您。标准个人问卷答复CSV不包含身份验证电子邮件地址；但答案仍可能包含您自行提供的联系方式。 ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " 可下载的导出内容可采用CSV文件、包含多个文件的ZIP压缩包，或其他受支持的电子表格、结构化数据或报告格式提供。未来的导出类型可能包含公开显示的用户名作为作者署名，以及参与者标签、已发布内容和该导出获准包含的参与记录/结果。我们会在新增的署名或参与信息披露适用之前，说明披露内容及其接收群体，并依法提供所需通知或取得所需同意。这并不授权导出私密身份验证凭据，也不授权扩大对受限答复的访问范围。无论文件格式如何，均适用相同的访问、保留和删除规则。接收者可以保留及组合下载的文件，并可能自行再次发布；再次发布仍须遵守适用法律及任何相关限制。如第3.6节所述，我们的删除流程无法远程清除所有由他人独立持有的副本。 ",
+              "如果您清除一道选答题的答案，新文件可能显示您跳过了该题，但不会显示原答案。如果您撤回问卷作答或删除账户，新文件将不再包含您的个人问卷回答。报告中的统计数据仍可能反映您之前的参与情况。这些更改不会改写已经生成的文件（第 4.4 节）。我们会向申请人提供限时有效的下载链接。任何获得链接的人都可以在有效期内使用它。接收者可以保留或分享已下载的副本，我们无法收回这些副本（第 3.6 节）。在以新的方式披露信息之前，我们会说明将向谁提供哪些信息，并在法律要求时通知您或征得您的同意。",
             ],
           },
           {
@@ -20469,13 +20624,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["您的操作"],
                           },
-                          " （对话、陈述、同意/不同意/跳过投票、问卷选择/自由文本答案，以及最佳/最差排名比较） ",
+                          " （对话、陈述、同意、不同意或不确定投票、问卷选择/自由文本答案，以及最佳/最差排名比较） ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " 用于发布您提交的内容、记录您的参与、继续排名会话，以及提供当前和历史结果。参与记录包括账户关联、时间戳、候选集合/比较顺序以及问卷答复/完成状态。删除陈述或您的账户，会将受影响的个人陈述从当前展示和分析中移除，并在我们的检查点中将其文本替换为“[deleted]”，不显示其译文、用户名或个人资料链接。账户恢复及永久清理遵循第6.7节。按照第4节和第6.7节规定，依法保留的同意/不同意/跳过投票可以继续计入其他符合条件的陈述。经授权的组织者可以访问第3节所述的问卷答复/结果。 ",
+                          " 用于发布您的内容、记录您的参与情况、恢复排序会话，并让人们查看和分析结果，包括通过上述公开导出和面向所有者的导出进行分析。参与记录包括账户关联、时间戳、候选集合/比较顺序以及问卷答复/完成状态。删除陈述或您的账户，会将受影响的个人陈述从当前展示和分析中移除，并在我们的检查点中将其文本替换为“[已删除]”，不显示其译文、用户名或个人资料链接。账户恢复及永久清理遵循第6.7节。按照第4节和第6.7节规定，依法保留的同意、不同意或不确定投票可以继续计入其他符合条件的陈述。 ",
                         ],
                       },
                       {
@@ -20872,13 +21027,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "其他访问者，用于获取已发布内容、公开署名、联系方式和公开结果，包括参与者标识符、作为已披露公开署名提供的任何用户名，以及获准导出文件中包含的任何个人投票；此类导出文件可由有权访问该对话的注册用户或基于设备的访客请求；",
+                  "其他访客可查看已发布的内容、公开署名、公开联系方式及结果。有权访问对话的用户还可以按上述方式申请公开导出；",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "经授权的组织者和组织/项目工作人员，用于管理对话、个人问卷答复、私密/完整结果、获准的导出和内容审核。共享参与者ID可将不同导出文件中的答案、陈述和所包含的任何个人投票关联起来。接收者可能通过比较公开陈述文本、时间戳或其他信息，将这些ID与用户名或个人对应起来。组织者须对其自行开展的、经授权的后续使用以及其收集的任何额外信息负责；",
+                  "经授权的组织者以及组织或项目的工作人员可为开展和管理对话而访问相关数据。只有具有所有者权限的人才能获得上述受限导出文件。组织者对其自身使用数据的行为及其另行收集的信息负责；",
                 ],
               },
               {
@@ -20943,7 +21098,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. 删除陈述和删除账户采用相同的陈述脱敏规则：受影响的个人陈述会从当前展示和后续分析中移除，并在我们的检查点中将文本替换为“[deleted]”，不显示译文、用户名或个人资料链接。账户删除会将此规则应用于您通过个人参与提交的陈述。在账户的15天恢复期内，恢复所需的源文本、译文和关联关系会以私密方式保留；该期间结束后，按照第6.7节永久删除。主动删除陈述没有恢复期。账户删除本身并不撤回您对其他符合条件陈述投出的同意/不同意/跳过票。在为继续分析仍存在的对话而有必要且合法的期间内，包括为具有充分理由的重新开放目的，工作中的投票模式可以作为独立的、特定于对话的参与记录保留，但永久清理后不再保留其账户、电子邮件或电话关联。仅仅移除该关联，并不保证个人投票模式已经匿名化。您的撤回和删除权仍然适用。 ",
+              " 4.2. 删除陈述和删除账户采用相同的陈述脱敏规则：受影响的个人陈述会从当前展示和后续分析中移除，并在我们的检查点中将文本替换为“[已删除]”，不显示译文、用户名或个人资料链接。账户删除会将此规则应用于您通过个人参与提交的陈述。在账户的15天恢复期内，恢复所需的源文本、译文和关联关系会以私密方式保留；该期间结束后，按照第6.7节永久删除。主动删除陈述没有恢复期。账户删除本身并不撤回您对其他符合条件陈述投出的同意、不同意或不确定票。在为继续分析仍存在的对话而有必要且合法的期间内，包括为具有充分理由的重新开放目的，工作中的投票模式可以作为独立的、特定于对话的参与记录保留，但永久清理后不再保留其账户、电子邮件或电话关联。仅仅移除该关联，并不保证个人投票模式已经匿名化。您的撤回和删除权仍然适用。 ",
             ],
           },
           {
@@ -20961,13 +21116,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. 历史检查点记录特定时间的结果。我们不会仅因某个人后来删除参与记录，就追溯重新计算其中的数值、群组人数和排名。在其所属对话/项目仍然存在期间，我们可以保留符合隐私安全要求的历史输出。删除陈述或其作者账户，会在我们的检查点中将受影响个人陈述的文本替换为“[deleted]”，并从这些展示中移除其译文和公开作者署名。我们对受影响的导出文件和其他受控副本执行相同的脱敏处理；私密账户恢复数据遵循第4.2节。安全的历史同意/不同意/跳过计数及其他数值结果可以保持冻结，而无须保留作者的账户关联或原文。此类删除不会重新运行原始数值计算，也不会重新生成历史AI标签、摘要或其译文。已存储的AI描述是单独的历史输出，仍受适用删除权和合法保留限制约束。如果AI描述本身需要删除，我们会移除或遮蔽现有存储输出及受影响的译文，而不为该历史检查点生成替代内容。适用的输入删除可以移除历史矩阵，同时保留安全的已保存结果。小规模汇总结果和个人投票模式并非自动匿名；可识别身份的输出仍受适用权利和合法保留限制约束。删除对话或项目，也会移除其所拥有的历史报告和参与关系图。 ",
+              " 4.3. 历史检查点记录特定时间的结果。我们不会仅因某个人后来删除参与记录，就追溯重新计算其中的数值、群组人数和排名。在其所属对话/项目仍然存在期间，我们可以保留符合隐私安全要求的历史输出。删除陈述或其作者账户，会在我们的检查点中将受影响个人陈述的文本替换为“[已删除]”，并从这些展示中移除其译文和公开作者署名。新生成的活动导出文件不包含已删除的个人陈述。已生成文件的处理见第 4.4 节；用于恢复账户的非公开数据见第 4.2 节。安全的历史同意、不同意或不确定计数及其他数值结果可以保持冻结，而无须保留作者的账户关联或原文。此类删除不会重新运行原始数值计算，也不会重新生成历史AI标签、摘要或其译文。已存储的AI描述是单独的历史输出，仍受适用删除权和合法保留限制约束。如果AI描述本身需要删除，我们会移除或遮蔽现有存储输出及受影响的译文，而不为该历史检查点生成替代内容。适用的输入删除可以移除历史矩阵，同时保留安全的已保存结果。小规模汇总结果和个人投票模式并非自动匿名；可识别身份的输出仍受适用权利和合法保留限制约束。删除对话或项目，也会移除其所拥有的历史报告和参与关系图。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. 与组织/项目相关的静态资源和上传文件，会在该实体或其他有效共享引用仍需要它们的期间内保留。删除其所属对象，或移除专属资源，会触发清理；仍在使用的资源不适用日志/备份到期时间。生成的对话导出文件会显示导出请求的到期时间，在默认配置下通常为30天，适用于其各个文件和可下载压缩包。删除或适用的个人数据删除要求，可能需要提前使受影响的CSV、ZIP压缩包和其他格式导出文件失效、移除或重新生成；常规到期时间并非继续分发已删除信息的许可。在没有符合条件的请求仍需共享产物时，我们会回收这些产物，清理失败时会重试。使我们的对象到期或删除该对象，并不会清除接收者已下载的副本。 ",
+              " 4.4. 与组织或项目关联的静态资源和上传文件会在该实体或其他有效的共享引用仍需使用时保留。删除所属组织或项目，或移除其独占资源时，会触发清理。使用中的资源不适用日志或备份的保留期限。对话导出文件会在所示日期到期，通常为 30 天后。更改参与内容不会自动改写现有文件。如果为履行删除义务而必须提前采取措施，我们会停止分发相关信息，例如移除文件或将其替换为已删去相关信息的副本。从 Agora 移除文件不会删除接收者已下载的副本。 ",
             ],
           },
           {
@@ -21242,7 +21397,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. 可用的控制功能允许您删除自己的陈述/对话、撤回投票或问卷答复、在受支持时更改排名参与记录，并管理偏好/语言。经授权的所有者可以在其权限内删除项目文档、排名项目、对话或项目。删除陈述或您的账户，会在我们的检查点中将受影响个人陈述的文本替换为“[deleted]”，并从这些展示中移除其译文和公开作者署名。要实现这种脱敏处理，您无须在删除账户前逐条删除陈述。主动删除的单项内容会立即隐藏，不适用账户的15天恢复期；账户恢复不会使独立删除的内容或已撤回的投票重新出现。历史数值输出仅可按照第4.3节的隐私安全检查点规则保留。 ",
+              " 6.5. 可用的控制功能允许您删除自己的陈述/对话、撤回投票或问卷答复、在受支持时更改排名参与记录，并管理偏好/语言。经授权的所有者可以在其权限内删除项目文档、排名项目、对话或项目。删除陈述或您的账户，会在我们的检查点中将受影响个人陈述的文本替换为“[已删除]”，并从这些展示中移除其译文和公开作者署名。要实现这种脱敏处理，您无须在删除账户前逐条删除陈述。主动删除的单项内容会立即隐藏，不适用账户的15天恢复期；账户恢复不会使独立删除的内容或已撤回的投票重新出现。历史数值输出仅可按照第4.3节的隐私安全检查点规则保留。 ",
             ],
           },
           {
@@ -21321,7 +21476,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["立即："],
                   },
-                  " 账户访问和常规身份验证被禁用，现有会话被撤销。您通过个人参与提交的陈述将不再纳入当前展示和分析。其文本会在我们的检查点中替换为“[deleted]”，不显示译文、用户名或个人资料链接；受影响的导出文件和其他受控展示也会失效或经过脱敏处理。您对其他符合条件陈述投出的、依法保留的同意/不同意/跳过票可以继续计入结果；关闭账户本身不会撤回这些投票。相关电子邮件投递将视情况停止。已经下载或通过独立服务发布的副本按照第3.6节处理。 ",
+                  " 账户访问和常规身份验证被禁用，现有会话被撤销。您通过个人参与提交的陈述将不再纳入当前展示和分析。其文本会在我们的检查点中替换为“[已删除]”，不显示译文、用户名或个人资料链接。新生成的活动导出文件不包含您的个人陈述或个人问卷回答；现有文件的处理见第 4.4 节。您对其他符合条件陈述投出的、依法保留的同意、不同意或不确定票可以继续计入结果；关闭账户本身不会撤回这些投票。相关电子邮件投递将视情况停止。已经下载或通过独立服务发布的副本按照第3.6节处理。 ",
                 ],
               },
               {
@@ -21378,13 +21533,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 永久清理会移除账户凭据、设备关联、私密设置、不必要的身份验证/投递详情及私密参与记录，但上文所述的特定受限例外除外。它会从受我们控制的线上系统副本中永久删除受影响个人陈述的源文本、版本和译文，包括私密恢复数据。在保留安全且冻结的数值输出时，相应检查点条目仍显示为“[deleted]”。清理会移除不必要的账户/凭据关联以及与账户关联的群组个性化信息。必要的、特定于对话的投票结构可按照第4.2节保留；它并非可访问的账户档案。 ",
+                  " 永久清理会移除账户凭据、设备关联、私密设置、不必要的身份验证/投递详情及私密参与记录，但上文所述的特定受限例外除外。它会从受我们控制的线上系统副本中永久删除受影响个人陈述的源文本、版本和译文，包括私密恢复数据。在保留安全且冻结的数值输出时，相应检查点条目仍显示为“[已删除]”。清理会移除不必要的账户/凭据关联以及与账户关联的群组个性化信息。必要的、特定于对话的投票结构可按照第4.2节保留；它并非可访问的账户档案。 ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " 账户删除和主动陈述删除采用相同的“[deleted]”检查点显示及文本脱敏规则。区别在于恢复时间安排：账户删除会以私密方式保留可恢复的源数据15天，而独立删除的陈述没有恢复期。历史检查点数值可以保持冻结，删除过程中不会重新生成历史AI描述。对于存储的AI描述中的信息，适用删除要求会按照第4.3节通过移除或遮蔽现有输出处理，不生成替代内容。个人投票模式和小规模汇总结果仍可能结合其背景信息识别出某个人；仅移除账户关联，不被视为匿名化，也不构成无限期保留的许可。 ",
+                  " 账户删除和主动陈述删除采用相同的“[已删除]”检查点显示及文本脱敏规则。区别在于恢复时间安排：账户删除会以私密方式保留可恢复的源数据15天，而独立删除的陈述没有恢复期。历史检查点数值可以保持冻结，删除过程中不会重新生成历史AI描述。对于存储的AI描述中的信息，适用删除要求会按照第4.3节通过移除或遮蔽现有输出处理，不生成替代内容。个人投票模式和小规模汇总结果仍可能结合其背景信息识别出某个人；仅移除账户关联，不被视为匿名化，也不构成无限期保留的许可。 ",
                 ],
               },
               {
@@ -21571,7 +21726,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最後更新日期"],
           },
-          "：2026/11/30（YYYY/MM/DD）",
+          "：2026/12/04（YYYY/MM/DD）",
         ],
       },
       {
@@ -21610,12 +21765,12 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: ["內容可見性與參與紀錄"],
+            children: ["Agora 是一個以化名參與的公開平台"],
           },
           {
             tag: "p",
             children: [
-              " 已發布的對話、陳述、排序項目、專案頁面及公開結果，通常無須帳戶即可查看，但仍須遵守已實施的存取限制。參與資訊亦可能透過下述經允許的匯出功能揭露。身分驗證憑證、私密金鑰及私密帳戶設定，不會作為這些匯出資料的一部分公開發布。參與者識別碼、內容及其他脈絡資訊，可能使紀錄得以連結至特定個人。 ",
+              "Agora 上發布的大部分內容，包括陳述和公開結果，不需帳戶即可閱讀。您以使用者名稱參與，不必使用真名。但化名不保證匿名：他人仍可能從您寫的內容或投票方式認出您。如下所述，部分參與紀錄僅供獲授權的主辦者查閱。",
             ],
           },
           {
@@ -21752,31 +21907,48 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 在連結關係仍保留期間，個別投票、問卷回答及排序選擇會在我們的伺服器上與您的帳戶連結。是否揭露這些資料，取決於活動及匯出規則；我們並未承諾所有資料均屬保密。經授權的主辦者可存取個別問卷回答及完整結果，包括透過匯出方式取得。 ",
+                  "在我們保留關聯的期間，您的投票、問卷回答和排序選擇都與您的帳戶相連。結果公開，並不代表每個人的具體選擇也會公開。",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "公開問卷彙總結果可能會隱藏部分數值，以降低小群體資料被揭露的風險。主辦者可存取的資料可能包含未隱藏數值的彙總結果。彙總資料或替換帳戶 ID，本身並不會使資料匿名化。",
+                  "檢舉內容、作出管理決定的理由，以及相關檢舉人或管理員的身分資料，供處理該事項的工作人員或主辦者查閱。",
+                ],
+              },
+            ],
+          },
+          {
+            tag: "h3",
+            children: ["他人可以下載哪些與我參與活動有關的資訊？"],
+          },
+          {
+            tag: "p",
+            children: [
+              "您可以申請一份 Excel 活頁簿（XLSX），或一個內含 Parquet 資料表的 ZIP 壓縮檔，以供分析。兩種格式適用相同的隱私規則。您可以下載哪些內容取決於您的權限。",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["任何有權存取該對話的人："],
+                  },
+                  "啟用匯出功能時，註冊使用者和透過裝置參與的訪客均可下載可見的陳述及其發布時間，不必曾經參與該對話。若報告中有相關資料，檔案也會包含票數、意見群組結果及問卷統計。公開的問卷結果可能隱藏人數較少的統計項目。公開檔案不會列出參與者的使用者名稱、逐筆投票紀錄、個別問卷回答或各群組的成員名單。",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "在啟用匯出功能時，具有對話存取權的已註冊使用者及以裝置為基礎的訪客，即使不是主辦者或參與者，也能請求及下載該對話的標準匯出資料。標準陳述匯出檔案（例如 comments.csv）包含陳述文字、重新對應的作者 ID、時間戳記，以及同意／不同意／略過的總數；公開問卷檔案可包含問題、回答選項及允許公開的彙總結果。個別問卷回答及完整問卷結果檔案，需要擁有者層級的權限。對話連結並非保密保證，不列出的對話亦同。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "在提供 votes.csv 或其他個別投票匯出功能時，其紀錄可包含個別同意／不同意／略過值、投票者／參與者 ID、陳述參照及時間戳記。擁有者層級的問卷回答匯出資料，可包含參與者 ID、所選選項、自由文字回答、回答狀態，以及建立／更新／完成時間；完整問卷結果匯出資料可包含未依公開資料的小群體隱藏規則處理的彙總結果。個別參與紀錄匯出資料的內容及允許接收的對象，會在參與前就該功能予以告知。匯出檔案的格式不會使其紀錄匿名化，也不會擴大獲准接收資料的對象範圍。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  " 檢舉、內容管理說明及相關檢舉人／管理員身分，僅提供予負責處理的經授權工作人員或主辦者，不會形成公開的活動歷史紀錄。 ",
+                  {
+                    tag: "strong",
+                    children: ["具有擁有者權限的主辦者："],
+                  },
+                  "這些主辦者可以將您的使用者名稱與您的陳述、所屬意見群組及已儲存的問卷回答連結起來。即使您從未投票或未完成問卷，他們也能看到您勾選的選項、填寫的文字，以及標示為已略過的選答題。若您未作答就繼續，該選答題會標示為已略過。返回上一頁或關閉問卷不會儲存您對目前答案所做的變更。如果 Agora 已記錄您完成問卷，即使沒有留下任何答案，主辦者也能看到這項紀錄。他們也可以查閱不受公開結果的小樣本限制的問卷統計。只有在主辦者提出要求，且 Agora 能核實哪些投票已計入報告時，檔案才會包含逐筆投票紀錄。每筆紀錄列出對應的陳述、您的選擇（同意、不同意或不確定）及記錄時間。",
                 ],
               },
             ],
@@ -21784,19 +21956,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 在 comments.csv 中，author-name 欄位記錄您的陳述旁顯示的名稱。若未顯示名稱，欄位會留白。您的 Agora 公開使用者名稱可用來連結您在不同對話中的活動。如果某場對話為您產生了化名，該化名只會用於這場對話。 ",
+              "同一份匯出檔案中的參與者編號可將您的不同紀錄連在一起。即使是公開匯出的檔案，他人也可能根據陳述及其時間戳記找到您在 Agora 上的使用者名稱。我們不會匯出登入或身分驗證資料，但您寫的內容可能揭露您的身分。",
             ],
           },
           {
             tag: "p",
             children: [
-              " 在同一次匯出中，如果兩筆紀錄有相同的參與者 ID，或在同一場對話中使用同一個化名，任何能查看這兩筆紀錄的人都能看出它們來自同一位參與者。即使您從未發表陳述，您的投票與問卷回答仍可透過這種方式連結。只有具備擁有者權限的人才能查看個別問卷回答。即使使用化名，他人仍可能從您的用詞、時間戳記或投票模式認出您。標準個別問卷回答 CSV 不包含用於身分驗證的電子郵件地址；不過，回答仍可能包含您自行選擇提供的聯絡資料。 ",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " 可下載的匯出資料，可能以 CSV 檔案、包含多個檔案的 ZIP 壓縮檔，或其他支援的試算表、結構化資料或報告格式提供。未來的匯出類型，可能包含作為作者署名的公開顯示使用者名稱，以及參與者標籤、已發布內容及該匯出所授權的參與紀錄／結果。在新增署名資訊或參與資料揭露開始適用前，我們會告知相關揭露內容及其接收對象，並依法律要求提供通知或取得同意。這並不授權匯出私密身分驗證憑證，也不授權擴大受限制回答的存取範圍。無論檔案格式為何，均適用相同的存取、保留及刪除規則。接收者可保留及合併下載的檔案，亦可能自行再次發布；再次發布仍須遵守適用法律及相關限制。如第 3.6 節所述，我們的刪除程序無法遠端清除所有由他人獨立持有的副本。 ",
+              "若您清除某道選答題的答案，新檔案可能會顯示您略過了該題，但不會顯示原來的答案。若您撤回問卷作答或刪除帳戶，新的檔案便不會包含您的個別問卷回答。報告中的統計數據仍可能反映您先前的參與。這些變更不會改寫已產生的檔案（第 4.4 節）。我們會向申請人提供限時有效的下載連結。任何取得連結的人都可以在有效期間內使用。收件者可以保留或分享已下載的副本，我們無法收回這些副本（第 3.6 節）。在以新的方式揭露資訊前，我們會說明將向誰提供哪些資訊，並在法律要求時通知您或取得您的同意。",
             ],
           },
           {
@@ -22221,13 +22387,13 @@ export const privacyPolicyContent = {
                             tag: "strong",
                             children: ["您所採取的行動"],
                           },
-                          " （對話、陳述、同意／不同意／略過投票、問卷選項／自由文字回答，以及最佳／最差排序比較） ",
+                          " （對話、陳述、同意、不同意或不確定投票、問卷選項／自由文字回答，以及最佳／最差排序比較） ",
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          " 用於發布您提交的內容、記錄您的參與、繼續排序工作階段，以及提供目前與歷史結果。參與紀錄包括帳戶連結、時間戳記、候選集合／比較順序，以及問卷回答／完成狀態。刪除陳述或您的帳戶，會將受影響的個人陳述從目前檢視及分析中移除，並在我們的檢查點中將其文字替換為 '[deleted]'，不顯示其翻譯、使用者名稱或個人檔案連結。帳戶復原及永久清理依第 6.7 節辦理。依第 4 節及第 6.7 節，依法保留的同意／不同意／略過投票，可繼續計入其他符合條件的陳述。經授權的主辦者可存取第 3 節所述的問卷回答／結果。 ",
+                          " 用於發布您的內容、記錄參與情形、繼續先前的排序作業，並讓人們查閱與分析結果，包括透過上述公開匯出及提供給擁有者的匯出進行分析。參與紀錄包括帳戶連結、時間戳記、候選集合／比較順序，以及問卷回答／完成狀態。刪除陳述或您的帳戶，會將受影響的個人陳述從目前檢視及分析中移除，並在我們的檢查點中將其文字替換為 '[已刪除]'，不顯示其翻譯、使用者名稱或個人檔案連結。帳戶復原及永久清理依第 6.7 節辦理。依第 4 節及第 6.7 節，依法保留的同意、不同意或不確定投票，可繼續計入其他符合條件的陳述。 ",
                         ],
                       },
                       {
@@ -22624,13 +22790,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "其他訪客，可取得已發布的內容、公開署名、聯絡資料及公開結果，包括參與者識別碼、依已告知的公開署名方式提供的任何使用者名稱，以及具有對話存取權的已註冊使用者或以裝置為基礎的訪客所請求、經允許的匯出資料中包含的任何個別投票；",
+                  "其他訪客可查看已發布的內容、公開署名、公開聯絡資訊及結果。有權存取對話的使用者也可依上述方式要求公開匯出；",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  "經授權的主辦者及組織／專案工作人員，用於管理對話、個別問卷回答、私密／完整結果、經允許的匯出資料及內容管理。共用的參與者 ID 可將匯出檔案中的回答、陳述及所含的任何個別投票連結起來。接收者可藉由比較公開陳述文字、時間戳記或其他資訊，將這些 ID 與使用者名稱或個人建立關聯。主辦者須對其自身經授權的後續使用及額外蒐集的任何資訊負責；",
+                  "獲授權的主辦者及組織或專案的工作人員可為舉辦和管理對話而存取相關資料。只有具備擁有者權限的人才會收到上述限制存取的匯出檔案。主辦者須為自身的資料使用方式及額外蒐集的資訊負責；",
                 ],
               },
               {
@@ -22695,7 +22861,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.2. 刪除陳述與刪除您的帳戶，適用相同的陳述遮蔽規則：受影響的個人陳述會從目前檢視及未來分析中移除，並在我們的檢查點中將其文字替換為 '[deleted]'，不顯示翻譯、使用者名稱或個人檔案連結。帳戶刪除會將此規則套用至您以個人參與方式提交的陳述。在帳戶的 15 天復原期間內，復原所需的來源文字、翻譯及連結關係會以非公開方式保留；期間屆滿後，依第 6.7 節永久刪除。明確刪除陳述不設復原期間。帳戶刪除本身並不撤回您對其他符合條件陳述的同意／不同意／略過投票。在持續分析仍存續的對話（包括具有正當理由的重新開啟目的）所需且合法的期間內，運作中的投票模式可作為獨立、對話專用的參與資料保留，但永久清理後不再保留其與帳戶、電子郵件或電話的連結。移除該連結並不保證個別投票模式已匿名化。您的撤回及資料刪除權利仍然適用。 ",
+              " 4.2. 刪除陳述與刪除您的帳戶，適用相同的陳述遮蔽規則：受影響的個人陳述會從目前檢視及未來分析中移除，並在我們的檢查點中將其文字替換為 '[已刪除]'，不顯示翻譯、使用者名稱或個人檔案連結。帳戶刪除會將此規則套用至您以個人參與方式提交的陳述。在帳戶的 15 天復原期間內，復原所需的來源文字、翻譯及連結關係會以非公開方式保留；期間屆滿後，依第 6.7 節永久刪除。明確刪除陳述不設復原期間。帳戶刪除本身並不撤回您對其他符合條件陳述的同意、不同意或不確定投票。在持續分析仍存續的對話（包括具有正當理由的重新開啟目的）所需且合法的期間內，運作中的投票模式可作為獨立、對話專用的參與資料保留，但永久清理後不再保留其與帳戶、電子郵件或電話的連結。移除該連結並不保證個別投票模式已匿名化。您的撤回及資料刪除權利仍然適用。 ",
             ],
           },
           {
@@ -22713,13 +22879,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.3. 歷史檢查點記錄特定時點的結果。其數值、群組人數及名次，不會僅因某人後來刪除參與資料而回溯重算。在所屬對話／專案仍存續期間，我們可保留符合隱私保護要求的歷史輸出。刪除陳述或其作者的帳戶，會在我們的檢查點中，將受影響個人陳述的文字替換為 '[deleted]'，並從這些檢視中移除其翻譯及公開作者署名。我們對受影響的匯出資料及其他受控制副本套用相同遮蔽；非公開的帳戶復原資料依第 4.2 節處理。安全的歷史同意／不同意／略過計數及其他數值結果，可維持凍結而不保留作者帳戶連結或原始文字。此刪除不會重新執行原始數值計算，也不會重新產生歷史 AI 標籤、摘要或其翻譯。已儲存的 AI 描述是獨立的歷史輸出，仍受適用的資料刪除權利及合法保留限制拘束。如 AI 描述本身需要刪除，我們會移除或遮蔽既有儲存輸出及受影響翻譯，而不為該歷史檢查點產生替代內容。適用的輸入資料刪除，可以移除歷史矩陣，而安全的已儲存結果仍可保留。小規模彙總資料及個別投票模式並不會自動匿名化；可識別個人的輸出仍受適用權利及合法保留限制拘束。刪除對話或專案，也會移除其所擁有的歷史報告及參與關係圖。 ",
+              " 4.3. 歷史檢查點記錄特定時點的結果。其數值、群組人數及名次，不會僅因某人後來刪除參與資料而回溯重算。在所屬對話／專案仍存續期間，我們可保留符合隱私保護要求的歷史輸出。刪除陳述或其作者的帳戶，會在我們的檢查點中，將受影響個人陳述的文字替換為 '[已刪除]'，並從這些檢視中移除其翻譯及公開作者署名。新產生的活動匯出檔案不含已刪除的個人陳述。既有檔案的處理方式見第 4.4 節，用於復原帳戶的非公開資料則見第 4.2 節。安全的歷史同意、不同意或不確定計數及其他數值結果，可維持凍結而不保留作者帳戶連結或原始文字。此刪除不會重新執行原始數值計算，也不會重新產生歷史 AI 標籤、摘要或其翻譯。已儲存的 AI 描述是獨立的歷史輸出，仍受適用的資料刪除權利及合法保留限制拘束。如 AI 描述本身需要刪除，我們會移除或遮蔽既有儲存輸出及受影響翻譯，而不為該歷史檢查點產生替代內容。適用的輸入資料刪除，可以移除歷史矩陣，而安全的已儲存結果仍可保留。小規模彙總資料及個別投票模式並不會自動匿名化；可識別個人的輸出仍受適用權利及合法保留限制拘束。刪除對話或專案，也會移除其所擁有的歷史報告及參與關係圖。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.4. 與組織／專案相關的靜態資源及上傳檔案，會在該實體或其他有效共用參照仍需要時保留。刪除所屬項目或移除專屬資源，會觸發清理；使用中的資源不適用日誌／備份的到期期間。產生的對話匯出資料會顯示請求的到期日，預設設定下通常為 30 天，適用於其個別檔案及可下載套件。刪除或適用的資料刪除要求，可能需要提早使受影響的 CSV、ZIP 套件及其他匯出格式失效、移除或重新產生；一般到期期限不代表允許繼續散布已刪除的資料。在沒有符合條件的請求仍需要共用產物時，即回收這些產物，清理失敗時則重試。我們的物件到期或刪除，不會清除接收者已下載的副本。 ",
+              " 4.4. 與組織或專案相關的靜態資源及上傳檔案，在該實體或其他有效的共用參照仍有需要時會予以保留。刪除所屬組織或專案，或移除其專用資源時，便會啟動清理程序。使用中的資源不適用記錄檔或備份的保留期限。對話匯出檔案會在標示日期到期，通常是 30 天後。變更參與內容不會自動改寫既有檔案。若為履行刪除義務而需要提前處理，我們會停止散布相關資訊，例如移除檔案，或改以刪去該資訊的副本取代。從 Agora 移除檔案並不會刪除收件者已下載的副本。 ",
             ],
           },
           {
@@ -22994,7 +23160,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. 可用的控制項讓您刪除自己的陳述／對話、撤回投票或問卷回答、在支援時變更排序參與，以及管理偏好／語言。經授權的擁有者，可在其權限內刪除專案文件、排序項目、對話或專案。刪除陳述或您的帳戶，會在我們的檢查點中，將受影響個人陳述的文字替換為 '[deleted]'，並從這些檢視中移除其翻譯及公開作者署名。您無須在刪除帳戶前逐一刪除陳述，便可獲得此遮蔽處理。明確刪除個別內容時，會立即隱藏，且不適用帳戶的 15 天復原期間；帳戶復原不會帶回已獨立刪除的內容或已撤回的投票。歷史數值輸出，僅可依第 4.3 節符合隱私保護要求的檢查點規則保留。 ",
+              " 6.5. 可用的控制項讓您刪除自己的陳述／對話、撤回投票或問卷回答、在支援時變更排序參與，以及管理偏好／語言。經授權的擁有者，可在其權限內刪除專案文件、排序項目、對話或專案。刪除陳述或您的帳戶，會在我們的檢查點中，將受影響個人陳述的文字替換為 '[已刪除]'，並從這些檢視中移除其翻譯及公開作者署名。您無須在刪除帳戶前逐一刪除陳述，便可獲得此遮蔽處理。明確刪除個別內容時，會立即隱藏，且不適用帳戶的 15 天復原期間；帳戶復原不會帶回已獨立刪除的內容或已撤回的投票。歷史數值輸出，僅可依第 4.3 節符合隱私保護要求的檢查點規則保留。 ",
             ],
           },
           {
@@ -23073,7 +23239,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["立即："],
                   },
-                  " 帳戶存取及一般身分驗證會停用，既有工作階段會撤銷。您以個人參與方式提交的陳述，會排除於目前檢視及分析之外。我們的檢查點會將其文字替換為 '[deleted]'，不顯示其翻譯、使用者名稱或個人檔案連結；受影響的匯出資料及其他受控制顯示內容，也會失效或經遮蔽。您對其他符合條件陳述所作、依法保留的同意／不同意／略過投票，仍可繼續計入；關閉帳戶本身不會撤回這些投票。相關電子郵件投遞會視情況停止。已下載或透過獨立服務發布的副本，依第 3.6 節處理。 ",
+                  " 帳戶存取及一般身分驗證會停用，既有工作階段會撤銷。您以個人參與方式提交的陳述，會排除於目前檢視及分析之外。我們的檢查點會將其文字替換為 '[已刪除]'，不顯示其翻譯、使用者名稱或個人檔案連結。新產生的活動匯出檔案不含您的個人陳述或個別問卷回答；既有檔案的處理方式見第 4.4 節。您對其他符合條件陳述所作、依法保留的同意、不同意或不確定投票，仍可繼續計入；關閉帳戶本身不會撤回這些投票。相關電子郵件投遞會視情況停止。已下載或透過獨立服務發布的副本，依第 3.6 節處理。 ",
                 ],
               },
               {
@@ -23130,13 +23296,13 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 永久清理會移除帳戶的憑證、裝置連結、私密設定、不必要的身分驗證／投遞細節及私密參與紀錄，但上述特定受限制例外除外。它會從我們所控制的運作中系統副本（包括非公開復原資料）中，永久刪除受影響個人陳述的來源文字、版本及翻譯。在保留安全的凍結數值輸出時，其檢查點項目仍維持為 '[deleted]'。清理會移除不必要的帳戶／憑證連結及與帳戶連結的群組個人化資料。必要的對話專用投票結構，可依第 4.2 節保留；它不是可存取的帳戶個人檔案。 ",
+                  " 永久清理會移除帳戶的憑證、裝置連結、私密設定、不必要的身分驗證／投遞細節及私密參與紀錄，但上述特定受限制例外除外。它會從我們所控制的運作中系統副本（包括非公開復原資料）中，永久刪除受影響個人陳述的來源文字、版本及翻譯。在保留安全的凍結數值輸出時，其檢查點項目仍維持為 '[已刪除]'。清理會移除不必要的帳戶／憑證連結及與帳戶連結的群組個人化資料。必要的對話專用投票結構，可依第 4.2 節保留；它不是可存取的帳戶個人檔案。 ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  " 帳戶刪除及明確刪除陳述，適用相同的 '[deleted]' 檢查點顯示及文字遮蔽規則。差別在於復原時程：帳戶刪除會以非公開方式保留可復原的來源資料 15 天，而獨立刪除的陳述不設復原期間。歷史檢查點數值可維持凍結，歷史 AI 描述不會因刪除而重新產生。已儲存 AI 描述中的資料如適用刪除要求，依第 4.3 節移除或遮蔽既有輸出，不產生替代內容。個別投票模式及小規模彙總資料，仍可透過其脈絡識別某人；僅移除帳戶連結，不被視為匿名化，也不代表允許無限期保留。 ",
+                  " 帳戶刪除及明確刪除陳述，適用相同的 '[已刪除]' 檢查點顯示及文字遮蔽規則。差別在於復原時程：帳戶刪除會以非公開方式保留可復原的來源資料 15 天，而獨立刪除的陳述不設復原期間。歷史檢查點數值可維持凍結，歷史 AI 描述不會因刪除而重新產生。已儲存 AI 描述中的資料如適用刪除要求，依第 4.3 節移除或遮蔽既有輸出，不產生替代內容。個別投票模式及小規模彙總資料，仍可透過其脈絡識別某人；僅移除帳戶連結，不被視為匿名化，也不代表允許無限期保留。 ",
                 ],
               },
               {
