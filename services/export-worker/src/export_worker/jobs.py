@@ -1,0 +1,366 @@
+"""Short writer transactions for claiming and publishing native export jobs."""
+
+from dataclasses import dataclass
+from datetime import timedelta
+from secrets import token_urlsafe
+from typing import Literal
+from uuid import UUID, uuid4
+
+from sqlalchemy import and_, func, insert, literal, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from .generated_models import (
+    ActivityExportFormat,
+    Conversation,
+    ExportFailureReasonEnum,
+    ExportGenerationStatusEnum,
+    Notification,
+    NotificationExport,
+    Organization,
+    OrganizationMembership,
+    RealtimeEventOutbox,
+    User,
+)
+from .generated_models import (
+    ConversationExportArtifact as Artifact,
+)
+from .generated_models import (
+    ConversationExportGeneration as Generation,
+)
+from .generated_models import (
+    ConversationExportRequest as Request,
+)
+from .generated_models import (
+    ConversationExportRequestFile as RequestFile,
+)
+from .generated_models import (
+    OrganizationMembershipAllProjectCapability as Capability,
+)
+from .generated_models import (
+    ProjectOrganizationOwnership as Ownership,
+)
+
+LEASE = timedelta(minutes=2)
+MAX_ATTEMPTS = 3
+
+
+class Superseded(Exception):
+    """The request or attempt is no longer publishable."""
+
+
+class AccessRevoked(Exception):
+    """The activity or the submitted disclosure scope is no longer accessible."""
+
+
+@dataclass(frozen=True, slots=True)
+class Job:
+    generation_id: int
+    request_id: int
+    artifact_id: int
+    conversation_id: int
+    requester: UUID
+    slug: str
+    token: UUID
+    format: ActivityExportFormat
+    owner: bool
+    include_votes: bool
+    attempt: int
+
+
+def active_request():
+    return and_(
+        Request.status == "processing",
+        Request.deleted_at.is_(None),
+        Request.expires_at > func.clock_timestamp(),
+    )
+
+
+def claim(engine: Engine) -> Job | Literal["retired"] | None:
+    with Session(engine) as session, session.begin():
+        # Recover an expired attempt even when the rest of the queue is busy.
+        for status, due_at in (
+            (ExportGenerationStatusEnum.processing, Generation.lease_expires_at),
+            (ExportGenerationStatusEnum.queued, Generation.next_attempt_at),
+        ):
+            row = session.execute(
+                select(Generation, Request, Artifact, active_request().label("active"))
+                .join(Request, Request.generation_id == Generation.id)
+                .join(RequestFile, RequestFile.request_id == Request.id)
+                .join(
+                    Artifact,
+                    and_(
+                        Artifact.id == RequestFile.artifact_id,
+                        Artifact.generation_id == Generation.id,
+                    ),
+                )
+                .where(
+                    Generation.format.is_not(None),
+                    # A generic prepared plan cannot infer the partial-index predicate from $1.
+                    Generation.status == literal(status.value, literal_execute=True),
+                    due_at <= func.now(),
+                    Artifact.file_type == "bundle",
+                )
+                .order_by(due_at, Generation.id)
+                .limit(1)
+                .with_for_update(of=Generation, skip_locked=True)
+            ).first()
+            if row is not None:
+                break
+        if row is None:
+            return None
+        generation, request, artifact, active = row
+        token = uuid4()
+        if generation.format is None:
+            raise ValueError("Missing native format on a claimed generation")
+        job = Job(
+            generation_id=generation.id,
+            request_id=request.id,
+            artifact_id=artifact.id,
+            conversation_id=generation.conversation_id,
+            requester=request.user_id,
+            slug=request.slug_id,
+            token=token,
+            format=generation.format,
+            owner=artifact.audience == "owner",
+            include_votes=generation.include_votes,
+            attempt=generation.attempts + 1,
+        )
+        if not active:
+            session.execute(
+                update(Request)
+                .where(
+                    Request.id == request.id,
+                    Request.deleted_at.is_(None),
+                    Request.expires_at <= func.clock_timestamp(),
+                )
+                .values(deleted_at=func.now(), updated_at=func.now())
+            )
+            finish_failure(session, job=job, reason=ExportFailureReasonEnum.timeout)
+            return "retired"
+        if generation.attempts >= MAX_ATTEMPTS:
+            finish_failure(session, job=job, reason=ExportFailureReasonEnum.timeout)
+            return "retired"
+        session.execute(
+            update(Generation)
+            .where(Generation.id == job.generation_id)
+            .values(
+                status="processing",
+                attempts=job.attempt,
+                lease_token=token,
+                started_at=func.now(),
+                heartbeat_at=func.now(),
+                lease_expires_at=func.now() + LEASE,
+                next_attempt_at=None,
+                updated_at=func.now(),
+            )
+        )
+        return job
+
+
+def lease_matches(job: Job):
+    return and_(
+        Generation.id == job.generation_id,
+        Generation.status == "processing",
+        Generation.lease_token == job.token,
+        Generation.lease_expires_at > func.clock_timestamp(),
+        select(Request.id).where(Request.id == job.request_id, active_request()).exists(),
+    )
+
+
+def renew(engine: Engine, *, job: Job) -> bool:
+    with engine.begin() as conn:
+        return (
+            conn.scalar(
+                update(Generation)
+                .where(lease_matches(job))
+                .values(
+                    lease_expires_at=func.clock_timestamp() + LEASE,
+                    heartbeat_at=func.clock_timestamp(),
+                )
+                .returning(Generation.id)
+            )
+            is not None
+        )
+
+
+def require_access(session: Session, *, job: Job) -> None:
+    # Mirror getProjectCapabilitiesById(conversation_edit); do not expand a
+    # public job's scope if its requester acquires a capability after enqueue.
+    editable = (
+        select(Ownership.id)
+        .join(Organization, Organization.id == Ownership.organization_id)
+        .join(OrganizationMembership, OrganizationMembership.organization_id == Organization.id)
+        .join(Capability, Capability.organization_membership_id == OrganizationMembership.id)
+        .where(
+            Ownership.project_id == Conversation.project_id,
+            Ownership.deleted_at.is_(None),
+            Organization.deleted_at.is_(None),
+            OrganizationMembership.user_id == job.requester,
+            OrganizationMembership.deleted_at.is_(None),
+            Capability.deleted_at.is_(None),
+            Capability.capability == "conversation_edit",
+        )
+    )
+    allowed = (
+        select(Conversation.id)
+        .join(User, User.id == job.requester)
+        .where(
+            Conversation.id == job.conversation_id,
+            Conversation.current_content_id.is_not(None),
+            Conversation.is_importing.is_(False),
+            Conversation.conversation_type != "ranking",
+            ~User.is_deleted,
+        )
+    )
+    if job.owner:
+        allowed = allowed.where(editable.exists())
+    if (job.include_votes and not job.owner) or session.scalar(allowed) is None:
+        raise AccessRevoked
+
+
+def terminal_notification(
+    session: Session, *, job: Job, reason: ExportFailureReasonEnum | None
+) -> None:
+    # A slug collision must not roll back a completed upload and cause a full re-encode.
+    for _ in range(5):
+        notification_id = session.scalar(
+            pg_insert(Notification)
+            .values(
+                slug_id=token_urlsafe(6),
+                user_id=job.requester,
+                created_at=func.now(),
+                notification_type="export_failed" if reason else "export_completed",
+            )
+            .on_conflict_do_nothing(index_elements=[Notification.slug_id])
+            .returning(Notification.id)
+        )
+        if notification_id is not None:
+            break
+    else:
+        raise RuntimeError("Could not allocate an export notification slug")
+    session.execute(
+        insert(NotificationExport).values(
+            notification_id=notification_id,
+            export_request_id=job.request_id,
+            export_slug_id=job.slug,
+            conversation_id=job.conversation_id,
+            failure_reason=reason,
+            created_at=func.now(),
+        )
+    )
+    session.execute(
+        insert(RealtimeEventOutbox).values(
+            event_type="native_export_notification",
+            payload={"notificationId": notification_id},
+            created_at=func.now(),
+        )
+    )
+
+
+def finish_failure(session: Session, *, job: Job, reason: ExportFailureReasonEnum) -> None:
+    session.execute(
+        update(Generation)
+        .where(Generation.id == job.generation_id)
+        .values(
+            status="failed",
+            failure_reason=reason,
+            failed_at=func.now(),
+            updated_at=func.now(),
+            lease_token=None,
+            lease_expires_at=None,
+        )
+    )
+    session.execute(
+        update(Artifact)
+        .where(Artifact.id == job.artifact_id)
+        .values(
+            status="failed",
+            failure_reason=reason,
+            updated_at=func.now(),
+        )
+    )
+    changed = session.scalar(
+        update(Request)
+        .where(Request.id == job.request_id, active_request())
+        .values(
+            status="failed",
+            failure_reason=reason,
+            failed_notified_at=func.now(),
+            updated_at=func.now(),
+        )
+        .returning(Request.id)
+    )
+    if changed is not None:
+        terminal_notification(session, job=job, reason=reason)
+
+
+def failed(engine: Engine, *, job: Job, retryable: bool) -> None:
+    with Session(engine) as session, session.begin():
+        if (
+            session.scalar(select(Generation.id).where(lease_matches(job)).with_for_update())
+            is None
+        ):
+            return
+        if not retryable or job.attempt >= MAX_ATTEMPTS:
+            finish_failure(session, job=job, reason=ExportFailureReasonEnum.processing_error)
+            return
+        backoff = timedelta(seconds=5 * 2 ** (job.attempt - 1))
+        session.execute(
+            update(Generation)
+            .where(Generation.id == job.generation_id)
+            .values(
+                status="queued",
+                lease_token=None,
+                lease_expires_at=None,
+                next_attempt_at=func.now() + backoff,
+                updated_at=func.now(),
+            )
+        )
+
+
+def publish(engine: Engine, *, job: Job, key: str, size: int, filename: str) -> None:
+    with Session(engine) as session, session.begin():
+        if (
+            session.scalar(
+                update(Generation)
+                .where(lease_matches(job))
+                .values(
+                    status="completed",
+                    lease_token=None,
+                    lease_expires_at=None,
+                    completed_at=func.now(),
+                    updated_at=func.now(),
+                )
+                .returning(Generation.id)
+            )
+            is None
+        ):
+            raise Superseded
+        # This object is private. The API checks access again when signing; do
+        # not lock a conversation or user against participation to publish a key.
+        require_access(session, job=job)
+        if (
+            session.scalar(
+                update(Request)
+                .where(Request.id == job.request_id, active_request())
+                .values(status="completed", completed_notified_at=func.now(), updated_at=func.now())
+                .returning(Request.id)
+            )
+            is None
+        ):
+            raise Superseded
+        session.execute(
+            update(Artifact)
+            .where(Artifact.id == job.artifact_id)
+            .values(
+                status="completed",
+                file_name=filename,
+                file_size=size,
+                record_count=1,
+                s3_key=key,
+                updated_at=func.now(),
+            )
+        )
+        terminal_notification(session, job=job, reason=None)

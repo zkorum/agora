@@ -1005,6 +1005,7 @@ def _fetch_vote_input_rows_batch(
             Vote.participant_id,
             Opinion.id.label("opinion_id"),
             Opinion.current_content_id.label("opinion_content_id"),
+            VoteContent.id.label("vote_revision_id"),
             VoteContent.vote,
         )
         .select_from(Vote)
@@ -1073,6 +1074,7 @@ def _fetch_vote_input_rows_batch(
                 opinion_id=row.opinion_id,
                 opinion_content_id=row.opinion_content_id,
                 vote=row.vote.value,
+                vote_revision_id=row.vote_revision_id,
             )
         )
 
@@ -1133,6 +1135,7 @@ def upsert_input_snapshots_batch(
                             "conversation_id": snapshot.conversation_id,
                             "data_generation": snapshot.data_generation,
                             "input_hash": snapshot.input_hash,
+                            "vote_revision_digest": snapshot.vote_revision_digest,
                             "opinion_count": len(snapshot.opinions),
                             "participant_count": len(snapshot.participants),
                             "vote_count": len(snapshot.votes),
@@ -3038,6 +3041,7 @@ def persist_survey_aggregate_snapshots(
             "suppressed_percentage": result.suppressed_percentage,
             "full_count": result.full_count,
             "full_percentage": result.full_percentage,
+            "respondent_count": result.respondent_count,
             "is_suppressed": result.is_suppressed,
             "suppression_reason": result.suppression_reason,
         }

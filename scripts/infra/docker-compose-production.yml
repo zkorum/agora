@@ -8,7 +8,7 @@ services:
     # Publish a fresh image from the patched Dockerfile; old tags retain old Node.
     image: quay.io/zkorum/agora-api:${API_IMAGE_TAG:?Set API_IMAGE_TAG to an image rebuilt with Node 26.13.1 or newer}
     environment:
-      CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
+      CONNECTION_STRING: &writer-connection "${CONNECTION_STRING:-postgres://postgres:CHANGEME@postgres:5432/agora}"
       CORS_ORIGIN_LIST: "https://www.agoracitizen.network,https://agoracitizen.network,https://agoracitizen.app,https://www.agoracitizen.app"
       PEPPERS: "fmgXvsChQsx9fAlq0DPiVg=="
       NODE_ENV: "production"
@@ -33,6 +33,9 @@ services:
       PROJECT_DOCUMENTS_AWS_S3_REGION: "eu-west-1"
       PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME: "agora-prod-documents"
       PROJECT_DOCUMENTS_S3_PRESIGNED_URL_EXPIRY_SECONDS: "600"
+      EXPORT_CONVOS_ENABLED: "${EXPORT_CONVOS_ENABLED:-true}"
+      EXPORT_CONVOS_AWS_S3_REGION: &export-region "${EXPORT_CONVOS_AWS_S3_REGION:-eu-west-1}"
+      EXPORT_CONVOS_AWS_S3_BUCKET_NAME: &export-bucket "${EXPORT_CONVOS_AWS_S3_BUCKET_NAME:?Set the private conversation export bucket}"
       # MaxDiff GitHub integration
       IS_MAXDIFF_GITHUB_ORG_ONLY: "true"
       MAXDIFF_GITHUB_ALLOWED_ORGS: "Agora"
@@ -72,6 +75,23 @@ services:
       options:
         <<: *aws-logging-options
         awslogs-stream: conversation-email-update-worker
+  export-worker:
+    image: quay.io/zkorum/agora-export-worker:${EXPORT_WORKER_IMAGE_TAG:?Set the native export worker release tag}
+    environment:
+      CONNECTION_STRING: *writer-connection
+      EXPORT_CONVOS_AWS_S3_REGION: *export-region
+      EXPORT_CONVOS_AWS_S3_BUCKET_NAME: *export-bucket
+      TMPDIR: /tmp
+    read_only: true
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,nodev,size=${EXPORT_WORKER_TMPFS_SIZE:-1g},mode=0700,uid=65534,gid=65534"
+    stop_grace_period: 10m
+    restart: unless-stopped
+    logging:
+      driver: awslogs
+      options:
+        <<: *aws-logging-options
+        awslogs-stream: export-worker
   scoring-worker:
     container_name: agora_scoring_worker
     image: quay.io/zkorum/agora-scoring-worker:1.0.0
@@ -105,7 +125,7 @@ services:
         awslogs-stream: import-worker
   math-updater:
     container_name: agora_math_updater
-    image: quay.io/zkorum/agora-math-updater:2.0.3
+    image: quay.io/zkorum/agora-math-updater:${MATH_UPDATER_IMAGE_TAG:?Set the math-updater release tag with vote revision evidence}
     environment:
       MATH_UPDATER_CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
       MATH_UPDATER_CONNECTION_STRING_READ: "postgres://postgres:CHANGEME@postgres-replica:5432/agora"

@@ -85,6 +85,11 @@ sync-python-models: sync-ts-backend
 	trap 'exit 1' HUP INT TERM; \
 	npx drizzle-kit export > "$$schema_sql"; \
 	npx tsx scripts/sync-schema-cli.ts \
+		--service export-worker \
+		--schema-ts ../shared-backend/src/schema.ts \
+		--sql "$$schema_sql" \
+		--output ../export-worker/src/export_worker/generated_models.py; \
+	npx tsx scripts/sync-schema-cli.ts \
 		--service scoring-worker \
 		--schema-ts ../shared-backend/src/schema.ts \
 		--sql "$$schema_sql" \
@@ -288,6 +293,12 @@ dev-content-translation-worker-scenario:
 
 dev-content-translation-worker-scenario-raw:
 	scripts/run-worker-scenario.sh content-translation-worker "$(or $(SCENARIO),$(CONTENT_TRANSLATION_WORKER_DEV_SCENARIO))"
+
+dev-export-worker:
+	$(LOG_RUNNER) --service export-worker -- $(MAKE) dev-export-worker-raw
+
+dev-export-worker-raw:
+	cd services/export-worker && uv run --locked python -m export_worker
 
 dev-import-worker:
 	$(LOG_RUNNER) --service import-worker -- $(MAKE) dev-import-worker-raw

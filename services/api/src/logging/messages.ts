@@ -96,7 +96,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
             "[AnalysisScheduler] Failed to queue conversation for math work",
         ],
     },
-    { parts: ["[ExportWorker] Tick failed"] },
     { parts: ["Invalid realtime stream query"] },
     { parts: ["Realtime stream authentication failed"] },
     { parts: ["S3 configuration error:"] },

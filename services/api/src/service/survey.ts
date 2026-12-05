@@ -105,8 +105,8 @@ import { requireProjectCapability } from "@/service/projectAccess.js";
 import {
     buildSurveyAggregateResultRows,
     buildSurveyCompletionCounts,
-    loadSurveyExportContext,
-} from "./conversationExport/generators/surveyShared.js";
+    loadSurveyResultsContext,
+} from "./surveyResults.js";
 import {
     checkConversationParticipation,
     getParticipationBlockedReasonFromSurveyGateStatus,
@@ -460,16 +460,6 @@ async function scheduleConversationAnalysisForParticipantSurveyTransition({
         db,
         conversation,
     });
-}
-
-function createEmptySurveyCompletionCounts(): SurveyCompletionCounts {
-    return {
-        total: 0,
-        completeValid: 0,
-        needsUpdate: 0,
-        notStarted: 0,
-        inProgress: 0,
-    };
 }
 
 function toSurveyGateDto({
@@ -2729,11 +2719,10 @@ export async function fetchSurveyAggregatedResults({
         );
         const context = await primaryDb.transaction(
             async (tx) =>
-                await loadSurveyExportContext({
+                await loadSurveyResultsContext({
                     db: tx,
                     conversationId: conversation.conversationId,
                     conversationType: conversation.conversationType,
-                    includeClusterMemberships: false,
                 }),
             { isolationLevel: "repeatable read", accessMode: "read only" },
         );
@@ -2880,7 +2869,7 @@ export async function fetchSurveyCompletionCounts({
         throw httpErrors.forbidden("Missing conversation_edit capability");
     }
 
-    const context = await loadSurveyExportContext({
+    const context = await loadSurveyResultsContext({
         db,
         conversationId: conversation.conversationId,
         conversationType: conversation.conversationType,
@@ -2888,10 +2877,7 @@ export async function fetchSurveyCompletionCounts({
 
     return {
         hasSurvey: context.activeSurveyConfig !== undefined,
-        counts:
-            context.activeSurveyConfig === undefined
-                ? createEmptySurveyCompletionCounts()
-                : buildSurveyCompletionCounts({ context }),
+        counts: buildSurveyCompletionCounts({ context }),
     };
 }
 

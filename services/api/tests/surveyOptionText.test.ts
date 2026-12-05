@@ -28,7 +28,6 @@ import {
     voteTable,
     voteContentTable,
 } from "../src/shared-backend/schema.js";
-import { createExportParticipantMap } from "../src/service/conversationExport/generators/participantMap.js";
 import type {
     SurveyAnswerSubmission,
     SurveyConfig,
@@ -56,8 +55,7 @@ vi.mock(
     }),
 );
 const surveyModulePromise = import("../src/service/survey.js");
-const exportModulePromise =
-    import("../src/service/conversationExport/generators/surveyShared.js");
+const resultsModulePromise = import("../src/service/surveyResults.js");
 
 const participantId = "00000000-0000-4000-8000-000000000001";
 const conversationSlugId = "survey01";
@@ -1716,9 +1714,8 @@ describe("optional choice text persistence", () => {
         ).toEqual([first.slugId]);
     });
 
-    it("loads accompanying text from persisted selections into the owner export", async () => {
-        const { buildSurveyParticipantResponseRows, loadSurveyExportContext } =
-            await exportModulePromise;
+    it("loads aggregate survey selections without reading individual option text", async () => {
+        const { loadSurveyResultsContext } = await resultsModulePromise;
         await configure({ allowsText: true });
         const { question, other } = await firstQuestion();
         await save({
@@ -1781,31 +1778,10 @@ describe("optional choice text persistence", () => {
             .update(voteTable)
             .set({ currentContentId: voteContent.id })
             .where(eq(voteTable.id, vote.id));
-        const context = await loadSurveyExportContext({
-            db,
-            conversationId,
-            includeClusterMemberships: false,
-            includeOptionText: true,
-        });
-        expect(
-            buildSurveyParticipantResponseRows({
-                context,
-                participantMap: createExportParticipantMap(),
-            }),
-        ).toMatchObject([
-            {
-                "participant-id": 0,
-                "question-id": 0,
-                "option-id": 1,
-                "answer-text-plain": "Cargo bike",
-                "answer-text-html": "<p>Cargo bike</p>",
-            },
-        ]);
         queries.length = 0;
-        const publicContext = await loadSurveyExportContext({
+        const publicContext = await loadSurveyResultsContext({
             db,
             conversationId,
-            includeClusterMemberships: false,
         });
         const optionQueries = queries.filter((query) =>
             query.includes('from "survey_answer_option"'),

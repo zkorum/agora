@@ -20,6 +20,7 @@ class VoteInputRow:
     opinion_content_id: int
     vote: str
     participant_id: UUID | None = None
+    vote_revision_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class PreparedInputSnapshot:
     opinions: list[SnapshotOpinion]
     participants: list[SnapshotParticipant]
     votes: list[SnapshotVote]
+    vote_revision_digest: str | None = None
 
 
 def _vote_to_numeric(vote: str) -> int:
@@ -136,6 +138,17 @@ def prepare_input_snapshot(
             for vote in votes
         ],
     }
+    # Export can verify source revision identity, not merely an equal pattern of choices.
+    # Hash sorted PostgreSQL int4 IDs as unsigned, four-byte big-endian integers.
+    revision_ids = sorted(row.vote_revision_id for row in rows if row.vote_revision_id is not None)
+    revision_digest = None
+    if len(revision_ids) == len(rows):
+        hasher = hashlib.sha256()
+        for revision in revision_ids:
+            hasher.update(revision.to_bytes(4, "big"))
+        revision_digest = hasher.hexdigest()
+        # Two captures with identical numerical votes can still refer to different revisions.
+        payload["vote_revision_digest"] = revision_digest
     raw_payload = canonical_json_bytes(payload)
     compressed_payload = zstd.ZstdCompressor(level=3).compress(raw_payload)
 
@@ -149,6 +162,7 @@ def prepare_input_snapshot(
         opinions=opinions,
         participants=participants,
         votes=votes,
+        vote_revision_digest=revision_digest,
     )
 
 

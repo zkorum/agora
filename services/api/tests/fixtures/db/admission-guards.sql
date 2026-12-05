@@ -1,6 +1,8 @@
 -- WARNING: GENERATED FROM services/shared-backend/src/schema.ts. DO NOT EDIT.
 -- Regenerate with: make sync-api-test-db-fixtures
 
+CREATE TYPE "public"."activity_export_format" AS ENUM('xlsx', 'parquet');
+
 CREATE TYPE "public"."conversation_language_settings_source" AS ENUM('conversation_override', 'project_inherited');
 
 CREATE TYPE "public"."conversation_type" AS ENUM('polis', 'ranking');
@@ -28,6 +30,10 @@ CREATE TABLE "conversation_export_generation" (
 	"status" "export_generation_status_enum" DEFAULT 'collecting' NOT NULL,
 	"collecting_ends_at" timestamp (0) NOT NULL,
 	"attempts" integer DEFAULT 0 NOT NULL,
+	"format" "activity_export_format",
+	"include_votes" boolean DEFAULT false NOT NULL,
+	"lease_token" uuid,
+	"lease_expires_at" timestamp,
 	"next_attempt_at" timestamp (0),
 	"started_at" timestamp (0),
 	"heartbeat_at" timestamp (0),
@@ -36,7 +42,8 @@ CREATE TABLE "conversation_export_generation" (
 	"failure_reason" "export_failure_reason_enum",
 	"created_at" timestamp (0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp (0) DEFAULT now() NOT NULL,
-	CONSTRAINT "conversation_export_generation_slug_id_unique" UNIQUE("slug_id")
+	CONSTRAINT "conversation_export_generation_slug_id_unique" UNIQUE("slug_id"),
+	CONSTRAINT "export_generation_lease_pair" CHECK (("conversation_export_generation"."lease_token" IS NULL) = ("conversation_export_generation"."lease_expires_at" IS NULL))
 );
 
 CREATE TABLE "conversation_export_request" (
@@ -110,13 +117,17 @@ CREATE TABLE "conversation" (
 
 CREATE INDEX "conversation_export_generation_conversation_idx" ON "conversation_export_generation" USING btree ("conversation_id");
 
+CREATE INDEX "native_export_due_idx" ON "conversation_export_generation" USING btree ("next_attempt_at","id") WHERE "conversation_export_generation"."format" IS NOT NULL AND "conversation_export_generation"."status" = 'queued';
+
+CREATE INDEX "native_export_expired_lease_idx" ON "conversation_export_generation" USING btree ("lease_expires_at") WHERE "conversation_export_generation"."format" IS NOT NULL AND "conversation_export_generation"."status" = 'processing';
+
 CREATE INDEX "conversation_export_generation_collecting_due_idx" ON "conversation_export_generation" USING btree ("collecting_ends_at","created_at") WHERE "conversation_export_generation"."status" = 'collecting';
 
 CREATE INDEX "conversation_export_generation_queued_due_idx" ON "conversation_export_generation" USING btree ("next_attempt_at","created_at") WHERE "conversation_export_generation"."status" = 'queued';
 
 CREATE UNIQUE INDEX "conversation_export_generation_collecting_unique" ON "conversation_export_generation" USING btree ("conversation_id") WHERE "conversation_export_generation"."status" = 'collecting';
 
-CREATE UNIQUE INDEX "conversation_export_generation_processing_unique" ON "conversation_export_generation" USING btree ("conversation_id") WHERE "conversation_export_generation"."status" = 'processing';
+CREATE UNIQUE INDEX "conversation_export_generation_processing_unique" ON "conversation_export_generation" USING btree ("conversation_id") WHERE "conversation_export_generation"."status" = 'processing' AND "conversation_export_generation"."format" IS NULL;
 
 CREATE INDEX "conversation_export_request_conversation_idx" ON "conversation_export_request" USING btree ("conversation_id");
 

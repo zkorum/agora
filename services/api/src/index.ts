@@ -131,7 +131,6 @@ import * as conversationImportService from "@/service/conversationImport/index.j
 import * as contentTranslationService from "@/service/contentTranslation.js";
 import * as conversationContentService from "@/service/conversationContent.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "@/service/conversationViewSnapshot.js";
-import { createExportWorker } from "@/service/conversationExport/core.js";
 import type { ValkeyRef } from "@/service/valkeyRef.js";
 import { validateS3Access } from "./service/s3.js";
 import {
@@ -1631,13 +1630,6 @@ const voteBuffer = createVoteBuffer({
 log.info(
     `[API] Vote buffer initialized (flush interval: ${String(config.VOTE_BUFFER_FLUSH_INTERVAL_MS)}ms, batch limit: ${String(config.VOTE_BUFFER_VALKEY_BATCH_LIMIT)}, persistence: ${getQueuePersistenceMode()})`,
 );
-
-// Initialize SQL-backed export worker.
-const exportWorker = createExportWorker({
-    db,
-    realtimeSSEManager,
-});
-log.info("[API] Export worker initialized (SQL queue)");
 
 // Initialize import queue producer. Import consumption runs in services/import-worker.
 const importBuffer = createImportBuffer({
@@ -7435,8 +7427,8 @@ server.after(() => {
             return await conversationExportService.requestConversationExport({
                 db: db,
                 conversationSlugId: request.body.conversationSlugId,
+                options: request.body.options,
                 userId: deviceStatus.userId,
-                realtimeSSEManager,
             });
         },
     });
@@ -7980,9 +7972,6 @@ const shutdown = async (signal: string) => {
 
         // Flush pending votes before shutdown
         await voteBuffer.shutdown();
-
-        // Stop export worker before shutdown
-        await exportWorker.shutdown();
 
         // Stop import queue/event helpers before shutdown
         await importBuffer.shutdown();

@@ -241,15 +241,17 @@ LLM Integration cannot be tested locally by design, since it relies on an extern
 
 To visualize how it works, checkout the staging environment.
 
-### CSV Export Feature
+### Conversation exports
 
-The API exports statements and permitted survey data as CSV files stored in AWS S3 with pre-signed download URLs.
+The API authorizes export requests and signs private S3 downloads. The
+[export worker](../export-worker/README.md) processes XLSX and Parquet jobs from
+PostgreSQL. Requests must specify `xlsx` or `parquet` and whether to include individual votes.
 
-In Agora's `comments.csv`, `author-name` is display attribution only. Import matches numeric participant IDs within the import, never usernames to Agora accounts. In files with both `comment_text` and `author-name`, the writer prefixes spreadsheet-formula text with an apostrophe and doubles any original leading apostrophe. Agora removes that escape from statement text on import. Polis `comment-body` and older Agora `comment_text` files without `author-name` use raw text.
+See the [worker rollout instructions](../export-worker/README.md#production-rollout) for retiring earlier exports and their download links.
 
 #### Environment Variables
 
-**Required for CSV export:**
+**Required for exports:**
 
 ```bash
 # S3 bucket configuration
@@ -258,23 +260,10 @@ EXPORT_CONVOS_AWS_S3_BUCKET_NAME=agora-conversation-exports # S3 bucket name
 
 # Optional configuration (with defaults)
 EXPORT_CONVOS_EXPIRY_DAYS=30                               # Days until exports auto-delete (default: 30)
-EXPORT_CONVOS_COOLDOWN_SECONDS=300                         # Cooldown between exports for same conversation (default: 300s/5min)
+EXPORT_CONVOS_COOLDOWN_SECONDS=120                         # Per requester and conversation
 EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS=3600         # Presigned URL validity (default: 3600s/1 hour)
 EXPORT_CONVOS_ENABLED=true                                 # Enable/disable export feature (default: true)
-
-# Optional: Valkey for export queue persistence across instances
-QUEUE_VALKEY_URL=redis://localhost:6379                          # If not set, uses in-memory storage (lost on restart)
 ```
-
-**Export Queue System:**
-
-The export feature uses a queue system to manage load:
-
-- Requests are batched and processed every 1 second (configurable batch size: 100)
-- Duplicate requests within the same batch are automatically filtered
-- Cooldown prevents re-exporting the same conversation too frequently
-- Individual export failures don't affect other exports in the batch
-- Valkey persistence (optional) enables queue survival across server restarts
 
 **AWS Credentials:**
 
@@ -289,28 +278,10 @@ The application uses the AWS SDK default credential provider chain, which checks
 
 #### IAM Permissions
 
-The IAM role or user must have the following S3 permissions:
-
-```json
-{
-    "Version": "2012-10-17",
-    "Statement": [
-        {
-            "Effect": "Allow",
-            "Action": [
-                "s3:PutObject",
-                "s3:GetObject",
-                "s3:DeleteObject",
-                "s3:ListBucket"
-            ],
-            "Resource": [
-                "arn:aws:s3:::agora-conversation-exports/*",
-                "arn:aws:s3:::agora-conversation-exports"
-            ]
-        }
-    ]
-}
-```
+Grant the API role `s3:GetObject` and `s3:DeleteObject` on
+`arn:aws:s3:::<export-bucket>/exports/conversations/native/*` and `s3:ListBucket`
+on the bucket for the startup check. The worker has
+separate permissions for upload and cleanup.
 
 #### S3 Bucket Setup
 
@@ -347,6 +318,9 @@ aws s3api put-bucket-lifecycle-configuration --bucket agora-conversation-exports
       },
       "Expiration": {
         "Days": 30
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
       }
     }]
   }'
@@ -359,9 +333,9 @@ aws s3api put-bucket-lifecycle-configuration --bucket agora-conversation-exports
 3. Enable "Default encryption" with SSE-S3
 4. Create a lifecycle rule to delete objects after 30 days in the `exports/conversations/` prefix
 
-#### Disabling CSV Export
+#### Disabling exports
 
-To disable the CSV export feature entirely:
+To disable the export endpoints:
 
 ```bash
 EXPORT_CONVOS_ENABLED=false

@@ -355,6 +355,7 @@ class AnalysisInputSnapshot(Base):
     conversation_id: Mapped[int] = mapped_column(Integer)
     data_generation: Mapped[int] = mapped_column(Integer)
     input_hash: Mapped[str] = mapped_column(String(64))
+    vote_revision_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     opinion_count: Mapped[int] = mapped_column(Integer)
     participant_count: Mapped[int] = mapped_column(Integer)
     vote_count: Mapped[int] = mapped_column(Integer)
@@ -1206,6 +1207,7 @@ class SurveyAggregateResult(Base):
     suppressed_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     suppressed_percentage: Mapped[float | None] = mapped_column(Float, nullable=True)
     full_count: Mapped[int] = mapped_column(Integer)
+    respondent_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     full_percentage: Mapped[float | None] = mapped_column(Float, nullable=True)
     is_suppressed: Mapped[bool] = mapped_column(Boolean)
     suppression_reason: Mapped[SurveyAggregateSuppressionReasonEnum | None] = mapped_column(

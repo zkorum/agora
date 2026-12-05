@@ -241,7 +241,7 @@ export const zodExportStatus = z.enum([
 ]);
 // Export failure reasons - keep in sync with schema.ts exportFailureReasonEnum
 export const zodExportFailureReason = z.enum([
-    "processing_error", // Generic error during CSV generation or S3 upload
+    "processing_error", // Export generation or upload failed
     "timeout", // Export timed out during processing
     "server_restart", // Server restarted while processing (stuck exports)
 ]);
@@ -252,20 +252,6 @@ export const zodImportFailureReason = z.enum([
     "server_restart", // Server restarted while processing (stuck imports)
     "invalid_data_format", // Invalid data format in queue
 ]);
-export const zodExportFileType = z.enum([
-    "bundle",
-    "comments",
-    "votes",
-    "participants",
-    "summary",
-    "stats",
-    "survey_questions",
-    "survey_question_options",
-    "survey_participant_responses",
-    "survey_public_aggregates",
-    "survey_full_aggregates",
-]);
-export const zodExportFileAudience = z.enum(["redacted", "owner", "requester"]);
 export const zodHttpsUrl = z.url().refine((value) => {
     try {
         const url = new URL(value);
@@ -278,16 +264,6 @@ export const zodHttpsUrl = z.url().refine((value) => {
         return false;
     }
 }, "URL must use HTTPS without embedded credentials");
-export const zodExportFileInfo = z
-    .object({
-        fileType: zodExportFileType,
-        fileName: z.string(),
-        fileSize: z.number().int().positive(),
-        recordCount: z.number().int().nonnegative(),
-        downloadUrl: z.url(),
-        urlExpiresAt: zodDateTimeFlexible,
-    })
-    .strict();
 export const zodExportBundleInfo = z
     .object({
         fileName: z.string(),
@@ -2415,9 +2391,6 @@ export type EventSlug = z.infer<typeof zodEventSlug>;
 export type ExportStatus = z.infer<typeof zodExportStatus>;
 export type ExportFailureReason = z.infer<typeof zodExportFailureReason>;
 export type ImportFailureReason = z.infer<typeof zodImportFailureReason>;
-export type ExportFileType = z.infer<typeof zodExportFileType>;
-export type ExportFileAudience = z.infer<typeof zodExportFileAudience>;
-export type ExportFileInfo = z.infer<typeof zodExportFileInfo>;
 export type ExportBundleInfo = z.infer<typeof zodExportBundleInfo>;
 
 // Rarimo ZK Proof Validation Schemas
