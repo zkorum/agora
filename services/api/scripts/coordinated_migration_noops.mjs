@@ -28,6 +28,8 @@ export const equivalentIndexRebuilds = [
     "conversation_export_generation_collecting_due_idx",
     "conversation_export_generation_collecting_unique",
     "conversation_export_generation_processing_unique",
+    "native_export_due_idx",
+    "native_export_expired_lease_idx",
     "conversation_export_generation_queued_due_idx",
     "conversation_export_request_active_history_idx",
     "conversation_export_request_active_unique",
@@ -97,6 +99,7 @@ export const equivalentIndexRebuilds = [
     "vote_author_active_updated_id_idx"
 ];
 export const equivalentCheckReplacements = [
+    "conversation_export_generation.export_generation_lease_pair",
     "analysis_input_snapshot.analysis_input_snapshot_counts_check",
     "analysis_snapshot_result.analysis_snapshot_result_reason_check",
     "analysis_work_state.analysis_work_state_running_lease_check",

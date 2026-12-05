@@ -6494,6 +6494,22 @@ export const ApiV1ConversationExportRequestPost200ResponseAnyOf2ReasonEnum = {
 
 export type ApiV1ConversationExportRequestPost200ResponseAnyOf2ReasonEnum = typeof ApiV1ConversationExportRequestPost200ResponseAnyOf2ReasonEnum[keyof typeof ApiV1ConversationExportRequestPost200ResponseAnyOf2ReasonEnum];
 
+export interface ApiV1ConversationExportRequestPostRequest {
+    'conversationSlugId': string;
+    'options': ApiV1ConversationExportRequestPostRequestOptions;
+}
+export interface ApiV1ConversationExportRequestPostRequestOptions {
+    'format': ApiV1ConversationExportRequestPostRequestOptionsFormatEnum;
+    'includeVotes': boolean;
+}
+
+export const ApiV1ConversationExportRequestPostRequestOptionsFormatEnum = {
+    Xlsx: 'xlsx',
+    Parquet: 'parquet',
+} as const;
+
+export type ApiV1ConversationExportRequestPostRequestOptionsFormatEnum = typeof ApiV1ConversationExportRequestPostRequestOptionsFormatEnum[keyof typeof ApiV1ConversationExportRequestPostRequestOptionsFormatEnum];
+
 /**
  * @type ApiV1ConversationExportStatusPost200Response
  */
@@ -6517,7 +6533,6 @@ export interface ApiV1ConversationExportStatusPost200ResponseOneOf1 {
     'status': ApiV1ConversationExportStatusPost200ResponseOneOf1StatusEnum;
     'exportSlugId': string;
     'conversationSlugId': string;
-    'files': Array<ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInner>;
     'bundle'?: ApiV1ConversationExportStatusPost200ResponseOneOf1Bundle;
     'createdAt': string;
     'expiresAt': string;
@@ -6535,31 +6550,6 @@ export interface ApiV1ConversationExportStatusPost200ResponseOneOf1Bundle {
     'downloadUrl': string;
     'urlExpiresAt': string;
 }
-export interface ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInner {
-    'fileType': ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum;
-    'fileName': string;
-    'fileSize': number;
-    'recordCount': number;
-    'downloadUrl': string;
-    'urlExpiresAt': string;
-}
-
-export const ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum = {
-    Bundle: 'bundle',
-    Comments: 'comments',
-    Votes: 'votes',
-    Participants: 'participants',
-    Summary: 'summary',
-    Stats: 'stats',
-    SurveyQuestions: 'survey_questions',
-    SurveyQuestionOptions: 'survey_question_options',
-    SurveyParticipantResponses: 'survey_participant_responses',
-    SurveyPublicAggregates: 'survey_public_aggregates',
-    SurveyFullAggregates: 'survey_full_aggregates',
-} as const;
-
-export type ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum = typeof ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum[keyof typeof ApiV1ConversationExportStatusPost200ResponseOneOf1FilesInnerFileTypeEnum];
-
 export interface ApiV1ConversationExportStatusPost200ResponseOneOf2 {
     'status': ApiV1ConversationExportStatusPost200ResponseOneOf2StatusEnum;
     'exportSlugId': string;
@@ -16039,13 +16029,13 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1ModerationConversationWithdrawPostRequest} apiV1ModerationConversationWithdrawPostRequest 
+         * @param {ApiV1ConversationExportRequestPostRequest} apiV1ConversationExportRequestPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationExportRequestPost: async (apiV1ModerationConversationWithdrawPostRequest: ApiV1ModerationConversationWithdrawPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1ModerationConversationWithdrawPostRequest' is not null or undefined
-            assertParamExists('apiV1ConversationExportRequestPost', 'apiV1ModerationConversationWithdrawPostRequest', apiV1ModerationConversationWithdrawPostRequest)
+        apiV1ConversationExportRequestPost: async (apiV1ConversationExportRequestPostRequest: ApiV1ConversationExportRequestPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationExportRequestPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationExportRequestPost', 'apiV1ConversationExportRequestPostRequest', apiV1ConversationExportRequestPostRequest)
             const localVarPath = `/api/v1/conversation/export/request`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -16068,7 +16058,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ModerationConversationWithdrawPostRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationExportRequestPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -21198,12 +21188,12 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1ModerationConversationWithdrawPostRequest} apiV1ModerationConversationWithdrawPostRequest 
+         * @param {ApiV1ConversationExportRequestPostRequest} apiV1ConversationExportRequestPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ConversationExportRequestPost(apiV1ModerationConversationWithdrawPostRequest: ApiV1ModerationConversationWithdrawPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationExportRequestPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationExportRequestPost(apiV1ModerationConversationWithdrawPostRequest, options);
+        async apiV1ConversationExportRequestPost(apiV1ConversationExportRequestPostRequest: ApiV1ConversationExportRequestPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationExportRequestPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationExportRequestPost(apiV1ConversationExportRequestPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationExportRequestPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -23275,12 +23265,12 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {ApiV1ModerationConversationWithdrawPostRequest} apiV1ModerationConversationWithdrawPostRequest 
+         * @param {ApiV1ConversationExportRequestPostRequest} apiV1ConversationExportRequestPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationExportRequestPost(apiV1ModerationConversationWithdrawPostRequest: ApiV1ModerationConversationWithdrawPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationExportRequestPost200Response> {
-            return localVarFp.apiV1ConversationExportRequestPost(apiV1ModerationConversationWithdrawPostRequest, options).then((request) => request(axios, basePath));
+        apiV1ConversationExportRequestPost(apiV1ConversationExportRequestPostRequest: ApiV1ConversationExportRequestPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationExportRequestPost200Response> {
+            return localVarFp.apiV1ConversationExportRequestPost(apiV1ConversationExportRequestPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -25097,12 +25087,12 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
-     * @param {ApiV1ModerationConversationWithdrawPostRequest} apiV1ModerationConversationWithdrawPostRequest 
+     * @param {ApiV1ConversationExportRequestPostRequest} apiV1ConversationExportRequestPostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1ConversationExportRequestPost(apiV1ModerationConversationWithdrawPostRequest: ApiV1ModerationConversationWithdrawPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1ConversationExportRequestPost(apiV1ModerationConversationWithdrawPostRequest, options).then((request) => request(this.axios, this.basePath));
+    public apiV1ConversationExportRequestPost(apiV1ConversationExportRequestPostRequest: ApiV1ConversationExportRequestPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationExportRequestPost(apiV1ConversationExportRequestPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

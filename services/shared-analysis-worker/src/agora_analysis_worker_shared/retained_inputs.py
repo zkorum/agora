@@ -48,6 +48,7 @@ class _VotePayload(BaseModel):
 
 class _InputPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+    vote_revision_digest: str | None = None
     schema_version: Literal[2]
     conversation_id: StrictInt
     data_generation: StrictInt
@@ -268,7 +269,8 @@ def parse_retained_analysis_input(snapshot: AnalysisInputSnapshot) -> RetainedAn
         # Validation diagnostics may echo malformed stored values into worker logs.
         raise ValueError("Invalid retained analysis input schema") from None
     if (
-        payload.conversation_id != snapshot.conversation_id
+        payload.vote_revision_digest != snapshot.vote_revision_digest
+        or payload.conversation_id != snapshot.conversation_id
         or payload.data_generation != snapshot.data_generation
         or payload.opinion_count != snapshot.opinion_count
         or payload.participant_count != snapshot.participant_count

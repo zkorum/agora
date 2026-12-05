@@ -325,7 +325,7 @@ All paths below are under `services/api/scripts/`.
 | `prepare-organization-governance.sql` | After role backfill, required role/indexes and existing organization/project reconciliation | Multi-table trigger installation needs brief metadata locks. Trigger creation alone does not prove legacy data meets the invariant. |
 | `prepare-comparison-retention-contract.sql` | After renamed nullable comparison sources and all `ranking_input_*` tables; coordinate compatible scoring writer | Sealing/immutability/unlink guards; drain incompatible scoring writers. Legacy evidence blockers must remain blockers. |
 
-`services/api/database/flyway/V0116.1__retire_zupass.sql` is hash-pinned by
+`services/api/database/flyway/V0117.0.0.1__retire_zupass.sql` is hash-pinned by
 the soft-delete policy. It runs after the V0116 baseline and before
 V0117; its approved SQL is unchanged.
 

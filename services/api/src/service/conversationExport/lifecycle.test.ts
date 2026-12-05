@@ -3,7 +3,7 @@ import { pushSchema } from "drizzle-kit/api-postgres";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { drizzle as drizzleNodePostgres } from "drizzle-orm/node-postgres";
-import JSZip from "jszip";
+import { Dto } from "@/shared/types/dto.js";
 import { Pool } from "pg";
 import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
@@ -29,20 +29,11 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import * as schema from "@/shared-backend/schema.js";
-import type { CsvGenerator } from "./generators/base.js";
-import type {
-    downloadFromS3,
-    generatePresignedUrl,
-    uploadToS3,
-} from "../s3.js";
+import type { generatePresignedUrl } from "../s3.js";
 import type { getConversationViewAccessLevelForConversation } from "../conversationAccess.js";
 
 const mocks = vi.hoisted(() => ({
-    generate: vi.fn<CsvGenerator["generate"]>(),
-    upload: vi.fn<typeof uploadToS3>(),
-    download: vi.fn<typeof downloadFromS3>(),
     delete: vi.fn(),
-    notify: vi.fn(),
     sign: vi.fn<typeof generatePresignedUrl>(),
     access: vi.fn<typeof getConversationViewAccessLevelForConversation>(),
 }));
@@ -52,72 +43,34 @@ vi.mock("@/app.js", () => ({
         EXPORT_CONVOS_AWS_S3_BUCKET_NAME: "test-exports",
         EXPORT_CONVOS_AWS_S3_REGION: "eu-west-1",
         EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS: 300,
+        EXPORT_CONVOS_COOLDOWN_SECONDS: 0,
+        EXPORT_CONVOS_EXPIRY_DAYS: 30,
     },
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("../s3.js", () => ({
-    uploadToS3: mocks.upload,
-    downloadFromS3: mocks.download,
     deleteFromS3: mocks.delete,
     generatePresignedUrl: mocks.sign,
 }));
-vi.mock("./notifications.js", () => ({
-    createExportNotification: mocks.notify,
-}));
-vi.mock("../survey.js", () => ({ getActiveSurveyConfigRecord: vi.fn() }));
 vi.mock("../conversationAccess.js", () => ({
     getConversationViewAccessLevelForConversation: mocks.access,
 }));
-vi.mock("./generators/factory.js", async (importOriginal) => {
-    const actual =
-        await importOriginal<typeof import("./generators/factory.js")>();
-    return {
-        ...actual,
-        getExportGeneratorByFileType: () =>
-            ({
-                fileType: "comments",
-                minimumAccessLevel: "public",
-                generate: mocks.generate,
-            }) satisfies CsvGenerator,
-    };
-});
-
 import {
-    cleanupExpiredExports,
-    cleanupStaleExports,
-    createExportWorker,
+    deleteConversationExport,
     getConversationExportHistory,
-    getConversationExportStatus as getAuthorizedConversationExportStatus,
+    requestConversationExport,
 } from "./core.js";
+import { getConversationExportStatus } from "./status.js";
 import { getExportReadinessForConversation } from "./readiness.js";
-import { cleanupExportObjects, lockCurrentExportAttempt } from "./storage.js";
-import { resolveConversationExportStatusAccess } from "./access.js";
-
-async function getConversationExportStatus(
-    params: Parameters<typeof resolveConversationExportStatusAccess>[0],
-) {
-    const access = await resolveConversationExportStatusAccess(params);
-    return await getAuthorizedConversationExportStatus({
-        db: params.db,
-        access,
-    });
-}
-
+import { cleanupExportObjects } from "./storage.js";
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 const USER_ID = "00000000-0000-4000-8000-000000000001";
-const ORIGINAL_CSV = Buffer.from(
-    "comment-id,comment_text\n0,Original statement\n",
-);
-
 describe("export lifecycle with a stale replica", () => {
     const containers: StartedTestContainer[] = [];
     const clients: postgres.Sql[] = [];
     let primary: PostgresJsDatabase;
     let replica: PostgresJsDatabase;
     let db: PostgresJsDatabase;
-    const storedObjects = new Map<string, Buffer>();
-    const statements: string[] = [];
-
     beforeAll(async () => {
         const createDatabase = async (): Promise<PostgresJsDatabase> => {
             const container = await new GenericContainer("postgres:16-alpine")
@@ -136,12 +89,7 @@ describe("export lifecycle with a stale replica", () => {
                 username: "postgres",
                 password: "postgres",
             };
-            const client = postgres({
-                ...connection,
-                debug: (_connection, query) => {
-                    statements.push(query);
-                },
-            });
+            const client = postgres(connection);
             clients.push(client);
             const database = drizzle({ client });
             // Generate the real schema in a disposable database, including its constraints.
@@ -185,25 +133,19 @@ describe("export lifecycle with a stale replica", () => {
             url: "https://example.com/download",
             expiresAt: new Date(Date.now() + 300_000),
         });
-        storedObjects.clear();
-        mocks.generate
-            .mockReset()
-            .mockResolvedValue({ csvBuffer: ORIGINAL_CSV, recordCount: 1 });
-        mocks.upload.mockReset().mockImplementation(({ s3Key, buffer }) => {
-            storedObjects.set(s3Key, buffer);
-            return Promise.resolve();
-        });
-        mocks.download.mockReset().mockImplementation(({ s3Key }) => {
-            const buffer = storedObjects.get(s3Key);
-            if (buffer === undefined)
-                throw new Error(`Missing stored object ${s3Key}`);
-            return Promise.resolve(buffer);
-        });
         await Promise.all([primary, replica].map(seedDatabase));
     });
 
     async function seedDatabase(database: PostgresJsDatabase): Promise<void> {
         await database.transaction(async (tx) => {
+            await tx.delete(schema.notificationExportTable);
+            await tx.delete(schema.notificationTable);
+            await tx.delete(schema.realtimeEventOutboxTable);
+            await tx
+                .update(schema.opinionTable)
+                .set({ currentContentId: null });
+            await tx.delete(schema.opinionContentTable);
+            await tx.delete(schema.opinionTable);
             await tx.delete(conversationExportRequestFileTable);
             await tx.delete(conversationExportRequestTable);
             await tx.delete(conversationExportObjectTable);
@@ -255,28 +197,26 @@ describe("export lifecycle with a stale replica", () => {
                     id: 1,
                     slugId: "gener01",
                     conversationId: 1,
+                    format: "xlsx",
+                    includeVotes: false,
+                    status: "completed",
                     collectingEndsAt: new Date(now.getTime() - 1000),
                     createdAt: now,
                 });
             await tx
                 .insert(conversationExportArtifactTable)
                 .overridingSystemValue()
-                .values([
-                    {
-                        id: 1,
-                        generationId: 1,
-                        fileType: "comments",
-                        audience: "redacted",
-                        fileName: "comments.csv",
-                    },
-                    {
-                        id: 2,
-                        generationId: 1,
-                        fileType: "bundle",
-                        audience: "redacted",
-                        fileName: "bundle.zip",
-                    },
-                ]);
+                .values({
+                    id: 1,
+                    generationId: 1,
+                    fileType: "bundle",
+                    audience: "redacted",
+                    fileName: "activity.xlsx",
+                    fileSize: 20,
+                    recordCount: 1,
+                    s3Key: "exports/conversations/native/file.xlsx",
+                    status: "completed",
+                });
             await tx
                 .insert(conversationExportRequestTable)
                 .overridingSystemValue()
@@ -286,99 +226,156 @@ describe("export lifecycle with a stale replica", () => {
                     conversationId: 1,
                     generationId: 1,
                     userId: USER_ID,
+                    status: database === primary ? "completed" : "processing",
                     expiresAt: new Date(now.getTime() + 86_400_000),
                     createdAt: now,
                 });
             await tx
                 .insert(conversationExportRequestFileTable)
                 .overridingSystemValue()
-                .values([
-                    {
-                        id: 1,
-                        requestId: 1,
-                        artifactId: 1,
-                        fileType: "comments",
-                        audience: "redacted",
-                    },
-                    {
-                        id: 2,
-                        requestId: 1,
-                        artifactId: 2,
-                        fileType: "bundle",
-                        audience: "redacted",
-                    },
-                ]);
+                .values({
+                    id: 1,
+                    requestId: 1,
+                    artifactId: 1,
+                    fileType: "bundle",
+                    audience: "redacted",
+                });
         });
     }
 
-    async function runWorker(): Promise<void> {
-        const worker = createExportWorker({ db });
-        await worker.shutdown();
-    }
-
-    async function getStoredBundle(audience: "owner" | "redacted") {
-        const artifacts = await primary
-            .select()
-            .from(conversationExportArtifactTable)
-            .where(
-                and(
-                    eq(conversationExportArtifactTable.fileType, "bundle"),
-                    eq(conversationExportArtifactTable.audience, audience),
-                ),
-            );
-        const key = artifacts.at(0)?.s3Key;
-        return key == null ? undefined : storedObjects.get(key);
-    }
-
-    async function getGeneration() {
-        const [generation] = await primary
-            .select({
-                status: conversationExportGenerationTable.status,
-                attempts: conversationExportGenerationTable.attempts,
-                failureReason: conversationExportGenerationTable.failureReason,
-            })
-            .from(conversationExportGenerationTable);
-        return generation;
-    }
-
-    it.each(["collecting", "queued"] satisfies ("collecting" | "queued")[])(
-        "checks a future %s generation without transactions or metadata joins despite a stale replica",
-        async (status) => {
-            await primary.update(conversationExportGenerationTable).set({
-                status,
-                collectingEndsAt: new Date(Date.now() + 60_000),
-                nextAttemptAt: new Date(Date.now() + 60_000),
-            });
-            // Warm the connections so driver initialization is outside the capture.
-            await getGeneration();
-            statements.length = 0;
-
-            await runWorker();
-
-            expect(statements).toHaveLength(1);
-            expect(statements[0]).toContain(
-                'from "conversation_export_generation"',
-            );
-            expect(statements[0]).not.toMatch(/\bjoin\b|\bbegin\b|\bcommit\b/i);
-            expect(mocks.generate).not.toHaveBeenCalled();
-        },
-    );
-
-    it("completes in one attempt and serves completion while replica rows remain queued", async () => {
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({
-            status: "completed",
-            attempts: 1,
-        });
-        expect(mocks.generate).toHaveBeenCalledOnce();
-        expect(mocks.upload).toHaveBeenCalledTimes(2);
-        expect(mocks.download).not.toHaveBeenCalled();
-        expect(mocks.notify).toHaveBeenCalledOnce();
+    it("rejects requests without native format options and does not serve historical exports", async () => {
         expect(
-            await replica
-                .select({ status: conversationExportArtifactTable.status })
-                .from(conversationExportArtifactTable),
-        ).toEqual([{ status: "queued" }, { status: "queued" }]);
+            Dto.requestConversationExportRequest.safeParse({
+                conversationSlugId: "convo01",
+            }).success,
+        ).toBe(false);
+        expect(
+            Dto.requestConversationExportRequest.safeParse({
+                conversationSlugId: "convo01",
+                options: { format: "csv", includeVotes: false },
+            }).success,
+        ).toBe(false);
+        await primary
+            .update(conversationExportGenerationTable)
+            .set({ format: null });
+        await expect(
+            getConversationExportStatus({
+                db,
+                userId: USER_ID,
+                exportSlugId: "export1",
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        expect(mocks.sign).not.toHaveBeenCalled();
+        expect(
+            await getConversationExportHistory({
+                db,
+                userId: USER_ID,
+                conversationSlugId: "convo01",
+            }),
+        ).toEqual([]);
+        expect(
+            await getExportReadinessForConversation({
+                db,
+                userId: USER_ID,
+                conversationSlugId: "convo01",
+                cooldownSeconds: 120,
+            }),
+        ).toMatchObject({ status: "ready" });
+    });
+
+    it("admits a primary-only statement and commits one job and started event for duplicate native submissions", async () => {
+        await primary.transaction(async (tx) => {
+            await tx.delete(conversationExportRequestFileTable);
+            await tx.delete(conversationExportRequestTable);
+            await tx.delete(conversationExportArtifactTable);
+            await tx.delete(conversationExportGenerationTable);
+            const [opinion] = await tx
+                .insert(schema.opinionTable)
+                .values({
+                    slugId: "native01",
+                    authorId: USER_ID,
+                    conversationId: 1,
+                })
+                .returning({ id: schema.opinionTable.id });
+            const [revision] = await tx
+                .insert(schema.opinionContentTable)
+                .values({
+                    conversationContentId: 1,
+                    opinionId: opinion.id,
+                    content: "Statement",
+                })
+                .returning({ id: schema.opinionContentTable.id });
+            await tx
+                .update(schema.opinionTable)
+                .set({ currentContentId: revision.id })
+                .where(eq(schema.opinionTable.id, opinion.id));
+        });
+        const submit = () =>
+            requestConversationExport({
+                db,
+                userId: USER_ID,
+                conversationSlugId: "convo01",
+                options: { format: "xlsx", includeVotes: false },
+            });
+        // A separate vote-buffer transaction can lock the same conversation even
+        // while admission is still open and holds the requester deduplication lock.
+        mocks.access
+            .mockResolvedValue("owner")
+            .mockImplementationOnce(async () => {
+                await primary.transaction(async (voter) => {
+                    await voter
+                        .select({ id: conversationTable.id })
+                        .from(conversationTable)
+                        .where(eq(conversationTable.id, 1))
+                        .for("no key update", { noWait: true });
+                });
+                return "owner";
+            });
+        const [first, duplicate] = await Promise.all([submit(), submit()]);
+        expect(first).toMatchObject({ success: true, status: "queued" });
+        expect(duplicate).toEqual(first);
+        expect(
+            await primary.select().from(conversationExportGenerationTable),
+        ).toHaveLength(1);
+        expect(
+            await primary.select().from(conversationExportRequestFileTable),
+        ).toHaveLength(1);
+        expect(
+            await primary.select().from(schema.notificationTable),
+        ).toMatchObject([{ notificationType: "export_started" }]);
+        expect(
+            await primary.select().from(schema.realtimeEventOutboxTable),
+        ).toMatchObject([{ eventType: "native_export_notification" }]);
+    });
+
+    it("does not sign after activity deletion even if export cleanup has not run", async () => {
+        await primary.update(conversationTable).set({ currentContentId: null });
+        await expect(
+            getConversationExportStatus({
+                db,
+                userId: USER_ID,
+                exportSlugId: "export1",
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        expect(mocks.sign).not.toHaveBeenCalled();
+    });
+
+    it("does not issue a new download for a deleted requester", async () => {
+        await primary
+            .update(userTable)
+            .set({ isDeleted: true })
+            .where(eq(userTable.id, USER_ID));
+        await expect(
+            getConversationExportStatus({
+                db,
+                userId: USER_ID,
+                exportSlugId: "export1",
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        expect(mocks.sign).not.toHaveBeenCalled();
+    });
+
+    it("serves a completed native file despite replica lag", async () => {
         const status = await getConversationExportStatus({
             db,
             exportSlugId: "export1",
@@ -388,7 +385,6 @@ describe("export lifecycle with a stale replica", () => {
         if (status.status !== "completed") {
             throw new Error("Expected completed export status");
         }
-        expect(status.files).toHaveLength(1);
         expect(status.bundle).toBeDefined();
         expect(
             await getConversationExportHistory({
@@ -402,153 +398,60 @@ describe("export lifecycle with a stale replica", () => {
                 db,
                 conversationSlugId: "convo01",
                 userId: USER_ID,
+                cooldownSeconds: 120,
             }),
         ).toMatchObject({ status: "cooldown" });
     });
 
-    it("retries a failed ZIP using the published CSV without regenerating changed data", async () => {
-        mocks.upload
-            .mockImplementationOnce(({ s3Key, buffer }) => {
-                storedObjects.set(s3Key, buffer);
-                return Promise.resolve();
-            })
-            .mockRejectedValueOnce(new Error("Temporary S3 failure"));
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({
-            status: "queued",
-            attempts: 1,
+    it("limits the signed download to the request's remaining lifetime", async () => {
+        const [request] = await primary
+            .update(conversationExportRequestTable)
+            .set({ expiresAt: new Date(Date.now() + 30_000) })
+            .where(eq(conversationExportRequestTable.id, 1))
+            .returning({ expiresAt: conversationExportRequestTable.expiresAt });
+        await getConversationExportStatus({
+            db,
+            userId: USER_ID,
+            exportSlugId: "export1",
         });
-        expect(mocks.notify).not.toHaveBeenCalled();
-        mocks.generate.mockResolvedValue({
-            csvBuffer: Buffer.from("Changed data"),
-            recordCount: 10,
-        });
-        await primary
-            .update(conversationExportGenerationTable)
-            .set({ nextAttemptAt: new Date(0) })
-            .where(eq(conversationExportGenerationTable.id, 1));
-
-        await runWorker();
-        expect(await getGeneration()).toEqual({
-            status: "completed",
-            attempts: 2,
-            failureReason: null,
-        });
-        expect(mocks.generate).toHaveBeenCalledOnce();
-        expect(mocks.download).toHaveBeenCalledOnce();
-        const zipBuffer = await getStoredBundle("redacted");
-        if (zipBuffer === undefined)
-            throw new Error("Expected a published ZIP");
-        const zip = await JSZip.loadAsync(zipBuffer);
-        const csv = zip.file("comments.csv");
-        expect(await csv?.async("nodebuffer")).toEqual(ORIGINAL_CSV);
-    });
-
-    it("regenerates partially failed CSVs together to preserve cross-file participant IDs", async () => {
-        await primary
-            .update(conversationExportArtifactTable)
-            .set({ audience: "owner" })
-            .where(eq(conversationExportArtifactTable.id, 2));
-        await primary
-            .insert(conversationExportArtifactTable)
-            .overridingSystemValue()
-            .values({
-                id: 3,
-                generationId: 1,
-                fileType: "survey_participant_responses",
-                audience: "owner",
-                fileName: "survey_participant_responses.csv",
-            });
-        let generatedFileCount = 0;
-        mocks.generate.mockImplementation(({ participantMap }) => {
-            generatedFileCount += 1;
-            if (generatedFileCount === 2)
-                throw new Error("Partial CSV failure");
-            const rows =
-                generatedFileCount % 2 === 1
-                    ? ["author-a", "author-b"]
-                    : ["author-b"];
-            const csvBuffer = Buffer.from(
-                rows
-                    .map(
-                        (userId) =>
-                            `${userId},${String(participantMap.getOrCreateExportParticipantId({ userId }))}`,
-                    )
-                    .join("\n"),
-            );
-            return Promise.resolve({ csvBuffer, recordCount: rows.length });
-        });
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({ status: "queued" });
-        await primary
-            .update(conversationExportGenerationTable)
-            .set({ nextAttemptAt: new Date(0) })
-            .where(eq(conversationExportGenerationTable.id, 1));
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({ status: "completed" });
-        expect(mocks.generate).toHaveBeenCalledTimes(4);
-        expect(mocks.download).not.toHaveBeenCalled();
-        const zipBuffer = await getStoredBundle("owner");
-        if (zipBuffer === undefined) throw new Error("Expected owner bundle");
-        const zip = await JSZip.loadAsync(zipBuffer);
-        expect(await zip.file("comments.csv")?.async("string")).toContain(
-            "author-b,1",
-        );
+        const grant = mocks.sign.mock.calls.at(0)?.[0];
+        expect(grant?.expiresIn).toBeGreaterThan(0);
+        if (grant?.signingDate === undefined)
+            throw new Error("Missing download grant");
         expect(
-            await zip.file("survey_participant_responses.csv")?.async("string"),
-        ).toBe("author-b,1");
+            grant.signingDate.getTime() + grant.expiresIn * 1000,
+        ).toBeLessThanOrEqual(request.expiresAt.getTime());
     });
 
-    it("keeps owner-only CSVs out of the redacted ZIP", async () => {
-        await primary
-            .insert(conversationExportArtifactTable)
-            .overridingSystemValue()
-            .values([
-                {
-                    id: 3,
-                    generationId: 1,
-                    fileType: "survey_full_aggregates",
-                    audience: "owner",
-                    fileName: "survey_full_aggregates.csv",
-                },
-                {
-                    id: 4,
-                    generationId: 1,
-                    fileType: "bundle",
-                    audience: "owner",
-                    fileName: "bundle.zip",
-                },
-            ]);
-        await runWorker();
-        for (const audience of ["redacted", "owner"] satisfies (
-            | "redacted"
-            | "owner"
-        )[]) {
-            const zipBuffer = await getStoredBundle(audience);
-            if (zipBuffer === undefined)
-                throw new Error(`Expected ${audience} bundle`);
-            const zip = await JSZip.loadAsync(zipBuffer);
-            expect(Object.keys(zip.files)).toEqual(
-                audience === "owner"
-                    ? ["comments.csv", "survey_full_aggregates.csv"]
-                    : ["comments.csv"],
-            );
-        }
-    });
-
-    it("expires and removes unreferenced artifacts despite replica requests still appearing active", async () => {
-        await runWorker();
+    it("hides expired requests before cleanup and removes the file on deletion", async () => {
         await primary
             .update(conversationExportRequestTable)
             .set({ expiresAt: new Date(0) })
             .where(eq(conversationExportRequestTable.id, 1));
-        await cleanupExpiredExports({ db });
-        expect(mocks.delete).toHaveBeenCalledTimes(2);
+        expect(
+            await getConversationExportHistory({
+                db,
+                userId: USER_ID,
+                conversationSlugId: "convo01",
+            }),
+        ).toEqual([]);
+        expect(
+            await getConversationExportStatus({
+                db,
+                userId: USER_ID,
+                exportSlugId: "export1",
+            }),
+        ).toMatchObject({ status: "expired" });
+        expect(mocks.sign).not.toHaveBeenCalled();
+        await deleteConversationExport({ db, exportSlugId: "export1" });
+        expect(mocks.delete).not.toHaveBeenCalled();
+        await cleanupExportObjects({db, bucketName: "test-exports", region: "eu-west-1", mode: "execute"});
+        expect(mocks.delete).toHaveBeenCalledOnce();
         expect(
             await primary
                 .select({ s3Key: conversationExportArtifactTable.s3Key })
                 .from(conversationExportArtifactTable),
-        ).toEqual([{ s3Key: null }, { s3Key: null }]);
+        ).toEqual([{ s3Key: null }]);
         expect(
             await getConversationExportStatus({
                 db,
@@ -559,7 +462,6 @@ describe("export lifecycle with a stale replica", () => {
     });
 
     it("retains artifacts while another live request still references the generation", async () => {
-        await runWorker();
         await primary
             .insert(conversationExportRequestTable)
             .overridingSystemValue()
@@ -575,317 +477,23 @@ describe("export lifecycle with a stale replica", () => {
         await primary
             .insert(conversationExportRequestFileTable)
             .overridingSystemValue()
-            .values([
-                {
-                    id: 3,
-                    requestId: 2,
-                    artifactId: 1,
-                    fileType: "comments",
-                    audience: "redacted",
-                },
-                {
-                    id: 4,
-                    requestId: 2,
-                    artifactId: 2,
-                    fileType: "bundle",
-                    audience: "redacted",
-                },
-            ]);
+            .values({ id: 3, requestId: 2, artifactId: 1, fileType: "bundle", audience: "redacted" });
         await primary
             .update(conversationExportRequestTable)
             .set({ expiresAt: new Date(0) })
             .where(eq(conversationExportRequestTable.id, 1));
-        await cleanupExpiredExports({ db });
+        await deleteConversationExport({ db, exportSlugId: "export1" });
         expect(mocks.delete).not.toHaveBeenCalled();
         const artifacts = await primary
             .select({ s3Key: conversationExportArtifactTable.s3Key })
             .from(conversationExportArtifactTable);
-        expect(artifacts).toHaveLength(2);
+        expect(artifacts).toHaveLength(1);
         for (const artifact of artifacts) {
             expect(artifact.s3Key).toBeTypeOf("string");
         }
     });
 
-    it("keeps failed object addresses and retries them after requests are already deleted", async () => {
-        await runWorker();
-        mocks.delete.mockRejectedValueOnce(
-            new Error("Temporary storage failure"),
-        );
-        await primary
-            .update(conversationExportRequestTable)
-            .set({ expiresAt: new Date(0) });
-        await cleanupExpiredExports({ db });
-        const first = await primary
-            .select()
-            .from(conversationExportObjectTable);
-        const pending = first.filter((row) => row.objectDeletedAt === null);
-        expect(pending).toHaveLength(1);
-        expect(pending[0]).toMatchObject({
-            deleteAttempts: 1,
-            leaseToken: null,
-        });
-        expect(pending[0].cleanupRequestedAt).toBeInstanceOf(Date);
-        const retained = await primary
-            .select()
-            .from(conversationExportArtifactTable);
-        expect(retained.filter((row) => row.s3Key !== null)).toHaveLength(1);
-
-        await cleanupExpiredExports({ db });
-        const second = await primary
-            .select()
-            .from(conversationExportObjectTable);
-        expect(second.every((row) => row.objectDeletedAt !== null)).toBe(true);
-        expect(second.find((row) => row.id === pending[0].id)).toMatchObject({
-            deleteAttempts: 2,
-            cleanupRequestedAt: pending[0].cleanupRequestedAt,
-            s3Key: pending[0].s3Key,
-        });
-        expect(mocks.delete).toHaveBeenCalledTimes(3);
-    });
-
-    it("advances bounded queue sweeps past already queued objects", async () => {
-        await runWorker();
-        await primary
-            .update(conversationExportRequestTable)
-            .set({ expiresAt: new Date(0) });
-        const sweep = async () =>
-            await cleanupExportObjects({
-                db,
-                bucketName: "test-exports",
-                region: "eu-west-1",
-                limit: 1,
-                mode: "queue",
-            });
-        expect((await sweep()).queued).toBe(1);
-        expect((await sweep()).queued).toBe(1);
-        expect((await sweep()).queued).toBe(0);
-        expect(mocks.delete).not.toHaveBeenCalled();
-        expect(
-            (await primary.select().from(conversationExportObjectTable)).every(
-                (row) => row.cleanupRequestedAt !== null,
-            ),
-        ).toBe(true);
-    });
-
-    it("does not let a repeatedly failing object starve untouched cleanup work", async () => {
-        await runWorker();
-        await primary
-            .update(conversationExportRequestTable)
-            .set({ expiresAt: new Date(0) });
-        mocks.delete.mockRejectedValue(new Error("Storage unavailable"));
-        const sweep = async () =>
-            await cleanupExportObjects({
-                db,
-                bucketName: "test-exports",
-                region: "eu-west-1",
-                limit: 1,
-                mode: "execute",
-            });
-        expect((await sweep()).failed).toBe(1);
-        expect((await sweep()).failed).toBe(1);
-        expect(
-            (await primary.select().from(conversationExportObjectTable)).map(
-                (row) => row.deleteAttempts,
-            ),
-        ).toEqual([1, 1]);
-    });
-
-    it("keeps expiry and upload leases in UTC under a non-UTC database session", async () => {
-        await runWorker();
-        await primary.transaction(async (tx) => {
-            await tx.execute(sql`SET LOCAL TIME ZONE 'Pacific/Auckland'`);
-            await tx
-                .update(conversationExportGenerationTable)
-                .set({ status: "processing" });
-            await tx.update(conversationExportRequestTable).set({
-                status: "processing",
-                expiresAt: sql`(clock_timestamp() AT TIME ZONE 'UTC') + interval '1 minute'`,
-            });
-            expect(
-                await lockCurrentExportAttempt({
-                    db: tx,
-                    attempt: { id: 1, conversationId: 1, attempts: 1 },
-                }),
-            ).toBe(true);
-            expect(
-                (
-                    await cleanupExportObjects({
-                        db: tx,
-                        bucketName: "test-exports",
-                        region: "eu-west-1",
-                        mode: "execute",
-                    })
-                ).deleted,
-            ).toBe(0);
-        });
-        expect(mocks.delete).not.toHaveBeenCalled();
-    });
-
-    it("repeats a successful external delete when its acknowledgment loses the lease", async () => {
-        await runWorker();
-        await primary
-            .update(conversationExportRequestTable)
-            .set({ expiresAt: new Date(0) });
-        mocks.delete.mockImplementationOnce(
-            async ({ s3Key }: { s3Key: string }) => {
-                await primary
-                    .update(conversationExportObjectTable)
-                    .set({ leaseExpiresAt: new Date(0) })
-                    .where(eq(conversationExportObjectTable.s3Key, s3Key));
-            },
-        );
-        await cleanupExpiredExports({ db });
-        expect(
-            (await primary.select().from(conversationExportObjectTable)).filter(
-                (row) => row.objectDeletedAt === null,
-            ),
-        ).toHaveLength(1);
-        await cleanupExpiredExports({ db });
-        expect(
-            (await primary.select().from(conversationExportObjectTable)).every(
-                (row) => row.objectDeletedAt !== null,
-            ),
-        ).toBe(true);
-        expect(mocks.delete).toHaveBeenCalledTimes(3);
-    });
-
-    it("records a failed PUT before dispatch and later cleans its possibly stored object", async () => {
-        mocks.upload.mockImplementationOnce(async ({ s3Key }) => {
-            const registered = await primary
-                .select()
-                .from(conversationExportObjectTable);
-            expect(registered.map((row) => row.s3Key)).toContain(s3Key);
-            throw new Error("PUT acknowledgment lost");
-        });
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({ status: "queued" });
-        await cleanupExpiredExports({ db });
-        expect(mocks.delete).toHaveBeenCalledOnce();
-        expect(
-            (await primary.select().from(conversationExportObjectTable))[0]
-                .objectDeletedAt,
-        ).toBeInstanceOf(Date);
-    });
-
-    it("fences late uploads from a cancelled generation and retains cleanup work", async () => {
-        mocks.upload.mockImplementationOnce(async () => {
-            await primary
-                .update(conversationExportGenerationTable)
-                .set({ status: "failed", failureReason: "processing_error" });
-            await primary
-                .update(conversationExportRequestTable)
-                .set({ deletedAt: new Date() });
-        });
-        await runWorker();
-        expect(
-            (
-                await primary.select().from(conversationExportArtifactTable)
-            ).every((row) => row.s3Key === null),
-        ).toBe(true);
-        const objects = await primary
-            .select()
-            .from(conversationExportObjectTable);
-        expect(objects).toHaveLength(1);
-        expect(objects[0].cleanupRequestedAt).toBeInstanceOf(Date);
-        expect(mocks.notify).not.toHaveBeenCalled();
-        await cleanupExpiredExports({ db });
-        expect(mocks.delete).toHaveBeenCalledOnce();
-    });
-
-    it("does not publish bytes captured before a source generation changed", async () => {
-        mocks.generate.mockImplementationOnce(async () => {
-            await primary
-                .update(polisConversationConfigTable)
-                .set({ analysisDataGeneration: 1 });
-            return { csvBuffer: ORIGINAL_CSV, recordCount: 1 };
-        });
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({ status: "queued" });
-        expect(mocks.upload).not.toHaveBeenCalled();
-        expect(mocks.notify).not.toHaveBeenCalled();
-        await primary
-            .update(conversationExportGenerationTable)
-            .set({ nextAttemptAt: new Date(0) });
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({
-            status: "completed",
-            attempts: 2,
-        });
-    });
-
-    it("does not fail a completed generation when stale cleanup sees an old processing row", async () => {
-        await runWorker();
-        await replica
-            .update(conversationExportGenerationTable)
-            .set({ status: "processing", heartbeatAt: new Date(0) })
-            .where(eq(conversationExportGenerationTable.id, 1));
-        expect(
-            await cleanupStaleExports({ db, staleThresholdMs: 60_000 }),
-        ).toBe(0);
-        expect(await getGeneration()).toMatchObject({
-            status: "completed",
-            failureReason: null,
-        });
-    });
-
-    it("rechecks heartbeat freshness before timing out a stale replica candidate", async () => {
-        await primary
-            .update(conversationExportGenerationTable)
-            .set({ status: "processing", heartbeatAt: new Date() });
-        await replica
-            .update(conversationExportGenerationTable)
-            .set({ status: "processing", heartbeatAt: new Date(0) });
-        expect(
-            await cleanupStaleExports({ db, staleThresholdMs: 60_000 }),
-        ).toBe(0);
-        expect(await getGeneration()).toMatchObject({ status: "processing" });
-    });
-
-    it("does not complete a worker attempt that was timed out during its upload", async () => {
-        mocks.upload.mockImplementationOnce(async ({ s3Key, buffer }) => {
-            storedObjects.set(s3Key, buffer);
-            await primary
-                .update(conversationExportGenerationTable)
-                .set({ status: "failed", failureReason: "timeout" });
-            await primary
-                .update(conversationExportRequestTable)
-                .set({ status: "failed", failureReason: "timeout" });
-        });
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({
-            status: "failed",
-            failureReason: "timeout",
-        });
-        expect(mocks.notify).not.toHaveBeenCalled();
-        expect(
-            await getConversationExportStatus({
-                db,
-                exportSlugId: "export1",
-                userId: USER_ID,
-            }),
-        ).toMatchObject({ status: "failed", failureReason: "timeout" });
-    });
-
-    it("does not requeue a failed attempt after its generation was deleted", async () => {
-        mocks.upload.mockImplementationOnce(async () => {
-            await primary
-                .update(conversationExportGenerationTable)
-                .set({ status: "failed", failureReason: "processing_error" });
-            await primary
-                .update(conversationExportRequestTable)
-                .set({ deletedAt: new Date() });
-            throw new Error("S3 failure after deletion");
-        });
-        await runWorker();
-        expect(await getGeneration()).toMatchObject({
-            status: "failed",
-            attempts: 1,
-        });
-        expect(mocks.notify).not.toHaveBeenCalled();
-    });
-
     it("rejects another user's export before signing any download", async () => {
-        await runWorker();
         await expect(
             getConversationExportStatus({
                 db,
@@ -896,50 +504,10 @@ describe("export lifecycle with a stale replica", () => {
         expect(mocks.sign).not.toHaveBeenCalled();
     });
 
-    it("hides owner-only files and bundles when the requester's permission is revoked", async () => {
-        await runWorker();
+    it("withholds the owner download after permission is revoked", async () => {
         await primary
-            .insert(conversationExportArtifactTable)
-            .overridingSystemValue()
-            .values([
-                {
-                    id: 3,
-                    generationId: 1,
-                    fileType: "survey_full_aggregates",
-                    audience: "owner",
-                    status: "completed",
-                    fileName: "survey_full_aggregates.csv",
-                    fileSize: 10,
-                    recordCount: 1,
-                    s3Key: "private/survey.csv",
-                },
-                {
-                    id: 4,
-                    generationId: 1,
-                    fileType: "bundle",
-                    audience: "owner",
-                    status: "completed",
-                    fileName: "bundle.zip",
-                    fileSize: 20,
-                    recordCount: 2,
-                    s3Key: "private/bundle.zip",
-                },
-            ]);
-        await primary
-            .update(conversationExportRequestFileTable)
-            .set({ artifactId: 4, audience: "owner" })
-            .where(eq(conversationExportRequestFileTable.id, 2));
-        await primary
-            .insert(conversationExportRequestFileTable)
-            .overridingSystemValue()
-            .values({
-                id: 3,
-                requestId: 1,
-                artifactId: 3,
-                fileType: "survey_full_aggregates",
-                audience: "owner",
-            });
-
+            .update(conversationExportArtifactTable)
+            .set({ audience: "owner" });
         mocks.access.mockResolvedValue("owner");
         const ownerStatus = await getConversationExportStatus({
             db,
@@ -948,10 +516,6 @@ describe("export lifecycle with a stale replica", () => {
         });
         if (ownerStatus.status !== "completed")
             throw new Error("Expected completed owner export");
-        expect(ownerStatus.files.map((file) => file.fileType)).toEqual([
-            "comments",
-            "survey_full_aggregates",
-        ]);
         expect(ownerStatus.bundle).toBeDefined();
 
         mocks.access.mockResolvedValue("public");
@@ -964,14 +528,7 @@ describe("export lifecycle with a stale replica", () => {
             }),
         ).toMatchObject({
             status: "completed",
-            files: [expect.objectContaining({ fileType: "comments" })],
-            bundle: undefined,
         });
-        expect(mocks.sign).toHaveBeenCalledOnce();
-        expect(mocks.sign.mock.calls.map(([params]) => params.s3Key)).toEqual([
-            expect.stringMatching(
-                /^exports\/conversations\/convo01\/gener01\/redacted\/comments\.csv\.[0-9a-f-]+$/,
-            ),
-        ]);
+        expect(mocks.sign).not.toHaveBeenCalled();
     });
 });

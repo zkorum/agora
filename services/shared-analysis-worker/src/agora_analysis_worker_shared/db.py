@@ -1084,6 +1084,7 @@ def fetch_analysis_input_sources_batch(
             Vote.participant_id,
             Opinion.id.label("opinion_id"),
             Opinion.current_content_id.label("opinion_content_id"),
+            VoteContent.id.label("vote_revision_id"),
             VoteContent.vote,
             OpinionModeration.id.label("moderation_id"),
         )
@@ -1160,6 +1161,7 @@ def fetch_analysis_input_sources_batch(
             opinion_id=row.opinion_id,
             opinion_content_id=row.opinion_content_id,
             vote=row.vote.value,
+            vote_revision_id=row.vote_revision_id,
         )
         inputs[row.conversation_id].complete.votes.append(vote)
         if row.moderation_id is None:
@@ -1240,6 +1242,7 @@ def upsert_input_snapshots_batch(
                             "data_generation": snapshot.data_generation,
                             "input_hash": snapshot.input_hash,
                             "payload_version": 2,
+                            "vote_revision_digest": snapshot.vote_revision_digest,
                             "opinion_count": len(snapshot.opinions),
                             "participant_count": len(snapshot.participants),
                             "vote_count": len(snapshot.votes),
@@ -3687,6 +3690,7 @@ def persist_survey_aggregate_snapshots(
             "suppressed_percentage": result.suppressed_percentage,
             "full_count": result.full_count,
             "full_percentage": result.full_percentage,
+            "respondent_count": result.respondent_count,
             "is_suppressed": result.is_suppressed,
             "suppression_reason": result.suppression_reason,
         }

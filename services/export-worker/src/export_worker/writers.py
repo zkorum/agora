@@ -1,0 +1,484 @@
+"""Write one selected file from an already closed database capture."""
+
+import hashlib
+import json
+import zipfile
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from datetime import datetime
+from itertools import batched
+from pathlib import Path
+from uuid import uuid4
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+from openpyxl import Workbook
+from openpyxl.cell import Cell, WriteOnlyCell
+from openpyxl.comments import Comment
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.exceptions import IllegalCharacterError
+from openpyxl.worksheet._write_only import WriteOnlyWorksheet
+from openpyxl.worksheet.filters import AutoFilter
+from openpyxl.worksheet.hyperlink import Hyperlink
+
+from .tables import DEFINITIONS, Capture, CapturedRow, CellValue, ExportMetadata
+
+ARROW_TYPES = {
+    "string": pa.string(),
+    "integer": pa.int64(),
+    "boolean": pa.bool_(),
+    "number": pa.float64(),
+    "datetime": pa.timestamp("us", tz="UTC"),
+}
+PARENTS = {"participant_id": "participants", "statement_id": "statements", "variant_id": "variants"}
+EXCEL_ROWS = 1_048_576
+
+
+class SpreadsheetValueError(ValueError):
+    """Excel cannot represent this value faithfully; retrying won't help."""
+
+
+type WorkbookValue = CellValue | datetime
+
+
+def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
+    resources = []
+    with zipfile.ZipFile(path, "w", allowZip64=True) as archive:
+        for name, spec in out.resources.items():
+            fields = []
+            columns = []
+            links = []
+            for column, kind in spec.fields:
+                desc = DEFINITIONS.get(column)
+                required = column in spec.key
+                fields.append(
+                    pa.field(
+                        column,
+                        ARROW_TYPES[kind],
+                        nullable=not required,
+                        metadata={"description": desc} if desc else None,
+                    )
+                )
+                columns.append(
+                    {
+                        "name": column,
+                        "type": kind,
+                        "constraints": {"required": required},
+                        **({"description": desc} if desc else {}),
+                    }
+                )
+                parent = PARENTS.get(column)
+                if parent is not None and parent != name:
+                    links.append(
+                        {"fields": [column], "reference": {"resource": parent, "fields": [column]}}
+                    )
+            if name in {"group-memberships", "group-statement-counts", "group-survey-aggregates"}:
+                key = ["variant_id", "group_id"]
+                links.append({"fields": key, "reference": {"resource": "groups", "fields": key}})
+            schema = pa.schema(fields, metadata={"description": spec.description})
+            temp = path.with_suffix(".parquet")
+            count = 0
+            with pq.ParquetWriter(temp, schema, compression="zstd") as writer:
+                for rows in batched(out.rows(name), 8192, strict=False):
+                    arrays = [
+                        pa.array(
+                            [
+                                datetime.fromisoformat(row.text(k))
+                                if kind == "datetime" and row[k] is not None
+                                else row[k]
+                                for row in rows
+                            ],
+                            type=ARROW_TYPES[kind],
+                        )
+                        for k, kind in spec.fields
+                    ]
+                    writer.write_batch(pa.RecordBatch.from_arrays(arrays, schema=schema))
+                    count += len(rows)
+            target = f"data/{name}.parquet"
+            digest = hashlib.sha256()
+            entry = zipfile.ZipInfo.from_file(temp, arcname=target)
+            with temp.open("rb") as source, archive.open(entry, "w") as destination:
+                while chunk := source.read(1024 * 1024):
+                    digest.update(chunk)
+                    destination.write(chunk)
+            resources.append(
+                {
+                    "name": name,
+                    "path": target,
+                    "type": "table",
+                    "format": "parquet",
+                    "description": spec.description,
+                    "rows": count,
+                    "bytes": entry.file_size,
+                    "hash": f"sha256:{digest.hexdigest()}",
+                    "schema": {
+                        "fields": columns,
+                        "primaryKey": list(spec.key),
+                        "foreignKeys": links,
+                    },
+                }
+            )
+            temp.unlink()
+        descriptor = {
+            "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
+            "name": "agora-activity",
+            "id": str(uuid4()),
+            "title": metadata["title"],
+            "created": metadata["exportedAt"],
+            "resources": resources,
+            "agora": {
+                **metadata,
+                "participantLinkage": DEFINITIONS["participant_id"],
+                "voteSemantics": "effective_state",
+            },
+        }
+        archive.writestr(
+            "datapackage.json",
+            json.dumps(descriptor, ensure_ascii=False, indent=2),
+            compress_type=zipfile.ZIP_DEFLATED,
+        )
+
+
+def sheet(
+    book: Workbook,
+    *,
+    title: str,
+    headers: Sequence[str],
+    rows: Iterable[Iterable[WorkbookValue]],
+    notes: Mapping[str, str] | None = None,
+    percent: int | None = None,
+) -> None:
+    """Split at Excel's physical row limit; keep a filter and header on every part."""
+    notes = notes or {}
+    index = 0
+    part = 1
+    last_column = get_column_letter(len(headers))
+
+    def finish_part(ws: WriteOnlyWorksheet, *, data_rows: int) -> None:
+        # openpyxl installs the filter dynamically via Worksheet._setup in write-only mode.
+        auto_filter = getattr(ws, "auto_filter", None)
+        if not isinstance(auto_filter, AutoFilter):
+            raise TypeError("Expected a worksheet with an AutoFilter")
+        auto_filter.ref = f"A1:{last_column}{data_rows + 1}"
+
+    ws = start_sheet(book, title=title, headers=headers, notes=notes)
+    for row in rows:
+        if index == EXCEL_ROWS - 1:
+            finish_part(ws, data_rows=index)
+            part += 1
+            ws = start_sheet(book, title=f"{title} {part}", headers=headers, notes=notes)
+            index = 0
+        cells = [excel_cell(ws, v) for v in row]
+        if percent is not None:
+            cells[percent].number_format = "0.##%"
+        ws.append(cells)
+        index += 1
+    finish_part(ws, data_rows=index)
+
+
+def excel_cell(ws: WriteOnlyWorksheet, value: WorkbookValue) -> Cell:
+    if isinstance(value, str) and len(value) > 32767:
+        raise SpreadsheetValueError("Cell text exceeds Excel's limit")
+    if isinstance(value, datetime):
+        value = value.replace(tzinfo=None)  # all captured timestamps are UTC
+    try:
+        cell = WriteOnlyCell(ws, value=value)
+    except IllegalCharacterError:
+        raise SpreadsheetValueError("Cell contains text not supported by Excel") from None
+    if isinstance(value, str):
+        # A participant-supplied statement starting with '=' is text, never a formula.
+        cell.data_type = "s"
+    return cell
+
+
+def start_sheet(
+    book: Workbook, *, title: str, headers: Sequence[str], notes: Mapping[str, str]
+) -> WriteOnlyWorksheet:
+    ws = book.create_sheet(title)
+    ws.freeze_panes = "A2"
+    cells = []
+    for index, header in enumerate(headers, 1):
+        cell = excel_cell(ws, header)
+        cell.font = Font(bold=True, color="175A48")
+        if header in notes:
+            cell.comment = Comment(notes[header], "Agora")
+        ws.column_dimensions[get_column_letter(index)].width = (
+            64
+            if header in {"Question", "Statement", "Meaning", "Value"}
+            else max(17, len(header) + 2)
+        )
+        cells.append(cell)
+    ws.append(cells)
+    return ws
+
+
+def roster_rows(out: Capture, *, variants: list[CapturedRow]) -> Iterator[tuple[CellValue, ...]]:
+    # Keep one narrow column per permitted variant. Answers, vote rows and
+    # statement text are never held in this pivot.
+    assignments: dict[str, list[int | None]] = {
+        v.text("variant_id"): [None] * out.count("participants") for v in variants
+    }
+    if assignments:
+        for r in out.rows("group-memberships"):
+            assignments[r.text("variant_id")][r.integer("participant_id")] = r.integer("group_id")
+    for r in out.rows("participants"):
+        number = r.integer("participant_id")
+        groups = (column[number] for column in assignments.values())
+        yield (
+            number,
+            r["username"],
+            *(g if g is not None else "Ungrouped" for g in groups),
+        )
+
+
+type GroupSizes = dict[tuple[str, int], int]
+
+
+def group_rows(
+    out: Capture, *, variant_id: str, sizes: GroupSizes
+) -> Iterator[tuple[CellValue, ...]]:
+    for key, size in sorted(sizes.items()):
+        if key[0] != variant_id:
+            continue
+        counts = {r["statement_id"]: r for r in out.rows("group-statement-counts", group=key)}
+        if counts:
+            for statement in out.rows("statements"):
+                number = statement["statement_id"]
+                if number in counts:
+                    r = counts[number]
+                    yield (
+                        key[1],
+                        size,
+                        number,
+                        statement["text"],
+                        r["agrees"],
+                        r["disagrees"],
+                        r["passes"],
+                    )
+
+
+def survey_aggregate_rows(out: Capture, *, sizes: GroupSizes) -> Iterator[tuple[CellValue, ...]]:
+    for name in ("survey-aggregates", "group-survey-aggregates"):
+        for row in out.rows(name):
+            percentage = row["percentage"]
+            variant = row.text("variant_id") if "variant_id" in row else "Overall"
+            group = row.integer("group_id") if "group_id" in row else None
+            if percentage is not None and not isinstance(percentage, (int, float)):
+                raise ValueError("Expected a numeric survey percentage")
+            yield (
+                variant,
+                group,
+                sizes[(variant, group)] if group is not None else None,
+                row["question"],
+                row["answer"],
+                row["count"],
+                row["respondents"],
+                percentage / 100 if percentage is not None else None,
+                row["suppressed"],
+            )
+
+
+def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
+    book = Workbook(write_only=True)
+    variants = list(out.rows("variants"))
+    overview = start_sheet(book, title="Overview", headers=["Field", "Value"], notes={})
+    for label, value in [
+        ("Activity", metadata["title"]),
+        ("Project", metadata["project"]["title"]),
+        ("Activity type", metadata["activityType"]),
+        ("Voting presentation", metadata["votingPresentation"]),
+        ("Status at export", metadata["status"]),
+        ("Analysis based on", metadata["inputMode"]),
+        ("Activity created (UTC)", datetime.fromisoformat(metadata["createdAt"])),
+        ("Activity edited (UTC)", datetime.fromisoformat(metadata["editedAt"])),
+        ("Exported (UTC)", datetime.fromisoformat(metadata["exportedAt"])),
+        ("Permitted roster", metadata["participantCount"]),
+        ("Statements", metadata["statementCount"]),
+        ("Counted voters", metadata["countedVoters"]),
+        ("Counted votes", metadata["countedVotes"]),
+        ("Facilitator preference", metadata["facilitatorPreference"] or "Auto"),
+        ("Audience", metadata["audience"]),
+        ("Individual vote rows", metadata["voteRows"]),
+    ]:
+        overview.append([excel_cell(overview, label), excel_cell(overview, value)])
+    overview.append(["Project credits", "Role"])
+    for credit in metadata["project"]["credits"]:
+        overview.append(
+            [excel_cell(overview, credit["name"]), excel_cell(overview, credit["role"])]
+        )
+    link = excel_cell(overview, "Definitions")
+    link.hyperlink = Hyperlink(ref="A1", location="'Definitions'!A1", display="Definitions")
+    overview.append([link, "Field meanings and scope"])
+    sheet(
+        book,
+        title="Definitions",
+        headers=["Field", "Meaning"],
+        rows=[
+            *DEFINITIONS.items(),
+            (
+                "Facilitator preference",
+                "The configured group count, or Auto. Distinct from the report default.",
+            ),
+            (
+                "Statement counts",
+                "Blank means no counts for this visible revision in the served frame.",
+            ),
+            (
+                "Survey answers",
+                "Authorized current answers at export. Aggregates use the served survey snapshot.",
+            ),
+            (
+                "Individual vote rows",
+                "Omitting rows does not prevent inferences from the included aggregates.",
+            ),
+        ],
+    )
+    headers = ["Participant ID", "Username"]
+    membership_variants = variants if "group-memberships" in out.resources else []
+    for v in membership_variants:
+        headers.append(f"{v['group_count']} groups" + (" (default)" if v["is_default"] else ""))
+    sheet(
+        book,
+        title="Participants",
+        headers=headers,
+        rows=roster_rows(out, variants=membership_variants),
+        notes={"Participant ID": DEFINITIONS["participant_id"]},
+    )
+    sheet(
+        book,
+        title="Statements",
+        headers=[
+            "Statement ID",
+            "Statement",
+            "Participant ID",
+            "Created (UTC)",
+            "Agree",
+            "Disagree",
+            "Unsure",
+        ],
+        rows=(
+            (
+                r["statement_id"],
+                r["text"],
+                r["participant_id"],
+                datetime.fromisoformat(r.text("created_at")),
+                r["agrees"],
+                r["disagrees"],
+                r["passes"],
+            )
+            for r in out.rows("statements")
+        ),
+        notes={"Unsure": DEFINITIONS["passes"]},
+    )
+    sheet(
+        book,
+        title="Variant scores",
+        headers=[
+            "Group count",
+            "Facilitator preference",
+            "Auto selection",
+            "Report default",
+            "Grouped participants",
+            "Overall (0–1)",
+            "Clarity (0–1)",
+            "Balance (0–1)",
+        ],
+        rows=(
+            (
+                v["group_count"],
+                v["group_count"] == metadata["facilitatorPreference"],
+                bool(v["is_auto"]),
+                bool(v["is_default"]),
+                v["grouped_participants"],
+                v["selection_score"],
+                v["clarity_score"],
+                v["balance_score"],
+            )
+            for v in variants
+        ),
+        notes={"Overall (0–1)": DEFINITIONS["selection_score"]},
+    )
+    sizes = {
+        (r.text("variant_id"), r.integer("group_id")): r.integer("member_count")
+        for r in out.rows("groups")
+    }
+    for v in variants:
+        sheet(
+            book,
+            title=f"{v['group_count']} groups",
+            headers=[
+                "Group",
+                "Members",
+                "Statement ID",
+                "Statement",
+                "Agree",
+                "Disagree",
+                "Unsure",
+            ],
+            rows=group_rows(out, variant_id=v.text("variant_id"), sizes=sizes),
+        )
+    if "survey-answers" in out.resources:
+        sheet(
+            book,
+            title="Survey answers",
+            headers=[
+                "Participant ID",
+                "Question ID",
+                "Question",
+                "Answer",
+                "Other text",
+                "Skipped",
+                "Survey completion recorded",
+            ],
+            notes={
+                "Skipped": DEFINITIONS["skipped"],
+                "Survey completion recorded": DEFINITIONS["completion_recorded"],
+            },
+            rows=(
+                (
+                    r["participant_id"],
+                    r["question_id"],
+                    r["question"],
+                    r["answer"],
+                    r["other_text"],
+                    r["skipped"],
+                    r["completion_recorded"],
+                )
+                for r in out.rows("survey-answers")
+            ),
+        )
+    sheet(
+        book,
+        title="Survey aggregates",
+        headers=[
+            "Variant",
+            "Group",
+            "Group members",
+            "Question",
+            "Answer",
+            "Count",
+            "Respondents",
+            "% of respondents",
+            "Suppressed",
+        ],
+        percent=7,
+        rows=survey_aggregate_rows(out, sizes=sizes),
+        notes={"Respondents": DEFINITIONS["respondents"]},
+    )
+    if "effective-votes" in out.resources:
+        sheet(
+            book,
+            title="Votes",
+            headers=["Participant ID", "Statement ID", "Choice", "Recorded (UTC)"],
+            rows=(
+                (
+                    r["participant_id"],
+                    r["statement_id"],
+                    "Unsure" if r["choice"] == "pass" else r.text("choice").title(),
+                    datetime.fromisoformat(r.text("recorded_at")),
+                )
+                for r in out.rows("effective-votes")
+            ),
+            notes={"Choice": DEFINITIONS["choice"]},
+        )
+    book.save(path)

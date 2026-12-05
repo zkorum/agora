@@ -19,7 +19,7 @@ import { z } from "zod";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
-const baselineFolder = "20261127165742_old_jamie_braddock";
+const baselineFolder = "20261127165800_funny_toad_men";
 const finalFolder = "20261127170000_coordinated_activity_upgrade";
 type UpgradePhase = { name: string; sql: string; transactional: boolean };
 
@@ -215,7 +215,7 @@ describe("ordered populated coordinated upgrade", () => {
         const flywayDirectory = new URL("../database/flyway/", import.meta.url);
         const phaseOrder = new Intl.Collator("en", { numeric: true });
         const files = (await readdir(flywayDirectory))
-            .filter((file) => /^V0117(?:\.\d+)*__.*\.sql$/.test(file))
+            .filter((file) => !file.includes("retire_zupass") && !file.includes("funny_toad_men") && /^V0117(?:\.\d+)*__.*\.sql$/.test(file))
             .sort((a, b) =>
                 phaseOrder.compare(
                     a.split("__")[0] ?? a,
@@ -646,7 +646,7 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("permits a normal table writer while an actual concurrent migration index waits", async () => {
-        await applyThrough("V0117");
+        await applyThrough("V0117.0.0.2");
         const indexPhase = phases.find(({ name }) => name === "V0117.0.1");
         const statement = indexPhase?.sql
             .split("--> statement-breakpoint")

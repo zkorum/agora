@@ -64,6 +64,7 @@ CREATE TABLE "analysis_input_snapshot" (
 	"data_generation" integer NOT NULL,
 	"input_hash" varchar(64) NOT NULL,
 	"payload_version" integer DEFAULT 1 NOT NULL,
+	"vote_revision_digest" varchar(64),
 	"opinion_count" integer NOT NULL,
 	"participant_count" integer NOT NULL,
 	"vote_count" integer NOT NULL,

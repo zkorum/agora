@@ -4,7 +4,7 @@
   "dialect": "postgres",
   "id": "967a9898-021f-4919-a47d-b09c5e65e1d8",
   "prevIds": [
-    "3a26c2d2-c6a3-43b9-98a3-0a47a530f296"
+    "b96b31fc-e084-4a6a-a530-245de97a31cd"
   ],
   "footprints": [
     {
@@ -8545,28 +8545,6 @@
       "statementTarget": [
         "index",
         "public",
-        "conversation_export_generation",
-        "conversation_export_generation_processing_unique"
-      ],
-      "writes": [
-        "s|idx|public.conversation_export_generation_processing_unique",
-        "n|idx|public.conversation_export_generation_processing_unique",
-        "e|idx|public.conversation_export_generation_processing_unique",
-        "n|rel|public.conversation_export_generation_processing_unique"
-      ],
-      "reads": [
-        "n|tbl|public.conversation_export_generation",
-        "n|sch|public",
-        "n|col|public.conversation_export_generation.conversation_id"
-      ],
-      "sharedWrites": [],
-      "sqlHash": "d497d2ad1b1d4b1b"
-    },
-    {
-      "statementType": "recreate_index",
-      "statementTarget": [
-        "index",
-        "public",
         "conversation_export_request",
         "conversation_export_request_active_history_idx"
       ],
@@ -16861,6 +16839,93 @@
         "e|col|public.project_document_representation.deleted_at"
       ],
       "sqlHash": "5058e9ff5b2e853b"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "conversation_export_generation",
+        "conversation_export_generation_processing_unique"
+      ],
+      "writes": [
+        "s|idx|public.conversation_export_generation_processing_unique",
+        "n|idx|public.conversation_export_generation_processing_unique",
+        "e|idx|public.conversation_export_generation_processing_unique",
+        "n|rel|public.conversation_export_generation_processing_unique"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.conversation_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "880588f89d4a448a"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "conversation_export_generation",
+        "native_export_due_idx"
+      ],
+      "writes": [
+        "s|idx|public.native_export_due_idx",
+        "n|idx|public.native_export_due_idx",
+        "e|idx|public.native_export_due_idx",
+        "n|rel|public.native_export_due_idx"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.next_attempt_at",
+        "n|col|public.conversation_export_generation.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "e34e73e1dda1e5b8"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "conversation_export_generation",
+        "native_export_expired_lease_idx"
+      ],
+      "writes": [
+        "s|idx|public.native_export_expired_lease_idx",
+        "n|idx|public.native_export_expired_lease_idx",
+        "e|idx|public.native_export_expired_lease_idx",
+        "n|rel|public.native_export_expired_lease_idx"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.lease_expires_at"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "5a0bc3ad0a0850d7"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_export_generation"
+      ],
+      "writes": [
+        "s|ck|public.conversation_export_generation.export_generation_lease_pair"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|col|public.conversation_export_generation.lease_token",
+        "n|col|public.conversation_export_generation.lease_expires_at",
+        "e|col|public.conversation_export_generation.lease_token",
+        "e|col|public.conversation_export_generation.lease_expires_at"
+      ],
+      "sqlHash": "89c33e306dd338ed"
     }
   ],
   "deltas": [
@@ -29843,13 +29908,6 @@
     },
     {
       "op": "alter",
-      "key": "indexes\u0000[\"public\",\"conversation_export_generation_processing_unique\"]",
-      "set": {
-        "where": "\"status\" = 'processing'"
-      }
-    },
-    {
-      "op": "alter",
       "key": "indexes\u0000[\"public\",\"conversation_export_request_active_history_idx\"]",
       "set": {
         "where": "\"deleted_at\" IS NULL"
@@ -31432,6 +31490,34 @@
       "key": "checks\u0000[\"public\",\"project_document_representation\",\"project_document_representation_deleted_object_check\"]",
       "set": {
         "value": "\"object_deleted_at\" IS NULL OR \"deleted_at\" IS NOT NULL"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"conversation_export_generation_processing_unique\"]",
+      "set": {
+        "where": "\"status\" = 'processing' AND \"format\" IS NULL"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"native_export_due_idx\"]",
+      "set": {
+        "where": "\"format\" IS NOT NULL AND \"status\" = 'queued'"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"native_export_expired_lease_idx\"]",
+      "set": {
+        "where": "\"format\" IS NOT NULL AND \"status\" = 'processing'"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"conversation_export_generation\",\"export_generation_lease_pair\"]",
+      "set": {
+        "value": "(\"lease_token\" IS NULL) = (\"lease_expires_at\" IS NULL)"
       }
     }
   ]

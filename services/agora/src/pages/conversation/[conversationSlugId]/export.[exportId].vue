@@ -10,10 +10,7 @@
 
     <WidthWrapper :enable="true">
       <div class="export-status-page">
-        <ExportStatusView
-          :export-slug-id="exportSlugId"
-          :allow-transient-not-found="allowTransientNotFound"
-        />
+        <ExportStatusView :export-slug-id="exportSlugId" />
       </div>
     </WidthWrapper>
   </div>
@@ -36,7 +33,10 @@ import {
   exportStatusPageTranslations,
 } from "./export.[exportId].i18n";
 
-const { isActive } = usePageLayout({ enableFooter: false, addBottomPadding: true });
+const { isActive } = usePageLayout({
+  enableFooter: false,
+  addBottomPadding: true,
+});
 
 const { t } = useComponentI18n<ExportStatusPageTranslations>(
   exportStatusPageTranslations
@@ -53,8 +53,6 @@ const conversationSlugId = computed(() => {
 const exportSlugId = computed(() => {
   return getSingleRouteParam(route.params.exportId);
 });
-
-const allowTransientNotFound = computed(() => route.query.fresh === "1");
 
 // Redirect if export feature is disabled
 if (processEnv.VITE_EXPORT_CONVOS_ENABLED === "false") {

@@ -110,6 +110,7 @@ class SurveyAggregateResultRecord:
     question_key: str
     option_key: str
     suppressed_count: int | None
+    respondent_count: int
     suppressed_percentage: float | None
     full_count: int
     full_percentage: float | None
@@ -334,6 +335,7 @@ def _aggregate_block_records(
             question_key=question_slug,
             option_key=f"{question_slug}:{option_count.option_slug_id}",
             suppressed_count=None if is_suppressed else option_count.count,
+            respondent_count=denominator,
             suppressed_percentage=None
             if is_suppressed
             else _format_percentage(numerator=option_count.count, denominator=denominator),

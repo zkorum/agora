@@ -2,10 +2,10 @@
 export const reviewedMigrations = [
     {
         "source": "20261127170000_coordinated_activity_upgrade",
-        "sourceSha256": "617ef45581d199f65981fc75cc998a6c1789f06f3d8d50968089450997f605ba",
+        "sourceSha256": "0ecddf5ca41bfc4710ab193dab4451b5a58dc7bd4086c3b6738387e1663ea14e",
         "files": [
             {
-                "name": "V0117__20261127170000_coordinated_activity_upgrade.sql",
+                "name": "V0117.0.0.2__20261127170000_coordinated_activity_upgrade.sql",
                 "sha256": "df5dac6b157932540aeb2243de6a5cff75484cc0470cd58393a2eefba0e9efac"
             },
             {

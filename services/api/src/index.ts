@@ -128,16 +128,11 @@ import { SEED_SUGGESTIONS_TURNSTILE_ACTION } from "@/shared/types/turnstile.js";
 import { createBedrockConverse } from "@/service/seedSuggestionModel.js";
 import { zodCsvFiles } from "@/service/csvImport.js";
 import * as conversationExportService from "@/service/conversationExport/index.js";
-import {
-    resolveConversationExportRequestAccess,
-    resolveConversationExportStatusAccess,
-} from "@/service/conversationExport/access.js";
 import * as conversationImportService from "@/service/conversationImport/index.js";
 import * as contentTranslationService from "@/service/contentTranslation.js";
 import { createContentTranslationAvailabilityService } from "@/service/contentTranslationAvailability.js";
 import * as conversationContentService from "@/service/conversationContent.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "@/service/conversationViewSnapshot.js";
-import { createExportWorker } from "@/service/conversationExport/core.js";
 import type { ValkeyRef } from "@/service/valkeyRef.js";
 import { validateS3Access } from "./service/s3.js";
 import {
@@ -1337,13 +1332,6 @@ const voteBuffer = createVoteBuffer({
 log.info(
     `[API] Vote buffer initialized (flush interval: ${String(config.VOTE_BUFFER_FLUSH_INTERVAL_MS)}ms, batch limit: ${String(config.VOTE_BUFFER_VALKEY_BATCH_LIMIT)}, persistence: ${getQueuePersistenceMode()})`,
 );
-
-// Initialize SQL-backed export worker.
-const exportWorker = createExportWorker({
-    db,
-    realtimeSSEManager,
-});
-log.info("[API] Export worker initialized (SQL queue)");
 
 // Initialize import queue producer. Import consumption runs in services/import-worker.
 const importBuffer = createImportBuffer({
@@ -7672,21 +7660,11 @@ server.after(() => {
                     expectedKnownDeviceStatus: { isGuestOrLoggedIn: true },
                 },
             );
-            const access = await resolveConversationExportRequestAccess({
-                db,
-                conversationSlugId: request.body.conversationSlugId,
-                userId: deviceStatus.userId,
-            });
-            if (access === undefined)
-                return Dto.requestConversationExportResponse.parse({
-                    success: false,
-                    reason: "conversation_not_found",
-                });
             return await conversationExportService.requestConversationExport({
                 db: db,
-                access,
+                conversationSlugId: request.body.conversationSlugId,
+                options: request.body.options,
                 userId: deviceStatus.userId,
-                realtimeSSEManager,
             });
         },
     });
@@ -7711,11 +7689,8 @@ server.after(() => {
             );
             return await conversationExportService.getConversationExportStatus({
                 db: db,
-                access: await resolveConversationExportStatusAccess({
-                    db,
-                    exportSlugId: request.body.exportSlugId,
-                    userId: deviceStatus.userId,
-                }),
+                exportSlugId: request.body.exportSlugId,
+                userId: deviceStatus.userId,
             });
         },
     });
@@ -8288,9 +8263,6 @@ const shutdown = async (signal: string) => {
 
         // Flush pending votes before shutdown
         await voteBuffer.shutdown();
-
-        // Stop export worker before shutdown
-        await exportWorker.shutdown();
 
         // Stop import queue/event helpers before shutdown
         await importBuffer.shutdown();

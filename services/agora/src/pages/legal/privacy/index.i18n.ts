@@ -224,45 +224,56 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Individual survey responses and full results, including unsuppressed aggregates, require owner-level permission. Public aggregates may suppress small groups.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Where enabled, anyone with conversation access, including device-based guests, can obtain standard exports containing statements, remapped author IDs, timestamps, vote totals and permitted survey aggregates.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Individual-vote exports, where offered, include choices, participant IDs, statement references and timestamps. Additional participation disclosures and audiences are explained before they apply, with consent where required.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " Reports, moderation reasons and relevant identities are available to authorized staff or organizers. ",
                 ],
               },
             ],
           },
           {
+            tag: "h3",
+            children: ["What can someone download about my participation?"],
+          },
+          {
             tag: "p",
             children: [
-              " In comments.csv, author-name reads “Seed statement” for seed statements. For other statements, it shows the name displayed beside the statement, or is blank if no name is displayed. Your public Agora username can link your activity across conversations. If a conversation uses a generated pseudonym, that name is used only within that conversation. ",
+              "You can request one Excel workbook (XLSX) or a ZIP file of Parquet tables for analysis. The same privacy rules apply to both formats. What you can download depends on your permissions.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Anyone with access to the conversation. "],
+                  },
+                  "Where exports are enabled, registered users and device-based guests can download the visible statements and when they were posted, even if they did not participate. The file includes vote totals, opinion-group results and survey totals when available in the report. Public survey results may hide small counts. The public file does not list participants’ usernames, individual votes, individual survey answers or who belongs to each group.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Organizers with owner-level permission. "],
+                  },
+                  "Organizers can link your username to your statements, opinion groups and saved survey responses. Even if you never voted or finished the survey, they can see your selected options, written replies and which optional questions were recorded as skipped. Continuing past a blank optional question records a skip. Going back or closing the survey does not save changes to the question you are viewing. If Agora recorded that you completed the survey, organizers can see that even when no answers remain. They can also see survey totals without the public limits on small counts. Individual votes are included only if the organizer requests them and Agora can verify which votes the report counted. Each entry identifies the statement, your choice (agree, disagree or unsure) and when it was recorded.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " Within one export, anyone who can see two records with the same participant ID or pseudonym can tell they belong to the same participant. This includes your votes and survey answers, even if you never post a statement. Only people with owner-level access can see individual survey answers. Even under a pseudonym, someone may recognize you from your words, timestamps or voting patterns. Authentication email addresses are not included in the standard individual survey-response CSV; an answer can nevertheless contain contact details that you choose to provide. ",
+              "One participant number links your records within an activity export. Even without a list of usernames, someone could identify you by finding the same statement and posting time under your username on Agora. We do not export login or verification details, but what you write may identify you.",
             ],
           },
           {
             tag: "p",
             children: [
-              " These rules apply regardless of export format. Recipients may keep, combine or republish files subject to law; section 3.6 explains independent copies. ",
+              "If you clear an optional answer, a new export can show a saved skip, but not your former answer. If you withdraw from the survey or delete your account, new exports exclude your individual survey responses. Report totals may still reflect earlier participation. These changes do not update files that have already been generated (section 4.4). We issue a time-limited download link to the requester. Anyone who receives that link can use it while it is valid. Recipients can keep or share downloaded copies, which we cannot recall (section 3.6). Before disclosing information in a new way, we explain what will be shared and with whom, and give notice or seek consent where required by law.",
             ],
           },
           {
@@ -1601,45 +1612,60 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Einzelne Umfrageantworten und vollständige Ergebnisse einschließlich nicht ausgeblendeter Aggregate erfordern Eigentümerberechtigungen. In öffentlichen Zusammenfassungen können kleine Gruppen ausgeblendet sein.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Wo Exporte aktiviert sind, können alle mit Zugriff auf die Diskussion, auch gerätegebundene Gäste, Standardexporte abrufen. Sie enthalten Aussagen, neu zugeordnete Verfasser-IDs, Zeitstempel, Stimmensummen und zulässige Umfrageaggregate.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Exporte einzelner Stimmen enthalten, soweit angeboten, Entscheidungen, Teilnehmer-IDs, Verweise auf Aussagen und Zeitstempel. Über weitere Offenlegungen von Teilnahmedaten und ihre Empfänger informieren wir im Voraus und holen bei Bedarf eine Einwilligung ein.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " Meldungen, Moderationsgründe und relevante Identitäten sind für befugte Mitarbeitende oder Organisatoren zugänglich. ",
                 ],
               },
             ],
           },
           {
-            tag: "p",
+            tag: "h3",
             children: [
-              " In comments.csv steht bei Startaussagen „Seed statement“ im Feld author-name. Bei anderen Aussagen enthält das Feld den neben der Aussage angezeigten Namen oder bleibt leer, wenn kein Name angezeigt wird. Über Ihren öffentlichen Agora-Benutzernamen lassen sich Ihre Beiträge in verschiedenen Diskussionen miteinander verknüpfen. Ein eigens für eine Diskussion erzeugtes Pseudonym wird nur innerhalb dieser Diskussion verwendet. ",
+              "Welche Informationen über meine Teilnahme können andere herunterladen?",
             ],
           },
           {
             tag: "p",
             children: [
-              " Wer in einem Export zwei Datensätze mit derselben Teilnehmer-ID oder demselben Pseudonym sehen kann, kann erkennen, dass sie von derselben Person stammen. Das gilt auch für Ihre Stimmen und Umfrageantworten, selbst wenn Sie keine Aussage veröffentlichen. Einzelne Umfrageantworten sind nur mit Berechtigungen auf Eigentümerebene einsehbar. Auch unter einem Pseudonym können andere Sie an Ihrer Wortwahl, an Zeitstempeln oder an Ihrem Abstimmungsverhalten erkennen. Die zur Anmeldung verwendete E-Mail-Adresse ist im Standardexport der einzelnen Umfrageantworten nicht enthalten. Ihre Antworten können jedoch Kontaktdaten enthalten, die Sie selbst angeben. ",
+              "Sie können eine Excel-Arbeitsmappe (XLSX) oder ein ZIP-Archiv mit Parquet-Tabellen zur Analyse anfordern. Für beide Formate gelten dieselben Datenschutzregeln. Welche Daten Sie herunterladen können, hängt von Ihren Berechtigungen ab.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: [
+                      "Alle Personen mit Zugriff auf die Diskussion. ",
+                    ],
+                  },
+                  "Wenn Exporte aktiviert sind, können registrierte Nutzer und Gäste mit einem gerätegebundenen Konto die sichtbaren Aussagen samt Veröffentlichungszeitpunkt herunterladen, auch ohne selbst teilgenommen zu haben. Soweit im Bericht verfügbar, enthält die Datei Stimmzahlen sowie Ergebnisse zu Meinungsgruppen und Umfragen. In öffentlichen Umfrageergebnissen können kleine Fallzahlen ausgeblendet sein. Die öffentliche Datei enthält weder die Benutzernamen der Teilnehmenden noch einzelne Stimmen, individuelle Umfrageantworten oder Angaben zur Gruppenzugehörigkeit einzelner Personen.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Organisatoren mit Eigentümerberechtigung. "],
+                  },
+                  "Diese Organisatoren können Ihren Benutzernamen Ihren Aussagen, Meinungsgruppen und gespeicherten Umfrageantworten zuordnen. Sie sehen ausgewählte Optionen, Freitextantworten und freiwillige Fragen, die als übersprungen gespeichert wurden, auch wenn Sie nie abgestimmt oder die Umfrage nicht beendet haben. Wenn Sie bei einer freiwilligen Frage ohne Antwort weitergehen, wird sie als übersprungen gespeichert. Wenn Sie zurückgehen oder die Umfrage schließen, werden Änderungen an der aktuellen Frage nicht gespeichert. Ein erfasster Umfrageabschluss bleibt auch ohne gespeicherte Antworten sichtbar. Für diese Organisatoren werden kleine Fallzahlen nicht ausgeblendet. Einzelstimmen sind nur enthalten, wenn sie angefordert wurden und Agora überprüfen kann, welche Stimmen in den Bericht eingeflossen sind. Jeder Eintrag enthält die Aussage, Ihre Stimmabgabe („Stimme zu“, „Stimme nicht zu“ oder „Unsicher“) und den Erfassungszeitpunkt.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " Diese Regeln gelten unabhängig vom Exportformat. Empfänger können Dateien im Rahmen des geltenden Rechts aufbewahren, zusammenführen oder erneut veröffentlichen. Abschnitt 3.6 erläutert den Umgang mit unabhängigen Kopien. ",
+              "Innerhalb eines Exports verbindet eine Teilnehmernummer Ihre Einträge miteinander. Selbst bei einem öffentlichen Export könnte jemand Ihre Aussage und deren Zeitstempel Ihrem Benutzernamen auf Agora zuordnen. Wir exportieren keine Anmelde- oder Verifizierungsdaten. Was Sie schreiben, kann Sie jedoch erkennbar machen.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Wenn Sie eine freiwillige Antwort löschen, kann ein neuer Export die Frage als übersprungen ausweisen, aber nicht Ihre frühere Antwort enthalten. Ziehen Sie Ihre Teilnahme an der Umfrage zurück oder löschen Sie Ihr Konto, enthalten neue Exporte Ihre individuellen Umfrageantworten nicht mehr. Frühere Beiträge können sich weiterhin in den Gesamtergebnissen niederschlagen. Solche Änderungen wirken sich nicht auf bereits erstellte Dateien aus (Abschnitt 4.4). Wer einen Export anfordert, erhält einen befristeten Downloadlink. Jeder, der diesen Link erhält, kann ihn während seiner Gültigkeit nutzen. Heruntergeladene Kopien können aufbewahrt und weitergegeben werden; wir können sie nicht zurückholen (Abschnitt 3.6). Vor einer neuen Art der Offenlegung erklären wir, welche Daten an wen gehen, und informieren Sie oder holen Ihre Einwilligung ein, soweit gesetzlich vorgeschrieben.",
             ],
           },
           {
@@ -3010,45 +3036,58 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "सर्वेक्षण के व्यक्तिगत उत्तर और पूरे परिणाम देखने के लिए स्वामी-स्तर की अनुमति चाहिए। इसमें बिना छिपाए गए समेकित आँकड़े भी शामिल हैं। सार्वजनिक आँकड़ों में छोटे समूह छिपाए जा सकते हैं।",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "जहाँ निर्यात चालू है, वहाँ चर्चा तक पहुँच रखने वाला कोई भी व्यक्ति, डिवाइस से जुड़े अतिथि भी, मानक निर्यात प्राप्त कर सकता है। इनमें कथन, लेखकों को दोबारा दी गई आईडी, समय-मुद्राएँ, वोटों के योग और अनुमत समेकित सर्वेक्षण परिणाम होते हैं।",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "जहाँ व्यक्तिगत वोटों का निर्यात उपलब्ध है, उसमें चयन, प्रतिभागी आईडी, कथनों के संदर्भ और समय-मुद्राएँ होती हैं। भागीदारी के किसी अतिरिक्त प्रकटीकरण और उसके प्राप्तकर्ताओं की जानकारी पहले दी जाती है और जहाँ ज़रूरी हो, सहमति ली जाती है।",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " रिपोर्ट, मॉडरेशन के कारण और संबंधित व्यक्तियों की पहचान अधिकृत कर्मचारियों या आयोजकों को उपलब्ध होती हैं। ",
                 ],
               },
             ],
           },
           {
-            tag: "p",
+            tag: "h3",
             children: [
-              " comments.csv में शुरुआती कथनों के लिए author-name फ़ील्ड में “Seed statement” लिखा होता है। अन्य कथनों के लिए इसमें कथन के साथ दिखाया गया नाम होता है। अगर कोई नाम नहीं दिखता, तो यह फ़ील्ड खाली रहता है। आपके सार्वजनिक Agora उपयोगकर्ता नाम से अलग-अलग चर्चाओं में आपकी गतिविधियों को आपस में जोड़ा जा सकता है। अगर किसी चर्चा के लिए छद्मनाम बनाया जाता है, तो उसका उपयोग केवल उसी चर्चा में होता है। ",
+              "दूसरे लोग मेरी भागीदारी से जुड़ी कौन-सी जानकारी डाउनलोड कर सकते हैं?",
             ],
           },
           {
             tag: "p",
             children: [
-              " अगर किसी व्यक्ति को एक ही निर्यात के दो ऐसे रिकॉर्ड देखने की अनुमति है जिनमें एक ही प्रतिभागी आईडी या छद्मनाम है, तो वह जान सकता है कि दोनों एक ही प्रतिभागी के हैं। यह आपके मतों और सर्वेक्षण के उत्तरों पर भी लागू होता है, भले ही आप कोई कथन प्रकाशित न करें। किसी प्रतिभागी के सर्वेक्षण के उत्तर केवल मालिक स्तर की अनुमति वाले लोग देख सकते हैं। छद्मनाम इस्तेमाल करने पर भी कोई व्यक्ति आपके शब्दों, दर्ज समय या मतदान के तरीके से आपको पहचान सकता है। सर्वेक्षण के व्यक्तिगत उत्तरों वाली मानक CSV फ़ाइल में लॉग इन करने के लिए इस्तेमाल किया गया ईमेल पता शामिल नहीं होता। हालांकि, अगर आप स्वयं किसी उत्तर में संपर्क विवरण देते हैं, तो वे उसमें दिखाई दे सकते हैं। ",
+              "आप एक एक्सेल वर्कबुक (XLSX) या विश्लेषण के लिए Parquet तालिकाओं की एक ZIP फ़ाइल माँग सकते हैं। दोनों प्रारूपों पर गोपनीयता के एक ही नियम लागू होते हैं। आप क्या डाउनलोड कर सकते हैं, यह आपकी अनुमतियों पर निर्भर करता है।",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["चर्चा तक पहुँच रखने वाला कोई भी व्यक्ति। "],
+                  },
+                  "जहाँ निर्यात की सुविधा चालू है, पंजीकृत उपयोगकर्ता और डिवाइस से जुड़े खाते वाले अतिथि दिखाई देने वाले कथन और उनके प्रकाशन का समय डाउनलोड कर सकते हैं, भले ही उन्होंने चर्चा में भाग न लिया हो। रिपोर्ट में उपलब्ध होने पर फ़ाइल में मतों की कुल संख्या, मत समूहों के परिणाम और सर्वेक्षण के कुल आँकड़े भी होते हैं। सार्वजनिक सर्वेक्षण परिणामों में कम संख्या वाले आँकड़े छिपाए जा सकते हैं। सार्वजनिक फ़ाइल में प्रतिभागियों के उपयोगकर्ता नाम, व्यक्तिगत मत, सर्वेक्षण के व्यक्तिगत उत्तर या समूहों की सदस्य सूची नहीं दी जाती।",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["स्वामी-स्तर की अनुमति वाले आयोजक। "],
+                  },
+                  "ये आयोजक आपके उपयोगकर्ता नाम को आपके कथनों, मत समूहों और सर्वेक्षण के सहेजे गए उत्तरों से जोड़ सकते हैं। आपने कभी मत न दिया हो या सर्वेक्षण पूरा न किया हो, तब भी वे चुने हुए विकल्प, लिखित उत्तर और वे वैकल्पिक प्रश्न देख सकते हैं जो छोड़े गए के रूप में दर्ज हैं। वैकल्पिक प्रश्न खाली छोड़कर आगे बढ़ने पर वह छोड़ा हुआ दर्ज होता है। पीछे जाने या सर्वेक्षण बंद करने पर मौजूदा प्रश्न में किए गए बदलाव सहेजे नहीं जाते। यदि Agora ने सर्वेक्षण पूरा होना दर्ज किया है, तो कोई उत्तर शेष न रहने पर भी आयोजक यह देख सकते हैं। वे कम संख्या वाले आँकड़ों पर लागू सार्वजनिक सीमाओं के बिना कुल आँकड़े भी देख सकते हैं। व्यक्तिगत मत तभी शामिल होते हैं जब आयोजक उन्हें माँगे और Agora पुष्टि कर सके कि रिपोर्ट में कौन-से मत गिने गए थे। हर रिकॉर्ड में कथन, आपका चयन (सहमत, असहमत या तय नहीं) और उसके दर्ज होने का समय होता है।",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " ये नियम निर्यात के प्रारूप पर निर्भर नहीं करते। क़ानून के अधीन प्राप्तकर्ता फ़ाइलें रख सकते हैं, उन्हें जोड़ सकते हैं या फिर प्रकाशित कर सकते हैं। स्वतंत्र प्रतियों के बारे में अनुभाग 3.6 देखें। ",
+              "एक निर्यात के भीतर एक ही प्रतिभागी संख्या आपके रिकॉर्ड को आपस में जोड़ती है। सार्वजनिक फ़ाइल में भी कोई व्यक्ति कथन और उसके प्रकाशन के समय का मिलान करके Agora पर आपका उपयोगकर्ता नाम पता कर सकता है। हम लॉगिन या सत्यापन संबंधी विवरण निर्यात नहीं करते, लेकिन आपकी लिखी बातों से आपकी पहचान हो सकती है।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "यदि आप किसी वैकल्पिक प्रश्न का उत्तर मिटाते हैं, तो नई फ़ाइल में प्रश्न छोड़ा हुआ दिख सकता है, लेकिन आपका पुराना उत्तर नहीं दिखेगा। यदि आप सर्वेक्षण से अपनी भागीदारी वापस लेते हैं या अपना खाता मिटाते हैं, तो नई फ़ाइलों में आपके व्यक्तिगत सर्वेक्षण उत्तर शामिल नहीं होते। रिपोर्ट के कुल आँकड़ों में आपकी पिछली भागीदारी का असर रह सकता है। इन बदलावों से पहले बनी फ़ाइलें नहीं बदलतीं (अनुभाग 4.4)। फ़ाइल माँगने वाले को एक डाउनलोड लिंक मिलता है। जब तक लिंक मान्य है, जिसे भी यह मिले वह फ़ाइल डाउनलोड कर सकता है। प्राप्तकर्ता डाउनलोड की हुई प्रतियाँ रख या साझा कर सकते हैं; हम उन्हें वापस नहीं ले सकते (अनुभाग 3.6)। जानकारी किसी नए तरीके से साझा करने से पहले हम बताते हैं कि कौन-सी जानकारी किसके साथ साझा की जाएगी। जहाँ कानून के तहत ज़रूरी हो, हम सूचना देते हैं या आपकी सहमति लेते हैं।",
             ],
           },
           {
@@ -4386,45 +4425,56 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "تتطلب إجابات الاستبيانات الفردية والنتائج الكاملة، بما فيها النتائج التجميعية غير المحجوبة، صلاحيات بمستوى المالك. وقد تحجب النتائج التجميعية العامة المجموعات الصغيرة.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "حيثما يكون التصدير مفعّلًا، يستطيع كل من يملك حق الوصول إلى المحادثة، بما في ذلك الضيوف ذوو الحسابات القائمة على الأجهزة، الحصول على صادرات قياسية تتضمن المقترحات ومعرّفات المؤلفين المعاد تعيينها والطوابع الزمنية وإجماليات الأصوات والنتائج التجميعية المسموح بها للاستبيانات.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "تتضمن صادرات الأصوات الفردية، حيثما تُتاح، الخيارات ومعرّفات المشاركين ومراجع المقترحات والطوابع الزمنية. ونوضّح أي إفصاحات إضافية عن المشاركة والجهات التي تتلقاها قبل تطبيقها، مع الحصول على الموافقة حيثما تلزم.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " تتاح البلاغات وأسباب الإشراف والهويات ذات الصلة للموظفين أو المنظّمين المصرّح لهم. ",
                 ],
               },
             ],
           },
           {
+            tag: "h3",
+            children: ["ما المعلومات التي يمكن للآخرين تنزيلها عن مشاركتي؟"],
+          },
+          {
             tag: "p",
             children: [
-              " في ملف comments.csv، يعرض حقل author-name عبارة «Seed statement» للمقترحات الأولية. أما للمقترحات الأخرى فيعرض الاسم الظاهر بجانب المقترح أو يبقى فارغًا إذا لم يظهر اسم. يمكن ربط أنشطتك في محادثات مختلفة من خلال اسم المستخدم العلني في Agora. وإذا وُلّد لك اسم مستعار لمحادثة ما، فلا يُستخدم إلا في تلك المحادثة. ",
+              "يمكنك طلب مصنّف Excel‏ (XLSX) أو ملف ZIP يحتوي على جداول Parquet للتحليل. وتسري قواعد الخصوصية نفسها على الصيغتين. أما ما يمكنك تنزيله فيعتمد على صلاحياتك.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["كل من يحق له الوصول إلى المحادثة. "],
+                  },
+                  "عند تفعيل التصدير، يمكن للمستخدمين المسجّلين والضيوف الذين ترتبط حساباتهم بأجهزتهم تنزيل المقترحات الظاهرة وأوقات نشرها، حتى لو لم يشاركوا في المحادثة. ويتضمن الملف إجماليات الأصوات ونتائج مجموعات الرأي والاستبيانات متى توفرت في التقرير. وقد تُحجب الأعداد الصغيرة في نتائج الاستبيانات العامة. ولا يعرض الملف العام أسماء حسابات المشاركين، ولا أصواتهم أو إجاباتهم الفردية، ولا قائمة أعضاء كل مجموعة.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["المنظّمون الذين يتمتعون بصلاحيات المالك. "],
+                  },
+                  "يمكن لهؤلاء المنظّمين ربط اسم المستخدم الخاص بك بمقترحاتك ومجموعات الرأي التي تنتمي إليها وإجاباتك المحفوظة عن الاستبيانات. ويمكنهم رؤية الخيارات التي حدّدتها والإجابات التي كتبتها والأسئلة الاختيارية التي سُجّلت على أنها متخطّاة، حتى إن لم تصوّت قط أو لم تكمل الاستبيان. إذا تابعت من دون الإجابة عن سؤال اختياري، يُسجَّل أنك تخطّيته. أمّا الرجوع أو إغلاق الاستبيان فلا يحفظ أي تغيير في إجابتك عن السؤال الحالي. وإذا سجّلت Agora إكمال الاستبيان، يمكن للمنظّمين رؤية ذلك حتى إن لم تبقَ أي إجابة. ويمكنهم الاطّلاع على الإجماليات من دون القيود المطبّقة على عرض الأعداد الصغيرة للعموم. ولا تُدرَج الأصوات الفردية إلا بطلب من المنظّم وإذا أمكن لـ Agora التحقّق من الأصوات التي احتُسبت في التقرير. ويبيّن كل سجل المقترح وخيارك (أوافق أو لا أوافق أو غير متأكد) ووقت تسجيله.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " ضمن عملية تصدير واحدة، من يستطيع الاطلاع على سجلّين يحملان معرّف المشارك نفسه أو اسمك المستعار نفسه في المحادثة يستطيع معرفة أن السجلّين يعودان إلى المشارك نفسه. يشمل ذلك أصواتك وإجاباتك على الاستبيانات حتى إن لم تنشر أي مقترح. ولا يمكن الاطلاع على الإجابات الفردية للاستبيان إلا لمن يملك صلاحيات بمستوى المالك. وحتى عند استخدام اسم مستعار، قد يتعرّف عليك أحد من كلماتك أو الطوابع الزمنية أو أنماط تصويتك. ولا تُدرج عناوين البريد الإلكتروني المستخدمة للمصادقة في ملف CSV القياسي لإجابات الاستبيانات الفردية؛ لكن قد تتضمن الإجابة بيانات اتصال تختار تقديمها. ",
+              "يربط رقم مشارك واحد سجلاتك بعضها ببعض ضمن عملية التصدير الواحدة. وحتى في الملف المتاح للعموم، قد يستطيع أحدهم مطابقة المقترح ووقت نشره مع اسم المستخدم على Agora. ولا نصدّر بيانات الدخول أو التحقّق من الهوية، لكن ما تكتبه قد يدلّ على هويتك.",
             ],
           },
           {
             tag: "p",
             children: [
-              " تسري هذه القواعد بغض النظر عن تنسيق التصدير. وقد يحتفظ المتلقون بالملفات أو يدمجونها أو يعيدون نشرها مع مراعاة القانون؛ ويوضّح القسم 3.6 النسخ المستقلة. ",
+              "إذا محوت إجابة عن سؤال اختياري، فقد يبيّن ملف جديد أنك تخطّيت السؤال، لكنه لا يعرض إجابتك السابقة. وإذا سحبت مشاركتك في الاستبيان أو حذفت حسابك، لا تتضمن الملفات الجديدة إجاباتك الفردية. وقد تظل مشاركتك السابقة محسوبة في إجماليات التقرير. ولا تغيّر هذه الإجراءات الملفات التي أُنشئت بالفعل (القسم 4.4). ويحصل من طلب التصدير على رابط تنزيل مؤقت. ويمكن لأي شخص يصله الرابط استخدامه ما دام صالحًا. ويمكن للمستلمين الاحتفاظ بالنسخ المنزّلة أو مشاركتها، ولا نستطيع استرجاعها (القسم 3.6). وقبل الإفصاح عن المعلومات بطريقة جديدة، نوضّح ما سنشاركه ومع من، ونوجّه إشعارًا أو نطلب الموافقة متى أوجب القانون ذلك.",
             ],
           },
           {
@@ -5756,45 +5806,60 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Las respuestas individuales y los resultados completos de encuestas, incluidos los agregados sin ocultaciones, requieren permisos de propietario. Los agregados públicos pueden ocultar grupos pequeños.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Cuando estén habilitadas, cualquier persona con acceso a la conversación, incluidos los invitados con cuenta basada en el dispositivo, puede obtener exportaciones estándar con proposiciones, identificadores de autor reasignados, marcas de tiempo, totales de votos y agregados de encuestas permitidos.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Las exportaciones de votos individuales, cuando se ofrecen, incluyen elecciones, identificadores de participantes, referencias a proposiciones y marcas de tiempo. Las comunicaciones adicionales de participación y sus destinatarios se explican antes de aplicarse, con consentimiento cuando sea necesario.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " Las denuncias, los motivos de moderación y las identidades pertinentes están disponibles para el personal o los organizadores autorizados. ",
                 ],
               },
             ],
           },
           {
-            tag: "p",
+            tag: "h3",
             children: [
-              " En comments.csv, el campo author-name contiene «Seed statement» para las proposiciones iniciales. Para los demás enunciados, contiene el nombre que aparece junto al enunciado o queda vacío si no se muestra ninguno. Su nombre de usuario público de Agora permite vincular su actividad en distintas conversaciones. Si se genera un seudónimo para una conversación, solo se utiliza en ella. ",
+              "¿Qué información sobre mi participación se puede descargar?",
             ],
           },
           {
             tag: "p",
             children: [
-              " Dentro de una misma exportación, quien pueda ver dos registros con el mismo identificador de participante o el mismo seudónimo de la conversación puede saber que corresponden a la misma persona. Esto incluye sus votos y respuestas a encuestas, aunque nunca publique un enunciado. Solo quienes tengan permisos de propietario pueden ver las respuestas individuales a encuestas. Incluso con un seudónimo, alguien podría reconocerle por sus palabras, las marcas de tiempo o sus patrones de voto. Las direcciones de correo electrónico de autenticación no se incluyen en el CSV estándar de respuestas individuales a encuestas; aun así, una respuesta puede contener datos de contacto que usted decida facilitar. ",
+              "Puede solicitar un libro de Excel (XLSX) o un archivo ZIP con tablas Parquet para su análisis. Se aplican las mismas reglas de privacidad a ambos formatos. Lo que puede descargar depende de sus permisos.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: [
+                      "Cualquier persona con acceso a la conversación. ",
+                    ],
+                  },
+                  "Si la exportación está habilitada, los usuarios registrados y los invitados con una cuenta vinculada al dispositivo pueden descargar los enunciados visibles y sus fechas de publicación, aunque no hayan participado. El archivo incluye los totales de votos y los resultados de grupos de opinión y encuestas que estén disponibles en el informe. En los resultados públicos de las encuestas pueden ocultarse los recuentos pequeños. El archivo público no indica los nombres de usuario de los participantes, sus votos o respuestas individuales ni quién pertenece a cada grupo.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Organizadores con permisos de propietario. "],
+                  },
+                  "Estos organizadores pueden relacionar su nombre de usuario con sus enunciados, sus grupos de opinión y sus respuestas guardadas a las encuestas. Pueden ver las opciones elegidas, las respuestas escritas y las preguntas opcionales que figuran como omitidas, aunque nunca haya votado o no haya terminado la encuesta. Si continúa sin responder a una pregunta opcional, esta se registra como omitida. Si vuelve atrás o cierra la encuesta, no se guardan los cambios en la pregunta actual. Si Agora registró que terminó la encuesta, los organizadores pueden verlo incluso cuando ya no queda ninguna respuesta. También pueden consultar los totales sin las restricciones públicas sobre los recuentos pequeños. Los votos individuales solo se incluyen si el organizador los solicita y Agora puede verificar cuáles se contabilizaron en el informe. Cada registro indica el enunciado, su elección (de acuerdo, en desacuerdo o con dudas) y el momento en que se registró.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " Estas reglas se aplican a cualquier formato de exportación. Los destinatarios pueden conservar, combinar o volver a publicar archivos conforme a la ley; la sección 3.6 explica las copias independientes. ",
+              "Un mismo número de participante vincula sus registros dentro de una exportación. Incluso en una exportación pública, alguien podría relacionar un enunciado y su marca de tiempo con su nombre de usuario en Agora. No exportamos sus datos de acceso ni de verificación, pero alguien podría reconocerle por lo que escriba.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Si borra una respuesta opcional, una nueva exportación puede indicar que omitió la pregunta, pero no mostrará su respuesta anterior. Si retira su participación en la encuesta o elimina su cuenta, las nuevas exportaciones excluyen sus respuestas individuales. Los totales del informe aún pueden reflejar su participación anterior. Estos cambios no modifican los archivos ya generados (sección 4.4). Quien solicita la exportación recibe un enlace de descarga temporal. Cualquier persona que reciba ese enlace puede usarlo mientras siga vigente. Los destinatarios pueden conservar o compartir las copias descargadas, que no podemos recuperar (sección 3.6). Antes de comunicar datos de una forma nueva, explicamos qué se compartirá y con quién, y le avisamos o solicitamos su consentimiento cuando lo exige la ley.",
             ],
           },
           {
@@ -7166,45 +7231,58 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "پاسخ‌های فردی نظرسنجی و نتایج کامل، از جمله نتایج تجمیعی پنهان‌نشده، به مجوز سطح مالک نیاز دارند. در نتایج تجمیعی عمومی ممکن است گروه‌های کوچک پنهان شوند.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "در صورت فعال بودن، هر فرد دارای دسترسی به گفت‌وگو، از جمله مهمانان مبتنی بر دستگاه، می‌تواند خروجی‌های استاندارد شامل گزاره‌ها، شناسه‌های بازنگاشت‌شدهٔ نویسندگان، مهرهای زمانی، مجموع رأی‌ها و نتایج تجمیعی مجاز نظرسنجی را دریافت کند.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "خروجی‌های رأی فردی، در صورت ارائه، شامل انتخاب‌ها، شناسه‌های مشارکت‌کنندگان، ارجاع به گزاره‌ها و مهرهای زمانی‌اند. افشاهای اضافی مشارکت و مخاطبان آن‌ها پیش از اعمال توضیح داده می‌شوند و در صورت لزوم رضایت گرفته می‌شود.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " گزارش‌ها، دلایل نظارت بر محتوا و هویت‌های مرتبط در اختیار کارکنان یا برگزارکنندگان مجاز قرار می‌گیرند. ",
                 ],
               },
             ],
           },
           {
-            tag: "p",
+            tag: "h3",
             children: [
-              " در فایل comments.csv، ستون author-name برای گزاره‌های اولیه عبارت «Seed statement» را نشان می‌دهد. برای سایر گزاره‌ها، نامی را نشان می‌دهد که کنار گزاره دیده می‌شود و اگر نامی نمایش داده نشود، خالی می‌ماند. از طریق نام کاربری عمومی شما در Agora می‌توان فعالیت‌هایتان را در گفت‌وگوهای مختلف به هم مرتبط کرد. اگر برای گفت‌وگویی نام مستعار تولید شود، آن نام فقط در همان گفت‌وگو به کار می‌رود. ",
+              "دیگران چه اطلاعاتی دربارهٔ مشارکت من می‌توانند دریافت کنند؟",
             ],
           },
           {
             tag: "p",
             children: [
-              " در یک خروجی واحد، هر کسی که به دو سابقه با شناسهٔ مشارکت‌کنندهٔ یکسان یا با همان نام مستعار شما در گفت‌وگو دسترسی داشته باشد، می‌تواند تشخیص دهد که هر دو به یک مشارکت‌کننده تعلق دارند. این موضوع شامل رأی‌ها و پاسخ‌های نظرسنجی شما نیز می‌شود، حتی اگر هیچ گزاره‌ای منتشر نکنید. فقط افرادی با سطح دسترسی مالک می‌توانند پاسخ‌های فردی نظرسنجی را ببینند. حتی با نام مستعار نیز ممکن است کسی شما را از روی نوشته‌ها، زمان ثبت فعالیت یا الگوی رأی‌دهی‌تان بشناسد. نشانی‌های رایانامهٔ احراز هویت در CSV استانداردِ پاسخ‌های فردی نظرسنجی گنجانده نمی‌شوند؛ بااین‌حال، پاسخ می‌تواند حاوی اطلاعات تماسی باشد که خودتان تصمیم به ارائهٔ آن گرفته‌اید. ",
+              "می‌توانید یک فایل اکسل (XLSX) یا یک فایل ZIP حاوی جدول‌های Parquet برای تحلیل درخواست کنید. هر دو قالب تابع مقررات یکسانی برای حریم خصوصی هستند. اینکه چه داده‌هایی را می‌توانید دریافت کنید به سطح دسترسی شما بستگی دارد.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["هر کسی که به گفت‌وگو دسترسی دارد. "],
+                  },
+                  "اگر خروجی‌گیری فعال باشد، کاربران ثبت‌نام‌شده و مهمانانی که حسابشان به دستگاه وابسته است می‌توانند گزاره‌های قابل مشاهده و زمان انتشارشان را دریافت کنند، حتی اگر در گفت‌وگو شرکت نکرده باشند. مجموع رأی‌ها، نتایج گروه‌های نظر و آمار کلی نظرسنجی‌ها در صورتی در فایل می‌آیند که در گزارش موجود باشند. در نتایج عمومی نظرسنجی ممکن است آمار مربوط به تعداد اندکی از افراد نمایش داده نشود. در فایل عمومی، نام کاربری شرکت‌کنندگان، رأی‌ها یا پاسخ‌های فردی و نام اعضای هر گروه درج نمی‌شود.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["برگزارکنندگانی که دسترسی در سطح مالک دارند. "],
+                  },
+                  "این برگزارکنندگان می‌توانند نام کاربری شما را به گزاره‌هایتان، گروه‌های نظری که در آن‌ها عضو هستید و پاسخ‌های ذخیره‌شدهٔ شما به نظرسنجی پیوند دهند. حتی اگر هرگز رأی نداده یا نظرسنجی را تمام نکرده باشید، می‌توانند گزینه‌هایی را که انتخاب کرده‌اید، پاسخ‌هایی را که نوشته‌اید و پرسش‌های اختیاری‌ای را که ردشده ثبت شده‌اند ببینند. اگر پرسشی اختیاری را خالی بگذارید و ادامه دهید، آن پرسش ردشده ثبت می‌شود. اگر به عقب برگردید یا نظرسنجی را ببندید، تغییرات پاسخ فعلی ذخیره نمی‌شود. اگر Agora پایان نظرسنجی را ثبت کرده باشد، حتی وقتی پاسخی باقی نمانده باشد این موضوع برای برگزارکنندگان قابل مشاهده است. آن‌ها آمار کلی را نیز بدون محدودیت‌های نمایش عمومیِ گروه‌های کوچک می‌بینند. رأی‌های فردی تنها به درخواست برگزارکننده و در صورتی در فایل می‌آیند که Agora بتواند تأیید کند کدام رأی‌ها در گزارش شمرده شده‌اند. هر ردیف شامل گزاره، انتخاب شما (موافقم، مخالفم یا مطمئن نیستم) و زمان ثبت آن است.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " این قواعد مستقل از قالب خروجی اعمال می‌شوند. دریافت‌کنندگان می‌توانند با رعایت قانون فایل‌ها را نگه دارند، ترکیب یا بازنشر کنند؛ بخش 3.6 نسخه‌های مستقل را توضیح می‌دهد. ",
+              "در هر خروجی، یک شمارهٔ مشارکت‌کننده سوابق شما را به هم پیوند می‌دهد. حتی در خروجی عمومی، ممکن است کسی گزاره و زمان ثبت آن را با نام کاربری شما در Agora تطبیق دهد. اطلاعات ورود یا احراز هویت را در خروجی نمی‌گنجانیم، اما نوشته‌هایتان ممکن است هویت شما را آشکار کند.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "اگر پاسختان به پرسشی اختیاری را پاک کنید، خروجی تازه ممکن است نشان دهد که از آن پرسش گذشته‌اید، اما پاسخ قبلی شما را نشان نمی‌دهد. اگر از نظرسنجی انصراف دهید یا حسابتان را حذف کنید، پاسخ‌های فردی شما به نظرسنجی در خروجی‌های تازه نمی‌آیند. آمار کلی گزارش ممکن است همچنان بازتاب مشارکت قبلی شما باشد. فایل‌هایی که پیش از این ساخته شده‌اند به همان صورت باقی می‌مانند (بخش 4.4). درخواست‌کننده یک پیوند موقت برای دریافت فایل می‌گیرد. تا زمانی که این پیوند معتبر است، هر کسی که آن را دریافت کند می‌تواند از آن استفاده کند. دریافت‌کنندگان می‌توانند نسخه‌های دریافت‌شده را نگه دارند یا به اشتراک بگذارند؛ ما نمی‌توانیم این نسخه‌ها را پس بگیریم (بخش 3.6). پیش از افشای اطلاعات به شیوه‌ای تازه، توضیح می‌دهیم چه اطلاعاتی در اختیار چه کسانی قرار می‌گیرد و هرجا قانون ایجاب کند، اطلاع می‌دهیم یا رضایت می‌گیریم.",
             ],
           },
           {
@@ -8540,45 +8618,62 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Les réponses individuelles aux questionnaires et les résultats complets, y compris les agrégats non masqués, nécessitent une autorisation de niveau propriétaire. Les agrégats publics peuvent masquer les petits groupes.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Lorsque les exports sont activés, toute personne ayant accès à la conversation, y compris les invités disposant d’un compte lié à leur appareil, peut obtenir des exports standard contenant les propositions, des identifiants d’auteur remappés, des horodatages, les totaux de votes et les agrégats de questionnaires autorisés.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Les exports de votes individuels, lorsqu’ils sont proposés, comprennent les choix, les identifiants des participants, les références des propositions et les horodatages. Les divulgations supplémentaires de participation et leurs destinataires sont expliqués avant leur mise en œuvre, avec consentement lorsque cela est requis.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " Les signalements, les motifs de modération et les identités pertinentes sont accessibles au personnel ou aux organisateurs autorisés. ",
                 ],
               },
             ],
           },
           {
-            tag: "p",
+            tag: "h3",
             children: [
-              " Dans comments.csv, le champ author-name contient « Seed statement » pour les propositions initiales. Pour les autres propositions, il contient le nom affiché à côté de la proposition ou reste vide si aucun nom n’est affiché. Votre nom d’utilisateur public Agora peut relier vos activités d’une conversation à l’autre. Si un pseudonyme est généré pour une conversation, il n’est utilisé que dans celle-ci. ",
+              "Quelles informations sur ma participation peut-on télécharger ?",
             ],
           },
           {
             tag: "p",
             children: [
-              " Dans un même export, toute personne qui voit deux enregistrements portant le même identifiant de participant ou le même pseudonyme peut les rattacher à la même personne. Cela vaut pour vos votes et vos réponses aux questionnaires, même si vous ne publiez aucune proposition. Seules les personnes disposant de droits de propriétaire peuvent consulter les réponses individuelles aux questionnaires. Même sous pseudonyme, vos propos, les horodatages ou vos habitudes de vote peuvent permettre de vous reconnaître. Les adresses e-mail d’authentification ne sont pas incluses dans le CSV standard des réponses individuelles aux questionnaires ; une réponse peut néanmoins contenir les coordonnées que vous choisissez de fournir. ",
+              "Vous pouvez demander un classeur Excel (XLSX) ou une archive ZIP contenant des tables Parquet pour l’analyse. Les mêmes règles de confidentialité s’appliquent aux deux formats. Les données que vous pouvez télécharger dépendent de vos droits.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: [
+                      "Toute personne ayant accès à la conversation. ",
+                    ],
+                  },
+                  "Lorsque les exports sont activés, les utilisateurs inscrits et les invités dont le compte est lié à un appareil peuvent télécharger les propositions visibles et leur date de publication, même sans avoir participé. Le fichier contient les totaux des votes et les résultats des groupes d’opinion et des questionnaires lorsqu’ils figurent dans le rapport. Les résultats publics d’un questionnaire peuvent masquer les petits effectifs. L’export public n’indique ni les noms d’utilisateur des participants, ni leurs votes ou réponses individuels, ni la composition de chaque groupe.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: [
+                      "Organisateurs disposant des droits de propriétaire. ",
+                    ],
+                  },
+                  "Ces organisateurs peuvent associer votre nom d’utilisateur à vos propositions, à vos groupes d’opinion et à vos réponses enregistrées aux questionnaires. Ils peuvent voir les options choisies, les réponses écrites et les questions facultatives enregistrées comme sautées, même si vous n’avez jamais voté ou terminé le questionnaire. Si vous continuez sans répondre à une question facultative, elle est enregistrée comme sautée. Si vous revenez en arrière ou fermez le questionnaire, les modifications apportées à votre réponse en cours ne sont pas enregistrées. Si Agora a enregistré que vous avez terminé le questionnaire, cette information reste visible même s’il ne reste aucune réponse. Ces organisateurs ont également accès aux totaux sans masquage des petits effectifs. Les votes individuels ne figurent dans le fichier que si l’organisateur les demande et qu’Agora peut vérifier lesquels ont été comptabilisés dans le rapport. Chaque ligne indique la proposition, votre choix (« d’accord », « pas d’accord » ou « incertain ») et le moment où il a été enregistré.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " Ces règles s’appliquent quel que soit le format d’export. Les destinataires peuvent conserver, combiner ou republier les fichiers sous réserve de la loi ; la section 3.6 explique les copies indépendantes. ",
+              "Dans un même export, un numéro de participant relie vos contributions entre elles. Même dans un export public, quelqu’un pourrait retrouver votre nom d’utilisateur sur Agora à partir du texte et de l’horodatage de votre proposition. Nous n’exportons pas vos données de connexion ou de vérification, mais vos écrits peuvent vous identifier.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Si vous effacez votre réponse à une question facultative, un nouvel export peut indiquer que vous avez sauté cette question, mais il ne contient plus votre réponse précédente. Si vous retirez votre participation au questionnaire ou supprimez votre compte, les nouveaux exports ne contiennent plus vos réponses individuelles. Les totaux du rapport peuvent continuer à refléter votre participation passée. Ces changements ne modifient pas les fichiers déjà créés (section 4.4). La personne qui demande l’export reçoit un lien de téléchargement temporaire. Toute personne à qui ce lien est transmis peut l’utiliser tant qu’il est valide. Les destinataires peuvent conserver ou partager les copies téléchargées, que nous ne pouvons pas récupérer (section 3.6). Avant toute nouvelle forme de communication de données, nous expliquons quelles informations seront transmises et à qui. Nous vous en informons ou recueillons votre consentement lorsque la loi l’exige.",
             ],
           },
           {
@@ -9962,45 +10057,56 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "תשובות אישיות לסקרים ותוצאות מלאות, לרבות נתונים מצרפיים שלא הוסתרו, מחייבים הרשאה ברמת בעלים. נתונים מצרפיים פומביים עשויים להסתיר קבוצות קטנות.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "כשהאפשרות מופעלת, כל מי שיש לו גישה לשיחה, לרבות אורחים בחשבון המבוסס על מכשיר, יכול לקבל ייצואים רגילים הכוללים הצהרות, מזהי מחברים שמופו מחדש, חותמות זמן, סיכומי הצבעות ונתוני סקרים מצרפיים מותרים.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "ייצואי הצבעות אישיות, כשמוצעים, כוללים בחירות, מזהי משתתפים, הפניות להצהרות וחותמות זמן. חשיפות נוספות של השתתפות והקהלים שלהן מוסברים לפני החלתן, ובהסכמה כשזו נדרשת.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " דיווחים, נימוקי פיקוח על תוכן וזהויות רלוונטיות זמינים לצוות או למארגנים מורשים. ",
                 ],
               },
             ],
           },
           {
+            tag: "h3",
+            children: ["איזה מידע על ההשתתפות שלי אפשר להוריד?"],
+          },
+          {
             tag: "p",
             children: [
-              " בקובץ comments.csv, השדה author-name מכיל את הטקסט „Seed statement” עבור הצהרות ראשוניות. בהיגדים אחרים הוא מכיל את השם שמוצג לצד ההיגד, או נשאר ריק אם לא מוצג שם. שם המשתמש הציבורי שלכם ב־Agora יכול לקשר בין הפעילויות שלכם בשיחות שונות. אם נוצר עבורכם כינוי לשיחה מסוימת, הוא משמש רק באותה שיחה. ",
+              "תוכלו לבקש חוברת עבודה אחת של Excel‏ (XLSX) או קובץ ZIP ובו טבלאות Parquet לניתוח. אותם כללי פרטיות חלים על שני הפורמטים. ההרשאות שלכם קובעות מה תוכלו להוריד.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["כל מי שיש לו גישה לשיחה. "],
+                  },
+                  "כאשר הייצוא מופעל, משתמשים רשומים ואורחים שהחשבון שלהם מקושר למכשיר יכולים להוריד את ההיגדים הגלויים ואת מועדי פרסומם, גם אם לא השתתפו בשיחה. הקובץ כולל את סיכומי ההצבעות ואת התוצאות של קבוצות הדעה והסקרים, ככל שהם זמינים בדוח. בתוצאות סקר פומביות ייתכן שיוסתרו נתונים הנוגעים למספר קטן של משיבים. הקובץ הפומבי אינו מציג את שמות המשתמש של המשתתפים, את ההצבעות או התשובות האישיות שלהם או את רשימת החברים בכל קבוצה.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["מארגנים בעלי הרשאות ברמת הבעלים. "],
+                  },
+                  "מארגנים אלה יכולים לקשר בין שם המשתמש שלכם לבין ההיגדים שפרסמתם, קבוצות הדעה שאליהן אתם משתייכים והתשובות השמורות שלכם בסקר. הם יכולים לראות אפשרויות שבחרתם, תשובות שכתבתם ושאלות רשות שסומנו כשאלות שדילגתם עליהן, גם אם מעולם לא הצבעתם או לא סיימתם את הסקר. אם תמשיכו בלי לענות על שאלת רשות, יירשם שדילגתם עליה. אם תחזרו לאחור או תסגרו את הסקר, השינויים בתשובה הנוכחית לא יישמרו. אם Agora תיעדה את השלמת הסקר, המארגנים יכולים לראות זאת גם כשלא נותרו תשובות. הם יכולים לראות גם סיכומים ללא המגבלות החלות על הצגת נתונים של קבוצות קטנות לציבור. הצבעות בודדות נכללות רק אם המארגן מבקש זאת ו־Agora יכולה לאמת אילו הצבעות נספרו בדוח. בכל רשומה מופיעים ההיגד, הבחירה שלכם (הסכמה, אי־הסכמה או חוסר ודאות) והמועד שבו תועדה.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " באותו ייצוא, מי שיכול לראות שתי רשומות עם אותו מזהה משתתף או עם אותו כינוי שלכם בשיחה יכול לדעת ששתיהן שייכות לאותו משתתף. הדבר נכון גם להצבעות ולתשובות שלכם לסקרים, אפילו אם מעולם לא פרסמתם היגד. רק בעלי הרשאות ברמת בעלים יכולים לעיין בתשובות אישיות לסקר. גם אם השתמשתם בכינוי, ייתכן שמישהו יזהה אתכם לפי המילים שלכם, חותמות הזמן או דפוסי ההצבעה. כתובות הדואר האלקטרוני המשמשות לאימות אינן נכללות בקובץ ה־CSV הרגיל של תשובות אישיות לסקרים; עם זאת, תשובה עשויה לכלול פרטי קשר שבחרתם למסור. ",
+              "בתוך כל קובץ ייצוא, מספר משתתף אחד מקשר בין הרשומות שלכם. אפילו בקובץ פומבי אפשר להשוות בין היגד וחותמת הזמן שלו לבין המידע המוצג ב־Agora ולמצוא את שם המשתמש שלכם. איננו מייצאים פרטי כניסה או אימות, אך התוכן שכתבתם עלול לזהות אתכם.",
             ],
           },
           {
             tag: "p",
             children: [
-              " כללים אלה חלים בכל פורמט ייצוא. מקבלים רשאים לשמור, לשלב או לפרסם מחדש קבצים בכפוף לדין; סעיף 3.6 מסביר על עותקים עצמאיים. ",
+              "אם תמחקו תשובה לשאלת רשות, קובץ חדש עשוי להראות שבחרתם לדלג עליה, אבל לא יציג את התשובה שמחקתם. אם תחזרו בכם מהשתתפותכם בסקר או תמחקו את חשבונכם, קבצים חדשים לא יכללו את תשובותיכם האישיות לסקר. הסיכומים בדוח עדיין עשויים לשקף השתתפות קודמת. שינויים אלה אינם משנים קבצים שכבר נוצרו (סעיף 4.4). מי שביקש את הייצוא מקבל קישור זמני להורדה. כל מי שמקבל את הקישור יכול להשתמש בו כל עוד הוא בתוקף. הנמענים יכולים לשמור או לשתף עותקים שהורידו, ואין באפשרותנו לקחת את העותקים האלה בחזרה (סעיף 3.6). לפני מסירת מידע בדרך חדשה נסביר איזה מידע יימסר ולמי, ונמסור הודעה או נבקש הסכמה ככל שנדרש על פי דין.",
             ],
           },
           {
@@ -11328,45 +11434,58 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "個別のアンケート回答や、非表示処理前の集計を含む完全な結果には、所有者レベルの権限が必要です。公開集計では少人数のグループを非表示にする場合があります。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "有効な場合、端末ベースのゲストを含む、対話へのアクセス権を持つすべての人が、意見文、置き換えられた投稿者ID、タイムスタンプ、投票総数および許可されたアンケート集計を含む標準エクスポートを取得できます。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "提供される個別投票エクスポートには、選択、参加者ID、意見文への参照、タイムスタンプが含まれます。追加の参加情報の開示とその受領対象は適用前に説明し、必要な場合は同意を得ます。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " 通報、モデレーションの理由および関係者の識別情報は、権限を持つスタッフまたは主催者が利用できます。 ",
                 ],
               },
             ],
           },
           {
-            tag: "p",
+            tag: "h3",
             children: [
-              " comments.csv の author-name 欄には、初期の意見の場合は「Seed statement」と記載されます。それ以外の意見では、意見文の横に表示される名前が入り、名前が表示されない場合は空欄です。Agora の公開ユーザー名から、異なる対話での活動を結び付けることができます。対話用に生成された仮名は、その対話でのみ使われます。 ",
+              "私の参加について、誰がどのような情報をダウンロードできますか？",
             ],
           },
           {
             tag: "p",
             children: [
-              " 一回のエクスポートで、同じ参加者IDまたは同じ対話用の仮名が付いた二つの記録を閲覧できる人は、両方が同じ参加者のものだと分かります。意見文を投稿しなくても、投票とアンケート回答を照合できます。個別のアンケート回答を閲覧できるのは、所有者権限を持つ人だけです。仮名を使っていても、発言や投稿日時、投票傾向から、あなたが誰であるか分かることがあります。認証用のメールアドレスは、標準の個別アンケート回答CSVには含まれませんが、回答には利用者が自ら提供した連絡先が含まれる場合があります。 ",
+              "Excel ブック（XLSX）か、分析用の Parquet 形式の表をまとめた ZIP ファイルのどちらかを選べます。どちらの形式にも同じプライバシー上のルールが適用されます。ダウンロードできる情報は、ご自身の権限によって異なります。",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["対話にアクセスできる方："],
+                  },
+                  "エクスポートが有効な場合、登録利用者と端末に紐付いたゲストは、その対話に参加していなくても、表示されている意見文とその投稿日時をダウンロードできます。レポートに集計結果があれば、得票数、意見グループの結果、アンケートの集計値もファイルに含まれます。公開されるアンケート結果では、少人数の集計値が伏せられることがあります。公開ファイルには、参加者のユーザー名、個々の投票やアンケート回答、各グループの所属者は記載されません。",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["所有者権限を持つ主催者："],
+                  },
+                  "主催者は、ユーザー名を、その方の意見文、所属する意見グループ、保存済みのアンケート回答と結び付けられます。一度も投票していなくても、アンケートを完了していなくても、選んだ項目、記述式の回答、スキップとして記録された任意の質問を確認できます。任意の質問に回答せず先へ進むと、スキップとして記録されます。前の画面に戻ったりアンケートを閉じたりした場合、その質問への回答の変更は保存されません。Agora に完了が記録されていれば、回答が一つも残っていなくても主催者には完了したことが分かります。また、公開時の少人数集計の制限なしに集計値を閲覧できます。個々の投票が含まれるのは、主催者が希望し、かつレポートでどの投票が集計されたかを Agora が確認できた場合だけです。各行には意見文、選んだ回答（「同意」「同意しない」「わからない」）、記録日時が含まれます。",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " これらのルールはエクスポート形式を問いません。受領者は法令に従いファイルを保持、組合せ、再公開する場合があります。独立した複製については第3.6節で説明します。 ",
+              "一つのエクスポート内では、同じ参加者番号で記録を結び付けられます。公開のエクスポートでも、意見文と投稿日時を Agora 上のユーザー名と照合できることがあります。ログインや本人確認の情報は出力しませんが、書いた内容から本人が特定される場合があります。",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "任意の質問への回答を消去すると、新しいファイルではスキップしたことが示される場合がありますが、消去前の回答は含まれません。アンケートへの参加を撤回した場合やアカウントを削除した場合、その後のファイルには個々のアンケート回答は含まれません。レポートの集計値には以前の参加が反映されている場合があります。こうした変更で作成済みのファイルが書き換わることはありません（第4.4節）。エクスポートを依頼した方に、有効期限付きのダウンロードリンクを発行します。リンクを受け取った方は、有効期間中であればどなたでも利用できます。受領者はダウンロードしたコピーを保管・共有でき、当社は回収できません（第3.6節）。新たな方法で情報を開示する際は、事前に開示する情報と開示先を説明し、法令により必要な場合には、お知らせするか、同意を求めます。",
             ],
           },
           {
@@ -12700,45 +12819,58 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Сурамжылоонун жеке жооптору жана толук жыйынтыктары, анын ичинде жашырылбаган топтолгон жыйынтыктар, ээсинин деңгээлиндеги уруксатты талап кылат. Жалпыга ачык топтолгон жыйынтыктарда чакан топтор жашырылышы мүмкүн.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Экспорт иштетилген жерде талкууга кире алган ар ким, анын ичинде түзмөккө негизделген коноктор, билдирүүлөрдү, кайра белгиленген автор ID белгилерин, убакыт белгилерин, добуштардын жалпы сандарын жана сурамжылоонун уруксат берилген топтолгон жыйынтыктарын камтыган стандарттуу экспортторду ала алат.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Сунушталган жерде жеке добуштардын экспорттору тандоолорду, катышуучу ID белгилерин, билдирүүлөргө шилтемелерди жана убакыт белгилерин камтыйт. Катышуу тууралуу кошумча ачылыштар жана аларды алуучулар колдонулганга чейин түшүндүрүлүп, талап кылынган жерде макулдук алынат.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " Даттануулар, модерациянын себептери жана тиешелүү адамдардын кимдиги уруксат берилген кызматкерлерге же уюштуруучуларга жеткиликтүү. ",
                 ],
               },
             ],
           },
           {
-            tag: "p",
+            tag: "h3",
             children: [
-              " comments.csv файлындагы author-name талаасында баштапкы пикирлер үчүн «Seed statement» деп жазылат. Башка пикирлер үчүн пикирдин жанында көрсөтүлгөн ат жазылат же ат көрсөтүлбөсө, талаа бош калат. Agora платформасындагы жалпыга ачык колдонуучу атыңыз аркылуу ар кайсы талкуулардагы аракеттериңизди байланыштырууга болот. Эгер талкуу үчүн каймана ат түзүлсө, ал ошол талкууда гана колдонулат. ",
+              "Менин катышуум тууралуу ким кандай маалыматты жүктөп ала алат?",
             ],
           },
           {
             tag: "p",
             children: [
-              " Бир экспорттогу эки жазууда катышуучунун бир эле ID белгиси же ошол талкуудагы бир эле каймана аты көрсөтүлсө, эки жазууну тең көрө алган адам алардын бир катышуучуга таандык экенин биле алат. Сиз эч кандай билдирүү жазбасаңыз да, добуштарыңыз менен сурамжылоодогу жоопторуңузду ушундай жол менен байланыштырууга болот. Сурамжылоодогу жеке жоопторду ээсинин деңгээлинде укугу бар адамдар гана көрө алышат. Каймана ат колдонсоңуз да, сөздөрүңүз, убакыт белгилери же добуш берүү өзгөчөлүктөрүңүз аркылуу сизди таанып коюшу мүмкүн. Аутентификация үчүн колдонулган электрондук почта даректери жеке сурамжылоо жоопторунун стандарттуу CSV файлына кирбейт; бирок жооптун өзүндө сиз берүүнү тандаган байланыш маалыматтары болушу мүмкүн. ",
+              "Бир Excel иш китебин (XLSX) же талдоо үчүн Parquet форматындагы жадыбалдар камтылган ZIP архивин сурай аласыз. Эки форматка тең бирдей купуялык эрежелери колдонулат. Эмнени жүктөп ала аларыңыз сизге берилген укуктарга жараша болот.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Талкууга кирүүгө укугу бар ар бир адам. "],
+                  },
+                  "Экспорт иштетилгенде катталган колдонуучулар жана түзмөгү аркылуу кирген коноктор талкууга катышпаса да, көрүнүп турган билдирүүлөрдү жана алардын жарыяланган убактысын жүктөп ала алышат. Отчётто бар болсо, файлга добуштардын жалпы саны, пикир топторунун жана сурамжылоонун жыйынтыктары да кирет. Сурамжылоонун ачык жыйынтыктарында саны аз көрсөткүчтөр жашырылышы мүмкүн. Ачык файлда катышуучулардын колдонуучу аттары, жеке добуштары, сурамжылоого берген жеке жооптору же кайсы топко ким кирери көрсөтүлбөйт.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Ээсинин укуктары берилген уюштуруучулар. "],
+                  },
+                  "Бул уюштуруучулар колдонуучу атыңызды билдирүүлөрүңүз, сиз кирген пикир топтору жана сурамжылоодо сакталган жоопторуңуз менен байланыштыра алышат. Эч качан добуш бербесеңиз же сурамжылоону аягына чыгарбасаңыз да, алар белгилеген варианттарыңызды, жазган жоопторуңузду жана өткөрүп жиберилди деп белгиленген милдеттүү эмес суроолорду көрө алышат. Милдеттүү эмес суроого жооп бербей улантсаңыз, ал өткөрүп жиберилди деп белгиленет. Артка кайтсаңыз же сурамжылоону жапсаңыз, учурдагы жоопко киргизген өзгөртүүлөрүңүз сакталбайт. Agora сурамжылоону аяктаганыңызды каттаса, бир да жооп калбаган күндө да уюштуруучулар муну көрө алышат. Алар чакан топтор боюнча ачык маалыматка коюлган чектөөлөрсүз жалпы жыйынтыктарды да көрүшөт. Жеке добуштар уюштуруучу сураганда жана Agora отчётто кайсы добуштар эсептелгенин ырастай алганда гана файлга кирет. Ар бир жазууда кайсы билдирүүгө добуш бергениңиз, тандооңуз (макулмун, макул эмесмин же так билбейм) жана ал катталган убакыт көрсөтүлөт.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " Бул эрежелер экспорттун форматына карабастан колдонулат. Алуучулар мыйзамга ылайык файлдарды сактап, бириктирип же кайра жарыялай алышат; көз карандысыз көчүрмөлөр 3.6-бөлүмдө түшүндүрүлөт. ",
+              "Бир экспорттун ичинде сиздин жазууларыңыз бир катышуучу номери аркылуу байланышат. Ачык экспортто да кимдир бирөө билдирүүнү жана ал жарыяланган убакытты Agora платформасындагы колдонуучу атыңызга дал келтире алат. Биз кирүү же өздүктү ырастоо маалыматтарын экспорттобойбуз, бирок жазганыңыз сизди таанытышы мүмкүн.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "Милдеттүү эмес суроонун жообун тазаласаңыз, жаңы файлда ал суроону өткөрүп жибергениңиз көрсөтүлүшү мүмкүн, бирок мурунку жообуңуз болбойт. Сурамжылоого катышууңузду кайтарып алсаңыз же аккаунтуңузду өчүрсөңүз, жеке жоопторуңуз жаңы файлдарга кирбейт. Отчёттун жалпы көрсөткүчтөрүндө мурунку катышууңуз дагы эле эске алынышы мүмкүн. Бул өзгөрүүлөр мурда түзүлгөн файлдарды өзгөртпөйт (4.4-бөлүм). Экспортту сураган адамга мөөнөттүү жүктөп алуу шилтемесин беребиз. Шилтемени алган ар бир адам мөөнөтү бүтө электе аны колдоно алат. Алуучулар жүктөп алган көчүрмөлөрүн сактап же башкалар менен бөлүшө алышат; биз ал көчүрмөлөрдү кайтарып ала албайбыз (3.6-бөлүм). Маалыматты жаңы жол менен бөлүшүүдөн мурун кайсы маалымат кимге берилерин түшүндүрөбүз жана мыйзам талап кылганда билдиребиз же макулдугуңузду сурайбыз.",
             ],
           },
           {
@@ -14095,45 +14227,56 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "Для доступа к индивидуальным ответам на опросы и полным результатам, включая агрегаты без скрытия данных, требуются полномочия уровня владельца. В публичных агрегатах данные малых групп могут скрываться.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Если экспорт включён, любой имеющий доступ к обсуждению, включая гостей с привязанными к устройствам учётными записями, может получить стандартные экспортные файлы с утверждениями, переназначенными идентификаторами авторов, временными метками, итогами голосования и разрешёнными агрегатами опросов.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "Экспорт индивидуальных голосов, если доступен, включает выборы, идентификаторы участников, ссылки на утверждения и временные метки. Дополнительное раскрытие участия и круг получателей объясняются до их применения, с получением согласия, когда оно необходимо.",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " Жалобы, основания модерации и соответствующие сведения о личности доступны уполномоченным сотрудникам или организаторам. ",
                 ],
               },
             ],
           },
           {
+            tag: "h3",
+            children: ["Какие данные о моём участии можно скачать?"],
+          },
+          {
             tag: "p",
             children: [
-              " В файле comments.csv в поле author-name для начальных высказываний указано «Seed statement». Для остальных высказываний поле содержит имя, показанное рядом с высказыванием, или остаётся пустым, если имя не указано. По публичному имени пользователя Agora можно связать ваши действия в разных обсуждениях. Если для обсуждения создаётся псевдоним, он используется только в этом обсуждении. ",
+              "Можно запросить одну книгу Excel (XLSX) или ZIP-архив с таблицами Parquet для анализа. Для обоих форматов действуют одинаковые правила конфиденциальности. Какие данные можно скачать, зависит от ваших прав доступа.",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Любой, у кого есть доступ к обсуждению. "],
+                  },
+                  "Если экспорт включён, зарегистрированные пользователи и гости с привязкой к устройству могут скачать видимые утверждения с указанием времени публикации, даже если не участвовали в обсуждении. В файл также входят число голосов, результаты по группам мнений и итоги опросов, если они есть в отчёте. В публичных итогах опросов малые значения могут быть скрыты. В общедоступном файле не указаны имена пользователей, отдельные голоса, индивидуальные ответы на вопросы анкет и состав каждой группы.",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["Организаторы с правами владельца. "],
+                  },
+                  "Эти организаторы могут сопоставить ваше имя пользователя с вашими утверждениями, группами мнений и сохранёнными ответами на вопросы анкет. Они видят выбранные варианты, письменные ответы и необязательные вопросы, отмеченные как пропущенные, даже если вы ни разу не голосовали или не закончили опрос. Если вы продолжите, не ответив на необязательный вопрос, он будет отмечен как пропущенный. Если вы вернётесь назад или закроете опрос, изменения в текущем ответе не сохранятся. Если Agora зафиксировала завершение опроса, организаторы видят это, даже когда не осталось ни одного ответа. Они также могут просматривать итоги без ограничений, установленных для малых значений в публичных результатах. Отдельные голоса включаются только по запросу организатора и только если Agora может проверить, какие голоса учтены в отчёте. В каждой записи указаны утверждение, ваш выбор («согласен», «не согласен» или «не уверен») и время его регистрации.",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " В рамках одной выгрузки тот, кому доступны две записи с одним и тем же идентификатором участника или одним и тем же псевдонимом в обсуждении, может определить, что обе записи относятся к одному участнику. Так можно связать ваши голоса и ответы на опросы, даже если вы не опубликовали ни одного утверждения. Индивидуальные ответы на опросы доступны только пользователям с правами владельца. Даже под псевдонимом вас могут узнать по вашим словам, времени публикации или характеру голосования. Адреса электронной почты для аутентификации не включаются в стандартный CSV-файл индивидуальных ответов на опросы; тем не менее ответ может содержать контактные данные, которые вы решили указать. ",
+              "В пределах одной выгрузки ваши записи связаны общим номером участника. Даже по публичной выгрузке можно сопоставить ваше утверждение и время его публикации с вашим именем пользователя в Agora. Мы не экспортируем данные для входа или проверки личности, однако вас могут узнать по написанному.",
             ],
           },
           {
             tag: "p",
             children: [
-              " Эти правила действуют независимо от формата экспорта. Получатели могут сохранять, объединять или повторно публиковать файлы в рамках закона; независимые копии описаны в разделе 3.6. ",
+              "Если вы удалите ответ на необязательный вопрос, в новой выгрузке вопрос может быть отмечен как пропущенный, но прежнего ответа в ней не будет. Если вы отзовёте своё участие в опросе или удалите учётную запись, ваши индивидуальные ответы не попадут в новые выгрузки. В итогах отчёта по-прежнему может учитываться ваше прежнее участие. Эти изменения не затрагивают уже созданные файлы (раздел 4.4). Тот, кто запросил экспорт, получает временную ссылку для скачивания. Пока ссылка действительна, ею может воспользоваться любой, кто её получит. Получатели могут хранить скачанные копии и делиться ими; мы не можем их отозвать (раздел 3.6). Прежде чем передавать сведения новым способом, мы объясняем, какие данные и кому будут доступны, и уведомляем вас или запрашиваем ваше согласие, если того требует закон.",
             ],
           },
           {
@@ -15487,45 +15630,56 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "个人问卷答复和完整结果（包括未隐藏的汇总结果）需要所有者级别的权限。公开汇总结果可能隐藏小群体信息。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "启用导出功能时，任何有权访问对话的人（包括基于设备的访客）均可获取标准导出文件，其中包含陈述、重新映射的作者ID、时间戳、投票总数及获准的问卷汇总结果。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "提供个人投票导出时，内容包括选择、参与者ID、陈述引用和时间戳。其他参与信息披露及其接收群体会在适用前说明，并在需要时征得同意。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " 举报、审核理由及相关身份信息向经授权的工作人员或组织者提供。 ",
                 ],
               },
             ],
           },
           {
+            tag: "h3",
+            children: ["他人可以下载哪些与我参与活动有关的信息？"],
+          },
+          {
             tag: "p",
             children: [
-              " 在 comments.csv 中，初始意见的 author-name 一栏显示“Seed statement”。对于其他陈述，该栏记录陈述旁显示的名称；如果未显示名称，则留空。您的 Agora 公开用户名可用于关联您在不同对话中的活动。如果为某场对话生成了化名，该化名仅在这场对话中使用。 ",
+              "您可以申请一份 Excel 工作簿（XLSX），或一个包含 Parquet 数据表的 ZIP 压缩包，用于分析。两种格式适用相同的隐私规则。您可以下载哪些内容取决于您的权限。",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["任何有权访问该对话的人："],
+                  },
+                  "启用导出功能时，注册用户和通过设备参与的访客均可下载可见的陈述及其发布时间，无需参与过该对话。如果报告中有相应数据，文件还会包含票数、意见群组结果及问卷统计。公开的问卷结果可能隐藏人数较少的统计项。公开文件不列出参与者的用户名、逐条投票记录、个人问卷回答或各群组的成员名单。",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["具有所有者权限的组织者："],
+                  },
+                  "这些组织者可以将您的用户名与您的陈述、所属意见群组及已保存的问卷回答关联起来。即使您从未投票或未完成问卷，他们也能看到您选中的选项、填写的文字以及标为已跳过的选答题。如果您不作答就继续，该选答题会被标为已跳过。返回上一页或关闭问卷不会保存您对当前答案的修改。如果 Agora 已记录您完成问卷，即使没有留下任何答案，组织者也能看到这项记录。他们还可以查看不受公开结果的小样本限制的问卷统计。只有在组织者提出要求，且 Agora 能够核实哪些投票已计入报告时，文件才会包含逐条投票记录。每条记录列出对应的陈述、您的选择（同意、不同意或不确定）及记录时间。",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " 在同一次导出中，如果两条记录带有相同的参与者 ID，或在同一场对话中使用同一个化名，任何能查看这两条记录的人都能看出它们属于同一位参与者。即使您从未发表陈述，您的投票和问卷答复也可以通过这种方式关联起来。只有具备所有者权限的人才能查看个人问卷答复。即使使用化名，他人仍可能通过您的用词、时间戳或投票模式认出您。标准个人问卷答复CSV不包含身份验证电子邮件地址；但答案仍可能包含您自行提供的联系方式。 ",
+              "同一份导出文件中的参与者编号可以将您的不同记录关联起来。即使在公开导出文件中，他人也可能根据陈述及其时间戳找到您在 Agora 上的用户名。我们不导出登录或身份验证信息，但您写的内容可能暴露您的身份。",
             ],
           },
           {
             tag: "p",
             children: [
-              " 这些规则适用于所有导出格式。接收者可在法律允许的范围内保留、组合或再次发布文件；独立副本详见第3.6节。 ",
+              "如果您清除一道选答题的答案，新文件可能显示您跳过了该题，但不会显示原答案。如果您撤回问卷作答或删除账户，新文件将不再包含您的个人问卷回答。报告中的统计数据仍可能反映您之前的参与情况。这些更改不会改写已经生成的文件（第 4.4 节）。我们会向申请人提供限时有效的下载链接。任何获得链接的人都可以在有效期内使用它。接收者可以保留或分享已下载的副本，我们无法收回这些副本（第 3.6 节）。在以新的方式披露信息之前，我们会说明将向谁提供哪些信息，并在法律要求时通知您或征得您的同意。",
             ],
           },
           {
@@ -16825,45 +16979,56 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  "個別問卷回答及完整結果（包括未隱藏數值的彙總資料）需要擁有者層級權限。公開彙總資料可能隱藏小群體數據。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "啟用功能時，任何具有對話存取權的人（包括裝置訪客）均可取得標準匯出資料，內含陳述、重新對應的作者 ID、時間戳記、投票總數及允許的問卷彙總資料。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
-                  "提供個別投票匯出時，內容包括選擇、參與者 ID、陳述參照及時間戳記。其他參與資料的揭露內容及接收對象，會在適用前說明，並在需要時取得同意。",
-                ],
-              },
-              {
-                tag: "li",
-                children: [
                   " 檢舉、內容管理理由及相關身分可供經授權的工作人員或主辦者存取。 ",
                 ],
               },
             ],
           },
           {
+            tag: "h3",
+            children: ["他人可以下載哪些與我參與活動有關的資訊？"],
+          },
+          {
             tag: "p",
             children: [
-              " 在 comments.csv 中，初始意見的 author-name 欄位顯示「Seed statement」。對於其他陳述，該欄位記錄陳述旁顯示的名稱；若未顯示名稱，則留白。您的 Agora 公開使用者名稱可用來連結您在不同對話中的活動。如果某場對話為您產生了化名，該化名只會用於這場對話。 ",
+              "您可以申請一份 Excel 活頁簿（XLSX），或一個內含 Parquet 資料表的 ZIP 壓縮檔，以供分析。兩種格式適用相同的隱私規則。您可以下載哪些內容取決於您的權限。",
+            ],
+          },
+          {
+            tag: "ul",
+            children: [
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["任何有權存取該對話的人："],
+                  },
+                  "啟用匯出功能時，註冊使用者和透過裝置參與的訪客均可下載可見的陳述及其發布時間，不必曾經參與該對話。若報告中有相關資料，檔案也會包含票數、意見群組結果及問卷統計。公開的問卷結果可能隱藏人數較少的統計項目。公開檔案不會列出參與者的使用者名稱、逐筆投票紀錄、個別問卷回答或各群組的成員名單。",
+                ],
+              },
+              {
+                tag: "li",
+                children: [
+                  {
+                    tag: "strong",
+                    children: ["具有擁有者權限的主辦者："],
+                  },
+                  "這些主辦者可以將您的使用者名稱與您的陳述、所屬意見群組及已儲存的問卷回答連結起來。即使您從未投票或未完成問卷，他們也能看到您勾選的選項、填寫的文字，以及標示為已略過的選答題。若您未作答就繼續，該選答題會標示為已略過。返回上一頁或關閉問卷不會儲存您對目前答案所做的變更。如果 Agora 已記錄您完成問卷，即使沒有留下任何答案，主辦者也能看到這項紀錄。他們也可以查閱不受公開結果的小樣本限制的問卷統計。只有在主辦者提出要求，且 Agora 能核實哪些投票已計入報告時，檔案才會包含逐筆投票紀錄。每筆紀錄列出對應的陳述、您的選擇（同意、不同意或不確定）及記錄時間。",
+                ],
+              },
             ],
           },
           {
             tag: "p",
             children: [
-              " 在同一次匯出中，如果兩筆紀錄有相同的參與者 ID，或在同一場對話中使用同一個化名，任何能查看這兩筆紀錄的人都能看出它們來自同一位參與者。即使您從未發表陳述，您的投票與問卷回答仍可透過這種方式連結。只有具備擁有者權限的人才能查看個別問卷回答。即使使用化名，他人仍可能從您的用詞、時間戳記或投票模式認出您。標準個別問卷回答 CSV 不包含用於身分驗證的電子郵件地址；不過，回答仍可能包含您自行選擇提供的聯絡資料。 ",
+              "同一份匯出檔案中的參與者編號可將您的不同紀錄連在一起。即使是公開匯出的檔案，他人也可能根據陳述及其時間戳記找到您在 Agora 上的使用者名稱。我們不會匯出登入或身分驗證資料，但您寫的內容可能揭露您的身分。",
             ],
           },
           {
             tag: "p",
             children: [
-              " 這些規則不因匯出格式而異。接收者可在法律允許下保留、合併或再次發布檔案；第 3.6 節說明獨立副本。 ",
+              "若您清除某道選答題的答案，新檔案可能會顯示您略過了該題，但不會顯示原來的答案。若您撤回問卷作答或刪除帳戶，新的檔案便不會包含您的個別問卷回答。報告中的統計數據仍可能反映您先前的參與。這些變更不會改寫已產生的檔案（第 4.4 節）。我們會向申請人提供限時有效的下載連結。任何取得連結的人都可以在有效期間內使用。收件者可以保留或分享已下載的副本，我們無法收回這些副本（第 3.6 節）。在以新的方式揭露資訊前，我們會說明將向誰提供哪些資訊，並在法律要求時通知您或取得您的同意。",
             ],
           },
           {

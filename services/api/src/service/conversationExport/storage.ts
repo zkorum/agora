@@ -16,7 +16,6 @@ import {
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
-    type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
     conversationExportArtifactTable as artifact,
@@ -26,18 +25,11 @@ import {
     conversationExportRequestTable as request,
     conversationTable,
     projectTable,
-    polisConversationConfigTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import { deleteFromS3, uploadToS3 } from "../s3.js";
+import { deleteFromS3 } from "../s3.js";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
-
-interface ExportAttempt {
-    id: number;
-    conversationId: number;
-    attempts: number;
-}
 
 // Lease/expiry decisions use PostgreSQL time so application clock skew cannot
 // extend access. Drizzle predicates compose the remaining clock, interval and
@@ -45,209 +37,6 @@ interface ExportAttempt {
 // Lifecycle columns are UTC timestamp-without-time-zone, including comparisons.
 const utcNow = sql`(clock_timestamp() AT TIME ZONE 'UTC')`;
 
-export async function lockCurrentExportAttempt({
-    db,
-    attempt,
-}: {
-    db: PostgresTransaction;
-    attempt: ExportAttempt;
-}): Promise<boolean> {
-    // Match source deletion's parent lock before reading attempt/publication state.
-    const parents = await db
-        .select({ id: conversationTable.id })
-        .from(conversationTable)
-        .innerJoin(
-            projectTable,
-            eq(projectTable.id, conversationTable.projectId),
-        )
-        .where(
-            and(
-                eq(conversationTable.id, attempt.conversationId),
-                isNotNull(conversationTable.currentContentId),
-                isNull(projectTable.deletedAt),
-            ),
-        )
-        .for("no key update", { of: conversationTable });
-    if (parents.length === 0) return false;
-    const attempts = await db
-        .select({ id: generation.id })
-        .from(generation)
-        .innerJoin(
-            conversationTable,
-            eq(conversationTable.id, generation.conversationId),
-        )
-        .innerJoin(
-            polisConversationConfigTable,
-            eq(
-                polisConversationConfigTable.id,
-                conversationTable.polisConfigId,
-            ),
-        )
-        .where(
-            and(
-                eq(generation.id, attempt.id),
-                eq(generation.status, "processing"),
-                eq(generation.attempts, attempt.attempts),
-                eq(
-                    generation.sourceDataGeneration,
-                    polisConversationConfigTable.analysisDataGeneration,
-                ),
-                gt(sql`${generation.createdAt} + interval '30 days'`, utcNow),
-                exists(
-                    db
-                        .select({ id: request.id })
-                        .from(request)
-                        .innerJoin(
-                            userTable,
-                            and(
-                                eq(userTable.id, request.userId),
-                                eq(userTable.isDeleted, false),
-                            ),
-                        )
-                        .where(
-                            and(
-                                eq(request.generationId, generation.id),
-                                eq(request.status, "processing"),
-                                isNull(request.deletedAt),
-                                gt(request.expiresAt, utcNow),
-                            ),
-                        ),
-                ),
-            ),
-        )
-        .for("update", { of: generation });
-    return attempts.length === 1;
-}
-
-/** Register an immutable attempt-specific key before dispatching any upload. */
-export async function storeExportObject({
-    db,
-    attempt,
-    artifactId,
-    baseKey,
-    bucketName,
-    region,
-    buffer,
-    fileName,
-    artifactFileName,
-    contentType,
-    recordCount,
-}: {
-    db: PostgresJsDatabase;
-    attempt: ExportAttempt;
-    artifactId: number;
-    baseKey: string;
-    bucketName: string;
-    region: string;
-    buffer: Buffer;
-    fileName: string;
-    artifactFileName: string;
-    contentType: string;
-    recordCount: number;
-}): Promise<string> {
-    const primary = getPrimaryDatabase(db);
-    const id = randomUUID();
-    const key = `${baseKey}.${id}`;
-    await primary.transaction(async (tx) => {
-        if (!(await lockCurrentExportAttempt({ db: tx, attempt }))) {
-            throw new Error("Export generation is no longer publishable");
-        }
-        await tx.insert(object).values({
-            id,
-            artifactId,
-            generationAttempt: attempt.attempts,
-            bucketName,
-            region,
-            s3Key: key,
-            // The S3 operation is bounded to one minute. A crashed uploader leaves
-            // its known address recoverable after this additional safety interval.
-            uploadExpiresAt: sql`${utcNow} + interval '2 minutes'`,
-        });
-    });
-    let uploaded = false;
-    try {
-        await uploadToS3({
-            s3Key: key,
-            bucketName,
-            region,
-            buffer,
-            fileName,
-            contentType,
-        });
-        uploaded = true;
-    } finally {
-        // A stale uploader cannot attach bytes. Retain its address even when PUT
-        // succeeded but publication or its acknowledgment failed.
-        if (!uploaded) {
-            await primary
-                .update(object)
-                .set({
-                    uploadFinishedAt: utcNow,
-                    cleanupRequestedAt: sql`coalesce(${object.cleanupRequestedAt}, ${utcNow})`,
-                })
-                .where(eq(object.id, id));
-        }
-    }
-    const publishable = await primary.transaction(async (tx) => {
-        if (!(await lockCurrentExportAttempt({ db: tx, attempt }))) {
-            await tx
-                .update(object)
-                .set({
-                    uploadFinishedAt: utcNow,
-                    objectDeletedAt: null,
-                    cleanupRequestedAt: sql`coalesce(${object.cleanupRequestedAt}, ${utcNow})`,
-                })
-                .where(eq(object.id, id));
-            return false;
-        }
-        const ready = await tx
-            .update(object)
-            .set({ uploadFinishedAt: utcNow })
-            .where(
-                and(
-                    eq(object.id, id),
-                    isNull(object.cleanupRequestedAt),
-                    isNull(object.objectDeletedAt),
-                    gt(object.uploadExpiresAt, utcNow),
-                ),
-            )
-            .returning({ id: object.id });
-        if (ready.length === 0) {
-            await tx
-                .update(object)
-                .set({
-                    uploadFinishedAt: utcNow,
-                    objectDeletedAt: null,
-                    cleanupRequestedAt: sql`coalesce(${object.cleanupRequestedAt}, ${utcNow})`,
-                })
-                .where(eq(object.id, id));
-            return false;
-        }
-        await tx
-            .update(artifact)
-            .set({
-                s3Key: key,
-                status: "completed",
-                fileName: artifactFileName,
-                fileSize: buffer.length,
-                recordCount,
-                failureReason: null,
-                updatedAt: utcNow,
-            })
-            .where(
-                and(
-                    eq(artifact.id, artifactId),
-                    eq(artifact.generationId, attempt.id),
-                ),
-            );
-        return true;
-    });
-    if (!publishable)
-        throw new Error("Export generation is no longer publishable");
-    return key;
-}
-
-/** Discover failures independently of requests newly transitioned this sweep. */
 export async function cleanupExportObjects({
     db,
     bucketName,

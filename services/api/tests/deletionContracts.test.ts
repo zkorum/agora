@@ -18,8 +18,6 @@ import {
     createConversationEmailUpdateActionService,
     hashConversationEmailUpdateActionToken,
 } from "../src/service/conversationEmailUpdateAction.js";
-import { commentsGenerator } from "../src/service/conversationExport/generators/comments.js";
-import { createExportParticipantMap } from "../src/service/conversationExport/generators/participantMap.js";
 import { fetchAnalysisFrameOpinionListByFrameKey } from "../src/service/comment.js";
 import {
     queueSourceInvalidationEvent,
@@ -1117,16 +1115,7 @@ describe("purge-safe identity and source contracts", () => {
         await db
             .delete(schema.userTable)
             .where(eq(schema.userTable.id, fixture.owner.id));
-        const result = await commentsGenerator.generate({
-            db,
-            conversationId: fixture.conversation.id,
-            conversationSlugId: fixture.conversation.slugId,
-            participantMap: createExportParticipantMap(),
-            exportAccessLevel: "public",
-        });
-        expect(result.recordCount).toBe(1);
-        expect(result.csvBuffer.toString()).toContain("Private original");
-        expect(result.csvBuffer.toString()).not.toContain(fixture.owner.id);
+        expect(first(await db.select().from(schema.opinionTable)).authorId).toBeNull();
         expect(
             first(await db.select().from(schema.opinionContentTable)).isEdited,
         ).toBe(true);

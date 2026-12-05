@@ -1,8 +1,8 @@
 <template>
   <ConversationOnboardingLayout
     :sheet="sheet"
-    :back-callback="handleBackAction"
-    :close-callback="handleCloseToConversation"
+    :back-callback="() => navigateOnce(goToPreviousQuestion)"
+    :close-callback="() => navigateOnce(handleBackToConversation)"
   >
     <PageLoadingSpinner
       v-if="
@@ -22,7 +22,7 @@
     <StepperLayout
       v-else-if="question !== undefined"
       :fixed-navigation="true"
-      :submit-call-back="handleNext"
+      :submit-call-back="() => navigateOnce(handleContinue)"
       :current-step="currentSurveyStep"
       :total-steps="surveyStepTotal"
       :enable-next-button="canNavigateForward"
@@ -397,7 +397,7 @@ const templateTexts = computed(() => {
   );
 });
 
-const shouldPersistPassOnLeave = computed(() => {
+const shouldSaveSkipOnContinue = computed(() => {
   const currentQuestion = question.value;
 
   if (
@@ -709,8 +709,8 @@ async function handleBackToConversation(): Promise<void> {
   });
 }
 
-async function handleCloseToConversation(): Promise<void> {
-  await handleNavigation("close");
+async function goToPreviousQuestion(): Promise<void> {
+  await safeNavigateBack({ path: getPreviousPath() });
 }
 
 async function saveCurrentDraftIfNeeded(
@@ -722,7 +722,7 @@ async function saveCurrentDraftIfNeeded(
     return { kind: "failed" };
   }
 
-  if (!hasDraftChanged.value && !shouldPersistPassOnLeave.value) {
+  if (!hasDraftChanged.value && !shouldSaveSkipOnContinue.value) {
     return { kind: "unchanged" };
   }
 
@@ -759,93 +759,74 @@ async function saveCurrentDraftIfNeeded(
   }
 }
 
-async function handleNavigation(
-  action: "previous" | "next" | "close"
-): Promise<void> {
+async function navigateOnce(navigate: () => Promise<void>): Promise<void> {
   if (isBusy.value) return;
-  const originatingPath = route.fullPath;
-  const isCurrentView = () => route.fullPath === originatingPath;
   isBusy.value = true;
   try {
-    const result = await saveCurrentDraftIfNeeded(isCurrentView);
-    if (!isCurrentView()) return;
-    if (result.kind === "failed" || result.kind === "cancelled") return;
-    if (result.kind === "changed") {
-      const response = result.response;
-      showNotifyMessage(t("surveyChangedMessage"));
-      if (response.recovery.kind === "no_survey") {
-        await handleBackToConversation();
-      } else {
-        await router.replace({
-          path: getConversationSurveyContinuePath({
-            conversationSlugId: conversationSlugId.value,
-            routeContext: routeContext.value,
-            routeResolution: response.recovery.routeResolution,
-            firstQuestionSlugId:
-              response.recovery.form.questions[0]?.questionSlugId,
-          }),
-        });
-      }
-      return;
-    }
-    if (result.kind === "blocked") {
-      await handleBlockedReason(result.response);
-      return;
-    }
-
-    const gate =
-      result.kind === "saved"
-        ? result.response.surveyGate
-        : surveyStatus.value?.surveyGate;
-    const justCompleted =
-      result.kind === "saved" && result.response.justCompleted;
-    const isLastQuestion = nextQuestionSlugId.value === undefined;
-    if (
-      justCompleted ||
-      (action === "next" && isLastQuestion && gate?.status === "complete_valid")
-    ) {
-      if (
-        result.kind === "saved" &&
-        result.response.participationStatus.status === "onboarding_required" &&
-        result.response.participationStatus.nextStep.kind === "email_updates"
-      ) {
-        await router.push({
-          path: getConversationSurveyCompletePath({
-            conversationSlugId: conversationSlugId.value,
-            routeContext: routeContext.value,
-          }),
-        });
-        return;
-      }
-      await completeOnboarding({
-        conversationSlugId: conversationSlugId.value,
-        routeContext: routeContext.value,
-      });
-      return;
-    }
-
-    switch (action) {
-      case "previous":
-        await safeNavigateBack({ path: getPreviousPath() });
-        break;
-      case "next":
-        await router.push({ path: getNextPath() });
-        break;
-      case "close":
-        await handleBackToConversation();
-        break;
-    }
+    await navigate();
   } finally {
     isBusy.value = false;
   }
 }
 
-async function handleBackAction(): Promise<void> {
-  await handleNavigation("previous");
-}
+async function handleContinue(): Promise<void> {
+  const originatingPath = route.fullPath;
+  const isCurrentView = () => route.fullPath === originatingPath;
+  const result = await saveCurrentDraftIfNeeded(isCurrentView);
+  if (!isCurrentView()) return;
+  if (result.kind === "failed" || result.kind === "cancelled") return;
+  if (result.kind === "changed") {
+    const response = result.response;
+    showNotifyMessage(t("surveyChangedMessage"));
+    if (response.recovery.kind === "no_survey") {
+      await handleBackToConversation();
+    } else {
+      await router.replace({
+        path: getConversationSurveyContinuePath({
+          conversationSlugId: conversationSlugId.value,
+          routeContext: routeContext.value,
+          routeResolution: response.recovery.routeResolution,
+          firstQuestionSlugId:
+            response.recovery.form.questions[0]?.questionSlugId,
+        }),
+      });
+    }
+    return;
+  }
+  if (result.kind === "blocked") {
+    await handleBlockedReason(result.response);
+    return;
+  }
 
-async function handleNext(): Promise<void> {
-  await handleNavigation("next");
+  const gate =
+    result.kind === "saved"
+      ? result.response.surveyGate
+      : surveyStatus.value?.surveyGate;
+  const justCompleted =
+    result.kind === "saved" && result.response.justCompleted;
+  const isLastQuestion = nextQuestionSlugId.value === undefined;
+  if (justCompleted || (isLastQuestion && gate?.status === "complete_valid")) {
+    if (
+      result.kind === "saved" &&
+      result.response.participationStatus.status === "onboarding_required" &&
+      result.response.participationStatus.nextStep.kind === "email_updates"
+    ) {
+      await router.push({
+        path: getConversationSurveyCompletePath({
+          conversationSlugId: conversationSlugId.value,
+          routeContext: routeContext.value,
+        }),
+      });
+      return;
+    }
+    await completeOnboarding({
+      conversationSlugId: conversationSlugId.value,
+      routeContext: routeContext.value,
+    });
+    return;
+  }
+
+  await router.push({ path: getNextPath() });
 }
 </script>
 

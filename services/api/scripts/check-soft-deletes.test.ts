@@ -50,7 +50,7 @@ describe("database hard-delete source policy", () => {
     it("pins only the explicitly approved entitlement retirement migration", async () => {
         const source = await readFile(
             new URL(
-                "../database/flyway/V0116.1__retire_zupass.sql",
+                "../database/flyway/V0117.0.0.1__retire_zupass.sql",
                 import.meta.url,
             ),
             "utf8",

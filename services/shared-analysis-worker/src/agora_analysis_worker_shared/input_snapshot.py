@@ -29,6 +29,7 @@ class VoteInputRow:
     opinion_content_id: int
     vote: str
     participant_id: UUID | None = None
+    vote_revision_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class PreparedInputSnapshot:
     opinions: list[SnapshotOpinion]
     participants: list[SnapshotParticipant]
     votes: list[SnapshotVote]
+    vote_revision_digest: str | None = None
 
     @property
     def participant_count(self) -> int:
@@ -108,10 +110,12 @@ def encode_numerical_analysis_input(
     participant_count: int,
     opinions: Sequence[SnapshotOpinion],
     votes: Sequence[SnapshotVote],
+    vote_revision_digest: str | None = None,
 ) -> tuple[str, bytes]:
     payload = canonical_json_bytes(
         {
             "schema_version": 2,
+            **({"vote_revision_digest": vote_revision_digest} if vote_revision_digest is not None else {}),
             "conversation_id": conversation_id,
             "data_generation": data_generation,
             "opinion_count": len(opinions),
@@ -198,12 +202,22 @@ def prepare_input_snapshot(
         key=lambda vote: (vote.local_participant_index, vote.local_opinion_index),
     )
 
+    # Export can verify source revision identity, not merely an equal pattern of choices.
+    # Hash sorted PostgreSQL int4 IDs as unsigned, four-byte big-endian integers.
+    revision_ids = sorted(row.vote_revision_id for row in rows if row.vote_revision_id is not None)
+    revision_digest = None
+    if len(revision_ids) == len(rows):
+        hasher = hashlib.sha256()
+        for revision in revision_ids:
+            hasher.update(revision.to_bytes(4, "big"))
+        revision_digest = hasher.hexdigest()
     input_hash, payload = encode_numerical_analysis_input(
         conversation_id=conversation_id,
         data_generation=data_generation,
         participant_count=len(participants),
         opinions=opinions,
         votes=votes,
+        vote_revision_digest=revision_digest,
     )
     return PreparedInputSnapshot(
         conversation_id=conversation_id,
@@ -213,4 +227,5 @@ def prepare_input_snapshot(
         opinions=opinions,
         participants=participants,
         votes=votes,
+        vote_revision_digest=revision_digest,
     )

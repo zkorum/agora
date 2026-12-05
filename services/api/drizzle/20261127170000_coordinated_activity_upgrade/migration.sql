@@ -894,7 +894,12 @@ CREATE INDEX "conversation_export_generation_queued_due_idx" ON "conversation_ex
 DROP INDEX "conversation_export_generation_collecting_unique";--> statement-breakpoint
 CREATE UNIQUE INDEX "conversation_export_generation_collecting_unique" ON "conversation_export_generation" ("conversation_id") WHERE "status" = 'collecting';--> statement-breakpoint
 DROP INDEX "conversation_export_generation_processing_unique";--> statement-breakpoint
-CREATE UNIQUE INDEX "conversation_export_generation_processing_unique" ON "conversation_export_generation" ("conversation_id") WHERE "status" = 'processing';--> statement-breakpoint
+CREATE UNIQUE INDEX "conversation_export_generation_processing_unique" ON "conversation_export_generation" ("conversation_id") WHERE "status" = 'processing' AND "format" IS NULL;--> statement-breakpoint
+DROP INDEX "native_export_due_idx";--> statement-breakpoint
+CREATE INDEX "native_export_due_idx" ON "conversation_export_generation" ("next_attempt_at","id") WHERE "format" IS NOT NULL AND "status" = 'queued';--> statement-breakpoint
+DROP INDEX "native_export_expired_lease_idx";--> statement-breakpoint
+CREATE INDEX "native_export_expired_lease_idx" ON "conversation_export_generation" ("lease_expires_at") WHERE "format" IS NOT NULL AND "status" = 'processing';--> statement-breakpoint
+ALTER TABLE "conversation_export_generation" DROP CONSTRAINT "export_generation_lease_pair", ADD CONSTRAINT "export_generation_lease_pair" CHECK (("lease_token" IS NULL) = ("lease_expires_at" IS NULL));--> statement-breakpoint
 DROP INDEX "conversation_export_request_active_history_idx";--> statement-breakpoint
 CREATE INDEX "conversation_export_request_active_history_idx" ON "conversation_export_request" ("conversation_id","user_id","created_at") WHERE "deleted_at" IS NULL;--> statement-breakpoint
 DROP INDEX "conversation_export_request_expiry_idx";--> statement-breakpoint

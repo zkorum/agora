@@ -21,7 +21,7 @@ test("checked-in fractional phases match the prepared sources and ordered plan",
   assert.deepEqual(
     plan.phases.map(({ name }) => name.split("__")[0]),
     [
-      "V0117",
+      "V0117.0.0.2",
       "V0117.0.1",
       "V0117.1",
       "V0117.2",
@@ -66,7 +66,7 @@ test("checked-in fractional phases match the prepared sources and ordered plan",
 });
 
 test("data prerequisites precede role requirements and vote ownership constraints", () => {
-  const base = sql("V0117");
+  const base = sql("V0117.0.0.2");
   assert.match(base, /ADD COLUMN "role" "organization_role";/);
   assert.doesNotMatch(base, /"role" "organization_role" NOT NULL/);
   assert.doesNotMatch(
@@ -83,7 +83,7 @@ test("data prerequisites precede role requirements and vote ownership constraint
 });
 
 test("cutover does not cast old enum labels or run serializer-only timestamp alterations", () => {
-  const base = sql("V0117");
+  const base = sql("V0117.0.0.2");
   assert.match(
     base,
     /ALTER TYPE "conversation_type" RENAME VALUE 'ranking' TO 'prioritizing'/
@@ -166,7 +166,7 @@ test("large-table builds and keyset backfills have the required nontransactional
 
 test("only new empty-table indexes remain synchronous; changed unique indexes build before replacement", () => {
   assert.equal(
-    [...sql("V0117").matchAll(/CREATE (?:UNIQUE )?INDEX /g)].length,
+    [...sql("V0117.0.0.2").matchAll(/CREATE (?:UNIQUE )?INDEX /g)].length,
     28
   );
   assert.equal(

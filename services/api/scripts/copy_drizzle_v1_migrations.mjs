@@ -22,13 +22,13 @@ import { reviewedMigrations } from "./reviewed_drizzle_migrations.mjs";
 // Pin the converted history, not description-based guesses: historical Drizzle
 // SQL deliberately differs from deployed Flyway SQL and must never be replayed.
 const convertedHistory = {
-    lastDrizzleMigration: "20261127165742_old_jamie_braddock",
-    historyCount: 116,
+    lastDrizzleMigration: "20261127165800_funny_toad_men",
+    historyCount: 117,
     historySha256:
-        "66482ed37ef1d904332c834e0cfc8662f168d94ff972e3c0b5b3a0684a4c9fe4",
-    flywayAnchor: "V0116__old_jamie_braddock.sql",
+        "161c1ac1821a15c42b44dc7d5e9f7eb93aa3ec9c427a3cb356f233f11bf5c22b",
+    flywayAnchor: "V0117__funny_toad_men.sql",
     flywayAnchorSha256:
-        "9e9b1f4be1f919c7377518c3f368c1906690db450dd538732839cba6bf0a8753",
+        "0899cd7f962eed2ed4b4b959029dfc7abbf95a772606668fa1bf191d5edceb13",
 };
 
 /** @param {Buffer | string} content */

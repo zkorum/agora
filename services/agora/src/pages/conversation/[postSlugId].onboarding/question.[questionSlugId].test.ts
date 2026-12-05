@@ -17,6 +17,7 @@ const saveAnswer = vi.hoisted(() =>
   vi.fn<ReturnType<typeof useSurveyAnswerSaveMutation>["mutateAsync"]>()
 );
 const exitToConversation = vi.hoisted(() => vi.fn());
+const safeNavigateBack = vi.hoisted(() => vi.fn());
 const showNotifyMessage = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
@@ -52,7 +53,7 @@ vi.mock("src/composables/conversation/useConversationOnboardingExit", () => ({
   useConversationOnboardingExit: () => ({ exitToConversation }),
 }));
 vi.mock("src/utils/nav/goBackButton", () => ({
-  useGoBackButtonHandler: () => ({ safeNavigateBack: vi.fn() }),
+  useGoBackButtonHandler: () => ({ safeNavigateBack }),
 }));
 vi.mock("src/utils/query/viewerScope", () => ({
   useViewerQueryScope: () => ref({ userId: "user-one" }),
@@ -121,10 +122,14 @@ vi.mock("src/components/editor/Editor.vue", () => ({
 vi.mock("src/layouts/ConversationOnboardingLayout.vue", () => ({
   default: defineComponent({
     name: "OnboardingLayout",
-    props: { closeCallback: { type: Function, required: true } },
+    props: {
+      backCallback: { type: Function, required: true },
+      closeCallback: { type: Function, required: true },
+    },
     setup(props, { slots }) {
       return () =>
         h("main", [
+          h("button", { onClick: props.backCallback }, "Back"),
           h("button", { onClick: props.closeCallback }, "Close"),
           slots.default?.(),
         ]);
@@ -291,6 +296,28 @@ async function clickButton({
 }
 
 describe("questionnaire completion", () => {
+  describe.each([
+    { label: "Back", navigate: safeNavigateBack },
+    { label: "Close", navigate: exitToConversation },
+  ])("$label", ({ label, navigate }) => {
+    it("leaves an untouched optional question without recording a skip", async () => {
+      state.optional = true;
+      const target = mountQuestion();
+      await clickButton({ target, label });
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(saveAnswer).not.toHaveBeenCalled();
+      expect(showNotifyMessage).not.toHaveBeenCalled();
+    });
+
+    it("leaves without submitting an edited answer", async () => {
+      const target = mountQuestion();
+      await clickButton({ target, label: "Bicycle" });
+      await clickButton({ target, label });
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(saveAnswer).not.toHaveBeenCalled();
+    });
+  });
+
   it("recovers directly to the server-selected question when a cached draft is obsolete", async () => {
     const updatedQuestion = {
       ...createQuestion(),
@@ -446,6 +473,26 @@ describe("questionnaire completion", () => {
     expect(exitToConversation).toHaveBeenCalledOnce();
     expect(showNotifyMessage).toHaveBeenCalledOnce();
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("records a skip before continuing to another optional question", async () => {
+    state.optional = true;
+    state.hasNextQuestion = true;
+    saveAnswer.mockResolvedValue(
+      createSaveResponse({ justCompleted: false, status: "in_progress" })
+    );
+    const target = mountQuestion();
+    await clickButton({ target, label: "Next" });
+
+    expect(saveAnswer).toHaveBeenCalledExactlyOnceWith({
+      questionSlugId: "question-one",
+      expectedQuestionSemanticVersion: 1,
+      knownSurveyRevision: 1,
+      answer: null,
+    });
+    expect(push).toHaveBeenCalledAfter(saveAnswer);
+    expect(exitToConversation).not.toHaveBeenCalled();
+    expect(showNotifyMessage).not.toHaveBeenCalled();
   });
 
   it("does not announce completion or leave when saving fails", async () => {

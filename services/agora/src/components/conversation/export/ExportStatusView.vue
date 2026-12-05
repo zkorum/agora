@@ -2,7 +2,6 @@
   <div class="export-status-view">
     <AsyncStateHandler
       :query="exportStatusQuery"
-      :is-empty="() => false"
       :config="{
         loading: { text: t('loadingStatus') },
         error: { title: t('errorLoadingStatus') },
@@ -35,12 +34,7 @@
 
         <!-- Status Message -->
         <div
-          v-if="
-            exportStatusQuery.data.value.status === 'processing' ||
-            exportStatusQuery.data.value.status === 'failed' ||
-            exportStatusQuery.data.value.status === 'cancelled' ||
-            exportStatusQuery.data.value.status === 'expired'
-          "
+          v-if="exportStatusQuery.data.value.status !== 'completed'"
           class="status-message"
         >
           <div
@@ -111,7 +105,7 @@
             />
             <p>{{ t("expiredMessage") }}</p>
             <p class="expired-details">
-              {{ t("expiredDeletedOn") }}:
+              {{ t("unavailableSince") }}:
               {{ formatDateTime(exportStatusQuery.data.value.deletedAt) }}
             </p>
             <p
@@ -130,19 +124,26 @@
               {{ t("originalCancellation") }}:
               {{ exportStatusQuery.data.value.cancellationReason }}
             </p>
-            <PrimeButton
-              :label="t('requestNewExport')"
-              icon="pi pi-download"
+            <SpaLink
+              :to="{
+                name: '/conversation/[conversationSlugId]/export',
+                params: {
+                  conversationSlugId:
+                    exportStatusQuery.data.value.conversationSlugId,
+                },
+              }"
               class="request-new-export-button"
-              @click="handleRequestNewExport"
-            />
+              >{{ t("requestNewExport") }}</SpaLink
+            >
           </div>
         </div>
 
         <!-- Delete Button (Moderator Only) -->
         <div
           v-if="
-            isSiteModerator && exportStatusQuery.data.value.status !== 'expired'
+            isSiteModerator &&
+            exportStatusQuery.data.value.status !== 'expired' &&
+            exportStatusQuery.data.value.status !== 'processing'
           "
           class="delete-section"
         >
@@ -157,7 +158,7 @@
           />
         </div>
 
-        <!-- Available Files Section -->
+        <!-- Generated file -->
         <div
           v-if="
             exportStatusQuery.data.value.status === 'completed' &&
@@ -173,116 +174,56 @@
                 color="var(--primary-color)"
                 aria-hidden="true"
               />
-              <span class="file-name">{{ exportStatusQuery.data.value.bundle.fileName }}</span>
+              <span class="file-name">{{
+                exportStatusQuery.data.value.bundle.fileName
+              }}</span>
             </div>
 
             <dl class="file-details">
               <div class="file-detail-item">
                 <dt class="detail-label">{{ t("fileSize") }}:</dt>
                 <dd class="detail-value">
-                  {{ formatFileSize(exportStatusQuery.data.value.bundle.fileSize) }}
+                  {{
+                    formatFileSize(exportStatusQuery.data.value.bundle.fileSize)
+                  }}
                 </dd>
               </div>
             </dl>
 
             <div class="file-actions">
               <PrimeButton
-                :label="
-                  isUrlExpired(exportStatusQuery.data.value.bundle.urlExpiresAt)
-                    ? t('downloadExpired')
-                    : t('download')
-                "
+                :label="downloadExpired ? t('downloadExpired') : t('download')"
                 icon="pi pi-download"
-                :disabled="isUrlExpired(exportStatusQuery.data.value.bundle.urlExpiresAt)"
+                :disabled="downloadExpired"
                 :aria-label="`${t('download')} ${exportStatusQuery.data.value.bundle.fileName}`"
-                @click="handleDownload(exportStatusQuery.data.value.bundle.downloadUrl)"
+                @click="
+                  handleDownload(
+                    exportStatusQuery.data.value.bundle.downloadUrl
+                  )
+                "
               />
             </div>
           </div>
         </div>
-
-        <div
-          v-if="
-            exportStatusQuery.data.value.status === 'completed' &&
-            exportStatusQuery.data.value.files &&
-            exportStatusQuery.data.value.files.length > 0
-          "
-          class="files-section"
-        >
-          <h2 class="section-title">{{ t("availableFiles") }}</h2>
-          <div class="files-list">
-            <div
-              v-for="file in exportStatusQuery.data.value.files"
-              :key="file.fileType"
-              class="file-card"
-            >
-              <div class="file-header">
-                <ZKIcon
-                  name="lucide:file-text"
-                  size="2rem"
-                  color="var(--primary-color)"
-                  aria-hidden="true"
-                />
-                <span class="file-name">{{ file.fileName }}</span>
-              </div>
-
-              <dl class="file-details">
-                <div class="file-detail-item">
-                  <dt class="detail-label">{{ t("fileSize") }}:</dt>
-                  <dd class="detail-value">
-                    {{ formatFileSize(file.fileSize) }}
-                  </dd>
-                </div>
-                <div class="file-detail-item">
-                  <dt class="detail-label">{{ t("recordCount") }}:</dt>
-                  <dd class="detail-value">{{ file.recordCount }}</dd>
-                </div>
-              </dl>
-
-              <div class="file-actions">
-                <PrimeButton
-                  :label="
-                    isUrlExpired(file.urlExpiresAt)
-                      ? t('downloadExpired')
-                      : t('download')
-                  "
-                  icon="pi pi-download"
-                  :disabled="isUrlExpired(file.urlExpiresAt)"
-                  :aria-label="`${t('download')} ${file.fileName}`"
-                  @click="handleDownload(file.downloadUrl)"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <p v-else-if="exportStatusQuery.data.value.status === 'completed'">
+          {{ t("expiredMessage") }}
+        </p>
       </div>
     </AsyncStateHandler>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useNow } from "@vueuse/core";
 import { storeToRefs } from "pinia";
 import Button from "primevue/button";
 import ProgressSpinner from "primevue/progressspinner";
 import { useQuasar } from "quasar";
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
+import SpaLink from "src/components/ui-library/SpaLink.vue";
 import ZKIcon from "src/components/ui-library/ZKIcon.vue";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { useLocalizedDateTimeFormatter } from "src/composables/ui/useLocalizedDateTime";
-
-import {
-  type ExportStatusViewTranslations,
-  exportStatusViewTranslations,
-} from "./ExportStatusView.i18n";
-
-defineOptions({
-  components: {
-    PrimeButton: Button,
-    PrimeProgressSpinner: ProgressSpinner,
-  },
-});
-
-const props = defineProps<Props>();
 import type { ExportFailureReason } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useUserStore } from "src/stores/user";
@@ -290,15 +231,27 @@ import {
   useDeleteExportMutation,
   useExportStatusQuery,
 } from "src/utils/api/conversationExport/useConversationExportQueries";
-import { formatFileSize, isUrlExpired } from "src/utils/format";
+import { formatFileSize } from "src/utils/format";
 import { useNotify } from "src/utils/ui/notify";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
+import {
+  type ExportStatusViewTranslations,
+  exportStatusViewTranslations,
+} from "./ExportStatusView.i18n";
+
 interface Props {
   exportSlugId: string;
-  allowTransientNotFound: boolean;
 }
+
+defineOptions({
+  components: {
+    PrimeButton: Button,
+    PrimeProgressSpinner: ProgressSpinner,
+  },
+});
+const props = defineProps<Props>();
 
 const { t } = useComponentI18n<ExportStatusViewTranslations>(
   exportStatusViewTranslations
@@ -316,12 +269,20 @@ const { showNotifyMessage } = useNotify();
 const formatDateTime = useLocalizedDateTimeFormatter();
 
 const exportStatusQuery = useExportStatusQuery({
-  exportSlugId: props.exportSlugId,
+  exportSlugId: () => props.exportSlugId,
   enabled: computed(() => isAuthInitialized.value && isGuestOrLoggedIn.value),
-  allowTransientNotFound: computed(() => props.allowTransientNotFound),
 });
 
 const deleteExportMutation = useDeleteExportMutation();
+const now = useNow({ interval: 1000 });
+const downloadExpired = computed(() => {
+  const data = exportStatusQuery.data.value;
+  return (
+    data?.status === "completed" &&
+    data.bundle !== undefined &&
+    data.bundle.urlExpiresAt.getTime() <= now.value.getTime()
+  );
+});
 
 const isSiteModerator = computed(() => profileData.value.isSiteModerator);
 
@@ -337,7 +298,7 @@ function handleDeleteExport(): void {
   }).onOk(() => {
     deleteExportMutation.mutate(
       {
-        exportSlugId: props.exportSlugId,
+        exportSlugId: exportData.exportSlugId,
         conversationSlugId: exportData.conversationSlugId,
       },
       {
@@ -350,8 +311,7 @@ function handleDeleteExport(): void {
             },
           });
         },
-        onError: (error) => {
-          console.error("Failed to delete export:", error);
+        onError: () => {
           showNotifyMessage(t("deleteError"));
         },
       }
@@ -361,18 +321,6 @@ function handleDeleteExport(): void {
 
 function handleDownload(downloadUrl: string): void {
   window.open(downloadUrl, "_blank", "noopener,noreferrer");
-}
-
-function handleRequestNewExport(): void {
-  const exportData = exportStatusQuery.data.value;
-  if (!exportData) return;
-
-  void router.push({
-    name: "/conversation/[conversationSlugId]/export",
-    params: {
-      conversationSlugId: exportData.conversationSlugId,
-    },
-  });
 }
 
 function getFailureReasonText(reason: ExportFailureReason): string {
@@ -464,7 +412,7 @@ function getFailureReasonText(reason: ExportFailureReason): string {
     flex-direction: column;
     align-items: center;
     gap: 1rem;
-    text-align: left;
+    text-align: start;
     max-width: 600px;
   }
 
@@ -506,32 +454,9 @@ function getFailureReasonText(reason: ExportFailureReason): string {
   background-color: $color-background-default;
 }
 
-.files-section {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
 .bundle-section {
   display: flex;
   flex-direction: column;
-}
-
-.section-title {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: var(--font-weight-semibold);
-  color: $color-text-strong;
-}
-
-.files-list {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-
-  @media (min-width: $breakpoint-sm-min) {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  }
 }
 
 .file-card {
@@ -599,7 +524,7 @@ function getFailureReasonText(reason: ExportFailureReason): string {
 .detail-value {
   font-size: 0.875rem;
   color: $color-text-strong;
-  text-align: right;
+  text-align: end;
 }
 
 .file-actions {

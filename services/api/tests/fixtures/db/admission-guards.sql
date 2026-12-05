@@ -1,6 +1,8 @@
 -- WARNING: GENERATED FROM services/shared-backend/src/schema.ts. DO NOT EDIT.
 -- Regenerate with: make sync-api-test-db-fixtures
 
+CREATE TYPE "activity_export_format" AS ENUM('xlsx', 'parquet');
+
 CREATE TYPE "conversation_language_settings_source" AS ENUM('conversation_override', 'project_inherited');
 
 CREATE TYPE "conversation_type" AS ENUM('gathering', 'polis', 'prioritizing');
@@ -29,6 +31,10 @@ CREATE TABLE "conversation_export_generation" (
 	"collecting_ends_at" timestamp(0) NOT NULL,
 	"source_data_generation" integer,
 	"attempts" integer DEFAULT 0 NOT NULL,
+	"format" "activity_export_format",
+	"include_votes" boolean DEFAULT false NOT NULL,
+	"lease_token" uuid,
+	"lease_expires_at" timestamp,
 	"next_attempt_at" timestamp(0),
 	"started_at" timestamp(0),
 	"heartbeat_at" timestamp(0),
@@ -36,7 +42,8 @@ CREATE TABLE "conversation_export_generation" (
 	"failed_at" timestamp(0),
 	"failure_reason" "export_failure_reason_enum",
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
-	"updated_at" timestamp(0) DEFAULT now() NOT NULL
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "export_generation_lease_pair" CHECK (("lease_token" IS NULL) = ("lease_expires_at" IS NULL))
 );
 
 CREATE TABLE "conversation_export_request" (
@@ -159,13 +166,17 @@ CREATE TABLE "qv_stats_refresh" (
 
 CREATE INDEX "conversation_export_generation_conversation_idx" ON "conversation_export_generation" ("conversation_id");
 
+CREATE INDEX "native_export_due_idx" ON "conversation_export_generation" ("next_attempt_at","id") WHERE "format" IS NOT NULL AND "status" = 'queued';
+
+CREATE INDEX "native_export_expired_lease_idx" ON "conversation_export_generation" ("lease_expires_at") WHERE "format" IS NOT NULL AND "status" = 'processing';
+
 CREATE INDEX "conversation_export_generation_collecting_due_idx" ON "conversation_export_generation" ("collecting_ends_at","created_at") WHERE "status" = 'collecting';
 
 CREATE INDEX "conversation_export_generation_queued_due_idx" ON "conversation_export_generation" ("next_attempt_at","created_at") WHERE "status" = 'queued';
 
 CREATE UNIQUE INDEX "conversation_export_generation_collecting_unique" ON "conversation_export_generation" ("conversation_id") WHERE "status" = 'collecting';
 
-CREATE UNIQUE INDEX "conversation_export_generation_processing_unique" ON "conversation_export_generation" ("conversation_id") WHERE "status" = 'processing';
+CREATE UNIQUE INDEX "conversation_export_generation_processing_unique" ON "conversation_export_generation" ("conversation_id") WHERE "status" = 'processing' AND "format" IS NULL;
 
 CREATE INDEX "conversation_export_request_conversation_idx" ON "conversation_export_request" ("conversation_id");
 

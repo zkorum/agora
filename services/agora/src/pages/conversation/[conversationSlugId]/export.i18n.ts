@@ -2,14 +2,16 @@ import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 
 export interface ExportPageTranslations {
   pageTitle: string;
+  generateFile: string;
   pageDescription: string;
+  format: string;
+  spreadsheet: string;
+  dataPackage: string;
+  includeVotes: string;
   previousExports: string;
   conversationLoadError: string;
   exportRequestError: string;
-  exportCooldownMinutes: string; // Expects {minutes} parameter
-  exportCooldownSeconds: string; // Expects {seconds} parameter
   viewConversation: string;
-  requestExportAriaLabel: string;
   // Export request failure reasons (i18n for discriminated union reasons)
   errorActiveExportInProgress: string;
   errorConversationNotFound: string;
@@ -23,19 +25,19 @@ export const exportPageTranslations: Record<
   ExportPageTranslations
 > = {
   en: {
-    pageTitle: "Export Conversation",
-    pageDescription:
-      "Download a CSV export of all statements and votes for this conversation.",
-    previousExports: "Previous Exports",
+    generateFile: "Generate file",
+    pageTitle: "Export conversation",
+    pageDescription: "Choose a format for your export.",
+    format: "File format",
+    spreadsheet: "Spreadsheet",
+    dataPackage: "Data package for analysis",
+    includeVotes:
+      "Include individual votes if Agora can verify which votes were counted",
+    previousExports: "Previous exports",
     conversationLoadError:
       "Failed to load conversation details. Please try again.",
     exportRequestError: "Failed to create export. Please try again.",
-    exportCooldownMinutes:
-      "Export cooldown active. You can request another export in {minutes} minute(s).",
-    exportCooldownSeconds:
-      "Export cooldown active. You can request another export in {seconds} second(s).",
     viewConversation: "View conversation",
-    requestExportAriaLabel: "Request export of conversation data",
     errorActiveExportInProgress:
       "An export is already in progress. Please wait for it to complete.",
     errorConversationNotFound: "Conversation not found",
@@ -46,22 +48,22 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "Export feature is disabled",
   },
   de: {
+    generateFile: "Datei erstellen",
     pageTitle: "Diskussion exportieren",
-    pageDescription:
-      "Laden Sie eine CSV-Exportdatei aller Aussagen und Stimmen für diese Diskussion herunter.",
+    pageDescription: "Wählen Sie das Dateiformat für den Export.",
+    format: "Dateiformat",
+    spreadsheet: "Tabelle",
+    dataPackage: "Datenpaket zur Analyse",
+    includeVotes:
+      "Einzelne Stimmen einbeziehen, wenn Agora überprüfen kann, welche Stimmen in die Auswertung eingeflossen sind",
     previousExports: "Vorherige Exporte",
     conversationLoadError:
       "Fehler beim Laden der Diskussionsdetails. Bitte versuchen Sie es erneut.",
     exportRequestError:
       "Fehler beim Erstellen des Exports. Bitte versuchen Sie es erneut.",
-    exportCooldownMinutes:
-      "Export-Abkühlzeit aktiv. Sie können einen weiteren Export in {minutes} Minute(n) anfordern.",
-    exportCooldownSeconds:
-      "Export-Abkühlzeit aktiv. Sie können einen weiteren Export in {seconds} Sekunde(n) anfordern.",
     viewConversation: "Diskussion ansehen",
-    requestExportAriaLabel: "Export von Diskussionsdaten anfordern",
     errorActiveExportInProgress:
-      "Ein Export läuft bereits ab. Bitte warten Sie, bis dieser abgeschlossen ist.",
+      "Ein Export wird bereits erstellt. Bitte warten Sie, bis dieser abgeschlossen ist.",
     errorConversationNotFound: "Diskussion nicht gefunden",
     errorNoOpinions:
       "Diese Diskussion enthält keine Aussagen zum Export. Bitte fügen Sie zuerst einige Aussagen hinzu.",
@@ -70,19 +72,19 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "Exportfunktion ist deaktiviert",
   },
   hi: {
+    generateFile: "फ़ाइल बनाएँ",
     pageTitle: "चर्चा निर्यात करें",
-    pageDescription:
-      "इस चर्चा के सभी कथनों और मतों का CSV निर्यात डाउनलोड करें।",
+    pageDescription: "निर्यात के लिए फ़ाइल का प्रारूप चुनें।",
+    format: "फ़ाइल का प्रारूप",
+    spreadsheet: "स्प्रेडशीट",
+    dataPackage: "विश्लेषण के लिए डेटा पैकेज",
+    includeVotes:
+      "अगर Agora पुष्टि कर सके कि कौन-से मत गिने गए थे, तो उनका अलग-अलग विवरण शामिल करें",
     previousExports: "पिछले निर्यात",
     conversationLoadError:
-      "चर्चा विवरण लोड करने में विफल। कृपया पुनः प्रयास करें।",
+      "चर्चा की जानकारी लोड नहीं हो सकी। कृपया फिर से कोशिश करें।",
     exportRequestError: "निर्यात बनाने में विफल। कृपया पुनः प्रयास करें।",
-    exportCooldownMinutes:
-      "निर्यात कूलडाउन सक्रिय है। आप {minutes} मिनट(ों) में एक और निर्यात का अनुरोध कर सकते हैं।",
-    exportCooldownSeconds:
-      "निर्यात कूलडाउन सक्रिय है। आप {seconds} सेकंड(ों) में एक और निर्यात का अनुरोध कर सकते हैं।",
     viewConversation: "चर्चा देखें",
-    requestExportAriaLabel: "चर्चा डेटा का निर्यात का अनुरोध करें",
     errorActiveExportInProgress:
       "एक निर्यात पहले से ही प्रगति पर है। कृपया इसके पूरा होने तक प्रतीक्षा करें।",
     errorConversationNotFound: "चर्चा नहीं मिली",
@@ -93,17 +95,18 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "निर्यात सुविधा अक्षम है",
   },
   ar: {
+    generateFile: "إنشاء الملف",
     pageTitle: "تصدير المحادثة",
-    pageDescription: "قم بتنزيل ملف CSV لجميع المقترحات والأصوات لهذه المحادثة.",
-    previousExports: "الصادرات السابقة",
+    pageDescription: "اختر تنسيق ملف التصدير.",
+    format: "تنسيق الملف",
+    spreadsheet: "جدول بيانات",
+    dataPackage: "حزمة بيانات للتحليل",
+    includeVotes:
+      "تضمين تفاصيل كل صوت إذا أمكن لـ Agora التحقّق من الأصوات التي احتُسبت في التقرير",
+    previousExports: "عمليات التصدير السابقة",
     conversationLoadError: "فشل تحميل تفاصيل المحادثة. يرجى المحاولة مرة أخرى.",
     exportRequestError: "فشل إنشاء التصدير. يرجى المحاولة مرة أخرى.",
-    exportCooldownMinutes:
-      "فترة التهدئة للتصدير نشطة. يمكنك طلب تصدير آخر خلال {minutes} دقيقة.",
-    exportCooldownSeconds:
-      "فترة التهدئة للتصدير نشطة. يمكنك طلب تصدير آخر خلال {seconds} ثانية.",
     viewConversation: "عرض المحادثة",
-    requestExportAriaLabel: "طلب تصدير بيانات المحادثة",
     errorActiveExportInProgress:
       "التصدير قيد التقدم بالفعل. يرجى الانتظار حتى يكتمل.",
     errorConversationNotFound: "المحادثة غير موجودة",
@@ -114,20 +117,20 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "ميزة التصدير معطلة",
   },
   es: {
-    pageTitle: "Exportar Conversación",
-    pageDescription:
-      "Descargue una exportación CSV de todas las proposiciones y votos de esta conversación.",
-    previousExports: "Exportaciones Anteriores",
+    generateFile: "Generar archivo",
+    pageTitle: "Exportar conversación",
+    pageDescription: "Seleccione el formato de exportación.",
+    format: "Formato de archivo",
+    spreadsheet: "Hoja de cálculo",
+    dataPackage: "Paquete de datos para análisis",
+    includeVotes:
+      "Incluir los votos individuales si Agora puede verificar cuáles se contabilizaron",
+    previousExports: "Exportaciones anteriores",
     conversationLoadError:
       "Error al cargar los detalles de la conversación. Por favor, inténtelo de nuevo.",
     exportRequestError:
       "Error al crear la exportación. Por favor, inténtelo de nuevo.",
-    exportCooldownMinutes:
-      "Período de espera activo. Puede solicitar otra exportación en {minutes} minuto(s).",
-    exportCooldownSeconds:
-      "Período de espera activo. Puede solicitar otra exportación en {seconds} segundo(s).",
     viewConversation: "Ver conversación",
-    requestExportAriaLabel: "Solicitar exportación de datos de conversación",
     errorActiveExportInProgress:
       "Ya hay una exportación en progreso. Por favor, espere a que se complete.",
     errorConversationNotFound: "Conversación no encontrada",
@@ -138,87 +141,81 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "La función de exportación está deshabilitada",
   },
   fa: {
-    pageTitle: "خروجی گفتگو",
-    pageDescription:
-      "یک خروجی CSV از تمام گزاره‌ها و آراء این گفتگو دانلود کنید.",
+    generateFile: "ایجاد فایل",
+    pageTitle: "خروجی گفت‌وگو",
+    pageDescription: "قالب فایل خروجی را انتخاب کنید.",
+    format: "قالب فایل",
+    spreadsheet: "صفحه‌گسترده",
+    dataPackage: "بستهٔ داده برای تحلیل",
+    includeVotes:
+      "اگر Agora بتواند تأیید کند که کدام رأی‌ها شمرده شده‌اند، جزئیات هر رأی را هم در خروجی بگنجانید",
     previousExports: "خروجی‌های قبلی",
     conversationLoadError:
-      "بارگذاری جزئیات گفتگو ناموفق بود. لطفاً دوباره تلاش کنید.",
+      "بارگذاری جزئیات گفت‌وگو ناموفق بود. لطفاً دوباره تلاش کنید.",
     exportRequestError: "ایجاد خروجی ناموفق بود. لطفاً دوباره تلاش کنید.",
-    exportCooldownMinutes:
-      "دوره انتظار خروجی فعال است. شما می‌توانید پس از {minutes} دقیقه خروجی دیگری درخواست کنید.",
-    exportCooldownSeconds:
-      "دوره انتظار خروجی فعال است. شما می‌توانید پس از {seconds} ثانیه خروجی دیگری درخواست کنید.",
-    viewConversation: "مشاهده گفتگو",
-    requestExportAriaLabel: "درخواست خروجی داده‌های گفتگو",
+    viewConversation: "مشاهده گفت‌وگو",
     errorActiveExportInProgress:
       "یک خروجی در حال انجام است. لطفاً تا تکمیل آن صبر کنید.",
-    errorConversationNotFound: "گفتگو یافت نشد",
+    errorConversationNotFound: "گفت‌وگو یافت نشد",
     errorNoOpinions:
-      "این گفتگو گزاره‌ای برای خروجی ندارد. ابتدا چند گزاره اضافه کنید.",
+      "این گفت‌وگو گزاره‌ای برای خروجی ندارد. ابتدا چند گزاره اضافه کنید.",
     errorUnsupportedConversationType:
-      "خروجی برای گفتگوهای اولویت‌بندی هنوز در دسترس نیست.",
+      "خروجی برای گفت‌وگوهای اولویت‌بندی هنوز در دسترس نیست.",
     exportFeatureDisabled: "قابلیت خروجی غیرفعال است",
   },
   he: {
+    generateFile: "יצירת קובץ",
     pageTitle: "ייצוא שיחה",
-    pageDescription:
-      "הורידו קובץ CSV של כל ההצהרות וההצבעות עבור שיחה זו.",
+    pageDescription: "בחרו את פורמט הקובץ לייצוא.",
+    format: "פורמט הקובץ",
+    spreadsheet: "גיליון אלקטרוני",
+    dataPackage: "חבילת נתונים לניתוח",
+    includeVotes: "לכלול כל הצבעה בנפרד אם Agora יכולה לוודא אילו הצבעות נכללו בדוח",
     previousExports: "ייצואים קודמים",
-    conversationLoadError:
-      "טעינת פרטי השיחה נכשלה. אנא נסו שוב.",
+    conversationLoadError: "טעינת פרטי השיחה נכשלה. אנא נסו שוב.",
     exportRequestError: "יצירת הייצוא נכשלה. אנא נסו שוב.",
-    exportCooldownMinutes:
-      "תקופת המתנה לייצוא פעילה. תוכלו לבקש ייצוא נוסף בעוד {minutes} דקות.",
-    exportCooldownSeconds:
-      "תקופת המתנה לייצוא פעילה. תוכלו לבקש ייצוא נוסף בעוד {seconds} שניות.",
     viewConversation: "צפייה בשיחה",
-    requestExportAriaLabel: "בקשת ייצוא נתוני שיחה",
-    errorActiveExportInProgress:
-      "ייצוא כבר מתבצע. אנא המתינו לסיומו.",
+    errorActiveExportInProgress: "ייצוא כבר מתבצע. אנא המתינו לסיומו.",
     errorConversationNotFound: "השיחה לא נמצאה",
-    errorNoOpinions:
-      "לשיחה זו אין הצהרות לייצוא. הוסיפו הצהרות תחילה.",
-    errorUnsupportedConversationType:
-      "ייצוא עדיין אינו זמין לשיחות תעדוף.",
+    errorNoOpinions: "לשיחה זו אין הצהרות לייצוא. הוסיפו הצהרות תחילה.",
+    errorUnsupportedConversationType: "ייצוא עדיין אינו זמין לשיחות תעדוף.",
     exportFeatureDisabled: "תכונת הייצוא מושבתת",
   },
   fr: {
-    pageTitle: "Exporter la Conversation",
-    pageDescription:
-      "Téléchargez un export CSV de toutes les propositions et votes pour cette conversation.",
-    previousExports: "Exports Précédents",
+    generateFile: "Générer le fichier",
+    pageTitle: "Exporter la conversation",
+    pageDescription: "Choisissez le format d’export.",
+    format: "Format du fichier",
+    spreadsheet: "Classeur",
+    dataPackage: "Jeu de données pour l’analyse",
+    includeVotes:
+      "Inclure les votes individuels si Agora peut vérifier lesquels ont été comptabilisés",
+    previousExports: "Exports précédents",
     conversationLoadError:
       "Échec du chargement des détails de la conversation. Veuillez réessayer.",
-    exportRequestError:
-      "Échec de la création de l'export. Veuillez réessayer.",
-    exportCooldownMinutes:
-      "Période d'attente active. Vous pouvez demander un autre export dans {minutes} minute(s).",
-    exportCooldownSeconds:
-      "Période d'attente active. Vous pouvez demander un autre export dans {seconds} seconde(s).",
+    exportRequestError: "Échec de la création de l’export. Veuillez réessayer.",
     viewConversation: "Voir la conversation",
-    requestExportAriaLabel:
-      "Demander l'export des données de conversation",
     errorActiveExportInProgress:
-      "Un export est déjà en cours. Veuillez attendre qu'il soit terminé.",
+      "Un export est déjà en cours. Veuillez attendre qu’il soit terminé.",
     errorConversationNotFound: "Conversation introuvable",
     errorNoOpinions:
-      "Cette conversation n'a pas de propositions à exporter. Ajoutez d'abord quelques propositions.",
+      "Cette conversation ne contient pas de propositions à exporter. Ajoutez d’abord quelques propositions.",
     errorUnsupportedConversationType:
-      "L'export n'est pas encore disponible pour les conversations de priorisation.",
-    exportFeatureDisabled: "La fonction d'export est désactivée",
+      "L’export n'est pas encore disponible pour les conversations de priorisation.",
+    exportFeatureDisabled: "La fonction d’export est désactivée",
   },
   "zh-Hans": {
+    generateFile: "生成文件",
     pageTitle: "导出对话",
-    pageDescription: "下载此对话的所有意见和投票的CSV导出。",
-    previousExports: "以前的导出",
+    pageDescription: "请选择导出文件的格式。",
+    format: "文件格式",
+    spreadsheet: "电子表格",
+    dataPackage: "供分析使用的数据包",
+    includeVotes: "如果 Agora 能核实哪些投票已计入结果，则导出相应的逐条投票记录",
+    previousExports: "导出记录",
     conversationLoadError: "无法加载对话详情。请重试。",
     exportRequestError: "无法创建导出。请重试。",
-    exportCooldownMinutes:
-      "导出冷却中。您可以在{minutes}分钟后请求另一个导出。",
-    exportCooldownSeconds: "导出冷却中。您可以在{seconds}秒后请求另一个导出。",
     viewConversation: "查看对话",
-    requestExportAriaLabel: "请求导出对话数据",
     errorActiveExportInProgress: "导出正在进行中。请等待完成。",
     errorConversationNotFound: "未找到对话",
     errorNoOpinions: "此对话没有可导出的意见。请先添加一些意见。",
@@ -226,16 +223,17 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "导出功能已禁用",
   },
   "zh-Hant": {
+    generateFile: "產生檔案",
     pageTitle: "匯出對話",
-    pageDescription: "下載此對話的所有意見和投票的CSV匯出。",
-    previousExports: "先前的匯出",
+    pageDescription: "請選擇匯出檔案的格式。",
+    format: "檔案格式",
+    spreadsheet: "試算表",
+    dataPackage: "供分析使用的資料套件",
+    includeVotes: "若 Agora 能確認哪些投票已計入結果，則匯出相應的逐筆投票紀錄",
+    previousExports: "匯出紀錄",
     conversationLoadError: "無法載入對話詳情。請重試。",
     exportRequestError: "無法建立匯出。請重試。",
-    exportCooldownMinutes:
-      "匯出冷卻中。您可以在{minutes}分鐘後請求另一個匯出。",
-    exportCooldownSeconds: "匯出冷卻中。您可以在{seconds}秒後請求另一個匯出。",
     viewConversation: "檢視對話",
-    requestExportAriaLabel: "請求匯出對話資料",
     errorActiveExportInProgress: "匯出正在進行中。請等待完成。",
     errorConversationNotFound: "未找到對話",
     errorNoOpinions: "此對話沒有可匯出的意見。請先新增一些意見。",
@@ -243,20 +241,20 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "匯出功能已停用",
   },
   ja: {
+    generateFile: "ファイルを作成",
     pageTitle: "会話をエクスポート",
-    pageDescription:
-      "この会話のすべての意見と投票のCSVエクスポートをダウンロードします。",
+    pageDescription: "エクスポートするファイルの形式を選んでください。",
+    format: "ファイル形式",
+    spreadsheet: "スプレッドシート",
+    dataPackage: "分析用データパッケージ",
+    includeVotes:
+      "Agora が集計に使われた票を確認できた場合に、個々の投票記録を含める",
     previousExports: "以前のエクスポート",
     conversationLoadError:
       "会話の詳細を読み込めませんでした。もう一度お試しください。",
     exportRequestError:
       "エクスポートの作成に失敗しました。もう一度お試しください。",
-    exportCooldownMinutes:
-      "エクスポートのクールダウン中です。{minutes}分後に別のエクスポートをリクエストできます。",
-    exportCooldownSeconds:
-      "エクスポートのクールダウン中です。{seconds}秒後に別のエクスポートをリクエストできます。",
     viewConversation: "会話を表示",
-    requestExportAriaLabel: "会話データのエクスポートをリクエスト",
     errorActiveExportInProgress:
       "エクスポートはすでに進行中です。完了するまでお待ちください。",
     errorConversationNotFound: "会話が見つかりません",
@@ -267,19 +265,19 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "エクスポート機能は無効です",
   },
   ky: {
+    generateFile: "Файл түзүү",
     pageTitle: "Талкууну экспорттоо",
-    pageDescription:
-      "Бул талкуунун бардык пикирлери жана добуштарынын CSV экспортун жүктөп алыңыз.",
+    pageDescription: "Экспорттолуучу файлдын форматын тандаңыз.",
+    format: "Файл форматы",
+    spreadsheet: "Электрондук жадыбал",
+    dataPackage: "Талдоо үчүн маалымат топтому",
+    includeVotes:
+      "Agora кайсы добуштар эсепке алынганын ырастай алса, ошол добуштардын ар бирин өзүнчө көрсөтүү",
     previousExports: "Мурунку экспорттор",
     conversationLoadError:
       "Талкуу маалыматтарын жүктөө ишке ашкан жок. Кайра аракет кылыңыз.",
     exportRequestError: "Экспортту түзүү ишке ашкан жок. Кайра аракет кылыңыз.",
-    exportCooldownMinutes:
-      "Экспорт күтүү режиминде. {minutes} мүнөттөн кийин башка экспорт сурай аласыз.",
-    exportCooldownSeconds:
-      "Экспорт күтүү режиминде. {seconds} секунддан кийин башка экспорт сурай аласыз.",
     viewConversation: "Талкууну көрүү",
-    requestExportAriaLabel: "Талкуу маалыматтарын экспорттоону суроо",
     errorActiveExportInProgress:
       "Экспорт мурунтан эле жүрүп жатат. Аяктаганча күтүңүз.",
     errorConversationNotFound: "Талкуу табылган жок",
@@ -290,20 +288,20 @@ export const exportPageTranslations: Record<
     exportFeatureDisabled: "Экспорт функциясы өчүрүлгөн",
   },
   ru: {
+    generateFile: "Создать файл",
     pageTitle: "Экспорт обсуждения",
-    pageDescription:
-      "Скачайте CSV-экспорт всех высказываний и голосов этого обсуждения.",
+    pageDescription: "Выберите формат файла для экспорта.",
+    format: "Формат файла",
+    spreadsheet: "Электронная таблица",
+    dataPackage: "Пакет данных для анализа",
+    includeVotes:
+      "Включить индивидуальные голоса, если Agora может проверить, какие из них вошли в подсчёт",
     previousExports: "Предыдущие экспорты",
     conversationLoadError:
       "Не удалось загрузить данные обсуждения. Пожалуйста, попробуйте ещё раз.",
     exportRequestError:
       "Не удалось создать экспорт. Пожалуйста, попробуйте ещё раз.",
-    exportCooldownMinutes:
-      "Период ожидания экспорта. Вы сможете запросить новый экспорт через {minutes} мин.",
-    exportCooldownSeconds:
-      "Период ожидания экспорта. Вы сможете запросить новый экспорт через {seconds} сек.",
     viewConversation: "Просмотреть обсуждение",
-    requestExportAriaLabel: "Запросить экспорт данных обсуждения",
     errorActiveExportInProgress:
       "Экспорт уже выполняется. Пожалуйста, дождитесь его завершения.",
     errorConversationNotFound: "Обсуждение не найдено",

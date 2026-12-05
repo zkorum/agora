@@ -12,7 +12,7 @@ export const activeExportBannerTranslations: Record<
   en: {
     message:
       "You have an export in progress. Please wait for it to complete before starting a new one.",
-    viewStatus: "View Export Status",
+    viewStatus: "View export status",
   },
   de: {
     message:
@@ -21,8 +21,8 @@ export const activeExportBannerTranslations: Record<
   },
   hi: {
     message:
-      "आपका निर्यात प्रगति पर है। कृपया नया शुरू करने से पहले इसे पूरा होने दें।",
-    viewStatus: "निर्यात स्थिति देखें",
+      "आपकी फ़ाइल तैयार हो रही है। नई फ़ाइल माँगने से पहले इसके तैयार होने तक प्रतीक्षा करें।",
+    viewStatus: "निर्यात की स्थिति देखें",
   },
   ar: {
     message:
@@ -32,17 +32,17 @@ export const activeExportBannerTranslations: Record<
   es: {
     message:
       "Tiene una exportación en progreso. Espere a que se complete antes de iniciar una nueva.",
-    viewStatus: "Ver Estado de Exportación",
+    viewStatus: "Ver el estado de la exportación",
   },
   fa: {
     message:
-      "شما یک صادرات در حال انجام دارید. لطفاً قبل از شروع مورد جدید، منتظر تکمیل آن بمانید.",
-    viewStatus: "مشاهده وضعیت صادرات",
+      "فایل خروجی شما در حال آماده‌سازی است. لطفاً پیش از درخواست خروجی تازه، صبر کنید تا آماده شود.",
+    viewStatus: "مشاهدهٔ وضعیت خروجی",
   },
   fr: {
     message:
       "Vous avez un export en cours. Veuillez attendre qu'il soit terminé avant d'en démarrer un nouveau.",
-    viewStatus: "Voir l'État de l'Export",
+    viewStatus: "Voir l’état de l’export",
   },
   "zh-Hans": {
     message: "您有一个正在进行的导出。请等待完成后再开始新的导出。",
@@ -54,18 +54,18 @@ export const activeExportBannerTranslations: Record<
   },
   he: {
     message:
-      "יש לך ייצוא בתהליך. אנא המתן לסיומו לפני שתתחיל חדש.",
+      "קובץ הייצוא שלכם בהכנה. המתינו לסיום לפני שתבקשו קובץ נוסף.",
     viewStatus: "צפייה בסטטוס הייצוא",
   },
   ja: {
     message:
       "エクスポートが進行中です。新しいエクスポートを開始する前に完了するまでお待ちください。",
-    viewStatus: "エクスポート状態を表示",
+    viewStatus: "エクスポートの状況を確認",
   },
   ky: {
     message:
       "Экспорттоо жүрүп жатат. Жаңысын баштоодон мурун аяктаганын күтүңүз.",
-    viewStatus: "Экспорт абалын көрүү",
+    viewStatus: "Экспорттун абалын көрүү",
   },
   ru: {
     message:

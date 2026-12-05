@@ -1,0 +1,166 @@
+import logging
+import os
+import signal
+import tempfile
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from pathlib import Path
+from threading import Event, Thread
+from typing import Protocol, assert_never, runtime_checkable
+
+import boto3
+from botocore.config import Config
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine, make_url
+
+from .capture import capture
+from .generated_models import ActivityExportFormat
+from .jobs import LEASE, AccessRevoked, Job, Superseded, claim, failed, publish, renew
+from .tables import Capture
+from .writers import SpreadsheetValueError, parquet_package, spreadsheet
+
+log = logging.getLogger("export_worker")
+
+
+@runtime_checkable
+class ObjectStore(Protocol):
+    def upload_file(
+        self, filename: str, bucket: str, key: str, /, *, ExtraArgs: dict[str, str]
+    ) -> None: ...
+    def delete_object(self, *, Bucket: str, Key: str) -> object: ...
+    def close(self) -> None: ...
+
+
+@contextmanager
+def attempt_directory() -> Iterator[Path]:
+    # openpyxl creates worksheet XML through tempfile and has no per-workbook directory option.
+    # This process runs one job at a time; the heartbeat thread only accesses PostgreSQL.
+    with tempfile.TemporaryDirectory(prefix="agora-export-") as directory:
+        previous = tempfile.tempdir
+        tempfile.tempdir = directory
+        try:
+            yield Path(directory)
+        finally:
+            tempfile.tempdir = previous
+
+
+def process(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
+    done, lost = Event(), Event()
+
+    def heartbeat() -> None:
+        while not done.wait(LEASE.total_seconds() / 4):
+            try:
+                if renew(engine, job=job):
+                    continue
+            except Exception as exc:
+                log.warning("Lease renewal failed: %s", type(exc).__name__)
+            lost.set()
+            return
+
+    thread = Thread(target=heartbeat, name="export-lease", daemon=True)
+    thread.start()
+    try:
+        with attempt_directory() as root:
+            with closing(Capture(root)) as out:
+                metadata = capture(engine, job=job, out=out)
+            if lost.is_set():
+                raise Superseded
+            if job.format is ActivityExportFormat.xlsx:
+                path = root / "activity.xlsx"
+                mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                spreadsheet(out, path=path, metadata=metadata)
+            elif job.format is ActivityExportFormat.parquet:
+                path = root / "activity-data.zip"
+                mime = "application/zip"
+                parquet_package(out, path=path, metadata=metadata)
+            else:
+                assert_never(job.format)
+            if lost.is_set():
+                raise Superseded
+            key = f"exports/conversations/native/{job.slug}/{job.token}/{path.name}"
+            s3.upload_file(
+                str(path),
+                bucket,
+                key,
+                ExtraArgs={
+                    "ContentType": mime,
+                    "ContentDisposition": f'attachment; filename="{path.name}"',
+                },
+            )
+            try:
+                publish(engine, job=job, key=key, size=path.stat().st_size, filename=path.name)
+            except (Superseded, AccessRevoked):
+                # This attempt positively lost the publish race. For ambiguous DB/network
+                # failures leave the key to bucket lifecycle rather than deleting a winner.
+                try:
+                    s3.delete_object(Bucket=bucket, Key=key)
+                except Exception as exc:
+                    log.warning("Unpublished upload left to lifecycle: %s", type(exc).__name__)
+                raise
+    finally:
+        done.set()
+        thread.join()
+
+
+def run_job(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
+    try:
+        process(engine, job=job, s3=s3, bucket=bucket)
+    except Superseded:
+        log.info("Export superseded")
+    except Exception as exc:
+        log.warning("Export failed category=%s attempt=%d", type(exc).__name__, job.attempt)
+        failed(
+            engine, job=job, retryable=not isinstance(exc, (AccessRevoked, SpreadsheetValueError))
+        )
+    else:
+        log.info("Export completed format=%s attempt=%d", job.format, job.attempt)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    bucket = os.environ["EXPORT_CONVOS_AWS_S3_BUCKET_NAME"]
+    s3 = boto3.client(
+        "s3",
+        region_name=os.environ["EXPORT_CONVOS_AWS_S3_REGION"],
+        config=Config(retries={"mode": "standard", "total_max_attempts": 4}),
+    )
+    if not isinstance(s3, ObjectStore):
+        raise TypeError("S3 client does not provide the required upload and deletion methods")
+    url = make_url(os.environ["CONNECTION_STRING"]).set(drivername="postgresql+psycopg")
+    engine = create_engine(
+        url,
+        pool_size=2,
+        max_overflow=0,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={
+            "connect_timeout": 10,
+            "options": "-c timezone=UTC -c statement_timeout=120000",
+        },
+    )
+    stop = Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    delay = 1
+    try:
+        while not stop.is_set():
+            try:
+                job = claim(engine)
+                if job == "retired":
+                    delay = 1
+                    continue
+                if job is not None:
+                    delay = 1
+                    run_job(engine, job=job, s3=s3, bucket=bucket)
+                    continue
+            except Exception as exc:
+                log.warning("Queue unavailable category=%s", type(exc).__name__)
+            stop.wait(delay)
+            delay = min(delay * 2, 5)
+    finally:
+        engine.dispose()
+        s3.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -6,7 +6,7 @@
 
 ### Implemented release strategy
 
-This checkout implements the final ticket-free API/frontend contracts in one coordinated release, rather than shipping the optional multi-release wire bridge below. Stop old API/import writers and run the normal Flyway migration: `V0116.1__retire_zupass.sql` follows V0116 and precedes V0117. Then deploy the rebuilt API/frontend/import worker together. Existing open tabs need to load the new bundle at cutover; do not run old strict-SSE clients against the final settings contract. Old ticket URLs retain SPA redirects; queued imports discard only the retired setting. No database tables or ticket/nullifier rows are hard-deleted. The database's legacy enums/columns remain storage-only, so Zupass retirement itself requires no schema-removal migration.
+This checkout implements the final ticket-free API/frontend contracts in one coordinated release, rather than shipping the optional multi-release wire bridge below. Stop old API/import writers and run the normal Flyway migration: `V0117.0.0.1__retire_zupass.sql` follows V0116 and precedes V0117. Then deploy the rebuilt API/frontend/import worker together. Existing open tabs need to load the new bundle at cutover; do not run old strict-SSE clients against the final settings contract. Old ticket URLs retain SPA redirects; queued imports discard only the retired setting. No database tables or ticket/nullifier rows are hard-deleted. The database's legacy enums/columns remain storage-only, so Zupass retirement itself requires no schema-removal migration.
 
 ## 1. Intended behavior
 

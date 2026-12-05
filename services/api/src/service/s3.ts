@@ -52,8 +52,7 @@ export async function uploadToS3({
     s3Key,
     buffer,
     bucketName,
-    fileName,
-    contentType = "text/csv",
+    contentType,
     checksumSha256,
     contentEncoding,
     abortSignal,
@@ -62,8 +61,7 @@ export async function uploadToS3({
     s3Key: string;
     buffer: Buffer;
     bucketName: string;
-    fileName?: string;
-    contentType?: string;
+    contentType: string;
     checksumSha256?: string;
     contentEncoding?: "gzip" | "br";
     abortSignal?: AbortSignal;
@@ -77,9 +75,6 @@ export async function uploadToS3({
             ContentType: contentType,
             ContentEncoding: contentEncoding,
             ChecksumSHA256: checksumSha256,
-            ContentDisposition: fileName
-                ? `attachment; filename="${fileName}"`
-                : undefined,
         }),
         { abortSignal: abortSignal ?? AbortSignal.timeout(60_000) },
     );

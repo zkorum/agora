@@ -17,8 +17,8 @@ import {
 
 export const source = "20261127170000_coordinated_activity_upgrade";
 const sourceSha256 =
-    "617ef45581d199f65981fc75cc998a6c1789f06f3d8d50968089450997f605ba";
-const baseName = `V0117__${source}.sql`;
+    "0ecddf5ca41bfc4710ab193dab4451b5a58dc7bd4086c3b6738387e1663ea14e";
+const baseName = `V0117.0.0.2__${source}.sql`;
 const delimiter = "--> statement-breakpoint";
 const legacyContextGuard = `DO $$
 BEGIN
@@ -262,8 +262,8 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         enumOperations !== 6 ||
         roleColumns !== 1 ||
         legacyDrops !== 1 ||
-        omittedIndexOperations !== 188 ||
-        omittedChecks !== 116 ||
+        omittedIndexOperations !== 192 ||
+        omittedChecks !== 117 ||
         concurrentBuilds !== 31
     ) {
         throw new Error(

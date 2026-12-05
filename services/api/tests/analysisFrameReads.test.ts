@@ -11,11 +11,6 @@ import {
 } from "../src/service/comment.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "../src/service/conversationViewSnapshot.js";
 import { getDescriptionTextsByGroupId } from "../src/service/opinionGroupAnalysis.js";
-import {
-    commentHeaders,
-    commentsGenerator,
-} from "../src/service/conversationExport/generators/comments.js";
-import { createExportParticipantMap } from "../src/service/conversationExport/generators/participantMap.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto, type AnalysisFrameKey } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
@@ -710,95 +705,6 @@ describe("published analysis frame reads", () => {
                 })
             ).frameKey,
         ).toEqual(newer);
-    });
-
-    it("fresh exports omit deleted-account personal statements and unlink surviving seeds", async () => {
-        const frame = await publishedFrame();
-        const generate = (participantMap = createExportParticipantMap()) =>
-            commentsGenerator.generate({
-                db: withReplicas(db, [replicaDb]),
-                conversationId: frame.viewValues.conversationId,
-                conversationSlugId: frame.conversationSlugId,
-                participantMap,
-                exportAccessLevel: "public",
-            });
-        const empty = await generate();
-        expect(empty.recordCount).toBe(0);
-        expect(empty.csvBuffer.toString("utf8")).toBe(commentHeaders.join(","));
-        const author = first(
-            await db
-                .insert(schema.userTable)
-                .values({
-                    id: randomUUID(),
-                    username: randomUUID().slice(0, 16),
-                })
-                .returning(),
-        );
-        for (const isSeed of [false, true]) {
-            const opinion = first(
-                await db
-                    .insert(schema.opinionTable)
-                    .values({
-                        slugId: randomUUID().slice(0, 8),
-                        conversationId: frame.viewValues.conversationId,
-                        authorId: author.id,
-                        isSeed,
-                    })
-                    .returning(),
-            );
-            const content = first(
-                await db
-                    .insert(schema.opinionContentTable)
-                    .values({
-                        opinionId: opinion.id,
-                        conversationContentId:
-                            frame.viewValues.conversationContentId,
-                        content: isSeed
-                            ? "=Surviving project seed"
-                            : "Private personal source",
-                    })
-                    .returning(),
-            );
-            await db
-                .update(schema.opinionTable)
-                .set({ currentContentId: content.id })
-                .where(eq(schema.opinionTable.id, opinion.id));
-            if (isSeed) {
-                await db.insert(schema.analysisSnapshotOpinionTable).values({
-                    analysisSnapshotId: frame.frameKey.analysisSnapshotId,
-                    opinionId: opinion.id,
-                    localOpinionIndex: 0,
-                    numAgrees: 2,
-                    numPasses: 3,
-                });
-            }
-        }
-        const active = await generate();
-        expect(active.recordCount).toBe(2);
-        const activeCsv = active.csvBuffer.toString("utf8");
-        expect(activeCsv).toContain(
-            `,0,${author.username},0,0,0,0,0,Private personal source`,
-        );
-        expect(activeCsv).toContain(
-            ",0,Seed statement,2,0,3,5,0,'=Surviving project seed",
-        );
-
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true })
-            .where(eq(schema.userTable.id, author.id));
-        const participantMap = createExportParticipantMap();
-        const result = await generate(participantMap);
-        expect(result.recordCount).toBe(1);
-        const csv = result.csvBuffer.toString("utf8");
-        expect(csv).not.toContain("Private personal source");
-        expect(csv).not.toContain(author.username);
-        expect(csv).toContain(
-            ",0,,Seed statement,2,0,3,5,0,'=Surviving project seed",
-        );
-        expect(
-            participantMap.getOrCreateExportParticipantId({ userId: "active" }),
-        ).toBe(0);
     });
 
     it("serves ready labels in a genuinely read-only transaction", async () => {
