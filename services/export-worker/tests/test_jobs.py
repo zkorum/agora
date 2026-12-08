@@ -24,14 +24,10 @@ from export_worker.jobs import (
 
 @pytest.fixture
 def engine(postgres_db: Engine) -> Engine:
-    seed_generation(postgres_db)
-    return postgres_db
-
-
-def seed_generation(db: Engine) -> None:
+    db = postgres_db
     with db.begin() as conn:
         tables = [
-            model.__table__
+            m.Base.metadata.tables[model.__tablename__]
             for model in (
                 m.ConversationExportGeneration,
                 m.ConversationExportArtifact,
@@ -94,32 +90,41 @@ def seed_generation(db: Engine) -> None:
                 created_at=now,
             )
         )
+    return db
 
 
-@pytest.mark.parametrize("catch_up", [True, False])
-def test_capture_after_replica_lag(engine, replica_db, monkeypatch, catch_up):
-    # Separate schemas let the reader expose a prior lease for the same generation.
-    seed_generation(replica_db)
-    prior = claim(replica_db)
+@pytest.mark.parametrize("replay", ["before_claim", "during_wait", "still_behind"])
+def test_capture_uses_replica_after_request_replays(
+    engine: Engine, replica_db: Engine, monkeypatch: pytest.MonkeyPatch, replay: str
+) -> None:
+    request = m.Base.metadata.tables[m.ConversationExportRequest.__tablename__]
+    request.create(replica_db)
+
+    def replay_request() -> None:
+        with engine.connect() as writer, replica_db.begin() as reader:
+            row = writer.execute(select(request)).mappings().one()
+            reader.execute(insert(request), dict(row))
+
+    if replay == "before_claim":
+        replay_request()
     job = claim(engine)
-    assert isinstance(prior, Job) and isinstance(job, Job) and prior.token != job.token
-    waits = []
+    assert isinstance(job, Job)
+    waits: list[float] = []
 
     def replay_during_wait(delay: float) -> None:
         waits.append(delay)
-        if catch_up:
-            with replica_db.begin() as conn:
-                conn.execute(update(m.ConversationExportGeneration).values(lease_token=job.token))
+        if replay == "during_wait":
+            replay_request()
 
     monkeypatch.setattr("export_worker.capture.sleep", replay_during_wait)
-    expected = replica_db if catch_up else engine
+    expected = engine if replay == "still_behind" else replica_db
     with capture_session(engine, replica=replica_db, job=job) as session:
         assert session.get_bind() is expected
-        # A concurrent commit after the claim check must not change the capture's view.
+        # A concurrent commit after the routing check must not change the capture's view.
         with expected.begin() as conn:
             conn.execute(update(m.ConversationExportRequest).values(deleted_at=func.now()))
-        assert session.scalar(select(m.ConversationExportRequest.deleted_at)) is None
-    assert waits == [0.5]
+        assert session.scalars(select(m.ConversationExportRequest.deleted_at)).one() is None
+    assert waits == ([] if replay == "before_claim" else [0.5])
 
 
 def test_concurrent_claim_and_stale_publish(engine):
@@ -152,11 +157,20 @@ def test_concurrent_claim_and_stale_publish(engine):
         assert conn.scalar(select(m.ConversationExportArtifact.s3_key)) is None
 
 
-def test_deleted_request_cannot_publish(engine):
+def test_deleted_request_cannot_capture_or_publish(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
     job = claim(engine)
     assert isinstance(job, Job)
     with engine.begin() as conn:
         conn.execute(update(m.ConversationExportRequest).values(deleted_at=func.now()))
+
+    def unexpected_wait(_: float) -> None:
+        pytest.fail("The deleted request is visible; waiting for replay cannot help")
+
+    monkeypatch.setattr("export_worker.capture.sleep", unexpected_wait)
+    with pytest.raises(Superseded), capture_session(engine, replica=engine, job=job):
+        pytest.fail("A deleted request must not begin capture")
     assert not renew(engine, job=job)
     with pytest.raises(Superseded):
         publish(engine, job=job, key="deleted", size=1, filename="deleted.xlsx")
@@ -190,7 +204,8 @@ def test_publication_requires_current_owner_access(engine, revoked):
         m.ProjectOrganizationOwnership,
         m.OrganizationMembershipAllProjectCapability,
     ]
-    m.Base.metadata.create_all(engine, tables=[model.__table__ for model in models])
+    tables = [m.Base.metadata.tables[model.__tablename__] for model in models]
+    m.Base.metadata.create_all(engine, tables=tables)
     now = datetime.now()
     timestamps = {"created_at": now, "updated_at": now}
     with engine.begin() as conn:

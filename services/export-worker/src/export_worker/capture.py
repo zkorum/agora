@@ -17,7 +17,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from . import generated_models as m
-from .jobs import Job, Superseded, lease_matches, require_access
+from .jobs import Job, Superseded, active_request, lease_matches, require_access
 from .tables import ActivityMetadata, Capture, ExportMetadata
 
 log = logging.getLogger(__name__)
@@ -644,32 +644,40 @@ def verified_votes(
     return "Included"
 
 
-def begin_claim_snapshot(session: Session, *, job: Job) -> bool:
+def begin_capture_snapshot(session: Session) -> None:
     _ = session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-    # Seeing this attempt's token on a physical replica proves it replayed the primary claim.
-    generation = select(m.ConversationExportGeneration.id).where(lease_matches(job))
-    return session.scalar(generation) is not None
 
 
 @contextmanager
 def capture_session(primary: Engine, *, replica: Engine | None, job: Job) -> Generator[Session]:
     if replica is not None:
+        # A physical replica that sees the request has replayed everything committed
+        # before enqueue. Capture does not need the later claim to have replayed.
+        request_state = select(active_request()).where(
+            m.ConversationExportRequest.id == job.request_id
+        )
         for attempt in range(2):
             if attempt:
                 sleep(0.5)
             with Session(replica) as session, session.begin():
                 try:
-                    visible = begin_claim_snapshot(session, job=job)
+                    begin_capture_snapshot(session)
+                    is_active = session.scalar(request_state)
                 except OperationalError:
                     session.rollback()
                     log.warning("Export replica unavailable; using primary")
                     break
-                if visible:
+                if is_active:
                     yield session
                     return
+                if is_active is False:
+                    # The request has replayed. Check its current lease on the writer.
+                    break
 
     with Session(primary) as session, session.begin():
-        if not begin_claim_snapshot(session, job=job):
+        begin_capture_snapshot(session)
+        generation = select(m.ConversationExportGeneration.id).where(lease_matches(job))
+        if session.scalar(generation) is None:
             raise Superseded
         yield session
 
