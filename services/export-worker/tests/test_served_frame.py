@@ -12,6 +12,7 @@ from export_worker.jobs import Job, latest_export_view
 def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_db):
     models = (
         m.Conversation,
+        m.PolisConversationConfig,
         m.AnalysisInputSnapshot,
         m.AnalysisSnapshot,
         m.AnalysisSnapshotResult,
