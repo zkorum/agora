@@ -23,6 +23,7 @@ from agora_analysis_worker_shared.analysis_lifecycle import (
 )
 from agora_analysis_worker_shared.generated_models import (
     AnalysisCompressionEnum,
+    AnalysisExportVoteSource,
     AnalysisInputSnapshot,
     AnalysisInsufficientDataReasonEnum,
     AnalysisResultOutcomeEnum,
@@ -31,6 +32,8 @@ from agora_analysis_worker_shared.generated_models import (
     AnalysisSnapshotResult,
     AnalysisWorkState,
     Conversation,
+    ConversationExportDisclosure,
+    ConversationParticipant,
     ConversationType,
     ConversationViewSnapshot,
     ConversationViewSnapshotCheckpointReason,
@@ -61,6 +64,7 @@ from agora_analysis_worker_shared.generated_models import (
     SurveyAnswer,
     SurveyAnswerOption,
     SurveyConfig,
+    SurveyExportAnswer,
     SurveyQuestion,
     SurveyQuestionContent,
     SurveyQuestionOption,
@@ -1093,7 +1097,7 @@ def upsert_input_snapshots_batch(
         (snapshot.conversation_id, snapshot.data_generation, snapshot.input_hash)
         for snapshot in snapshots
     ]
-    existing_query = select(
+    stored_query = select(
         AnalysisInputSnapshot.id,
         AnalysisInputSnapshot.conversation_id,
         AnalysisInputSnapshot.data_generation,
@@ -1107,28 +1111,14 @@ def upsert_input_snapshots_batch(
     )
 
     with Session(engine) as session:
-        existing_rows = session.execute(existing_query).all()
-        existing_by_key = {
-            (row.conversation_id, row.data_generation, row.input_hash): StoredInputSnapshot(
-                id=row.id,
-                conversation_id=row.conversation_id,
-                data_generation=row.data_generation,
-                input_hash=row.input_hash,
-            )
-            for row in existing_rows
-        }
-
+        existing_rows = session.execute(stored_query).tuples().all()
+        existing_keys = {(cid, generation, digest) for _, cid, generation, digest in existing_rows}
         snapshots_to_insert = [
-            snapshot
-            for snapshot in snapshots
-            if (snapshot.conversation_id, snapshot.data_generation, snapshot.input_hash)
-            not in existing_by_key
+            s for key, s in zip(snapshot_keys, snapshots, strict=True) if key not in existing_keys
         ]
-
-        inserted_by_key: dict[tuple[int, int, str], StoredInputSnapshot] = {}
         if snapshots_to_insert:
-            insert_query = (
-                sqlalchemy_insert(AnalysisInputSnapshot)
+            session.execute(
+                pg_insert(AnalysisInputSnapshot)
                 .values(
                     [
                         {
@@ -1145,33 +1135,87 @@ def upsert_input_snapshots_batch(
                         for snapshot in snapshots_to_insert
                     ]
                 )
-                .returning(
-                    AnalysisInputSnapshot.id,
-                    AnalysisInputSnapshot.conversation_id,
-                    AnalysisInputSnapshot.data_generation,
-                    AnalysisInputSnapshot.input_hash,
+                .on_conflict_do_nothing(
+                    index_elements=[
+                        AnalysisInputSnapshot.conversation_id,
+                        AnalysisInputSnapshot.data_generation,
+                        AnalysisInputSnapshot.input_hash,
+                    ]
                 )
             )
-            inserted_rows = session.execute(insert_query).all()
-            inserted_by_key = {
-                (row.conversation_id, row.data_generation, row.input_hash): StoredInputSnapshot(
-                    id=row.id,
-                    conversation_id=row.conversation_id,
-                    data_generation=row.data_generation,
-                    input_hash=row.input_hash,
-                )
-                for row in inserted_rows
-            }
-
+            # A concurrent insertion can win the conflict. Read the winner in
+            # the same writer transaction rather than updating its matrix blob.
+            existing_rows = session.execute(stored_query).tuples().all()
         session.commit()
+    return {
+        cid: StoredInputSnapshot(
+            id=id_, conversation_id=cid, data_generation=generation, input_hash=digest
+        )
+        for id_, cid, generation, digest in existing_rows
+    }
 
-    stored_by_conversation_id: dict[int, StoredInputSnapshot] = {}
-    for snapshot in snapshots:
-        key = (snapshot.conversation_id, snapshot.data_generation, snapshot.input_hash)
-        stored = existing_by_key.get(key) or inserted_by_key[key]
-        stored_by_conversation_id[snapshot.conversation_id] = stored
 
-    return stored_by_conversation_id
+def _persist_export_vote_sources(
+    session: Session, *, input_id: int, snapshot: PreparedInputSnapshot
+) -> None:
+    # Create personal links only when the corresponding analysis result commits.
+    # The numerical input can outlive a failed or superseded computation.
+    for chunk in _iter_chunks(snapshot.votes, chunk_size=_max_rows_per_insert(column_count=4)):
+        revisions = [vote.revision_id for vote in chunk if vote.revision_id is not None]
+        if not revisions:
+            continue
+        retained = dict(
+            session.execute(
+                select(VoteContent.id, ConversationParticipant.user_id)
+                .join(Vote, Vote.id == VoteContent.vote_id)
+                .outerjoin(
+                    ConversationParticipant,
+                    and_(
+                        ConversationParticipant.id == Vote.participant_id,
+                        ConversationParticipant.user_id == Vote.author_id,
+                    ),
+                )
+                .where(VoteContent.id.in_(revisions), Vote.current_content_id.is_not(None))
+                .order_by(VoteContent.id)
+                .with_for_update(of=VoteContent, read=True, key_share=True)
+            )
+            .tuples()
+            .all()
+        )
+        if len(retained) != len(revisions):
+            session.execute(
+                update(AnalysisInputSnapshot)
+                .where(
+                    AnalysisInputSnapshot.id == input_id,
+                    AnalysisInputSnapshot.export_votes_revoked_at.is_(None),
+                )
+                .values(export_votes_revoked_at=func.now())
+            )
+        values = [
+            {
+                "input_snapshot_id": input_id,
+                "participant_index": vote.local_participant_index,
+                "opinion_index": vote.local_opinion_index,
+                "revision_id": vote.revision_id,
+            }
+            for vote in chunk
+            if vote.revision_id is not None
+            and retained.get(vote.revision_id)
+            == snapshot.participants[vote.local_participant_index].user_id
+        ]
+        if values:
+            statement = pg_insert(AnalysisExportVoteSource).values(values)
+            session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[
+                        AnalysisExportVoteSource.input_snapshot_id,
+                        AnalysisExportVoteSource.participant_index,
+                        AnalysisExportVoteSource.opinion_index,
+                    ],
+                    set_={"revision_id": statement.excluded.revision_id},
+                    where=AnalysisExportVoteSource.revision_id.is_(None),
+                )
+            )
 
 
 def fetch_variants_by_spec_ids(
@@ -2890,6 +2934,18 @@ def persist_survey_aggregate_snapshots(
     snapshot_id_by_conversation_id: dict[int, int],
     populations_by_conversation_id: dict[int, SurveyAggregatePopulation],
 ) -> dict[int, int]:
+    # Withdrawals scrub saved answers under the exclusive side of this lock.
+    # Don't reinsert an answer loaded just before a withdrawal committed.
+    session.execute(
+        select(ConversationExportDisclosure.conversation_id)
+        .where(
+            ConversationExportDisclosure.conversation_id.in_(
+                [claim.conversation_id for claim in claims]
+            )
+        )
+        .order_by(ConversationExportDisclosure.conversation_id)
+        .with_for_update(read=True)
+    ).all()
     configs_by_conversation_id = _fetch_active_survey_configs(
         session,
         conversation_ids=[claim.conversation_id for claim in claims],
@@ -2932,6 +2988,7 @@ def persist_survey_aggregate_snapshots(
                         conversation_id
                     ].current_revision,
                     "suppression_threshold": PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
+                    "export_answers_captured": True,
                 }
                 for conversation_id in aggregate_by_conversation_id
             ]
@@ -2941,6 +2998,63 @@ def persist_survey_aggregate_snapshots(
     aggregate_snapshot_id_by_conversation_id = {
         row.conversation_id: row.id for row in snapshot_rows
     }
+
+    answer_values: list[dict[str, object]] = []
+    for conversation_id, aggregate_id in aggregate_snapshot_id_by_conversation_id.items():
+        config = configs_by_conversation_id[conversation_id]
+        counted = populations_by_conversation_id[conversation_id].participant_ids
+        for response in responses_by_conversation_id.get(conversation_id, []):
+            if response.participant_id not in counted or response.withdrawn:
+                continue
+            if not config.is_optional and not is_survey_response_complete_valid(
+                config=config, response=response
+            ):
+                continue
+            base: dict[str, object] = {
+                "snapshot_id": aggregate_id,
+                "response_id": response.response_id,
+                "completed": response.completed,
+                "answer_id": None,
+                "question_content_id": None,
+                "option_content_id": None,
+                "option_selection_id": None,
+                "answer_text": None,
+                "other_text": None,
+            }
+            for question in config.questions:
+                answer = response.answers_by_question_id.get(question.id)
+                if (
+                    answer is None
+                    or answer.answered_question_semantic_version
+                    != question.current_semantic_version
+                ):
+                    continue
+                fields = {
+                    **base,
+                    "answer_id": answer.answer_id,
+                    "question_content_id": question.content_id,
+                }
+                if question.question_type.value == "choice" and answer.option_slug_ids:
+                    for option in question.options:
+                        selection = answer.selections.get(option.slug_id)
+                        if selection is not None:
+                            answer_values.append(
+                                {
+                                    **fields,
+                                    "option_content_id": option.content_id,
+                                    "option_selection_id": selection[0],
+                                    "other_text": selection[1] if option.allows_text else None,
+                                }
+                            )
+                else:
+                    text = answer.export_text()
+                    if text is not None or config.is_optional or not question.is_required:
+                        answer_values.append({**fields, "answer_text": text})
+            # Completion survives clearing the last answer, but not withdrawal of the response.
+            if response.completed:
+                answer_values.append(base)
+    for chunk in _iter_chunks(answer_values, chunk_size=_max_rows_per_insert(column_count=9)):
+        session.execute(sqlalchemy_insert(SurveyExportAnswer).values(chunk))
 
     # An empty SQLAlchemy multi-row insert becomes DEFAULT VALUES, not a no-op.
     question_values: list[dict[str, object]] = [
@@ -3150,6 +3264,7 @@ def _fetch_active_survey_configs(
             SurveyQuestion.is_required,
             SurveyQuestion.is_public_aggregate_suppression_enabled,
             SurveyQuestionContent.question_text,
+            SurveyQuestionContent.id.label("content_id"),
             SurveyQuestionContent.constraints,
         )
         .join(
@@ -3180,6 +3295,8 @@ def _fetch_active_survey_configs(
                 SurveyQuestionOption.slug_id,
                 SurveyQuestionOption.display_order,
                 SurveyQuestionOptionContent.option_text,
+                SurveyQuestionOptionContent.id.label("content_id"),
+                SurveyQuestionOption.allows_text,
             )
             .join(
                 SurveyQuestionOptionContent,
@@ -3204,6 +3321,8 @@ def _fetch_active_survey_configs(
                     slug_id=row.slug_id,
                     display_order=row.display_order,
                     option_text=row.option_text,
+                    content_id=row.content_id,
+                    allows_text=row.allows_text,
                 )
             )
 
@@ -3217,6 +3336,7 @@ def _fetch_active_survey_configs(
                 display_order=row.display_order,
                 question_type=row.question_type,
                 question_text=row.question_text,
+                content_id=row.content_id,
                 is_required=row.is_required,
                 is_public_aggregate_suppression_enabled=(
                     row.is_public_aggregate_suppression_enabled
@@ -3252,6 +3372,7 @@ def _fetch_survey_responses(
             SurveyResponse.conversation_id,
             SurveyResponse.participant_id,
             SurveyResponse.withdrawn_at,
+            SurveyResponse.completed_at,
         )
         .join(User, User.id == SurveyResponse.participant_id)
         .where(
@@ -3301,11 +3422,14 @@ def _fetch_survey_responses(
         option_slug_ids_by_answer_id: dict[int, list[str]] = {
             answer_id: [] for answer_id in answer_ids
         }
+        selections: dict[int, dict[str, tuple[int, str | None]]] = {}
         if answer_ids:
             option_rows = session.execute(
                 select(
                     SurveyAnswerOption.survey_answer_id,
                     SurveyQuestionOption.slug_id,
+                    SurveyAnswerOption.id,
+                    SurveyAnswerOption.text_value_plain_text,
                 )
                 .join(
                     SurveyQuestionOption,
@@ -3321,6 +3445,10 @@ def _fetch_survey_responses(
                 )
             ).all()
             for row in option_rows:
+                selections.setdefault(row.survey_answer_id, {})[row.slug_id] = (
+                    row.id,
+                    row.text_value_plain_text,
+                )
                 option_slug_ids_by_answer_id.setdefault(row.survey_answer_id, []).append(
                     row.slug_id
                 )
@@ -3333,6 +3461,8 @@ def _fetch_survey_responses(
                 option_slug_ids=option_slug_ids_by_answer_id.get(row.id, []),
                 text_value_html=row.text_value_html,
                 text_value_plain_text=row.text_value_plain_text,
+                answer_id=row.id,
+                selections=selections.get(row.id, {}),
             )
 
     responses_by_conversation_id: dict[int, list[SurveyResponseSnapshot]] = {
@@ -3343,6 +3473,8 @@ def _fetch_survey_responses(
             SurveyResponseSnapshot(
                 participant_id=row.participant_id,
                 withdrawn=row.withdrawn_at is not None,
+                response_id=row.id,
+                completed=row.completed_at is not None,
                 answers_by_question_id=answers_by_response_id.get(row.id, {}),
             )
         )
@@ -3354,6 +3486,60 @@ def _parse_string_object_dict(value: object) -> dict[str, object]:
         return STRING_OBJECT_DICT_ADAPTER.validate_python(value)
     except ValidationError:
         return {}
+
+
+def _persist_uncounted_snapshot_opinions(session: Session, *, snapshot_ids: list[int]) -> None:
+    # Preserve the numerical matrix's column numbers. Statements with no counted
+    # votes at this checkpoint follow those columns and have zero totals.
+    stat = AnalysisSnapshotOpinion
+    last_column = (
+        select(func.coalesce(func.max(stat.local_opinion_index), -1))
+        .where(stat.analysis_snapshot_id == AnalysisSnapshot.id)
+        .correlate(AnalysisSnapshot)
+        .scalar_subquery()
+    )
+    rows = (
+        select(
+            AnalysisSnapshot.id,
+            Opinion.id,
+            Opinion.current_content_id,
+            last_column
+            + func.row_number().over(partition_by=AnalysisSnapshot.id, order_by=Opinion.id),
+        )
+        .select_from(AnalysisSnapshot)
+        .join(Opinion, Opinion.conversation_id == AnalysisSnapshot.conversation_id)
+        .join(User, User.id == Opinion.author_id)
+        .where(
+            AnalysisSnapshot.id.in_(snapshot_ids),
+            current_opinion_source_condition(),
+            ~select(OpinionModeration.id)
+            .where(
+                OpinionModeration.opinion_id == Opinion.id,
+                OpinionModeration.deleted_at.is_(None),
+                OpinionModeration.moderation_action == OpinionModerationAction.hide,
+            )
+            .exists(),
+            ~select(stat.id)
+            .where(
+                stat.analysis_snapshot_id == AnalysisSnapshot.id,
+                stat.opinion_id == Opinion.id,
+            )
+            .exists(),
+        )
+    )
+    session.execute(
+        sqlalchemy_insert(stat).from_select(
+            ["analysis_snapshot_id", "opinion_id", "opinion_content_id", "local_opinion_index"],
+            rows,
+        )
+    )
+
+
+def _checkpoint_session(engine: Engine) -> Session:
+    # Config, responses and selections are separate queries. Ordinary answer
+    # edits must not mix two committed states into one published checkpoint.
+    isolation = "REPEATABLE READ" if engine.dialect.name == "postgresql" else "SERIALIZABLE"
+    return Session(engine.execution_options(isolation_level=isolation))
 
 
 def persist_empty_vote_matrix_results_batch(
@@ -3369,7 +3555,7 @@ def persist_empty_vote_matrix_results_batch(
     computed_at = datetime.now(UTC)
     opinion_group_spec_ids = sorted({claim.opinion_group_spec_id for claim in claims})
 
-    with Session(engine) as session:
+    with _checkpoint_session(engine) as session:
         permitted_ids = permitted_publication_claim_ids(session, claims=claims)
         claims = [claim for claim in claims if claim.id in permitted_ids]
         if not claims:
@@ -3413,6 +3599,7 @@ def persist_empty_vote_matrix_results_batch(
                         ].id,
                         "data_generation": claim.data_generation,
                         "computed_at": computed_at,
+                        "export_inputs_captured": True,
                     }
                     for claim in claims
                 ]
@@ -3421,6 +3608,9 @@ def persist_empty_vote_matrix_results_batch(
         )
         snapshot_rows = session.execute(snapshot_insert).all()
         snapshot_id_by_conversation_id = {row.conversation_id: row.id for row in snapshot_rows}
+        _persist_uncounted_snapshot_opinions(
+            session, snapshot_ids=list(snapshot_id_by_conversation_id.values())
+        )
 
         result_insert = (
             sqlalchemy_insert(AnalysisSnapshotResult)
@@ -3597,7 +3787,7 @@ def persist_computed_analysis_results_batch(
         )
 
     computed_at = datetime.now(UTC)
-    with Session(engine) as session:
+    with _checkpoint_session(engine) as session:
         permitted_ids = permitted_publication_claim_ids(session, claims=claims)
         claims = [claim for claim in claims if claim.id in permitted_ids]
         if not claims:
@@ -3642,6 +3832,7 @@ def persist_computed_analysis_results_batch(
                         ].id,
                         "data_generation": claim.data_generation,
                         "computed_at": computed_at,
+                        "export_inputs_captured": True,
                     }
                     for claim in claims
                 ]
@@ -3663,6 +3854,11 @@ def persist_computed_analysis_results_batch(
         for claim in claims:
             snapshot = prepared_input_snapshots_by_conversation_id[claim.conversation_id]
             bundle = bundles_by_conversation_id[claim.conversation_id]
+            _persist_export_vote_sources(
+                session,
+                input_id=stored_input_snapshots_by_conversation_id[claim.conversation_id].id,
+                snapshot=snapshot,
+            )
             opinion_by_local_index = {
                 opinion.local_opinion_index: opinion for opinion in snapshot.opinions
             }
@@ -3722,6 +3918,9 @@ def persist_computed_analysis_results_batch(
                 "[MathUpdaterDB] Inserted analysis_snapshot_opinion rows=%d",
                 inserted_snapshot_opinion_count,
             )
+        _persist_uncounted_snapshot_opinions(
+            session, snapshot_ids=list(snapshot_id_by_conversation_id.values())
+        )
 
         result_insert = (
             sqlalchemy_insert(AnalysisSnapshotResult)

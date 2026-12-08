@@ -774,6 +774,8 @@ CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organ
 
 CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" USING btree ("slug") WHERE "project"."deleted_at" IS NULL;
 
+CREATE INDEX "vote_content_vote_idx" ON "vote_content" USING btree ("vote_id");
+
 CREATE INDEX "vote_authorId_idx" ON "vote" USING btree ("author_id");
 
 CREATE INDEX "vote_author_active_updated_id_idx" ON "vote" USING btree ("author_id","updated_at" DESC,"id" DESC) WHERE "vote"."current_content_id" is not null;

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import zstandard as zstd
@@ -42,6 +42,7 @@ class SnapshotVote:
     local_participant_index: int
     local_opinion_index: int
     vote: int
+    revision_id: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -117,13 +118,14 @@ def prepare_input_snapshot(
                 local_participant_index=local_participant_index_by_id[row.user_id],
                 local_opinion_index=local_opinion_index_by_id[row.opinion_id],
                 vote=_vote_to_numeric(row.vote),
+                revision_id=row.vote_revision_id,
             )
             for row in rows
         ],
         key=lambda vote: (vote.local_participant_index, vote.local_opinion_index),
     )
 
-    payload = {
+    payload: dict[str, object] = {
         "schema_version": 1,
         "conversation_id": conversation_id,
         "data_generation": data_generation,
@@ -138,17 +140,17 @@ def prepare_input_snapshot(
             for vote in votes
         ],
     }
-    # Export can verify source revision identity, not merely an equal pattern of choices.
-    # Hash sorted PostgreSQL int4 IDs as unsigned, four-byte big-endian integers.
-    revision_ids = sorted(row.vote_revision_id for row in rows if row.vote_revision_id is not None)
+    # Bind revisions to their matrix cells, not just to an unordered set of IDs.
+    # Two equal numerical rows can belong to different participants.
+    hasher = hashlib.sha256()
     revision_digest = None
-    if len(revision_ids) == len(rows):
-        hasher = hashlib.sha256()
-        for revision in revision_ids:
-            hasher.update(revision.to_bytes(4, "big"))
+    for vote in votes:
+        if vote.revision_id is None:
+            break
+        hasher.update(vote.revision_id.to_bytes(4, "big"))
+    else:
         revision_digest = hasher.hexdigest()
-        # Two captures with identical numerical votes can still refer to different revisions.
-        payload["vote_revision_digest"] = revision_digest
+        payload["ordered_vote_revision_digest"] = revision_digest
     raw_payload = canonical_json_bytes(payload)
     compressed_payload = zstd.ZstdCompressor(level=3).compress(raw_payload)
 

@@ -945,6 +945,8 @@ export const exportFailureReasonEnum = pgEnum("export_failure_reason_enum", [
     "processing_error",
     "timeout",
     "server_restart",
+    "snapshot_deleted",
+    "snapshot_incomplete",
 ]);
 
 // Import failure reasons (for status="failed")
@@ -4104,6 +4106,7 @@ export const contentTranslationWorkTable = pgTable(
  * different detached participants must never share a placeholder account.
  */
 /** @service api, shared-analysis-worker, import-worker */
+/** @service export-worker */
 export const conversationParticipantTable = pgTable(
     "conversation_participant",
     {
@@ -4184,22 +4187,26 @@ export const voteTable = pgTable(
 
 /** @service shared-analysis-worker, import-worker */
 /** @service export-worker */
-export const voteContentTable = pgTable("vote_content", {
-    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-    voteId: integer("vote_id") //
-        .notNull()
-        .references(() => voteTable.id),
-    opinionContentId: integer("opinion_content_id")
-        .references(() => opinionContentTable.id)
-        .notNull(), // exact opinion content that existed when this vote was cast. Cascade delete from opinionContent if opinionContent was deleted.
-    vote: voteEnum("vote").notNull(),
-    createdAt: timestamp("created_at", {
-        mode: "date",
-        precision: 0,
-    })
-        .defaultNow()
-        .notNull(),
-});
+export const voteContentTable = pgTable(
+    "vote_content",
+    {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        voteId: integer("vote_id") //
+            .notNull()
+            .references(() => voteTable.id),
+        opinionContentId: integer("opinion_content_id")
+            .references(() => opinionContentTable.id)
+            .notNull(), // exact opinion content that existed when this vote was cast. Cascade delete from opinionContent if opinionContent was deleted.
+        vote: voteEnum("vote").notNull(),
+        createdAt: timestamp("created_at", {
+            mode: "date",
+            precision: 0,
+        })
+            .defaultNow()
+            .notNull(),
+    },
+    (t) => [index("vote_content_vote_idx").on(t.voteId)],
+);
 
 // illegal = glaring violation of law (scam, terrorism, threat, etc)
 export const reportReasons = pgEnum("report_reason_enum", [
@@ -4605,8 +4612,12 @@ export const analysisInputSnapshotTable = pgTable(
             .references(() => conversationTable.id),
         dataGeneration: integer("data_generation").notNull(),
         inputHash: varchar("input_hash", { length: 64 }).notNull(),
-        // Commits to the exact counted revisions without retaining a voter-to-row map.
+        // The numerical payload has no account identifiers. Temporary source
+        // references used for export attribution live in analysis_export_vote_source.
         voteRevisionDigest: varchar("vote_revision_digest", { length: 64 }),
+        // A withdrawn or erased source invalidates individual-vote exports of
+        // this input. Its numerical aggregates can still be served.
+        exportVotesRevokedAt: timestamp("export_votes_revoked_at"),
         opinionCount: integer("opinion_count").notNull(),
         participantCount: integer("participant_count").notNull(),
         voteCount: integer("vote_count").notNull(),
@@ -4633,6 +4644,42 @@ export const analysisInputSnapshotTable = pgTable(
             "analysis_input_snapshot_counts_check",
             sql`${t.opinionCount} >= 0 AND ${t.participantCount} >= 0 AND ${t.voteCount} >= 0`,
         ),
+    ],
+);
+
+/** @service shared-analysis-worker, export-worker */
+export const analysisExportVoteSourceTable = pgTable(
+    "analysis_export_vote_source",
+    {
+        id: bigint("id", { mode: "number" })
+            .primaryKey()
+            .generatedAlwaysAsIdentity(),
+        inputSnapshotId: integer("input_snapshot_id")
+            .notNull()
+            .references(() => analysisInputSnapshotTable.id, {
+                onDelete: "cascade",
+            }),
+        participantIndex: integer("participant_index").notNull(),
+        opinionIndex: integer("opinion_index").notNull(),
+        // Erasing the source or retiring this input drops the link, never the
+        // matrix cell. A missing link is not reconstructed from a later vote.
+        revisionId: integer("revision_id").references(
+            () => voteContentTable.id,
+            { onDelete: "set null" },
+        ),
+    },
+    (t) => [
+        unique("analysis_export_vote_cell_unique").on(
+            t.inputSnapshotId,
+            t.participantIndex,
+            t.opinionIndex,
+        ),
+        index("analysis_export_vote_revision_idx")
+            .on(t.revisionId)
+            .where(isNotNull(t.revisionId)),
+        index("analysis_export_linked_input_idx")
+            .on(t.inputSnapshotId)
+            .where(isNotNull(t.revisionId)),
     ],
 );
 
@@ -4735,6 +4782,9 @@ export const analysisSnapshotTable = pgTable(
             .notNull()
             .references(() => analysisInputSnapshotTable.id),
         dataGeneration: integer("data_generation").notNull(),
+        exportInputsCaptured: boolean("export_inputs_captured")
+            .notNull()
+            .default(false),
         computedAt: timestamp("computed_at", {
             mode: "date",
             precision: 0,
@@ -4833,6 +4883,7 @@ export const analysisSnapshotOpinionTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const surveyAggregateSnapshotTable = pgTable(
     "survey_aggregate_snapshot",
     {
@@ -4848,6 +4899,9 @@ export const surveyAggregateSnapshotTable = pgTable(
             .references(() => surveyConfigTable.id),
         surveyConfigRevision: integer("survey_config_revision").notNull(),
         suppressionThreshold: integer("suppression_threshold").notNull(),
+        exportAnswersCaptured: boolean("export_answers_captured")
+            .notNull()
+            .default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -4861,6 +4915,68 @@ export const surveyAggregateSnapshotTable = pgTable(
         ),
         index("survey_aggregate_snapshot_conversation_idx").on(
             t.conversationId,
+        ),
+    ],
+);
+
+/** @service shared-analysis-worker, export-worker */
+export const surveyExportAnswerTable = pgTable(
+    "survey_export_answer",
+    {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        snapshotId: integer("snapshot_id")
+            .notNull()
+            .references(() => surveyAggregateSnapshotTable.id, {
+                onDelete: "cascade",
+            }),
+        // Clearing the response link also scrubs the private answer payload.
+        // Remaining definition IDs refer to the report, not to the respondent.
+        responseId: integer("response_id").references(
+            () => surveyResponseTable.id,
+            { onDelete: "cascade" },
+        ),
+        answerId: integer("answer_id").references(() => surveyAnswerTable.id, {
+            onDelete: "cascade",
+        }),
+        questionContentId: integer("question_content_id").references(
+            () => surveyQuestionContentTable.id,
+            { onDelete: "set null" },
+        ),
+        optionContentId: integer("option_content_id").references(
+            () => surveyQuestionOptionContentTable.id,
+            { onDelete: "set null" },
+        ),
+        optionSelectionId: integer("option_selection_id").references(
+            () => surveyAnswerOptionTable.id,
+            { onDelete: "cascade" },
+        ),
+        answerText: text("answer_text"),
+        otherText: text("other_text"),
+        completed: boolean("completed").notNull(),
+    },
+    (t) => [
+        index("survey_export_answer_snapshot_idx").on(t.snapshotId),
+        index("survey_export_linked_snapshot_idx")
+            .on(t.snapshotId)
+            .where(isNotNull(t.responseId)),
+        index("survey_export_answer_response_idx")
+            .on(t.responseId)
+            .where(isNotNull(t.responseId)),
+        index("survey_export_answer_source_idx")
+            .on(t.answerId)
+            .where(isNotNull(t.answerId)),
+        index("survey_export_answer_selection_idx")
+            .on(t.optionSelectionId)
+            .where(isNotNull(t.optionSelectionId)),
+        index("survey_export_answer_question_idx")
+            .on(t.questionContentId)
+            .where(isNotNull(t.questionContentId)),
+        index("survey_export_answer_option_idx")
+            .on(t.optionContentId)
+            .where(isNotNull(t.optionContentId)),
+        check(
+            "survey_export_answer_scrubbed_check",
+            sql`${t.responseId} IS NOT NULL OR (${t.answerId} IS NULL AND ${t.optionSelectionId} IS NULL AND ${t.answerText} IS NULL AND ${t.otherText} IS NULL)`,
         ),
     ],
 );
@@ -5397,6 +5513,18 @@ export const conversationViewSnapshotTable = pgTable(
         analysisSnapshotId: integer("analysis_snapshot_id").references(
             () => analysisSnapshotTable.id,
         ),
+        exportRevokedAt: timestamp("export_revoked_at"),
+        exportActivityMetadata: jsonb("export_activity_metadata").$type<{
+            votingPresentation: (typeof polisVotingPresentationEnum.enumValues)[number];
+            project: {
+                title: string;
+                slug: string;
+                credits: {
+                    name: string;
+                    role: (typeof projectOrganizationAttributionRoleValues)[number];
+                }[];
+            };
+        }>(),
         surveyAggregateSnapshotId: integer(
             "survey_aggregate_snapshot_id",
         ).references(() => surveyAggregateSnapshotTable.id),
@@ -5546,6 +5674,7 @@ export const realtimeEventOutboxTopicTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const conversationViewSnapshotCheckpointReasonTable = pgTable(
     "conversation_view_snapshot_checkpoint_reason",
     {
@@ -5757,6 +5886,23 @@ export const activityExportFormatEnum = pgEnum("activity_export_format", [
     "parquet",
 ]);
 
+/** @service export-worker, shared-analysis-worker */
+export const conversationExportDisclosureTable = pgTable(
+    "conversation_export_disclosure",
+    {
+        conversationId: integer("conversation_id")
+            .primaryKey()
+            .references(() => conversationTable.id, { onDelete: "cascade" }),
+        revision: bigint("revision", { mode: "number" }).default(0).notNull(),
+        pruneAfter: timestamp("prune_after"),
+    },
+    (t) => [
+        index("export_disclosure_prune_idx")
+            .on(t.pruneAfter)
+            .where(isNotNull(t.pruneAfter)),
+    ],
+);
+
 /** @service export-worker */
 export const conversationExportGenerationTable = pgTable(
     "conversation_export_generation",
@@ -5776,6 +5922,13 @@ export const conversationExportGenerationTable = pgTable(
         attempts: integer("attempts").notNull().default(0),
         format: activityExportFormatEnum("format"),
         includeVotes: boolean("include_votes").notNull().default(false),
+        viewSnapshotId: integer("view_snapshot_id").references(
+            () => conversationViewSnapshotTable.id,
+            { onDelete: "set null" },
+        ),
+        // ON DELETE SET NULL must not turn a lost pin into permission to select another view.
+        snapshotPinned: boolean("snapshot_pinned").notNull().default(false),
+        waitingClosingEpoch: uuid("waiting_closing_epoch"),
         leaseToken: uuid("lease_token"),
         leaseExpiresAt: timestamp("lease_expires_at"),
         nextAttemptAt: timestamp("next_attempt_at", {
@@ -5806,6 +5959,13 @@ export const conversationExportGenerationTable = pgTable(
     (t) => [
         index("conversation_export_generation_conversation_idx").on(
             t.conversationId,
+        ),
+        index("export_generation_snapshot_idx")
+            .on(t.viewSnapshotId)
+            .where(isNotNull(t.viewSnapshotId)),
+        check(
+            "export_generation_snapshot_pin_check",
+            sql`(${t.viewSnapshotId} IS NULL OR ${t.snapshotPinned}) AND (${t.waitingClosingEpoch} IS NULL OR NOT ${t.snapshotPinned})`,
         ),
         check(
             "export_generation_lease_pair",

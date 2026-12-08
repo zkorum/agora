@@ -488,6 +488,8 @@ CREATE INDEX "survey_question_config_idx" ON "survey_question" USING btree ("sur
 
 CREATE INDEX "survey_response_conversation_created_idx" ON "survey_response" USING btree ("conversation_id","created_at");
 
+CREATE INDEX "vote_content_vote_idx" ON "vote_content" USING btree ("vote_id");
+
 CREATE INDEX "vote_authorId_idx" ON "vote" USING btree ("author_id");
 
 CREATE INDEX "vote_author_active_updated_id_idx" ON "vote" USING btree ("author_id","updated_at" DESC,"id" DESC) WHERE "vote"."current_content_id" is not null;

@@ -3,10 +3,12 @@ import {
     and,
     desc,
     eq,
+    exists,
     gt,
     inArray,
     isNotNull,
     isNull,
+    lte,
     ne,
     notExists,
     or,
@@ -16,16 +18,21 @@ import { config, log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
 import { httpErrors } from "@fastify/sensible";
 import {
+    analysisSnapshotTable,
     conversationExportArtifactTable,
+    conversationExportDisclosureTable,
     conversationExportGenerationTable,
     conversationExportRequestFileTable,
     conversationExportRequestTable,
     conversationTable,
+    conversationViewSnapshotTable,
+    conversationViewSnapshotCheckpointReasonTable,
     opinionModerationTable,
     opinionTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
+import { scheduleAnalysisUpdate } from "@/shared-backend/analysisScheduler.js";
 import { deleteFromS3 } from "../s3.js";
 import type {
     GetConversationExportHistoryResponse,
@@ -120,7 +127,29 @@ async function hasExportableOpinion({
         )
         .limit(1);
 
-    return rows.length !== 0;
+    if (rows.length !== 0) return true;
+    const checkpoints = await db
+        .select({
+            opinions: conversationViewSnapshotTable.opinionCount,
+            votes: conversationViewSnapshotTable.voteCount,
+        })
+        .from(conversationViewSnapshotTable)
+        .where(
+            and(
+                eq(
+                    conversationViewSnapshotTable.conversationId,
+                    conversationId,
+                ),
+                isNotNull(conversationViewSnapshotTable.activatedAt),
+                isNotNull(conversationViewSnapshotTable.analysisSnapshotId),
+            ),
+        )
+        .orderBy(
+            desc(conversationViewSnapshotTable.createdAt),
+            desc(conversationViewSnapshotTable.id),
+        )
+        .limit(1);
+    return checkpoints.some(({ opinions, votes }) => opinions > 0 || votes > 0);
 }
 
 async function lockConversationForExport({
@@ -144,6 +173,108 @@ async function createGeneration({
     now: Date;
     options: RequestConversationExportRequest["options"];
 }): Promise<number> {
+    const view = conversationViewSnapshotTable;
+    const checkpoint = conversationViewSnapshotCheckpointReasonTable;
+    const [target] = await db
+        .select({
+            isClosed: conversationTable.isClosed,
+            epoch: conversationTable.voteBufferEpoch,
+            finalizedAt: conversationTable.closedFinalizedAt,
+            closingRevision: conversationTable.closingTargetRevision,
+        })
+        .from(conversationTable)
+        .where(eq(conversationTable.id, conversationId))
+        .for("no key update");
+    const waitingForClose = target.isClosed && target.finalizedAt === null;
+    await db
+        .select({ id: conversationExportDisclosureTable.conversationId })
+        .from(conversationExportDisclosureTable)
+        .where(
+            eq(
+                conversationExportDisclosureTable.conversationId,
+                conversationId,
+            ),
+        )
+        .for("share");
+    const closingMarker = exists(
+        db
+            .select({ id: checkpoint.id })
+            .from(checkpoint)
+            .where(
+                and(
+                    eq(checkpoint.conversationViewSnapshotId, view.id),
+                    eq(checkpoint.reason, "conversation_closed"),
+                ),
+            ),
+    );
+    const closingFilter =
+        target.isClosed &&
+        target.finalizedAt !== null &&
+        target.closingRevision !== null
+            ? and(
+                  eq(
+                      analysisSnapshotTable.dataGeneration,
+                      target.closingRevision,
+                  ),
+                  or(closingMarker, lte(view.activatedAt, target.finalizedAt)),
+              )
+            : undefined;
+    const checkpoints = waitingForClose
+        ? []
+        : await db
+              .select({
+                  id: view.id,
+                  captured: analysisSnapshotTable.exportInputsCaptured,
+                  hasMetadata: isNotNull(view.exportActivityMetadata).mapWith(
+                      Boolean,
+                  ),
+                  revokedAt: view.exportRevokedAt,
+              })
+              .from(view)
+              .innerJoin(
+                  analysisSnapshotTable,
+                  eq(analysisSnapshotTable.id, view.analysisSnapshotId),
+              )
+              .where(
+                  and(
+                      eq(view.conversationId, conversationId),
+                      isNotNull(view.activatedAt),
+                      closingFilter,
+                  ),
+              )
+              .orderBy(
+                  ...(target.isClosed ? [desc(closingMarker)] : []),
+                  desc(view.createdAt),
+                  desc(view.id),
+              )
+              .limit(1)
+              .for("key share", { of: view });
+    const snapshot = checkpoints.find(
+        (latest) =>
+            target.isClosed ||
+            latest.revokedAt !== null ||
+            (latest.captured && latest.hasMetadata),
+    );
+    if (!target.isClosed && snapshot === undefined) {
+        const waiting = await db
+            .select({ id: conversationExportGenerationTable.id })
+            .from(conversationExportGenerationTable)
+            .where(
+                and(
+                    eq(
+                        conversationExportGenerationTable.conversationId,
+                        conversationId,
+                    ),
+                    eq(conversationExportGenerationTable.snapshotPinned, false),
+                    isNotNull(conversationExportGenerationTable.format),
+                    eq(conversationExportGenerationTable.status, "queued"),
+                ),
+            )
+            .limit(1);
+        if (waiting.length === 0) {
+            await scheduleAnalysisUpdate({ db, conversationId, log });
+        }
+    }
     for (let attempt = 0; attempt < 5; attempt += 1) {
         const slugId = generateRandomSlugId();
         const inserted = await db
@@ -154,7 +285,12 @@ async function createGeneration({
                 status: "queued",
                 format: options.format,
                 includeVotes: options.includeVotes,
-                nextAttemptAt: now,
+                viewSnapshotId: snapshot?.id,
+                snapshotPinned:
+                    snapshot !== undefined ||
+                    (target.isClosed && !waitingForClose),
+                waitingClosingEpoch: waitingForClose ? target.epoch : undefined,
+                nextAttemptAt: waitingForClose ? getExpiresAt({ now }) : now,
                 collectingEndsAt: now,
                 createdAt: now,
                 updatedAt: now,

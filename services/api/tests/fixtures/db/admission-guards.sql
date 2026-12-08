@@ -11,7 +11,7 @@ CREATE TYPE "public"."event_slug" AS ENUM('devconnect-2025');
 
 CREATE TYPE "public"."export_cancellation_reason_enum" AS ENUM('duplicate_in_batch', 'cooldown_active');
 
-CREATE TYPE "public"."export_failure_reason_enum" AS ENUM('processing_error', 'timeout', 'server_restart');
+CREATE TYPE "public"."export_failure_reason_enum" AS ENUM('processing_error', 'timeout', 'server_restart', 'snapshot_deleted', 'snapshot_incomplete');
 
 CREATE TYPE "public"."export_generation_status_enum" AS ENUM('collecting', 'queued', 'processing', 'completed', 'failed');
 
@@ -32,6 +32,9 @@ CREATE TABLE "conversation_export_generation" (
 	"attempts" integer DEFAULT 0 NOT NULL,
 	"format" "activity_export_format",
 	"include_votes" boolean DEFAULT false NOT NULL,
+	"view_snapshot_id" integer,
+	"snapshot_pinned" boolean DEFAULT false NOT NULL,
+	"waiting_closing_epoch" uuid,
 	"lease_token" uuid,
 	"lease_expires_at" timestamp,
 	"next_attempt_at" timestamp (0),
@@ -43,6 +46,7 @@ CREATE TABLE "conversation_export_generation" (
 	"created_at" timestamp (0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp (0) DEFAULT now() NOT NULL,
 	CONSTRAINT "conversation_export_generation_slug_id_unique" UNIQUE("slug_id"),
+	CONSTRAINT "export_generation_snapshot_pin_check" CHECK (("conversation_export_generation"."view_snapshot_id" IS NULL OR "conversation_export_generation"."snapshot_pinned") AND ("conversation_export_generation"."waiting_closing_epoch" IS NULL OR NOT "conversation_export_generation"."snapshot_pinned")),
 	CONSTRAINT "export_generation_lease_pair" CHECK (("conversation_export_generation"."lease_token" IS NULL) = ("conversation_export_generation"."lease_expires_at" IS NULL))
 );
 
@@ -116,6 +120,8 @@ CREATE TABLE "conversation" (
 );
 
 CREATE INDEX "conversation_export_generation_conversation_idx" ON "conversation_export_generation" USING btree ("conversation_id");
+
+CREATE INDEX "export_generation_snapshot_idx" ON "conversation_export_generation" USING btree ("view_snapshot_id") WHERE "conversation_export_generation"."view_snapshot_id" is not null;
 
 CREATE INDEX "native_export_due_idx" ON "conversation_export_generation" USING btree ("next_attempt_at","id") WHERE "conversation_export_generation"."format" IS NOT NULL AND "conversation_export_generation"."status" = 'queued';
 

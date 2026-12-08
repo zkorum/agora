@@ -31,8 +31,7 @@ export const exportPageTranslations: Record<
     format: "File format",
     spreadsheet: "Spreadsheet",
     dataPackage: "Data package for analysis",
-    includeVotes:
-      "Include individual votes if Agora can verify which votes were counted",
+    includeVotes: "Include individual votes",
     previousExports: "Previous exports",
     conversationLoadError:
       "Failed to load conversation details. Please try again.",
@@ -54,8 +53,7 @@ export const exportPageTranslations: Record<
     format: "Dateiformat",
     spreadsheet: "Tabelle",
     dataPackage: "Datenpaket zur Analyse",
-    includeVotes:
-      "Einzelne Stimmen einbeziehen, wenn Agora überprüfen kann, welche Stimmen in die Auswertung eingeflossen sind",
+    includeVotes: "Einzelne Stimmen einbeziehen",
     previousExports: "Vorherige Exporte",
     conversationLoadError:
       "Fehler beim Laden der Diskussionsdetails. Bitte versuchen Sie es erneut.",
@@ -78,8 +76,7 @@ export const exportPageTranslations: Record<
     format: "फ़ाइल का प्रारूप",
     spreadsheet: "स्प्रेडशीट",
     dataPackage: "विश्लेषण के लिए डेटा पैकेज",
-    includeVotes:
-      "अगर Agora पुष्टि कर सके कि कौन-से मत गिने गए थे, तो उनका अलग-अलग विवरण शामिल करें",
+    includeVotes: "हर मत का विवरण शामिल करें",
     previousExports: "पिछले निर्यात",
     conversationLoadError:
       "चर्चा की जानकारी लोड नहीं हो सकी। कृपया फिर से कोशिश करें।",
@@ -101,8 +98,7 @@ export const exportPageTranslations: Record<
     format: "تنسيق الملف",
     spreadsheet: "جدول بيانات",
     dataPackage: "حزمة بيانات للتحليل",
-    includeVotes:
-      "تضمين تفاصيل كل صوت إذا أمكن لـ Agora التحقّق من الأصوات التي احتُسبت في التقرير",
+    includeVotes: "تضمين الأصوات الفردية",
     previousExports: "عمليات التصدير السابقة",
     conversationLoadError: "فشل تحميل تفاصيل المحادثة. يرجى المحاولة مرة أخرى.",
     exportRequestError: "فشل إنشاء التصدير. يرجى المحاولة مرة أخرى.",
@@ -123,8 +119,7 @@ export const exportPageTranslations: Record<
     format: "Formato de archivo",
     spreadsheet: "Hoja de cálculo",
     dataPackage: "Paquete de datos para análisis",
-    includeVotes:
-      "Incluir los votos individuales si Agora puede verificar cuáles se contabilizaron",
+    includeVotes: "Incluir los votos individuales",
     previousExports: "Exportaciones anteriores",
     conversationLoadError:
       "Error al cargar los detalles de la conversación. Por favor, inténtelo de nuevo.",
@@ -147,8 +142,7 @@ export const exportPageTranslations: Record<
     format: "قالب فایل",
     spreadsheet: "صفحه‌گسترده",
     dataPackage: "بستهٔ داده برای تحلیل",
-    includeVotes:
-      "اگر Agora بتواند تأیید کند که کدام رأی‌ها شمرده شده‌اند، جزئیات هر رأی را هم در خروجی بگنجانید",
+    includeVotes: "جزئیات هر رأی را در خروجی بگنجانید",
     previousExports: "خروجی‌های قبلی",
     conversationLoadError:
       "بارگذاری جزئیات گفت‌وگو ناموفق بود. لطفاً دوباره تلاش کنید.",
@@ -170,7 +164,7 @@ export const exportPageTranslations: Record<
     format: "פורמט הקובץ",
     spreadsheet: "גיליון אלקטרוני",
     dataPackage: "חבילת נתונים לניתוח",
-    includeVotes: "לכלול כל הצבעה בנפרד אם Agora יכולה לוודא אילו הצבעות נכללו בדוח",
+    includeVotes: "לכלול כל הצבעה בנפרד",
     previousExports: "ייצואים קודמים",
     conversationLoadError: "טעינת פרטי השיחה נכשלה. אנא נסו שוב.",
     exportRequestError: "יצירת הייצוא נכשלה. אנא נסו שוב.",
@@ -188,8 +182,7 @@ export const exportPageTranslations: Record<
     format: "Format du fichier",
     spreadsheet: "Classeur",
     dataPackage: "Jeu de données pour l’analyse",
-    includeVotes:
-      "Inclure les votes individuels si Agora peut vérifier lesquels ont été comptabilisés",
+    includeVotes: "Inclure les votes individuels",
     previousExports: "Exports précédents",
     conversationLoadError:
       "Échec du chargement des détails de la conversation. Veuillez réessayer.",
@@ -211,7 +204,7 @@ export const exportPageTranslations: Record<
     format: "文件格式",
     spreadsheet: "电子表格",
     dataPackage: "供分析使用的数据包",
-    includeVotes: "如果 Agora 能核实哪些投票已计入结果，则导出相应的逐条投票记录",
+    includeVotes: "包含逐条投票记录",
     previousExports: "导出记录",
     conversationLoadError: "无法加载对话详情。请重试。",
     exportRequestError: "无法创建导出。请重试。",
@@ -229,7 +222,7 @@ export const exportPageTranslations: Record<
     format: "檔案格式",
     spreadsheet: "試算表",
     dataPackage: "供分析使用的資料套件",
-    includeVotes: "若 Agora 能確認哪些投票已計入結果，則匯出相應的逐筆投票紀錄",
+    includeVotes: "包含逐筆投票紀錄",
     previousExports: "匯出紀錄",
     conversationLoadError: "無法載入對話詳情。請重試。",
     exportRequestError: "無法建立匯出。請重試。",
@@ -247,8 +240,7 @@ export const exportPageTranslations: Record<
     format: "ファイル形式",
     spreadsheet: "スプレッドシート",
     dataPackage: "分析用データパッケージ",
-    includeVotes:
-      "Agora が集計に使われた票を確認できた場合に、個々の投票記録を含める",
+    includeVotes: "個々の投票記録を含める",
     previousExports: "以前のエクスポート",
     conversationLoadError:
       "会話の詳細を読み込めませんでした。もう一度お試しください。",
@@ -271,8 +263,7 @@ export const exportPageTranslations: Record<
     format: "Файл форматы",
     spreadsheet: "Электрондук жадыбал",
     dataPackage: "Талдоо үчүн маалымат топтому",
-    includeVotes:
-      "Agora кайсы добуштар эсепке алынганын ырастай алса, ошол добуштардын ар бирин өзүнчө көрсөтүү",
+    includeVotes: "Ар бир добушту өзүнчө көрсөтүү",
     previousExports: "Мурунку экспорттор",
     conversationLoadError:
       "Талкуу маалыматтарын жүктөө ишке ашкан жок. Кайра аракет кылыңыз.",
@@ -294,8 +285,7 @@ export const exportPageTranslations: Record<
     format: "Формат файла",
     spreadsheet: "Электронная таблица",
     dataPackage: "Пакет данных для анализа",
-    includeVotes:
-      "Включить индивидуальные голоса, если Agora может проверить, какие из них вошли в подсчёт",
+    includeVotes: "Включить индивидуальные голоса",
     previousExports: "Предыдущие экспорты",
     conversationLoadError:
       "Не удалось загрузить данные обсуждения. Пожалуйста, попробуйте ещё раз.",

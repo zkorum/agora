@@ -321,11 +321,11 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
             ),
             (
                 "Statement counts",
-                "Blank means no counts for this visible revision in the served frame.",
+                "Totals are from the checkpoint. A redacted statement keeps its column and totals.",
             ),
             (
                 "Survey answers",
-                "Authorized current answers at export. Aggregates use the served survey snapshot.",
+                "Checkpoint answers from counted participants, subject to current redactions.",
             ),
             (
                 "Individual vote rows",
@@ -361,7 +361,7 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 r["statement_id"],
                 r["text"],
                 r["participant_id"],
-                datetime.fromisoformat(r.text("created_at")),
+                datetime.fromisoformat(r.text("created_at")) if r["created_at"] else None,
                 r["agrees"],
                 r["disagrees"],
                 r["passes"],
@@ -475,7 +475,7 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                     r["participant_id"],
                     r["statement_id"],
                     "Unsure" if r["choice"] == "pass" else r.text("choice").title(),
-                    datetime.fromisoformat(r.text("recorded_at")),
+                    datetime.fromisoformat(r.text("recorded_at")) if r["recorded_at"] else None,
                 )
                 for r in out.rows("effective-votes")
             ),
