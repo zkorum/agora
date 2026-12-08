@@ -138,8 +138,8 @@ class ServedFrame:
     vote_count: int
     input_id: int
     computed_at: datetime
-    input_mode: m.AnalysisInputMode
     ai_labeling_enabled: bool
+    input_mode: m.AnalysisInputMode
 
     def statement_scope(self) -> ColumnElement[bool]:
         return and_(
