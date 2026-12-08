@@ -653,8 +653,8 @@ def capture_session(primary: Engine, *, replica: Engine | None, job: Job) -> Gen
     if replica is not None:
         # A physical replica that sees the request has replayed everything committed
         # before enqueue. Capture does not need the later claim to have replayed.
-        request = select(m.ConversationExportRequest.id).where(
-            m.ConversationExportRequest.id == job.request_id, active_request()
+        request_state = select(active_request()).where(
+            m.ConversationExportRequest.id == job.request_id
         )
         for attempt in range(2):
             if attempt:
@@ -662,14 +662,17 @@ def capture_session(primary: Engine, *, replica: Engine | None, job: Job) -> Gen
             with Session(replica) as session, session.begin():
                 try:
                     begin_capture_snapshot(session)
-                    visible = session.scalar(request) is not None
+                    is_active = session.scalar(request_state)
                 except OperationalError:
                     session.rollback()
                     log.warning("Export replica unavailable; using primary")
                     break
-                if visible:
+                if is_active:
                     yield session
                     return
+                if is_active is False:
+                    # The request has replayed. Check its current lease on the writer.
+                    break
 
     with Session(primary) as session, session.begin():
         begin_capture_snapshot(session)
