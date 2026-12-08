@@ -26,6 +26,7 @@ from .jobs import (
     SnapshotDeleted,
     SnapshotIncomplete,
     Superseded,
+    active_request,
     available_snapshot,
     disclosure_revision,
     lease_matches,
@@ -113,11 +114,13 @@ class ServedFrame:
     vote_count: int
     input_id: int
     computed_at: datetime
+    ai_labeling_enabled: bool
 
 
 def served_frame(session: Session, *, job: Job) -> ServedFrame:
     view, snap, result = m.ConversationViewSnapshot, m.AnalysisSnapshot, m.AnalysisSnapshotResult
     inputs = m.AnalysisInputSnapshot
+    config = m.PolisConversationConfig
     row = (
         session.execute(
             select(
@@ -130,6 +133,7 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
                 inputs.vote_count,
                 inputs.id,
                 snap.computed_at,
+                config.ai_labeling_enabled.is_(True),
             )
             .select_from(view)
             .join(snap, snap.id == view.analysis_snapshot_id)
@@ -143,6 +147,8 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
             .join(m.OpinionGroupSpec, m.OpinionGroupSpec.id == result.opinion_group_spec_id)
             .join(m.AnalysisSpec, m.AnalysisSpec.id == m.OpinionGroupSpec.analysis_spec_id)
             .join(inputs, inputs.id == snap.input_snapshot_id)
+            .join(m.Conversation, m.Conversation.id == view.conversation_id)
+            .outerjoin(config, config.id == m.Conversation.polis_config_id)
             .where(
                 view.id == job.snapshot_id,
                 view.conversation_id == job.conversation_id,
@@ -332,10 +338,33 @@ def group_results(
     groups: dict[int, tuple[str, int]] = {}
     group_keys: set[tuple[str, int]] = set()
     sizes = dict.fromkeys(variant_ids, 0)
-    for group_id, candidate_id, number, members in session.execute(
-        select(group.id, group.candidate_id, group.external_id, group.num_users)
+    lineage, description = m.OpinionGroupLineage, m.OpinionGroupDescription
+    # The report displays descriptions only when every group in the variant has one.
+    complete = func.bool_and(description.id.is_not(None)).over(partition_by=group.candidate_id)
+    group_query = (
+        select(
+            group.id,
+            group.candidate_id,
+            group.external_id,
+            group.num_users,
+            case((complete, description.label)),
+            case((complete, description.summary)),
+        )
+        .select_from(group)
+        .outerjoin(lineage, lineage.id == group.lineage_id)
+        .outerjoin(
+            description,
+            and_(
+                description.id == lineage.system_description_id,
+                description.locale == "en",
+                literal(frame.ai_labeling_enabled),
+            ),
+        )
         .where(group.candidate_id.in_(variant_ids))
         .order_by(group.external_id)
+    )
+    for group_id, candidate_id, number, members, label, summary in session.execute(
+        group_query
     ).tuples():
         key = variant_ids[candidate_id], number
         if key in group_keys:
@@ -343,7 +372,7 @@ def group_results(
         group_keys.add(key)
         groups[group_id] = key
         sizes[candidate_id] += members
-        out.add("groups", *key, members)
+        out.add("groups", *key, members, label, summary)
     for row in candidates:
         clarity = (
             None if row.silhouette_score is None else min(1, max(0, (1 + row.silhouette_score) / 2))
@@ -626,9 +655,15 @@ def capture_session(primary: Engine, *, replica: Engine | None, job: Job) -> Gen
         with Session(replica) as session, session.begin():
             try:
                 begin_capture_snapshot(session)
+                # Descriptions can arrive after the checkpoint. Include everything
+                # committed before the user requested the download.
+                request = m.ConversationExportRequest
                 visible = session.scalar(
                     available_snapshot(job).where(
-                        disclosure_revision(job).scalar_subquery() == job.disclosure_revision
+                        disclosure_revision(job).scalar_subquery() == job.disclosure_revision,
+                        select(request.id)
+                        .where(request.id == job.request_id, active_request())
+                        .exists(),
                     )
                 )
                 if visible is not None:

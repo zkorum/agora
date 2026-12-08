@@ -40,7 +40,9 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         capture.add("participants", 0, "visitor")
         capture.add("statements", 0, 0, "revision", "=A1", when, 0, 0, 1)
         capture.add("variants", "k2", 2, True, True, 1, 0.6, 0.2, 0.6, 0.6)
-        capture.add("groups", "k2", 0, 1)
+        capture.add("groups", "k2", 0, 1, "=Group label", "Résumé")
+        capture.add("variants", "k3", 3, False, False, 1, 0.5, 0, 0.5, 0.5)
+        capture.add("groups", "k3", 0, 1, None, None)
         capture.add("group-memberships", "k2", 0, 0)
         capture.add_group_counts("k2", 0, 0, 0, 0, 1)
         capture.add("effective-votes", 0, 0, "pass", when)
@@ -69,6 +71,11 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         assert book["Definitions"].auto_filter.ref
         assert any(c.hyperlink for c in book["Overview"]["A"])
         assert book["Participants"]["C2"].value == 0
+        assert list(book["Opinion groups"].values)[1:] == [
+            ("k2", 0, 1, "=Group label", "Résumé"),
+            ("k3", 0, 1, None, None),
+        ]
+        assert book["Opinion groups"]["D2"].data_type == "s"
         assert list(book["2 groups"].values)[1] == (0, 1, 0, "=A1", 0, 0, 1)
         assert book["Survey aggregates"]["H2"].value == 0
         assert book["Survey aggregates"]["H3"].value is None
@@ -90,6 +97,24 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             with archive.open(entry["path"]) as stream:
                 file = pq.ParquetFile(stream)
                 assert file.metadata.num_rows == entry["rows"]
+                if entry["name"] == "groups":
+                    assert entry["schema"]["primaryKey"] == ["variant_id", "group_id"]
+                    assert file.read().to_pylist() == [
+                        {
+                            "variant_id": "k2",
+                            "group_id": 0,
+                            "member_count": 1,
+                            "ai_label": "=Group label",
+                            "ai_summary": "Résumé",
+                        },
+                        {
+                            "variant_id": "k3",
+                            "group_id": 0,
+                            "member_count": 1,
+                            "ai_label": None,
+                            "ai_summary": None,
+                        },
+                    ]
                 if entry["name"] == "survey-answers":
                     response = file.read().to_pylist()[0]
                     assert response["answer"] is None

@@ -114,6 +114,7 @@ def test_counted_revision_controls_both_votes_and_new_roster_members(
         vote_count=1,
         computed_at=now,
         input_id=1,
+        ai_labeling_enabled=False,
     )
     with closing(Capture(tmp_path)) as spool, Session(source) as session:
         spool.include("participants")

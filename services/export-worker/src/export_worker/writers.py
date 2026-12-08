@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 from openpyxl import Workbook
 from openpyxl.cell import Cell, WriteOnlyCell
 from openpyxl.comments import Comment
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import IllegalCharacterError
 from openpyxl.worksheet._write_only import WriteOnlyWorksheet
@@ -147,12 +147,14 @@ def sheet(
     rows: Iterable[Iterable[WorkbookValue]],
     notes: Mapping[str, str] | None = None,
     percent: int | None = None,
+    wrap_columns: tuple[int, ...] = (),
 ) -> None:
     """Split at Excel's physical row limit; keep a filter and header on every part."""
     notes = notes or {}
     index = 0
     part = 1
     last_column = get_column_letter(len(headers))
+    wrapped_text = Alignment(wrap_text=True, vertical="top")
 
     def finish_part(ws: WriteOnlyWorksheet, *, data_rows: int) -> None:
         # openpyxl installs the filter dynamically via Worksheet._setup in write-only mode.
@@ -171,6 +173,8 @@ def sheet(
         cells = [excel_cell(ws, v) for v in row]
         if percent is not None:
             cells[percent].number_format = "0.##%"
+        for column in wrap_columns:
+            cells[column].alignment = wrapped_text
         ws.append(cells)
         index += 1
     finish_part(ws, data_rows=index)
@@ -204,7 +208,7 @@ def start_sheet(
             cell.comment = Comment(notes[header], "Agora")
         ws.column_dimensions[get_column_letter(index)].width = (
             64
-            if header in {"Question", "Statement", "Meaning", "Value"}
+            if header in {"Question", "Statement", "Meaning", "Value", "AI summary"}
             else max(17, len(header) + 2)
         )
         cells.append(cell)
@@ -398,9 +402,34 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         ),
         notes={"Overall (0–1)": DEFINITIONS["selection_score"]},
     )
+    groups = sorted(
+        out.rows("groups"),
+        key=lambda r: (r.text("variant_id"), r.integer("group_id")),
+    )
+    sheet(
+        book,
+        title="Opinion groups",
+        headers=["Variant", "Group", "Members", "AI label", "AI summary"],
+        wrap_columns=(3, 4),
+        rows=(
+            (
+                r["variant_id"],
+                r["group_id"],
+                r["member_count"],
+                r["ai_label"],
+                r["ai_summary"],
+            )
+            for r in groups
+        ),
+        notes={
+            "Variant": "k followed by the number of groups, matching the corresponding group tab.",
+            "Group": DEFINITIONS["group_id"],
+            "AI label": DEFINITIONS["ai_label"],
+            "AI summary": DEFINITIONS["ai_summary"],
+        },
+    )
     sizes = {
-        (r.text("variant_id"), r.integer("group_id")): r.integer("member_count")
-        for r in out.rows("groups")
+        (r.text("variant_id"), r.integer("group_id")): r.integer("member_count") for r in groups
     }
     for v in variants:
         sheet(

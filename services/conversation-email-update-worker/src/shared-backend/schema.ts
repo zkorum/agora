@@ -5154,6 +5154,7 @@ export const opinionGroupLineageScopeTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupDescriptionTable = pgTable(
     "opinion_group_description",
     {
@@ -5267,6 +5268,7 @@ export const opinionGroupDescriptionTranslationWorkTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupLineageTable = pgTable("opinion_group_lineage", {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     scopeId: integer("scope_id")

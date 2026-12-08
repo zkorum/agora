@@ -102,8 +102,9 @@ RESOURCES = {
         key="variant_id",
     ),
     "groups": resource(
-        "Group sizes within each variant.",
-        columns="variant_id:string group_id:integer member_count:integer",
+        "Group sizes and AI-generated descriptions within each variant.",
+        columns="variant_id:string group_id:integer member_count:integer "
+        "ai_label:string ai_summary:string",
         key="variant_id group_id",
     ),
     "group-memberships": resource(
@@ -145,6 +146,10 @@ DEFINITIONS = {
     "a completion with no current answers has one row with no question or skip.",
     "participant_id": "One export-local ID links a person's included records. Not a global ID.",
     "group_id": "Identifies a group in one variant only. Missing assignment means ungrouped.",
+    "ai_label": "Original English AI-generated group label. Blank when labeling is disabled "
+    "or the variant's descriptions are incomplete.",
+    "ai_summary": "Original English AI-generated group summary. Blank when labeling is disabled "
+    "or the variant's descriptions are incomplete.",
     "choice": "Counted choice; pass means Unsure. No row in an included table means no vote.",
     "recorded_at": "UTC time of the counted revision, when its source is still linked.",
     "passes": "Explicit Unsure votes. Missing votes do not count as Unsure.",

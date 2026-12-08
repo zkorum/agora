@@ -130,21 +130,29 @@ def enqueue_export(conn: Connection, *, view_id: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "view_replayed, replica_revision, use_replica",
-    [(False, 1, False), (True, None, False), (True, 0, False), (True, 1, True)],
+    "view_replayed, replica_revision, request_replayed, use_replica",
+    [
+        (False, 1, True, False),
+        (True, None, True, False),
+        (True, 0, True, False),
+        (True, 1, False, False),
+        (True, 1, True, True),
+    ],
 )
-def test_capture_uses_replica_after_snapshot_replays(
+def test_capture_uses_replica_after_snapshot_and_request_replay(
     engine: Engine,
     replica_db: Engine,
     view_replayed: bool,
     replica_revision: int | None,
+    request_replayed: bool,
     use_replica: bool,
     monkeypatch,
 ) -> None:
     monkeypatch.setattr("export_worker.capture.require_access", Mock())
     view = m.Base.metadata.tables[m.ConversationViewSnapshot.__tablename__]
-    view.create(replica_db)
-    m.Base.metadata.tables[m.ConversationExportDisclosure.__tablename__].create(replica_db)
+    request = m.Base.metadata.tables[m.ConversationExportRequest.__tablename__]
+    disclosure = m.Base.metadata.tables[m.ConversationExportDisclosure.__tablename__]
+    m.Base.metadata.create_all(replica_db, tables=[view, request, disclosure])
     with engine.begin() as writer:
         writer.execute(update(m.ConversationExportDisclosure).values(revision=1))
     if replica_revision is not None:
@@ -154,9 +162,11 @@ def test_capture_uses_replica_after_snapshot_replays(
                     conversation_id=1, revision=replica_revision
                 )
             )
-    if view_replayed:
-        with engine.connect() as writer, replica_db.begin() as reader:
+    with engine.connect() as writer, replica_db.begin() as reader:
+        if view_replayed:
             reader.execute(insert(view), dict(writer.execute(select(view)).mappings().one()))
+        if request_replayed:
+            reader.execute(insert(request), dict(writer.execute(select(request)).mappings().one()))
     job = claim(engine)
     assert isinstance(job, Job)
     expected = replica_db if use_replica else engine

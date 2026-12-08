@@ -316,6 +316,22 @@ class OpinionGroupCandidateHiddenReasonEnum(StrEnum):
     invalid_candidate_output = "invalid_candidate_output"
 
 
+class DisplayLanguageCode(StrEnum):
+    en = "en"
+    es = "es"
+    fr = "fr"
+    zh_hant = "zh-Hant"
+    zh_hans = "zh-Hans"
+    ja = "ja"
+    ar = "ar"
+    fa = "fa"
+    he = "he"
+    ky = "ky"
+    ru = "ru"
+    de = "de"
+    hi = "hi"
+
+
 class VoteEnumSimple(StrEnum):
     agree = "agree"
     disagree = "disagree"
@@ -361,22 +377,6 @@ class OrganizationMembershipAllProjectCapabilityEnum(StrEnum):
     conversation_moderate = "conversation_moderate"
     conversation_manage_integrations = "conversation_manage_integrations"
     conversation_email_update = "conversation_email_update"
-
-
-class DisplayLanguageCode(StrEnum):
-    en = "en"
-    es = "es"
-    fr = "fr"
-    zh_hant = "zh-Hant"
-    zh_hans = "zh-Hans"
-    ja = "ja"
-    ar = "ar"
-    fa = "fa"
-    he = "he"
-    ky = "ky"
-    ru = "ru"
-    de = "de"
-    hi = "hi"
 
 
 class DirectoryVisibility(StrEnum):
@@ -993,6 +993,33 @@ class OpinionGroupCandidate(Base):
         nullable=True,
     )
     raw_output: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class OpinionGroupDescription(Base):
+    __tablename__ = "opinion_group_description"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    locale: Mapped[DisplayLanguageCode] = mapped_column(
+        SaEnum(
+            DisplayLanguageCode,
+            name="display_language_code",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    label: Mapped[str] = mapped_column(String(100))
+    summary: Mapped[str] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class OpinionGroupLineage(Base):
+    __tablename__ = "opinion_group_lineage"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope_id: Mapped[int] = mapped_column(Integer)
+    system_description_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    admin_description_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
