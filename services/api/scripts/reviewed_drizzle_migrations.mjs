@@ -101,5 +101,19 @@ export const reviewedMigrations = [
                 "sha256": "4b4e57667c62e9a780580146303f785f526722339249e81b36827a6855fb7ed0"
             }
         ]
+    },
+    {
+        "source": "20261208193929_pin_activity_exports",
+        "sourceSha256": "d9d2babc1c45c9fcce2d2630925d298a26594bcf06c1d1d09f008ba070b1a86a",
+        "files": [
+            {
+                "name": "V0118__large_boomerang.sql",
+                "sha256": "3ebbfb9ba068307674e543f6b9cbee1e724f980bdc1284b3422f77920a27c2b0"
+            },
+            {
+                "name": "V0118.1__checkpoint_export_lifecycle.sql",
+                "sha256": "06c03fe896c07657410f5e31a39a65b95475580846cb0c241344d7626dc440d4"
+            }
+        ]
     }
 ];

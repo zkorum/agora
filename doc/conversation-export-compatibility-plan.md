@@ -1,5 +1,7 @@
 # Conversation exports: Polis compatibility and reproducible analysis
 
+**Implementation update (PRs #1314 and #1318):** The download is one Excel workbook or a ZIP of Parquet tables. The CSV export layouts discussed below are earlier proposals; CSV imports remain supported. Both native formats pin the result the report serves. A finalized activity can serve Closing (inputs from close) or Live (inputs from a published live computation). A pending switch leaves new exports on the previous publication. A fresh export applies current disclosure rules. When an owner requests individual votes, the export includes every permitted counted choice or fails if the pinned input cannot be disclosed in full.
+
 **Audit date:** 2026-10-28. **Status:** investigated implementation plan; application behavior is not changed by this document.
 
 **Direction update (2026-10-29):** the [Agora-native export design](agora-native-export-format.md) supersedes this document's Polis-first implementation priority. Retain the reference-format findings and correctness issues below; treat Polis compatibility as an adapter around the native project/activity model.

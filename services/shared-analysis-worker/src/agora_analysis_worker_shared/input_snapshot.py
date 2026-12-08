@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 import zstandard as zstd
@@ -51,6 +51,7 @@ class SnapshotVote:
     local_participant_index: int
     local_opinion_index: int
     vote: int
+    revision_id: int | None = field(default=None, compare=False)
 
 
 class NumericalAnalysisInput(Protocol):
@@ -115,7 +116,11 @@ def encode_numerical_analysis_input(
     payload = canonical_json_bytes(
         {
             "schema_version": 2,
-            **({"vote_revision_digest": vote_revision_digest} if vote_revision_digest is not None else {}),
+            **(
+                {"vote_revision_digest": vote_revision_digest}
+                if vote_revision_digest is not None
+                else {}
+            ),
             "conversation_id": conversation_id,
             "data_generation": data_generation,
             "opinion_count": len(opinions),
@@ -196,20 +201,21 @@ def prepare_input_snapshot(
                 local_participant_index=local_participant_index_by_id[row.user_id],
                 local_opinion_index=local_opinion_index_by_id[row.opinion_id],
                 vote=_vote_to_numeric(row.vote),
+                revision_id=row.vote_revision_id,
             )
             for row in rows
         ],
         key=lambda vote: (vote.local_participant_index, vote.local_opinion_index),
     )
 
-    # Export can verify source revision identity, not merely an equal pattern of choices.
-    # Hash sorted PostgreSQL int4 IDs as unsigned, four-byte big-endian integers.
-    revision_ids = sorted(row.vote_revision_id for row in rows if row.vote_revision_id is not None)
+    # Associate revisions with their cells in the canonical matrix order.
+    hasher = hashlib.sha256()
     revision_digest = None
-    if len(revision_ids) == len(rows):
-        hasher = hashlib.sha256()
-        for revision in revision_ids:
-            hasher.update(revision.to_bytes(4, "big"))
+    for vote in votes:
+        if vote.revision_id is None:
+            break
+        hasher.update(vote.revision_id.to_bytes(4, "big"))
+    else:
         revision_digest = hasher.hexdigest()
     input_hash, payload = encode_numerical_analysis_input(
         conversation_id=conversation_id,

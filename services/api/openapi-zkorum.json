@@ -62735,7 +62735,9 @@
                                                                 "enum": [
                                                                     "processing_error",
                                                                     "timeout",
-                                                                    "server_restart"
+                                                                    "server_restart",
+                                                                    "snapshot_deleted",
+                                                                    "snapshot_incomplete"
                                                                 ]
                                                             }
                                                         },
@@ -71860,7 +71862,9 @@
                                                     "enum": [
                                                         "processing_error",
                                                         "timeout",
-                                                        "server_restart"
+                                                        "server_restart",
+                                                        "snapshot_deleted",
+                                                        "snapshot_incomplete"
                                                     ]
                                                 },
                                                 "createdAt": {
@@ -71942,7 +71946,9 @@
                                                     "enum": [
                                                         "processing_error",
                                                         "timeout",
-                                                        "server_restart"
+                                                        "server_restart",
+                                                        "snapshot_deleted",
+                                                        "snapshot_incomplete"
                                                     ]
                                                 },
                                                 "cancellationReason": {

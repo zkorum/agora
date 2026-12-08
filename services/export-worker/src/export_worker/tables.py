@@ -33,15 +33,15 @@ class ActivityMetadata(TypedDict):
 
 
 class ResourceAvailability(TypedDict):
-    status: Literal["included", "unavailable", "not_requested", "not_authorized"]
+    status: Literal["included", "not_requested", "not_authorized"]
 
 
 class ExportMetadata(ActivityMetadata):
     formatVersion: int
     inputMode: str
-    computedAt: str | None
-    countedVoters: int | None
-    countedVotes: int | None
+    computedAt: str
+    countedVoters: int
+    countedVotes: int
     voteRows: str
     participantCount: int
     statementCount: int
@@ -84,12 +84,12 @@ SURVEY = (
 )
 RESOURCES = {
     "participants": resource(
-        "People identifiable in the permitted records.",
+        "Counted voters. Unlinked accounts retain only an export-local row number.",
         columns="participant_id:integer username:string",
         key="participant_id",
     ),
     "statements": resource(
-        "Visible statements and their counted votes in the report frame.",
+        "Checkpoint statements and vote totals. Redacted statements appear as <deleted>.",
         columns="statement_id:integer participant_id:integer revision:string "
         f"text:string created_at:datetime {TOTALS}",
         key="statement_id",
@@ -117,8 +117,7 @@ RESOURCES = {
         key="variant_id group_id statement_id",
     ),
     "survey-answers": resource(
-        "Current individual responses: selected options, written answers, saved skips "
-        "and recorded completions without a current answer.",
+        "Disclosable checkpoint responses from counted participants.",
         columns="answer_id:integer participant_id:integer question_id:string "
         "option_id:string question:string answer:string other_text:string "
         "skipped:boolean completion_recorded:boolean",
@@ -135,7 +134,7 @@ RESOURCES = {
         key="variant_id group_id question_id option_id",
     ),
     "effective-votes": resource(
-        "The verified counted revision, not a vote event history.",
+        "Individual choices from the checkpoint vote matrix.",
         columns="participant_id:integer statement_id:integer choice:string recorded_at:datetime",
         key="participant_id statement_id",
     ),
@@ -147,7 +146,7 @@ DEFINITIONS = {
     "participant_id": "One export-local ID links a person's included records. Not a global ID.",
     "group_id": "Identifies a group in one variant only. Missing assignment means ungrouped.",
     "choice": "Counted choice; pass means Unsure. No row in an included table means no vote.",
-    "recorded_at": "UTC time the counted vote revision was persisted.",
+    "recorded_at": "UTC time of the counted revision, when its source is still linked.",
     "passes": "Explicit Unsure votes. Missing votes do not count as Unsure.",
     "respondents": "People who answered in this scope. Blank if not retained or suppressed.",
     "percentage": "Percent of respondents (0–100 in Parquet). Blank if undefined or suppressed.",
@@ -192,14 +191,6 @@ class Capture:
         self._files[part].write(
             json.dumps(values, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
         )
-
-    def discard_votes(self) -> None:
-        name = "effective-votes"
-        del self.resources[name], self._counts[name]
-        file = self._files.pop(name, None)
-        if file is not None:
-            file.close()
-            (self.directory / name).unlink()
 
     def count(self, name: str) -> int:
         return self._counts[name]

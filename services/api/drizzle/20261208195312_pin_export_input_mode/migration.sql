@@ -1,0 +1,1 @@
+ALTER TABLE "conversation_export_generation" ADD COLUMN "pinned_input_mode" "analysis_input_mode" DEFAULT 'live'::"analysis_input_mode" NOT NULL;

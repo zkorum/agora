@@ -12,20 +12,25 @@ import {
     or,
     sql,
 } from "drizzle-orm";
-import { config } from "@/app.js";
+import { config, log } from "@/app.js";
 import { httpErrors } from "@fastify/sensible";
 import {
+    analysisSnapshotTable,
     conversationExportArtifactTable,
+    conversationExportDisclosureTable,
     conversationExportGenerationTable,
     conversationExportRequestFileTable,
     conversationExportRequestTable,
     conversationTable,
+    conversationViewSnapshotTable,
     opinionModerationTable,
     opinionTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import { cleanupExportObjects } from "./storage.js";
+import { scheduleAnalysisUpdate } from "@/shared-backend/analysisScheduler.js";
+import { getOpinionGroupAnalysisSelection } from "@/service/opinionGroupAnalysis.js";
 import type {
     GetConversationExportHistoryResponse,
     RequestConversationExportRequest,
@@ -119,7 +124,15 @@ async function hasExportableOpinion({
         )
         .limit(1);
 
-    return rows.length !== 0;
+    if (rows.length !== 0) return true;
+    // A served checkpoint can retain counted columns after their statements
+    // are deleted, even when a newer, unserved Live view has no statements.
+    const report = await getOpinionGroupAnalysisSelection({
+        db,
+        conversationId,
+    });
+    const view = report.conversationViewSnapshot;
+    return view !== undefined && (view.opinionCount > 0 || view.voteCount > 0);
 }
 
 async function lockConversationForExport({
@@ -143,6 +156,83 @@ async function createGeneration({
     now: Date;
     options: RequestConversationExportRequest["options"];
 }): Promise<number> {
+    const view = conversationViewSnapshotTable;
+    const [target] = await db
+        .select({
+            isClosed: conversationTable.isClosed,
+            epoch: conversationTable.voteBufferEpoch,
+            finalizedAt: conversationTable.closedFinalizedAt,
+        })
+        .from(conversationTable)
+        .where(eq(conversationTable.id, conversationId))
+        .for("no key update");
+    const waitingForClose = target.isClosed && target.finalizedAt === null;
+    await db
+        .select({ id: conversationExportDisclosureTable.conversationId })
+        .from(conversationExportDisclosureTable)
+        .where(
+            eq(
+                conversationExportDisclosureTable.conversationId,
+                conversationId,
+            ),
+        )
+        .for("share");
+    const report = waitingForClose
+        ? undefined
+        : await getOpinionGroupAnalysisSelection({ db, conversationId });
+    const reportViewId =
+        report?.conversationViewSnapshot?.conversationViewSnapshotId;
+    const checkpoints =
+        reportViewId === undefined
+            ? []
+            : await db
+                  .select({
+                      id: view.id,
+                      captured: analysisSnapshotTable.exportInputsCaptured,
+                      hasMetadata: isNotNull(
+                          view.exportActivityMetadata,
+                      ).mapWith(Boolean),
+                      revokedAt: view.exportRevokedAt,
+                  })
+                  .from(view)
+                  .innerJoin(
+                      analysisSnapshotTable,
+                      eq(analysisSnapshotTable.id, view.analysisSnapshotId),
+                  )
+                  .where(
+                      and(
+                          eq(view.conversationId, conversationId),
+                          eq(view.id, reportViewId),
+                      ),
+                  )
+                  .limit(1)
+                  .for("key share", { of: view });
+    const snapshot = checkpoints.find(
+        (latest) =>
+            target.isClosed ||
+            latest.revokedAt !== null ||
+            (latest.captured && latest.hasMetadata),
+    );
+    if (!target.isClosed && snapshot === undefined) {
+        const waiting = await db
+            .select({ id: conversationExportGenerationTable.id })
+            .from(conversationExportGenerationTable)
+            .where(
+                and(
+                    eq(
+                        conversationExportGenerationTable.conversationId,
+                        conversationId,
+                    ),
+                    eq(conversationExportGenerationTable.snapshotPinned, false),
+                    isNotNull(conversationExportGenerationTable.format),
+                    eq(conversationExportGenerationTable.status, "queued"),
+                ),
+            )
+            .limit(1);
+        if (waiting.length === 0) {
+            await scheduleAnalysisUpdate({ db, conversationId, log });
+        }
+    }
     for (let attempt = 0; attempt < 5; attempt += 1) {
         const slugId = generateRandomSlugId();
         const inserted = await db
@@ -153,7 +243,14 @@ async function createGeneration({
                 status: "queued",
                 format: options.format,
                 includeVotes: options.includeVotes,
-                nextAttemptAt: now,
+                viewSnapshotId: snapshot?.id,
+                pinnedInputMode:
+                    report?.closedAnalysisSelection?.servedInputMode,
+                snapshotPinned:
+                    snapshot !== undefined ||
+                    (target.isClosed && !waitingForClose),
+                waitingClosingEpoch: waitingForClose ? target.epoch : undefined,
+                nextAttemptAt: waitingForClose ? getExpiresAt({ now }) : now,
                 collectingEndsAt: now,
                 createdAt: now,
                 updatedAt: now,

@@ -30,6 +30,8 @@ export interface ExportStatusViewTranslations {
   // Failure reason translations
   failureReasonProcessingError: string;
   failureReasonTimeout: string;
+  failureReasonSnapshotDeleted: string;
+  failureReasonSnapshotIncomplete: string;
 }
 
 export const exportStatusViewTranslations: Record<
@@ -69,6 +71,10 @@ export const exportStatusViewTranslations: Record<
     deleteError: "Failed to delete export",
     failureReasonProcessingError: "A processing error occurred",
     failureReasonTimeout: "The operation timed out",
+    failureReasonSnapshotDeleted:
+      "The report for this export is no longer available.",
+    failureReasonSnapshotIncomplete:
+      "This report did not retain all the data needed for this export.",
   },
   de: {
     loadingStatus: "Exportstatus wird geladen...",
@@ -103,6 +109,10 @@ export const exportStatusViewTranslations: Record<
     deleteError: "Export konnte nicht gelöscht werden",
     failureReasonProcessingError: "Ein Verarbeitungsfehler ist aufgetreten",
     failureReasonTimeout: "Der Vorgang ist abgelaufen",
+    failureReasonSnapshotDeleted:
+      "Der Bericht für diesen Export ist nicht mehr verfügbar.",
+    failureReasonSnapshotIncomplete:
+      "Für diesen Bericht wurden nicht alle für den Export benötigten Daten gespeichert.",
   },
   hi: {
     loadingStatus: "निर्यात स्थिति लोड हो रही है...",
@@ -137,6 +147,9 @@ export const exportStatusViewTranslations: Record<
     deleteError: "निर्यात हटाने में विफल",
     failureReasonProcessingError: "प्रसंस्करण में त्रुटि हुई",
     failureReasonTimeout: "इस काम के लिए तय समय समाप्त हो गया",
+    failureReasonSnapshotDeleted: "इस निर्यात की रिपोर्ट अब उपलब्ध नहीं है।",
+    failureReasonSnapshotIncomplete:
+      "इस रिपोर्ट में निर्यात के लिए ज़रूरी सभी डेटा सहेजे नहीं गए थे।",
   },
   ar: {
     loadingStatus: "جارٍ تحميل حالة التصدير...",
@@ -171,6 +184,9 @@ export const exportStatusViewTranslations: Record<
     deleteError: "فشل حذف التصدير",
     failureReasonProcessingError: "حدث خطأ في المعالجة",
     failureReasonTimeout: "انتهت مهلة العملية",
+    failureReasonSnapshotDeleted: "لم يعد التقرير الخاص بهذا التصدير متاحًا.",
+    failureReasonSnapshotIncomplete:
+      "لم تُحفظ في هذا التقرير كل البيانات اللازمة للتصدير.",
   },
   es: {
     loadingStatus: "Cargando estado de exportación...",
@@ -205,6 +221,10 @@ export const exportStatusViewTranslations: Record<
     deleteError: "Error al eliminar la exportación",
     failureReasonProcessingError: "Ocurrió un error de procesamiento",
     failureReasonTimeout: "La operación expiró",
+    failureReasonSnapshotDeleted:
+      "El informe de esta exportación ya no está disponible.",
+    failureReasonSnapshotIncomplete:
+      "Este informe no conservó todos los datos necesarios para la exportación.",
   },
   fa: {
     loadingStatus: "در حال بارگذاری وضعیت خروجی...",
@@ -239,6 +259,9 @@ export const exportStatusViewTranslations: Record<
     deleteError: "حذف خروجی ناموفق بود",
     failureReasonProcessingError: "خطایی در پردازش رخ داد",
     failureReasonTimeout: "مهلت انجام عملیات به پایان رسید",
+    failureReasonSnapshotDeleted: "گزارش این خروجی دیگر در دسترس نیست.",
+    failureReasonSnapshotIncomplete:
+      "همهٔ داده‌های لازم برای این خروجی در گزارش ذخیره نشده است.",
   },
   fr: {
     loadingStatus: "Chargement de l’état de l’export...",
@@ -273,6 +296,10 @@ export const exportStatusViewTranslations: Record<
     deleteError: "Échec de la suppression de l’export",
     failureReasonProcessingError: "Une erreur de traitement s'est produite",
     failureReasonTimeout: "L'opération a expiré",
+    failureReasonSnapshotDeleted:
+      "Le rapport demandé pour cet export n’est plus disponible.",
+    failureReasonSnapshotIncomplete:
+      "Ce rapport n’a pas conservé toutes les données nécessaires à cet export.",
   },
   "zh-Hans": {
     loadingStatus: "正在加载导出状态...",
@@ -303,6 +330,8 @@ export const exportStatusViewTranslations: Record<
     deleteError: "删除导出失败",
     failureReasonProcessingError: "处理时发生错误",
     failureReasonTimeout: "操作超时",
+    failureReasonSnapshotDeleted: "此次导出所用的报告已不可用。",
+    failureReasonSnapshotIncomplete: "此报告未保留此次导出所需的全部数据。",
   },
   "zh-Hant": {
     loadingStatus: "正在載入匯出狀態...",
@@ -333,6 +362,8 @@ export const exportStatusViewTranslations: Record<
     deleteError: "刪除匯出失敗",
     failureReasonProcessingError: "處理時發生錯誤",
     failureReasonTimeout: "操作逾時",
+    failureReasonSnapshotDeleted: "此次匯出所用的報告已無法使用。",
+    failureReasonSnapshotIncomplete: "此報告未保留此次匯出所需的全部資料。",
   },
   he: {
     loadingStatus: "מצב הייצוא נטען…",
@@ -363,6 +394,9 @@ export const exportStatusViewTranslations: Record<
     deleteError: "מחיקת הייצוא נכשלה",
     failureReasonProcessingError: "אירעה שגיאת עיבוד",
     failureReasonTimeout: "הפעולה חרגה מהזמן המוקצב",
+    failureReasonSnapshotDeleted: "הדוח לייצוא הזה כבר אינו זמין.",
+    failureReasonSnapshotIncomplete:
+      "לא כל הנתונים הדרושים לייצוא נשמרו בדוח הזה.",
   },
   ja: {
     loadingStatus: "エクスポートの状況を読み込んでいます...",
@@ -397,6 +431,10 @@ export const exportStatusViewTranslations: Record<
     deleteError: "エクスポートの削除に失敗しました",
     failureReasonProcessingError: "処理中にエラーが発生しました",
     failureReasonTimeout: "操作がタイムアウトしました",
+    failureReasonSnapshotDeleted:
+      "エクスポート対象のレポートは利用できなくなりました。",
+    failureReasonSnapshotIncomplete:
+      "このレポートにはエクスポートに必要なデータがすべては保存されていません。",
   },
   ky: {
     loadingStatus: "Экспорттун абалы жүктөлүүдө...",
@@ -431,6 +469,10 @@ export const exportStatusViewTranslations: Record<
     deleteError: "Экспортту жок кылуу ишке ашкан жок",
     failureReasonProcessingError: "Иштетүүдө ката кетти",
     failureReasonTimeout: "Операция убактысы бүттү",
+    failureReasonSnapshotDeleted:
+      "Бул экспорт үчүн отчёт эми жеткиликтүү эмес.",
+    failureReasonSnapshotIncomplete:
+      "Бул отчётто экспорт үчүн зарыл болгон маалыматтардын баары сакталган эмес.",
   },
   ru: {
     loadingStatus: "Загрузка статуса экспорта...",
@@ -465,5 +507,8 @@ export const exportStatusViewTranslations: Record<
     deleteError: "Не удалось удалить экспорт",
     failureReasonProcessingError: "Произошла ошибка обработки",
     failureReasonTimeout: "Время операции истекло",
+    failureReasonSnapshotDeleted: "Отчёт для этого экспорта больше недоступен.",
+    failureReasonSnapshotIncomplete:
+      "В этом отчёте сохранились не все данные, необходимые для экспорта.",
   },
 };

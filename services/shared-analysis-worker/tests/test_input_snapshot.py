@@ -143,6 +143,9 @@ def test_revision_evidence_changes_when_identical_choices_are_recast() -> None:
     original = snapshot([first, second])
     assert original.vote_revision_digest is not None
     assert snapshot([second, first]).vote_revision_digest == original.vote_revision_digest
+    swapped = snapshot([replace(first, vote_revision_id=9), replace(second, vote_revision_id=4)])
+    assert swapped.votes == original.votes
+    assert swapped.input_hash != original.input_hash
     recast = snapshot([first, replace(second, vote_revision_id=11)])
     assert original.votes == recast.votes
     assert original.vote_revision_digest != recast.vote_revision_digest

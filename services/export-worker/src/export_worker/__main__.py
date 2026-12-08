@@ -6,16 +6,32 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event, Thread
+from time import monotonic
 from typing import Protocol, assert_never, runtime_checkable
 
 import boto3
 from botocore.config import Config
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.engine import Engine, make_url
 
 from .capture import capture
-from .generated_models import ActivityExportFormat
-from .jobs import LEASE, AccessRevoked, Job, Superseded, claim, failed, publish, renew
+from .filenames import filename_and_disposition
+from .generated_models import ActivityExportFormat, ExportFailureReasonEnum
+from .jobs import (
+    LEASE,
+    AccessRevoked,
+    DisclosureChanged,
+    Job,
+    SnapshotDeleted,
+    SnapshotIncomplete,
+    Superseded,
+    claim,
+    failed,
+    publish,
+    register_upload,
+    renew,
+    retry_after_redaction,
+)
 from .tables import Capture
 from .writers import SpreadsheetValueError, parquet_package, spreadsheet
 
@@ -45,7 +61,7 @@ def attempt_directory() -> Iterator[Path]:
 
 
 def process(
-    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str, region: str
 ) -> None:
     done, lost = Event(), Event()
 
@@ -69,29 +85,35 @@ def process(
                 raise Superseded
             if job.format is ActivityExportFormat.xlsx:
                 path = root / "activity.xlsx"
+                format_suffix = path.suffix
                 mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 spreadsheet(out, path=path, metadata=metadata)
             elif job.format is ActivityExportFormat.parquet:
                 path = root / "activity-data.zip"
+                format_suffix = " — Parquet.zip"
                 mime = "application/zip"
                 parquet_package(out, path=path, metadata=metadata)
             else:
                 assert_never(job.format)
             if lost.is_set():
                 raise Superseded
+            filename, disposition = filename_and_disposition(
+                metadata=metadata, format_suffix=format_suffix
+            )
             key = f"exports/conversations/v2/{job.slug}/{job.token}/{path.name}"
+            register_upload(engine, job=job, key=key, bucket=bucket, region=region)
             s3.upload_file(
                 str(path),
                 bucket,
                 key,
                 ExtraArgs={
                     "ContentType": mime,
-                    "ContentDisposition": f'attachment; filename="{path.name}"',
+                    "ContentDisposition": disposition,
                 },
             )
             try:
-                publish(engine, job=job, key=key, size=path.stat().st_size, filename=path.name)
-            except (Superseded, AccessRevoked):
+                publish(engine, job=job, key=key, size=path.stat().st_size, filename=filename)
+            except (Superseded, AccessRevoked, SnapshotDeleted, DisclosureChanged):
                 # This attempt positively lost the publish race. For ambiguous DB/network
                 # failures leave the key to bucket lifecycle rather than deleting a winner.
                 try:
@@ -105,16 +127,27 @@ def process(
 
 
 def run_job(
-    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str, region: str
 ) -> None:
     try:
-        process(engine, replica=replica, job=job, s3=s3, bucket=bucket)
+        process(engine, replica=replica, job=job, s3=s3, bucket=bucket, region=region)
     except Superseded:
         log.info("Export superseded")
+    except DisclosureChanged:
+        retry_after_redaction(engine, job=job)
+    except (SnapshotDeleted, SnapshotIncomplete) as exc:
+        reason = (
+            ExportFailureReasonEnum.snapshot_deleted
+            if isinstance(exc, SnapshotDeleted)
+            else ExportFailureReasonEnum.snapshot_incomplete
+        )
+        failed(engine, job=job, retryable=False, reason=reason)
     except Exception as exc:
         log.warning("Export failed category=%s attempt=%d", type(exc).__name__, job.attempt)
         failed(
-            engine, job=job, retryable=not isinstance(exc, (AccessRevoked, SpreadsheetValueError))
+            engine,
+            job=job,
+            retryable=not isinstance(exc, (AccessRevoked, SpreadsheetValueError)),
         )
     else:
         log.info("Export completed format=%s attempt=%d", job.format, job.attempt)
@@ -137,9 +170,10 @@ def database_engine(connection_string: str, *, pool_size: int) -> Engine:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     bucket = os.environ["EXPORT_CONVOS_AWS_S3_BUCKET_NAME"]
+    region = os.environ["EXPORT_CONVOS_AWS_S3_REGION"]
     s3 = boto3.client(
         "s3",
-        region_name=os.environ["EXPORT_CONVOS_AWS_S3_REGION"],
+        region_name=region,
         config=Config(retries={"mode": "standard", "total_max_attempts": 4}),
     )
     if not isinstance(s3, ObjectStore):
@@ -151,8 +185,17 @@ def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     delay = 1
+    next_prune = 0.0
     try:
         while not stop.is_set():
+            if monotonic() >= next_prune:
+                try:
+                    with engine.begin() as conn:
+                        pruned = conn.scalar(select(func.prune_one_export_conversation()))
+                    next_prune = monotonic() + (1 if pruned else 30)
+                except Exception as exc:
+                    log.warning("Export cleanup deferred: %s", type(exc).__name__)
+                    next_prune = monotonic() + 30
             try:
                 job = claim(engine)
                 if job == "retired":
@@ -160,7 +203,7 @@ def main() -> None:
                     continue
                 if job is not None:
                     delay = 1
-                    run_job(engine, replica=replica, job=job, s3=s3, bucket=bucket)
+                    run_job(engine, replica=replica, job=job, s3=s3, bucket=bucket, region=region)
                     continue
             except Exception as exc:
                 log.warning("Queue unavailable category=%s", type(exc).__name__)

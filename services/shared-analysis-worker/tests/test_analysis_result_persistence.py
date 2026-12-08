@@ -251,6 +251,7 @@ def seed(
                     vote_count=12,
                     compression="zstd",
                     payload=original.payload,
+                    vote_revision_digest=original.vote_revision_digest,
                 ),
                 AnalysisInputBaseline(
                     input_snapshot_id=49,
@@ -272,6 +273,7 @@ def seed(
                     vote_count=len(captured.votes),
                     compression="zstd",
                     payload=captured.payload,
+                    vote_revision_digest=captured.vote_revision_digest,
                 ),
                 SurveyConfig(id=70, conversation_id=10, is_optional=True, updated_at=now),
                 AnalysisSnapshot(

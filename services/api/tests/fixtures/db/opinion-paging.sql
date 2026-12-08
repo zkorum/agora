@@ -56,6 +56,7 @@ CREATE TABLE "analysis_snapshot" (
 	"conversation_content_id" integer,
 	"input_snapshot_id" integer NOT NULL,
 	"data_generation" integer NOT NULL,
+	"export_inputs_captured" boolean DEFAULT false NOT NULL,
 	"computed_at" timestamp(0) NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL
 );
@@ -173,6 +174,8 @@ CREATE TABLE "conversation_view_snapshot" (
 	"opinion_group_spec_id" integer NOT NULL,
 	"analysis_snapshot_id" integer,
 	"close_replacement_generation" integer,
+	"export_revoked_at" timestamp,
+	"export_activity_metadata" jsonb,
 	"survey_aggregate_snapshot_id" integer,
 	"conversation_content_id" integer,
 	"view_reason" "conversation_view_snapshot_reason_enum" NOT NULL,
@@ -490,6 +493,8 @@ CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("
 CREATE UNIQUE INDEX "survey_config_active_conversation_uidx" ON "survey_config" ("conversation_id") WHERE "deleted_at" IS NULL;
 
 CREATE UNIQUE INDEX "user_mute_preference_active_unique" ON "user_mute_preference" ("source_user_id","target_user_id") WHERE ("deleted_at" is null);
+
+CREATE INDEX "vote_content_vote_idx" ON "vote_content" ("vote_id");
 
 CREATE INDEX "vote_authorId_idx" ON "vote" ("author_id");
 

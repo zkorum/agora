@@ -6568,6 +6568,8 @@ export const ApiV1ConversationExportStatusPost200ResponseOneOf2FailureReasonEnum
     ProcessingError: 'processing_error',
     Timeout: 'timeout',
     ServerRestart: 'server_restart',
+    SnapshotDeleted: 'snapshot_deleted',
+    SnapshotIncomplete: 'snapshot_incomplete',
 } as const;
 
 export type ApiV1ConversationExportStatusPost200ResponseOneOf2FailureReasonEnum = typeof ApiV1ConversationExportStatusPost200ResponseOneOf2FailureReasonEnum[keyof typeof ApiV1ConversationExportStatusPost200ResponseOneOf2FailureReasonEnum];
@@ -6607,6 +6609,8 @@ export const ApiV1ConversationExportStatusPost200ResponseOneOf4FailureReasonEnum
     ProcessingError: 'processing_error',
     Timeout: 'timeout',
     ServerRestart: 'server_restart',
+    SnapshotDeleted: 'snapshot_deleted',
+    SnapshotIncomplete: 'snapshot_incomplete',
 } as const;
 
 export type ApiV1ConversationExportStatusPost200ResponseOneOf4FailureReasonEnum = typeof ApiV1ConversationExportStatusPost200ResponseOneOf4FailureReasonEnum[keyof typeof ApiV1ConversationExportStatusPost200ResponseOneOf4FailureReasonEnum];
@@ -9263,6 +9267,8 @@ export const ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf4Fai
     ProcessingError: 'processing_error',
     Timeout: 'timeout',
     ServerRestart: 'server_restart',
+    SnapshotDeleted: 'snapshot_deleted',
+    SnapshotIncomplete: 'snapshot_incomplete',
 } as const;
 
 export type ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf4FailureReasonEnum = typeof ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf4FailureReasonEnum[keyof typeof ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf4FailureReasonEnum];

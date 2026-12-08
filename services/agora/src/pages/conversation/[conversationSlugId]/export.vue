@@ -60,21 +60,20 @@
                 {{ t("pageDescription") }}
               </p>
 
-              <fieldset>
-                <legend>{{ t("format") }}</legend>
-                <label
-                  ><input v-model="format" type="radio" value="xlsx" />
-                  {{ t("spreadsheet") }} (.xlsx)</label
-                >
-                <label
-                  ><input v-model="format" type="radio" value="parquet" />
-                  {{ t("dataPackage") }} (Parquet)</label
-                >
-              </fieldset>
-              <label v-if="canIncludeVotes">
-                <input v-model="includeVotes" type="checkbox" />
-                {{ t("includeVotes") }}
-              </label>
+              <ZKSelect
+                :model-value="format"
+                :label="t('format')"
+                :options="formatOptions"
+                @update:model-value="selectFormat"
+              />
+              <ZKCheckbox
+                v-if="canIncludeVotes"
+                v-model="includeVotes"
+                :label="t('includeVotes')"
+                :description="undefined"
+                :required="false"
+                :disabled="false"
+              />
               <PrimeButton
                 :label="t('generateFile')"
                 icon="pi pi-file"
@@ -118,6 +117,8 @@ import TranslatedPostContent from "src/components/post/display/TranslatedPostCon
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
 import PullToRefresh from "src/components/ui/PullToRefresh.vue";
 import SpaLink from "src/components/ui-library/SpaLink.vue";
+import ZKCheckbox from "src/components/ui-library/ZKCheckbox.vue";
+import ZKSelect from "src/components/ui-library/ZKSelect.vue";
 import { usePageLayout } from "src/composables/layout/usePageLayout";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { isNetworkOffline } from "src/composables/useNetworkStatus";
@@ -214,8 +215,18 @@ const readinessQuery = useExportReadinessQuery({
 });
 
 const requestExportMutation = useRequestExportMutation();
-const format =
-  ref<RequestConversationExportRequest["options"]["format"]>("xlsx");
+type ExportFormat = RequestConversationExportRequest["options"]["format"];
+const format = ref<ExportFormat>("xlsx");
+const formatOptions = computed<{ value: ExportFormat; label: string }[]>(() => [
+  { value: "xlsx", label: `${t("spreadsheet")} (.xlsx)` },
+  { value: "parquet", label: `${t("dataPackage")} (Parquet)` },
+]);
+
+function selectFormat(value: string | string[] | null): void {
+  const option = formatOptions.value.find((option) => option.value === value);
+  if (option) format.value = option.value;
+}
+
 const includeVotes = ref(false);
 const canIncludeVotes = computed(
   () =>

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+from typing import TYPE_CHECKING, override
 
 import regex
 
@@ -20,12 +21,34 @@ if TYPE_CHECKING:
 PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD = 5
 
 
+class _LegacyAnswerText(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+
+    @override
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "br":
+            self.parts.append("\n")
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"p", "div", "li"}:
+            self.parts.append("\n")
+
+
 @dataclass(frozen=True)
 class SurveyOptionSnapshot:
     id: int
     slug_id: str
     display_order: int
     option_text: str
+    content_id: int | None = None
+    allows_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -40,6 +63,7 @@ class SurveyQuestionSnapshot:
     current_semantic_version: int
     constraints: dict[str, object]
     options: list[SurveyOptionSnapshot]
+    content_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -57,6 +81,17 @@ class SurveyAnswerSnapshot:
     option_slug_ids: list[str]
     text_value_html: str | None
     text_value_plain_text: str | None
+    answer_id: int | None = None
+    selections: dict[str, tuple[int, str | None]] = field(default_factory=dict)
+
+    def export_text(self) -> str | None:
+        text = self.text_value_plain_text
+        if text is None and self.text_value_html:
+            parser = _LegacyAnswerText()
+            parser.feed(self.text_value_html)
+            parser.close()
+            text = "".join(parser.parts).strip()
+        return text if text and text.strip() else None
 
 
 @dataclass(frozen=True)
@@ -64,6 +99,8 @@ class SurveyResponseSnapshot:
     participant_id: UUID
     withdrawn: bool
     answers_by_question_id: dict[int, SurveyAnswerSnapshot]
+    response_id: int | None = None
+    completed: bool = False
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,8 @@
 
 CREATE TYPE "activity_export_format" AS ENUM('xlsx', 'parquet');
 
+CREATE TYPE "analysis_input_mode" AS ENUM('closing', 'live');
+
 CREATE TYPE "conversation_language_settings_source" AS ENUM('conversation_override', 'project_inherited');
 
 CREATE TYPE "conversation_type" AS ENUM('gathering', 'polis', 'prioritizing');
@@ -11,7 +13,7 @@ CREATE TYPE "event_slug" AS ENUM('devconnect-2025');
 
 CREATE TYPE "export_cancellation_reason_enum" AS ENUM('duplicate_in_batch', 'cooldown_active');
 
-CREATE TYPE "export_failure_reason_enum" AS ENUM('processing_error', 'timeout', 'server_restart');
+CREATE TYPE "export_failure_reason_enum" AS ENUM('processing_error', 'timeout', 'server_restart', 'snapshot_deleted', 'snapshot_incomplete');
 
 CREATE TYPE "export_generation_status_enum" AS ENUM('collecting', 'queued', 'processing', 'completed', 'failed');
 
@@ -33,6 +35,10 @@ CREATE TABLE "conversation_export_generation" (
 	"attempts" integer DEFAULT 0 NOT NULL,
 	"format" "activity_export_format",
 	"include_votes" boolean DEFAULT false NOT NULL,
+	"view_snapshot_id" integer,
+	"snapshot_pinned" boolean DEFAULT false NOT NULL,
+	"waiting_closing_epoch" uuid,
+	"pinned_input_mode" "analysis_input_mode" DEFAULT 'live'::"analysis_input_mode" NOT NULL,
 	"lease_token" uuid,
 	"lease_expires_at" timestamp,
 	"next_attempt_at" timestamp(0),
@@ -43,6 +49,7 @@ CREATE TABLE "conversation_export_generation" (
 	"failure_reason" "export_failure_reason_enum",
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "export_generation_snapshot_pin_check" CHECK (("view_snapshot_id" IS NULL OR "snapshot_pinned") AND ("waiting_closing_epoch" IS NULL OR NOT "snapshot_pinned")),
 	CONSTRAINT "export_generation_lease_pair" CHECK (("lease_token" IS NULL) = ("lease_expires_at" IS NULL))
 );
 
@@ -165,6 +172,8 @@ CREATE TABLE "qv_stats_refresh" (
 );
 
 CREATE INDEX "conversation_export_generation_conversation_idx" ON "conversation_export_generation" ("conversation_id");
+
+CREATE INDEX "export_generation_snapshot_idx" ON "conversation_export_generation" ("view_snapshot_id") WHERE ("view_snapshot_id" is not null);
 
 CREATE INDEX "native_export_due_idx" ON "conversation_export_generation" ("next_attempt_at","id") WHERE "format" IS NOT NULL AND "status" = 'queued';
 

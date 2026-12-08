@@ -61,7 +61,16 @@
               color="var(--red-500)"
               aria-hidden="true"
             />
-            <p>{{ t("failedMessage") }}</p>
+            <p
+              v-if="
+                exportStatusQuery.data.value.failureReason !==
+                  'snapshot_incomplete' &&
+                exportStatusQuery.data.value.failureReason !==
+                  'snapshot_deleted'
+              "
+            >
+              {{ t("failedMessage") }}
+            </p>
             <p
               v-if="exportStatusQuery.data.value.failureReason"
               class="error-details"
@@ -327,8 +336,11 @@ function getFailureReasonText(reason: ExportFailureReason): string {
   switch (reason) {
     case "processing_error":
     case "server_restart":
-      // Show server_restart as generic processing error (not helpful to show internal details)
       return t("failureReasonProcessingError");
+    case "snapshot_deleted":
+      return t("failureReasonSnapshotDeleted");
+    case "snapshot_incomplete":
+      return t("failureReasonSnapshotIncomplete");
     case "timeout":
       return t("failureReasonTimeout");
   }
@@ -489,6 +501,7 @@ function getFailureReasonText(reason: ExportFailureReason): string {
 }
 
 .file-name {
+  overflow-wrap: anywhere;
   font-size: 1.1rem;
   font-weight: var(--font-weight-semibold);
   color: $color-text-strong;

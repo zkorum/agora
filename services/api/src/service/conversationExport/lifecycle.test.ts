@@ -1,4 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
+import { readFile } from "node:fs/promises";
+import { eq, TransactionRollbackError } from "drizzle-orm";
 import { pushSchema } from "drizzle-kit/api-postgres";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -101,6 +102,15 @@ describe("export lifecycle with a stale replica", () => {
                     drizzleNodePostgres({ client: pool }),
                 );
                 await migration.apply();
+                await pool.query(
+                    await readFile(
+                        new URL(
+                            "../../../database/flyway/V0118.1__checkpoint_export_lifecycle.sql",
+                            import.meta.url,
+                        ),
+                        "utf8",
+                    ),
+                );
             } finally {
                 await pool.end();
             }
@@ -348,6 +358,229 @@ describe("export lifecycle with a stale replica", () => {
         ).toMatchObject([{ eventType: "native_export_notification" }]);
     });
 
+    it("admits a counted Closing report even when no statements remain in Live", async () => {
+        try {
+            await primary.transaction(async (tx) => {
+                const conversationId = 1;
+                const [analysisSpec] = await tx
+                    .insert(schema.analysisSpecTable)
+                    .values({ analysisFamily: "opinion_groups" })
+                    .returning();
+                const [spec] = await tx
+                    .insert(schema.opinionGroupSpecTable)
+                    .values({
+                        analysisSpecId: analysisSpec.id,
+                        key: "export",
+                        version: 1,
+                        reducer: "pca",
+                        clusterer: "kmeans",
+                        selectionPolicy: "silhouette_size_balance",
+                        minClusterableParticipants: 2,
+                        minVotesPerParticipant: 1,
+                        maxGroupCount: 2,
+                    })
+                    .returning();
+                const publishView = async ({
+                    revision,
+                    count,
+                }: {
+                    revision: number;
+                    count: number;
+                }) => {
+                    const when = new Date(Date.UTC(2026, 0, revision));
+                    const [input] = await tx
+                        .insert(schema.analysisInputSnapshotTable)
+                        .values({
+                            conversationId,
+                            dataGeneration: revision,
+                            inputHash: `input-${String(revision)}`,
+                            opinionCount: count,
+                            participantCount: count,
+                            voteCount: count,
+                            compression: "zstd",
+                            payload: "",
+                        })
+                        .returning();
+                    const [snapshot] = await tx
+                        .insert(schema.analysisSnapshotTable)
+                        .values({
+                            conversationId,
+                            inputSnapshotId: input.id,
+                            dataGeneration: revision,
+                            computedAt: when,
+                        })
+                        .returning();
+                    await tx.insert(schema.analysisSnapshotResultTable).values({
+                        conversationId,
+                        analysisSnapshotId: snapshot.id,
+                        opinionGroupSpecId: spec.id,
+                        outcome: "insufficient_data",
+                        outcomeReason:
+                            count === 0
+                                ? "empty_vote_matrix"
+                                : "not_enough_clusterable_participants",
+                    });
+                    const [view] = await tx
+                        .insert(schema.conversationViewSnapshotTable)
+                        .values({
+                            conversationId,
+                            analysisSnapshotId: snapshot.id,
+                            opinionGroupSpecId: spec.id,
+                            viewReason: "analysis_completed",
+                            isClosed: true,
+                            opinionCount: count,
+                            voteCount: count,
+                            participantCount: count,
+                            totalOpinionCount: count,
+                            totalVoteCount: count,
+                            totalParticipantCount: count,
+                            moderatedOpinionCount: 0,
+                            hiddenOpinionCount: 0,
+                            activatedAt: when,
+                            createdAt: when,
+                        })
+                        .returning();
+                    return view.id;
+                };
+                const originalViewId = await publishView({
+                    revision: 1,
+                    count: 1,
+                });
+                await publishView({ revision: 2, count: 0 });
+                const finalizedAt = new Date("2026-01-03T00:00:00Z");
+                const [{ voteBufferEpoch }] = await tx
+                    .update(conversationTable)
+                    .set({
+                        isClosed: true,
+                        voteBufferDrained: true,
+                        closingTargetRevision: 1,
+                        closedFinalizedAt: finalizedAt,
+                    })
+                    .where(eq(conversationTable.id, conversationId))
+                    .returning({
+                        voteBufferEpoch: conversationTable.voteBufferEpoch,
+                    });
+                const [close] = await tx
+                    .insert(schema.conversationAnalysisCloseTable)
+                    .values({
+                        conversationId,
+                        closeEpoch: voteBufferEpoch,
+                        sourceRevision: 1,
+                        finalizedAt,
+                    })
+                    .returning();
+                await tx.insert(schema.polisAnalysisCloseTable).values({
+                    closeId: close.id,
+                    conversationId,
+                    opinionGroupSpecId: spec.id,
+                    originalViewSnapshotId: originalViewId,
+                });
+                const response = await requestConversationExport({
+                    db: tx,
+                    userId: USER_ID,
+                    conversationSlugId: "convo01",
+                    options: { format: "xlsx", includeVotes: false },
+                });
+                expect(response).toMatchObject({
+                    success: true,
+                    status: "queued",
+                });
+                expect(
+                    await tx
+                        .select()
+                        .from(conversationExportGenerationTable)
+                        .where(
+                            eq(
+                                conversationExportGenerationTable.status,
+                                "queued",
+                            ),
+                        ),
+                ).toMatchObject([
+                    {
+                        viewSnapshotId: originalViewId,
+                        pinnedInputMode: "closing",
+                    },
+                ]);
+                tx.rollback();
+            });
+        } catch (error) {
+            if (!(error instanceof TransactionRollbackError)) throw error;
+        }
+    });
+
+    it("revokes an individual matrix on vote withdrawal without removing its counts", async () => {
+        await expect(
+            primary.transaction(async (tx) => {
+                const [statement] = await tx
+                    .insert(schema.opinionTable)
+                    .values({
+                        slugId: "counted",
+                        authorId: USER_ID,
+                        conversationId: 1,
+                    })
+                    .returning();
+                const [text] = await tx
+                    .insert(schema.opinionContentTable)
+                    .values({
+                        opinionId: statement.id,
+                        conversationContentId: 1,
+                        content: "Counted",
+                    })
+                    .returning();
+                const [vote] = await tx
+                    .insert(schema.voteTable)
+                    .values({
+                        authorId: USER_ID,
+                        opinionId: statement.id,
+                    })
+                    .returning();
+                const [revision] = await tx
+                    .insert(schema.voteContentTable)
+                    .values({
+                        voteId: vote.id,
+                        opinionContentId: text.id,
+                        vote: "agree",
+                    })
+                    .returning();
+                await tx
+                    .update(schema.voteTable)
+                    .set({ currentContentId: revision.id })
+                    .where(eq(schema.voteTable.id, vote.id));
+                const [input] = await tx
+                    .insert(schema.analysisInputSnapshotTable)
+                    .values({
+                        conversationId: 1,
+                        dataGeneration: 1,
+                        inputHash: "counted",
+                        participantCount: 1,
+                        opinionCount: 1,
+                        voteCount: 1,
+                        payload: "matrix",
+                        compression: "zstd",
+                    })
+                    .returning();
+                await tx.insert(schema.analysisExportVoteSourceTable).values({
+                    inputSnapshotId: input.id,
+                    participantIndex: 0,
+                    opinionIndex: 0,
+                    revisionId: revision.id,
+                });
+                await tx
+                    .update(schema.voteTable)
+                    .set({ currentContentId: null })
+                    .where(eq(schema.voteTable.id, vote.id));
+                const [withdrawn] = await tx
+                    .select()
+                    .from(schema.analysisInputSnapshotTable)
+                    .where(eq(schema.analysisInputSnapshotTable.id, input.id));
+                expect(withdrawn.exportVotesRevokedAt).toBeInstanceOf(Date);
+                expect(withdrawn.voteCount).toBe(1);
+                expect(withdrawn.payload).toEqual(input.payload);
+                tx.rollback();
+            }),
+        ).rejects.toBeInstanceOf(TransactionRollbackError);
+    });
+
     it("does not sign after activity deletion even if export cleanup has not run", async () => {
         await primary.update(conversationTable).set({ currentContentId: null });
         await expect(
@@ -445,7 +678,12 @@ describe("export lifecycle with a stale replica", () => {
         expect(mocks.sign).not.toHaveBeenCalled();
         await deleteConversationExport({ db, exportSlugId: "export1" });
         expect(mocks.delete).not.toHaveBeenCalled();
-        await cleanupExportObjects({db, bucketName: "test-exports", region: "eu-west-1", mode: "execute"});
+        await cleanupExportObjects({
+            db,
+            bucketName: "test-exports",
+            region: "eu-west-1",
+            mode: "execute",
+        });
         expect(mocks.delete).toHaveBeenCalledOnce();
         expect(
             await primary
@@ -477,7 +715,13 @@ describe("export lifecycle with a stale replica", () => {
         await primary
             .insert(conversationExportRequestFileTable)
             .overridingSystemValue()
-            .values({ id: 3, requestId: 2, artifactId: 1, fileType: "bundle", audience: "redacted" });
+            .values({
+                id: 3,
+                requestId: 2,
+                artifactId: 1,
+                fileType: "bundle",
+                audience: "redacted",
+            });
         await primary
             .update(conversationExportRequestTable)
             .set({ expiresAt: new Date(0) })

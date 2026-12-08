@@ -863,6 +863,8 @@ CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" ("slug") WHERE ("d
 
 CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("auto_provisioned_for_organization_id") WHERE ("deleted_at" is null);
 
+CREATE INDEX "vote_content_vote_idx" ON "vote_content" ("vote_id");
+
 CREATE INDEX "vote_authorId_idx" ON "vote" ("author_id");
 
 CREATE INDEX "vote_author_active_updated_id_idx" ON "vote" ("author_id","updated_at" DESC,"id" DESC) WHERE ("current_content_id" is not null);

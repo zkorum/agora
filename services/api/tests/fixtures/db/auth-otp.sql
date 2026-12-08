@@ -55,6 +55,7 @@ CREATE TABLE "analysis_input_snapshot" (
 	"input_hash" varchar(64) NOT NULL,
 	"payload_version" integer DEFAULT 1 NOT NULL,
 	"vote_revision_digest" varchar(64),
+	"export_votes_revoked_at" timestamp,
 	"opinion_count" integer NOT NULL,
 	"participant_count" integer NOT NULL,
 	"vote_count" integer NOT NULL,

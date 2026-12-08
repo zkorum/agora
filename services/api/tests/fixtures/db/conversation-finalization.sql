@@ -102,6 +102,7 @@ CREATE TABLE "analysis_input_snapshot" (
 	"input_hash" varchar(64) NOT NULL,
 	"payload_version" integer DEFAULT 1 NOT NULL,
 	"vote_revision_digest" varchar(64),
+	"export_votes_revoked_at" timestamp,
 	"opinion_count" integer NOT NULL,
 	"participant_count" integer NOT NULL,
 	"vote_count" integer NOT NULL,
@@ -133,6 +134,7 @@ CREATE TABLE "analysis_snapshot" (
 	"conversation_content_id" integer,
 	"input_snapshot_id" integer NOT NULL,
 	"data_generation" integer NOT NULL,
+	"export_inputs_captured" boolean DEFAULT false NOT NULL,
 	"computed_at" timestamp(0) NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL
 );
@@ -354,6 +356,8 @@ CREATE TABLE "conversation_view_snapshot" (
 	"opinion_group_spec_id" integer NOT NULL,
 	"analysis_snapshot_id" integer,
 	"close_replacement_generation" integer,
+	"export_revoked_at" timestamp,
+	"export_activity_metadata" jsonb,
 	"survey_aggregate_snapshot_id" integer,
 	"conversation_content_id" integer,
 	"view_reason" "conversation_view_snapshot_reason_enum" NOT NULL,
@@ -1098,6 +1102,7 @@ CREATE TABLE "survey_aggregate_snapshot" (
 	"survey_config_revision" integer NOT NULL,
 	"suppression_threshold" integer NOT NULL,
 	"source_survey_aggregate_snapshot_id" integer,
+	"export_answers_captured" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL
 );
 
@@ -1427,6 +1432,8 @@ CREATE UNIQUE INDEX "survey_config_active_conversation_uidx" ON "survey_config" 
 CREATE INDEX "survey_response_conversation_created_idx" ON "survey_response" ("conversation_id","created_at");
 
 CREATE INDEX "survey_response_participant_idx" ON "survey_response" ("participant_id");
+
+CREATE INDEX "vote_content_vote_idx" ON "vote_content" ("vote_id");
 
 CREATE INDEX "vote_authorId_idx" ON "vote" ("author_id");
 

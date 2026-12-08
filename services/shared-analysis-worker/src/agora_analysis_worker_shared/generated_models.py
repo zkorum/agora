@@ -355,6 +355,16 @@ class VoteEnumAll(StrEnum):
     pass_ = "pass"
 
 
+class AnalysisExportVoteSource(Base):
+    __tablename__ = "analysis_export_vote_source"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    input_snapshot_id: Mapped[int] = mapped_column(Integer)
+    participant_index: Mapped[int] = mapped_column(Integer)
+    opinion_index: Mapped[int] = mapped_column(Integer)
+    revision_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class AnalysisInputBaseline(Base):
     __tablename__ = "analysis_input_baseline"
 
@@ -389,6 +399,7 @@ class AnalysisInputSnapshot(Base):
     input_hash: Mapped[str] = mapped_column(String(64))
     payload_version: Mapped[int] = mapped_column(Integer, server_default="1")
     vote_revision_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    export_votes_revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     opinion_count: Mapped[int] = mapped_column(Integer)
     participant_count: Mapped[int] = mapped_column(Integer)
     vote_count: Mapped[int] = mapped_column(Integer)
@@ -455,6 +466,7 @@ class AnalysisSnapshot(Base):
     conversation_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     input_snapshot_id: Mapped[int] = mapped_column(Integer)
     data_generation: Mapped[int] = mapped_column(Integer)
+    export_inputs_captured: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     computed_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
@@ -600,6 +612,14 @@ class ConversationContent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class ConversationExportDisclosure(Base):
+    __tablename__ = "conversation_export_disclosure"
+
+    conversation_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    prune_after: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class ConversationParticipant(Base):
     __tablename__ = "conversation_participant"
 
@@ -731,6 +751,11 @@ class ConversationViewSnapshot(Base):
     opinion_group_spec_id: Mapped[int] = mapped_column(Integer)
     analysis_snapshot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     close_replacement_generation: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    export_revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    export_activity_metadata: Mapped[Any | None] = mapped_column(
+        JSON(none_as_null=True),
+        nullable=True,
+    )
     survey_aggregate_snapshot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     conversation_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     view_reason: Mapped[ConversationViewSnapshotReasonEnum] = mapped_column(
@@ -1369,6 +1394,7 @@ class SurveyAggregateSnapshot(Base):
     survey_config_revision: Mapped[int] = mapped_column(Integer)
     suppression_threshold: Mapped[int] = mapped_column(Integer)
     source_survey_aggregate_snapshot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    export_answers_captured: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
@@ -1409,6 +1435,21 @@ class SurveyConfig(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SurveyExportAnswer(Base):
+    __tablename__ = "survey_export_answer"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    snapshot_id: Mapped[int] = mapped_column(Integer)
+    response_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    answer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    question_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    option_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    option_selection_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    answer_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    other_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    completed: Mapped[bool] = mapped_column(Boolean)
 
 
 class SurveyQuestionContent(Base):

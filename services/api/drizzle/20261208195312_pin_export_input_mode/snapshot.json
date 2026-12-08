@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "6bd9a06a-8a8c-43c1-b8d6-27523bfcf579",
+  "prevIds": [
+    "5451a0f5-74ee-48b8-9736-ced7942aaa17"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_generation",
+        "pinned_input_mode"
+      ],
+      "writes": [
+        "s|col|public.conversation_export_generation.pinned_input_mode",
+        "n|col|public.conversation_export_generation.pinned_input_mode",
+        "e|col|public.conversation_export_generation.pinned_input_mode"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public",
+        "n|enum|public.analysis_input_mode"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "pinned_input_mode",
+        "type": "analysis_input_mode",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'live'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
