@@ -1,13 +1,14 @@
 import os
+from collections.abc import Iterator
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 
-@pytest.fixture
-def postgres_db():
+def isolated_database() -> Iterator[Engine]:
     url = os.environ.get("EXPORT_TEST_DATABASE_URL")
     if not url:
         pytest.skip("set EXPORT_TEST_DATABASE_URL to run real PostgreSQL export tests")
@@ -25,3 +26,13 @@ def postgres_db():
         with root.begin() as conn:
             conn.execute(DropSchema(schema, cascade=True))
         root.dispose()
+
+
+@pytest.fixture
+def postgres_db() -> Iterator[Engine]:
+    yield from isolated_database()
+
+
+@pytest.fixture
+def replica_db() -> Iterator[Engine]:
+    yield from isolated_database()

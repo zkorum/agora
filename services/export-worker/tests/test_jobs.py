@@ -6,8 +6,10 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.engine import Engine
 
 from export_worker import generated_models as m
+from export_worker.capture import capture_session
 from export_worker.jobs import (
     MAX_ATTEMPTS,
     AccessRevoked,
@@ -21,8 +23,12 @@ from export_worker.jobs import (
 
 
 @pytest.fixture
-def engine(postgres_db):
-    db = postgres_db
+def engine(postgres_db: Engine) -> Engine:
+    seed_generation(postgres_db)
+    return postgres_db
+
+
+def seed_generation(db: Engine) -> None:
     with db.begin() as conn:
         tables = [
             model.__table__
@@ -88,7 +94,32 @@ def engine(postgres_db):
                 created_at=now,
             )
         )
-    return db
+
+
+@pytest.mark.parametrize("catch_up", [True, False])
+def test_capture_after_replica_lag(engine, replica_db, monkeypatch, catch_up):
+    # Separate schemas let the reader expose a prior lease for the same generation.
+    seed_generation(replica_db)
+    prior = claim(replica_db)
+    job = claim(engine)
+    assert isinstance(prior, Job) and isinstance(job, Job) and prior.token != job.token
+    waits = []
+
+    def replay_during_wait(delay: float) -> None:
+        waits.append(delay)
+        if catch_up:
+            with replica_db.begin() as conn:
+                conn.execute(update(m.ConversationExportGeneration).values(lease_token=job.token))
+
+    monkeypatch.setattr("export_worker.capture.sleep", replay_during_wait)
+    expected = replica_db if catch_up else engine
+    with capture_session(engine, replica=replica_db, job=job) as session:
+        assert session.get_bind() is expected
+        # A concurrent commit after the claim check must not change the capture's view.
+        with expected.begin() as conn:
+            conn.execute(update(m.ConversationExportRequest).values(deleted_at=func.now()))
+        assert session.scalar(select(m.ConversationExportRequest.deleted_at)) is None
+    assert waits == [0.5]
 
 
 def test_concurrent_claim_and_stale_publish(engine):
@@ -105,6 +136,8 @@ def test_concurrent_claim_and_stale_publish(engine):
         )
     second = claim(engine)
     assert isinstance(second, Job) and second.token != first.token and second.attempt == 2
+    with pytest.raises(Superseded), capture_session(engine, replica=None, job=first):
+        pytest.fail("A superseded claim must not begin capture on the writer")
     assert not renew(engine, job=first)
     with pytest.raises(Superseded):
         publish(engine, job=first, key="stale", filename="old.xlsx", size=100)

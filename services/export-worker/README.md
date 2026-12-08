@@ -2,6 +2,9 @@
 
 Run `make dev-export-worker` with the writer `CONNECTION_STRING`, a private writable
 `TMPDIR`, and the [API’s export bucket and region](../api/README.md#conversation-exports).
+Optionally set `CONNECTION_STRING_READ` to a physical PostgreSQL replica. Capture
+uses the replica once it sees the job’s lease token; after one 500 ms retry on lag,
+it falls back to the writer. Each worker processes one export at a time.
 
 ## Production rollout
 
