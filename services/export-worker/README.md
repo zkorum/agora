@@ -3,9 +3,10 @@
 Run `make dev-export-worker` with the writer `CONNECTION_STRING`, a private writable
 `TMPDIR`, and the [API’s export bucket and region](../api/README.md#conversation-exports).
 Optionally set `CONNECTION_STRING_READ` to a physical replica of the writer.
-The generation pins a report checkpoint. If the replica cannot see it, capture
-uses the writer immediately. A revoked or missing pin fails that generation;
-retries never switch to a newer checkpoint. Each worker processes one export at a time.
+The generation pins a report checkpoint. Capture uses the writer if the replica
+cannot see the checkpoint, the active request, or the current disclosure revision.
+A revoked or missing pin fails that generation; retries never switch to a newer
+checkpoint. Each worker processes one export at a time.
 
 Open conversations without a complete checkpoint schedule analysis on demand.
 Closing requests wait for finalization without holding a worker lease. A finalized
@@ -19,10 +20,36 @@ exports still use the frozen totals. Survey rows are saved with their aggregate.
 Account unlinking, cleared answers and withdrawals are checked before publication. The worker scrubs
 superseded export-only links and answers once no active pin needs them.
 
+The XLSX **Opinion groups** sheet and `data/groups.parquet` contain one row per
+exported opinion group. They include the original English AI label and summary,
+when a complete set is available for that variant at export time. If AI labeling
+is disabled or a variant's descriptions are incomplete, those cells are blank
+in XLSX and null in Parquet. Exporting does not trigger generation or translation.
+
+**Statement scores** (XLSX) and `data/variant-statement-scores.parquet` contain
+the checkpoint's raw agreement, disagreement and divisiveness scores for each
+permitted variant. Each metric ranks only statements with a score, using the
+report's participation weight: `votes / max(votes + 0.1 × checkpoint participants, 1)`.
+Votes include Unsure. Higher weighted scores rank first; ties favor newer statements,
+then higher original statement IDs. Approval and rejection require a raw score of at
+least 0.6. Divisiveness requires at least 60% of the highest positive raw score
+in the full variant, regardless of weighted rank or the report's on-screen
+limits. Missing metrics, ranks and flags are blank or null. A statement with
+no scores in a variant stays in `statements` but has no score row for that variant.
+
+The existing per-variant group sheets and `data/group-statement-counts.parquet`
+include every representative stance retained by the analysis and its estimated
+probability. The probability refers to the selected stance (agreement or
+disagreement), and is distinct from the observed vote share.
+
 ## Production rollout
 
-Stop old export workers before migrating. Deploy the API, math-updater and export
-worker together so new checkpoints carry export inputs before serving new requests.
+For the initial checkpoint rollout (`V0118` and `V0118.1`), stop old export workers
+before migrating. Deploy the API, math-updater and export worker together so new
+checkpoints carry export inputs before serving new requests.
+
+Apply `V0118.2` before deploying the export worker with group descriptions. Changes
+to the AI labeling setting then invalidate in-flight exports of that conversation.
 
 Build from the repository root with `-f services/export-worker/Dockerfile`.
 Set `EXPORT_WORKER_IMAGE_TAG` in [Compose](../../scripts/infra/docker-compose-production.yml).

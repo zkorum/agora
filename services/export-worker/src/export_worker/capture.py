@@ -13,10 +13,25 @@ from typing import override
 from uuid import UUID
 
 import pyarrow as pa
-from sqlalchemy import NotNullable, and_, case, false, func, literal, or_, select, text
+from sqlalchemy import (
+    ColumnElement,
+    Double,
+    NotNullable,
+    SQLColumnExpression,
+    and_,
+    case,
+    cast,
+    false,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import Over
 
 from . import generated_models as m
 from .jobs import (
@@ -26,12 +41,20 @@ from .jobs import (
     SnapshotDeleted,
     SnapshotIncomplete,
     Superseded,
+    active_request,
     available_snapshot,
     disclosure_revision,
     lease_matches,
     require_access,
 )
-from .tables import ActivityMetadata, Capture, Credit, ExportMetadata, Project
+from .tables import (
+    REPORT_MIN_SCORE,
+    ActivityMetadata,
+    Capture,
+    Credit,
+    ExportMetadata,
+    Project,
+)
 
 log = logging.getLogger(__name__)
 
@@ -104,20 +127,30 @@ class Roster:
 
 @dataclass(frozen=True, slots=True)
 class ServedFrame:
+    conversation_id: int
     analysis_snapshot_id: int
     survey_aggregate_snapshot_id: int | None
     result_id: int
     variants_enabled: bool
     outcome: m.AnalysisResultOutcomeEnum
+    report_participant_count: int
     participant_count: int
     vote_count: int
     input_id: int
     computed_at: datetime
+    ai_labeling_enabled: bool
+
+    def statement_scope(self) -> ColumnElement[bool]:
+        return and_(
+            m.AnalysisSnapshotOpinion.analysis_snapshot_id == self.analysis_snapshot_id,
+            m.Opinion.conversation_id == self.conversation_id,
+        )
 
 
 def served_frame(session: Session, *, job: Job) -> ServedFrame:
     view, snap, result = m.ConversationViewSnapshot, m.AnalysisSnapshot, m.AnalysisSnapshotResult
     inputs = m.AnalysisInputSnapshot
+    config = m.PolisConversationConfig
     row = (
         session.execute(
             select(
@@ -126,10 +159,12 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
                 result.id,
                 result.variants_enabled,
                 result.outcome,
+                view.participant_count,
                 inputs.participant_count,
                 inputs.vote_count,
                 inputs.id,
                 snap.computed_at,
+                config.ai_labeling_enabled.is_(True),
             )
             .select_from(view)
             .join(snap, snap.id == view.analysis_snapshot_id)
@@ -143,6 +178,8 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
             .join(m.OpinionGroupSpec, m.OpinionGroupSpec.id == result.opinion_group_spec_id)
             .join(m.AnalysisSpec, m.AnalysisSpec.id == m.OpinionGroupSpec.analysis_spec_id)
             .join(inputs, inputs.id == snap.input_snapshot_id)
+            .join(m.Conversation, m.Conversation.id == view.conversation_id)
+            .outerjoin(config, config.id == m.Conversation.polis_config_id)
             .where(
                 view.id == job.snapshot_id,
                 view.conversation_id == job.conversation_id,
@@ -157,7 +194,7 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
     )
     if row is None:
         raise SnapshotIncomplete
-    return ServedFrame(*row)
+    return ServedFrame(job.conversation_id, *row)
 
 
 def parse_activity_metadata(value: object) -> tuple[str, Project]:
@@ -217,7 +254,7 @@ def activity_metadata(session: Session, *, job: Job) -> ActivityMetadata:
 
 
 def statements(
-    session: Session, *, out: Capture, job: Job, frame: ServedFrame, roster: Roster
+    session: Session, *, out: Capture, frame: ServedFrame, roster: Roster
 ) -> dict[int, int]:
     op, content, mod, stat = (
         m.Opinion,
@@ -252,10 +289,7 @@ def statements(
                 or_(mod.id.is_(None), mod.moderation_action != "hide"),
             ),
         )
-        .where(
-            op.conversation_id == job.conversation_id,
-            stat.analysis_snapshot_id == frame.analysis_snapshot_id,
-        )
+        .where(frame.statement_scope())
         .order_by(stat.local_opinion_index)
     )
     lookup: dict[int, int] = {}
@@ -287,6 +321,89 @@ class ScoredCandidate:
     selection_score: float
     silhouette_score: float | None
     balance_score: float | None
+
+
+def _score_fields(
+    score: float | None, *, rank: int, reference: float | None = 1.0
+) -> tuple[float, int, bool] | tuple[None, None, None]:
+    if score is None:
+        return None, None, None
+    qualifies = reference is not None and reference > 0 and score / reference >= REPORT_MIN_SCORE
+    return score, rank, qualifies
+
+
+def variant_statement_scores(
+    session: Session,
+    *,
+    out: Capture,
+    frame: ServedFrame,
+    variant_ids: dict[int, str],
+    default_id: int,
+) -> None:
+    metric, stat, op = m.OpinionGroupCandidateOpinionMetrics, m.AnalysisSnapshotOpinion, m.Opinion
+    total_votes = cast(stat.num_agrees + stat.num_disagrees + stat.num_passes, Double)
+    smoothing = frame.report_participant_count * 0.1
+    weight = total_votes / func.greatest(total_votes + smoothing, 1.0, type_=Double)
+
+    def rank(score: SQLColumnExpression[float | None]) -> Over[int]:
+        return func.row_number().over(
+            partition_by=metric.candidate_id,
+            order_by=(
+                (score * weight).desc().nulls_last(),
+                op.created_at.desc(),
+                op.id.desc(),
+            ),
+        )
+
+    query = (
+        select(
+            metric.candidate_id,
+            stat.local_opinion_index,
+            metric.group_aware_consensus_agree,
+            rank(metric.group_aware_consensus_agree),
+            metric.group_aware_consensus_disagree,
+            rank(metric.group_aware_consensus_disagree),
+            metric.divisiveness,
+            rank(metric.divisiveness),
+            func.max(metric.divisiveness).over(partition_by=metric.candidate_id),
+        )
+        .select_from(metric)
+        .join(stat, stat.id == metric.analysis_snapshot_opinion_id)
+        .join(op, op.id == stat.opinion_id)
+        .where(
+            metric.candidate_id.in_(variant_ids),
+            frame.statement_scope(),
+            or_(
+                metric.group_aware_consensus_agree.is_not(None),
+                metric.group_aware_consensus_disagree.is_not(None),
+                metric.divisiveness.is_not(None),
+            ),
+        )
+        .order_by(
+            (metric.candidate_id == default_id).desc(),
+            metric.candidate_id,
+            stat.local_opinion_index,
+        )
+    )
+    for (
+        candidate_id,
+        statement_id,
+        agreement,
+        agreement_rank,
+        disagreement,
+        disagreement_rank,
+        divisiveness,
+        divisiveness_rank,
+        max_divisiveness,
+    ) in session.execute(query.execution_options(yield_per=1024)).tuples():
+        out.add(
+            "variant-statement-scores",
+            variant_ids[candidate_id],
+            statement_id,
+            *_score_fields(agreement, rank=agreement_rank),
+            *_score_fields(disagreement, rank=disagreement_rank),
+            *_score_fields(divisiveness, rank=divisiveness_rank, reference=max_divisiveness),
+        )
 
 
 def group_results(
@@ -332,10 +449,33 @@ def group_results(
     groups: dict[int, tuple[str, int]] = {}
     group_keys: set[tuple[str, int]] = set()
     sizes = dict.fromkeys(variant_ids, 0)
-    for group_id, candidate_id, number, members in session.execute(
-        select(group.id, group.candidate_id, group.external_id, group.num_users)
+    lineage, description = m.OpinionGroupLineage, m.OpinionGroupDescription
+    # The report displays descriptions only when every group in the variant has one.
+    complete = func.bool_and(description.id.is_not(None)).over(partition_by=group.candidate_id)
+    group_query = (
+        select(
+            group.id,
+            group.candidate_id,
+            group.external_id,
+            group.num_users,
+            case((complete, description.label)),
+            case((complete, description.summary)),
+        )
+        .select_from(group)
+        .outerjoin(lineage, lineage.id == group.lineage_id)
+        .outerjoin(
+            description,
+            and_(
+                description.id == lineage.system_description_id,
+                description.locale == "en",
+                literal(frame.ai_labeling_enabled),
+            ),
+        )
         .where(group.candidate_id.in_(variant_ids))
         .order_by(group.external_id)
+    )
+    for group_id, candidate_id, number, members, label, summary in session.execute(
+        group_query
     ).tuples():
         key = variant_ids[candidate_id], number
         if key in group_keys:
@@ -343,7 +483,7 @@ def group_results(
         group_keys.add(key)
         groups[group_id] = key
         sizes[candidate_id] += members
-        out.add("groups", *key, members)
+        out.add("groups", *key, members, label, summary)
     for row in candidates:
         clarity = (
             None if row.silhouette_score is None else min(1, max(0, (1 + row.silhouette_score) / 2))
@@ -360,6 +500,13 @@ def group_results(
             clarity,
             row.balance_score,
         )
+    variant_statement_scores(
+        session,
+        out=out,
+        frame=frame,
+        variant_ids=variant_ids,
+        default_id=default.id,
+    )
     if roster.owner:
         member = m.OpinionGroupUser
         query = (
@@ -378,17 +525,21 @@ def group_results(
         stat.num_agrees,
         stat.num_disagrees,
         stat.num_passes,
+        stat.representative_agreement_type,
+        stat.representative_probability_agreement,
     ).where(stat.group_id.in_(groups))
-    for gid, sid, agrees, disagrees, passes in session.execute(
+    for gid, sid, agrees, disagrees, passes, stance, probability in session.execute(
         query.execution_options(yield_per=1024)
     ).tuples():
         if sid in statement_ids:
             out.add_group_counts(
-                *groups[gid],
-                statement_ids[sid],
-                agrees,
-                disagrees,
-                passes,
+                group=groups[gid],
+                statement_id=statement_ids[sid],
+                agrees=agrees,
+                disagrees=disagrees,
+                passes=passes,
+                representative_stance=stance,
+                representative_probability=probability,
             )
     return groups
 
@@ -626,9 +777,15 @@ def capture_session(primary: Engine, *, replica: Engine | None, job: Job) -> Gen
         with Session(replica) as session, session.begin():
             try:
                 begin_capture_snapshot(session)
+                # Descriptions can arrive after the checkpoint. Include everything
+                # committed before the user requested the download.
+                request = m.ConversationExportRequest
                 visible = session.scalar(
                     available_snapshot(job).where(
-                        disclosure_revision(job).scalar_subquery() == job.disclosure_revision
+                        disclosure_revision(job).scalar_subquery() == job.disclosure_revision,
+                        select(request.id)
+                        .where(request.id == job.request_id, active_request())
+                        .exists(),
                     )
                 )
                 if visible is not None:
@@ -659,6 +816,7 @@ def capture(engine: Engine, *, replica: Engine | None, job: Job, out: Capture) -
         "participants",
         "statements",
         "variants",
+        "variant-statement-scores",
         "groups",
         "group-statement-counts",
         "survey-aggregates",
@@ -673,7 +831,7 @@ def capture(engine: Engine, *, replica: Engine | None, job: Job, out: Capture) -
         activity = activity_metadata(session, job=job)
         frame = served_frame(session, job=job)
         roster.load(session, frame=frame)
-        ids = statements(session, job=job, out=out, frame=frame, roster=roster)
+        ids = statements(session, out=out, frame=frame, roster=roster)
         groups = group_results(
             session,
             out=out,

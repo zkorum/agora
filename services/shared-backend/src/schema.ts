@@ -5153,6 +5153,7 @@ export const opinionGroupLineageScopeTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupDescriptionTable = pgTable(
     "opinion_group_description",
     {
@@ -5266,6 +5267,7 @@ export const opinionGroupDescriptionTranslationWorkTable = pgTable(
 );
 
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupLineageTable = pgTable("opinion_group_lineage", {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     scopeId: integer("scope_id")
@@ -5432,6 +5434,7 @@ export const opinionGroupLineageDescriptionWorkTable = pgTable(
 // opinion metrics live; the snapshot-opinion FK pins the exact frozen opinion
 // row for this analysis snapshot rather than relying on live opinion state.
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupCandidateOpinionMetricsTable = pgTable(
     "opinion_group_candidate_opinion_metrics",
     {
