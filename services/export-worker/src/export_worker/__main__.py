@@ -44,7 +44,9 @@ def attempt_directory() -> Iterator[Path]:
             tempfile.tempdir = previous
 
 
-def process(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
+def process(
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+) -> None:
     done, lost = Event(), Event()
 
     def heartbeat() -> None:
@@ -62,7 +64,7 @@ def process(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
     try:
         with attempt_directory() as root:
             with closing(Capture(root)) as out:
-                metadata = capture(engine, job=job, out=out)
+                metadata = capture(engine, replica=replica, job=job, out=out)
             if lost.is_set():
                 raise Superseded
             if job.format is ActivityExportFormat.xlsx:
@@ -102,9 +104,11 @@ def process(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
         thread.join()
 
 
-def run_job(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
+def run_job(
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+) -> None:
     try:
-        process(engine, job=job, s3=s3, bucket=bucket)
+        process(engine, replica=replica, job=job, s3=s3, bucket=bucket)
     except Superseded:
         log.info("Export superseded")
     except Exception as exc:
@@ -114,6 +118,20 @@ def run_job(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
         )
     else:
         log.info("Export completed format=%s attempt=%d", job.format, job.attempt)
+
+
+def database_engine(connection_string: str, *, pool_size: int) -> Engine:
+    return create_engine(
+        make_url(connection_string).set(drivername="postgresql+psycopg"),
+        pool_size=pool_size,
+        max_overflow=0,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={
+            "connect_timeout": 10,
+            "options": "-c timezone=UTC -c statement_timeout=120000",
+        },
+    )
 
 
 def main() -> None:
@@ -126,18 +144,9 @@ def main() -> None:
     )
     if not isinstance(s3, ObjectStore):
         raise TypeError("S3 client does not provide the required upload and deletion methods")
-    url = make_url(os.environ["CONNECTION_STRING"]).set(drivername="postgresql+psycopg")
-    engine = create_engine(
-        url,
-        pool_size=2,
-        max_overflow=0,
-        pool_pre_ping=True,
-        hide_parameters=True,
-        connect_args={
-            "connect_timeout": 10,
-            "options": "-c timezone=UTC -c statement_timeout=120000",
-        },
-    )
+    engine = database_engine(os.environ["CONNECTION_STRING"], pool_size=2)
+    reader_url = os.environ.get("CONNECTION_STRING_READ")
+    replica = database_engine(reader_url, pool_size=1) if reader_url else None
     stop = Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
@@ -151,13 +160,15 @@ def main() -> None:
                     continue
                 if job is not None:
                     delay = 1
-                    run_job(engine, job=job, s3=s3, bucket=bucket)
+                    run_job(engine, replica=replica, job=job, s3=s3, bucket=bucket)
                     continue
             except Exception as exc:
                 log.warning("Queue unavailable category=%s", type(exc).__name__)
             stop.wait(delay)
             delay = min(delay * 2, 5)
     finally:
+        if replica is not None:
+            replica.dispose()
         engine.dispose()
         s3.close()
 
