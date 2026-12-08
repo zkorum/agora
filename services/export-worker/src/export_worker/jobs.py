@@ -6,7 +6,7 @@ from secrets import token_urlsafe
 from typing import Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, func, insert, literal, select, update
+from sqlalchemy import ColumnElement, and_, func, insert, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -69,7 +69,7 @@ class Job:
     attempt: int
 
 
-def active_request():
+def active_request() -> ColumnElement[bool]:
     return and_(
         Request.status == "processing",
         Request.deleted_at.is_(None),

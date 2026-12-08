@@ -79,6 +79,7 @@ services:
     image: quay.io/zkorum/agora-export-worker:${EXPORT_WORKER_IMAGE_TAG:?Set the native export worker release tag}
     environment:
       CONNECTION_STRING: *writer-connection
+      CONNECTION_STRING_READ: "${CONNECTION_STRING_READ:-}"
       EXPORT_CONVOS_AWS_S3_REGION: *export-region
       EXPORT_CONVOS_AWS_S3_BUCKET_NAME: *export-bucket
       TMPDIR: /tmp

@@ -1,33 +1,23 @@
 # Activity export worker
 
-Each worker claims one PostgreSQL job at a time with `SKIP LOCKED` and a renewable
-lease. It captures rows in a read-only `REPEATABLE READ` transaction on the writer,
-closes the transaction, then encodes XLSX or Parquet and uploads to private S3.
-
-Run `make dev-export-worker` from the repository root. Set `CONNECTION_STRING`
-to the writer, `EXPORT_CONVOS_AWS_S3_BUCKET_NAME` and `EXPORT_CONVOS_AWS_S3_REGION`.
-AWS credentials use the SDK default chain. `TMPDIR` must be private and writable.
+Run `make dev-export-worker` with the writer `CONNECTION_STRING`, a private writable
+`TMPDIR`, and the [API’s export bucket and region](../api/README.md#conversation-exports).
+Optionally set `CONNECTION_STRING_READ` to a physical replica of the writer. If
+the request is missing, the worker retries once after 500 ms, then uses the writer.
+Captures reflect one snapshot at or after the request, not necessarily the latest
+writer state. Each worker processes one export at a time.
 
 ## Production rollout
 
-- Build `services/export-worker/Dockerfile` with the repository root as the build
-  context. [Production Compose](../../scripts/infra/docker-compose-production.yml)
-  uses `EXPORT_WORKER_IMAGE_TAG` and caps scratch space with `EXPORT_WORKER_TMPFS_SIZE`.
-- Grant the worker `s3:PutObject`, `s3:AbortMultipartUpload` and `s3:DeleteObject`
-  on `exports/conversations/native/*`. Expire objects after 30 days and abort
-  incomplete multipart uploads through S3 lifecycle.
-- Apply the migration, retire all old API replicas, and deploy the API, math-updater,
-  export-worker and updated frontend. Clients must refresh before requesting a new
-  export. Historical CSV requests are neither listed nor downloadable via the API.
-- At cutover, remove the old signing role’s read access outside the native prefix
-  so that already issued S3 URLs stop working. With the old writers stopped, remove
-  the retired objects from the private export bucket (keep the `native/` subtree):
+Build from the repository root with `-f services/export-worker/Dockerfile`.
+Set `EXPORT_WORKER_IMAGE_TAG` in [Compose](../../scripts/infra/docker-compose-production.yml).
 
-  ```sh
-  aws s3 rm "s3://${EXPORT_CONVOS_AWS_S3_BUCKET_NAME:?}/exports/conversations/" \
-    --recursive --exclude '*' --include '*.csv' --include '*.zip' --exclude 'native/*'
-  ```
+| S3 scope | API permissions | Worker permissions |
+| --- | --- | --- |
+| Export bucket | `s3:ListBucket` (startup check) | — |
+| `exports/conversations/v2/*` | `s3:GetObject`, `s3:DeleteObject` | `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload` |
 
-  On a versioned bucket this removes the current keys; apply the bucket’s erasure
-  policy to noncurrent versions as well. Copies previously downloaded by recipients
-  are outside Agora’s storage.
+Block public access and use SSE-S3. Under `exports/conversations/`, expire objects
+after `EXPORT_CONVOS_EXPIRY_DAYS` and abort incomplete multipart uploads after one day.
+
+Keep API read/delete access to `exports/conversations/native/*` until existing exports expire.

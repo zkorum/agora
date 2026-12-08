@@ -1,19 +1,26 @@
 """Capture exactly one served report frame, and the requester's permitted current records."""
 
 import hashlib
+import logging
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from time import sleep
 from typing import override
 from uuid import UUID
 
 from sqlalchemy import NotNullable, and_, case, false, func, or_, select, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from . import generated_models as m
-from .jobs import Job, require_access
+from .jobs import Job, Superseded, active_request, lease_matches, require_access
 from .tables import ActivityMetadata, Capture, ExportMetadata
+
+log = logging.getLogger(__name__)
 
 
 def utc(value: datetime) -> str:
@@ -637,7 +644,45 @@ def verified_votes(
     return "Included"
 
 
-def capture(engine: Engine, *, job: Job, out: Capture) -> ExportMetadata:
+def begin_capture_snapshot(session: Session) -> None:
+    _ = session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+
+
+@contextmanager
+def capture_session(primary: Engine, *, replica: Engine | None, job: Job) -> Generator[Session]:
+    if replica is not None:
+        # A physical replica that sees the request has replayed everything committed
+        # before enqueue. Capture does not need the later claim to have replayed.
+        request_state = select(active_request()).where(
+            m.ConversationExportRequest.id == job.request_id
+        )
+        for attempt in range(2):
+            if attempt:
+                sleep(0.5)
+            with Session(replica) as session, session.begin():
+                try:
+                    begin_capture_snapshot(session)
+                    is_active = session.scalar(request_state)
+                except OperationalError:
+                    session.rollback()
+                    log.warning("Export replica unavailable; using primary")
+                    break
+                if is_active:
+                    yield session
+                    return
+                if is_active is False:
+                    # The request has replayed. Check its current lease on the writer.
+                    break
+
+    with Session(primary) as session, session.begin():
+        begin_capture_snapshot(session)
+        generation = select(m.ConversationExportGeneration.id).where(lease_matches(job))
+        if session.scalar(generation) is None:
+            raise Superseded
+        yield session
+
+
+def capture(engine: Engine, *, replica: Engine | None, job: Job, out: Capture) -> ExportMetadata:
     for name in (
         "participants",
         "statements",
@@ -652,8 +697,7 @@ def capture(engine: Engine, *, job: Job, out: Capture) -> ExportMetadata:
         out.include("group-memberships")
         out.include("survey-answers")
     roster = Roster(out=out, owner=job.owner)
-    with Session(engine) as session, session.begin():
-        session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+    with capture_session(engine, replica=replica, job=job) as session:
         require_access(session, job=job)
         activity = activity_metadata(session, job=job)
         frame = served_frame(session, conversation_id=job.conversation_id)
