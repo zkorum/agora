@@ -279,9 +279,10 @@ The application uses the AWS SDK default credential provider chain, which checks
 #### IAM Permissions
 
 Grant the API role `s3:GetObject` and `s3:DeleteObject` on
-`arn:aws:s3:::<export-bucket>/exports/conversations/native/*` and `s3:ListBucket`
-on the bucket for the startup check. The worker has
-separate permissions for upload and cleanup.
+`arn:aws:s3:::<export-bucket>/exports/conversations/v2/*` and `s3:ListBucket`
+on the bucket for the startup check. If worker `1.0.0` produced exports under
+`exports/conversations/native/`, retain API read/delete access to those keys
+until the exports expire. The worker has separate permissions for upload and cleanup.
 
 #### S3 Bucket Setup
 

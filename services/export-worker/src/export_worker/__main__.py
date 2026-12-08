@@ -77,7 +77,7 @@ def process(engine: Engine, *, job: Job, s3: ObjectStore, bucket: str) -> None:
                 assert_never(job.format)
             if lost.is_set():
                 raise Superseded
-            key = f"exports/conversations/native/{job.slug}/{job.token}/{path.name}"
+            key = f"exports/conversations/v2/{job.slug}/{job.token}/{path.name}"
             s3.upload_file(
                 str(path),
                 bucket,
