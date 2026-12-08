@@ -48,7 +48,7 @@ class ExportMetadata(ActivityMetadata):
     optionalResources: dict[str, ResourceAvailability]
 
 
-type CellValue = str | int | float | None
+type CellValue = str | bool | int | float | None
 
 
 class CapturedRow(dict[str, CellValue]):
@@ -78,6 +78,9 @@ def resource(description: str, *, columns: str, key: str) -> Resource:
 
 
 TOTALS = "agrees:integer disagrees:integer passes:integer"
+# Same score threshold as the report, applied to the full exported variant.
+REPORT_MIN_SCORE = 0.6
+
 SURVEY = (
     "question_id:string option_id:string question:string answer:string count:integer "
     "respondents:integer percentage:number suppressed:boolean"
@@ -101,6 +104,14 @@ RESOURCES = {
         "silhouette_score:number clarity_score:number balance_score:number",
         key="variant_id",
     ),
+    "variant-statement-scores": resource(
+        "Cross-group analysis scores for each scored statement in each permitted variant.",
+        columns="variant_id:string statement_id:integer "
+        "agreement_score:number agreement_rank:integer approved:boolean "
+        "disagreement_score:number disagreement_rank:integer rejected:boolean "
+        "divisiveness_score:number divisiveness_rank:integer divisive:boolean",
+        key="variant_id statement_id",
+    ),
     "groups": resource(
         "Group sizes and AI-generated descriptions within each variant.",
         columns="variant_id:string group_id:integer member_count:integer "
@@ -113,8 +124,9 @@ RESOURCES = {
         key="variant_id participant_id",
     ),
     "group-statement-counts": resource(
-        "Votes from group members only.",
-        columns=f"variant_id:string group_id:integer statement_id:integer {TOTALS}",
+        "Votes from group members only, with the analysis's representative stance when selected.",
+        columns=f"variant_id:string group_id:integer statement_id:integer {TOTALS} "
+        "representative_stance:string representative_probability:number",
         key="variant_id group_id statement_id",
     ),
     "survey-answers": resource(
@@ -161,6 +173,21 @@ DEFINITIONS = {
     "selection_score": "Overall score (0–1): 65% clarity and 35% balance when both are available.",
     "is_auto": "Highest selection score, breaking ties toward the larger group count.",
     "is_default": "Available facilitator preference, otherwise Auto. Locked variants use Auto.",
+    "agreement_score": "Raw group-aware agreement score (0–1). Not the share of voters who agreed.",
+    "disagreement_score": "Raw group-aware disagreement score (0–1). "
+    "Not the share of voters who disagreed.",
+    "divisiveness_score": "Raw divisiveness (PCA extremity). Not a percentage.",
+    "agreement_rank": "Participation-weighted agreement rank per variant. 1 is highest.",
+    "disagreement_rank": "Participation-weighted disagreement rank per variant. 1 is highest.",
+    "divisiveness_rank": "Participation-weighted divisiveness rank per variant. 1 is highest.",
+    "approved": f"Raw agreement score of at least {REPORT_MIN_SCORE}.",
+    "rejected": f"Raw disagreement score of at least {REPORT_MIN_SCORE}.",
+    "divisive": f"Raw divisiveness at least {REPORT_MIN_SCORE:.0%} of the highest positive raw "
+    "score in the exported variant. If no score is positive, no statement qualifies.",
+    "representative_stance": "Agree or disagree, when the analysis selected this statement "
+    "as representative of this group. Blank otherwise.",
+    "representative_probability": "Estimated probability of the representative stance in "
+    "this group. Not the observed vote share or a score for representativeness.",
 }
 
 
@@ -179,14 +206,33 @@ class Capture:
     def add(self, name: str, *values: CellValue) -> None:
         self._write(name, values, part=name)
 
-    def add_group_counts(self, variant: str, group: int, *values: int) -> None:
+    def add_group_counts(
+        self,
+        *,
+        group: tuple[str, int],
+        statement_id: int,
+        agrees: int,
+        disagrees: int,
+        passes: int,
+        representative_stance: str | None,
+        representative_probability: float | None,
+    ) -> None:
         # Workbook sheets join one group to the statement file at a time. Never
         # materialize every variant's group and statement counts in memory.
-        key = variant, group
-        if key not in self._group_parts:
-            self._group_parts[key] = f"group-counts-{len(self._group_parts)}"
+        if group not in self._group_parts:
+            self._group_parts[group] = f"group-counts-{len(self._group_parts)}"
         self._write(
-            "group-statement-counts", (variant, group, *values), part=self._group_parts[key]
+            "group-statement-counts",
+            (
+                *group,
+                statement_id,
+                agrees,
+                disagrees,
+                passes,
+                representative_stance,
+                representative_probability,
+            ),
+            part=self._group_parts[group],
         )
 
     def _write(self, name: str, values: tuple[CellValue, ...], *, part: str) -> None:

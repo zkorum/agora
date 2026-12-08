@@ -34,17 +34,39 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             formatVersion=1,
             computedAt=when,
             participantCount=1,
-            statementCount=1,
+            statementCount=2,
             optionalResources={},
         )
         capture.add("participants", 0, "visitor")
         capture.add("statements", 0, 0, "revision", "=A1", when, 0, 0, 1)
-        capture.add("variants", "k2", 2, True, True, 1, 0.6, 0.2, 0.6, 0.6)
+        capture.add("statements", 1, None, None, "<deleted>", None, 1, 0, 0)
+        capture.add("variants", "k2", 2, False, True, 1, 0.6, 0.2, 0.6, 0.6)
         capture.add("groups", "k2", 0, 1, "=Group label", "Résumé")
-        capture.add("variants", "k3", 3, False, False, 1, 0.5, 0, 0.5, 0.5)
+        capture.add("variants", "k3", 3, True, False, 1, 0.5, 0, 0.5, 0.5)
         capture.add("groups", "k3", 0, 1, None, None)
         capture.add("group-memberships", "k2", 0, 0)
-        capture.add_group_counts("k2", 0, 0, 0, 0, 1)
+        capture.add_group_counts(
+            group=("k2", 0),
+            statement_id=0,
+            agrees=0,
+            disagrees=0,
+            passes=1,
+            representative_stance="disagree",
+            representative_probability=0.8,
+        )
+        capture.add_group_counts(
+            group=("k2", 0),
+            statement_id=1,
+            agrees=1,
+            disagrees=0,
+            passes=0,
+            representative_stance=None,
+            representative_probability=None,
+        )
+        capture.add(
+            "variant-statement-scores", "k3", 1, 0.6, 1, True, None, None, None, 0, 1, False
+        )
+        capture.add("variant-statement-scores", "k2", 0, 0.2, 1, False, 0.8, 1, True, 1.2, 1, True)
         capture.add("effective-votes", 0, 0, "pass", when)
         capture.add("survey-answers", 0, 0, "q", None, "Question", None, None, True, True)
         capture.add("survey-aggregates", "q", "a", "Question", "Answer", 0, 1, 0.0, False)
@@ -76,7 +98,19 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             ("k3", 0, 1, None, None),
         ]
         assert book["Opinion groups"]["D2"].data_type == "s"
-        assert list(book["2 groups"].values)[1] == (0, 1, 0, "=A1", 0, 0, 1)
+        scores = book["Statement scores"]
+        assert scores.freeze_panes == "A2"
+        assert scores.auto_filter.ref == "A1:L3"
+        assert list(scores.values)[1:] == [
+            ("k3", 1, "<deleted>", True, 1, 0.6, None, None, None, False, 1, 0),
+            ("k2", 0, "=A1", False, 1, 0.2, True, 1, 0.8, True, 1, 1.2),
+        ]
+        assert scores["C3"].data_type == "s"
+        assert scores["D2"].data_type == "b"
+        assert list(book["2 groups"].values)[1:] == [
+            (0, 1, 0, "=A1", 0, 0, 1, "Disagree", 0.8),
+            (0, 1, 1, "<deleted>", 1, 0, 0, None, None),
+        ]
         assert book["Survey aggregates"]["H2"].value == 0
         assert book["Survey aggregates"]["H3"].value is None
         assert list(book["Survey answers"].values)[1] == (
@@ -120,6 +154,29 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
                     assert response["answer"] is None
                     assert response["skipped"] is True
                     assert response["completion_recorded"] is True
+                if entry["name"] == "variant-statement-scores":
+                    assert entry["schema"]["primaryKey"] == ["variant_id", "statement_id"]
+                    assert entry["schema"]["foreignKeys"] == [
+                        {
+                            "fields": ["variant_id"],
+                            "reference": {"resource": "variants", "fields": ["variant_id"]},
+                        },
+                        {
+                            "fields": ["statement_id"],
+                            "reference": {"resource": "statements", "fields": ["statement_id"]},
+                        },
+                    ]
+                    first, second = file.read().to_pylist()
+                    assert first["variant_id"] == "k3"
+                    assert first["approved"] is True
+                    assert first["rejected"] is None
+                    assert second["divisiveness_score"] == 1.2
+                if entry["name"] == "group-statement-counts":
+                    first, second = file.read().to_pylist()
+                    assert first["representative_stance"] == "disagree"
+                    assert first["representative_probability"] == 0.8
+                    assert second["representative_stance"] is None
+                    assert second["representative_probability"] is None
                 if entry["name"] == "effective-votes":
                     assert file.metadata.row_group(0).column(0).compression == "ZSTD"
                     vote = file.read().to_pylist()[0]

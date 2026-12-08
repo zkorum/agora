@@ -5434,6 +5434,7 @@ export const opinionGroupLineageDescriptionWorkTable = pgTable(
 // opinion metrics live; the snapshot-opinion FK pins the exact frozen opinion
 // row for this analysis snapshot rather than relying on live opinion state.
 /** @service api, shared-analysis-worker */
+/** @service export-worker */
 export const opinionGroupCandidateOpinionMetricsTable = pgTable(
     "opinion_group_candidate_opinion_metrics",
     {

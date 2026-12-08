@@ -316,6 +316,11 @@ class OpinionGroupCandidateHiddenReasonEnum(StrEnum):
     invalid_candidate_output = "invalid_candidate_output"
 
 
+class VoteEnumSimple(StrEnum):
+    agree = "agree"
+    disagree = "disagree"
+
+
 class DisplayLanguageCode(StrEnum):
     en = "en"
     es = "es"
@@ -330,11 +335,6 @@ class DisplayLanguageCode(StrEnum):
     ru = "ru"
     de = "de"
     hi = "hi"
-
-
-class VoteEnumSimple(StrEnum):
-    agree = "agree"
-    disagree = "disagree"
 
 
 class OpinionGroupReducerEnum(StrEnum):
@@ -965,6 +965,31 @@ class OpinionGroupCandidateAssessment(Base):
         ),
         nullable=True,
     )
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class OpinionGroupCandidateOpinionMetrics(Base):
+    __tablename__ = "opinion_group_candidate_opinion_metrics"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    candidate_id: Mapped[int] = mapped_column(Integer)
+    analysis_snapshot_opinion_id: Mapped[int] = mapped_column(Integer)
+    group_aware_consensus_agree: Mapped[float | None] = mapped_column(Float, nullable=True)
+    group_aware_consensus_disagree: Mapped[float | None] = mapped_column(Float, nullable=True)
+    divisiveness: Mapped[float | None] = mapped_column(Float, nullable=True)
+    majority_type: Mapped[VoteEnumSimple | None] = mapped_column(
+        SaEnum(
+            VoteEnumSimple,
+            name="vote_enum_simple",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+    majority_probability_success: Mapped[float | None] = mapped_column(Float, nullable=True)
+    agreement_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    disagreement_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    divisiveness_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 

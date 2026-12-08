@@ -26,6 +26,22 @@ when a complete set is available for that variant at export time. If AI labeling
 is disabled or a variant's descriptions are incomplete, those cells are blank
 in XLSX and null in Parquet. Exporting does not trigger generation or translation.
 
+**Statement scores** (XLSX) and `data/variant-statement-scores.parquet` contain
+the checkpoint's raw agreement, disagreement and divisiveness scores for each
+permitted variant. Each metric ranks only statements with a score, using the
+report's participation weight: `votes / max(votes + 0.1 × checkpoint participants, 1)`.
+Votes include Unsure. Higher weighted scores rank first; ties favor newer statements,
+then higher original statement IDs. Approval and rejection require a raw score of at
+least 0.6. Divisiveness requires at least 60% of the highest positive raw score
+in the full variant, regardless of weighted rank or the report's on-screen
+limits. Missing metrics, ranks and flags are blank or null. A statement with
+no scores in a variant stays in `statements` but has no score row for that variant.
+
+The existing per-variant group sheets and `data/group-statement-counts.parquet`
+include every representative stance retained by the analysis and its estimated
+probability. The probability refers to the selected stance (agreement or
+disagreement), and is distinct from the observed vote share.
+
 ## Production rollout
 
 For the initial checkpoint rollout (`V0118` and `V0118.1`), stop old export workers

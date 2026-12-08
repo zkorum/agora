@@ -105,11 +105,13 @@ def test_counted_revision_controls_both_votes_and_new_roster_members(
             )
         )
     frame = ServedFrame(
+        conversation_id=1,
         analysis_snapshot_id=1,
         survey_aggregate_snapshot_id=None,
         result_id=1,
         variants_enabled=False,
         outcome=m.AnalysisResultOutcomeEnum.success,
+        report_participant_count=1,
         participant_count=1,
         vote_count=1,
         computed_at=now,

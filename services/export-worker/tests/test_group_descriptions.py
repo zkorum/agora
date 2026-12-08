@@ -1,7 +1,9 @@
 from contextlib import closing
 from datetime import datetime
+from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from export_worker import generated_models as m
@@ -12,13 +14,16 @@ from export_worker.tables import Capture
 @pytest.mark.parametrize(
     ("ai_labeling_enabled", "variants_enabled"), [(True, True), (False, True), (True, False)]
 )
-def test_group_descriptions_are_complete_per_visible_variant(
+def test_group_results_respect_visible_variants_and_ai_label_setting(
     postgres_db, tmp_path, ai_labeling_enabled, variants_enabled
 ):
     models = [
+        m.AnalysisSnapshotOpinion,
+        m.Opinion,
         m.OpinionGroup,
         m.OpinionGroupCandidate,
         m.OpinionGroupCandidateAssessment,
+        m.OpinionGroupCandidateOpinionMetrics,
         m.OpinionGroupDescription,
         m.OpinionGroupLineage,
         m.OpinionGroupOpinionStats,
@@ -27,6 +32,27 @@ def test_group_descriptions_are_complete_per_visible_variant(
     m.Base.metadata.create_all(postgres_db, tables=[model.__table__ for model in models])
     now = datetime(2026, 1, 1)
     with Session(postgres_db) as session, session.begin():
+        session.add_all(
+            [
+                m.Opinion(
+                    id=1,
+                    conversation_id=1,
+                    author_id=uuid4(),
+                    slug_id="question",
+                    created_at=now,
+                    updated_at=now,
+                    last_reacted_at=now,
+                ),
+                m.AnalysisSnapshotOpinion(
+                    id=1,
+                    analysis_snapshot_id=1,
+                    opinion_id=1,
+                    local_opinion_index=0,
+                    num_disagrees=8,
+                    created_at=now,
+                ),
+            ]
+        )
         for description_id, label, summary in (
             (1, "Shared priorities", "The original AI summary."),
             (2, "Different priorities", "The other AI summary."),
@@ -54,6 +80,12 @@ def test_group_descriptions_are_complete_per_visible_variant(
                     m.OpinionGroupCandidateAssessment(
                         candidate_id=count, selection_score=score, created_at=now
                     ),
+                    m.OpinionGroupCandidateOpinionMetrics(
+                        candidate_id=count,
+                        analysis_snapshot_opinion_id=1,
+                        group_aware_consensus_disagree=0.8,
+                        created_at=now,
+                    ),
                 ]
             )
             for number, description_id in enumerate(description_ids):
@@ -76,12 +108,27 @@ def test_group_descriptions_are_complete_per_visible_variant(
                         created_at=now,
                     )
                 )
+        for group in session.scalars(select(m.OpinionGroup).where(m.OpinionGroup.external_id == 0)):
+            session.add(
+                m.OpinionGroupOpinionStats(
+                    group_id=group.id,
+                    analysis_snapshot_opinion_id=1,
+                    num_disagrees=8,
+                    representative_agreement_type=m.VoteEnumSimple.disagree,
+                    representative_probability_agreement=0.8,
+                    representative_number_agreement=8,
+                    raw_repness={},
+                    created_at=now,
+                )
+            )
     frame = ServedFrame(
+        conversation_id=1,
         analysis_snapshot_id=1,
         survey_aggregate_snapshot_id=None,
         result_id=1,
         variants_enabled=variants_enabled,
         outcome=m.AnalysisResultOutcomeEnum.success,
+        report_participant_count=20,
         participant_count=20,
         vote_count=20,
         input_id=1,
@@ -91,13 +138,15 @@ def test_group_descriptions_are_complete_per_visible_variant(
     with closing(Capture(tmp_path)) as spool, Session(postgres_db) as session:
         spool.include("groups")
         spool.include("variants")
+        spool.include("variant-statement-scores")
+        spool.include("group-statement-counts")
         group_results(
             session,
             out=spool,
             roster=Roster(out=spool, owner=False),
             frame=frame,
             preference=None,
-            statement_ids={},
+            statement_ids={1: 0},
         )
     expected = {
         ("k2", 0): ("Shared priorities", "The original AI summary."),
@@ -111,3 +160,15 @@ def test_group_descriptions_are_complete_per_visible_variant(
         (row["variant_id"], row["group_id"]): (row["ai_label"], row["ai_summary"])
         for row in spool.rows("groups")
     } == expected
+    visible_variants = {"k2", "k3"} if variants_enabled else {"k2"}
+    assert {
+        (row["variant_id"], row["group_id"], row["statement_id"]): (
+            row["representative_stance"],
+            row["representative_probability"],
+        )
+        for row in spool.rows("group-statement-counts")
+    } == {(variant, 0, 0): ("disagree", 0.8) for variant in visible_variants}
+    assert {
+        (row["variant_id"], row["statement_id"]): row["rejected"]
+        for row in spool.rows("variant-statement-scores")
+    } == {(variant, 0): True for variant in visible_variants}
