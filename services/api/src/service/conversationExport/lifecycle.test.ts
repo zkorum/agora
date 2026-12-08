@@ -102,15 +102,20 @@ describe("export lifecycle with a stale replica", () => {
                     drizzleNodePostgres({ client: pool }),
                 );
                 await migration.apply();
-                await pool.query(
-                    await readFile(
-                        new URL(
-                            "../../../database/flyway/V0118.1__checkpoint_export_lifecycle.sql",
-                            import.meta.url,
+                for (const filename of [
+                    "V0118.1__checkpoint_export_lifecycle.sql",
+                    "V0118.2__export_ai_label_visibility.sql",
+                ]) {
+                    await pool.query(
+                        await readFile(
+                            new URL(
+                                `../../../database/flyway/${filename}`,
+                                import.meta.url,
+                            ),
+                            "utf8",
                         ),
-                        "utf8",
-                    ),
-                );
+                    );
+                }
             } finally {
                 await pool.end();
             }
@@ -506,6 +511,22 @@ describe("export lifecycle with a stale replica", () => {
         } catch (error) {
             if (!(error instanceof TransactionRollbackError)) throw error;
         }
+    });
+
+    it("invalidates in-flight exports when AI labeling is switched off", async () => {
+        await primary
+            .update(polisConversationConfigTable)
+            .set({ aiLabelingEnabled: false })
+            .where(eq(polisConversationConfigTable.id, 1));
+        const [disclosure] = await primary
+            .select({
+                revision: schema.conversationExportDisclosureTable.revision,
+            })
+            .from(schema.conversationExportDisclosureTable)
+            .where(
+                eq(schema.conversationExportDisclosureTable.conversationId, 1),
+            );
+        expect(disclosure.revision).toBe(1);
     });
 
     it("revokes an individual matrix on vote withdrawal without removing its counts", async () => {

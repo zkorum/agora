@@ -106,16 +106,19 @@ def test_counted_revision_controls_both_votes_and_new_roster_members(
             )
         )
     frame = ServedFrame(
+        conversation_id=1,
         analysis_snapshot_id=1,
         survey_aggregate_snapshot_id=None,
         input_mode=m.AnalysisInputMode.live,
         result_id=1,
         variants_enabled=False,
         outcome=m.AnalysisResultOutcomeEnum.success,
+        report_participant_count=1,
         participant_count=1,
         vote_count=1,
         computed_at=now,
         input_id=1,
+        ai_labeling_enabled=False,
     )
     with closing(Capture(tmp_path)) as spool, Session(source) as session:
         spool.include("participants")

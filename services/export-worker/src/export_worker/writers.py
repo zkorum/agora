@@ -5,7 +5,7 @@ import json
 import zipfile
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
-from itertools import batched
+from itertools import batched, groupby
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 from openpyxl import Workbook
 from openpyxl.cell import Cell, WriteOnlyCell
 from openpyxl.comments import Comment
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import IllegalCharacterError
 from openpyxl.worksheet._write_only import WriteOnlyWorksheet
@@ -147,12 +147,14 @@ def sheet(
     rows: Iterable[Iterable[WorkbookValue]],
     notes: Mapping[str, str] | None = None,
     percent: int | None = None,
+    wrap_columns: tuple[int, ...] = (),
 ) -> None:
     """Split at Excel's physical row limit; keep a filter and header on every part."""
     notes = notes or {}
     index = 0
     part = 1
     last_column = get_column_letter(len(headers))
+    wrapped_text = Alignment(wrap_text=True, vertical="top")
 
     def finish_part(ws: WriteOnlyWorksheet, *, data_rows: int) -> None:
         # openpyxl installs the filter dynamically via Worksheet._setup in write-only mode.
@@ -171,6 +173,8 @@ def sheet(
         cells = [excel_cell(ws, v) for v in row]
         if percent is not None:
             cells[percent].number_format = "0.##%"
+        for column in wrap_columns:
+            cells[column].alignment = wrapped_text
         ws.append(cells)
         index += 1
     finish_part(ws, data_rows=index)
@@ -204,7 +208,7 @@ def start_sheet(
             cell.comment = Comment(notes[header], "Agora")
         ws.column_dimensions[get_column_letter(index)].width = (
             64
-            if header in {"Question", "Statement", "Meaning", "Value"}
+            if header in {"Question", "Statement", "Meaning", "Value", "AI summary"}
             else max(17, len(header) + 2)
         )
         cells.append(cell)
@@ -234,6 +238,40 @@ def roster_rows(out: Capture, *, variants: list[CapturedRow]) -> Iterator[tuple[
 type GroupSizes = dict[tuple[str, int], int]
 
 
+STATEMENT_SCORE_COLUMNS = {
+    "Approved?": "approved",
+    "Agreement rank": "agreement_rank",
+    "Agreement score": "agreement_score",
+    "Rejected?": "rejected",
+    "Disagreement rank": "disagreement_rank",
+    "Disagreement score": "disagreement_score",
+    "Divisive?": "divisive",
+    "Divisiveness rank": "divisiveness_rank",
+    "Divisiveness score": "divisiveness_score",
+}
+
+
+def statement_score_rows(out: Capture) -> Iterator[tuple[CellValue, ...]]:
+    # Capture orders scores by statement ID within each variant. Merge with the
+    # captured statements so both formats use the same redactions.
+    for variant, scores in groupby(
+        out.rows("variant-statement-scores"), key=lambda row: row.text("variant_id")
+    ):
+        statements = out.rows("statements")
+        for score in scores:
+            for statement in statements:
+                if statement["statement_id"] == score["statement_id"]:
+                    yield (
+                        variant,
+                        statement["statement_id"],
+                        statement["text"],
+                        *(score[field] for field in STATEMENT_SCORE_COLUMNS.values()),
+                    )
+                    break
+            else:
+                raise ValueError("Statement score has no matching checkpoint statement")
+
+
 def group_rows(
     out: Capture, *, variant_id: str, sizes: GroupSizes
 ) -> Iterator[tuple[CellValue, ...]]:
@@ -246,6 +284,7 @@ def group_rows(
                 number = statement["statement_id"]
                 if number in counts:
                     r = counts[number]
+                    stance = r["representative_stance"]
                     yield (
                         key[1],
                         size,
@@ -254,6 +293,8 @@ def group_rows(
                         r["agrees"],
                         r["disagrees"],
                         r["passes"],
+                        r.text("representative_stance").title() if stance is not None else None,
+                        r["representative_probability"],
                     )
 
 
@@ -309,6 +350,13 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
     link = excel_cell(overview, "Definitions")
     link.hyperlink = Hyperlink(ref="A1", location="'Definitions'!A1", display="Definitions")
     overview.append([link, "Field meanings and scope"])
+    scores_link = excel_cell(overview, "Statement scores")
+    scores_link.hyperlink = Hyperlink(
+        ref="A1", location="'Statement scores'!A1", display="Statement scores"
+    )
+    overview.append(
+        [scores_link, "Filter by Variant and Approved? = TRUE; sort Agreement rank ascending."]
+    )
     sheet(
         book,
         title="Definitions",
@@ -322,6 +370,12 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
             (
                 "Statement counts",
                 "Totals are from the checkpoint. A redacted statement keeps its column and totals.",
+            ),
+            (
+                "Statement scores",
+                "Blank metrics were not available. Ranks and flags are independent: "
+                "the ranks use participation, while the flags use raw scores. "
+                "No report display limit is applied to the exported rows.",
             ),
             (
                 "Survey answers",
@@ -398,9 +452,41 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         ),
         notes={"Overall (0–1)": DEFINITIONS["selection_score"]},
     )
+    sheet(
+        book,
+        title="Statement scores",
+        headers=["Variant", "Statement ID", "Statement", *STATEMENT_SCORE_COLUMNS],
+        rows=statement_score_rows(out),
+        notes={header: DEFINITIONS[field] for header, field in STATEMENT_SCORE_COLUMNS.items()},
+    )
+    groups = sorted(
+        out.rows("groups"),
+        key=lambda r: (r.text("variant_id"), r.integer("group_id")),
+    )
+    sheet(
+        book,
+        title="Opinion groups",
+        headers=["Variant", "Group", "Members", "AI label", "AI summary"],
+        wrap_columns=(3, 4),
+        rows=(
+            (
+                r["variant_id"],
+                r["group_id"],
+                r["member_count"],
+                r["ai_label"],
+                r["ai_summary"],
+            )
+            for r in groups
+        ),
+        notes={
+            "Variant": "k followed by the number of groups, matching the corresponding group tab.",
+            "Group": DEFINITIONS["group_id"],
+            "AI label": DEFINITIONS["ai_label"],
+            "AI summary": DEFINITIONS["ai_summary"],
+        },
+    )
     sizes = {
-        (r.text("variant_id"), r.integer("group_id")): r.integer("member_count")
-        for r in out.rows("groups")
+        (r.text("variant_id"), r.integer("group_id")): r.integer("member_count") for r in groups
     }
     for v in variants:
         sheet(
@@ -414,8 +500,15 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 "Agree",
                 "Disagree",
                 "Unsure",
+                "Representative stance",
+                "Stance probability",
             ],
             rows=group_rows(out, variant_id=v.text("variant_id"), sizes=sizes),
+            percent=8,
+            notes={
+                "Representative stance": DEFINITIONS["representative_stance"],
+                "Stance probability": DEFINITIONS["representative_probability"],
+            },
         )
     if "survey-answers" in out.resources:
         sheet(
