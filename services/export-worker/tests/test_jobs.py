@@ -2,13 +2,15 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, insert, select, update
-from sqlalchemy.engine import Engine
+from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.engine import Connection, Engine
 
 from export_worker import generated_models as m
+from export_worker.__main__ import run_job
 from export_worker.capture import capture_session
 from export_worker.jobs import (
     MAX_ATTEMPTS,
@@ -33,98 +35,136 @@ def engine(postgres_db: Engine) -> Engine:
                 m.ConversationExportArtifact,
                 m.ConversationExportRequest,
                 m.ConversationExportRequestFile,
+                m.ConversationViewSnapshot,
+                m.ConversationExportDisclosure,
                 m.Notification,
                 m.NotificationExport,
                 m.RealtimeEventOutbox,
             )
         ]
         m.Base.metadata.create_all(conn, tables=tables)
-        now = datetime.now()
+        conn.execute(insert(m.ConversationExportDisclosure).values(conversation_id=1))
         # The generated worker model intentionally omits migration-owned unique indexes.
         conn.exec_driver_sql(
             "CREATE UNIQUE INDEX notification_slug_test_idx ON notification(slug_id)"
         )
-        gen = conn.scalar(
-            insert(m.ConversationExportGeneration)
-            .values(
-                slug_id="native",
-                conversation_id=1,
-                format="xlsx",
-                status="queued",
-                next_attempt_at=now - timedelta(days=1),
-                collecting_ends_at=now,
-                created_at=now,
-                updated_at=now,
-            )
-            .returning(m.ConversationExportGeneration.id)
-        )
-        conn.execute(
-            insert(m.ConversationExportRequest).values(
-                slug_id="request",
-                generation_id=gen,
-                user_id=uuid4(),
-                conversation_id=1,
-                status="processing",
-                expires_at=now + timedelta(days=1),
-                created_at=now,
-                updated_at=now,
-            )
-        )
-        conn.execute(
-            insert(m.ConversationExportArtifact).values(
-                generation_id=gen,
-                audience="owner",
-                file_type="bundle",
-                file_name="activity.xlsx",
-                status="queued",
-                created_at=now,
-                updated_at=now,
-            )
-        )
-        conn.execute(
-            insert(m.ConversationExportRequestFile).values(
-                request_id=1,
-                artifact_id=1,
-                file_type="bundle",
-                audience="owner",
-                created_at=now,
-            )
-        )
+        enqueue_export(conn, view_id=1)
     return db
 
 
-@pytest.mark.parametrize("replay", ["before_claim", "during_wait", "still_behind"])
-def test_capture_uses_replica_after_request_replays(
-    engine: Engine, replica_db: Engine, monkeypatch: pytest.MonkeyPatch, replay: str
+def enqueue_export(conn: Connection, *, view_id: int) -> None:
+    now = datetime.now()
+    conn.execute(
+        insert(m.ConversationViewSnapshot).values(
+            id=view_id,
+            conversation_id=1,
+            opinion_group_spec_id=1,
+            analysis_snapshot_id=1,
+            view_reason="analysis_completed",
+            is_closed=False,
+            opinion_count=1,
+            vote_count=0,
+            participant_count=0,
+            total_opinion_count=1,
+            total_vote_count=0,
+            total_participant_count=0,
+            moderated_opinion_count=0,
+            hidden_opinion_count=0,
+            created_at=now,
+            activated_at=now,
+        )
+    )
+    gen = conn.scalar(
+        insert(m.ConversationExportGeneration)
+        .values(
+            slug_id=f"native{view_id}",
+            conversation_id=1,
+            format="xlsx",
+            view_snapshot_id=view_id,
+            snapshot_pinned=True,
+            status="queued",
+            next_attempt_at=now - timedelta(days=1),
+            collecting_ends_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        .returning(m.ConversationExportGeneration.id)
+    )
+    request_id = conn.scalar(
+        insert(m.ConversationExportRequest)
+        .values(
+            slug_id=f"request{view_id}",
+            generation_id=gen,
+            user_id=uuid4(),
+            conversation_id=1,
+            status="processing",
+            expires_at=now + timedelta(days=1),
+            created_at=now,
+            updated_at=now,
+        )
+        .returning(m.ConversationExportRequest.id)
+    )
+    artifact_id = conn.scalar(
+        insert(m.ConversationExportArtifact)
+        .values(
+            generation_id=gen,
+            audience="owner",
+            file_type="bundle",
+            file_name="activity.xlsx",
+            status="queued",
+            created_at=now,
+            updated_at=now,
+        )
+        .returning(m.ConversationExportArtifact.id)
+    )
+    conn.execute(
+        insert(m.ConversationExportRequestFile).values(
+            request_id=request_id,
+            artifact_id=artifact_id,
+            file_type="bundle",
+            audience="owner",
+            created_at=now,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "view_replayed, replica_revision, use_replica",
+    [(False, 1, False), (True, None, False), (True, 0, False), (True, 1, True)],
+)
+def test_capture_uses_replica_after_snapshot_replays(
+    engine: Engine,
+    replica_db: Engine,
+    view_replayed: bool,
+    replica_revision: int | None,
+    use_replica: bool,
+    monkeypatch,
 ) -> None:
-    request = m.Base.metadata.tables[m.ConversationExportRequest.__tablename__]
-    request.create(replica_db)
-
-    def replay_request() -> None:
+    monkeypatch.setattr("export_worker.capture.require_access", Mock())
+    view = m.Base.metadata.tables[m.ConversationViewSnapshot.__tablename__]
+    view.create(replica_db)
+    m.Base.metadata.tables[m.ConversationExportDisclosure.__tablename__].create(replica_db)
+    with engine.begin() as writer:
+        writer.execute(update(m.ConversationExportDisclosure).values(revision=1))
+    if replica_revision is not None:
+        with replica_db.begin() as reader:
+            reader.execute(
+                insert(m.ConversationExportDisclosure).values(
+                    conversation_id=1, revision=replica_revision
+                )
+            )
+    if view_replayed:
         with engine.connect() as writer, replica_db.begin() as reader:
-            row = writer.execute(select(request)).mappings().one()
-            reader.execute(insert(request), dict(row))
-
-    if replay == "before_claim":
-        replay_request()
+            reader.execute(insert(view), dict(writer.execute(select(view)).mappings().one()))
     job = claim(engine)
     assert isinstance(job, Job)
-    waits: list[float] = []
-
-    def replay_during_wait(delay: float) -> None:
-        waits.append(delay)
-        if replay == "during_wait":
-            replay_request()
-
-    monkeypatch.setattr("export_worker.capture.sleep", replay_during_wait)
-    expected = engine if replay == "still_behind" else replica_db
+    expected = replica_db if use_replica else engine
     with capture_session(engine, replica=replica_db, job=job) as session:
         assert session.get_bind() is expected
         # A concurrent commit after the routing check must not change the capture's view.
         with expected.begin() as conn:
-            conn.execute(update(m.ConversationExportRequest).values(deleted_at=func.now()))
-        assert session.scalars(select(m.ConversationExportRequest.deleted_at)).one() is None
-    assert waits == ([] if replay == "before_claim" else [0.5])
+            conn.execute(update(view).values(export_revoked_at=func.now()))
+        assert session.scalars(select(view.c.export_revoked_at)).one() is None
 
 
 def test_concurrent_claim_and_stale_publish(engine):
@@ -157,23 +197,61 @@ def test_concurrent_claim_and_stale_publish(engine):
         assert conn.scalar(select(m.ConversationExportArtifact.s3_key)) is None
 
 
-def test_deleted_request_cannot_capture_or_publish(
-    engine: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_deleted_request_cannot_capture_or_publish(engine: Engine) -> None:
     job = claim(engine)
     assert isinstance(job, Job)
     with engine.begin() as conn:
         conn.execute(update(m.ConversationExportRequest).values(deleted_at=func.now()))
 
-    def unexpected_wait(_: float) -> None:
-        pytest.fail("The deleted request is visible; waiting for replay cannot help")
-
-    monkeypatch.setattr("export_worker.capture.sleep", unexpected_wait)
-    with pytest.raises(Superseded), capture_session(engine, replica=engine, job=job):
+    with pytest.raises(Superseded), capture_session(engine, replica=None, job=job):
         pytest.fail("A deleted request must not begin capture")
     assert not renew(engine, job=job)
     with pytest.raises(Superseded):
         publish(engine, job=job, key="deleted", size=1, filename="deleted.xlsx")
+
+
+@pytest.mark.parametrize("hard", [False, True])
+def test_snapshot_deletion_ends_only_its_job(engine, hard):
+    job = claim(engine)
+    assert isinstance(job, Job)
+    with engine.begin() as conn:
+        if hard:
+            conn.execute(delete(m.ConversationViewSnapshot))
+        else:
+            conn.execute(update(m.ConversationViewSnapshot).values(export_revoked_at=func.now()))
+        enqueue_export(conn, view_id=2)
+    # Capture aborts before contacting the object store.
+    store = Mock()
+    run_job(engine, replica=None, job=job, s3=store, bucket="unused")
+    store.upload_file.assert_not_called()
+    with engine.connect() as conn:
+        assert (
+            conn.scalar(
+                select(m.ConversationExportRequest.failure_reason).where(
+                    m.ConversationExportRequest.id == job.request_id
+                )
+            )
+            == "snapshot_deleted"
+        )
+        assert (
+            conn.scalar(
+                select(m.ConversationExportGeneration.lease_token).where(
+                    m.ConversationExportGeneration.id == job.generation_id
+                )
+            )
+            is None
+        )
+        assert (
+            conn.scalar(
+                select(m.ConversationExportArtifact.s3_key).where(
+                    m.ConversationExportArtifact.id == job.artifact_id
+                )
+            )
+            is None
+        )
+        assert conn.scalar(select(func.count()).select_from(m.NotificationExport)) == 1
+    next_job = claim(engine)
+    assert isinstance(next_job, Job) and next_job.snapshot_id == 2
 
 
 def test_retry_budget_and_backoff(engine):
@@ -192,10 +270,7 @@ def test_retry_budget_and_backoff(engine):
         assert conn.scalar(select(func.count()).select_from(m.NotificationExport)) == 1
 
 
-@pytest.mark.parametrize("revoked", [False, True])
-def test_publication_requires_current_owner_access(engine, revoked):
-    job = claim(engine)
-    assert isinstance(job, Job)
+def seed_owner_access(engine: Engine, job: Job, *, revoked: bool) -> None:
     models = [
         m.User,
         m.Conversation,
@@ -257,6 +332,13 @@ def test_publication_requires_current_owner_access(engine, revoked):
                 **timestamps,
             )
         )
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+def test_publication_requires_current_owner_access(engine, revoked):
+    job = claim(engine)
+    assert isinstance(job, Job)
+    seed_owner_access(engine, job, revoked=revoked)
     if revoked:
         with pytest.raises(AccessRevoked):
             publish(engine, job=job, key="attempt", filename="activity.xlsx", size=123)
@@ -278,3 +360,47 @@ def test_publication_requires_current_owner_access(engine, revoked):
         assert conn.scalar(select(func.count()).select_from(m.NotificationExport)) == (
             0 if revoked else 1
         )
+
+
+@pytest.mark.parametrize("change", ["soft_delete", "hard_delete", "redact"])
+def test_change_during_upload_discards_private_object(engine, monkeypatch, change):
+    job = claim(engine)
+    assert isinstance(job, Job)
+    seed_owner_access(engine, job, revoked=False)
+    monkeypatch.setattr("export_worker.__main__.capture", Mock())
+    monkeypatch.setattr(
+        "export_worker.__main__.spreadsheet", lambda out, *, path, metadata: path.write_bytes(b"x")
+    )
+
+    def change_during_upload(*args, **kwargs):
+        with engine.begin() as conn:
+            if change == "redact":
+                conn.execute(update(m.ConversationExportDisclosure).values(revision=1))
+            elif change == "soft_delete":
+                conn.execute(
+                    update(m.ConversationViewSnapshot).values(export_revoked_at=func.now())
+                )
+            else:
+                conn.execute(delete(m.ConversationViewSnapshot))
+
+    store = Mock()
+    store.upload_file.side_effect = change_during_upload
+    run_job(engine, replica=None, job=job, s3=store, bucket="private")
+    key = store.upload_file.call_args.args[2]
+    store.delete_object.assert_called_once_with(Bucket="private", Key=key)
+    with engine.begin() as conn:
+        assert conn.scalar(select(m.ConversationExportArtifact.s3_key)) is None
+        if change != "redact":
+            assert (
+                conn.scalar(select(m.ConversationExportRequest.failure_reason))
+                == "snapshot_deleted"
+            )
+            return
+        assert conn.scalar(select(m.ConversationExportRequest.status)) == "processing"
+        assert conn.scalar(select(func.count()).select_from(m.NotificationExport)) == 0
+        conn.execute(update(m.ConversationExportGeneration).values(next_attempt_at=func.now()))
+    retry = claim(engine)
+    assert isinstance(retry, Job)
+    assert retry.snapshot_id == job.snapshot_id and retry.token != job.token
+    assert retry.disclosure_revision == 1 and retry.attempt == job.attempt
+    publish(engine, job=retry, key="rerendered", filename="activity.xlsx", size=1)

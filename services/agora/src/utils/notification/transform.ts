@@ -36,7 +36,8 @@ function getFailureReasonKey(
   switch (reason) {
     case "processing_error":
     case "server_restart":
-      // Show server_restart as generic processing error (not helpful to show internal details)
+    case "snapshot_deleted":
+    case "snapshot_incomplete":
       return "failureReasonProcessingError";
     case "timeout":
       return "failureReasonTimeout";

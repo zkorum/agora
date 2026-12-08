@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from typing import Literal
+from uuid import UUID
 
 import pytest
 from sqlalchemy import DefaultClause, MetaData, create_engine, func, select
@@ -14,10 +15,12 @@ from agora_analysis_worker_shared.generated_models import (
     SurveyAggregateQuestion,
     SurveyAggregateResult,
     SurveyAggregateSnapshot,
+    SurveyExportAnswer,
     SurveyQuestionType,
 )
 from agora_analysis_worker_shared.survey_aggregates import (
     SurveyAggregatePopulation,
+    SurveyAnswerSnapshot,
     SurveyConfigSnapshot,
     SurveyOptionSnapshot,
     SurveyQuestionSnapshot,
@@ -32,6 +35,8 @@ def test_survey_aggregates_commit_without_default_row_inserts(
 ) -> None:
     engine = create_engine("sqlite:///:memory:")
     metadata = MetaData()
+    Base.metadata.tables["conversation_export_disclosure"].to_metadata(metadata)
+    Base.metadata.tables["survey_export_answer"].to_metadata(metadata)
     for name in (
         "survey_aggregate_snapshot",
         "survey_aggregate_question",
@@ -86,6 +91,27 @@ def test_survey_aggregates_commit_without_default_row_inserts(
     def fetch_responses(
         _session: Session, *, conversation_ids: list[int]
     ) -> dict[int, list[SurveyResponseSnapshot]]:
+        if scenario == "free_text":
+            return {
+                10: [
+                    SurveyResponseSnapshot(
+                        participant_id=UUID(int=person),
+                        response_id=person,
+                        withdrawn=False,
+                        answers_by_question_id={
+                            1: SurveyAnswerSnapshot(
+                                question_id=1,
+                                answered_question_semantic_version=1,
+                                answer_id=person,
+                                option_slug_ids=[],
+                                text_value_plain_text=None,
+                                text_value_html="<p>First &amp; second</p><p>Third</p>",
+                            )
+                        },
+                    )
+                    for person in (1, 2)
+                ]
+            }
         return {}
 
     monkeypatch.setattr(
@@ -112,7 +138,7 @@ def test_survey_aggregates_commit_without_default_row_inserts(
             snapshot_id_by_conversation_id={conversation_id: 1 for conversation_id in configs},
             populations_by_conversation_id={
                 conversation_id: SurveyAggregatePopulation(
-                    participant_ids=frozenset(), group_memberships=()
+                    participant_ids=frozenset({UUID(int=1)}), group_memberships=()
                 )
                 for conversation_id in configs
             },
@@ -120,6 +146,10 @@ def test_survey_aggregates_commit_without_default_row_inserts(
         session.commit()
 
     with Session(engine) as session:
+        if scenario == "free_text":
+            saved = session.scalars(select(SurveyExportAnswer)).one()
+            assert saved.response_id == 1
+            assert saved.answer_text == "First & second\nThird"
         assert set(snapshot_ids) == set(configs)
         assert session.scalar(select(func.count()).select_from(SurveyAggregateSnapshot)) == len(
             configs

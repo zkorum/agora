@@ -315,6 +315,8 @@ CREATE TABLE "conversation_view_snapshot" (
 	"conversation_id" integer NOT NULL,
 	"opinion_group_spec_id" integer NOT NULL,
 	"analysis_snapshot_id" integer,
+	"export_revoked_at" timestamp,
+	"export_activity_metadata" jsonb,
 	"survey_aggregate_snapshot_id" integer,
 	"conversation_content_id" integer,
 	"view_reason" "conversation_view_snapshot_reason_enum" NOT NULL,
@@ -938,6 +940,8 @@ CREATE UNIQUE INDEX "survey_question_active_config_display_order_uidx" ON "surve
 CREATE INDEX "survey_question_config_idx" ON "survey_question" USING btree ("survey_config_id");
 
 CREATE INDEX "survey_response_conversation_created_idx" ON "survey_response" USING btree ("conversation_id","created_at");
+
+CREATE INDEX "vote_content_vote_idx" ON "vote_content" USING btree ("vote_id");
 
 CREATE INDEX "vote_authorId_idx" ON "vote" USING btree ("author_id");
 

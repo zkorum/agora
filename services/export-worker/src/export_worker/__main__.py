@@ -6,16 +6,30 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event, Thread
+from time import monotonic
 from typing import Protocol, assert_never, runtime_checkable
 
 import boto3
 from botocore.config import Config
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.engine import Engine, make_url
 
 from .capture import capture
-from .generated_models import ActivityExportFormat
-from .jobs import LEASE, AccessRevoked, Job, Superseded, claim, failed, publish, renew
+from .generated_models import ActivityExportFormat, ExportFailureReasonEnum
+from .jobs import (
+    LEASE,
+    AccessRevoked,
+    DisclosureChanged,
+    Job,
+    SnapshotDeleted,
+    SnapshotIncomplete,
+    Superseded,
+    claim,
+    failed,
+    publish,
+    renew,
+    retry_after_redaction,
+)
 from .tables import Capture
 from .writers import SpreadsheetValueError, parquet_package, spreadsheet
 
@@ -91,7 +105,7 @@ def process(
             )
             try:
                 publish(engine, job=job, key=key, size=path.stat().st_size, filename=path.name)
-            except (Superseded, AccessRevoked):
+            except (Superseded, AccessRevoked, SnapshotDeleted, DisclosureChanged):
                 # This attempt positively lost the publish race. For ambiguous DB/network
                 # failures leave the key to bucket lifecycle rather than deleting a winner.
                 try:
@@ -111,10 +125,21 @@ def run_job(
         process(engine, replica=replica, job=job, s3=s3, bucket=bucket)
     except Superseded:
         log.info("Export superseded")
+    except DisclosureChanged:
+        retry_after_redaction(engine, job=job)
+    except (SnapshotDeleted, SnapshotIncomplete) as exc:
+        reason = (
+            ExportFailureReasonEnum.snapshot_deleted
+            if isinstance(exc, SnapshotDeleted)
+            else ExportFailureReasonEnum.snapshot_incomplete
+        )
+        failed(engine, job=job, retryable=False, reason=reason)
     except Exception as exc:
         log.warning("Export failed category=%s attempt=%d", type(exc).__name__, job.attempt)
         failed(
-            engine, job=job, retryable=not isinstance(exc, (AccessRevoked, SpreadsheetValueError))
+            engine,
+            job=job,
+            retryable=not isinstance(exc, (AccessRevoked, SpreadsheetValueError)),
         )
     else:
         log.info("Export completed format=%s attempt=%d", job.format, job.attempt)
@@ -151,8 +176,17 @@ def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     delay = 1
+    next_prune = 0.0
     try:
         while not stop.is_set():
+            if monotonic() >= next_prune:
+                try:
+                    with engine.begin() as conn:
+                        pruned = conn.scalar(select(func.prune_one_export_conversation()))
+                    next_prune = monotonic() + (1 if pruned else 30)
+                except Exception as exc:
+                    log.warning("Export cleanup deferred: %s", type(exc).__name__)
+                    next_prune = monotonic() + 30
             try:
                 job = claim(engine)
                 if job == "retired":

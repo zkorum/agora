@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { readFile } from "node:fs/promises";
+import { eq, TransactionRollbackError } from "drizzle-orm";
 import { pushSchema } from "drizzle-kit/api";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -100,6 +101,15 @@ describe("export lifecycle with a stale replica", () => {
                     drizzleNodePostgres(pool),
                 );
                 await migration.apply();
+                await pool.query(
+                    await readFile(
+                        new URL(
+                            "../../../database/flyway/V0118.1__checkpoint_export_lifecycle.sql",
+                            import.meta.url,
+                        ),
+                        "utf8",
+                    ),
+                );
             } finally {
                 await pool.end();
             }
@@ -343,6 +353,79 @@ describe("export lifecycle with a stale replica", () => {
         expect(
             await primary.select().from(schema.realtimeEventOutboxTable),
         ).toMatchObject([{ eventType: "native_export_notification" }]);
+    });
+
+    it("revokes an individual matrix on vote withdrawal without removing its counts", async () => {
+        await expect(
+            primary.transaction(async (tx) => {
+                const [statement] = await tx
+                    .insert(schema.opinionTable)
+                    .values({
+                        slugId: "counted",
+                        authorId: USER_ID,
+                        conversationId: 1,
+                    })
+                    .returning();
+                const [text] = await tx
+                    .insert(schema.opinionContentTable)
+                    .values({
+                        opinionId: statement.id,
+                        conversationContentId: 1,
+                        content: "Counted",
+                    })
+                    .returning();
+                const [vote] = await tx
+                    .insert(schema.voteTable)
+                    .values({
+                        authorId: USER_ID,
+                        opinionId: statement.id,
+                    })
+                    .returning();
+                const [revision] = await tx
+                    .insert(schema.voteContentTable)
+                    .values({
+                        voteId: vote.id,
+                        opinionContentId: text.id,
+                        vote: "agree",
+                    })
+                    .returning();
+                await tx
+                    .update(schema.voteTable)
+                    .set({ currentContentId: revision.id })
+                    .where(eq(schema.voteTable.id, vote.id));
+                const [input] = await tx
+                    .insert(schema.analysisInputSnapshotTable)
+                    .values({
+                        conversationId: 1,
+                        dataGeneration: 1,
+                        inputHash: "counted",
+                        participantCount: 1,
+                        opinionCount: 1,
+                        voteCount: 1,
+                        payload: "matrix",
+                        compression: "zstd",
+                    })
+                    .returning();
+                await tx.insert(schema.analysisExportVoteSourceTable).values({
+                    inputSnapshotId: input.id,
+                    participantIndex: 0,
+                    opinionIndex: 0,
+                    revisionId: revision.id,
+                });
+                await tx
+                    .update(schema.voteTable)
+                    .set({ currentContentId: null })
+                    .where(eq(schema.voteTable.id, vote.id));
+                const [withdrawn] = await tx
+                    .select()
+                    .from(schema.analysisInputSnapshotTable)
+                    .where(eq(schema.analysisInputSnapshotTable.id, input.id));
+                expect(withdrawn.exportVotesRevokedAt).toBeInstanceOf(Date);
+                expect(withdrawn.voteCount).toBe(1);
+                expect(withdrawn.payload).toEqual(input.payload);
+                tx.rollback();
+            }),
+        ).rejects.toBeInstanceOf(TransactionRollbackError);
     });
 
     it("does not sign after activity deletion even if export cleanup has not run", async () => {

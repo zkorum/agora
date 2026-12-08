@@ -175,6 +175,8 @@ CREATE TABLE "conversation_view_snapshot" (
 	"conversation_id" integer NOT NULL,
 	"opinion_group_spec_id" integer NOT NULL,
 	"analysis_snapshot_id" integer,
+	"export_revoked_at" timestamp,
+	"export_activity_metadata" jsonb,
 	"survey_aggregate_snapshot_id" integer,
 	"conversation_content_id" integer,
 	"view_reason" "conversation_view_snapshot_reason_enum" NOT NULL,

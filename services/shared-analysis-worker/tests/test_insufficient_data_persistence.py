@@ -26,6 +26,7 @@ from agora_analysis_worker_shared.generated_models import (
     AnalysisInsufficientDataReasonEnum,
     AnalysisResultOutcomeEnum,
     AnalysisSnapshot,
+    AnalysisSnapshotOpinion,
     AnalysisSnapshotResult,
     AnalysisWorkState,
     Base,
@@ -34,6 +35,7 @@ from agora_analysis_worker_shared.generated_models import (
     ConversationType,
     ConversationViewSnapshot,
     ConversationViewSnapshotReasonEnum,
+    Opinion,
     OpinionGroupCandidate,
     OpinionGroupVariant,
     ParticipationMode,
@@ -46,6 +48,7 @@ from agora_analysis_worker_shared.generated_models import (
     SurveyQuestion,
     SurveyQuestionContent,
     SurveyQuestionType,
+    User,
 )
 from agora_analysis_worker_shared.input_snapshot import VoteInputRow, prepare_input_snapshot
 
@@ -92,6 +95,19 @@ def test_empty_vote_matrix_publishes_activated_zero_count_snapshot(
     engine = _create_engine()
     lease_token = "empty-matrix-token"
     with Session(engine) as session:
+        author = UUID(int=7)
+        session.add(User(id=author, username="author", polis_participant_id=7, updated_at=NOW))
+        session.add(
+            Opinion(
+                id=7,
+                slug_id="unvoted",
+                author_id=author,
+                conversation_id=10,
+                current_content_id=70,
+                updated_at=NOW,
+                last_reacted_at=NOW,
+            )
+        )
         if with_survey:
             session.add_all(
                 [
@@ -247,6 +263,10 @@ def test_empty_vote_matrix_publishes_activated_zero_count_snapshot(
 
     with Session(engine) as session:
         analysis_snapshot = session.execute(select(AnalysisSnapshot)).scalar_one()
+        statement = session.scalars(select(AnalysisSnapshotOpinion)).one()
+        assert statement.analysis_snapshot_id == analysis_snapshot.id
+        assert (statement.local_opinion_index, statement.opinion_content_id) == (0, 70)
+        assert (statement.num_agrees, statement.num_disagrees, statement.num_passes) == (0, 0, 0)
         result = session.execute(select(AnalysisSnapshotResult)).scalar_one()
         view_snapshots = session.scalars(
             select(ConversationViewSnapshot).order_by(ConversationViewSnapshot.id)

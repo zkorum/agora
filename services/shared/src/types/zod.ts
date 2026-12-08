@@ -243,6 +243,8 @@ export const zodExportFailureReason = z.enum([
     "processing_error", // Export generation or upload failed
     "timeout", // Export timed out during processing
     "server_restart", // Server restarted while processing (stuck exports)
+    "snapshot_deleted",
+    "snapshot_incomplete",
 ]);
 // Import failure reasons - keep in sync with schema.ts importFailureReasonEnum
 export const zodImportFailureReason = z.enum([
