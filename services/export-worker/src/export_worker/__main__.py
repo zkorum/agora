@@ -15,6 +15,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.engine import Engine, make_url
 
 from .capture import capture
+from .filenames import filename_and_disposition
 from .generated_models import ActivityExportFormat, ExportFailureReasonEnum
 from .jobs import (
     LEASE,
@@ -83,16 +84,21 @@ def process(
                 raise Superseded
             if job.format is ActivityExportFormat.xlsx:
                 path = root / "activity.xlsx"
+                format_suffix = path.suffix
                 mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 spreadsheet(out, path=path, metadata=metadata)
             elif job.format is ActivityExportFormat.parquet:
                 path = root / "activity-data.zip"
+                format_suffix = " — Parquet.zip"
                 mime = "application/zip"
                 parquet_package(out, path=path, metadata=metadata)
             else:
                 assert_never(job.format)
             if lost.is_set():
                 raise Superseded
+            filename, disposition = filename_and_disposition(
+                metadata=metadata, format_suffix=format_suffix
+            )
             key = f"exports/conversations/v2/{job.slug}/{job.token}/{path.name}"
             s3.upload_file(
                 str(path),
@@ -100,11 +106,11 @@ def process(
                 key,
                 ExtraArgs={
                     "ContentType": mime,
-                    "ContentDisposition": f'attachment; filename="{path.name}"',
+                    "ContentDisposition": disposition,
                 },
             )
             try:
-                publish(engine, job=job, key=key, size=path.stat().st_size, filename=path.name)
+                publish(engine, job=job, key=key, size=path.stat().st_size, filename=filename)
             except (Superseded, AccessRevoked, SnapshotDeleted, DisclosureChanged):
                 # This attempt positively lost the publish race. For ambiguous DB/network
                 # failures leave the key to bucket lifecycle rather than deleting a winner.

@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from unittest.mock import Mock
+from urllib.parse import unquote
 from uuid import uuid4
 
 import pytest
@@ -362,12 +363,77 @@ def test_publication_requires_current_owner_access(engine, revoked):
         )
 
 
+@pytest.mark.parametrize(
+    "format, title, object_name, download_name, fallback",
+    [
+        (
+            "xlsx",
+            "Priorités / du quartier",
+            "activity.xlsx",
+            "Priorités du quartier — 2026-12-08.xlsx",
+            "Priorites du quartier - 2026-12-08.xlsx",
+        ),
+        (
+            "parquet",
+            "地域の課題",
+            "activity-data.zip",
+            "地域の課題 — 2026-12-08 — Parquet.zip",
+            "Activity abcdef01 - 2026-12-08 - Parquet.zip",
+        ),
+    ],
+)
+def test_download_uses_checkpoint_title_and_date(
+    engine, monkeypatch, format, title, object_name, download_name, fallback
+):
+    with engine.begin() as conn:
+        conn.execute(update(m.ConversationExportGeneration).values(format=format))
+    job = claim(engine)
+    assert isinstance(job, Job)
+    seed_owner_access(engine, job, revoked=False)
+    monkeypatch.setattr(
+        "export_worker.__main__.capture",
+        Mock(
+            return_value={
+                "title": title,
+                "computedAt": "2026-12-08T19:00:00+00:00",
+                "activityId": "abcdef01",
+            }
+        ),
+    )
+
+    def write_file(out, *, path, metadata):
+        path.write_bytes(b"x")
+
+    monkeypatch.setattr("export_worker.__main__.spreadsheet", write_file)
+    monkeypatch.setattr("export_worker.__main__.parquet_package", write_file)
+    store = Mock()
+    run_job(engine, replica=None, job=job, s3=store, bucket="private")
+
+    upload = store.upload_file.call_args
+    assert upload.args[2].endswith(f"/{object_name}")
+    disposition = upload.kwargs["ExtraArgs"]["ContentDisposition"]
+    assert disposition.isascii()
+    assert disposition.startswith(f'attachment; filename="{fallback}"; ')
+    assert unquote(disposition.split("filename*=UTF-8''", 1)[1]) == download_name
+    with engine.connect() as conn:
+        assert conn.scalar(select(m.ConversationExportArtifact.file_name)) == download_name
+
+
 @pytest.mark.parametrize("change", ["soft_delete", "hard_delete", "redact"])
 def test_change_during_upload_discards_private_object(engine, monkeypatch, change):
     job = claim(engine)
     assert isinstance(job, Job)
     seed_owner_access(engine, job, revoked=False)
-    monkeypatch.setattr("export_worker.__main__.capture", Mock())
+    monkeypatch.setattr(
+        "export_worker.__main__.capture",
+        Mock(
+            return_value={
+                "title": "Activity",
+                "computedAt": "2026-12-08T19:00:00+00:00",
+                "activityId": "activity",
+            }
+        ),
+    )
     monkeypatch.setattr(
         "export_worker.__main__.spreadsheet", lambda out, *, path, metadata: path.write_bytes(b"x")
     )
