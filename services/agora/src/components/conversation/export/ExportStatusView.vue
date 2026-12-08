@@ -501,6 +501,7 @@ function getFailureReasonText(reason: ExportFailureReason): string {
 }
 
 .file-name {
+  overflow-wrap: anywhere;
   font-size: 1.1rem;
   font-weight: var(--font-weight-semibold);
   color: $color-text-strong;
