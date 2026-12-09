@@ -19,7 +19,6 @@
           :total-vote-count="conversation.stats.voteCount"
           :conversation-slug-id="conversation.slugId"
           :conversation-title="conversation.title"
-          author-username="project-team"
           :conversation-type-config="{ conversationType: 'polis', votingPresentation: 'list' }"
           :enable-route-navigation="false"
           :on-same-tab-click="scrollToActionBar"

@@ -20,6 +20,7 @@ export interface SurveyQuestionOptionGroup {
 
 export interface SurveyQuestionGroup {
   id: string;
+  surveyScope?: SurveyAggregateRow["surveyScope"];
   questionType: SurveyQuestionType;
   question: string;
   options: SurveyQuestionOptionGroup[];
@@ -157,6 +158,7 @@ export function groupSurveyRowsByQuestion({
     if (existingGroup === undefined) {
       groups.set(row.questionId, {
         id: row.questionId,
+        surveyScope: row.surveyScope,
         questionType: row.questionType,
         question: row.question,
         options: [nextOption],

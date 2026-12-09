@@ -14,14 +14,11 @@
 
     <div ref="contentElement" class="candidate-content-wrapper">
       <ZKHtmlContent
-        :html-body="displayedTitle"
+        :html-body="displayedHtml"
         :compact-mode="false"
         :enable-links="false"
-        content-role="title"
+        :collapsible="false"
       />
-      <span v-if="displayedBody" class="candidate-body-inline">
-        — {{ htmlToCountedText(displayedBody) }}
-      </span>
     </div>
   </div>
 </template>
@@ -29,7 +26,6 @@
 <script setup lang="ts">
 import ContentTranslationControl from "src/components/translation/ContentTranslationControl.vue";
 import ZKHtmlContent from "src/components/ui-library/ZKHtmlContent.vue";
-import { htmlToCountedText } from "src/shared/richText";
 import type { ComparisonCandidateDisplayItem } from "src/utils/comparisonCandidateDisplay";
 import { useRankingItemDisplayContent } from "src/utils/translation/useRankingItemDisplayContent";
 import { computed, nextTick, useTemplateRef, watch } from "vue";
@@ -45,16 +41,12 @@ const emit = defineEmits<{
 
 const contentElement = useTemplateRef<HTMLElement>("contentElement");
 
-const {
-  displayedTitle,
-  displayedBody,
-  translationPreview,
-  setTranslationMode,
-} = useRankingItemDisplayContent({
-  conversationSlugId: computed(() => props.conversationSlugId),
-  itemSlugId: computed(() => props.item.slugId),
-  displayContent: computed(() => props.item.displayContent),
-});
+const { displayedHtml, translationPreview, setTranslationMode } =
+  useRankingItemDisplayContent({
+    conversationSlugId: computed(() => props.conversationSlugId),
+    itemSlugId: computed(() => props.item.slugId),
+    displayContent: computed(() => props.item.displayContent),
+  });
 
 const translationMode = computed({
   get: () => translationPreview.value?.mode ?? "original",
@@ -70,7 +62,7 @@ function isTruncated(): boolean {
   return element.scrollHeight > element.clientHeight + 1;
 }
 
-watch([displayedTitle, displayedBody], () => {
+watch(displayedHtml, () => {
   void nextTick(() => {
     emit("contentChanged");
   });
@@ -101,10 +93,5 @@ defineExpose({ isTruncated });
   -webkit-line-clamp: 4;
   line-clamp: 4;
   -webkit-box-orient: vertical;
-}
-
-.candidate-body-inline {
-  font-size: 0.85em;
-  color: $color-text-weak;
 }
 </style>

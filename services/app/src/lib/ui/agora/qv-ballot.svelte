@@ -1,247 +1,200 @@
 <script lang="ts">
-  import { Button as BitsButton, Meter } from "bits-ui";
-
+  import * as m from "#lib/paraglide/messages.js";
+  import type { QvAllocationChange } from "$logic/agora/qv-allocation.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
-  import ExpandableText from "$ui/shared/expandable-text.svelte";
-  import Icon from "$ui/shared/icon.svelte";
 
-  import type { QvAllocationView } from "./view-types.js";
+  import ParticipationSubmitFooter from "./participation-submit-footer.svelte";
+  import QvAllocationRow from "./qv-allocation-row.svelte";
+  import type {
+    ParticipationFooterAction,
+    QvAllocationView,
+    QvBallotMode,
+  } from "./view-types.js";
 
   let {
     rows,
-    remaining,
-    remainingPercent,
+    remainingCredits,
+    totalCredits,
     onallocationchange,
-    disabled = false,
+    mode,
     onread,
   }: {
     rows: readonly QvAllocationView[];
-    remaining: string;
-    remainingPercent: number;
-    onallocationchange: (change: {
-      id: string;
-      direction: "fewer" | "more";
-    }) => void;
-    disabled?: boolean;
-    onread: (id: string) => void;
+    remainingCredits: number;
+    totalCredits: number;
+    mode: QvBallotMode;
+    onallocationchange: (change: QvAllocationChange) => void;
+    onread?: (id: string) => void;
   } = $props();
 
-  // A reduced allowance can leave a refundable draft over budget, but a meter
-  // must still expose a value within its declared range.
-  const meterPercent = $derived(Math.max(0, Math.min(100, remainingPercent)));
+  const remaining = $derived(
+    m.participant_qv_remaining({
+      remaining: formatExactAmount(remainingCredits),
+      total: formatExactAmount(totalCredits),
+    }),
+  );
+  // A reduced allowance can leave a refundable draft over budget. Keep its
+  // exact balance in the text, but keep the meter inside its numeric range.
+  const meterCredits = $derived(
+    Math.max(0, Math.min(remainingCredits, totalCredits)),
+  );
+  let footerHeight = $state(0);
+  const action = $derived.by((): ParticipationFooterAction => {
+    switch (mode.kind) {
+      case "submitted":
+        return { kind: "complete", completion: mode.completion };
+      case "saved":
+      case "editing":
+        return {
+          kind: "button",
+          label:
+            mode.kind === "saved"
+              ? m.participant_qv_edit()
+              : m.participant_qv_submit(),
+          activate: mode.onsubmit,
+        };
+      case "closed":
+        return {
+          kind: "button",
+          label: mode.onwithdraw
+            ? m.participant_qv_edit()
+            : m.participant_qv_submit(),
+          activate: undefined,
+        };
+    }
+  });
+  const withdraw = $derived(
+    mode.kind === "saved" || mode.kind === "closed"
+      ? mode.onwithdraw
+      : undefined,
+  );
+  const cancel = $derived(mode.kind === "saved" ? mode.oncancel : undefined);
 </script>
 
-<section
-  class="
-    rounded-xl border border-sky-lighter bg-sky-white px-6 pt-10 pb-6
-    max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:px-0
-    max-md:pt-4 max-md:pb-0
-  "
-  aria-label="Quadratic voting visual preview"
->
-  <header
+<div class="@container/qv min-w-0">
+  <section
     class="
-      mb-7
-      max-md:mb-6
+      [--qv-columns:minmax(0,1fr)_9.75rem_6rem]
+      @2xl/qv:rounded-xl @2xl/qv:border @2xl/qv:border-sky-lighter
+      @2xl/qv:bg-sky-white @2xl/qv:p-6
+      @2xl/qv:[--participation-footer-gutter:--spacing(6)]
+      compact-ballot:[&_footer]:mt-2
     "
+    aria-label={m.draft_preview_qv()}
   >
-    <p
+    <div
       class="
-        mb-2 text-sm text-ink-light
-        max-md:mb-1
+        hidden grid-cols-(--qv-columns) items-center gap-x-6 border-b
+        border-sky-lighter pb-3 text-sm text-ink-light
+        @2xl/qv:grid
+        [&>span:not(:first-child)]:text-center
       "
+      aria-hidden="true"
     >
-      Quadratic voting
-    </p>
-    <h3
+      <span>{m.authoring_statement()}</span><span
+        >{m.participant_qv_votes()}</span
+      ><span>{m.participant_qv_credits()}</span>
+    </div>
+    <div
       class="
-        text-base leading-[1.6] font-medium
-        max-md:text-lg/6 max-md:font-semibold
+        [&_:is(a,button)]:scroll-mt-[calc(var(--analysis-sticky-top,0px)+6px)]
+        [&_:is(a,button)]:scroll-mb-1.5
+        @min-[15rem]/qv:[&_:is(a,button)]:scroll-mb-[calc(var(--qv-footer-height)+6px)]
       "
+      style:--qv-footer-height={`${footerHeight}px`}
     >
-      Give more votes to the statements you care about. Each statement’s cost is
-      its votes squared.
-    </h3>
-  </header>
-  <div
-    class="
-      grid grid-cols-[minmax(0,1fr)_150px_80px] items-center gap-8 border-b
-      border-sky-lighter p-4 text-xs text-ink-light
-      max-md:hidden
-      [&>span:not(:first-child)]:text-center
-    "
-    aria-hidden="true"
-  >
-    <span>Statement</span><span>Votes</span><span>Credits</span>
-  </div>
-  <ul
-    class="
-      m-0 list-none p-0
-      max-md:flex max-md:flex-col max-md:gap-4
-    "
-  >
-    {#each rows as row (row.id)}
-      <li
+      <ul
         class="
-          grid min-h-[166px] grid-cols-[minmax(0,1fr)_150px_80px] items-center
-          gap-8 border-b border-sky-lighter px-4 py-6
-          max-md:min-h-[247px] max-md:grid-cols-[150px_minmax(0,1fr)]
-          max-md:gap-4 max-md:rounded-xl max-md:border max-md:bg-sky-white
-          max-md:pb-4
+          m-0 flex list-none flex-col gap-3 p-0
+          @2xl/qv:gap-0
+          compact-ballot:gap-0
         "
       >
-        <div
+        {#each rows as row (row.id)}
+          <QvAllocationRow {row} {onread} {onallocationchange} />
+        {/each}
+      </ul>
+    </div>
+    <ParticipationSubmitFooter
+      bind:pinnedHeight={footerHeight}
+      leading={mode.kind === "editing" || withdraw ? budget : undefined}
+      secondary={withdraw ? ballotActions : undefined}
+      {action}
+    />
+    {#snippet ballotActions()}
+      <Button
+        data-participation-withdraw
+        variant="danger"
+        size="control"
+        class="
+          max-w-full border-none
+          compact-ballot:min-h-11
+        "
+        aria-haspopup="dialog"
+        onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
+          withdraw?.(event.currentTarget)}
+        ><span class="min-w-0 wrap-anywhere whitespace-normal"
+          >{m.participant_qv_withdraw()}</span
+        ></Button
+      >
+      {#if cancel}
+        <Button
+          variant="quiet"
+          size="control"
           class="
-            min-w-0
-            max-md:col-span-full
+            max-w-full
+            compact-ballot:min-h-11
           "
+          aria-haspopup="dialog"
+          onclick={(
+            event: MouseEvent & { currentTarget: HTMLButtonElement },
+          ) => {
+            cancel(event.currentTarget);
+          }}
+          ><span class="min-w-0 wrap-anywhere whitespace-normal"
+            >{m.project_create_cancel()}</span
+          ></Button
         >
-          <h4
-            class="
-              mb-2 text-lg/6.5 font-semibold
-              max-md:leading-6
-            "
-          >
-            {row.title}
-          </h4>
-          <div
-            class="
-              text-base/6 text-ink-light
-              max-md:text-sm max-md:leading-[23.5px]
-            "
-          >
-            <ExpandableText text={row.description} lines={2} />
-          </div>
-          <BitsButton.Root
-            class="
-              relative mt-3 block cursor-pointer border-0 bg-transparent p-0
-              text-start text-base text-sky-dark underline
-              focus-visible:outline-3 focus-visible:outline-offset-3
-              focus-visible:outline-primary-light
-            "
-            type="button"
-            onclick={() => {
-              onread(row.id);
-            }}
-            >Read full response<span class="sr-only">: {row.title}</span
-            ></BitsButton.Root
-          >
-        </div>
-        <div
-          class="
-            flex items-center justify-center
-            max-md:justify-start
-            [&_button]:size-12.5
-          "
-          role="group"
-          aria-label={`Votes for ${row.title}`}
-        >
-          <Button
-            disabled={disabled || row.fewerDisabled}
-            variant="neutral"
-            size="icon"
-            aria-label={`Preview fewer votes for ${row.title}`}
-            onclick={() => {
-              onallocationchange({ id: row.id, direction: "fewer" });
-            }}><Icon name="thumbsDown" size={16} /></Button
-          ><output
-            class={[
-              "min-w-12 text-center text-base",
-              row.tone === "support" && "text-primary-base",
-              row.tone === "opposition" && "text-red-darkest",
-            ]}
-            aria-label={`Votes: ${row.votes}`}>{row.votes}</output
-          ><Button
-            disabled={disabled || row.moreDisabled}
-            variant="neutral"
-            size="icon"
-            aria-label={`Preview more votes for ${row.title}`}
-            onclick={() => {
-              onallocationchange({ id: row.id, direction: "more" });
-            }}><Icon name="thumbsUp" size={16} /></Button
-          >
-        </div>
-        <figure
-          class="
-            m-0 flex flex-col items-center gap-2
-            max-md:flex-row-reverse max-md:justify-self-end
-          "
-        >
-          <div
-            class="
-              flex size-20 items-end overflow-hidden rounded-[3px]
-              bg-sky-lighter
-              max-md:size-12.5
-            "
-            role="img"
-            aria-label={`${row.credits}, ${row.votes} votes`}
-          >
-            <span
-              class={[
-                "block size-(--square-size) rounded-xs",
-                row.tone === "opposition" ? "bg-red-base" : "bg-primary-base",
-              ]}
-              style:--square-size={`${row.squarePercent}%`}
-            ></span>
-          </div>
-          <figcaption
-            class="
-              text-xs text-ink-light
-              max-md:text-sm max-md:whitespace-nowrap
-            "
-          >
-            {row.credits}
-          </figcaption>
-        </figure>
-      </li>
-    {/each}
-  </ul>
-  <footer
-    class="
-      sticky bottom-0 z-1 mt-6 flex flex-wrap items-center justify-between gap-5
-      border-t border-sky-lighter bg-sky-white pt-6
-      pb-[max(24px,env(safe-area-inset-bottom,0px))]
-      max-md:mx-(--qv-footer-inset,0px) max-md:block max-md:px-5 max-md:pt-3
-      max-md:pb-[max(40px,env(safe-area-inset-bottom,0px))]
-      max-md:[&_button]:mt-4 max-md:[&_button]:min-h-12.5
-      max-md:[&_button]:w-full max-md:[&_button]:rounded-full
-      max-md:[&_button]:text-base max-md:[&_button]:font-normal
-    "
-  >
-    <div>
+      {/if}
+    {/snippet}
+    {#snippet budget()}
       <div
         class="
-          flex flex-wrap items-center gap-3 text-sm
-          max-md:flex-nowrap max-md:text-base max-md:whitespace-nowrap
+          flex flex-wrap items-center gap-x-2 gap-y-1 text-sm
+          @2xl/qv:gap-3
         "
       >
-        <span aria-live="polite" aria-atomic="true">{remaining}</span
-        ><Meter.Root
-          class="
-            h-1.5 w-20 rounded-full bg-sky-lighter
-            max-md:min-w-0 max-md:flex-1
-          "
-          min={0}
-          max={100}
-          value={meterPercent}
-          aria-label="Credits remaining"
-          ><span
+        <span aria-live="polite" aria-atomic="true">{remaining}</span>
+        {#if totalCredits > 0}
+          <span
             class="
-              block h-full w-(--remaining) rounded-[inherit] bg-primary-base
+              h-1.5 w-12 rounded-full bg-sky-lighter
+              @2xl/qv:w-20
             "
-            style:--remaining={`${meterPercent}%`}
-          ></span></Meter.Root
-        >
+            role="meter"
+            aria-valuemin={0}
+            aria-valuemax={totalCredits}
+            aria-valuenow={meterCredits}
+            aria-valuetext={remaining}
+            aria-label={m.participant_qv_credits()}
+            ><span
+              class="
+                block h-full w-(--remaining) rounded-[inherit] bg-primary-base
+              "
+              style:--remaining={`${(meterCredits / totalCredits) * 100}%`}
+            ></span></span
+          >
+        {/if}
       </div>
-      <p
-        class="
-          mt-2 text-xs text-ink-light
-          max-md:hidden
-        "
-      >
-        You can submit without spending all your credits.
-      </p>
-    </div>
-    <Button variant="solid" size="control" disabled>Submit votes</Button>
-  </footer>
-</section>
+      {#if mode.kind === "editing" || cancel}
+        <p
+          class="
+            mt-2 hidden text-xs text-ink-light
+            md:@2xl/qv:block
+          ">{m.participant_qv_unspent()}</p
+        >
+      {/if}
+    {/snippet}
+  </section>
+</div>

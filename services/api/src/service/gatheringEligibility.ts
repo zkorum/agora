@@ -7,9 +7,15 @@ import {
     isNull,
     or,
     sql,
+    type SQL,
 } from "drizzle-orm";
 import type { ReplicaDatabase } from "@/shared-backend/db.js";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
+    conversationTable,
+    gatheringAnswerTable as answer,
+    gatheringFieldTable as field,
+    gatheringResponseContentTable,
     gatheringResponseTable,
     userTable,
     organizationMembershipTable,
@@ -115,4 +121,138 @@ export function gatheringOwnResponseCondition(userId: string | undefined) {
               eq(gatheringResponseTable.authorId, userId),
               eq(gatheringResponseTable.isSeed, false),
           );
+}
+
+/** Hidden and moved responses cannot be offered or copied, even to a facilitator. */
+export function gatheringResponseEligibleForCopy(db: ReplicaDatabase) {
+    return and(
+        gatheringResponseEligibility(db),
+        isNull(gatheringResponseTable.moderation),
+    );
+}
+
+/** The (config_id, id) index scopes a whole-source scan to this Gathering.
+ * Return the current immutable version, not amendment baseline content. */
+export function eligibleGatheringResponseVersions({
+    db,
+    conversationId,
+}: {
+    db: ReplicaDatabase;
+    conversationId: number;
+}) {
+    return db
+        .select({
+            id: gatheringResponseContentTable.responseId,
+            isSeed: gatheringResponseTable.isSeed,
+            configId: gatheringResponseTable.configId,
+            responseSlugId: gatheringResponseTable.slugId,
+            contentId: gatheringResponseContentTable.id,
+            sourceVersion: gatheringResponseContentTable.publicId,
+        })
+        .from(conversationTable)
+        .innerJoin(
+            gatheringResponseTable,
+            and(
+                eq(
+                    gatheringResponseTable.configId,
+                    conversationTable.gatheringConfigId,
+                ),
+                eq(gatheringResponseTable.conversationId, conversationTable.id),
+            ),
+        )
+        .innerJoin(
+            gatheringResponseContentTable,
+            and(
+                eq(
+                    gatheringResponseContentTable.id,
+                    gatheringResponseTable.currentContentId,
+                ),
+                eq(
+                    gatheringResponseContentTable.responseId,
+                    gatheringResponseTable.id,
+                ),
+                eq(
+                    gatheringResponseContentTable.configId,
+                    gatheringResponseTable.configId,
+                ),
+            ),
+        )
+        .where(
+            and(
+                eq(conversationTable.id, conversationId),
+                gatheringResponseEligibleForCopy(db),
+            ),
+        )
+        .as("eligible_gathering_responses");
+}
+
+export function currentGatheringVersionCount({
+    db,
+    sourceId,
+    versions,
+}: {
+    db: PostgresJsDatabase;
+    sourceId: number;
+    versions: string[];
+}) {
+    const eligible = eligibleGatheringResponseVersions({
+        db,
+        conversationId: sourceId,
+    });
+    return db.$count(eligible, inArray(eligible.sourceVersion, versions));
+}
+
+export async function gatheringSelectionIsCurrent(
+    params: Parameters<typeof currentGatheringVersionCount>[0],
+) {
+    return (
+        (await currentGatheringVersionCount(params)) === params.versions.length
+    );
+}
+
+/** Read only current, copyable versions. Start from their frozen fields so a
+ * missing answer cannot silently shorten an import or a suggestion. */
+export async function readLinkedGatheringFields({
+    db,
+    conversationId,
+    versions,
+    sourceAccess,
+}: {
+    db: PostgresJsDatabase;
+    conversationId: number;
+    versions: string[];
+    sourceAccess?: SQL;
+}) {
+    const eligible = eligibleGatheringResponseVersions({
+        db,
+        conversationId,
+    });
+    const rows = await db
+        .select({
+            version: eligible.sourceVersion,
+            label: field.label,
+            value: answer.value,
+        })
+        .from(eligible)
+        .innerJoin(field, eq(field.configId, eligible.configId))
+        .leftJoin(
+            answer,
+            and(
+                eq(answer.contentId, eligible.contentId),
+                eq(answer.fieldId, field.id),
+            ),
+        )
+        .where(and(inArray(eligible.sourceVersion, versions), sourceAccess))
+        .orderBy(eligible.contentId, field.position);
+    const byVersion = new Map<string, { label: string; value: string }[]>();
+    for (const row of rows) {
+        if (row.value === null)
+            throw new Error(
+                "Gathering response version is missing a field answer",
+            );
+        const fields = byVersion.get(row.version) ?? [];
+        fields.push({ label: row.label, value: row.value });
+        byVersion.set(row.version, fields);
+    }
+    return byVersion;
 }

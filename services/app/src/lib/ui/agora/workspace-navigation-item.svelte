@@ -34,14 +34,14 @@
   } = $props();
   const hasProjects = $derived(item.id === "projects" && !collapsed);
   const navigationClass = $derived([
-    "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[inherit] bg-transparent text-start text-sm leading-5.25 font-medium tracking-[-0.01em] text-inherit focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed",
+    "flex w-full min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[inherit] bg-transparent text-start text-sm leading-5.25 font-medium tracking-ui text-inherit focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed",
     collapsed
       ? "justify-center px-4 py-3"
       : "py-4 ps-3 md:[@media(max-height:640px)]:h-11 md:[@media(max-height:640px)]:py-0",
     !collapsed && !hasProjects && "pe-3",
   ]);
   const projectLinkClass =
-    "min-h-11 truncate rounded-xl bg-transparent px-3 py-3.25 text-start text-(length:--workspace-project-font-size,12px) leading-4.5 tracking-[-0.01em] text-ink-base hover:bg-sky-lighter aria-[current=page]:bg-sky-lighter focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed";
+    "min-h-11 truncate rounded-xl bg-transparent px-3 py-3.25 text-start text-(length:--workspace-project-font-size,12px) leading-4.5 tracking-ui text-ink-base hover:bg-sky-lighter aria-[current=page]:bg-sky-lighter focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2 disabled:cursor-not-allowed";
 </script>
 
 {#snippet navigationRow()}
@@ -59,15 +59,26 @@
     {#if item.destination.kind === "link"}
       <Button
         variant="unstyled"
-        class={navigationClass}
+        class={[navigationClass, "relative"]}
         href={item.destination.href}
         aria-current={active === item.id ? "page" : undefined}
-        aria-label={item.label}
+        aria-label={item.badge ? `${item.label} (${item.badge})` : item.label}
         title={collapsed ? item.label : undefined}
         onclick={onfollow}
       >
         <NavigationIcon name={item.icon} {dir} />
         <span class={collapsed ? "hidden" : "truncate"}>{item.label}</span>
+        {#if item.badge}
+          <span
+            class={[
+              "rounded-full bg-primary-base text-white",
+              collapsed
+                ? "absolute inset-e-1 top-1 px-1 text-[10px]/3.5"
+                : "ms-auto px-2 text-xs font-semibold",
+            ]}
+            aria-hidden="true">{item.badge}</span
+          >
+        {/if}
       </Button>
     {:else}
       <Button

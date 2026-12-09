@@ -8,16 +8,19 @@
   import AccountMenu from "./account-menu.svelte";
   import NavigationIcon from "./navigation-icon.svelte";
   import type { WorkspaceSidebarProps } from "./view-types.js";
+  import WorkspaceActionButton from "./workspace-action-button.svelte";
   import WorkspaceNavigationItem from "./workspace-navigation-item.svelte";
 
   let {
     navigation,
     active,
     account,
+    accountStatus,
     projects = [],
     oncreateproject,
     accountActions,
     onlogin,
+    loadingLoginButton,
     onsettings,
     dir,
     collapsed,
@@ -51,7 +54,7 @@
   class={[
     `
       flex h-full min-h-0 shrink-0 flex-col gap-4 font-sans leading-normal
-      tracking-[-0.01em] text-ink-light
+      tracking-ui text-ink-light
       [@media(max-height:700px)]:gap-2
     `,
     mobile
@@ -64,7 +67,12 @@
   ]}
   {dir}
 >
-  <div class={["flex h-11 shrink-0 items-center", !collapsed && "ps-4"]}>
+  <div
+    class={[
+      "flex h-11 shrink-0 items-center",
+      collapsed ? "justify-center" : "ps-4",
+    ]}
+  >
     {#if !collapsed}
       <Button
         variant="unstyled"
@@ -75,12 +83,12 @@
           focus-visible:outline-primary-base
         "
         href={localizeHref("/home")}
-        aria-label={m.nav_home()}
         aria-current={active === "home" ? "page" : undefined}
         onclick={onfollow}
       >
         <img src={agoraIcon} alt="" width="26.328" height="28.915" />
         <GradientText angle={146}>Agora</GradientText>
+        <span class="sr-only">{m.nav_home()}</span>
       </Button>
     {/if}
     {#if !mobile}
@@ -142,8 +150,8 @@
         >
           {#if group.label && !collapsed}<h2
               class="
-                mb-1 shrink-0 text-xs/none-base font-medium tracking-[-0.01em]
-                text-sky-dark
+                mb-1 shrink-0 text-xs/none-base font-medium tracking-ui
+                text-ink-light
               "
             >
               {group.label}
@@ -169,33 +177,24 @@
   </nav>
   <div class="h-px shrink-0 bg-sky-lighter"></div>
   <div class="shrink-0">
-    <Button
-      variant="unstyled"
-      class={[
-        `
-          flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-4
-          py-2 text-start text-sm font-medium
-          hover:bg-sky-lighter
-          focus-visible:outline-2 focus-visible:outline-primary-base
-        `,
-        collapsed && "justify-center",
-      ]}
-      aria-label={m.app_account_settings()}
+    <WorkspaceActionButton
+      icon="settings"
+      label={m.app_account_settings()}
+      compact={collapsed}
       aria-haspopup="dialog"
-      title={collapsed ? m.app_account_settings() : undefined}
       onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         onsettings(event.currentTarget);
       }}
-    >
-      <NavigationIcon name="settings" {dir} />
-      {#if !collapsed}<span>{m.app_account_settings()}</span>{/if}
-    </Button>
+    />
     <AccountMenu
       user={account}
+      {accountStatus}
       compact={collapsed}
       {dir}
       actions={accountActions}
+      {onfollow}
       {onlogin}
+      {loadingLoginButton}
     />
   </div>
 </div>

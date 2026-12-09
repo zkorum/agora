@@ -1,122 +1,111 @@
-<script lang="ts">
-  import { ToggleGroup } from "bits-ui";
+<script lang="ts" generics="Filter extends string">
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
 
   import Button from "./button.svelte";
   import Icon from "./icon.svelte";
   import SearchField from "./search-field.svelte";
+  import SegmentedControl from "./segmented-control.svelte";
   import Select from "./select.svelte";
-  import type { CollectionToolbarProps } from "./view-types.js";
+  import type {
+    CollectionToolbarProps,
+    SegmentedControlItem,
+  } from "./view-types.js";
 
   let {
     label,
+    searchSubmit,
+    searchRef = $bindable(null),
     query = $bindable(""),
+    filter = $bindable(),
+    filters = [],
+    dir = getTextDirection(),
     layout,
     onlayoutchange,
-  }: CollectionToolbarProps = $props();
-
-  function changeLayout(next: string): void {
-    if (next === "grid" || next === "list") onlayoutchange(next);
-  }
-  const layoutButtonClass =
-    "grid size-10 cursor-pointer place-items-center rounded-lg border border-sky-lighter bg-sky-white p-2 text-ink-dark data-[state=on]:bg-sky-lighter focus-visible:outline-3 focus-visible:outline-primary-light focus-visible:outline-offset-2";
+  }: CollectionToolbarProps<Filter> = $props();
+  const searchFormId = $props.id();
 </script>
+
+{#snippet searchField()}
+  <SearchField {label} bind:value={query} bind:ref={searchRef} />
+{/snippet}
 
 <div
   class="
-    mb-6 flex flex-wrap items-center justify-between gap-4 border-b
-    border-sky-lighter pb-6
-    max-md:mb-4 max-md:flex-nowrap max-md:gap-2 max-md:pb-4
-    max-md:[--search-field-width:100%]
+    flex min-w-0 flex-wrap items-center justify-between gap-3
+    max-sm:[--search-field-width:100%]
   "
 >
-  <SearchField {label} bind:value={query} />
+  {#if searchSubmit}
+    <form
+      id={searchFormId}
+      role="search"
+      aria-label={label}
+      class="
+        max-w-full min-w-0
+        max-sm:w-full
+      "
+      onsubmit={(event) => {
+        event.preventDefault();
+        searchSubmit.onsubmit();
+      }}
+    >
+      {@render searchField()}
+    </form>
+    <Button
+      size="control"
+      type="submit"
+      form={searchFormId}
+      class="
+        h-10.5
+        sm:me-auto
+      ">{searchSubmit.label}</Button
+    >
+  {:else}
+    {@render searchField()}
+  {/if}
   <div
     class="
-      flex flex-wrap items-center gap-2.5
-      max-md:w-9 max-md:shrink-0
+      flex max-w-full flex-wrap items-center gap-2
+      sm:gap-3
     "
   >
-    <Button
-      variant="unstyled"
-      class="
-        hidden
-        max-md:grid max-md:size-9 max-md:place-items-center max-md:rounded-lg
-        max-md:bg-sky-lighter max-md:text-sky-dark
-      "
-      type="button"
-      aria-label="Sort by: Recent"
-      disabled
-      ><span class="icon-[lucide--arrow-down-up]" aria-hidden="true"
-      ></span></Button
-    >
-    <div
-      class="
-        flex items-center
-        max-md:hidden
-      "
-    >
+    {#if filters.length}
       <Select
         type="single"
-        variant="compact"
-        items={[{ value: "recent", label: "Recent" }]}
-        placeholder="Sort by"
-        value="recent"
-        disabled
-        triggerProps={{ "aria-label": "Sort by" }}
-        triggerClass="min-h-10.5 min-w-[159px]"
+        items={filters}
+        {dir}
+        value={filter ?? filters[0]?.value}
+        onValueChange={(next: Filter | undefined) => {
+          if (next) filter = next;
+        }}
+        placeholder={m.collection_filter()}
+        triggerProps={{ "aria-label": m.collection_filter() }}
+        triggerClass="min-h-10.5 sm:min-w-40"
       >
-        {#snippet leading()}
-          <span class="icon-[lucide--arrow-down-up] size-4" aria-hidden="true"
-          ></span>
-        {/snippet}
+        {#snippet leading()}<span
+            class="icon-[lucide--list-filter] size-4"
+            aria-hidden="true"
+          ></span>{/snippet}
       </Select>
-    </div>
-    <div
-      class="
-        flex items-center
-        max-md:hidden
-      "
+    {/if}
+    <SegmentedControl
+      appearance="icon"
+      rootProps={{ dir }}
+      value={layout}
+      label={m.collection_layout()}
+      items={[
+        { value: "grid", label: m.collection_grid() },
+        { value: "list", label: m.collection_list() },
+      ]}
+      onchange={(next: string) => {
+        if (next === "grid" || next === "list") onlayoutchange(next);
+      }}
     >
-      <Select
-        type="single"
-        variant="compact"
-        items={[{ value: "all", label: "All projects" }]}
-        placeholder="Filter collection"
-        value="all"
-        disabled
-        triggerProps={{ "aria-label": "Filter collection" }}
-        triggerClass="min-h-10.5 min-w-47.5"
-      >
-        {#snippet leading()}
-          <span class="icon-[lucide--list-filter] size-4" aria-hidden="true"
-          ></span>
-        {/snippet}
-      </Select>
-    </div>
-    <div
-      class="
-        flex
-        max-md:hidden
-      "
-    >
-      <ToggleGroup.Root
-        type="single"
-        bind:value={() => layout, changeLayout}
-        aria-label="Collection layout"
-        class="flex gap-1"
-      >
-        <ToggleGroup.Item
-          value="grid"
-          class={layoutButtonClass}
-          aria-label="Grid view"
-          ><Icon name="grid" size={16} /></ToggleGroup.Item
-        ><ToggleGroup.Item
-          value="list"
-          class={layoutButtonClass}
-          aria-label="List view"
-          ><Icon name="list" size={16} /></ToggleGroup.Item
-        >
-      </ToggleGroup.Root>
-    </div>
+      {#snippet itemContent(item: SegmentedControlItem)}<Icon
+          name={item.value === "grid" ? "grid" : "list"}
+          size={20}
+        />{/snippet}
+    </SegmentedControl>
   </div>
 </div>

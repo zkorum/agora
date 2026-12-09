@@ -1,4 +1,11 @@
 import { httpErrors } from "@fastify/sensible";
+import { eq, sql } from "drizzle-orm";
+import type { PostgresTransaction } from "@/shared-backend/db.js";
+import {
+    userTable,
+    deviceTable,
+    conversationTable,
+} from "@/shared-backend/schema.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type {
     ConversationEmailUpdateOnboardingAction,
@@ -59,6 +66,36 @@ export interface CheckConversationParticipationSuccess {
 export type CheckConversationParticipationFailure =
     ConversationParticipationRejection;
 
+export async function lockConversationForVoteAdmission({
+    db,
+    didWrite,
+    conversationSlugId,
+}: {
+    db: PostgresTransaction;
+    didWrite: string;
+    conversationSlugId: string;
+}) {
+    const voter = db
+        .select({ userId: userTable.id })
+        .from(deviceTable)
+        .innerJoin(userTable, eq(userTable.id, deviceTable.userId))
+        .where(eq(deviceTable.didWrite, didWrite))
+        .for("share", { of: userTable })
+        .as("voter");
+    const rows = await db
+        .select({
+            id: conversationTable.id,
+            contentId: conversationTable.currentContentId,
+            conversationType: conversationTable.conversationType,
+            userId: voter.userId,
+        })
+        .from(conversationTable)
+        .leftJoin(voter, sql`true`)
+        .where(eq(conversationTable.slugId, conversationSlugId))
+        .for("share", { of: conversationTable });
+    return rows.at(0);
+}
+
 const verificationStepKinds = {
     account_required: "account",
     email_verification_required: "email",
@@ -116,17 +153,11 @@ function requiresRegisteredLoggedInUser({
 
 export function getParticipationBlockedReasonFromSurveyGateStatus({
     surveyGateStatus,
-    isOptional = false,
 }: {
     surveyGateStatus: SurveyGateStatus;
-    isOptional?: boolean;
 }):
     | Extract<ParticipationBlockedReason, "survey_required" | "survey_outdated">
     | undefined {
-    if (isOptional) {
-        return undefined;
-    }
-
     switch (surveyGateStatus) {
         case "needs_update":
             return "survey_outdated";
@@ -332,7 +363,6 @@ export async function resolveConversationParticipation({
         const surveyBlockedReason =
             getParticipationBlockedReasonFromSurveyGateStatus({
                 surveyGateStatus: surveyGate.status,
-                isOptional: surveyGate.isOptional,
             });
         if (surveyBlockedReason !== undefined) {
             return {

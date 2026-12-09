@@ -48,7 +48,7 @@ import { closedVoteWithdrawalTranslations } from "./ClosedVoteWithdrawal.i18n";
 
 const props = defineProps<{
   conversationSlugId: string;
-  method: "polis" | "comparisons" | "qv";
+  method: "polis" | "comparisons";
 }>();
 const { t } = useComponentI18n(closedVoteWithdrawalTranslations);
 const viewerScope = useViewerQueryScope();
@@ -197,13 +197,6 @@ async function withdraw(): Promise<void> {
           { queryKey: ["commentStats", conversationSlugId] },
         ]),
         refreshClosedAnalysisSelection({ queryClient, conversationSlugId })
-      );
-    } else if (method === "qv") {
-      refreshes.push(
-        refreshQueries([
-          privateLoad("qv-load"),
-          { queryKey: ["qv-results", conversationSlugId] },
-        ])
       );
     } else {
       refreshes.push(refreshQueries([privateLoad("comparison-load")]));

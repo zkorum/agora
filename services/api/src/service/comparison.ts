@@ -1,3 +1,4 @@
+import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import {
     comparisonAnalysisCloseTable,
     conversationAnalysisCloseTable,
@@ -70,6 +71,7 @@ import { logApiError } from "@/logging/privacy.js";
 import { fetchCurrentConversationTypeConfig } from "./conversationTypeConfig.js";
 import {
     checkConversationParticipation,
+    lockConversationForVoteAdmission,
     type CheckConversationParticipationFailure,
 } from "./participationGate.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -196,15 +198,11 @@ export async function saveComparisonResponse({
             ): Promise<
                 SavedComparisonResponse | CheckConversationParticipationFailure
             > => {
-                const conversationRows = await tx
-                    .select({
-                        id: conversationTable.id,
-                        contentId: conversationTable.currentContentId,
-                    })
-                    .from(conversationTable)
-                    .where(eq(conversationTable.slugId, conversationSlugId))
-                    .for("share", { of: conversationTable });
-                const conversation = conversationRows.at(0);
+                const conversation = await lockConversationForVoteAdmission({
+                    db: tx,
+                    didWrite,
+                    conversationSlugId,
+                });
                 if (conversation?.contentId == null)
                     throw httpErrors.notFound("Conversation not found");
                 const typeConfig = await fetchCurrentConversationTypeConfig({
@@ -239,6 +237,11 @@ export async function saveComparisonResponse({
                               run: checkParticipation,
                           });
                 if (!participation.success) return participation;
+                if (
+                    conversation.userId !== null &&
+                    conversation.userId !== participation.participantId
+                )
+                    throw httpErrors.conflict("Participant changed");
 
                 // Claim/lock the response before reading its history. Validation and the
                 // normalized diff must see the same predecessor under concurrent saves.
@@ -638,7 +641,18 @@ async function readComparisonResultSnapshot({
     const itemRows = await db
         .select({
             itemSlugId: rankingItemTable.slugId,
-            content: rankingItemContentTable,
+            content: {
+                id: rankingItemContentTable.id,
+                publicId: rankingItemContentTable.publicId,
+                content: rankingItemContentTable.content,
+                sourceLanguageCode: rankingItemContentTable.sourceLanguageCode,
+                sourceRawLanguageCode:
+                    rankingItemContentTable.sourceRawLanguageCode,
+                sourceLanguageProvider:
+                    rankingItemContentTable.sourceLanguageProvider,
+                sourceLanguageConfidence:
+                    rankingItemContentTable.sourceLanguageConfidence,
+            },
             accountHiddenAt: rankingItemTable.accountHiddenAt,
             authorIsDeleted: userTable.isDeleted,
             isSeed: rankingItemTable.isSeed,
@@ -708,8 +722,7 @@ async function readComparisonResultSnapshot({
                       itemSlugId: row.itemSlugId,
                       contentId: row.content.id,
                       publicId: row.content.publicId,
-                      title: row.content.title,
-                      bodyHtml: row.content.body,
+                      content: requireRankingItemDocument(row.content.content),
                       sourceLanguageCode: row.content.sourceLanguageCode,
                       sourceRawLanguageCode: row.content.sourceRawLanguageCode,
                       sourceLanguageProvider:
@@ -961,8 +974,7 @@ export async function getComparisonResults({
             isSeed: rankingItemTable.isSeed,
             externalId: rankingItemExternalSourceTable.id,
             publicId: rankingItemContentTable.publicId,
-            title: rankingItemContentTable.title,
-            body: rankingItemContentTable.body,
+            content: rankingItemContentTable.content,
             sourceLanguageCode: rankingItemContentTable.sourceLanguageCode,
             sourceRawLanguageCode:
                 rankingItemContentTable.sourceRawLanguageCode,
@@ -1018,8 +1030,7 @@ export async function getComparisonResults({
             itemSlugId: r.slugId,
             contentId: r.contentId,
             publicId: r.publicId,
-            title: r.title,
-            bodyHtml: r.body,
+            content: requireRankingItemDocument(r.content),
             sourceLanguageCode: r.sourceLanguageCode,
             sourceRawLanguageCode: r.sourceRawLanguageCode,
             sourceLanguageProvider: r.sourceLanguageProvider,
@@ -1416,10 +1427,14 @@ export async function lockRankingScoringConfig({
 }: {
     db: PostgresDatabase;
     conversationId: number;
-}): Promise<void> {
+}) {
     // Lifecycle snapshots are read-for-write and must serialize with worker publication.
-    await db
-        .select({ id: rankingConversationConfigTable.id })
+    const rows = await db
+        .select({
+            id: rankingConversationConfigTable.id,
+            scoringInputRevision:
+                rankingConversationConfigTable.scoringInputRevision,
+        })
         .from(conversationTable)
         .innerJoin(
             rankingConversationConfigTable,
@@ -1430,6 +1445,7 @@ export async function lockRankingScoringConfig({
         )
         .where(eq(conversationTable.id, conversationId))
         .for("update", { of: rankingConversationConfigTable });
+    return rows.at(0);
 }
 
 /**

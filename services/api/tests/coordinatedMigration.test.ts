@@ -19,8 +19,8 @@ import { z } from "zod";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
-const baselineFolder = "20261127165800_funny_toad_men";
-const finalFolder = "20261127170000_coordinated_activity_upgrade";
+const baselineFolder = "20261208190245_large_boomerang";
+const finalFolder = "20261208232828_coordinated_activity_upgrade";
 type UpgradePhase = { name: string; sql: string; transactional: boolean };
 
 async function readCatalog(database: postgres.Sql) {
@@ -128,8 +128,8 @@ INSERT INTO conversation (id, slug_id, project_id, conversation_type, polis_conf
 INSERT INTO conversation_content (id, conversation_id, title)
  OVERRIDING SYSTEM VALUE VALUES (100, 100, 'Mapping'), (101, 101, 'Legacy BWS');
 UPDATE conversation SET current_content_id = id WHERE id IN (100, 101);
-INSERT INTO opinion (id, slug_id, author_id, conversation_id)
- OVERRIDING SYSTEM VALUE VALUES (100, 'opinion1', '11111111-1111-4111-8111-111111111111', 100);
+INSERT INTO opinion (id, slug_id, author_id, conversation_id, is_seed)
+ OVERRIDING SYSTEM VALUE VALUES (100, 'opinion1', '11111111-1111-4111-8111-111111111111', 100, true);
 INSERT INTO opinion_content (id, opinion_id, conversation_content_id, content)
  OVERRIDING SYSTEM VALUE VALUES (100, 100, 100, 'Preserved opinion');
 UPDATE opinion SET current_content_id = 100, num_agrees = 2 WHERE id = 100;
@@ -215,7 +215,7 @@ describe("ordered populated coordinated upgrade", () => {
         const flywayDirectory = new URL("../database/flyway/", import.meta.url);
         const phaseOrder = new Intl.Collator("en", { numeric: true });
         const files = (await readdir(flywayDirectory))
-            .filter((file) => !file.includes("retire_zupass") && !file.includes("funny_toad_men") && /^V0117(?:\.\d+)*__.*\.sql$/.test(file))
+            .filter((file) => /^V0120(?:\.\d+)*__.*\.sql$/.test(file))
             .sort((a, b) =>
                 phaseOrder.compare(
                     a.split("__")[0] ?? a,
@@ -288,6 +288,8 @@ describe("ordered populated coordinated upgrade", () => {
             "V0082.1__track_ranking_scoring_inputs.sql",
             "V0089.1__separate_ranking_scoring_invalidations.sql",
             "V0111.1__backfill_conversation_participants.sql",
+            "V0118.1__checkpoint_export_lifecycle.sql",
+            "V0118.2__export_ai_label_visibility.sql",
         ]) {
             await client.unsafe(
                 await readFile(
@@ -325,8 +327,9 @@ describe("ordered populated coordinated upgrade", () => {
     async function applyThrough(lastPhase?: string) {
         for (const phase of phases) {
             await executePhase(phase);
-            if (phase.name === lastPhase) break;
+            if (phase.name === lastPhase) return;
         }
+        if (lastPhase !== undefined) throw new Error(`Missing ${lastPhase}`);
     }
 
     it("preserves legacy BWS/frozen counts, repairs ownership and assigns historical roles", async () => {
@@ -546,15 +549,16 @@ describe("ordered populated coordinated upgrade", () => {
             `),
                 ),
         ).toHaveLength(1);
+        // Only the active vote counts toward a seed's notification baseline.
+        // Running the baseline before repairing tallies would record two.
         expect(
-            z
-                .array(z.object({ num_agrees: z.literal(1) }))
-                .parse(
-                    await client.unsafe(
-                        "SELECT num_agrees FROM opinion WHERE id = 100",
-                    ),
-                ),
-        ).toHaveLength(1);
+            await client.unsafe(`
+                SELECT num_agrees, vote_notification_voter_high_water_mark
+                FROM opinion WHERE id = 100
+            `),
+        ).toEqual([
+            { num_agrees: 1, vote_notification_voter_high_water_mark: 1 },
+        ]);
         expect(
             z
                 .array(
@@ -646,8 +650,8 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("permits a normal table writer while an actual concurrent migration index waits", async () => {
-        await applyThrough("V0117.0.0.2");
-        const indexPhase = phases.find(({ name }) => name === "V0117.0.1");
+        await applyThrough("V0120.1");
+        const indexPhase = phases.find(({ name }) => name === "V0120.2");
         const statement = indexPhase?.sql
             .split("--> statement-breakpoint")
             .find((sql) =>
@@ -732,9 +736,9 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("permits a normal writer while the migrated FK validation lock is held", async () => {
-        await applyThrough("V0117.12");
+        await applyThrough("V0120.4");
         const validation = phases
-            .find(({ name }) => name === "V0117.13")
+            .find(({ name }) => name === "V0120.5")
             ?.sql.split("--> statement-breakpoint")
             .find((sql) =>
                 sql.includes(
@@ -769,7 +773,7 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("retains completed batches on failure and safely retries missing roles", async () => {
-        await applyThrough("V0117.1");
+        await applyThrough("V0120.2");
         await client.unsafe(`
             CREATE FUNCTION fail_second_role_batch() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
@@ -780,9 +784,9 @@ describe("ordered populated coordinated upgrade", () => {
             CREATE TRIGGER fail_second_role_batch BEFORE UPDATE ON organization_membership
             FOR EACH ROW EXECUTE FUNCTION fail_second_role_batch();
         `);
-        const roles = phases.find(({ name }) => name === "V0117.2");
-        if (roles === undefined) throw new Error("Missing role phase");
-        await expect(executePhase(roles)).rejects.toThrow(
+        const backfill = phases.find(({ name }) => name === "V0120.3");
+        if (backfill === undefined) throw new Error("Missing backfill phase");
+        await expect(executePhase(backfill)).rejects.toThrow(
             "induced batch failure",
         );
         expect(
@@ -800,7 +804,7 @@ describe("ordered populated coordinated upgrade", () => {
         await client.unsafe(
             "UPDATE organization_membership SET role = 'manager' WHERE id = 1",
         );
-        await executePhase(roles);
+        await executePhase(backfill);
         expect(
             z
                 .array(z.object({ role: z.enum(["admin", "manager"]) }))
@@ -820,8 +824,8 @@ describe("ordered populated coordinated upgrade", () => {
             VALUES (101, 101, 100, 'Different opinion');
             UPDATE vote_content SET opinion_content_id = 101 WHERE id = 100;
         `);
-        await applyThrough("V0117.3");
-        const repair = phases.find(({ name }) => name === "V0117.4");
+        await applyThrough("V0120.2");
+        const repair = phases.find(({ name }) => name === "V0120.3");
         if (repair === undefined) throw new Error("Missing ownership phase");
         await expect(executePhase(repair)).rejects.toThrow(
             "references a different statement",
@@ -863,12 +867,12 @@ describe("ordered populated coordinated upgrade", () => {
     }, 120_000);
 
     it("refuses preexisting orphan organizations instead of inventing an Admin", async () => {
-        await applyThrough("V0117.11");
+        await applyThrough("V0120.5");
         await client.unsafe(`
             INSERT INTO organization (slug, display_name, default_language_code, directory_visibility, is_full_image_path)
             VALUES ('orphan', 'Orphan', 'en', 'unlisted', false)
         `);
-        const governance = phases.find(({ name }) => name === "V0117.12");
+        const governance = phases.find(({ name }) => name === "V0120.6");
         if (governance === undefined)
             throw new Error("Missing governance phase");
         await expect(

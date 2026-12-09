@@ -275,11 +275,10 @@ export async function setup(): Promise<SetupData> {
                 metadata.participationMode !== "guest" ||
                 metadata.isClosed ||
                 metadata.moderation.status !== "unmoderated" ||
-                (interaction.surveyGate?.hasSurvey === true &&
-                    !interaction.surveyGate.isOptional)
+                interaction.surveyGate?.hasSurvey === true
             ) {
                 throw new Error(
-                    "Use an open, unmoderated guest BWS ranking conversation without required survey gates",
+                    "Use an open, unmoderated guest BWS ranking conversation without a survey",
                 );
             }
             const {

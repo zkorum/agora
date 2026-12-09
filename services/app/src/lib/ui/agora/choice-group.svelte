@@ -2,54 +2,53 @@
   import { RadioGroup } from "bits-ui";
 
   import ChoiceCard from "./choice-card.svelte";
+  import type { ChoiceGroupProps } from "./view-types.js";
 
   let {
     label,
     items,
     selected,
     onselect,
+    onread,
+    detailsHeader,
     disabled = false,
     rootProps = {},
     ref = $bindable(null),
-  }: {
-    label: string;
-    items: readonly { value: string; text: string; label: string }[];
-    selected: string | undefined;
-    onselect: (value: string) => void;
-    disabled?: boolean;
-    rootProps?: Omit<
-      RadioGroup.RootProps,
-      "children" | "value" | "disabled" | "onValueChange" | "ref"
-    >;
-    ref?: RadioGroup.RootProps["ref"];
-  } = $props();
+  }: ChoiceGroupProps = $props();
+
+  function clearSelection() {
+    onselect(undefined);
+  }
 </script>
 
-<RadioGroup.Root
-  orientation="horizontal"
-  {...rootProps}
-  bind:ref
-  aria-label={label}
-  {disabled}
-  bind:value={() => selected ?? "", onselect}
-  class={[
-    `
-      grid grid-cols-2 gap-5
-      max-md:grid-cols-1
-    `,
-    rootProps.class,
-  ]}
->
-  {#each items as item (item.value)}
-    <ChoiceCard
-      text={item.text}
-      label={item.label}
-      selected={selected === item.value}
-      radioValue={item.value}
-      onselect={() => {
-        onselect(item.value);
-      }}
-      {disabled}
-    />
-  {/each}
-</RadioGroup.Root>
+<div class="@container/choices">
+  <RadioGroup.Root
+    orientation={onread ? "vertical" : "horizontal"}
+    {...rootProps}
+    bind:ref
+    aria-label={label}
+    bind:value={() => selected ?? "", onselect}
+    class={[
+      `
+        grid grid-cols-1 gap-3
+        compact-ballot:gap-2
+      `,
+      !onread && "@md/choices:grid-cols-2",
+      rootProps.class,
+    ]}
+  >
+    <!-- A disabled radiogroup also disables its disclosure and reader buttons
+         for assistive technology. Only voting is unavailable. -->
+    {#each items as item (item.value)}
+      <ChoiceCard
+        {item}
+        {disabled}
+        {onread}
+        {detailsHeader}
+        onclear={selected === item.value && !disabled && !rootProps.readonly
+          ? clearSelection
+          : undefined}
+      />
+    {/each}
+  </RadioGroup.Root>
+</div>

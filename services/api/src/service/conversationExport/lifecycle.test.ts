@@ -41,8 +41,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/app.js", () => ({
     config: {
-        EXPORT_CONVOS_AWS_S3_BUCKET_NAME: "test-exports",
-        EXPORT_CONVOS_AWS_S3_REGION: "eu-west-1",
         EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS: 300,
         EXPORT_CONVOS_COOLDOWN_SECONDS: 0,
         EXPORT_CONVOS_EXPIRY_DAYS: 30,
@@ -56,13 +54,11 @@ vi.mock("../s3.js", () => ({
 vi.mock("../conversationAccess.js", () => ({
     getConversationViewAccessLevelForConversation: mocks.access,
 }));
-import {
-    deleteConversationExport,
-    getConversationExportHistory,
-    requestConversationExport,
-} from "./core.js";
+import { requestConversationExport } from "./core.js";
+import { getConversationExportHistory } from "./history.js";
 import { getConversationExportStatus } from "./status.js";
 import { getExportReadinessForConversation } from "./readiness.js";
+import { deleteConversationExport } from "./lifecycle.js";
 import { cleanupExportObjects } from "./storage.js";
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 const USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -102,14 +98,15 @@ describe("export lifecycle with a stale replica", () => {
                     drizzleNodePostgres({ client: pool }),
                 );
                 await migration.apply();
-                for (const filename of [
+                for (const migration of [
                     "V0118.1__checkpoint_export_lifecycle.sql",
                     "V0118.2__export_ai_label_visibility.sql",
+                    "V0120.9__retain_served_export_inputs.sql",
                 ]) {
                     await pool.query(
                         await readFile(
                             new URL(
-                                `../../../database/flyway/${filename}`,
+                                `../../../database/flyway/${migration}`,
                                 import.meta.url,
                             ),
                             "utf8",
@@ -232,6 +229,15 @@ describe("export lifecycle with a stale replica", () => {
                     s3Key: "exports/conversations/native/file.xlsx",
                     status: "completed",
                 });
+            await tx.insert(conversationExportObjectTable).values({
+                artifactId: 1,
+                generationAttempt: 1,
+                bucketName: "test-exports",
+                region: "eu-west-1",
+                s3Key: "exports/conversations/native/file.xlsx",
+                uploadExpiresAt: now,
+                uploadFinishedAt: now,
+            });
             await tx
                 .insert(conversationExportRequestTable)
                 .overridingSystemValue()
@@ -270,9 +276,11 @@ describe("export lifecycle with a stale replica", () => {
                 options: { format: "csv", includeVotes: false },
             }).success,
         ).toBe(false);
-        await primary
-            .update(conversationExportGenerationTable)
-            .set({ format: null });
+        for (const database of [primary, replica]) {
+            await database
+                .update(conversationExportGenerationTable)
+                .set({ format: null });
+        }
         await expect(
             getConversationExportStatus({
                 db,
@@ -295,13 +303,32 @@ describe("export lifecycle with a stale replica", () => {
                 conversationSlugId: "convo01",
                 cooldownSeconds: 120,
             }),
-        ).toMatchObject({ status: "ready" });
+        ).toEqual({ status: "ready" });
+        expect(mocks.access).not.toHaveBeenCalled();
+        const readiness = () =>
+            getExportReadinessForConversation({
+                db,
+                userId: USER_ID,
+                conversationSlugId: "convo01",
+                cooldownSeconds: 120,
+                includePermissions: true,
+            });
+        expect(await readiness()).toEqual({
+            status: "ready",
+            canIncludeVotes: false,
+        });
+        mocks.access.mockResolvedValue("owner");
+        expect(await readiness()).toEqual({
+            status: "ready",
+            canIncludeVotes: true,
+        });
     });
 
     it("admits a primary-only statement and commits one job and started event for duplicate native submissions", async () => {
         await primary.transaction(async (tx) => {
             await tx.delete(conversationExportRequestFileTable);
             await tx.delete(conversationExportRequestTable);
+            await tx.delete(conversationExportObjectTable);
             await tx.delete(conversationExportArtifactTable);
             await tx.delete(conversationExportGenerationTable);
             const [opinion] = await tx
@@ -646,7 +673,7 @@ describe("export lifecycle with a stale replica", () => {
                 conversationSlugId: "convo01",
                 userId: USER_ID,
             }),
-        ).toEqual([expect.objectContaining({ status: "completed" })]);
+        ).toEqual([expect.objectContaining({ status: "processing" })]);
         expect(
             await getExportReadinessForConversation({
                 db,
@@ -678,10 +705,12 @@ describe("export lifecycle with a stale replica", () => {
     });
 
     it("hides expired requests before cleanup and removes the file on deletion", async () => {
-        await primary
-            .update(conversationExportRequestTable)
-            .set({ expiresAt: new Date(0) })
-            .where(eq(conversationExportRequestTable.id, 1));
+        for (const database of [primary, replica]) {
+            await database
+                .update(conversationExportRequestTable)
+                .set({ expiresAt: new Date(0) })
+                .where(eq(conversationExportRequestTable.id, 1));
+        }
         expect(
             await getConversationExportHistory({
                 db,
@@ -699,18 +728,10 @@ describe("export lifecycle with a stale replica", () => {
         expect(mocks.sign).not.toHaveBeenCalled();
         await deleteConversationExport({ db, exportSlugId: "export1" });
         expect(mocks.delete).not.toHaveBeenCalled();
-        await cleanupExportObjects({
-            db,
-            bucketName: "test-exports",
-            region: "eu-west-1",
-            mode: "execute",
-        });
+        const sweep = () => cleanupExportObjects({ db, mode: "execute" });
+        expect(await sweep()).toEqual({ queued: 1, deleted: 1, failed: 0 });
+        expect(await sweep()).toEqual({ queued: 0, deleted: 0, failed: 0 });
         expect(mocks.delete).toHaveBeenCalledOnce();
-        expect(
-            await primary
-                .select({ s3Key: conversationExportArtifactTable.s3Key })
-                .from(conversationExportArtifactTable),
-        ).toEqual([{ s3Key: null }]);
         expect(
             await getConversationExportStatus({
                 db,
@@ -718,6 +739,22 @@ describe("export lifecycle with a stale replica", () => {
                 userId: USER_ID,
             }),
         ).toMatchObject({ status: "expired" });
+    });
+
+    it("ignores an artifact key with no registered upload", async () => {
+        await primary.delete(conversationExportObjectTable);
+        const params = { db, exportSlugId: "export1", userId: USER_ID };
+        expect(await getConversationExportStatus(params)).not.toHaveProperty(
+            "bundle",
+        );
+        expect(mocks.sign).not.toHaveBeenCalled();
+        await deleteConversationExport(params);
+        expect(await cleanupExportObjects({ db, mode: "execute" })).toEqual({
+            queued: 0,
+            deleted: 0,
+            failed: 0,
+        });
+        expect(mocks.delete).not.toHaveBeenCalled();
     });
 
     it("retains artifacts while another live request still references the generation", async () => {
@@ -749,13 +786,18 @@ describe("export lifecycle with a stale replica", () => {
             .where(eq(conversationExportRequestTable.id, 1));
         await deleteConversationExport({ db, exportSlugId: "export1" });
         expect(mocks.delete).not.toHaveBeenCalled();
-        const artifacts = await primary
-            .select({ s3Key: conversationExportArtifactTable.s3Key })
-            .from(conversationExportArtifactTable);
-        expect(artifacts).toHaveLength(1);
-        for (const artifact of artifacts) {
-            expect(artifact.s3Key).toBeTypeOf("string");
-        }
+        expect(await cleanupExportObjects({ db, mode: "execute" })).toEqual({
+            queued: 0,
+            deleted: 0,
+            failed: 0,
+        });
+        expect(
+            await getConversationExportStatus({
+                db,
+                userId: USER_ID,
+                exportSlugId: "export2",
+            }),
+        ).toHaveProperty("bundle.downloadUrl");
     });
 
     it("rejects another user's export before signing any download", async () => {
@@ -774,6 +816,15 @@ describe("export lifecycle with a stale replica", () => {
             .update(conversationExportArtifactTable)
             .set({ audience: "owner" });
         mocks.access.mockResolvedValue("owner");
+        const statusParams = { db, exportSlugId: "export1", userId: USER_ID };
+        // A request-to-file grant must match the artifact even if the viewer is an owner.
+        expect(
+            await getConversationExportStatus(statusParams),
+        ).not.toHaveProperty("bundle");
+        expect(mocks.sign).not.toHaveBeenCalled();
+        await primary
+            .update(conversationExportRequestFileTable)
+            .set({ audience: "owner" });
         const ownerStatus = await getConversationExportStatus({
             db,
             exportSlugId: "export1",

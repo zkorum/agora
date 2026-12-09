@@ -55,6 +55,11 @@ import {
 import { projectOrganizationAttributionRoleValues } from "@/shared/types/project.js";
 import { organizationRoleValues } from "@/shared/organizationAccess.js";
 import {
+    gatheringToPolisGenerationStates,
+    gatheringToPolisGenerationProviders,
+    gatheringToPolisGenerationFailures,
+} from "@/shared/gatheringToPolisGeneration.js";
+import {
     QV_CREDIT_BUDGET,
     QV_RULE_VERSION,
     QV_ALGORITHM_VERSION,
@@ -64,6 +69,7 @@ import {
     PROJECT_DOCUMENT_CONTENT_TYPES,
 } from "@/shared/projectDocument.js";
 import type { EmailBranding } from "@/shared/branding/emailBranding.js";
+import type { ProjectSurvey } from "@/shared/projectSurvey.js";
 import {
     MAX_LENGTH_TITLE,
     MAX_LENGTH_CONVERSATION_TITLE,
@@ -1331,31 +1337,6 @@ export const followedTopicTable = pgTable(
     ],
 );
 
-export const userMutePreferenceTable = pgTable(
-    "user_mute_preference",
-    {
-        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        sourceUserId: uuid("source_user_id")
-            .references(() => userTable.id)
-            .notNull(),
-        targetUserId: uuid("target_user_id")
-            .references(() => userTable.id)
-            .notNull(),
-        createdAt: timestamp("created_at", {
-            mode: "date",
-            precision: 0,
-        })
-            .defaultNow()
-            .notNull(),
-        deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
-    },
-    (t) => [
-        uniqueIndex("user_mute_preference_active_unique")
-            .on(t.sourceUserId, t.targetUserId)
-            .where(isNull(t.deletedAt)),
-    ],
-);
-
 // User spoken languages (BCP 47 format) - can have multiple
 export const userSpokenLanguagesTable = pgTable(
     "user_spoken_languages",
@@ -1604,6 +1585,71 @@ export const projectTable = pgTable(
                 isNotNull(table.conversationEmailUpdateDefaultUpdatedAt),
             ),
         ),
+    ],
+);
+
+// Each edit keeps the exact question definition; a null definition records removal.
+/** @service api, credit-voting-worker, shared-analysis-worker, export-worker */
+export const projectSurveyRevisionTable = pgTable(
+    "project_survey_revision",
+    {
+        projectId: integer("project_id")
+            .notNull()
+            .references(() => projectTable.id),
+        revision: integer("revision").notNull(),
+        definition: jsonb("definition").$type<ProjectSurvey>(),
+        sourceVersion: uuid("source_version").defaultRandom().notNull(),
+        createdAt: timestamp("created_at", { mode: "date", precision: 3 })
+            .defaultNow()
+            .notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.projectId, table.revision] }),
+        check("project_survey_revision_positive", gt(table.revision, 0)),
+    ],
+);
+
+// A retired question ID must never acquire a new meaning or a weaker privacy policy.
+/** @service api */
+export const projectSurveyQuestionIdentityTable = pgTable(
+    "project_survey_question_identity",
+    {
+        projectId: integer("project_id")
+            .notNull()
+            .references(() => projectTable.id),
+        questionId: uuid("question_id").notNull(),
+    },
+    (table) => [primaryKey({ columns: [table.projectId, table.questionId] })],
+);
+
+/** @service api, credit-voting-worker, shared-analysis-worker */
+export const projectSurveyAnswerTable = pgTable(
+    "project_survey_answer",
+    {
+        projectId: integer("project_id").notNull(),
+        userId: uuid("user_id")
+            .notNull()
+            .references(() => userTable.id),
+        questionId: uuid("question_id").notNull(),
+        semanticVersion: integer("semantic_version").notNull(),
+        // An empty selection records an explicit skip, distinct from no answer.
+        selectedOptionIds: uuid("selected_option_ids").array().notNull(),
+        deletedAt: timestamp("deleted_at", { mode: "date", precision: 3 }),
+    },
+    (t) => [
+        primaryKey({ columns: [t.projectId, t.userId, t.questionId] }),
+        index("project_survey_answer_user_idx").on(t.userId),
+        check(
+            "project_survey_answer_version_positive",
+            gt(t.semanticVersion, 0),
+        ),
+        foreignKey({
+            columns: [t.projectId, t.questionId],
+            foreignColumns: [
+                projectSurveyQuestionIdentityTable.projectId,
+                projectSurveyQuestionIdentityTable.questionId,
+            ],
+        }),
     ],
 );
 
@@ -2160,7 +2206,6 @@ export const organizationMembershipCapabilityTable = pgTable(
 
 /** @service api */
 /** @service import-worker */
-/** @service export-worker */
 export const organizationMembershipAllProjectCapabilityTable = pgTable(
     "organization_membership_all_project_capability",
     {
@@ -2619,6 +2664,112 @@ export const emailTable = pgTable(
     ],
 );
 
+export const organizationInvitationStatusEnum = pgEnum(
+    "organization_invitation_status",
+    ["pending", "accepted", "declined", "revoked", "expired"],
+);
+
+/** @service api */
+export const organizationInvitationTable = pgTable(
+    "organization_invitation",
+    {
+        id: uuid("id").defaultRandom().primaryKey(),
+        organizationId: integer("organization_id")
+            .notNull()
+            .references(() => organizationTable.id),
+        // Purging the inviter must not erase the accepted member's roster consent.
+        createdByUserId: uuid("created_by_user_id").references(
+            () => userTable.id,
+            { onDelete: "set null" },
+        ),
+        role: organizationRoleEnum("role").notNull(),
+        status: organizationInvitationStatusEnum("status")
+            .notNull()
+            .default("pending"),
+        // Drop the delivery address on resolution. Only explicit acceptance links
+        // a specific verified credential to the membership whose roster may show it.
+        recipientEmail: varchar("recipient_email", { length: 254 }),
+        acceptedEmailId: integer("accepted_email_id").references(
+            () => emailTable.id,
+        ),
+        acceptedMembershipId: integer("accepted_membership_id")
+            .unique()
+            .references(() => organizationMembershipTable.id),
+        createdAt: timestamp("created_at", { precision: 3 })
+            .notNull()
+            .defaultNow(),
+        expiresAt: timestamp("expires_at", { precision: 3 }).notNull(),
+        // A pending invitation is its own delivery job. Null means already sent,
+        // while a future time fences a claim or schedules a retry.
+        nextDeliveryAt: timestamp("next_delivery_at", {
+            precision: 3,
+        }).defaultNow(),
+        deliveryLeaseToken: uuid("delivery_lease_token"),
+        deliveryAttempts: integer("delivery_attempts").notNull().default(0),
+        lastSentAt: timestamp("last_sent_at", { precision: 3 }),
+    },
+    (t) => [
+        uniqueIndex("organization_invitation_pending_unique")
+            .on(t.organizationId, t.recipientEmail)
+            .where(eq(t.status, "pending")),
+        index("organization_invitation_recipient_idx")
+            .on(t.recipientEmail)
+            .where(eq(t.status, "pending")),
+        // Issuance budgets include resolved offers, but only in the last 24 hours.
+        index("organization_invitation_created_at_idx").on(t.createdAt),
+        index("organization_invitation_delivery_idx")
+            .on(t.nextDeliveryAt, t.id)
+            .where(
+                sqlAnd(eq(t.status, "pending"), isNotNull(t.nextDeliveryAt)),
+            ),
+        check(
+            "organization_invitation_attempts_check",
+            gte(t.deliveryAttempts, 0),
+        ),
+        check(
+            "organization_invitation_email_canonical",
+            sql`${t.recipientEmail} = lower(btrim(${t.recipientEmail}))`,
+        ),
+        check(
+            "organization_invitation_expiry_check",
+            gt(t.expiresAt, t.createdAt),
+        ),
+        check(
+            "organization_invitation_state_check",
+            sqlOr(
+                sqlAnd(
+                    eq(t.status, "pending"),
+                    isNotNull(t.recipientEmail),
+                    isNull(t.acceptedEmailId),
+                    isNull(t.acceptedMembershipId),
+                ),
+                sqlAnd(
+                    eq(t.status, "accepted"),
+                    isNull(t.recipientEmail),
+                    isNotNull(t.acceptedEmailId),
+                    isNotNull(t.acceptedMembershipId),
+                ),
+                sqlAnd(
+                    inArray(t.status, ["declined", "revoked", "expired"]),
+                    isNull(t.recipientEmail),
+                    isNull(t.acceptedEmailId),
+                    isNull(t.acceptedMembershipId),
+                ),
+            ),
+        ),
+    ],
+);
+
+/** @service api */
+export const projectOwnerPreferenceTable = pgTable("project_owner_preference", {
+    userId: uuid("user_id")
+        .primaryKey()
+        .references(() => userTable.id),
+    organizationId: integer("organization_id").references(
+        () => organizationTable.id,
+    ),
+});
+
 /** Retired signing keys carry no account/credential association after purge. */
 export const retiredDeviceKeyTable = pgTable("retired_device_key", {
     didWrite: varchar("did_write", { length: 1000 }).primaryKey(),
@@ -2886,6 +3037,11 @@ export const polisConversationConfigTable = pgTable(
             .notNull()
             .default(0),
         preferredOpinionGroupCount: integer("preferred_opinion_group_count"),
+        facilitatorPreferenceRevision: integer(
+            "facilitator_preference_revision",
+        )
+            .notNull()
+            .default(0),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -3278,6 +3434,10 @@ export const conversationTable = pgTable(
         projectId: integer("project_id")
             .references(() => projectTable.id)
             .notNull(),
+        // Carries past project revisions forward when the activity changes project.
+        surveyRevisionOffset: integer("survey_revision_offset")
+            .notNull()
+            .default(0),
         currentContentId: integer("current_content_id")
             .references((): AnyPgColumn => conversationContentTable.id)
             .unique(), // null if conversation was deleted
@@ -3471,6 +3631,38 @@ export const conversationTable = pgTable(
     ],
 );
 
+// Published source credit is owned by the follow-up and survives a source purge.
+/** @service api, credit-voting-worker */
+export const conversationLinkTable = pgTable(
+    "conversation_link",
+    {
+        targetConversationId: integer("target_conversation_id")
+            .primaryKey()
+            .references(() => conversationTable.id, { onDelete: "cascade" }),
+        sourceConversationId: integer("source_conversation_id").references(
+            () => conversationTable.id,
+            { onDelete: "set null" },
+        ),
+        sourceTypeAtPublish: conversationTypeEnum(
+            "source_type_at_publish",
+        ).notNull(),
+        sourceTitleAtPublish: text("source_title_at_publish").notNull(),
+    },
+    (table) => [
+        check(
+            "conversation_link_distinct_source",
+            ne(table.targetConversationId, table.sourceConversationId),
+        ),
+        check(
+            "conversation_link_source_type_check",
+            inArray(table.sourceTypeAtPublish, ["gathering", "polis"]),
+        ),
+        index("conversation_link_source_idx")
+            .on(table.sourceConversationId)
+            .where(isNotNull(table.sourceConversationId)),
+    ],
+);
+
 /** @service api */
 export const conversationDraftTable = pgTable(
     "conversation_draft",
@@ -3519,6 +3711,105 @@ export const conversationDraftTable = pgTable(
             sqlOr(isNull(table.deletedAt), isNull(table.publishedAt)),
         ),
     ],
+);
+
+/** One non-retired generation per draft; a lease identifies a worker attempt. */
+export const gatheringToPolisGenerationTable = pgTable(
+    "mapping_generation",
+    {
+        id: uuid("id").defaultRandom().primaryKey(),
+        draftId: uuid("draft_id")
+            .notNull()
+            .references(() => conversationDraftTable.id, {
+                onDelete: "cascade",
+            }),
+        requestedBy: uuid("requested_by").references(() => userTable.id, {
+            onDelete: "set null",
+        }),
+        projectId: integer("project_id")
+            .notNull()
+            .references(() => projectTable.id, { onDelete: "cascade" }),
+        sourceId: integer("source_id").references(() => conversationTable.id, {
+            onDelete: "set null",
+        }),
+        context: jsonb("context"),
+        provider: text("provider", {
+            enum: gatheringToPolisGenerationProviders,
+        })
+            .notNull()
+            .default("bedrock"),
+        failure: text("failure", { enum: gatheringToPolisGenerationFailures }),
+        omittedCandidates: integer("omitted_candidates").notNull().default(0),
+        status: text("status", { enum: gatheringToPolisGenerationStates })
+            .notNull()
+            .default("queued"),
+        stateVersion: integer("state_version").notNull().default(0),
+        attempts: integer("attempts").notNull().default(0),
+        calls: integer("calls").notNull().default(0),
+        // NULL denotes calls made before token reservations were recorded.
+        reservedTokens: integer("reserved_tokens"),
+        leaseToken: uuid("lease_token"),
+        availableAt: timestamp("available_at").notNull().defaultNow(),
+        createdAt: timestamp("created_at").notNull().defaultNow(),
+        deletedAt: timestamp("deleted_at"),
+    },
+    (t) => [
+        uniqueIndex("mapping_generation_active_draft")
+            .on(t.draftId)
+            .where(isNull(t.deletedAt)),
+        index("mapping_generation_claim")
+            .on(t.provider, t.availableAt, t.id)
+            .where(
+                sqlAnd(
+                    isNull(t.deletedAt),
+                    inArray(t.status, ["queued", "running"]),
+                ),
+            ),
+        index("mapping_generation_context_expiry")
+            .on(t.createdAt, t.id)
+            .where(sqlAnd(isNull(t.deletedAt), isNotNull(t.context))),
+        index("mapping_generation_project_budget").on(t.projectId, t.createdAt),
+        index("mapping_generation_user_budget").on(t.requestedBy, t.createdAt),
+        check(
+            "mapping_generation_reserved_tokens_check",
+            gte(t.reservedTokens, 0),
+        ),
+        check(
+            "mapping_generation_status_check",
+            inArray(t.status, [...gatheringToPolisGenerationStates]),
+        ),
+        check(
+            "mapping_generation_provider_check",
+            inArray(t.provider, [...gatheringToPolisGenerationProviders]),
+        ),
+        check(
+            "mapping_generation_failure_check",
+            inArray(t.failure, [...gatheringToPolisGenerationFailures]),
+        ),
+        check(
+            "mapping_generation_lease_check",
+            sqlOr(
+                sqlAnd(eq(t.status, "running"), isNotNull(t.leaseToken)),
+                sqlAnd(ne(t.status, "running"), isNull(t.leaseToken)),
+            ),
+        ),
+    ],
+);
+
+/** Temporary extraction results; clear evidence when the generation ends. */
+export const gatheringToPolisGenerationBatchTable = pgTable(
+    "mapping_generation_batch",
+    {
+        generationId: uuid("generation_id")
+            .notNull()
+            .references(() => gatheringToPolisGenerationTable.id, {
+                onDelete: "cascade",
+            }),
+        batchKey: text("batch_key").notNull(),
+        findings: jsonb("findings"),
+        deletedAt: timestamp("deleted_at"),
+    },
+    (t) => [primaryKey({ columns: [t.generationId, t.batchKey] })],
 );
 
 /**
@@ -3604,6 +3895,8 @@ export const conversationImportSourceTable = pgTable(
     },
 );
 
+const rankingItemOriginKinds = ["copy", "adaptation"] as const;
+
 /** @service api, scoring-worker, shared-analysis-worker, content-translation-worker, credit-voting-worker */
 export const rankingItemContentTable = pgTable(
     "ranking_item_content",
@@ -3619,6 +3912,10 @@ export const rankingItemContentTable = pgTable(
         title: text("title").notNull(),
         body: text("body"),
         bodyPlainText: text("body_plain_text"),
+        // Nullable during the title/body backfill and rolling API deployment.
+        content: text("content"),
+        contentPlainText: text("content_plain_text"),
+        originKind: text("origin_kind", { enum: rankingItemOriginKinds }),
         sourceLanguageCode: spokenLanguageCodeEnum("source_language_code"),
         sourceRawLanguageCode: varchar("source_raw_language_code", {
             length: 35,
@@ -3638,6 +3935,20 @@ export const rankingItemContentTable = pgTable(
         unique("ranking_item_content_id_item_unique").on(
             table.id,
             table.rankingItemId,
+        ),
+        check(
+            "ranking_item_origin_kind_check",
+            inArray(table.originKind, [...rankingItemOriginKinds]),
+        ),
+        check(
+            "ranking_item_document_pair_check",
+            sqlOr(
+                sqlAnd(isNull(table.content), isNull(table.contentPlainText)),
+                sqlAnd(
+                    isNotNull(table.content),
+                    isNotNull(table.contentPlainText),
+                ),
+            ),
         ),
         check(
             "ranking_item_content_source_metadata_check",
@@ -3706,10 +4017,8 @@ export const rankingItemTable = pgTable(
             "ranking_item_participant_moderation_check",
             sqlOr(
                 isNull(table.moderation),
-                sqlAnd(
-                    eq(table.isSeed, false),
-                    inArray(table.moderation, ["move", "hide"]),
-                ),
+                eq(table.moderation, "hide"),
+                sqlAnd(eq(table.isSeed, false), eq(table.moderation, "move")),
             ),
         ),
         check(
@@ -3819,6 +4128,7 @@ export const surveyConfigTable = pgTable(
             .notNull()
             .references(() => conversationTable.id),
         currentRevision: integer("current_revision").notNull().default(1),
+        // Retired whole-survey flag. Older rows may be true; it never grants participation.
         isOptional: boolean("is_optional").notNull().default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
@@ -3841,6 +4151,10 @@ export const surveyConfigTable = pgTable(
         unique("survey_config_id_conversation_unique").on(
             table.id,
             table.conversationId,
+        ),
+        index("survey_config_conversation_history_idx").on(
+            table.conversationId,
+            table.id,
         ),
         uniqueIndex("survey_config_active_conversation_uidx")
             .on(table.conversationId)
@@ -4414,6 +4728,11 @@ export const opinionTable = pgTable(
         numAgrees: integer("num_agrees").notNull().default(0),
         numDisagrees: integer("num_disagrees").notNull().default(0),
         numPasses: integer("num_passes").notNull().default(0),
+        voteNotificationVoterHighWaterMark: integer(
+            "vote_notification_voter_high_water_mark",
+        )
+            .notNull()
+            .default(0),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -4443,6 +4762,10 @@ export const opinionTable = pgTable(
                 isNotNull(table.deletedAt),
                 isNotNull(table.accountHiddenAt),
             ),
+        ),
+        check(
+            "opinion_vote_notification_high_water_mark_check",
+            gte(table.voteNotificationVoterHighWaterMark, 0),
         ),
         check(
             "opinion_deletion_intent_check",
@@ -4526,6 +4849,43 @@ export const opinionContentTable = pgTable(
     ],
 );
 
+/** Publication sets one source version. A later purge may clear the reference without
+ * changing the target into a manual item.
+ * @service api
+ */
+export const rankingItemOriginTable = pgTable(
+    "ranking_item_origin",
+    {
+        rankingItemId: integer("ranking_item_id")
+            .primaryKey()
+            .references(() => rankingItemTable.id, { onDelete: "cascade" }),
+        gatheringResponseContentId: integer(
+            "gathering_response_content_id",
+        ).references(() => gatheringResponseContentTable.id, {
+            onDelete: "set null",
+        }),
+        opinionContentId: integer("opinion_content_id").references(
+            () => opinionContentTable.id,
+            { onDelete: "set null" },
+        ),
+    },
+    (table) => [
+        check(
+            "ranking_item_origin_at_most_one_source",
+            sqlOr(
+                isNull(table.gatheringResponseContentId),
+                isNull(table.opinionContentId),
+            ),
+        ),
+        index("ranking_item_origin_gathering_content_idx")
+            .on(table.gatheringResponseContentId)
+            .where(isNotNull(table.gatheringResponseContentId)),
+        index("ranking_item_origin_opinion_content_idx")
+            .on(table.opinionContentId)
+            .where(isNotNull(table.opinionContentId)),
+    ],
+);
+
 /** @service api, content-translation-worker */
 export const opinionContentTranslationTable = pgTable(
     "opinion_content_translation",
@@ -4586,6 +4946,8 @@ export const rankingItemContentTranslationTable = pgTable(
         translatedTitle: text("translated_title").notNull(),
         translatedBodyHtml: text("translated_body_html"),
         translatedBodyPlainText: text("translated_body_plain_text"),
+        translatedContent: text("translated_content"),
+        translatedContentPlainText: text("translated_content_plain_text"),
         sourceLanguageCode: spokenLanguageCodeEnum("source_language_code"),
         sourceRawLanguageCode: varchar("source_raw_language_code", {
             length: 35,
@@ -4608,6 +4970,19 @@ export const rankingItemContentTranslationTable = pgTable(
             .notNull(),
     },
     (table) => [
+        check(
+            "ranking_item_translation_document_pair_check",
+            sqlOr(
+                sqlAnd(
+                    isNull(table.translatedContent),
+                    isNull(table.translatedContentPlainText),
+                ),
+                sqlAnd(
+                    isNotNull(table.translatedContent),
+                    isNotNull(table.translatedContentPlainText),
+                ),
+            ),
+        ),
         check(
             "ranking_item_content_translation_source_metadata_check",
             sql`((${table.sourceLanguageProvider} IS NULL AND ${table.sourceRawLanguageCode} IS NULL) OR (${table.sourceLanguageProvider} IS NOT NULL AND ${table.sourceRawLanguageCode} IS NOT NULL))`,
@@ -4924,8 +5299,7 @@ export const contentTranslationWorkTable = pgTable(
  * Stable conversation-local identity. Account association is separately removable;
  * different detached participants must never share a placeholder account.
  */
-/** @service api, shared-analysis-worker, import-worker, credit-voting-worker */
-/** @service export-worker */
+/** @service api, shared-analysis-worker, import-worker, credit-voting-worker, export-worker */
 export const conversationParticipantTable = pgTable(
     "conversation_participant",
     {
@@ -5347,6 +5721,8 @@ export const qvInputItemTable = pgTable(
         position: integer("position").notNull(),
         title: text("title").notNull(),
         body: text("body"),
+        // Earlier snapshots retain only their original title/body evidence.
+        content: text("content"),
     },
     (t) => [
         primaryKey({ columns: [t.snapshotId, t.itemSlugId] }),
@@ -6157,8 +6533,7 @@ export const analysisInputModeEnum = pgEnum("analysis_input_mode", [
     "live",
 ]);
 
-/** @service api, shared-analysis-worker, scoring-worker, credit-voting-worker */
-/** @service export-worker */
+/** @service api, shared-analysis-worker, scoring-worker, credit-voting-worker, export-worker, content-translation-worker */
 export const conversationAnalysisCloseTable = pgTable(
     "conversation_analysis_close",
     {
@@ -6229,8 +6604,7 @@ export const conversationAnalysisCloseTable = pgTable(
     ],
 );
 
-/** @service api, shared-analysis-worker */
-/** @service export-worker */
+/** @service api, shared-analysis-worker, export-worker */
 export const polisAnalysisCloseTable = pgTable(
     "polis_analysis_close",
     {
@@ -6269,8 +6643,7 @@ export const polisAnalysisCloseTable = pgTable(
     ],
 );
 
-/** @service api, shared-analysis-worker */
-/** @service export-worker */
+/** @service api, shared-analysis-worker, export-worker */
 export const polisAnalysisCloseGenerationTable = pgTable(
     "polis_analysis_close_generation",
     {
@@ -6553,8 +6926,118 @@ export const analysisSnapshotOpinionTable = pgTable(
     ],
 );
 
-/** @service api, shared-analysis-worker */
-/** @service export-worker */
+/** @service api, shared-analysis-worker, credit-voting-worker */
+export const surveyChoiceCaptureTable = pgTable(
+    "survey_choice_capture",
+    {
+        id: bigint("id", { mode: "number" })
+            .primaryKey()
+            .generatedAlwaysAsIdentity(),
+        conversationId: integer("conversation_id")
+            .notNull()
+            .references(() => conversationTable.id),
+        mappingInputSnapshotId: integer("mapping_input_snapshot_id"),
+        qvInputSnapshotId: uuid("qv_input_snapshot_id")
+            .unique()
+            .references(() => qvInputSnapshotTable.id),
+    },
+    (t) => [
+        check(
+            "survey_choice_capture_one_input",
+            ne(isNull(t.mappingInputSnapshotId), isNull(t.qvInputSnapshotId)),
+        ),
+        foreignKey({
+            name: "survey_choice_capture_mapping_input_fk",
+            columns: [t.mappingInputSnapshotId, t.conversationId],
+            foreignColumns: [
+                analysisInputSnapshotTable.id,
+                analysisInputSnapshotTable.conversationId,
+            ],
+        }),
+        index("survey_choice_capture_mapping_idx").on(t.mappingInputSnapshotId),
+    ],
+);
+
+// One writer-side cursor for survey-choice compaction; it outlives the captures
+// it visits and never refers to an account or a survey answer.
+export const surveyChoiceCleanupSweepTable = pgTable(
+    "survey_choice_cleanup_sweep",
+    {
+        singleton: boolean("singleton").primaryKey().default(true),
+        afterCaptureId: bigint("after_capture_id", { mode: "number" })
+            .notNull()
+            .default(0),
+        throughCaptureId: bigint("through_capture_id", { mode: "number" }),
+        anotherPass: boolean("another_pass").notNull().default(false),
+        hadErrors: boolean("had_errors").notNull().default(false),
+        nextSweepAt: timestamp("next_sweep_at", { withTimezone: true })
+            .notNull()
+            .defaultNow(),
+    },
+    (t) => [
+        check("survey_choice_sweep_singleton", eq(t.singleton, true)),
+        check(
+            "survey_choice_sweep_cursor",
+            sqlAnd(
+                gte(t.afterCaptureId, 0),
+                sqlOr(
+                    sqlAnd(
+                        isNotNull(t.throughCaptureId),
+                        gte(t.throughCaptureId, t.afterCaptureId),
+                    ),
+                    sqlAnd(isNull(t.throughCaptureId), eq(t.afterCaptureId, 0)),
+                ),
+            ),
+        ),
+    ],
+);
+
+/** @service api, shared-analysis-worker, credit-voting-worker, export-worker */
+export const surveyChoiceCaptureSourceTable = pgTable(
+    "survey_choice_capture_source",
+    {
+        id: bigint("id", { mode: "number" })
+            .primaryKey()
+            .generatedAlwaysAsIdentity(),
+        captureId: bigint("capture_id", { mode: "number" })
+            .notNull()
+            .references(() => surveyChoiceCaptureTable.id, {
+                onDelete: "cascade",
+            }),
+        projectId: integer("project_id"),
+        projectSurveyRevision: integer("project_survey_revision"),
+        surveyConfigId: integer("survey_config_id").references(
+            () => surveyConfigTable.id,
+        ),
+        surveyConfigRevision: integer("survey_config_revision"),
+    },
+    (t) => [
+        unique("capture_source_id_unique").on(t.captureId, t.id),
+        unique("capture_source_project_unique").on(t.captureId, t.projectId),
+        unique("capture_source_config_unique").on(
+            t.captureId,
+            t.surveyConfigId,
+        ),
+        check(
+            "capture_source_revision_pair",
+            sqlAnd(
+                ne(isNull(t.projectId), isNull(t.surveyConfigId)),
+                eq(isNull(t.projectId), isNull(t.projectSurveyRevision)),
+                eq(isNull(t.surveyConfigId), isNull(t.surveyConfigRevision)),
+            ),
+        ),
+        foreignKey({
+            name: "capture_source_project_revision_fk",
+            columns: [t.projectId, t.projectSurveyRevision],
+            foreignColumns: [
+                projectSurveyRevisionTable.projectId,
+                projectSurveyRevisionTable.revision,
+            ],
+        }),
+    ],
+);
+
+/** @service api, shared-analysis-worker, export-worker */
 export const surveyAggregateSnapshotTable = pgTable(
     "survey_aggregate_snapshot",
     {
@@ -6565,10 +7048,13 @@ export const surveyAggregateSnapshotTable = pgTable(
         analysisSnapshotId: integer("analysis_snapshot_id")
             .notNull()
             .references(() => analysisSnapshotTable.id),
-        surveyConfigId: integer("survey_config_id")
-            .notNull()
-            .references(() => surveyConfigTable.id),
-        surveyConfigRevision: integer("survey_config_revision").notNull(),
+        surveyChoiceCaptureId: bigint("survey_choice_capture_id", {
+            mode: "number",
+        }).references(() => surveyChoiceCaptureTable.id),
+        surveyConfigId: integer("survey_config_id").references(
+            () => surveyConfigTable.id,
+        ),
+        surveyConfigRevision: integer("survey_config_revision"),
         suppressionThreshold: integer("suppression_threshold").notNull(),
         // Regrouped Closing results reuse the original question/option catalogue.
         sourceSurveyAggregateSnapshotId: integer(
@@ -6585,12 +7071,25 @@ export const surveyAggregateSnapshotTable = pgTable(
             .notNull(),
     },
     (t): PgTableExtraConfigValue[] => [
+        check(
+            "survey_aggregate_snapshot_catalogue",
+            sqlOr(
+                isNotNull(t.surveyChoiceCaptureId),
+                sqlAnd(
+                    isNotNull(t.surveyConfigId),
+                    isNotNull(t.surveyConfigRevision),
+                ),
+            ),
+        ),
         unique("survey_aggregate_snapshot_checkpoint_unique").on(
             t.analysisSnapshotId,
         ),
         index("survey_aggregate_snapshot_conversation_idx").on(
             t.conversationId,
         ),
+        index("survey_aggregate_snapshot_capture_idx")
+            .on(t.surveyChoiceCaptureId)
+            .where(isNotNull(t.surveyChoiceCaptureId)),
         foreignKey({
             name: "survey_aggregate_snapshot_source_fk",
             columns: [t.sourceSurveyAggregateSnapshotId],
@@ -6714,20 +7213,26 @@ export const analysisSurveyChoiceTable = pgTable(
     ],
 );
 
-/** @service api, shared-analysis-worker */
+/** @service api, shared-analysis-worker, credit-voting-worker */
 /** @service export-worker */
 export const surveyAggregateQuestionTable = pgTable(
     "survey_aggregate_question",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        surveyAggregateSnapshotId: integer("survey_aggregate_snapshot_id")
-            .notNull()
-            .references(() => surveyAggregateSnapshotTable.id),
+        surveyAggregateSnapshotId: integer(
+            "survey_aggregate_snapshot_id",
+        ).references(() => surveyAggregateSnapshotTable.id),
+        captureId: bigint("capture_id", { mode: "number" }),
+        sourceId: bigint("source_id", { mode: "number" }),
+        projectQuestionId: uuid("project_question_id"),
+        activityContentPublicId: uuid("activity_content_public_id"),
+        minSelections: integer("min_selections"),
+        maxSelections: integer("max_selections"),
         surveyQuestionId: integer("survey_question_id").references(
             () => surveyQuestionTable.id,
             { onDelete: "set null" },
         ),
-        questionSlugId: varchar("question_slug_id", { length: 8 }).notNull(),
+        questionSlugId: varchar("question_slug_id", { length: 8 }),
         questionOrder: integer("question_order").notNull(),
         questionType: surveyQuestionTypeEnum("question_type").notNull(),
         questionText: varchar("question_text", {
@@ -6748,6 +7253,31 @@ export const surveyAggregateQuestionTable = pgTable(
             .notNull(),
     },
     (t) => [
+        check(
+            "survey_aggregate_question_origin",
+            sqlAnd(
+                ne(isNull(t.captureId), isNull(t.surveyAggregateSnapshotId)),
+                eq(isNull(t.captureId), isNull(t.sourceId)),
+                ne(isNull(t.projectQuestionId), isNull(t.questionSlugId)),
+            ),
+        ),
+        foreignKey({
+            name: "survey_question_capture_source_fk",
+            columns: [t.captureId, t.sourceId],
+            foreignColumns: [
+                surveyChoiceCaptureSourceTable.captureId,
+                surveyChoiceCaptureSourceTable.id,
+            ],
+        }).onDelete("cascade"),
+        unique("survey_question_capture_id_unique").on(t.captureId, t.id),
+        unique("survey_question_project_source_unique").on(
+            t.sourceId,
+            t.projectQuestionId,
+        ),
+        unique("survey_question_activity_source_unique").on(
+            t.sourceId,
+            t.questionSlugId,
+        ),
         unique("survey_aggregate_question_snapshot_slug_unique").on(
             t.surveyAggregateSnapshotId,
             t.questionSlugId,
@@ -6755,7 +7285,7 @@ export const surveyAggregateQuestionTable = pgTable(
     ],
 );
 
-/** @service api, shared-analysis-worker */
+/** @service api, shared-analysis-worker, credit-voting-worker */
 /** @service export-worker */
 export const surveyAggregateOptionTable = pgTable(
     "survey_aggregate_option",
@@ -6768,7 +7298,8 @@ export const surveyAggregateOptionTable = pgTable(
             () => surveyQuestionOptionTable.id,
             { onDelete: "set null" },
         ),
-        optionSlugId: varchar("option_slug_id", { length: 8 }).notNull(),
+        optionSlugId: varchar("option_slug_id", { length: 8 }),
+        projectOptionId: uuid("project_option_id"),
         optionOrder: integer("option_order").notNull(),
         optionText: varchar("option_text", { length: 200 }).notNull(),
         createdAt: timestamp("created_at", {
@@ -6779,10 +7310,60 @@ export const surveyAggregateOptionTable = pgTable(
             .notNull(),
     },
     (t) => [
+        check(
+            "survey_aggregate_option_identity",
+            ne(isNull(t.projectOptionId), isNull(t.optionSlugId)),
+        ),
+        unique("survey_option_question_id_unique").on(
+            t.surveyAggregateQuestionId,
+            t.id,
+        ),
+        unique("survey_option_project_unique").on(
+            t.surveyAggregateQuestionId,
+            t.projectOptionId,
+        ),
         unique("survey_aggregate_option_question_slug_unique").on(
             t.surveyAggregateQuestionId,
             t.optionSlugId,
         ),
+    ],
+);
+
+/** @service shared-analysis-worker, credit-voting-worker */
+export const surveyChoiceSelectionTable = pgTable(
+    "survey_choice_selection",
+    {
+        captureId: bigint("capture_id", { mode: "number" }).notNull(),
+        questionId: integer("question_id").notNull(),
+        participantIndex: integer("participant_index").notNull(),
+        optionId: integer("option_id").notNull(),
+    },
+    (t) => [
+        primaryKey({
+            columns: [
+                t.captureId,
+                t.questionId,
+                t.participantIndex,
+                t.optionId,
+            ],
+        }),
+        check("survey_selection_index_nonnegative", gte(t.participantIndex, 0)),
+        foreignKey({
+            name: "selection_capture_question_fk",
+            columns: [t.captureId, t.questionId],
+            foreignColumns: [
+                surveyAggregateQuestionTable.captureId,
+                surveyAggregateQuestionTable.id,
+            ],
+        }).onDelete("cascade"),
+        foreignKey({
+            name: "selection_question_option_fk",
+            columns: [t.questionId, t.optionId],
+            foreignColumns: [
+                surveyAggregateOptionTable.surveyAggregateQuestionId,
+                surveyAggregateOptionTable.id,
+            ],
+        }).onDelete("cascade"),
     ],
 );
 
@@ -7890,7 +8471,7 @@ export const conversationExportArtifactTable = pgTable(
 );
 
 /** Exact per-upload addresses survive failures and stale generation attempts. */
-/** @service export-worker */
+/** @service api, export-worker */
 export const conversationExportObjectTable = pgTable(
     "conversation_export_object",
     {
@@ -9913,6 +10494,328 @@ export const conversationEmailUpdateReportTable = pgTable(
         check(
             "conversation_email_update_report_details_check",
             sql`${table.details} IS NULL OR (length(btrim(${table.details})) > 0 AND length(${table.details}) <= 2000)`,
+        ),
+    ],
+);
+
+// Raw is implicit in every revision (including legacy activities with no row).
+// An option's rule and sources are immutable; edits to the label or default
+// can reuse it without recalculating a published Closing result.
+/** @service credit-voting-worker */
+export const prioritizationRankingOptionTable = pgTable(
+    "prioritization_ranking_option",
+    {
+        id: uuid("id").defaultRandom().primaryKey(),
+        conversationId: integer("conversation_id")
+            .notNull()
+            .references(() => conversationTable.id),
+        rankingRule: text("ranking_rule").notNull(),
+    },
+    (t) => [
+        unique("ranking_option_owner_unique").on(t.conversationId, t.id),
+        check(
+            "ranking_option_rule_check",
+            eq(t.rankingRule, sql`'qv_cocm_v1'`),
+        ),
+    ],
+);
+
+/** @service credit-voting-worker */
+export const prioritizationRankingSourceTable = pgTable(
+    "prioritization_ranking_source",
+    {
+        conversationId: integer("conversation_id").notNull(),
+        optionId: uuid("option_id").notNull(),
+        position: integer("position").notNull(),
+        projectId: integer("project_id").references(() => projectTable.id),
+        projectQuestionId: uuid("project_question_id"),
+        // A question can belong to the target or its linked same-project Mapping.
+        // The source-scope trigger checks this relationship when it is selected.
+        activityQuestionId: integer("activity_question_id").references(
+            () => surveyQuestionTable.id,
+        ),
+        semanticVersion: integer("semantic_version"),
+        mappingConversationId: integer("mapping_conversation_id").references(
+            () => conversationTable.id,
+        ),
+    },
+    (t) => [
+        primaryKey({ columns: [t.optionId, t.position] }),
+        foreignKey({
+            columns: [t.conversationId, t.optionId],
+            foreignColumns: [
+                prioritizationRankingOptionTable.conversationId,
+                prioritizationRankingOptionTable.id,
+            ],
+        }),
+        foreignKey({
+            columns: [t.projectId, t.projectQuestionId],
+            foreignColumns: [
+                projectSurveyQuestionIdentityTable.projectId,
+                projectSurveyQuestionIdentityTable.questionId,
+            ],
+        }),
+        unique("ranking_source_project_unique").on(
+            t.optionId,
+            t.projectQuestionId,
+        ),
+        unique("ranking_source_activity_unique").on(
+            t.optionId,
+            t.activityQuestionId,
+        ),
+        unique("ranking_source_mapping_unique").on(
+            t.optionId,
+            t.mappingConversationId,
+        ),
+        check("ranking_source_position_check", gte(t.position, sql`0`)),
+        check(
+            "ranking_source_kind_check",
+            sqlAnd(
+                sql`num_nonnulls(${t.projectQuestionId},${t.activityQuestionId},${t.mappingConversationId}) = 1`,
+                sqlOr(
+                    sqlAnd(
+                        isNull(t.activityQuestionId),
+                        isNotNull(t.projectId),
+                    ),
+                    sqlAnd(
+                        isNotNull(t.activityQuestionId),
+                        isNull(t.projectId),
+                    ),
+                ),
+                sqlOr(
+                    sqlAnd(
+                        isNull(t.mappingConversationId),
+                        isNotNull(t.semanticVersion),
+                        gt(t.semanticVersion, sql`0`),
+                    ),
+                    sqlAnd(
+                        isNotNull(t.mappingConversationId),
+                        isNull(t.semanticVersion),
+                    ),
+                ),
+            ),
+        ),
+    ],
+);
+
+// Insert the complete option list, then its revision header, in one transaction.
+/** @service credit-voting-worker */
+export const prioritizationRankingChoiceTable = pgTable(
+    "prioritization_ranking_choice",
+    {
+        conversationId: integer("conversation_id").notNull(),
+        revision: integer("revision").notNull(),
+        optionId: uuid("option_id").notNull(),
+        label: varchar("label", { length: 120 }).notNull(),
+        // PostgreSQL derives this from the option's source rows before insert.
+        // The empty default allows inserts to omit it; the check fails closed
+        // if the companion ranking-source trigger has not been installed.
+        sourceSetKey: varchar("source_set_key", { length: 64 })
+            .notNull()
+            .default(""),
+        position: integer("position").notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.conversationId, t.revision, t.optionId] }),
+        foreignKey({
+            columns: [t.conversationId, t.optionId],
+            foreignColumns: [
+                prioritizationRankingOptionTable.conversationId,
+                prioritizationRankingOptionTable.id,
+            ],
+        }),
+        unique("ranking_choice_position_unique").on(
+            t.conversationId,
+            t.revision,
+            t.position,
+        ),
+        unique("ranking_choice_sources_unique").on(
+            t.conversationId,
+            t.revision,
+            t.sourceSetKey,
+        ),
+        check(
+            "ranking_choice_source_key_check",
+            sql`length(${t.sourceSetKey}) = 64`,
+        ),
+        index("ranking_choice_option_idx").on(t.optionId),
+        check("ranking_choice_label_check", hasNonBlankText(t.label)),
+        check("ranking_choice_position_check", gte(t.position, sql`0`)),
+    ],
+);
+
+/** @service credit-voting-worker */
+export const prioritizationRankingConfigTable = pgTable(
+    "prioritization_ranking_config",
+    {
+        conversationId: integer("conversation_id")
+            .notNull()
+            .references(() => conversationTable.id),
+        revision: integer("revision").notNull(),
+        // The switch controls availability; the saved choices and default survive it.
+        enabled: boolean("enabled").notNull().default(true),
+        defaultOptionId: uuid("default_option_id"),
+    },
+    (t) => [
+        primaryKey({ columns: [t.conversationId, t.revision] }),
+        check("ranking_config_revision_check", gt(t.revision, sql`0`)),
+        foreignKey({
+            columns: [t.conversationId, t.revision, t.defaultOptionId],
+            foreignColumns: [
+                prioritizationRankingChoiceTable.conversationId,
+                prioritizationRankingChoiceTable.revision,
+                prioritizationRankingChoiceTable.optionId,
+            ],
+        }),
+    ],
+);
+
+/** @service credit-voting-worker */
+export const qvPluralBatchTable = pgTable(
+    "qv_plural_batch",
+    {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        requestId: uuid("request_id").notNull().unique(),
+        conversationId: integer("conversation_id").notNull(),
+        configRevision: integer("config_revision").notNull(),
+        closeId: integer("close_id").notNull(),
+        snapshotId: uuid("snapshot_id")
+            .notNull()
+            .references(() => qvInputSnapshotTable.id),
+        inputMode: analysisInputModeEnum("input_mode").notNull(),
+        status: text("status").notNull().default("queued"),
+        nextAttemptAt: timestamp("next_attempt_at").notNull().defaultNow(),
+        attemptCount: integer("attempt_count").notNull().default(0),
+    },
+    (t) => [
+        foreignKey({
+            columns: [t.conversationId, t.configRevision],
+            foreignColumns: [
+                prioritizationRankingConfigTable.conversationId,
+                prioritizationRankingConfigTable.revision,
+            ],
+        }),
+        foreignKey({
+            columns: [t.closeId, t.conversationId],
+            foreignColumns: [
+                conversationAnalysisCloseTable.id,
+                conversationAnalysisCloseTable.conversationId,
+            ],
+        }),
+        unique("plural_batch_capture_unique").on(
+            t.id,
+            t.snapshotId,
+            t.inputMode,
+        ),
+        check(
+            "plural_batch_status_check",
+            inArray(t.status, [
+                sql`'queued'`,
+                sql`'ready'`,
+                sql`'superseded'`,
+                sql`'failed'`,
+            ]),
+        ),
+        index("plural_batch_claim_idx")
+            .on(t.nextAttemptAt, t.id)
+            .where(eq(t.status, sql`'queued'`)),
+        index("plural_batch_scope_idx").on(t.closeId, t.inputMode, t.id),
+    ],
+);
+
+// The permission-owning caller supplies a served Mapping view. Pin its facilitator
+// preference at request time; null means that view had no displayable candidate.
+/** @service credit-voting-worker */
+export const qvPluralMappingInputTable = pgTable(
+    "qv_plural_mapping_input",
+    {
+        batchId: integer("batch_id")
+            .notNull()
+            .references(() => qvPluralBatchTable.id),
+        mappingConversationId: integer("mapping_conversation_id")
+            .notNull()
+            .references(() => conversationTable.id),
+        viewSnapshotId: integer("view_snapshot_id")
+            .notNull()
+            .references(() => conversationViewSnapshotTable.id),
+        candidateId: integer("candidate_id").references(
+            () => opinionGroupCandidateTable.id,
+        ),
+        checkedPreferenceRevision: integer("checked_preference_revision")
+            .notNull()
+            .default(0),
+    },
+    (t) => [primaryKey({ columns: [t.batchId, t.mappingConversationId] })],
+);
+
+/** @service credit-voting-worker */
+export const qvPluralResultTable = pgTable(
+    "qv_plural_result",
+    {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        batchId: integer("batch_id").notNull(),
+        optionId: uuid("option_id")
+            .notNull()
+            .references(() => prioritizationRankingOptionTable.id),
+        snapshotId: uuid("snapshot_id").notNull(),
+        inputMode: analysisInputModeEnum("input_mode").notNull(),
+        sourceVersions: jsonb("source_versions").notNull(),
+        coverage: jsonb("coverage").notNull(),
+    },
+    (t) => [
+        foreignKey({
+            columns: [t.batchId, t.snapshotId, t.inputMode],
+            foreignColumns: [
+                qvPluralBatchTable.id,
+                qvPluralBatchTable.snapshotId,
+                qvPluralBatchTable.inputMode,
+            ],
+        }),
+        unique("plural_result_option_unique").on(t.batchId, t.optionId),
+        unique("plural_result_capture_unique").on(t.id, t.snapshotId),
+        uniqueIndex("plural_result_frozen_unique")
+            .on(t.optionId, t.snapshotId)
+            .where(eq(t.inputMode, "closing")),
+    ],
+);
+
+/** @service credit-voting-worker */
+export const qvPluralResultItemTable = pgTable(
+    "qv_plural_result_item",
+    {
+        resultId: integer("result_id").notNull(),
+        snapshotId: uuid("snapshot_id").notNull(),
+        itemSlugId: varchar("item_slug_id", { length: 8 }).notNull(),
+        supportHundredths: bigint("support_hundredths", {
+            mode: "bigint",
+        }).notNull(),
+        oppositionHundredths: bigint("opposition_hundredths", {
+            mode: "bigint",
+        }).notNull(),
+        netHundredths: bigint("net_hundredths", { mode: "bigint" }).notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.resultId, t.itemSlugId] }),
+        foreignKey({
+            columns: [t.resultId, t.snapshotId],
+            foreignColumns: [
+                qvPluralResultTable.id,
+                qvPluralResultTable.snapshotId,
+            ],
+        }),
+        foreignKey({
+            columns: [t.snapshotId, t.itemSlugId],
+            foreignColumns: [
+                qvInputItemTable.snapshotId,
+                qvInputItemTable.itemSlugId,
+            ],
+        }),
+        check(
+            "plural_result_sides_check",
+            sqlAnd(
+                gte(t.supportHundredths, 0n),
+                gte(t.oppositionHundredths, 0n),
+            ),
         ),
     ],
 );

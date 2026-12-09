@@ -8,7 +8,7 @@
   import FixtureState from "../fixture-state.svelte";
   import type { FixtureStateView } from "../view-types.js";
 
-  type Args = Omit<CollectionToolbarProps, "onlayoutchange"> & {
+  type Args = Omit<CollectionToolbarProps<string>, "onlayoutchange"> & {
     dir?: "ltr" | "rtl";
   };
 
@@ -18,7 +18,15 @@
   >({
     title: "Shared/Collection toolbar",
     component: CollectionToolbar,
-    args: { label: "Search projects", query: "", layout: "grid" },
+    args: {
+      label: "Search projects",
+      query: "",
+      layout: "grid",
+      filters: [
+        { value: "all", label: "All" },
+        { value: "listed", label: "Listed" },
+      ],
+    },
   });
 </script>
 
@@ -31,6 +39,7 @@
       <div {dir}>
         <CollectionToolbar
           {...args}
+          {dir}
           {layout}
           onlayoutchange={(next: "grid" | "list") => {
             set(next);

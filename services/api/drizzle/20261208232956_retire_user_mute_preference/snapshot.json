@@ -1,0 +1,71 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "16882a80-df18-4076-a841-5ae2685c3a04",
+  "prevIds": [
+    "a23725f4-87ab-402a-ada0-ec4ee8e1e06d"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "user_mute_preference"
+      ],
+      "writes": [
+        "s|tbl|public.user_mute_preference",
+        "n|tbl|public.user_mute_preference",
+        "e|tbl|public.user_mute_preference",
+        "n|rel|public.user_mute_preference",
+        "n|type|public.user_mute_preference"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"user_mute_preference\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"user_mute_preference\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"user_mute_preference\",\"source_user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"user_mute_preference\",\"target_user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"user_mute_preference\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"user_mute_preference\",\"deleted_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"user_mute_preference_active_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"user_mute_preference\",\"user_mute_preference_source_user_id_user_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"user_mute_preference\",\"user_mute_preference_target_user_id_user_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"user_mute_preference\",\"user_mute_preference_pkey\"]"
+    }
+  ]
+}

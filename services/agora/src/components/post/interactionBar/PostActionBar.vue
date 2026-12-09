@@ -20,7 +20,6 @@
 
       <div class="rightSection">
         <ZKButton
-          v-if="showCommunityCounts"
           button-type="compactButton"
           :disable="isLoading"
           @click.stop.prevent="showVoteBreakdown = true"
@@ -33,7 +32,6 @@
         </ZKButton>
 
         <ZKButton
-          v-if="showCommunityCounts"
           button-type="compactButton"
           :disable="isLoading"
           @click.stop.prevent="showParticipantBreakdown = true"
@@ -44,16 +42,6 @@
             <AnimatedAmountText v-else :amount="participantCount" />
           </div>
         </ZKButton>
-
-        <div
-          v-if="!showCommunityCounts"
-          class="countContentContainer"
-          :aria-label="t('totalParticipants')"
-        >
-          <ZKIcon color="#7D7A85" name="ph:users-fill" size="1rem" />
-          <q-spinner v-if="isLoading" color="#7D7A85" size="1rem" />
-          <AnimatedAmountText v-else :amount="participantCount" />
-        </div>
 
         <ZKButton
           button-type="compactButton"
@@ -78,7 +66,6 @@
     </div>
 
     <CountBreakdownDialog
-      v-if="showCommunityCounts"
       v-model="showVoteBreakdown"
       :total-count="totalVoteCount"
       :analysis-count="voteCount"
@@ -88,7 +75,6 @@
     />
 
     <CountBreakdownDialog
-      v-if="showCommunityCounts"
       v-model="showParticipantBreakdown"
       :total-count="totalParticipantCount"
       :analysis-count="participantCount"
@@ -138,7 +124,6 @@ const props = withDefaults(
     isLoading?: boolean;
     conversationSlugId: string;
     conversationTitle: string;
-    authorUsername: string;
     onSameTabClick?: () => void;
     conversationTypeConfig: ConversationTypeConfig;
     enableRouteNavigation: boolean;
@@ -168,14 +153,6 @@ const showParticipantBreakdown = ref(false);
 const notify = useNotify();
 const isPrioritizingConversation = computed(
   () => props.conversationTypeConfig.conversationType === "prioritizing"
-);
-// QV exposes one live participant count, not vote totals or an analysis breakdown.
-const showCommunityCounts = computed(
-  () =>
-    !(
-      props.conversationTypeConfig.conversationType === "prioritizing" &&
-      props.conversationTypeConfig.prioritizationType === "qv"
-    )
 );
 const countScopeLabel = computed(() =>
   isPrioritizingConversation.value ? t("usedForRanking") : t("usedForAnalysis")
@@ -218,7 +195,6 @@ function shareClicked(): void {
   shareActions.showShareActions({
     targetType: "post",
     targetId: props.conversationSlugId,
-    targetAuthor: props.authorUsername,
     copyLinkCallback: async () => {
       await copyToClipboard(sharePostUrl);
       notify.showCopiedToClipboard();

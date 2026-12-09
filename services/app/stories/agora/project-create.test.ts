@@ -1,33 +1,65 @@
 import { expect, test } from "@playwright/test";
 
+import * as m from "#lib/paraglide/messages.js";
+
+import messages from "../../messages/en.json" with { type: "json" };
+
 test("Ask reveals one required public contact email and keeps it while toggling", async ({
   page,
 }) => {
   await page.goto(
     "/iframe.html?id=agora-project-creation--default&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
-  const askEmail = dialog.getByLabel("Contact email", { exact: true });
-  const choice = dialog.getByLabel("Email updates", { exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
+  const askEmail = dialog.getByLabel(messages.project_create_contact_email, {
+    exact: true,
+  });
+  const choice = dialog.getByRole("combobox", {
+    name: messages.project_create_email_updates,
+    exact: true,
+  });
   await expect(askEmail).toHaveCount(0);
+  await dialog
+    .getByRole("combobox", {
+      name: messages.project_create_authentication,
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("option", { name: messages.project_create_email, exact: true })
+    .click();
   await choice.click();
   await page
-    .getByRole("option", { name: "Ask participants", exact: true })
+    .getByRole("option", {
+      name: messages.project_create_email_ask,
+      exact: true,
+    })
     .click();
   await expect(choice).toBeFocused();
   await expect(askEmail).toBeVisible();
   await expect(askEmail).toHaveAttribute("required", "");
   await expect(askEmail).toHaveAccessibleDescription(
-    "This email address will be shown publicly on the project page.",
+    messages.project_create_contact_email_public,
   );
   await askEmail.fill("team@example.org");
   await expect(askEmail).toBeFocused();
   await choice.click();
-  await page.getByRole("option", { name: "Don’t ask", exact: true }).click();
+  await page
+    .getByRole("option", {
+      name: messages.project_create_email_off,
+      exact: true,
+    })
+    .click();
   await expect(askEmail).toHaveCount(0);
   await choice.click();
   await page
-    .getByRole("option", { name: "Ask participants", exact: true })
+    .getByRole("option", {
+      name: messages.project_create_email_ask,
+      exact: true,
+    })
     .click();
   await expect(askEmail).toHaveValue("team@example.org");
 });
@@ -39,23 +71,29 @@ test("project language search uses the full field width inside the creation dial
   await page.goto(
     "/iframe.html?id=agora-project-creation--default&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
   await dialog
     .getByRole("navigation")
     .getByRole("button", {
-      name: "Languages",
+      name: messages.project_create_languages,
       exact: true,
     })
     .click();
   const input = dialog.getByRole("combobox", {
-    name: "Additional languages",
+    name: messages.project_create_additional_languages,
     exact: true,
   });
   await input.click();
   const list = page.getByRole("listbox");
   await expect(list).toBeVisible();
   const field = await dialog
-    .locator('[data-section="languages"]')
+    .getByRole("region", {
+      name: messages.project_create_languages,
+      exact: true,
+    })
     .boundingBox();
   const menu = await list.boundingBox();
   expect(field).not.toBeNull();
@@ -67,17 +105,23 @@ test("project language search uses the full field width inside the creation dial
   await input.pressSequentially("French");
   await page.getByRole("option", { name: "Français", exact: true }).click();
   await expect(
-    dialog.getByRole("button", { name: "Remove Français", exact: true }),
+    dialog.getByRole("button", {
+      name: m.selector_remove_selection({ name: "Français" }),
+      exact: true,
+    }),
   ).toBeVisible();
   await input.fill("not a supported language");
   await expect(
-    page.getByText("No matching options", { exact: true }),
+    page.getByText(messages.selector_no_results, { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   await expect(input).toHaveValue("");
   await expect(
-    dialog.getByRole("button", { name: "Remove Français", exact: true }),
+    dialog.getByRole("button", {
+      name: m.selector_remove_selection({ name: "Français" }),
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(input).toBeFocused();
 });
@@ -89,9 +133,12 @@ test("manual section scrolling updates navigation without moving the page", asyn
   await page.goto(
     "/iframe.html?id=agora-project-creation--default&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
   const section = dialog.getByRole("navigation").getByRole("button", {
-    name: "Languages",
+    name: messages.project_create_languages,
     exact: true,
   });
   await dialog.locator("fieldset").evaluate((element) => {
@@ -102,19 +149,31 @@ test("manual section scrolling updates navigation without moving the page", asyn
   await dialog
     .getByRole("navigation")
     .getByRole("button", {
-      name: "Project details",
+      name: messages.project_create_details,
       exact: true,
     })
     .click();
   await expect(
     dialog.getByRole("navigation").getByRole("button", {
-      name: "Project details",
+      name: messages.project_create_details,
       exact: true,
     }),
   ).toHaveAttribute("aria-current", "location");
   await expect(
-    dialog.getByLabel("Project name", { exact: true }),
+    dialog.getByLabel(messages.project_create_name, { exact: true }),
   ).toBeInViewport();
+  const email = dialog.getByRole("navigation").getByRole("button", {
+    name: messages.project_create_email_updates,
+    exact: true,
+  });
+  await email.click();
+  await expect(
+    dialog.getByRole("combobox", {
+      name: messages.project_create_email_updates,
+      exact: true,
+    }),
+  ).toBeInViewport();
+  await expect(email).toHaveAttribute("aria-current", "location");
   expect(await page.evaluate(() => scrollY)).toBe(0);
 });
 
@@ -124,18 +183,27 @@ test("API failures retain the form instead of reporting a successful creation", 
   await page.goto(
     "/iframe.html?id=agora-project-creation--creation-error&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
-  const name = dialog.getByLabel("Project name", { exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
+  const name = dialog.getByLabel(messages.project_create_name, { exact: true });
   await name.fill("Retain my input");
   await dialog
-    .getByRole("button", { name: "Create project", exact: true })
+    .getByRole("button", { name: messages.project_create_submit, exact: true })
     .click();
   await expect(dialog.getByRole("alert")).toContainText(
-    "Could not create the project",
+    messages.project_create_error,
   );
+  await expect(dialog.getByRole("alert")).toBeFocused();
   await expect(name).toHaveValue("Retain my input");
+  await name.fill("Corrected project");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(
-    dialog.getByRole("button", { name: "Create project", exact: true }),
+    dialog.getByRole("button", {
+      name: messages.project_create_submit,
+      exact: true,
+    }),
   ).toBeEnabled();
 });
 
@@ -145,18 +213,27 @@ test("a pending mutation cannot be submitted again or dismissed accidentally", a
   await page.goto(
     "/iframe.html?id=agora-project-creation--pending-submission&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
   await dialog
-    .getByLabel("Project name", { exact: true })
+    .getByLabel(messages.project_create_name, { exact: true })
     .fill("Pending project");
   await dialog
-    .getByRole("button", { name: "Create project", exact: true })
+    .getByRole("button", { name: messages.project_create_submit, exact: true })
     .click();
   await expect(
-    dialog.getByRole("button", { name: "Creating...", exact: true }),
+    dialog.getByRole("button", {
+      name: messages.project_create_submitting,
+      exact: true,
+    }),
   ).toBeDisabled();
   await expect(
-    dialog.getByRole("button", { name: "Cancel", exact: true }),
+    dialog.getByRole("button", {
+      name: messages.project_create_cancel,
+      exact: true,
+    }),
   ).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
@@ -168,12 +245,18 @@ test("missing organization permission disables project creation", async ({
   await page.goto(
     "/iframe.html?id=agora-project-creation--no-organisations&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
   await expect(dialog.getByRole("status")).toContainText(
-    "No organisations are available",
+    messages.project_create_no_organizations,
   );
   await expect(
-    dialog.getByRole("button", { name: "Create project", exact: true }),
+    dialog.getByRole("button", {
+      name: messages.project_create_submit,
+      exact: true,
+    }),
   ).toBeDisabled();
 });
 
@@ -183,14 +266,22 @@ test("organization loading failures provide a retry without enabling submit", as
   await page.goto(
     "/iframe.html?id=agora-project-creation--organisation-loading-error&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
   await expect(dialog.getByRole("alert")).toContainText(
-    "Could not load organisations",
+    messages.project_create_options_error,
   );
   await expect(
-    dialog.getByRole("button", { name: "Create project", exact: true }),
+    dialog.getByRole("button", {
+      name: messages.project_create_submit,
+      exact: true,
+    }),
   ).toBeDisabled();
-  await dialog.getByRole("button", { name: "Try again", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: messages.project_create_retry, exact: true })
+    .click();
   await expect(dialog.getByRole("alert")).toBeVisible();
 });
 
@@ -201,9 +292,20 @@ test("creation uses local Figma artwork without stretching its geometry", async 
   await page.goto(
     "/iframe.html?id=agora-project-creation--default&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
   expect((await dialog.boundingBox())?.width).toBe(1024);
   expect((await dialog.boundingBox())?.height).toBe(800);
+  const participation = dialog.getByRole("combobox", {
+    name: messages.project_create_authentication,
+    exact: true,
+  });
+  expect(await participation.boundingBox()).toMatchObject({
+    width: 724,
+    height: 58,
+  });
   const images = dialog.locator("img");
   expect(await images.count()).toBeGreaterThanOrEqual(7);
   for (const image of await images.all()) {
@@ -232,11 +334,19 @@ test("creation leaves ownership and public credits for project settings", async 
   await page.goto(
     "/iframe.html?id=agora-project-creation--default&viewMode=story",
   );
-  const dialog = page.getByRole("dialog", { name: "New project", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_create_title,
+    exact: true,
+  });
   await expect(
-    dialog.getByLabel("Managing organisation 1", { exact: true }),
+    dialog.getByLabel(m.project_create_organization_label({ number: 1 }), {
+      exact: true,
+    }),
   ).toHaveCount(0);
   await expect(
-    dialog.getByRole("button", { name: "Add public credit", exact: true }),
+    dialog.getByRole("button", {
+      name: messages.project_create_add_credit,
+      exact: true,
+    }),
   ).toHaveCount(0);
 });

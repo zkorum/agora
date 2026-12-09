@@ -9,8 +9,11 @@
 - **Replace:** the implementation selected in `create-projects-api.ts`. The first
   implementation is a disposable, browser-local mock. There is intentionally no
   fake "real adapter" that silently falls back to mock writes.
-- **Delete later:** `mock/`, its fixtures/session-storage key, the mock-mode
-  bootstrap branch and the mock reset/banner. These are not application auth.
+- **Cutover:** when the generated SDK and HTTP scenarios cover workspace load,
+  project settings, creation and drafts, switch the workspace to that adapter and
+  delete `mock/`, its session-storage key, the mock bootstrap/reset/banner and
+  the `VITE_PROJECTS_MOCK` build path together. Replace browser-storage tests with
+  HTTP-backed flow tests and retire `api/mock-response.ts` with its last caller.
 - **Real transport:** introduce a small adapter over the supported/generated
   backend client and request authorization. Parse external responses there.
   The form and project compositions should not need to change.
@@ -33,8 +36,18 @@ does not implement sign-in or server-side workspace provisioning.
 The header background is a project setting for the participant-facing project
 and its activity pages, not facilitator-page artwork. Settings can leave it
 unchanged, upload a file, or reset it to the default. The mock stores a small
-raster image in the current tab; production upload/storage and participant
-rendering are not wired here.
+raster image in the current tab; production upload/storage is not wired here.
+
+Participant and facilitator Mapping reports share the same **Export activity
+data** dialog. It offers an XLSX workbook or a Parquet ZIP. The individual-votes
+option depends on the export service's `canIncludeVotes` permission for the
+downloader, regardless of which report they open.
+
+The mock serves public example files produced by the native export worker
+(`mock/export-samples/generate.py`); it never exports the browser's workspace
+data or enables individual votes. The dialog uses the shared export response
+shapes but is not connected to the HTTP export endpoints. A completed status
+without a `bundle` has no download.
 
 ## Existing backend contract and gaps
 
@@ -67,10 +80,11 @@ create projects: the route also checks organization-level creation permission.
   organization affiliation, website and image URL. A website-only contact needs
   a name or affiliation, matching the backend. Asking about updates still
   requires an email, because replies use that address. Contact reuse is deferred.
-- Choosing **Ask participants** in the Svelte forms switches the draft to email
-  verification when necessary. Explicitly choosing another authentication mode
-  switches the draft back to **Don't ask**. Loading existing projects does not
-  rewrite their settings. Verified email, individual consent and delivery
+- The project form asks for confirmation when enabling **Ask participants**
+  would switch the participation mode to email verification. Confirming changes both
+  settings. Canceling changes neither. Explicitly choosing another mode while
+  updates are enabled switches the draft back to **Don't ask**. Loading existing
+  projects does not rewrite their settings. Verified email, individual consent and delivery
   eligibility remain separate requirements.
 - Backend source now accepts optional project `participationMode` defaults;
   the form's authentication values use that same shared enum. Conversations can
@@ -82,8 +96,8 @@ create projects: the route also checks organization-level creation permission.
   distinguish the stale value from an intentional override. New adapters must
   submit the source explicitly rather than rely on this compatibility heuristic.
   These schema changes require the deferred migration before deployment.
-  Refresh the OpenAPI document and generated clients before wiring these new
-  fields; the current generated artifacts do not yet expose this contract.
+  The OpenAPI document and generated clients expose these fields for the real
+  adapter.
 - Email-update defaults still use separate configuration rather than the
   create-project request and need atomic creation integration. Never silently
   drop selections or report success after only part of the project is saved.
@@ -112,18 +126,31 @@ create projects: the route also checks organization-level creation permission.
 
 ### Sharing, directory visibility, and draft handoff
 
-- The Share panel's Publish tab changes mock `directoryVisibility` only.
-  It does not expose a public URL, add an Explore entry, or change participant
-  access or individual activity availability. Participant links and their
-  actions are unavailable until the live route and adapter are wired.
+- The Share panel's Publish tab changes mock `directoryVisibility`. Listed
+  projects appear at `/explore` alongside participant-only examples. Listing
+  does not change participant access or individual activity availability.
   Earlier mock `isPublished` values are read as directory visibility.
-- Choosing one of the activity types below the draft list, or confirming the
-  picker, saves a `conversationDraft` with the project slug and type before
-  navigation. `createConversationDraft` starts the draft; edits on its page do
-  not update browser storage until `publishConversationDraft` validates the
-  type-specific setup and replaces that draft with a created conversation in
-  one mock storage write. The mock reuses the draft ID so existing workspace
-  links keep working. Neither operation contacts the backend.
+- **View live page** opens `/participate/[projectSlug]` or
+  `/participate/[projectSlug]/activity/[conversationId]` in a new tab.
+  The new tab has no opener. While the share control is open, its link references
+  a browser-local blob containing the participant view of **one** project.
+  The participant tab keeps its own copy for reloads; no workspace storage,
+  drafts, private participant answers, or facilitator exports are copied. Nothing is
+  synchronized between tabs. An independently opened tab can play the built-in
+  public example but cannot resolve another tab's locally created projects.
+  The Explore examples and `/participate/riverside-demo` resolve from bundled fixtures without reading
+  the sender's storage. Only fixture URLs are portable; blob URLs are tab handoffs.
+- Explore → project → activity uses normal links and browser history in the
+  same tab. Participant views resolve only created conversations, not drafts,
+  and show explicit public credits, not administrative project owners.
+- `createConversationDraft` persists the draft before navigation. On publication
+  the caller submits manual seeds; the mock resolves linked imports from the
+  current source and replaces the draft in one write, preserving its ID.
+- Prioritizing items are rich-text documents. V3 workspaces without
+  `itemFormat: "html"` stored literal text: on read the mock escapes comparison
+  statements and combines each old QV title and optional description. The
+  next write stores the document format marker. Loading does not truncate
+  oversized historical items or apply publication limits.
 - Browser storage only demonstrates the lifecycle in one tab. A real adapter
   needs a backend draft contract scoped to project permissions so other
   authorized facilitators can resume the draft.
@@ -138,10 +165,17 @@ imports server-side rich-text sanitization and is not a frontend dependency.
 
 ## Mock lifecycle
 
-The mock starts with **zero projects**, plus deterministic permitted organization
-options. It does not log anyone in, send mail, enforce participant access or
-create backend records.
+The browser mock provisions an editable personal project with three Prioritizing
+activities, one for each voting method. Existing sessions gain the examples once
+without replacing their projects or activities. It does not log anyone in, send
+mail, enforce participant access or create backend records.
 
+- Mapping and Prioritizing activities store **Result inputs when closed** per
+  activity. Missing preferences mean Closing inputs. Closing copies the saved
+  preference to the current close; reopening clears that selection, not the
+  preference. Changing the preference also updates the current selection when
+  there is a switchable closed result. This mock does not recompute report
+  fixtures, checkpoints or exports.
 - Development enables it automatically.
 - A staging build must set both `VITE_STAGING=true` and
   `VITE_PROJECTS_MOCK=true`.
@@ -158,7 +192,7 @@ create backend records.
   reinterpreted.
 - Saved data is parsed, not cast. Corrupt, blocked or full storage is an explicit
   error, not silent data loss or an apparently successful creation.
-- Reset removes only this mock key. It never clears unrelated application data.
+- Reset restores the starter workspace without clearing unrelated session data.
 - Reset is unavailable during pending loads/creates; accepted creation responses
   upsert cached identities rather than duplicating list/sidebar entries.
 - Organization logos are parsed image sources (local assets, embedded images or

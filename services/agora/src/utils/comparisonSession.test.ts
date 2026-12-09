@@ -2,33 +2,13 @@ import {
   createComparisonEngine,
   recordComparisonAnswer,
 } from "src/shared/utils/comparisonEngine";
+import { getComparisonProgressPercent } from "src/shared/utils/comparisonPresentation";
 import { describe, expect, it } from "vitest";
 
-import { getComparisonProgressPercent } from "./comparisonProgress";
 import {
   haveSameComparisonAnswers,
   reconcileComparisonItems,
-  selectPairwiseComparison,
 } from "./comparisonSession";
-
-describe("pairwise selection", () => {
-  it.each(["a", "b"])("completes an answer with either choice (%s)", (best) => {
-    expect(selectPairwiseComparison({ candidates: ["b", "a"], best })).toEqual({
-      kind: "comparison",
-      best,
-      worst: best === "a" ? "b" : "a",
-    });
-  });
-
-  it.each([[], ["a"], ["a", "a"], ["a", "b", "c"], ["b", "c"]])(
-    "rejects missing, duplicate or non-binary tasks: %j",
-    (...candidates) => {
-      expect(
-        selectPairwiseComparison({ candidates, best: "a" })
-      ).toBeUndefined();
-    }
-  );
-});
 
 describe("prioritization progress and catalog reconciliation", () => {
   it("never displays 100% while a pair remains unresolved", () => {

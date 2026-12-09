@@ -20,6 +20,7 @@ import { useBackendPostApi } from "src/utils/api/post/post";
 import { useInvalidateFeedQuery } from "src/utils/api/post/useFeedQuery";
 import { buildSurveyConfigForSave } from "src/utils/survey/config";
 import { useNotify } from "src/utils/ui/notify";
+import { isVueConversationType } from "src/utils/vueConversationType";
 import { useRouter } from "vue-router";
 import type { z } from "zod";
 
@@ -91,37 +92,13 @@ function buildCreateConversationRequest({
   surveyConfig: SurveyConfig | null;
   postAsOrganizationSlug: string | undefined;
 }): BuildCreateConversationRequestResult {
-  // Gathering has a backend contract, but no frontend creation flow yet.
-  if (conversationDraft.conversationType === "gathering")
-    return { success: false };
+  if (!isVueConversationType(conversationDraft)) return { success: false };
   const baseCreateRequest = buildBaseCreateConversationRequest({
     conversationDraft,
     postAsOrganizationSlug,
   });
 
   if (conversationDraft.conversationType === "prioritizing") {
-    if (conversationDraft.prioritizationType === "qv") {
-      const normalizedSurvey = buildSurveyConfigForSave({ surveyConfig });
-      if (!normalizedSurvey.success) return { success: false };
-      const parsed = Dto.createNewConversationRequest.safeParse({
-        ...baseCreateRequest,
-        conversationType: "prioritizing",
-        prioritizationType: "qv",
-        creditPricing: "quadratic",
-        allowOpposition: conversationDraft.allowOpposition,
-        seedOpinionList: [],
-        seedStatements: conversationDraft.qvStatements.map(
-          ({ title, description }) => ({
-            title,
-            description: description.trim() === "" ? undefined : description,
-          })
-        ),
-        surveyConfig: normalizedSurvey.surveyConfig,
-      });
-      return parsed.success
-        ? { success: true, request: parsed.data }
-        : { success: false };
-    }
     return {
       success: true,
       request: Dto.createNewConversationRequest.parse({

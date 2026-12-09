@@ -25,6 +25,7 @@
           "secondary",
           "soft",
           "outline",
+          "tinted-outline",
           "ghost",
           "solid",
           "neutral",
@@ -60,10 +61,12 @@
 {/snippet}
 
 <Story name="Solid" />
+<Story name="Tinted outline" args={{ variant: "tinted-outline" }} />
 <Story name="Neutral" args={{ variant: "neutral" }} />
 <Story name="Quiet" args={{ variant: "quiet" }} />
 <Story name="Danger" args={{ variant: "danger", label: "Remove" }} />
 <Story name="Disabled" args={{ disabled: true }} />
+<Story name="Loading" args={{ loading: true, size: "block" }} />
 <Story name="Landing gradient" args={{ variant: "primary", size: "lg" }} />
 <Story
   name="Link"

@@ -87,7 +87,6 @@ export const savedSurveyFixture: Extract<
   },
   surveyGate: {
     hasSurvey: true,
-    isOptional: false,
     canParticipate: true,
     status: "complete_valid",
   },

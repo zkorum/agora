@@ -15,17 +15,19 @@ import {
 } from "@/shared-backend/schema.js";
 import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
-    createRankingItem,
-    normalizeFrontendRankingItemContent,
+    createRankingItems,
+    nativeRankingItemContent,
+    rankingItemVersionValues,
     type NormalizedRankingItemContent,
 } from "./rankingItem.js";
+import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import {
-    contentLanguageMetadataUpdateValues,
+    resolveContentLanguageMetadata,
     type ContentLanguageMetadataResolver,
 } from "./contentLanguageMetadata.js";
+import { normalizeUserRichTextInput } from "./richText.js";
+import { httpErrors } from "@fastify/sensible";
 import type { RankingItemContentSource } from "./contentTranslation.js";
-import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "@/shared/seedOpinions.js";
-import { htmlToCountedText } from "@/shared/richText.js";
 import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
 
 type QvItemList = z.infer<typeof Dto.qvItemList>;
@@ -51,8 +53,21 @@ type PreparedChange =
           id: number;
           slugId: string;
           content: NormalizedRankingItemContent;
+          originKind: "adaptation" | null;
       }
     | { action: "delete"; id: number };
+
+function parseQvItemDocument(item: z.infer<typeof Dto.qvItemInput>) {
+    const result = normalizeUserRichTextInput({
+        html: item.content,
+        validationMode: "ranking_item",
+    });
+    if (!result.success) throw httpErrors.badRequest(result.reason);
+    return {
+        content: result.content.html,
+        contentPlainText: result.content.plainText,
+    };
+}
 
 /** Rich-text parsing and local language detection do not belong under write locks. */
 export async function normalizeQvItemUpdate(
@@ -62,22 +77,19 @@ export async function normalizeQvItemUpdate(
     for (const change of update.changes) {
         if (change.action === "delete") changes.push(change);
         else {
-            const content = await normalizeFrontendRankingItemContent({
-                title: change.content.title,
-                bodyHtml: change.content.description,
+            const document = parseQvItemDocument(change.content);
+            const content = nativeRankingItemContent({
+                document,
+                sourceLanguageMetadata: await resolveContentLanguageMetadata({
+                    text: document.contentPlainText,
+                    googleCloudCredentials: undefined,
+                    useGoogleLanguageDetection: false,
+                }),
             });
             changes.push({ ...change, content });
         }
     }
     return { ...update, changes };
-}
-
-export function getQvItemLanguageInput(content: NormalizedRankingItemContent) {
-    return {
-        text: [htmlToCountedText(content.title), content.bodyPlainText]
-            .filter((text) => text !== null && text.trim() !== "")
-            .join("\n\n"),
-    };
 }
 
 function reject(changeFailure: Failure["changeFailure"]): Failure {
@@ -91,17 +103,22 @@ function reject(changeFailure: Failure["changeFailure"]): Failure {
 async function loadItems({
     db,
     conversationId,
+    editedSlugs,
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
+    editedSlugs: string[];
 }) {
     return await db
         .select({
             id: rankingItemTable.id,
             slugId: rankingItemTable.slugId,
             sourceVersion: rankingItemContentTable.publicId,
-            title: rankingItemContentTable.title,
-            description: rankingItemContentTable.body,
+            originKind: rankingItemContentTable.originKind,
+            // The full order needs every slug, but only edits compare document text.
+            content: sql<
+                string | null
+            >`case when ${inArray(rankingItemTable.slugId, editedSlugs)} then ${rankingItemContentTable.content} end`,
             position: rankingItemTable.position,
         })
         .from(rankingItemTable)
@@ -137,12 +154,9 @@ export async function fetchQvItems({
         .select({
             revision: qvConfigTable.statementSetRevision,
             itemsLockedAt: qvConfigTable.statementsLockedAt,
-            item: {
-                slugId: rankingItemTable.slugId,
-                sourceVersion: rankingItemContentTable.publicId,
-                title: rankingItemContentTable.title,
-                description: rankingItemContentTable.body,
-            },
+            slugId: rankingItemTable.slugId,
+            sourceVersion: rankingItemContentTable.publicId,
+            content: rankingItemContentTable.content,
         })
         .from(qvConfigTable)
         .leftJoin(
@@ -166,26 +180,29 @@ export async function fetchQvItems({
         .where(eq(qvConfigTable.id, configId))
         .orderBy(asc(rankingItemTable.position), asc(rankingItemTable.id));
     const row = rows.at(0);
-    return Dto.qvItemList.parse({
-        revision: row?.revision,
+    if (row === undefined)
+        throw new Error("Missing QV statement configuration");
+    return {
+        revision: row.revision,
         editing: !canEdit
             ? { allowed: false, reason: "not_allowed" }
             : isClosed
               ? { allowed: false, reason: "closed" }
-              : row?.itemsLockedAt != null
+              : row.itemsLockedAt !== null
                 ? { allowed: false, reason: "participation_started" }
                 : { allowed: true },
-        items: rows.flatMap(({ item }) =>
-            item.sourceVersion === null
+        items: rows.flatMap(({ slugId, sourceVersion, content }) =>
+            sourceVersion === null || slugId === null
                 ? []
                 : [
                       {
-                          ...item,
-                          description: item.description ?? undefined,
+                          slugId,
+                          sourceVersion,
+                          content: requireRankingItemDocument(content),
                       },
                   ],
         ),
-    });
+    };
 }
 
 /** Writes hold conversation UPDATE before config UPDATE; unlocked preflights must be repeated under those locks. */
@@ -228,7 +245,13 @@ export async function prepareQvItemUpdate({
         return reject("participation_started");
     if (config.statementSetRevision !== update.expectedRevision)
         return reject("version_conflict");
-    const items = await loadItems({ db, conversationId });
+    const items = await loadItems({
+        db,
+        conversationId,
+        editedSlugs: update.changes.flatMap((change) =>
+            change.action === "edit" ? [change.slugId] : [],
+        ),
+    });
     const bySlug = new Map(items.map((item) => [item.slugId, item]));
     const seen = new Set<string>();
     const changes: PreparedChange[] = [];
@@ -250,36 +273,32 @@ export async function prepareQvItemUpdate({
             changes.push({ action: "delete", id: item.id });
             bySlug.delete(change.slugId);
         } else if (
-            item.title !== change.content.title ||
-            item.description !== change.content.bodyHtml
+            requireRankingItemDocument(item.content) !==
+            change.content.document.content
         ) {
             changes.push({
                 action: "edit",
                 id: item.id,
                 slugId: item.slugId,
                 content: change.content,
+                originKind: item.originKind === null ? null : "adaptation",
             });
         }
     }
     const resultingCount =
         bySlug.size +
         changes.filter((change) => change.action === "add").length;
-    if (
-        resultingCount === 0 ||
-        resultingCount > MAX_SEED_OPINIONS_PER_SUBMISSION
-    )
-        return reject("invalid_changes");
-    const remaining = new Map(bySlug);
+    if (resultingCount === 0) return reject("invalid_changes");
     const positions: { id: number; position: number }[] = [];
     const order = update.order ?? [...bySlug.keys()];
     for (const [position, slug] of order.entries()) {
-        const item = remaining.get(slug);
+        const item = bySlug.get(slug);
         if (item === undefined) return reject("invalid_changes");
-        remaining.delete(slug);
+        bySlug.delete(slug);
         if (item.position !== position)
             positions.push({ id: item.id, position });
     }
-    if (remaining.size > 0) return reject("invalid_changes");
+    if (bySlug.size > 0) return reject("invalid_changes");
     return {
         success: true,
         changes,
@@ -316,9 +335,7 @@ export async function applyQvItemUpdate({
         return sources;
     if (prepared.changes.some((change) => change.action === "delete"))
         await queueSourceInvalidationEvent(db);
-    let nextPosition =
-        prepared.itemCount -
-        prepared.changes.filter((change) => change.action === "add").length;
+    const additions: NormalizedRankingItemContent[] = [];
     for (const change of prepared.changes) {
         if (change.action === "delete") {
             await db
@@ -331,36 +348,21 @@ export async function applyQvItemUpdate({
             ...change.content,
             sourceLanguageMetadata: useGoogleLanguageDetection
                 ? await resolveLanguageMetadata({
-                      ...getQvItemLanguageInput(change.content),
+                      text: change.content.document.contentPlainText,
                       useGoogleLanguageDetection,
                   })
                 : change.content.sourceLanguageMetadata,
         };
         if (change.action === "add") {
-            const item = await createRankingItem({
-                db,
-                tx: db,
-                conversationId: conversation.id,
-                conversationSlugId: conversation.slugId,
-                conversationContentId: conversation.contentId,
-                authorId: userId,
-                isSeed: true,
-                normalizedContent,
-                position: nextPosition++,
-            });
-            sources.push(item.contentSource);
+            additions.push(normalizedContent);
         } else {
             const contents = await db
                 .insert(rankingItemContentTable)
                 .values({
                     rankingItemId: change.id,
                     conversationContentId: conversation.contentId,
-                    title: normalizedContent.title,
-                    body: normalizedContent.bodyHtml,
-                    bodyPlainText: normalizedContent.bodyPlainText,
-                    ...contentLanguageMetadataUpdateValues(
-                        normalizedContent.sourceLanguageMetadata,
-                    ),
+                    ...rankingItemVersionValues(normalizedContent),
+                    originKind: change.originKind,
                     createdAt: now,
                 })
                 .returning({
@@ -380,30 +382,51 @@ export async function applyQvItemUpdate({
                 itemSlugId: change.slugId,
                 contentId: content.id,
                 publicId: content.publicId,
-                title: change.content.title,
-                bodyHtml: change.content.bodyHtml,
-                bodyPlainText: change.content.bodyPlainText,
+                content: change.content.document.content,
                 ...normalizedContent.sourceLanguageMetadata,
             });
         }
     }
-    if (prepared.positions.length > 0) {
-        // The new order exists only in the editor input. Apply its assignments
-        // together to avoid a round trip per item under the item-set lock.
-        const cases = prepared.positions.map(
+    const firstNewPosition = prepared.itemCount - additions.length;
+    const added = await createRankingItems({
+        tx: db,
+        conversationId: conversation.id,
+        conversationSlugId: conversation.slugId,
+        conversationContentId: conversation.contentId,
+        authorId: userId,
+        isSeed: true,
+        items: additions.map((normalizedContent, index) => ({
+            normalizedContent,
+            position: firstNewPosition + index,
+        })),
+    });
+    for (const item of added) sources.push(item.contentSource);
+    // Drizzle has no per-row assignment builder. Bound each CASE and its bind
+    // parameters, and keep all batches under the same item-set lock.
+    const reorderBatchSize = 500;
+    for (
+        let offset = 0;
+        offset < prepared.positions.length;
+        offset += reorderBatchSize
+    ) {
+        const batch = prepared.positions.slice(
+            offset,
+            offset + reorderBatchSize,
+        );
+        const assignments = batch.map(
             ({ id, position }) => sql`when ${id} then ${position}::integer`,
         );
         await db
             .update(rankingItemTable)
             .set({
-                position: sql`case ${rankingItemTable.id} ${sql.join(cases, sql` `)} end`,
+                position: sql`case ${rankingItemTable.id} ${sql.join(assignments, sql` `)} end`,
             })
             .where(
                 and(
                     eq(rankingItemTable.conversationId, conversation.id),
                     inArray(
                         rankingItemTable.id,
-                        prepared.positions.map(({ id }) => id),
+                        batch.map(({ id }) => id),
                     ),
                 ),
             );

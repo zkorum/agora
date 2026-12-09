@@ -31,8 +31,6 @@ import {
 } from "vue";
 
 import { useBackendPostApi } from "./post";
-import { reconcileQvCalculationLifecycle } from "./qvCalculationState";
-import { reconcileQvStats } from "./qvStatsUpdate";
 import {
   clearRetainedConversationRankingStatsUpdate,
   compareComparisonCloseSelectionVersions,
@@ -141,28 +139,6 @@ function preserveNewerSnapshotMetadata({
 
   const cachedMetadata = cachedConversation.conversationData.metadata;
   const fetchedMetadata = fetchedConversation.conversationData.metadata;
-  if (
-    cachedMetadata.conversationType === "prioritizing" &&
-    cachedMetadata.prioritizationType === "qv" &&
-    fetchedMetadata.conversationType === "prioritizing" &&
-    fetchedMetadata.prioritizationType === "qv" &&
-    cachedMetadata.qvGeneration !== undefined &&
-    (fetchedMetadata.qvGeneration === undefined ||
-      cachedMetadata.qvGeneration > fetchedMetadata.qvGeneration)
-  ) {
-    return {
-      ...fetchedConversation,
-      conversationData: {
-        ...fetchedConversation.conversationData,
-        metadata: {
-          ...fetchedMetadata,
-          qvGeneration: cachedMetadata.qvGeneration,
-          isClosed: cachedMetadata.isClosed,
-          isFinalizing: cachedMetadata.isFinalizing,
-        },
-      },
-    };
-  }
   if (
     cachedMetadata.conversationType === "prioritizing" &&
     cachedMetadata.prioritizationType === "comparisons" &&
@@ -464,29 +440,13 @@ export function useConversationQuery({
         cachedConversation,
         cachedConversationBeforeFetch,
       });
-      const reconciled = mergeRetainedRankingStatsUpdate({
+      return mergeRetainedRankingStatsUpdate({
         conversation: conversationWithPreservedCache,
         update: getRetainedConversationRankingStatsUpdate({
           queryClient,
           conversationSlugId: slugId,
         }),
       });
-      if (cachedConversation !== undefined) {
-        reconcileQvStats({
-          queryClient,
-          conversation: cachedConversation.conversationData,
-        });
-      }
-      return {
-        ...reconciled,
-        conversationData: reconcileQvCalculationLifecycle({
-          queryClient,
-          conversation: reconcileQvStats({
-            queryClient,
-            conversation: reconciled.conversationData,
-          }),
-        }),
-      };
     },
     enabled: computed(() => toValue(enabled) && isActive.value),
     placeholderData: (previousData, previousQuery) =>

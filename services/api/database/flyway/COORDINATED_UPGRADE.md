@@ -1,30 +1,25 @@
-# V0117 coordinated upgrade
+# Coordinated upgrade from V0118.2
 
-These files are staged for review. No application database has been migrated.
-Use the **Flyway chain**, not the unsplit Drizzle SQL. Upstream V0117
-(`funny_toad_men`, native activity exports) is the unchanged
-baseline. From there, `pnpm db:migrate` applies V0117.0.0.1 (ticket retirement)
-and then the V0117 phases in order.
+Drain incompatible writers, including export and analysis workers, then run
+`pnpm db:migrate` from `services/api` with normal ordering. The released
+export migrations through `V0118.2` keep their checksums. `V0118.2` invalidates
+in-flight exports when group labeling changes; it runs before the branch-only
+migrations below. Use this Flyway chain rather than executing the unsplit Drizzle SQL.
 
 | Version | Purpose |
 | --- | --- |
-| V0117.0.0.2 | Generated expansion/renames; nullable role; native enum-label rename and additions |
-| .0.1 | Concurrent builds for existing-table indexes/uniqueness; short attachment/swap steps |
-| .1 | Replace comparison scoring functions and account-source trigger |
-| .2 | Prepared historical Admin-role backfill |
-| .3 | Existing comparison subtype backfill |
-| .4 | Prepared cross-owned vote-content repair |
-| .5 | Prepared explicit deletion intent/account hiding |
-| .6 | Prepared replay timestamp/text normalization and boundary guard |
-| .7 | Prepared live eligibility/count refresh |
-| .8 | Prepared participant unlink/binding contract |
-| .9 | Prepared retired-device guard |
-| .10 | Prepared sealed comparison-input/retention contract |
-| .11 | Install required-role CHECK and generated existing-table FKs/CHECKs NOT VALID |
-| .12 | Existing-data governance checks and prepared governance triggers |
-| .13 | Validate constraints without retaining the installation locks; finalize role NOT NULL |
-| .14 | Install retained Polis input, survey, closing generation and participant-eligibility guards |
-| .15 | Restore default-project directory visibility where eligible, preserving conversation indexing intent |
+| V0119 | Hash-pinned ticket retirement; preserves ticket/nullifier rows |
+| V0120 | Check for unclassified legacy group context; commit new enum values before constraints use them |
+| V0120.1 | Expand activity, survey, and export schema; rename comparison tables/columns and the existing enum label; replace scoring functions in the same transaction |
+| .2 | Build indexes on existing tables concurrently, then attach or swap them |
+| .3 | Fill missing Admin roles and comparison subtypes; repair vote ownership; normalize deletion intent and replay events; restore eligible default-project visibility; refresh live tallies, notification high-water marks and dirty revisions |
+| .4 | Recheck legacy context; install existing-table FKs and CHECKs as NOT VALID |
+| .5 | Validate constraints without holding the installation locks; finalize role NOT NULL |
+| .6 | Check existing owners/Admins; install governance, participant unlink, retired-device, replay, and retained numerical input guards |
+| .7 | Seal ranking choice sources |
+| .8 | Bind survey choices to captured inputs |
+| .9 | Pin waiting Closing exports, retain served inputs, and invalidate export disclosure when project survey revisions change |
+| V0121 | Hash-pinned single-statement retirement of `user_mute_preference` |
 
 The prepared SQL sources remain under `scripts/` because existing regression
 tests and the staging tool use them. They are assembly inputs, not extra manual
@@ -33,12 +28,13 @@ predicates into this chain. Large historical backfills use bounded keyset
 procedures. The directory backfill updates only eligible default-project rows.
 Do not independently edit both copies.
 
-One generated Drizzle migration and snapshot record the complete delta from
-upstream V0117. The deployment split corrects generation limitations: backfill
+The Drizzle baseline is the v1 conversion of the released `large_boomerang`
+snapshot. One generation covers all new schema except the isolated mute-table
+retirement. The deployment split corrects generation limitations: backfill
 before NOT NULL/FKs, native enum rename instead of invalid string casting, and
 forward SQL-function replacements. The base phase commits new enum labels before
-the concurrent indexes and CHECK constraints use them. The split omits 306
-equivalent timestamp type changes, 94 equivalent index rebuilds and 116
+the new tables, concurrent indexes and CHECK constraints use them. The split omits 306
+equivalent timestamp type changes, 106 equivalent index rebuilds and 119
 equivalent CHECK replacements, preserving the existing objects instead of
 rebuilding or scanning them.
 The misleading intermediate vote-FK rename is omitted; the final contract
@@ -46,11 +42,12 @@ replaces the original FK directly.
 
 ## Large-table execution
 
-- New empty-table indexes remain ordinary, fast transactional builds. The 31
-  remaining existing-table index/unique builds run `CONCURRENTLY` in `.0.1`.
+- New empty-table indexes remain ordinary transactional builds. The 38
+  existing-table index/unique builds run `CONCURRENTLY` in `.2`.
   Replacements are built under temporary names before the old index is dropped;
   unique constraints attach their completed indexes in a short DDL step.
-- `.2`–`.7` use fixed-high-water, primary-key batches of at most 5,000 root rows,
+- `.3` uses fixed-high-water, primary-key batches of at most 5,000 root rows for
+  the large backfills,
   with a commit between batches. Small tables fit in one batch. Large single
   opinions/conversations can still require expensive aggregate reads; this is
   not a bound on total rows scanned or elapsed time.
@@ -70,7 +67,7 @@ replaces the original FK directly.
 - Migration timestamps are explicitly evaluated in UTC, including on connections
   whose default timezone differs. This preserves the existing timestamp-without-
   time-zone storage convention for discovery/deletion/replay markers.
-- Existing-table CHECK/FKs install NOT VALID in `.11` and validate in `.13`,
+- Existing-table CHECK/FKs install NOT VALID in `.4` and validate in `.5`,
   outside the installation transaction. NOT VALID still enforces new writes.
   A validated temporary role CHECK permits the final NOT NULL step without
   another full-table scan.
@@ -78,8 +75,9 @@ replaces the original FK directly.
   ordinary database activity, not launching dependent migrations in parallel.
   Breaking names/contracts still require an incompatible-service cutover.
 
-`scripts/reviewed_drizzle_migrations.mjs` pins the source and all deployment-phase
-hashes. The normal copier verifies this reviewed split instead of overwriting it
+`scripts/reviewed_drizzle_migrations.mjs` pins the generated source and its
+packaged phases through `.6`, as well as the released export mapping. The
+normal copier verifies this reviewed split instead of overwriting it
 or copying the unsplit draft into another version. Staging refuses unrecognized
 edits. To inspect/regenerate the approved packaging:
 
@@ -95,16 +93,22 @@ node scripts/stage_coordinated_migration.mjs --write
   restage an already-applied version.
 - Drain incompatible writers for this breaking table/enum/contract cutover.
   Ownership/live-refresh scripts retain their original stopped-writer requirement.
-- V0117 fails before DDL if nonempty legacy `group_sources_snapshot` needs
-  classification; .11 rechecks before dropping the column. No blobs are erased
-  to make a migration pass. .12 refuses orphan organizations/projects rather
+- After Flyway completes, keep legacy item writers stopped and run
+  `pnpm backfill:prioritization-item-content --apply` in `services/api`.
+  The new Prioritizing readers require zero retained item versions missing a
+  document. This application backfill uses the same HTML conversion as new
+  writes; Flyway leaves the legacy title and body available for it.
+- V0120 fails before expansion if nonempty legacy `group_sources_snapshot` needs
+  classification; `.4` rechecks before dropping the column. No blobs are erased
+  to make a migration pass. `.6` refuses orphan organizations/projects rather
   than inventing an Admin/owner.
 - Measure target sizes, write load, I/O/WAL headroom, long transactions and
   replica lag. Concurrent builds/batched commits reduce blocking, not resource
   consumption; they do not certify an entirely online or fast deployment.
-- A failed concurrent build may leave an invalid temporary index. Inspect its
-  state/definition and the failed Flyway version before approving repair.
-  There is no blind IF NOT EXISTS recovery or automatic destructive cleanup.
+- A failed `.2` may leave earlier builds or swaps committed and the failing
+  index invalid. Inspect index names, validity, definitions and attached
+  constraints against the versioned SQL before retrying. Flyway `repair` alone
+  does not undo the committed statements.
 - A failed batched phase can have committed earlier chunks. Its procedure can
   be recreated on retry; most predicates only repair outstanding rows. The live
   refresh can advance dirty revisions again on retry, but never rewrites frozen
@@ -116,12 +120,14 @@ node scripts/stage_coordinated_migration.mjs --write
   classification, storage/restore-journal checks, new-worker rollout and replica
   routing remain separately gated.
 
-Detailed intent and sequencing: `doc/coordinated-backfill-order.md`.
+Detailed [intent and sequencing](../../../../doc/coordinated-backfill-order.md).
 
-Local verification covers final-schema catalog parity, one-row batch boundaries,
-failure/retry, frozen evidence, and writer compatibility during concurrent index
-creation and FK validation. A separate Flyway 11.20.3 / PostgreSQL 16 rehearsal
-applied the SQL history through V0115, seeded legacy rows, and applied the ticket retirement
-followed by all 17 coordinated phases under their earlier version numbers; `validate` passed and a second `migrate` had
-no work. Preexisting
-Flyway files through upstream V0117 are unchanged. No application migration was run.
+On PostgreSQL 16, Flyway 11.20.3 validated both a fresh installation and a
+populated upgrade from released V0118.2. The upgrade applied the 12 branch
+migrations in order; a second `migrate` had no work. Toggling group labeling
+after the upgrade still advanced the conversation's export disclosure revision.
+
+In the earlier V0118.1 rehearsal, the original 218-version chain and the
+consolidated 185-version chain produced the same
+application rows apart from migration-time timestamps. Their schema dumps
+differed only in physical column order and one function-body comment.

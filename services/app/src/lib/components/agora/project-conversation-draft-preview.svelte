@@ -1,63 +1,190 @@
 <script lang="ts">
-  import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import { gatheringAnswerLimits } from "$logic/agora/gathering-format.js";
-  import ConversationMethodPanel from "$ui/agora/conversation-method-panel.svelte";
-  import ConversationSummaryPanel from "$ui/agora/conversation-summary-panel.svelte";
-  import Button from "$ui/shared/button.svelte";
-  import Metrics from "$ui/shared/metrics.svelte";
-  import Panel from "$ui/shared/panel.svelte";
-  import SearchField from "$ui/shared/search-field.svelte";
+  import { replaceEqualDeep } from "@tanstack/svelte-query";
+  import type { Snippet } from "svelte";
 
   import type {
-    AuthoringContent,
-    ResponseFormat,
-  } from "./conversation-authoring.js";
+    GatheringAnalysisResponse,
+    GatheringParticipantResponse,
+  } from "#lib/api/gathering-analysis.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { rankingEditSummary } from "$components/agora/activity-edit-summary.js";
+  import PolisAnalysis from "$components/agora/polis-analysis/polis-analysis.svelte";
+  import {
+    type ConversationEditorSettings,
+    linkedParticipationSettings,
+  } from "$logic/agora/conversation-settings.js";
+  import type { GatheringResponseFormat } from "$logic/agora/gathering-format.js";
+  import {
+    type LinkedContributionReviewChange,
+    linkedContributionReviews,
+    type LinkedConversation,
+    type LinkedConversationSource,
+    type MappingGenerationStatus,
+    selectedLinkedContributions,
+    updateMappingStatementReview,
+  } from "$logic/agora/linked-conversation.js";
+  import {
+    type RankingConfig,
+    rankingConfigSchema,
+    rankingSourceChoices,
+    rawRankingConfig,
+  } from "$logic/agora/plural-voting.js";
+  import type { PolisAnalysis as PolisAnalysisData } from "$logic/agora/polis-analysis.js";
+  import type { PrioritizationAnalysis } from "$logic/agora/prioritization-analysis.js";
+  import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
+  import ConversationMethodPanel from "$ui/agora/conversation-method-panel.svelte";
+  import ConversationSummaryPanel from "$ui/agora/conversation-summary-panel.svelte";
+  import GatheringResponseFormatSummary from "$ui/agora/gathering-response-format-summary.svelte";
+  import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
+  import type { LinkedConversationCreditView } from "$ui/agora/view-types.js";
+  import EmptyState from "$ui/shared/empty-state.svelte";
+  import Metrics from "$ui/shared/metrics.svelte";
+  import Panel from "$ui/shared/panel.svelte";
+
+  import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
+  import ActivityChangeReview from "./activity-change-review.svelte";
+  import {
+    type ActivityChangeReviewHandle,
+    changedPluralVotingMappings,
+  } from "./close-activity-selection.svelte.js";
+  import type { AuthoringContent } from "./conversation-authoring.js";
   import ConversationMethodGuide from "./conversation-method-guide.svelte";
   import type {
-    ConversationSettings,
     ConversationSettingsTarget,
     SettingsField,
     WorkspaceTab,
   } from "./conversation-settings.js";
+  import GatheringAnalysisReport from "./gathering-analysis-report.svelte";
   import GatheringResponseFormatEditor from "./gathering-response-format-editor.svelte";
-  import type {
-    ActivityReview,
-    ModerationOpinion,
-  } from "./opinion-moderation.js";
+  import GatheringResponseList from "./gathering-response-list.svelte";
+  import LinkedContributionList from "./linked-contribution-list.svelte";
+  import LinkedConversationPicker from "./linked-conversation-picker.svelte";
   import OpinionModerationFeed from "./opinion-moderation-feed.svelte";
-  import { createSampleModerationOpinions } from "./sample-moderation-opinions.js";
+  import PluralVotingEditor from "./plural-voting-editor.svelte";
+  import PrioritizationAnalysisView from "./prioritization-analysis-view.svelte";
+  import PrioritizationHelp from "./prioritization-help.svelte";
+  import PrioritizationMethodGuide from "./prioritization-method-guide.svelte";
+  import type { ResolveRankingSource } from "./ranking-source-navigation.js";
+  import type { SampleOpinionReview } from "./sample-moderation-opinions.js";
   import SeedContentPanel from "./seed-content-panel.svelte";
+  import SurveyResultsUnavailable from "./survey-results-unavailable.svelte";
+  import { getWorkspaceTitleObserver } from "./workspace-page-header.js";
 
   let {
     settings,
-    onapply,
+    projectSurvey,
+    resolveSource,
+    dirty,
+    onparticipation,
     onedit,
     section,
-    review,
+    polisAnalysis,
+    exportAction,
+    prioritizationAnalysis,
+    gatheringParticipantResponses,
+    linkedSources,
+    projectSources,
+    mappingGenerationStatus,
+    publishedCredit,
+    onlinkedconversation,
+    getSampleOpinionReview,
     pending,
     status,
     content,
     onchange,
-    onnextactivity,
+    nextActivity,
   }: {
-    settings: ConversationSettings;
-    onapply: (value: ConversationSettings) => Promise<boolean>;
+    settings: ConversationEditorSettings;
+    projectSurvey: ProjectSurvey | undefined;
+    resolveSource?: ResolveRankingSource;
+    dirty: boolean;
+    onparticipation: (
+      value: ConversationEditorSettings["participation"],
+      closeMappingIds?: string[],
+    ) => boolean;
     onedit: (target: ConversationSettingsTarget) => void;
     section: WorkspaceTab;
-    review: ActivityReview;
+    polisAnalysis: PolisAnalysisData | undefined;
+    exportAction: Snippet;
+    prioritizationAnalysis: PrioritizationAnalysis | undefined;
+    gatheringParticipantResponses: readonly GatheringParticipantResponse[];
+    linkedSources: readonly LinkedConversationSource[];
+    projectSources: readonly LinkedConversationSource[];
+    mappingGenerationStatus: MappingGenerationStatus;
+    publishedCredit: LinkedConversationCreditView | undefined;
+    onlinkedconversation: (input: {
+      link: LinkedConversation | undefined;
+      participation: ConversationEditorSettings["participation"];
+    }) => boolean;
+    getSampleOpinionReview: () => SampleOpinionReview;
     pending: boolean;
     status: "draft" | "open" | "closed";
     content: AuthoringContent;
-    onchange: (content: AuthoringContent) => Promise<boolean>;
-    onnextactivity: () => Promise<boolean>;
+    onchange: (content: AuthoringContent) => boolean;
+    nextActivity: Snippet;
   } = $props();
   const created = $derived(status !== "draft");
+  const observeTitle = getWorkspaceTitleObserver();
+  const configuredSurveyQuestions = $derived([
+    ...(projectSurvey?.questions ?? []),
+    ...(settings.settings?.activitySurvey?.questions ?? []),
+  ]);
+  const hasConfiguredSurvey = $derived(configuredSurveyQuestions.length > 0);
   const configLocked = $derived(created || pending);
   let failed = $state(false);
-  async function saveSettings(value: ConversationSettings) {
-    failed = false;
-    failed = !(await onapply(value));
+  let saveReview = $state.raw<ActivityChangeReviewHandle>();
+  async function changeRanking(rankingConfig: RankingConfig) {
+    const opening = settings;
+    const participation = opening.participation;
+    if (participation.kind !== "prioritizing" || participation.method !== "qv")
+      return false;
+    if (created) return stageParticipation({ ...participation, rankingConfig });
+    const parsed = rankingConfigSchema.safeParse(rankingConfig);
+    if (!parsed.success) {
+      failed = true;
+      return false;
+    }
+    const next = { ...participation, rankingConfig: parsed.data };
+    const previous = participation.rankingConfig ?? rawRankingConfig();
+    if (replaceEqualDeep(previous, next.rankingConfig) === previous)
+      return true;
+    const rows = rankingEditSummary({
+      previous,
+      next: next.rankingConfig,
+      sourceChoices: rankingSourceChoices({
+        projectSurvey,
+        activitySurvey: settings.settings?.activitySurvey,
+        projectSources,
+        linkedSourceId: settings.linkedConversation?.sourceId,
+      }),
+    });
+    if (!rows.length) {
+      failed = true;
+      return false;
+    }
+    const sources = changedPluralVotingMappings({
+      linkedSourceId: settings.linkedConversation?.sourceId,
+      previous,
+      next: next.rankingConfig,
+      sources: projectSources,
+    });
+    const closeMappingIds = await saveReview?.choose({ rows, sources });
+    if (!closeMappingIds) return undefined;
+    if (opening !== settings || pending) {
+      failed = true;
+      return false;
+    }
+    const saved = onparticipation(next, closeMappingIds);
+    failed = !saved;
+    return saved;
+  }
+  function stageParticipation(
+    value: ConversationEditorSettings["participation"],
+  ) {
+    const saved = onparticipation(value);
+    failed = !saved;
+    return saved;
   }
   const kind = $derived(settings.participation.kind);
   function edit({ field, event }: { field: SettingsField; event: MouseEvent }) {
@@ -70,22 +197,23 @@
     });
   }
   type Display = "feed" | "deck";
-  let savingDisplay = $state<Display>();
-  async function selectDisplay(display: Display) {
+  function selectDisplay(display: Display) {
     if (pending || settings.participation.kind !== "polis") return;
-    // Native radios change before persistence finishes. Drive the temporary
-    // selection explicitly so a rejected write also restores the checked input.
-    savingDisplay = display;
-    try {
-      await saveSettings({
-        ...settings,
-        participation: { ...settings.participation, display },
-      });
-    } finally {
-      savingDisplay = undefined;
-    }
+    stageParticipation({ ...settings.participation, display });
   }
-  type Method = "pairwise" | "bws" | "qv";
+  function selectMethod(method: PrioritizationMethod) {
+    if (configLocked || settings.participation.kind !== "prioritizing") return;
+    if (method === settings.participation.method) {
+      failed = false;
+      return;
+    }
+    stageParticipation({
+      ...settings.participation,
+      method,
+      rankingConfig:
+        method === "qv" ? settings.participation.rankingConfig : undefined,
+    });
+  }
   const amending = $derived(
     settings.participation.kind === "gathering" &&
       settings.participation.gatheringMode === "amend",
@@ -106,73 +234,109 @@
       disabled: configLocked,
     },
   ] as const);
-  const fields = $derived(content.format);
-  async function setFormat(format: ResponseFormat) {
-    if (configLocked) return;
+  const link = $derived(settings.linkedConversation);
+  const source = $derived(
+    link ? linkedSources.find((item) => item.id === link.sourceId) : undefined,
+  );
+  const fields = $derived(
+    !created && amending ? (source?.responseFormat ?? []) : content.format,
+  );
+  const amendmentInputs = $derived(
+    amending && !created && link && source
+      ? selectedLinkedContributions({ source, link, targetType: "gathering" })
+      : [],
+  );
+  const reviews = $derived(
+    kind !== "gathering" &&
+      !created &&
+      link &&
+      (mappingGenerationStatus !== "unprepared" || link.mappingGeneration) &&
+      source
+      ? linkedContributionReviews({
+          selected: selectedLinkedContributions({
+            source,
+            link,
+            targetType: kind,
+          }),
+          targetType: kind,
+          previous: link,
+        })
+      : [],
+  );
+  const linkedItems = $derived(
+    kind !== "gathering" && !created && link && source
+      ? {
+          sourceId: source.id,
+          rows: reviews.filter((row) => row.accepted),
+          onchange: changeLinkedItem,
+        }
+      : undefined,
+  );
+  function changeLinkedItem(review: LinkedContributionReviewChange) {
+    if (!link || kind === "gathering" || configLocked) return false;
+    const current = reviews.find((row) => row.id === review.id);
+    if (!current) return false;
+    if (kind === "polis")
+      return setLink(updateMappingStatementReview({ link, review, current }));
+    const otherReviews = link.reviews.filter((row) => row.id !== review.id);
+    return setLink({
+      ...link,
+      reviews:
+        review.accepted &&
+        review.content === current.latestContent &&
+        review.originalContent === current.latestContent &&
+        review.originalContent === current.originalContent
+          ? otherReviews
+          : [...otherReviews, review],
+    });
+  }
+  const seedGatheringResponses = $derived(
+    content.responses.map(({ id, answers }): GatheringAnalysisResponse => ({
+      responseSlugId: id,
+      answers,
+      isSeed: true,
+    })),
+  );
+  function setLink(next: LinkedConversation | undefined) {
+    if (configLocked) return false;
+    const participation = settings.participation;
+    const newSource =
+      next && next.sourceId !== link?.sourceId
+        ? linkedSources.find((item) => item.id === next.sourceId)
+        : undefined;
+    return onlinkedconversation({
+      link: next,
+      participation: newSource
+        ? linkedParticipationSettings({ participation, source: newSource })
+        : participation,
+    });
+  }
+  const gatheringResponses = $derived([
+    ...seedGatheringResponses,
+    ...gatheringParticipantResponses,
+  ]);
+  function setFormat(format: GatheringResponseFormat) {
+    if (configLocked) return false;
     const kept = new Set(format.map((f) => f.fieldId));
-    failed = !(await onchange({
+    return onchange({
       ...content,
       format,
       responses: content.responses.map((r) => ({
         ...r,
         answers: r.answers.filter((a) => kept.has(a.fieldId)),
       })),
-    }));
+    });
   }
-  const authored = $derived(
-    content.statements.map(
-      (row): ModerationOpinion => ({
-        opinionSlugId: row.id,
-        isSeed: true,
-        text: row.title,
-        move: review.authored.get(row.id),
-      }),
-    ),
+  const qv = $derived(
+    settings.participation.kind === "prioritizing" &&
+      settings.participation.method === "qv",
   );
-  let responseQuery = $state("");
-  const formattedResponses = $derived(
-    content.responses
-      .map((row) => {
-        const answers = new Map(row.answers.map((a) => [a.fieldId, a.value]));
-        return {
-          id: row.id,
-          fields: content.format.flatMap((field) => {
-            const answer = answers.get(field.fieldId);
-            return answer
-              ? [{ fieldId: field.fieldId, label: field.label, answer }]
-              : [];
-          }),
-        };
-      })
-      .filter((row) => row.fields.length > 0),
-  );
-  const responseNeedle = $derived(responseQuery.trim().toLocaleLowerCase());
-  const responseCards = $derived(
-    responseNeedle
-      ? formattedResponses.filter((row) =>
-          row.fields.some((field) =>
-            field.answer.toLocaleLowerCase().includes(responseNeedle),
-          ),
-        )
-      : formattedResponses,
-  );
-  let nextStep = $state(true),
-    starting = $state(false),
-    nextFailed = $state(false);
-  async function startNext() {
-    if (starting) return;
-    starting = true;
-    nextFailed = false;
-    try {
-      nextFailed = !(await onnextactivity());
-    } catch {
-      nextFailed = true;
-    } finally {
-      starting = false;
-    }
-  }
-  const exampleOpinions = $derived(
-    createSampleModerationOpinions(review.example.get),
+  const showModerationExample = $derived(
+    settings.participation.kind === "polis" ||
+      (settings.participation.kind === "prioritizing" &&
+        !!settings.participation.method &&
+        !qv &&
+        settings.participation.allowParticipantStatements),
   );
   const dir = $derived(getTextDirection());
   const displayItems = $derived([
@@ -189,33 +353,20 @@
       icon: "panel",
     },
   ] as const);
-  const methodItems = $derived([
-    {
-      value: "pairwise",
-      label: m.draft_preview_pairwise(),
-      description: m.draft_preview_pairwise_help(),
-      icon: "list",
-    },
-    {
-      value: "bws",
-      label: m.draft_preview_bws(),
-      description: m.draft_preview_bws_help(),
-      icon: "check",
-    },
-    {
-      value: "qv",
-      label: m.draft_preview_qv(),
-      description: m.authoring_qv_help(),
-      icon: "prioritizing",
-    },
-  ] as const);
+  const methodItems = $derived(prioritizationMethodChoices());
 </script>
 
 {#if section === "setup"}
   {#if failed}<p role="alert">{m.authoring_action_failed()}</p>{/if}
   <ConversationSummaryPanel
+    titleRegionAttachment={observeTitle({ title: settings.title })}
+    {dirty}
     {kind}
+    method={settings.participation.kind === "prioritizing"
+      ? settings.participation.method
+      : undefined}
     {status}
+    {nextActivity}
     title={settings.title}
     description={settings.description}
     oneditname={(event: MouseEvent) => {
@@ -229,31 +380,49 @@
     <ConversationMethodPanel
       title={m.draft_preview_display()}
       items={displayItems.map((item) => ({ ...item, disabled: pending }))}
-      selected={savingDisplay ?? settings.participation.display}
+      selected={settings.participation.display}
       onselect={selectDisplay}
       >{#snippet actions()}<ConversationMethodGuide
-          {kind}
+          kind="polis"
           {dir}
         />{/snippet}</ConversationMethodPanel
     >
   {:else if settings.participation.kind === "prioritizing"}
+    {@const participation = settings.participation}
+    {@const selectedMethod = participation.method}
     <ConversationMethodPanel
       title={m.draft_preview_method()}
       description={m.project_detail_prioritization_description()}
       items={methodItems.map((item) => ({ ...item, disabled: configLocked }))}
-      selected={settings.participation.method}
-      onselect={(method: Method) => {
-        if (!configLocked && settings.participation.kind === "prioritizing")
-          void saveSettings({
-            ...settings,
-            participation: { ...settings.participation, method },
-          });
-      }}
-      >{#snippet actions()}<ConversationMethodGuide
-          {kind}
+      selected={selectedMethod}
+      onselect={selectMethod}
+      >{#snippet actions()}<PrioritizationMethodGuide
+          {selectedMethod}
           {dir}
         />{/snippet}</ConversationMethodPanel
     >
+    {#if selectedMethod === "qv"}
+      <Panel appearance="activity">
+        <PluralVotingEditor
+          heading="h2"
+          config={participation.rankingConfig}
+          {projectSources}
+          {projectSurvey}
+          activitySurvey={settings.settings?.activitySurvey}
+          linkedSourceId={link?.sourceId}
+          disabled={pending}
+          {dir}
+          onchange={changeRanking}
+        >
+          {#snippet saveConfirmation()}
+            {#if !created}<ActivityChangeReview
+                bind:this={saveReview}
+                {dir}
+              />{/if}
+          {/snippet}
+        </PluralVotingEditor>
+      </Panel>
+    {/if}
   {:else}
     <ConversationMethodPanel
       title={m.authoring_gather_format()}
@@ -261,172 +430,205 @@
       items={gatheringItems}
       selected={settings.participation.gatheringMode}
       onselect={(gatheringMode: "new" | "amend") => {
-        if (!configLocked && settings.participation.kind === "gathering")
-          void saveSettings({
-            ...settings,
-            participation: { ...settings.participation, gatheringMode },
-          });
+        if (!configLocked && settings.participation.kind === "gathering") {
+          const participation = { ...settings.participation, gatheringMode };
+          if (gatheringMode === "new" && link)
+            failed = !onlinkedconversation({ link: undefined, participation });
+          else stageParticipation(participation);
+        }
       }}
     >
-      {#snippet actions()}<ConversationMethodGuide {kind} {dir} />{/snippet}
+      {#snippet actions()}<ConversationMethodGuide
+          kind="gathering"
+          {dir}
+        />{/snippet}
     </ConversationMethodPanel>
-    {#if amending}
-      <Panel title={`${m.gather_amend_responses()} (0)`} appearance="activity"
-        ><p>{m.gather_amend_empty()}</p></Panel
-      >
-    {:else}
-      <Panel
-        title={m.draft_preview_format()}
-        description={m.gathering_format_help()}
-        appearance="activity"
-      >
-        {#if fields.length}
-          <ol class="mb-4 grid list-none gap-2 wrap-anywhere">
-            {#each fields as field, i (field.fieldId)}
-              <li class="rounded-lg bg-sky-lightest px-4 py-3">
-                <small class="block text-ink-light"
-                  >{m.gathering_format_field({ number: i + 1 })}</small
-                ><strong>{field.label}</strong> · {field.characterLimit ===
-                gatheringAnswerLimits.short
-                  ? m.gathering_format_short()
-                  : field.characterLimit === gatheringAnswerLimits.long
-                    ? m.gathering_format_long()
-                    : m.gathering_format_custom()} · {m.gathering_format_limit()}:
-                {field.characterLimit}{#if field.required}
-                  · {m.gathering_format_required()}{/if}
-              </li>
-            {/each}
-          </ol>
-        {/if}
+    {#if !amending}
+      <GatheringResponseFormatSummary {fields}>
         <GatheringResponseFormatEditor
           {fields}
           {dir}
           disabled={configLocked}
           onsave={setFormat}
         />
-      </Panel>
+      </GatheringResponseFormatSummary>
     {/if}
   {/if}
-  {#if !amending}<SeedContentPanel
-      {content}
+  {#if (kind !== "gathering" || amending) && (!created || link)}
+    {#key created}
+      <LinkedConversationPicker
+        sources={linkedSources}
+        targetType={kind}
+        preparingMappingStatements={mappingGenerationStatus === "preparing"}
+        {link}
+        {pending}
+        mode={created
+          ? {
+              kind: "published",
+              targetTitle: settings.title,
+              credit: publishedCredit ?? { source: undefined },
+            }
+          : { kind: "draft", onchange: setLink }}
+      />
+    {/key}
+  {/if}
+  {#if amending && fields.length}
+    <GatheringResponseFormatSummary {fields} />
+  {/if}
+  {#if !amending || fields.length}<SeedContentPanel
+      content={amending && !created ? { ...content, format: fields } : content}
+      activityTitle={settings.title}
+      activityBody={settings.description}
       participation={settings.participation}
+      comparisonSubmissionsLocked={source?.conversationType === "gathering"}
+      linkedSourceId={link?.sourceId}
+      {linkedItems}
+      preparingMappingStatements={mappingGenerationStatus === "preparing"}
       {pending}
       {status}
       {dir}
-      {onchange}
-      onparticipation={(
-        participation: ConversationSettings["participation"],
-      ) => {
-        return onapply({ ...settings, participation });
-      }}
+      onchange={(next: AuthoringContent) =>
+        onchange(
+          amending && !created ? { ...next, format: content.format } : next,
+        )}
+      {onparticipation}
     />{/if}
 {:else if section === "moderation"}
-  {#if kind === "gathering"}
+  {#if settings.participation.kind === "gathering"}
+    <GatheringResponseList
+      notice={status === "closed"
+        ? m.moderation_submissions_closed()
+        : settings.participation.allowNewResponses
+          ? undefined
+          : m.gathering_moderation_submissions_off()}
+      responses={gatheringParticipantResponses}
+      responseFormat={fields}
+    />
+  {:else if settings.participation.kind === "prioritizing"}
     <Panel
-      title={m.opinion_feed_title()}
-      description={m.authoring_gather_review()}
+      title={m.prioritization_participant_statements()}
       appearance="activity"
     >
-      {#if amending}<p>
-          {m.gather_amend_empty()}
-        </p>{:else if content.responses.length}
-        <SearchField
-          label={m.authoring_search_responses()}
-          bind:value={responseQuery}
+      {#if qv || status === "closed" || !settings.participation.method}
+        <EmptyState
+          icon="message"
+          title={m.prioritization_moderation_empty()}
+          description={qv
+            ? m.qv_moderation_empty_help()
+            : status === "closed"
+              ? m.moderation_submissions_closed()
+              : m.prioritization_analysis_choose_method()}
         />
-        <div class="mt-4 grid gap-3 border-t border-sky-lighter pt-4">
-          {#each responseCards as row (row.id)}
-            <article
-              class="rounded-xl border border-sky-lighter bg-sky-white p-4"
-            >
-              <dl class="grid gap-3">
-                {#each row.fields as field (field.fieldId)}
-                  <div>
-                    <dt class="text-sm text-ink-light">{field.label}</dt>
-                    <dd class="wrap-anywhere whitespace-pre-wrap">
-                      {field.answer}
-                    </dd>
-                  </div>
-                {/each}
-              </dl>
-            </article>
-          {:else}<p role="status">
-              {m.authoring_no_matching_responses()}
-            </p>{/each}
-        </div>
-      {:else}<p>{m.authoring_no_content()}</p>{/if}
+      {:else if !settings.participation.allowParticipantStatements}
+        <EmptyState
+          icon="message"
+          title={m.prioritization_submissions_off()}
+          description={m.prioritization_enable_in_setup()}
+        />
+      {:else}
+        <EmptyState
+          icon="message"
+          title={m.prioritization_no_submissions_yet()}
+          description={m.prioritization_moderation_empty_help()}
+        />
+      {/if}
     </Panel>
-  {:else}
-    <OpinionModerationFeed
-      {dir}
-      heading={m.authoring_moderation_example()}
-      description={m.moderation_sample_explanation()}
-      opinions={exampleOpinions}
-      onmove={review.example.move}
-    />
-    {#if authored.length}
+  {/if}
+  {#if showModerationExample}
+    {@const review = getSampleOpinionReview()}
+    {#key review}
       <OpinionModerationFeed
         {dir}
-        heading={m.moderation_activity_seeds()}
-        opinions={authored}
-        description={m.moderation_local_history()}
-        onmove={pending ? undefined : review.authored.move}
+        comparisons={kind === "prioritizing"}
+        heading={m.authoring_moderation_example()}
+        opinions={review.opinions}
+        onmove={review.move}
+        onundo={review.undo}
       />
-    {/if}
+    {/key}
   {/if}
-{:else}
-  <Panel title={m.authoring_responses()} appearance="activity">
-    <Metrics
-      items={[
-        {
-          label:
-            kind === "gathering"
-              ? m.authoring_seed_responses()
-              : m.authoring_seed_opinions(),
-          value: String(
-            kind === "gathering"
-              ? content.responses.length
-              : content.statements.length,
-          ),
-        },
-        { label: m.authoring_responses(), value: "—" },
-        { label: m.authoring_participants(), value: "—" },
-      ]}
+{:else if kind === "polis"}
+  {#if created && polisAnalysis}
+    <PolisAnalysis
+      {configuredSurveyQuestions}
+      data={polisAnalysis}
+      access={{ audience: "facilitator" }}
+      {exportAction}
+      preferredOpinionGroupCount={settings.settings
+        ?.preferredOpinionGroupCount ?? undefined}
+      closed={status === "closed"}
     />
-    {#if created && kind === "polis" && nextStep}
-      <div
-        class="
-          mt-4 flex items-center justify-between rounded-lg bg-sky-lightest
-          p-1.5
-        "
-      >
-        <Button
-          size="control"
-          variant="quiet"
-          disabled={starting}
-          onclick={startNext}>{m.authoring_next_activity()}</Button
-        ><Button
-          size="icon"
-          variant="quiet"
-          aria-label={m.workspace_dialog_close()}
-          onclick={() => (nextStep = false)}>×</Button
-        >
-      </div>
-      {#if nextFailed}<p role="alert">
-          {m.project_workspace_activity_create_error()}
-        </p>{/if}
-    {/if}
+  {:else}
+    <Panel appearance="activity">
+      <p class="text-ink-light">
+        {created
+          ? m.authoring_no_results()
+          : m.draft_preview_analysis_unavailable()}
+      </p>
+    </Panel>
+    {@render exportAction()}
+    {#if created && hasConfiguredSurvey}<SurveyResultsUnavailable />{/if}
+  {/if}
+{:else if amending && !created && source}
+  <Panel title={m.linked_picker_scope()} appearance="activity">
+    <LinkedContributionList {source} contributions={amendmentInputs} />
   </Panel>
-  <Panel title={m.draft_preview_analysis()} appearance="activity"
-    ><p
-      class="
-        min-h-32 border-t border-sky-lighter pt-4 text-ink-light
-        md:min-h-80
-      "
-    >
-      {created
+{:else if kind === "gathering"}
+  <GatheringAnalysisReport
+    {hasConfiguredSurvey}
+    responseFormat={fields}
+    access={{ audience: "facilitator", responses: gatheringResponses }}
+    emptyDescription={amending
+      ? m.gather_amend_empty()
+      : created
         ? m.authoring_no_results()
         : m.draft_preview_analysis_unavailable()}
-    </p></Panel
-  >
+  />
+{:else if settings.participation.kind === "prioritizing"}
+  {#if prioritizationAnalysis}
+    {#key prioritizationAnalysis.method}
+      <PrioritizationAnalysisView
+        {resolveSource}
+        {hasConfiguredSurvey}
+        sample={prioritizationAnalysis}
+        access={{ audience: "facilitator", status }}
+      />
+    {/key}
+  {:else if qv}
+    {@const allowOpposition = settings.participation.allowOpposition}
+    <Panel title={m.comparison_analysis_community()} appearance="activity">
+      {#snippet actions()}
+        <PrioritizationHelp topic="community" method="qv" {allowOpposition} />
+      {/snippet}
+      <p
+        >{status === "closed"
+          ? m.authoring_no_results()
+          : m.qv_analysis_open()}</p
+      >
+    </Panel>
+    {#if hasConfiguredSurvey}<SurveyResultsUnavailable />{/if}
+  {:else}
+    {#if created}
+      <Panel title={m.authoring_responses()} appearance="activity">
+        <Metrics
+          items={[
+            { label: m.authoring_participants(), value: undefined },
+            { label: m.authoring_responses(), value: undefined },
+            {
+              label: m.prioritization_analysis_statements(),
+              value: content.statements.length,
+            },
+          ]}
+        />
+      </Panel>
+    {/if}
+    <Panel title={m.draft_preview_analysis()} appearance="activity">
+      <p
+        >{settings.participation.method
+          ? m.authoring_no_results()
+          : m.prioritization_analysis_choose_method()}</p
+      >
+    </Panel>
+    {#if created && hasConfiguredSurvey}<SurveyResultsUnavailable />{/if}
+  {/if}
 {/if}

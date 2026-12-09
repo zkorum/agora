@@ -448,12 +448,10 @@ export function buildSurveyAggregateResultRows({
     );
 
     const participantStates = getCountedParticipantStates({ context });
-    const countedParticipantStates = activeSurveyConfig.isOptional
-        ? participantStates
-        : participantStates.filter(
-              (participantState) =>
-                  participantState.surveyGate.status === "complete_valid",
-          );
+    const countedParticipantStates = participantStates.filter(
+        (participantState) =>
+            participantState.surveyGate.status === "complete_valid",
+    );
     const suppressedRows: PublicSurveyAggregateRow[] = [];
     const fullRows: PublicSurveyAggregateRow[] = [];
     let hasPublicAggregateSuppressionEnabled = false;
@@ -474,7 +472,6 @@ export function buildSurveyAggregateResultRows({
                     participantState.surveyState.answersByQuestionId.get(
                         question.id,
                     ),
-                surveyIsOptional: activeSurveyConfig.isOptional,
             });
             if (
                 formItem.isCurrentAnswerValid &&

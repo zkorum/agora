@@ -1,6 +1,7 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -68,7 +69,7 @@
         <FaqDisclosure level="group" label={group.title}>
           {#snippet heading()}
             <span>
-              <Text size="xl" weight="bold" element="span"
+              <Text size="title-sm" weight="bold" element="span"
                 ><GradientText>{group.title}</GradientText></Text
               >
               <Text
@@ -76,7 +77,8 @@
                 weight="bold"
                 element="span"
                 class="mt-1 block text-muted-foreground"
-                >{group.items.length} {faqContent.questionCountLabel}</Text
+                >{formatAmount(group.items.length)}
+                {faqContent.questionCountLabel}</Text
               >
             </span>
           {/snippet}

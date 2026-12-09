@@ -2,7 +2,6 @@
   <div class="innerContainer">
     <PostMetadata
       :poster-user-name="extendedPostData.metadata.authorUsername"
-      :author-username="extendedPostData.metadata.authorUsername"
       :created-at="new Date(extendedPostData.metadata.createdAt)"
       :is-edited="extendedPostData.metadata.isEdited"
       :post-slug-id="extendedPostData.metadata.conversationSlugId"

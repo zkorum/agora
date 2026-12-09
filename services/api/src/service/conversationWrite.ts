@@ -6,7 +6,6 @@ import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type {
-    CreateNewConversationRequest,
     CreateNewConversationResponse,
     UpdateConversationRequest,
     UpdateConversationResponse,
@@ -40,6 +39,7 @@ import {
 } from "./translationLanguageSetting.js";
 import type { ValkeyRef } from "./valkeyRef.js";
 import type { VoteBuffer } from "./voteBuffer.js";
+import type { ConversationCreationInput } from "./conversationDraftContent.js";
 
 export function createConversationWriteService({
     db,
@@ -81,12 +81,13 @@ export function createConversationWriteService({
         displayLanguage,
         draft,
     }: {
-        request: CreateNewConversationRequest;
+        request: ConversationCreationInput;
         userId: string;
         displayLanguage: SupportedDisplayLanguageCodes;
         draft?: {
             target: { projectId: number; organizationId: number };
             claim: ClaimDraftPublication;
+            linkedItemCount: number;
             projectLanguageSettings:
                 | InheritableProjectLanguageSettingsInput
                 | undefined;
@@ -197,6 +198,8 @@ export function createConversationWriteService({
             isImporting: false,
             googleCloudCredentials,
             valkey: valkeyRef.current,
+            voteBuffer,
+            linkedItemCount: draft?.linkedItemCount,
             claimDraftPublication:
                 draft === undefined
                     ? undefined

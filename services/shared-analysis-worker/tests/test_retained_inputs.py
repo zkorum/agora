@@ -526,6 +526,7 @@ def test_frame_size_bound_accepts_full_width_database_identifiers() -> None:
         participant_count=1,
         vote_count=1,
         payload=prepared.payload,
+        vote_revision_digest=prepared.vote_revision_digest,
     )
     retained = parse_retained_analysis_input(stored)
     assert retained.opinions == tuple(prepared.opinions)

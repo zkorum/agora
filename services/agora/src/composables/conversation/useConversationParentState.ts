@@ -82,12 +82,13 @@ export function useConversationParentState({
   const { isAuthInitialized } = storeToRefs(authStore);
 
   // Use TanStack Query for conversation data
+  const conversationSlugId = computed(() =>
+    getSingleRouteParam(
+      "postSlugId" in route.params ? route.params.postSlugId : undefined
+    )
+  );
   const conversationQuery = useConversationQuery({
-    conversationSlugId: computed(() =>
-      getSingleRouteParam(
-        "postSlugId" in route.params ? route.params.postSlugId : undefined
-      )
-    ),
+    conversationSlugId,
     enabled: computed(() => isAuthInitialized.value),
   });
 

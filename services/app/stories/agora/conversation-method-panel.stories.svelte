@@ -22,21 +22,21 @@
           label: "Pairwise",
           description:
             "Participants compare two ideas at a time and choose the one they prefer.",
-          icon: "list",
+          icon: "pairwise",
         },
         {
           value: "bws",
           label: "Best – Worst",
           description:
             "Participants see four statements at a time and choose the one they most and least support.",
-          icon: "check",
+          icon: "bws",
         },
         {
           value: "qv",
           label: "Quadratic voting",
           description:
             "Participants distribute credits across all the ideas to show how strongly they support or oppose each one.",
-          icon: "prioritizing",
+          icon: "qv",
           disabled: true,
         },
       ],

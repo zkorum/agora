@@ -8,6 +8,7 @@ import {
     organizationMembershipTable,
     phoneTable,
     surveyResponseTable,
+    projectSurveyAnswerTable,
     comparisonResponseTable,
     userDisplayLanguageTable,
     userSpokenLanguagesTable,
@@ -345,6 +346,37 @@ export async function mergeGuestIntoVerifiedUser({
 
     // Keep whole private response/session roots. Never synthesize survey answers
     // or concatenate adaptive ranking sessions across conflicting accounts.
+    const destinationProjectAnswers = alias(
+        projectSurveyAnswerTable,
+        "destination_project_answers",
+    );
+    await db
+        .update(projectSurveyAnswerTable)
+        .set({ userId: verifiedUserId })
+        .where(
+            and(
+                eq(projectSurveyAnswerTable.userId, guestUserId),
+                notExists(
+                    db
+                        .select({
+                            projectId: destinationProjectAnswers.projectId,
+                        })
+                        .from(destinationProjectAnswers)
+                        .where(
+                            and(
+                                eq(
+                                    destinationProjectAnswers.userId,
+                                    verifiedUserId,
+                                ),
+                                eq(
+                                    destinationProjectAnswers.projectId,
+                                    projectSurveyAnswerTable.projectId,
+                                ),
+                            ),
+                        ),
+                ),
+            ),
+        );
     const destinationResponse = alias(
         surveyResponseTable,
         "merge_destination_response",

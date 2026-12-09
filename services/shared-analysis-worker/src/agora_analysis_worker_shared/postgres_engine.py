@@ -24,6 +24,7 @@ def create_postgres_engine(
     statement_timeout_seconds: int | None = None,
     idle_transaction_timeout_seconds: int | None = None,
     application_name: str | None = None,
+    require_writer: bool = False,
 ) -> Engine:
     url = make_url(connection_string)
     if url.drivername in {"postgres", "postgresql"}:
@@ -44,6 +45,9 @@ def create_postgres_engine(
     )
     if application_name is not None and "application_name" not in url.query:
         url = url.update_query_dict({"application_name": application_name})
+    if require_writer:
+        # libpq checks every new connection, including after failover.
+        url = url.update_query_dict({"target_session_attrs": "read-write"})
     server_options: list[str] = []
     if statement_timeout_seconds is not None:
         server_options.append(f"-c statement_timeout={statement_timeout_seconds * 1000}")

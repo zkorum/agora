@@ -8,6 +8,7 @@ import {
 } from "./conversationParticipationMode.js";
 import {
     conversationContentTable,
+    conversationLinkTable,
     conversationTable,
     userTable,
     opinionTable,
@@ -66,6 +67,7 @@ import {
 } from "./conversationDisplayCounts.js";
 
 interface FetchedPostItem {
+    conversationId: number;
     conversationData: ExtendedConversation;
     conversationContentId: number;
 }
@@ -257,6 +259,7 @@ export function useCommonPost() {
                     projectTable.participationMode,
                 ),
                 conversationType: conversationTable.conversationType,
+                linkedSourceType: conversationLinkTable.sourceTypeAtPublish,
                 rankingMode: rankingConversationConfigTable.rankingMode,
                 prioritizationType: conversationTable.prioritizationType,
                 allowOpposition: qvConfigTable.allowOpposition,
@@ -295,6 +298,13 @@ export function useCommonPost() {
             .innerJoin(
                 projectTable,
                 eq(projectTable.id, conversationTable.projectId),
+            )
+            .leftJoin(
+                conversationLinkTable,
+                eq(
+                    conversationLinkTable.targetConversationId,
+                    conversationTable.id,
+                ),
             )
             .innerJoin(
                 conversationContentTable,
@@ -625,6 +635,7 @@ export function useCommonPost() {
             };
 
             postItemMap.set(postItem.slugId, {
+                conversationId: postItem.conversationId,
                 conversationContentId: postItem.conversationContentId,
                 conversationData: {
                     metadata: metadata,

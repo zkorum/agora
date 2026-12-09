@@ -2,10 +2,7 @@ import {
   type CountryCode,
   parsePhoneNumberFromString,
 } from "libphonenumber-js/max";
-import {
-  type SupportedCountryCallingCode,
-  zodSupportedCountryCallingCode,
-} from "src/shared/types/zod";
+import type { SupportedCountryCallingCode } from "src/shared/types/zod";
 import { isPhoneNumberTypeSupported } from "src/shared-app-api/phone";
 
 import type { PhoneAuthAvailability } from "./phoneAuthMode";
@@ -47,10 +44,7 @@ export function parsePhoneNumberInput({
   if (parsed?.isValid() !== true) {
     return { success: false, error: "invalid_number" };
   }
-  const callingCode = zodSupportedCountryCallingCode.safeParse(
-    parsed.countryCallingCode
-  );
-  if (!callingCode.success || parsed.country === undefined) {
+  if (parsed.country === undefined) {
     return { success: false, error: "unsupported_country" };
   }
   const availability = availabilityForCountry(parsed.country);
@@ -67,7 +61,7 @@ export function parsePhoneNumberInput({
   return {
     success: true,
     phoneNumber: {
-      countryCallingCode: callingCode.data,
+      countryCallingCode: parsed.countryCallingCode,
       internationalPhoneNumber: parsed.number,
     },
   };

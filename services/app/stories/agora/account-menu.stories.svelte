@@ -34,7 +34,7 @@
   name="Partial actions"
   args={{
     actions: {
-      organizations: () => undefined,
+      organizationsHref: "#organizations",
       logout: undefined,
     },
   }}
@@ -42,6 +42,6 @@
 <Story
   name="Untrusted-looking name"
   args={{
-    user: { name: "<img src=x onerror=alert(1)>", initials: "<J>" },
+    user: { ...workspaceUser, username: "<img src=x onerror=alert(1)>" },
   }}
 />

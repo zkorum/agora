@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
 
   import { navigation, projects, workspaceUser } from "#lib/mock-data.js";
+  import * as m from "#lib/paraglide/messages.js";
   import AppShell from "$ui/agora/app-shell.svelte";
   import type { AppShellProps, WorkspaceActive } from "$ui/agora/view-types.js";
 
@@ -54,9 +55,6 @@
                   },
                 },
               }))}
-              onbacktoproject={() => {
-                set("projects");
-              }}
             >
               {#snippet header()}<span>Header snippet</span>{/snippet}
               <p class="p-6">
@@ -73,5 +71,16 @@
 
 <Story name="Workspace" {template} />
 <Story name="Logged out" args={{ account: undefined }} {template} />
-<Story name="Participant" args={{ participant: true }} {template} />
+<Story
+  name="Participant"
+  args={{
+    participant: true,
+    back: {
+      href: "?id=agora-app-shell--workspace&viewMode=story",
+      destination: m.app_nav_projects(),
+      label: m.project_create_back(),
+    },
+  }}
+  {template}
+/>
 <Story name="RTL" args={{ dir: "rtl" }} {template} />

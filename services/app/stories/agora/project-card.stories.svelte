@@ -11,18 +11,18 @@
     title: "Agora/Project card",
     component: ProjectCard,
     render: template,
-    args: { project: projects[0], onopen: () => undefined },
+    args: { project: projects[0], href: "#project" },
   });
 </script>
 
 {#snippet template({ dir = "ltr", ...args }: Args)}
-  <div {dir} class={args.layout === "list" ? "max-w-225" : "max-w-105"}>
+  <div {dir} class="max-w-105">
     <ProjectCard {...args} />
   </div>
 {/snippet}
 
 <Story name="Grid" />
-<Story name="List" args={{ layout: "list" }} />
+<Story name="Compact directory card" args={{ compact: true }} />
 <Story name="Long title" args={{ project: projects[1] }} />
 <Story
   name="Long description"

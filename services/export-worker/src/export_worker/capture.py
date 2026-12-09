@@ -18,6 +18,7 @@ from sqlalchemy import (
     Double,
     NotNullable,
     SQLColumnExpression,
+    String,
     and_,
     case,
     cast,
@@ -576,18 +577,34 @@ def surveys(
     survey = session.get(m.SurveyAggregateSnapshot, frame.survey_aggregate_snapshot_id)
     if survey is None or survey.conversation_id != job.conversation_id:
         raise SnapshotDeleted
-    config = session.get(m.SurveyConfig, survey.survey_config_id)
-    if config is None or config.deleted_at is not None:
-        return
+    config_id = session.scalar(
+        select(m.SurveyConfig.id).where(
+            m.SurveyConfig.conversation_id == job.conversation_id,
+            m.SurveyConfig.deleted_at.is_(None),
+        )
+    )
+    project_definition = session.scalar(
+        select(m.ProjectSurveyRevision.definition)
+        .join(m.Conversation, m.Conversation.project_id == m.ProjectSurveyRevision.project_id)
+        .where(m.Conversation.id == job.conversation_id)
+        .order_by(m.ProjectSurveyRevision.revision.desc())
+        .limit(1)
+    )
     capture_survey_aggregates(
         session,
         out=out,
-        config_id=survey.survey_config_id,
+        conversation_id=job.conversation_id,
+        config_id=config_id,
         owner=job.owner,
         groups=groups,
         snapshot_id=survey.id,
+        unprotected_project_questions=[
+            UUID(question["id"])
+            for question in (project_definition or {}).get("questions", [])
+            if question.get("isPublicAggregateSuppressionEnabled") is False
+        ],
     )
-    if job.owner:
+    if job.owner and config_id is not None:
         answers = (
             session.get(m.SurveyAggregateSnapshot, survey.source_survey_aggregate_snapshot_id)
             if survey.source_survey_aggregate_snapshot_id
@@ -602,15 +619,30 @@ def capture_survey_aggregates(
     session: Session,
     *,
     out: Capture,
-    config_id: int,
+    conversation_id: int,
+    config_id: int | None,
     owner: bool,
     snapshot_id: int,
     groups: dict[int, tuple[str, int]],
+    unprotected_project_questions: list[UUID],
 ) -> None:
     result, q, opt = m.SurveyAggregateResult, m.SurveyAggregateQuestion, m.SurveyAggregateOption
     current = m.SurveyQuestion
     # Match the report: current privacy settings override the snapshot setting.
-    enforce = false() if owner else current.is_public_aggregate_suppression_enabled
+    enforce = (
+        false()
+        if owner
+        else case(
+            (
+                q.project_question_id.is_not(None),
+                q.project_question_id.not_in(unprotected_project_questions),
+            ),
+            else_=func.coalesce(
+                current.is_public_aggregate_suppression_enabled,
+                q.is_public_aggregate_suppression_enabled,
+            ),
+        )
+    )
     suppressed = and_(enforce, result.is_suppressed)
     aggregate = m.SurveyAggregateSnapshot
     overall = (
@@ -621,8 +653,8 @@ def capture_survey_aggregates(
     query = (
         select(
             result.group_id,
-            q.question_slug_id,
-            opt.option_slug_id,
+            func.coalesce(q.question_slug_id, cast(q.project_question_id, String)),
+            func.coalesce(opt.option_slug_id, cast(opt.project_option_id, String)),
             q.question_text,
             opt.option_text,
             case((enforce, result.suppressed_count), else_=result.full_count),
@@ -633,7 +665,10 @@ def capture_survey_aggregates(
         .select_from(result)
         .join(q, q.id == result.survey_aggregate_question_id)
         .join(opt, opt.id == result.survey_aggregate_option_id)
-        .join(
+        .join(m.Conversation, m.Conversation.id == conversation_id)
+        .join(m.Project, m.Project.id == m.Conversation.project_id)
+        .outerjoin(m.SurveyChoiceCaptureSource, m.SurveyChoiceCaptureSource.id == q.source_id)
+        .outerjoin(
             current,
             and_(
                 current.survey_config_id == config_id,
@@ -642,15 +677,13 @@ def capture_survey_aggregates(
                 current.question_type == "choice",
             ),
         )
-        .join(
-            m.SurveyQuestionOption,
-            and_(
-                m.SurveyQuestionOption.survey_question_id == current.id,
-                m.SurveyQuestionOption.slug_id == opt.option_slug_id,
-                m.SurveyQuestionOption.current_content_id.is_not(None),
-            ),
-        )
         .where(
+            m.Project.deleted_at.is_(None),
+            m.Conversation.deleted_at.is_(None),
+            or_(
+                q.project_question_id.is_(None),
+                m.SurveyChoiceCaptureSource.project_id == m.Project.id,
+            ),
             or_(
                 and_(result.group_id.is_(None), result.survey_aggregate_snapshot_id == overall),
                 and_(

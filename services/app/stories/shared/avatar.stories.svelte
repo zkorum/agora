@@ -21,7 +21,7 @@
   </div>
 {/snippet}
 
-<Story name="Participant" />
+<Story name="Initials" />
 <Story
   name="Organization"
   args={{

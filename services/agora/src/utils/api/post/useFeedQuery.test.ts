@@ -27,7 +27,6 @@ const mocks = vi.hoisted(() => ({
   head: vi.fn<
     (params: {
       sortAlgorithm: "new" | "following";
-      loadPersonalizedData: boolean;
       signal: AbortSignal;
     }) => Promise<FetchFeedHeadResponse>
   >(),
@@ -337,29 +336,6 @@ describe("paged feed requests and cache", () => {
 });
 
 describe("lightweight feed update checks", () => {
-  it("uses the public SSE head directly for public viewers", async () => {
-    const { query, feed } = mountFeed();
-    await vi.waitFor(() => expect(query.isSuccess.value).toBe(true));
-    feed.onPopularConversationUpdate(["new00001"]);
-    expect(feed.hasPendingFollowingTab).toBe(true);
-    expect(mocks.head).not.toHaveBeenCalled();
-    feed.onPopularConversationUpdate([]);
-    expect(feed.hasPendingFollowingTab).toBe(false);
-  });
-
-  it("checks personalized heads before accepting a public SSE hint", async () => {
-    const { query, feed, auth } = mountFeed();
-    auth.setLoginStatus({
-      isKnown: true,
-      userId: "viewer",
-      isRegistered: false,
-    });
-    await vi.waitFor(() => expect(query.isSuccess.value).toBe(true));
-    mocks.head.mockResolvedValueOnce({ topConversationSlugIdList: [] });
-    feed.onPopularConversationUpdate(["muted001"]);
-    await vi.waitFor(() => expect(mocks.head).toHaveBeenCalledTimes(1));
-    expect(feed.hasPendingFollowingTab).toBe(false);
-  });
   it("detects the first conversation after an empty feed without checking unloaded tabs", async () => {
     const { feed } = mountFeed();
     await feed.hasNewPostCheck("new");

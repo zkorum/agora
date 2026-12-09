@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { Script } from "@valkey/valkey-glide";
+import pino from "pino";
+import { and, eq } from "drizzle-orm";
 import { pushSchema } from "drizzle-kit/api-postgres";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -8,6 +10,11 @@ import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fetchQvResults } from "../src/service/qvResults.js";
+import { requestContentTranslation } from "../src/service/contentTranslation.js";
+import {
+    moderateRankingItem,
+    readRankingItemModerationHistory,
+} from "../src/service/rankingItemModeration.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto } from "../src/shared/types/dto.js";
@@ -78,12 +85,14 @@ describe("QV accepted-result fallback", () => {
         calculationId,
         participantCount,
         itemCount = 2,
+        itemSlugs = [],
         includeResults = true,
     }: {
         writer: PostgresJsDatabase;
         calculationId: string;
         participantCount: number;
         itemCount?: number;
+        itemSlugs?: string[];
         includeResults?: boolean;
     }) {
         const snapshot = first(
@@ -103,7 +112,7 @@ describe("QV accepted-result fallback", () => {
         );
         const items = Array.from({ length: itemCount }, (_, position) => ({
             snapshotId: snapshot.id,
-            itemSlugId: randomUUID().slice(0, 8),
+            itemSlugId: itemSlugs[position] ?? randomUUID().slice(0, 8),
             sourceVersion: randomUUID(),
             position,
             title: `Frozen ${position}`,
@@ -285,6 +294,8 @@ describe("QV accepted-result fallback", () => {
                     title: frozen.title,
                     body: frozen.body,
                     bodyPlainText: frozen.body,
+                    content: "<p>Frozen document</p>",
+                    contentPlainText: "Frozen document",
                     conversationContentId:
                         f.conversation.currentContentId ??
                         first(
@@ -349,8 +360,8 @@ describe("QV accepted-result fallback", () => {
                         status: "available",
                         mode: "translated",
                         content: {
-                            title: "Ancienne proposition traduite",
-                            bodyHtml: "Ancienne description traduite",
+                            content:
+                                "<div><strong>Ancienne proposition traduite</strong></div>Ancienne description traduite",
                         },
                         translationControl: expect.objectContaining({
                             status: "completed",
@@ -363,11 +374,261 @@ describe("QV accepted-result fallback", () => {
         expect(JSON.stringify(result)).not.toContain("Newer working edit");
         await db
             .update(schema.qvInputItemTable)
-            .set({ title: "", body: null })
+            .set({ content: "<p>Captured document</p>" })
+            .where(
+                eq(schema.qvInputItemTable.sourceVersion, frozen.sourceVersion),
+            );
+        const mismatched = await fetchQvResults(params);
+        expect(mismatched).toMatchObject({
+            status: "ready",
+            items: expect.arrayContaining([
+                expect.objectContaining({
+                    itemSlugId: frozen.itemSlugId,
+                    displayContent: {
+                        sourceVersion: frozen.sourceVersion,
+                        status: "available",
+                        mode: "original",
+                        content: { content: "<p>Captured document</p>" },
+                        translationControl: null,
+                    },
+                    netUnits: 2,
+                }),
+            ]),
+        });
+        expect(JSON.stringify(mismatched)).not.toContain("Ancienne");
+        await db
+            .update(schema.qvInputItemTable)
+            .set({ content: source.content })
+            .where(
+                eq(schema.qvInputItemTable.sourceVersion, frozen.sourceVersion),
+            );
+        expect(await fetchQvResults(params)).toEqual(result);
+        await db
+            .update(schema.qvInputItemTable)
+            .set({ title: "", body: null, content: null })
             .where(eq(schema.qvInputItemTable.snapshotId, f.snapshot.id));
         const redacted = await fetchQvResults(params);
         expect(JSON.stringify(redacted)).not.toContain("Ancienne");
         expect(JSON.stringify(redacted)).not.toContain("Frozen");
+    });
+
+    it("applies a seed takedown to both served populations without revising their evidence", async () => {
+        const { conversation, snapshot } = await fixture();
+        const read = { db, conversationSlugId: conversation.slugId };
+        const catalogue = await db
+            .select()
+            .from(schema.qvInputItemTable)
+            .where(eq(schema.qvInputItemTable.snapshotId, snapshot.id))
+            .orderBy(schema.qvInputItemTable.position);
+        const hidden = first(catalogue);
+        const other = first(catalogue.slice(1));
+        const totals = schema.qvResultItemTable;
+        await db
+            .update(totals)
+            .set({ rank: 2, supportUnits: 2, netUnits: 1 })
+            .where(
+                and(
+                    eq(totals.snapshotId, snapshot.id),
+                    eq(totals.itemSlugId, other.itemSlugId),
+                ),
+            );
+        const item = first(
+            await db
+                .insert(schema.rankingItemTable)
+                .values({
+                    conversationId: conversation.id,
+                    slugId: hidden.itemSlugId,
+                    isSeed: true,
+                })
+                .returning(),
+        );
+        const parent = first(
+            await db
+                .select()
+                .from(schema.conversationContentTable)
+                .where(
+                    eq(
+                        schema.conversationContentTable.conversationId,
+                        conversation.id,
+                    ),
+                ),
+        );
+        const content = {
+            rankingItemId: item.id,
+            conversationContentId: parent.id,
+            title: hidden.title,
+            body: hidden.body,
+            bodyPlainText: hidden.body,
+            content: "Closing statement",
+            contentPlainText: "Closing statement",
+        };
+        await db
+            .insert(schema.rankingItemContentTable)
+            .values({ ...content, publicId: hidden.sourceVersion });
+        const edit = first(
+            await db
+                .insert(schema.rankingItemContentTable)
+                .values({ ...content, title: "Working edit" })
+                .returning(),
+        );
+        await db
+            .update(schema.rankingItemTable)
+            .set({ currentContentId: edit.id })
+            .where(eq(schema.rankingItemTable.id, item.id));
+        const translation = () =>
+            requestContentTranslation({
+                db,
+                valkey: undefined,
+                queueScript: new Script(""),
+                subject: {
+                    kind: "ranking_item",
+                    conversationSlugId: conversation.slugId,
+                    itemSlugId: hidden.itemSlugId,
+                    sourceVersion: hidden.sourceVersion,
+                },
+                targetLanguageCode: "fr",
+                requestMode: "read_existing",
+                requesterIsSiteModerator: false,
+                now: new Date(),
+                log: pino({ enabled: false }),
+                beforeQueueTranslationWork: async () => {
+                    throw new Error("Unexpected enqueue");
+                },
+            });
+        const live = await requestCorrection({
+            conversationId: conversation.id,
+        });
+        await expect(translation()).resolves.toBeDefined();
+        await stageResult({
+            writer: db,
+            calculationId: live.id,
+            participantCount: 2,
+            itemSlugs: catalogue.map((row) => row.itemSlugId),
+        });
+        // A ready but unactivated replacement is not a publishable legacy fallback.
+        await expect(translation()).resolves.toBeUndefined();
+        await db
+            .update(schema.qvCalculationStateTable)
+            .set({ currentCalculationId: live.id })
+            .where(
+                eq(
+                    schema.qvCalculationStateTable.conversationId,
+                    conversation.id,
+                ),
+            );
+        if (conversation.closedFinalizedAt === null)
+            throw new Error("Missing finalized close");
+        const close = first(
+            await db
+                .insert(schema.conversationAnalysisCloseTable)
+                .values({
+                    conversationId: conversation.id,
+                    closeEpoch: conversation.voteBufferEpoch,
+                    sourceRevision: 1,
+                    finalizedAt: conversation.closedFinalizedAt,
+                })
+                .returning(),
+        );
+        const userId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: userId, username: userId.slice(0, 20) });
+        const moderate = (action: "move" | "hide" | "restore") =>
+            moderateRankingItem({
+                db,
+                userId,
+                method: "qv",
+                valkey: undefined,
+                request: {
+                    conversationSlugId: conversation.slugId,
+                    itemSlugId: item.slugId,
+                    reason: "Platform rules",
+                    action,
+                },
+            });
+        await expect(translation()).resolves.toBeDefined();
+        await expect(moderate("hide")).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        await db
+            .update(schema.userTable)
+            .set({ isSiteModerator: true })
+            .where(eq(schema.userTable.id, userId));
+        await expect(moderate("move")).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        await moderate("hide");
+        await moderate("hide");
+        const history = (viewer?: string) =>
+            readRankingItemModerationHistory({
+                db,
+                userId: viewer,
+                method: "qv",
+                request: { conversationSlugId: conversation.slugId },
+            });
+        expect((await history()).items).toEqual([]);
+        expect((await history(userId)).items).toMatchObject([
+            { itemSlugId: item.slugId, action: "hide" },
+        ]);
+        await db
+            .update(schema.userTable)
+            .set({ isDeleted: true })
+            .where(eq(schema.userTable.id, userId));
+        expect((await history(userId)).items).toEqual([]);
+        await expect(moderate("restore")).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        await db
+            .update(schema.userTable)
+            .set({ isDeleted: false })
+            .where(eq(schema.userTable.id, userId));
+        await expect(translation()).resolves.toBeUndefined();
+        await expect(fetchQvResults(read)).resolves.toMatchObject({
+            participantCount: 3,
+            items: [{ itemSlugId: other.itemSlugId, netUnits: 1, rank: 1 }],
+        });
+        await db
+            .update(schema.conversationAnalysisCloseTable)
+            .set({
+                selectedInputMode: "live",
+                servedInputMode: "live",
+                requestedResultRevision: 2,
+                servedResultRevision: 2,
+            })
+            .where(eq(schema.conversationAnalysisCloseTable.id, close.id));
+        await expect(fetchQvResults(read)).resolves.toMatchObject({
+            participantCount: 2,
+            items: [{ itemSlugId: other.itemSlugId, netUnits: 1, rank: 1 }],
+        });
+        await moderate("restore");
+        await expect(translation()).resolves.toBeUndefined(); // Closing's version is no longer served.
+        await expect(fetchQvResults(read)).resolves.toMatchObject({
+            participantCount: 2,
+            items: [
+                { netUnits: 1, rank: 1 },
+                { netUnits: 1, rank: 1 },
+            ],
+        });
+        await db
+            .update(schema.rankingItemTable)
+            .set({ currentContentId: null, deletedAt: new Date() })
+            .where(eq(schema.rankingItemTable.id, item.id));
+        const redacted = await fetchQvResults(read);
+        expect(redacted).toMatchObject({
+            items: expect.arrayContaining([
+                expect.objectContaining({
+                    itemSlugId: item.slugId,
+                    netUnits: 1,
+                    displayContent: {
+                        status: "available",
+                        mode: "original",
+                        sourceVersion: expect.any(String),
+                        content: { content: "" },
+                        translationControl: null,
+                    },
+                }),
+            ]),
+        });
     });
 
     it("does not expose retained results after the owning project is deleted", async () => {
@@ -552,8 +813,8 @@ describe("QV accepted-result fallback", () => {
             status: "ready",
             participantCount: 3,
             items: [
-                { displayContent: { content: { title: "" } }, netUnits: 2 },
-                { displayContent: { content: { title: "" } }, netUnits: 2 },
+                { displayContent: { content: { content: "" } }, netUnits: 2 },
+                { displayContent: { content: { content: "" } }, netUnits: 2 },
             ],
         });
         expect(JSON.stringify(result)).not.toContain("Frozen");

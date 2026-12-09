@@ -148,6 +148,15 @@ CREATE TABLE "conversation_import_source" (
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL
 );
 
+CREATE TABLE "conversation_link" (
+	"target_conversation_id" integer PRIMARY KEY,
+	"source_conversation_id" integer,
+	"source_type_at_publish" "conversation_type" NOT NULL,
+	"source_title_at_publish" text NOT NULL,
+	CONSTRAINT "conversation_link_distinct_source" CHECK ("target_conversation_id" <> "source_conversation_id"),
+	CONSTRAINT "conversation_link_source_type_check" CHECK ("source_type_at_publish" in ('gathering', 'polis'))
+);
+
 CREATE TABLE "conversation_moderation" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_moderation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"conversation_id" integer NOT NULL,
@@ -164,6 +173,7 @@ CREATE TABLE "conversation" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"project_id" integer NOT NULL,
+	"survey_revision_offset" integer DEFAULT 0 NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"deleted_at" timestamp(3),
 	"polis_config_id" integer UNIQUE,
@@ -284,6 +294,7 @@ CREATE TABLE "polis_conversation_config" (
 	"allow_participant_statements" boolean DEFAULT true NOT NULL,
 	"analysis_data_generation" integer DEFAULT 0 NOT NULL,
 	"preferred_opinion_group_count" integer,
+	"facilitator_preference_revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2)
@@ -459,14 +470,6 @@ CREATE TABLE "ranking_conversation_stats_snapshot" (
 	CONSTRAINT "ranking_conversation_stats_snapshot_counts_check" CHECK ("item_count" >= 0 AND "item_count" <= "total_item_count" AND "vote_count" >= 0 AND "vote_count" <= "total_vote_count" AND "participant_count" >= 0 AND "participant_count" <= "total_participant_count" AND "scoring_input_revision" >= 0)
 );
 
-CREATE TABLE "user_mute_preference" (
-	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "user_mute_preference_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
-	"source_user_id" uuid NOT NULL,
-	"target_user_id" uuid NOT NULL,
-	"created_at" timestamp(0) DEFAULT now() NOT NULL,
-	"deleted_at" timestamp(0)
-);
-
 CREATE TABLE "user" (
 	"id" uuid PRIMARY KEY,
 	"polis_participant_id" serial,
@@ -511,6 +514,8 @@ CREATE UNIQUE INDEX "content_translation_work_gathering_response_unique" ON "con
 CREATE INDEX "content_translation_work_claim_idx" ON "content_translation_work" ("priority_rank","updated_at","id") WHERE "status" = 'pending';
 
 CREATE INDEX "content_translation_work_lease_expiry_idx" ON "content_translation_work" ("lease_expires_at","id") WHERE "status" = 'running';
+
+CREATE INDEX "conversation_link_source_idx" ON "conversation_link" ("source_conversation_id") WHERE ("source_conversation_id" is not null);
 
 CREATE UNIQUE INDEX "conversation_moderation_active_conversation_unique" ON "conversation_moderation" ("conversation_id") WHERE ("deleted_at" is null);
 
@@ -569,5 +574,3 @@ CREATE UNIQUE INDEX "comparison_closing_result_revision_unique" ON "ranking_conv
 CREATE INDEX "ranking_conversation_stats_snapshot_latest_idx" ON "ranking_conversation_stats_snapshot" ("conversation_id","created_at" DESC,"id" DESC) WHERE "deleted_at" IS NULL;
 
 CREATE INDEX "ranking_stats_snapshot_deleted_idx" ON "ranking_conversation_stats_snapshot" ("deleted_at","id") WHERE "deleted_at" IS NOT NULL;
-
-CREATE UNIQUE INDEX "user_mute_preference_active_unique" ON "user_mute_preference" ("source_user_id","target_user_id") WHERE ("deleted_at" is null);

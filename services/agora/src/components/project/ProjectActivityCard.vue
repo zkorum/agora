@@ -73,7 +73,7 @@
               })
             }}
           </span>
-          <span v-if="activity.prioritizationType !== 'qv'">
+          <span>
             <q-icon name="mdi-check-circle-outline" size="1rem" />
             {{ t("votesCount", { count: activity.stats.voteCount }) }}
           </span>

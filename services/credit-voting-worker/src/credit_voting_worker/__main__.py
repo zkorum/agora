@@ -37,6 +37,7 @@ def main() -> None:
     engine = create_postgres_engine(
         settings.connection_string,
         application_name="credit-voting-worker",
+        require_writer=True,
         statement_timeout_seconds=settings.statement_timeout_seconds,
         idle_transaction_timeout_seconds=settings.statement_timeout_seconds,
     )

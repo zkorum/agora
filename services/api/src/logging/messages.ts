@@ -3,11 +3,15 @@ import type { LogMessageTemplate } from "../shared-backend/logPrivacy.js";
 // Only reviewed source-controlled text is emitted. Substitutions are omitted,
 // including arguments passed through Pino's printf-style overloads.
 export const logMessageTemplates: readonly LogMessageTemplate[] = [
+    { parts: ["Gathering-to-Polis worker started"] },
+    { parts: ["Gathering-to-Polis worker stopped unexpectedly"] },
+    { parts: ["Gathering-to-Polis generation"] },
     { parts: ["incoming request"] },
     { parts: ["request completed"] },
     { parts: ["request errored"] },
     { parts: ["Application event"] },
     { parts: ["Project document compression candidates selected"] },
+    { parts: ["Prioritization item versions awaiting backfill"] },
     { parts: ["Project document compression preparation completed"] },
     { parts: ["API server failed to start"] },
     { parts: ["[Survey] Failed to queue ranking recomputation"] },
@@ -56,7 +60,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["[VoteBuffer] Transaction completed"] },
     { parts: ["[VoteBuffer] Successfully flushed votes"] },
     { parts: ["[VoteBuffer] Queueing scheduled math work"] },
-    { parts: ["[VoteBuffer] Created vote notifications"] },
     { parts: ["[VoteBuffer] Cleaned up Valkey entries"] },
     { parts: ["[VoteBuffer] Shutting down, flushing pending votes..."] },
     { parts: ["[VoteBuffer] Shutdown complete"] },

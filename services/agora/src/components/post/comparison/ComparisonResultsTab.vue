@@ -127,7 +127,7 @@
           <template #item-action="{ item }">
             <q-btn
               v-if="
-                canModerateItems &&
+                moderationRole !== 'viewer' &&
                 item.participantSubmitted &&
                 selectedCheckpointId === undefined &&
                 !isLivePaused
@@ -141,11 +141,10 @@
             />
           </template>
         </ComparisonItemListSection>
-        <ComparisonModeration
+        <RankingItemModeration
           v-model:target="moderationTarget"
           :conversation-slug-id="conversationSlugId"
-          :can-moderate="canModerateItems"
-          :site-moderator="profileData.isSiteModerator"
+          :role="moderationRole"
           @changed="refreshClose"
         />
       </div>
@@ -346,7 +345,6 @@ import {
   comparisonShortcutItemSchema,
 } from "src/utils/component/analysis/comparisonShortcutBar";
 import { subscribeToContentTranslationEvents } from "src/utils/translation/contentTranslationEvents";
-import { getRankingItemDisplayText } from "src/utils/translation/rankingItemDisplayText";
 import {
   computed,
   inject,
@@ -361,11 +359,11 @@ import {
 import type { RouteLocationRaw } from "vue-router";
 import { useRoute, useRouter } from "vue-router";
 
+import { rankingItemModerationTranslations } from "../moderation/RankingItemModeration.i18n";
+import RankingItemModeration from "../moderation/RankingItemModeration.vue";
 import type { ComparisonListItem } from "./ComparisonItemListSection.vue";
 import ComparisonItemListSection from "./ComparisonItemListSection.vue";
 import ComparisonMeSection from "./ComparisonMeSection.vue";
-import { comparisonModerationTranslations } from "./ComparisonModeration.i18n";
-import ComparisonModeration from "./ComparisonModeration.vue";
 import {
   type ComparisonResultsTabTranslations,
   comparisonResultsTabTranslations,
@@ -381,14 +379,15 @@ const emit = defineEmits<{
   analysisLivePauseStats: [stats: ConversationActionBarStats | undefined];
 }>();
 const { profileData } = storeToRefs(useUserStore());
-const canModerateItems = computed(
-  () =>
-    profileData.value.isSiteModerator ||
-    props.conversationData.interaction.conversationCapabilities.canModerate
-);
+const moderationRole = computed(() => {
+  if (profileData.value.isSiteModerator) return "site_moderator";
+  return props.conversationData.interaction.conversationCapabilities.canModerate
+    ? "facilitator"
+    : "viewer";
+});
 const moderationTarget = ref<string>();
 const { t: moderationLabels } = useComponentI18n(
-  comparisonModerationTranslations
+  rankingItemModerationTranslations
 );
 
 const { t } = useComponentI18n<ComparisonResultsTabTranslations>(
@@ -891,9 +890,6 @@ function mapApiItemsToListItems({
 }): ComparisonListItem[] {
   return apiItems.map((item) => ({
     slugId: item.slugId,
-    ...getRankingItemDisplayText({
-      displayContent: item.displayContent,
-    }),
     displayContent: item.displayContent,
     score: item.snapshotScore ?? null,
     externalUrl: item.externalUrl ?? null,
@@ -909,15 +905,12 @@ function mapApiResultItemsToListItems({
     item.isDeleted
       ? {
           slugId: item.itemSlugId,
-          title: "",
-          body: null,
           displayContent: undefined,
           score: item.score,
           externalUrl: null,
         }
       : {
           slugId: item.itemSlugId,
-          ...getRankingItemDisplayText({ displayContent: item.displayContent }),
           participantSubmitted: item.participantSubmitted,
           displayContent: item.displayContent,
           score: item.score,

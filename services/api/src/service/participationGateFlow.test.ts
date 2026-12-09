@@ -38,7 +38,6 @@ const db = drizzle.mock();
 const noSurvey = {
     surveyGate: {
         hasSurvey: false,
-        isOptional: false,
         canParticipate: true,
         status: "no_survey",
     },
@@ -47,7 +46,6 @@ const noSurvey = {
 const requiredSurvey = {
     surveyGate: {
         hasSurvey: true,
-        isOptional: false,
         canParticipate: false,
         status: "not_started",
     },

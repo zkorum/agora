@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import {
     getHistoricalMigrationFinding,
     getApprovedRetirementFinding,
-    approvedEntitlementRetirement,
     inspectPython,
     inspectTypeScript,
     isProductionSource,
@@ -47,17 +46,23 @@ function analyzeTypeScript(source: string): SourceFinding[] {
 }
 
 describe("database hard-delete source policy", () => {
-    it("pins only the explicitly approved entitlement retirement migration", async () => {
+    it.each([
+        ["V0119__retire_zupass.sql", "SQL DELETE"],
+        [
+            "V0121__20261208232956_retire_user_mute_preference.sql",
+            "SQL DROP TABLE",
+        ],
+    ])("pins the exact approved retirement %s", async (file, operation) => {
         const source = await readFile(
-            new URL(
-                "../database/flyway/V0117.0.0.1__retire_zupass.sql",
-                import.meta.url,
-            ),
+            new URL(`../database/flyway/${file}`, import.meta.url),
             "utf8",
         );
-        const migration = { path: approvedEntitlementRetirement.path, source };
+        const migration = {
+            path: `services/api/database/flyway/${file}`,
+            source,
+        };
         expect(inspectSql(source).map((finding) => finding.operation)).toEqual([
-            "SQL DELETE",
+            operation,
         ]);
         expect(getApprovedRetirementFinding(migration)).toBeUndefined();
         expect(

@@ -697,6 +697,9 @@ describe("purge-safe identity and source contracts", () => {
                     rankingItemId: item.id,
                     conversationContentId: conversationContent.id,
                     title: "Private ranking statement",
+                    content:
+                        "<div><strong>Private ranking statement</strong></div>Private body",
+                    contentPlainText: "Private ranking statement\nPrivate body",
                     body: "Private body",
                     bodyPlainText: "Private body",
                     sourceLanguageCode: "en",
@@ -856,7 +859,7 @@ describe("purge-safe identity and source contracts", () => {
             displayContent: {
                 status: "available",
                 mode: "translated",
-                content: { title: "Proposition conservée" },
+                content: { content: "Proposition conservée" },
                 translationControl: null,
             },
         });
@@ -964,6 +967,8 @@ describe("purge-safe identity and source contracts", () => {
                     rankingItemId: retainedSeed.id,
                     conversationContentId: conversationContent.id,
                     title: "Project-owned seed",
+                    content: "Project-owned seed",
+                    contentPlainText: "Project-owned seed",
                 })
                 .returning(),
         );

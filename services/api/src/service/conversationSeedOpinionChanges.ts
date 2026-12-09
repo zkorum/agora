@@ -26,11 +26,11 @@ import {
     queueOpinionSourceChangedEvent,
     queueSourceInvalidationEvent,
 } from "./realtimeEventOutbox.js";
-import {
-    normalizeUserRichTextInput,
-    type NormalizedUserRichText,
-} from "./richText.js";
+import { normalizeUserRichTextInput } from "./richText.js";
 import { rankingSeedHasVotes } from "./seedOpinionEditability.js";
+import type { PrioritizationItemDocument } from "@/shared/prioritizationItemContent.js";
+import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
+import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import { getOpinionIdsWithBlockingVotes } from "./opinionVoteEligibility.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 
@@ -58,14 +58,16 @@ type Target = {
       }
     | {
           readonly kind: "ranking";
-          readonly body: string | null;
-          readonly bodyPlainText: string | null;
           readonly active: boolean;
+          readonly originKind: typeof rankingItemContentTable.$inferSelect.originKind;
       }
 );
 type PreparedChange = { readonly target: Target } & (
     | { readonly action: "delete" }
-    | { readonly action: "edit"; readonly content: NormalizedUserRichText }
+    | {
+          readonly action: "edit";
+          readonly document: PrioritizationItemDocument;
+      }
 );
 
 // A typed Error is needed to abort the transaction when a vote arrives after writes.
@@ -128,13 +130,13 @@ async function loadTargets({
                 id: rankingItemTable.id,
                 slugId: rankingItemTable.slugId,
                 sourceVersion: rankingItemContentTable.publicId,
-                content: rankingItemContentTable.title,
-                body: rankingItemContentTable.body,
-                bodyPlainText: rankingItemContentTable.bodyPlainText,
+                content: rankingItemContentTable.content,
+                originKind: rankingItemContentTable.originKind,
                 lifecycle: rankingItemTable.lifecycleStatus,
                 hasVotes,
             })
             .from(rankingItemTable)
+            .leftJoin(userTable, eq(userTable.id, rankingItemTable.authorId))
             .innerJoin(
                 rankingItemContentTable,
                 eq(
@@ -147,6 +149,7 @@ async function loadTargets({
                     inArray(rankingItemTable.slugId, slugIds),
                     eq(rankingItemTable.conversationId, conversationId),
                     eq(rankingItemTable.isSeed, true),
+                    currentRankingItemSourceCondition(),
                 ),
             )
             .orderBy(asc(rankingItemTable.id));
@@ -158,6 +161,7 @@ async function loadTargets({
                 row.slugId,
                 {
                     ...row,
+                    content: requireRankingItemDocument(row.content),
                     kind: "ranking",
                     active:
                         lifecycle === "active" || lifecycle === "in_progress",
@@ -380,7 +384,8 @@ export async function prepareSeedOpinionChanges({
             });
         const normalized = normalizeUserRichTextInput({
             html: change.content,
-            validationMode: "opinion",
+            validationMode:
+                target.kind === "ranking" ? "ranking_item" : "opinion",
         });
         if (!normalized.success)
             return {
@@ -398,20 +403,14 @@ export async function prepareSeedOpinionChanges({
             prepared.push({
                 target,
                 action: "edit",
-                content: normalized.content,
+                document: {
+                    content: normalized.content.html,
+                    contentPlainText: normalized.content.plainText,
+                },
             });
     }
     await assertNoBufferedVotes({ db, changes: prepared, voteBuffer });
     return { success: true, changes: prepared };
-}
-
-function editDetectionText(
-    change: Extract<PreparedChange, { action: "edit" }>,
-): string {
-    return change.target.kind === "ranking" &&
-        change.target.bodyPlainText !== null
-        ? `${change.content.plainText}\n\n${change.target.bodyPlainText}`
-        : change.content.plainText;
 }
 
 export function getSeedOpinionChangeLanguageInputs(
@@ -419,7 +418,7 @@ export function getSeedOpinionChangeLanguageInputs(
 ): { text: string }[] {
     return changes
         .filter((change) => change.action === "edit")
-        .map((change) => ({ text: editDetectionText(change) }));
+        .map((change) => ({ text: change.document.contentPlainText }));
 }
 
 async function applyDeletions({
@@ -529,7 +528,7 @@ export async function applySeedOpinionChanges({
                     .map(async (change) => ({
                         ...change,
                         language: await resolveLanguageMetadata({
-                            text: editDetectionText(change),
+                            text: change.document.contentPlainText,
                             useGoogleLanguageDetection,
                         }),
                     })),
@@ -546,8 +545,7 @@ export async function applySeedOpinionChanges({
                     .values({
                         opinionId: target.id,
                         conversationContentId: conversation.contentId,
-                        content: change.content.html,
-                        contentPlainText: change.content.plainText,
+                        ...change.document,
                         isEdited: true,
                         editedByUserId: userId,
                         createdAt: now,
@@ -581,9 +579,10 @@ export async function applySeedOpinionChanges({
                     .values({
                         rankingItemId: target.id,
                         conversationContentId: conversation.contentId,
-                        title: change.content.html,
-                        body: target.body,
-                        bodyPlainText: target.bodyPlainText,
+                        ...change.document,
+                        title: change.document.content,
+                        originKind:
+                            target.originKind === null ? null : "adaptation",
                         createdAt: now,
                         ...contentLanguageMetadataUpdateValues(change.language),
                     })
@@ -604,9 +603,7 @@ export async function applySeedOpinionChanges({
                 itemSlugId: target.slugId,
                 contentId: inserted.id,
                 publicId: inserted.publicId,
-                title: change.content.html,
-                bodyHtml: target.body,
-                bodyPlainText: target.bodyPlainText,
+                content: change.document.content,
                 ...change.language,
             });
         }

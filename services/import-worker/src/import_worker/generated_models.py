@@ -527,6 +527,7 @@ class Conversation(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     slug_id: Mapped[str] = mapped_column(String(8))
     project_id: Mapped[int] = mapped_column(Integer)
+    survey_revision_offset: Mapped[int] = mapped_column(Integer, server_default="0")
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     polis_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -794,6 +795,10 @@ class Opinion(Base):
     num_agrees: Mapped[int] = mapped_column(Integer, server_default="0")
     num_disagrees: Mapped[int] = mapped_column(Integer, server_default="0")
     num_passes: Mapped[int] = mapped_column(Integer, server_default="0")
+    vote_notification_voter_high_water_mark: Mapped[int] = mapped_column(
+        Integer,
+        server_default="0",
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     last_reacted_at: Mapped[datetime] = mapped_column(DateTime)
@@ -890,6 +895,7 @@ class PolisConversationConfig(Base):
     allow_participant_statements: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     analysis_data_generation: Mapped[int] = mapped_column(Integer, server_default="0")
     preferred_opinion_group_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    facilitator_preference_revision: Mapped[int] = mapped_column(Integer, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
 

@@ -45,7 +45,6 @@
     <!-- Completed ranking -->
     <div
       v-else-if="isComplete && finalRanking.length > 0 && !isActionPending"
-      ref="completedSection"
       class="voting-section"
       tabindex="-1"
     >
@@ -85,7 +84,7 @@
     <div v-else-if="candidateItems.length > 0" class="voting-section">
       <div class="section-header-row">
         <div class="section-header">
-          {{ isPairwise ? pairwiseT("title") : t("title") }}
+          {{ t("title") }}
         </div>
         <AnalysisActionButton
           type="learnMore"
@@ -93,7 +92,7 @@
         />
       </div>
 
-      <div v-if="!isPairwise" class="step-indicator">
+      <div class="step-indicator">
         <div class="step-item">
           <div
             class="step-circle step-circle-best"
@@ -144,35 +143,6 @@
 
       <div class="candidates-grid-wrapper">
         <div
-          v-if="isPairwise"
-          ref="pairwiseGrid"
-          class="pairwise-grid"
-          :class="{ 'pairwise-grid-stacked': hasLongPairwiseContent }"
-          role="group"
-          :aria-label="pairwiseT('title')"
-          :aria-busy="isActionPending"
-        >
-          <PairwiseCandidateCard
-            v-for="item in candidateItems"
-            :key="item.slugId"
-            :conversation-slug-id="conversationSlugId"
-            :item="item"
-            :selected="selectedBest === item.slugId"
-            :disabled="
-              isActionPending ||
-              isParticipationDisabled ||
-              isLoadingCandidates ||
-              !isPairwiseContentReady
-            "
-            @choose="
-              handleCandidateAction({ slugId: $event, allowDialog: false })
-            "
-            @details="openPairwiseDetails"
-            @content-state-change="updatePairwiseCandidateState"
-          />
-        </div>
-        <div
-          v-else
           class="candidates-grid"
           :class="{ 'candidates-transitioning': isTransitioning }"
         >
@@ -245,8 +215,8 @@
     <q-dialog v-model="showLearnMoreDialog" position="bottom">
       <ZKBottomDialogContainer :title="t('learnMoreTitle')">
         <div class="learn-more-content">
-          <p>{{ isPairwise ? pairwiseT("how") : t("learnMoreHow") }}</p>
-          <p>{{ isPairwise ? pairwiseT("why") : t("learnMoreWhy") }}</p>
+          <p>{{ t("learnMoreHow") }}</p>
+          <p>{{ t("learnMoreWhy") }}</p>
           <p>
             <a
               href="#"
@@ -263,7 +233,7 @@
       <ZKBottomDialogContainer :title="t('scoringDetailTitle')">
         <div class="learn-more-content">
           <p>
-            {{ isPairwise ? pairwiseT("scoring") : t("scoringDetailPipeline") }}
+            {{ t("scoringDetailPipeline") }}
           </p>
           <p class="learn-more-reference">
             {{ t("scoringDetailReference") }}
@@ -274,16 +244,14 @@
               class="learn-more-link"
               >Solidago</a
             >
-            <template v-if="!isPairwise">
-              ·
-              <a
-                href="https://en.wikipedia.org/wiki/Best%E2%80%93worst_scaling"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="learn-more-link"
-                >Best-Worst Scaling</a
-              >
-            </template>
+            ·
+            <a
+              href="https://en.wikipedia.org/wiki/Best%E2%80%93worst_scaling"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="learn-more-link"
+              >Best-Worst Scaling</a
+            >
           </p>
         </div>
       </ZKBottomDialogContainer>
@@ -296,7 +264,6 @@ import { useQueryClient } from "@tanstack/vue-query";
 import { storeToRefs } from "pinia";
 import { useQuasar } from "quasar";
 import AnalysisActionButton from "src/components/post/analysis/common/AnalysisActionButton.vue";
-import ComparisonStatementComposer from "./ComparisonStatementComposer.vue";
 import VotingSessionToolbar from "src/components/post/voting/VotingSessionToolbar.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
@@ -317,7 +284,10 @@ import {
   recordComparisonAnswer,
   restoreComparisonEngine,
 } from "src/shared/utils/comparisonEngine";
-import { getComparisonCandidateSetSize } from "src/shared/utils/comparisonPresentation";
+import {
+  getComparisonCandidateSetSize,
+  getComparisonProgressPercent,
+} from "src/shared/utils/comparisonPresentation";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useComparisonApi } from "src/utils/api/comparison/comparison";
 import {
@@ -331,17 +301,13 @@ import {
   createComparisonCandidateDisplaySnapshot,
   retryComparisonCandidateResolution,
 } from "src/utils/comparisonCandidateDisplay";
-import { getComparisonProgressPercent } from "src/utils/comparisonProgress";
 import {
   type ComparisonSelection,
   haveSameComparisonAnswers,
-  isPairwiseCandidateSet,
   reconcileComparisonItems,
-  selectPairwiseComparison,
 } from "src/utils/comparisonSession";
 import { getComparisonLoadQueryKey } from "src/utils/query/conversationQueryKeys";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
-import { getRankingItemDisplayText } from "src/utils/translation/rankingItemDisplayText";
 import { useNotify } from "src/utils/ui/notify";
 import {
   computed,
@@ -353,20 +319,16 @@ import {
   ref,
   shallowRef,
   triggerRef,
-  useTemplateRef,
   watch,
 } from "vue";
 
 import ComparisonCandidateCardContent from "./ComparisonCandidateCardContent.vue";
+import ComparisonStatementComposer from "./ComparisonStatementComposer.vue";
 import ComparisonStatementDialog from "./ComparisonStatementDialog.vue";
 import {
   type ComparisonVotingTabTranslations,
   comparisonVotingTabTranslations,
 } from "./ComparisonVotingTab.i18n";
-import PairwiseCandidateCard, {
-  type PairwiseCandidateState,
-} from "./PairwiseCandidateCard.vue";
-import { pairwiseVotingTranslations } from "./PairwiseVoting.i18n";
 
 const props = defineProps<{
   conversationData: ExtendedConversationDisplayData;
@@ -376,20 +338,7 @@ const props = defineProps<{
 const { t } = useComponentI18n<ComparisonVotingTabTranslations>(
   comparisonVotingTabTranslations
 );
-const { t: pairwiseT } = useComponentI18n(pairwiseVotingTranslations);
-const comparisonMethod = computed(() => {
-  const metadata = props.conversationData.metadata;
-  return metadata.conversationType === "prioritizing" &&
-    metadata.prioritizationType === "comparisons"
-    ? metadata.comparisonMethod
-    : "bws";
-});
-const isPairwise = computed(() => comparisonMethod.value === "pairwise");
-const candidateSetSize = computed(() =>
-  getComparisonCandidateSetSize(comparisonMethod.value)
-);
-const pairwiseGrid = useTemplateRef<HTMLElement>("pairwiseGrid");
-const completedSection = useTemplateRef<HTMLElement>("completedSection");
+const candidateSetSize = getComparisonCandidateSetSize("bws");
 const isActive = ref(true);
 
 const $q = useQuasar();
@@ -486,13 +435,8 @@ const itemList = computed<ComparisonCandidateDisplayItem[]>(() => {
   const data = itemsQuery.data.value;
   if (data === undefined) return [];
   return data.map((item) => {
-    const displayText = getRankingItemDisplayText({
-      displayContent: item.displayContent,
-    });
     return {
       slugId: item.slugId,
-      title: displayText.title,
-      body: displayText.body,
       displayContent: item.displayContent,
       externalUrl: item.externalUrl ?? null,
     };
@@ -509,32 +453,6 @@ const itemBySlugId = computed(() => {
 
 const candidateItems = ref<ComparisonCandidateDisplayItem[]>([]);
 const candidateResolutionError = ref(false);
-const pairwiseCandidateStates = ref(new Map<string, PairwiseCandidateState>());
-const isPairwiseContentReady = computed(
-  () =>
-    candidateItems.value.length === 2 &&
-    candidateItems.value.every(
-      (item) =>
-        pairwiseCandidateStates.value.get(item.slugId)?.available === true
-    )
-);
-const hasLongPairwiseContent = computed(() =>
-  candidateItems.value.some(
-    (item) => pairwiseCandidateStates.value.get(item.slugId)?.isLong === true
-  )
-);
-
-function updatePairwiseCandidateState(state: PairwiseCandidateState): void {
-  pairwiseCandidateStates.value.set(state.slugId, state);
-}
-
-watch(candidateItems, (items) => {
-  const currentIds = new Set(items.map((item) => item.slugId));
-  for (const slugId of pairwiseCandidateStates.value.keys()) {
-    if (!currentIds.has(slugId)) pairwiseCandidateStates.value.delete(slugId);
-  }
-});
-
 const candidateItemBySlugId = computed(() => {
   const map = new Map<string, ComparisonCandidateDisplayItem>();
   for (const item of candidateItems.value) {
@@ -548,15 +466,6 @@ function updateCandidateItemSnapshot(): boolean {
     candidateItems.value = [];
     candidateResolutionError.value = false;
     return true;
-  }
-  if (
-    isPairwise.value &&
-    !isComplete.value &&
-    !isPairwiseCandidateSet(candidates.value)
-  ) {
-    candidateItems.value = [];
-    candidateResolutionError.value = true;
-    return false;
   }
   if (
     candidates.value.length === 0 &&
@@ -585,16 +494,12 @@ function updateCandidateItemSnapshot(): boolean {
 function needsDialog(slugId: string): boolean {
   if (truncatedCards.value.has(slugId)) return true;
   const item = candidateItemBySlugId.value.get(slugId);
-  if (item === undefined) return false;
-  if (item.body !== null) return true;
-  if (item.externalUrl !== null) return true;
-  return false;
+  return item !== undefined && item.externalUrl !== null;
 }
 
 // Save mutation with rollback
 const saveMutation = useComparisonSaveMutation({
   conversationSlugId,
-  comparisonMethod,
   onRollback: (context: ComparisonSaveContext) => {
     instance.value = restoreComparisonEngine(context.previousState);
     candidates.value = context.previousCandidates;
@@ -692,17 +597,6 @@ function openVotingDialog(slugId: string): void {
       void handleCandidateAction({ slugId, allowDialog: false });
   };
 
-  showStatementDialog.value = true;
-}
-
-function openPairwiseDetails(slugId: string): void {
-  const item = candidateItemBySlugId.value.get(slugId);
-  if (item === undefined || isActionPending.value) return;
-  dialogItemSlugId.value = item.slugId;
-  dialogDisplayContent.value = item.displayContent;
-  dialogExternalUrl.value = item.externalUrl;
-  dialogVoteLabel.value = undefined;
-  dialogVoteCallback.value = undefined;
   showStatementDialog.value = true;
 }
 
@@ -847,7 +741,7 @@ watch(
   ([, , canRefresh]) => {
     if (canRefresh) {
       updateCandidateItemSnapshot();
-      if (!isPairwise.value) void nextTick(checkTruncation);
+      void nextTick(checkTruncation);
     }
   },
   { immediate: true }
@@ -879,7 +773,7 @@ function reconcileEngineItems({
     candidates.value.length < 2 ||
     candidates.value.some((id) => !itemBySlugId.value.has(id))
   ) {
-    candidates.value = restored.getCandidates(candidateSetSize.value);
+    candidates.value = restored.getCandidates(candidateSetSize);
     replacedCandidates = true;
   }
   if (replacedCandidates && !restored.complete) {
@@ -1010,18 +904,10 @@ async function handleCandidateAction({
   slugId: string;
   allowDialog: boolean;
 }): Promise<void> {
-  const isCurrentFocus = actionGuard.capture();
-  const activeElement = document.activeElement;
-  const focusedChoice =
-    activeElement instanceof HTMLElement &&
-    pairwiseGrid.value?.contains(activeElement)
-      ? activeElement
-      : undefined;
   await actionGuard.run(async (isCurrent) => {
     if (
       isParticipationDisabled.value ||
       isLoadingCandidates.value ||
-      (isPairwise.value && !isPairwiseContentReady.value) ||
       !candidates.value.includes(slugId)
     )
       return;
@@ -1030,29 +916,12 @@ async function handleCandidateAction({
       return;
     }
     if (!isCurrent()) return;
-    if (!isPairwise.value && allowDialog && needsDialog(slugId)) {
+    if (allowDialog && needsDialog(slugId)) {
       openVotingDialog(slugId);
       return;
     }
     await selectCandidate({ slugId, isCurrent });
   });
-  await nextTick();
-  if (
-    isCurrentFocus() &&
-    isActive.value &&
-    focusedChoice !== undefined &&
-    (document.activeElement === focusedChoice ||
-      document.activeElement === document.body)
-  ) {
-    const nextFocus = focusedChoice.isConnected
-      ? focusedChoice
-      : isComplete.value
-        ? completedSection.value
-        : pairwiseGrid.value?.querySelector<HTMLButtonElement>(
-            ".pairwise-choice"
-          );
-    nextFocus?.focus({ preventScroll: true });
-  }
 }
 
 async function selectCandidate({
@@ -1064,16 +933,6 @@ async function selectCandidate({
 }): Promise<void> {
   const currentSelection = selection.value;
   if (currentSelection.kind === "comparison") return;
-  if (isPairwise.value) {
-    const comparison = selectPairwiseComparison({
-      candidates: candidates.value,
-      best: slugId,
-    });
-    if (comparison === undefined) return;
-    selection.value = comparison;
-    await recordVote({ comparison, isCurrent });
-    return;
-  }
   if (currentSelection.kind === "none") {
     selection.value = { kind: "best", best: slugId };
     return;
@@ -1210,7 +1069,7 @@ async function undoLastVote(isCurrent: () => boolean): Promise<void> {
   candidates.value =
     restoredCandidates.length >= 2
       ? restoredCandidates
-      : restored.getCandidates(candidateSetSize.value);
+      : restored.getCandidates(candidateSetSize);
 
   try {
     await saveMutation.mutateAsync({
@@ -1389,25 +1248,6 @@ async function handleRedoRanking(): Promise<void> {
 
 .candidates-grid-wrapper {
   position: relative;
-}
-
-.pairwise-grid {
-  display: flex;
-  flex-wrap: wrap;
-  margin: -0.5rem;
-
-  > .pairwise-card {
-    flex: 1 1 17.5rem;
-    margin: 0.5rem;
-  }
-
-  &.pairwise-grid-stacked {
-    flex-direction: column;
-
-    > .pairwise-card {
-      flex-basis: auto;
-    }
-  }
 }
 
 .candidates-grid {

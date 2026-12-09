@@ -7,13 +7,23 @@ import { Pool } from "pg";
 import * as schema from "../src/shared-backend/schema.js";
 import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+    afterAll,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 import {
     getGovernanceConstraint,
     type GovernanceConstraint,
 } from "../src/service/organizationIntegrity.js";
 import { lockListedProjectOrganizations } from "../src/service/projectOwnership.js";
 import {
+    emailTable,
+    organizationInvitationTable,
     organizationMembershipTable,
     projectOrganizationOwnershipTable,
     userTable,
@@ -38,6 +48,22 @@ import {
     getManagementAccess,
     getProjectManagementPermissions,
 } from "../src/service/organizationAuthorization.js";
+import {
+    createOrganizationInvitation,
+    getOrganizationInvitationReview,
+    listPendingOrganizationInvitations,
+    expireOrganizationInvitations,
+    requestOrganizationInvitationResend,
+    listRecipientOrganizationInvitations,
+    respondToOrganizationInvitation,
+    revokeOrganizationInvitation,
+} from "../src/service/organizationInvitations.js";
+import { listOrganizationMemberRoster } from "../src/service/organizationMemberRoster.js";
+import { deliverNextOrganizationInvitation } from "../src/service/organizationInvitationEmail.js";
+import {
+    getProjectOwnerPreference,
+    setProjectOwnerPreference,
+} from "../src/service/projectOwnerPreference.js";
 
 function hasConstraint(constraint: GovernanceConstraint) {
     return (error: unknown) => getGovernanceConstraint(error) === constraint;
@@ -72,7 +98,9 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         // Only this disposable database receives the canonical schema/trigger contract.
         const pool = new Pool(connection);
         try {
-            await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+            await (
+                await pushSchema(schema, drizzlePg({ client: pool }))
+            ).apply();
         } finally {
             await pool.end();
         }
@@ -180,6 +208,434 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     afterAll(async () => {
         if (client !== undefined) await client.end();
         if (container !== undefined) await container.stop();
+    });
+
+    it("shares only the accepted address with active members of this organization", async () => {
+        await db.insert(emailTable).values([
+            { userId: alice, email: "private@example.org", type: "primary" },
+            { userId: carol, email: "carol@example.org", type: "primary" },
+        ]);
+        const request = {
+            db,
+            userId: alice,
+            organizationSlug: "a",
+            email: " CAROL@example.org ",
+            role: "moderator",
+        } as const;
+        const results = await Promise.all([
+            createOrganizationInvitation(request),
+            createOrganizationInvitation(request),
+        ]);
+        const { invitationId } = results[0];
+        expect(results.map((result) => result.invitationId)).toEqual([
+            invitationId,
+            invitationId,
+        ]);
+        expect(results.filter((result) => result.created)).toHaveLength(1);
+        expect(
+            await listRecipientOrganizationInvitations({ db, userId: carol }),
+        ).toMatchObject([{ invitationId, role: "moderator" }]);
+        expect(
+            await listRecipientOrganizationInvitations({ db, userId: bob }),
+        ).toEqual([]);
+        await expect(
+            respondToOrganizationInvitation({
+                db,
+                userId: bob,
+                invitationId,
+                decision: "accept",
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            listOrganizationMemberRoster({
+                db,
+                userId: carol,
+                organizationSlug: "a",
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        await expect(
+            createOrganizationInvitation({ ...request, userId: bob }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        await expect(
+            revokeOrganizationInvitation({
+                ...request,
+                userId: bob,
+                invitationId,
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        const accept = () =>
+            respondToOrganizationInvitation({
+                db,
+                userId: carol,
+                invitationId,
+                decision: "accept",
+            });
+        await Promise.all([accept(), accept()]);
+        expect(
+            await getOrganizationInvitationReview({
+                db,
+                userId: carol,
+                invitationId,
+            }),
+        ).toEqual({ status: "accepted", organizationSlug: "a" });
+        expect(
+            await getOrganizationInvitationReview({
+                db,
+                userId: bob,
+                invitationId,
+            }),
+        ).toEqual({ status: "unavailable" });
+        expect(
+            await listRecipientOrganizationInvitations({ db, userId: carol }),
+        ).toEqual([]);
+        for (const userId of [alice, bob, carol]) {
+            expect(
+                await listOrganizationMemberRoster({
+                    db,
+                    userId,
+                    organizationSlug: "a",
+                }),
+            ).toEqual([
+                { username: "alice", role: "admin", email: undefined },
+                { username: "bob", role: "manager", email: undefined },
+                {
+                    username: "carol",
+                    role: "moderator",
+                    email: "carol@example.org",
+                },
+            ]);
+        }
+        await removeUserOrganizationMapping({
+            db,
+            username: "carol",
+            organizationName: "a",
+        });
+        await expect(accept()).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            listOrganizationMemberRoster({
+                db,
+                userId: carol,
+                organizationSlug: "a",
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("does not grant access through declined, expired or revoked invitations", async () => {
+        const request = {
+            db,
+            userId: alice,
+            organizationSlug: "a",
+            email: "carol@example.org",
+            role: "admin",
+        } as const;
+        let { invitationId } = await createOrganizationInvitation(request);
+        expect(
+            await listRecipientOrganizationInvitations({ db, userId: carol }),
+        ).toEqual([]);
+        await db
+            .insert(emailTable)
+            .values({ userId: carol, email: request.email, type: "primary" });
+        await respondToOrganizationInvitation({
+            db,
+            userId: carol,
+            invitationId,
+            decision: "decline",
+        });
+        const accept = () =>
+            respondToOrganizationInvitation({
+                db,
+                userId: carol,
+                invitationId,
+                decision: "accept",
+            });
+        await expect(accept()).rejects.toMatchObject({ statusCode: 404 });
+        ({ invitationId } = await createOrganizationInvitation(request));
+        await db
+            .update(organizationInvitationTable)
+            .set({ createdAt: new Date(0), expiresAt: new Date(1000) })
+            .where(eq(organizationInvitationTable.id, invitationId));
+        await expect(accept()).rejects.toMatchObject({ statusCode: 404 });
+        expect(await expireOrganizationInvitations({ db })).toBe(1);
+        expect(
+            await db
+                .select({
+                    status: organizationInvitationTable.status,
+                    email: organizationInvitationTable.recipientEmail,
+                    nextDeliveryAt: organizationInvitationTable.nextDeliveryAt,
+                })
+                .from(organizationInvitationTable)
+                .where(eq(organizationInvitationTable.id, invitationId)),
+        ).toEqual([{ status: "expired", email: null, nextDeliveryAt: null }]);
+        ({ invitationId } = await createOrganizationInvitation(request));
+        expect(
+            await revokeOrganizationInvitation({ ...request, invitationId }),
+        ).toBe(true);
+        await expect(accept()).rejects.toMatchObject({ statusCode: 404 });
+        expect(
+            await db
+                .select({ email: organizationInvitationTable.recipientEmail })
+                .from(organizationInvitationTable),
+        ).toEqual([{ email: null }, { email: null }, { email: null }]);
+    });
+
+    it("revokes offers to recovery-reserved addresses on removal, but leaves released addresses alone", async () => {
+        const request = {
+            db,
+            userId: alice,
+            organizationSlug: "a",
+            role: "manager",
+        } as const;
+        const reserved = "reserved@example.org";
+        const released = "released@example.org";
+        await db.insert(emailTable).values([
+            {
+                userId: bob,
+                email: reserved,
+                type: "primary",
+                isDeleted: true,
+                reservedForRecovery: true,
+            },
+            {
+                userId: bob,
+                email: released,
+                type: "backup",
+                isDeleted: true,
+                reservedForRecovery: false,
+            },
+            { userId: carol, email: released, type: "primary" },
+        ]);
+        await createOrganizationInvitation({ ...request, email: reserved });
+        await createOrganizationInvitation({ ...request, email: released });
+        await removeUserOrganizationMapping({
+            db,
+            username: "bob",
+            organizationName: "a",
+        });
+        expect(await listPendingOrganizationInvitations(request)).toMatchObject(
+            [{ email: released }],
+        );
+    });
+
+    it("rechecks the inviter's role after waiting for a demotion to commit", async () => {
+        await addUserOrganizationMapping({
+            db,
+            username: "bob",
+            organizationName: "a",
+            role: "admin",
+        });
+        const request = {
+            db,
+            userId: bob,
+            organizationSlug: "a",
+            email: "sample@example.org",
+            role: "manager",
+        } as const;
+        // Hold the demotion uncommitted. A separate connection must still see
+        // the old role until it waits for the account lock and reads again.
+        const { issuance } = await client.begin(async (tx) => {
+            await tx`UPDATE organization_membership SET role='moderator' WHERE organization_id=1 AND user_id=${bob}`;
+            const issuance = Promise.allSettled([
+                createOrganizationInvitation(request),
+            ]);
+            await vi.waitFor(
+                async () => {
+                    const [wait] =
+                        await tx`SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS blocked`;
+                    expect(wait.blocked).toBe(true);
+                },
+                { timeout: 3000 },
+            );
+            return { issuance };
+        });
+        expect(await issuance).toMatchObject([
+            { status: "rejected", reason: { statusCode: 403 } },
+        ]);
+        expect(
+            await listPendingOrganizationInvitations({
+                ...request,
+                userId: alice,
+            }),
+        ).toEqual([]);
+        await expect(
+            listPendingOrganizationInvitations(request),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("enforces separate daily budgets for an inviter and an organization", async () => {
+        const pending = {
+            role: "manager",
+            expiresAt: new Date(Date.now() + 86400000),
+        } as const;
+        await db.insert(organizationInvitationTable).values(
+            Array.from({ length: 50 }, (_, i) => ({
+                ...pending,
+                recipientEmail: `sample-${i}@example.org`,
+                organizationId: i < 25 ? 1 : 2,
+                createdByUserId: i < 25 ? bob : alice,
+            })),
+        );
+        const request = {
+            db,
+            userId: alice,
+            organizationSlug: "a",
+            email: "new@example.org",
+            role: "manager",
+        } as const;
+        await expect(
+            createOrganizationInvitation(request),
+        ).resolves.toMatchObject({ created: true });
+        await db.insert(organizationInvitationTable).values(
+            Array.from({ length: 24 }, (_, i) => ({
+                ...pending,
+                recipientEmail: `later-${i}@example.org`,
+                organizationId: 2,
+                createdByUserId: alice,
+            })),
+        );
+        await expect(
+            createOrganizationInvitation({
+                ...request,
+                email: "later@example.org",
+            }),
+        ).rejects.toMatchObject({ statusCode: 429 });
+    });
+
+    it("claims a single email, retries temporary failure, and reuses the same review link for a resend", async () => {
+        const request = { db, userId: alice, organizationSlug: "a" };
+        const { invitationId } = await createOrganizationInvitation({
+            ...request,
+            role: "manager",
+            email: "taylor@example.org",
+        });
+        const frontendOrigin = new URL("https://ui.example.org");
+        await expect(
+            deliverNextOrganizationInvitation({
+                db,
+                frontendOrigin,
+                deliver: async () => {
+                    throw new Error("offline");
+                },
+            }),
+        ).resolves.toBe("retry_scheduled");
+        const messages: string[] = [];
+        const deliverNext = () =>
+            deliverNextOrganizationInvitation({
+                db,
+                frontendOrigin,
+                deliver: ({ to, text }) => {
+                    expect(to).toBe("taylor@example.org");
+                    messages.push(text);
+                    return Promise.resolve();
+                },
+            });
+        expect(await deliverNext()).toBe("idle");
+        await db
+            .update(organizationInvitationTable)
+            .set({ nextDeliveryAt: new Date(0) })
+            .where(eq(organizationInvitationTable.id, invitationId));
+        expect(
+            (await Promise.all([deliverNext(), deliverNext()])).sort(),
+        ).toEqual(["idle", "sent"]);
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toContain(
+            `https://ui.example.org/invitations/${invitationId}`,
+        );
+        expect(
+            await requestOrganizationInvitationResend({
+                ...request,
+                invitationId,
+            }),
+        ).toBe(false);
+        await db
+            .update(organizationInvitationTable)
+            .set({ lastSentAt: new Date(0) })
+            .where(eq(organizationInvitationTable.id, invitationId));
+        expect(
+            await requestOrganizationInvitationResend({
+                ...request,
+                invitationId,
+            }),
+        ).toBe(true);
+        expect(await deliverNext()).toBe("sent");
+        expect(messages[1]).toBe(messages[0]);
+        expect(await listPendingOrganizationInvitations(request)).toMatchObject(
+            [{ invitationId, email: "taylor@example.org" }],
+        );
+    });
+
+    it("does not revive a revoked invitation when a mail provider fails after claiming it", async () => {
+        const scope = { db, userId: alice, organizationSlug: "a" };
+        const { invitationId } = await createOrganizationInvitation({
+            ...scope,
+            role: "admin",
+            email: "sample@example.org",
+        });
+        const outcome = await deliverNextOrganizationInvitation({
+            db,
+            frontendOrigin: new URL("https://ui.example.org"),
+            deliver: async () => {
+                await revokeOrganizationInvitation({ ...scope, invitationId });
+                throw new Error("offline");
+            },
+        });
+        expect(outcome).toBe("superseded");
+        expect(
+            await db
+                .select({
+                    status: organizationInvitationTable.status,
+                    email: organizationInvitationTable.recipientEmail,
+                    next: organizationInvitationTable.nextDeliveryAt,
+                    lease: organizationInvitationTable.deliveryLeaseToken,
+                })
+                .from(organizationInvitationTable),
+        ).toEqual([
+            { status: "revoked", email: null, next: null, lease: null },
+        ]);
+    });
+
+    it("prefills the first-created eligible organization when a preferred owner loses access", async () => {
+        const scope = { db, userId: bob };
+        await addUserOrganizationMapping({
+            db,
+            username: "bob",
+            organizationName: "b",
+            role: "manager",
+        });
+        expect(
+            (await getProjectOwnerPreference(scope)).defaultOrganizationSlug,
+        ).toBe("a");
+        await setProjectOwnerPreference({ ...scope, organizationSlug: "b" });
+        expect(
+            (await getProjectOwnerPreference(scope)).defaultOrganizationSlug,
+        ).toBe("b");
+        await db
+            .update(organizationTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(organizationTable.slug, "b"));
+        expect(
+            (await getProjectOwnerPreference(scope)).defaultOrganizationSlug,
+        ).toBe("a");
+        await expect(
+            setProjectOwnerPreference({ ...scope, organizationSlug: "b" }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        await db
+            .update(organizationTable)
+            .set({ directoryVisibility: "listed" })
+            .where(eq(organizationTable.slug, "b"));
+        await addUserOrganizationMapping({
+            db,
+            username: "bob",
+            organizationName: "b",
+            role: "moderator",
+        });
+        expect(await getProjectOwnerPreference(scope)).toMatchObject({
+            defaultOrganizationSlug: "a",
+            preferredOrganizationSlug: undefined,
+            organizations: [{ slug: "a" }],
+        });
+        await expect(
+            setProjectOwnerPreference({ ...scope, organizationSlug: "b" }),
+        ).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it("rejects an active organization without an admin at the database boundary", async () => {
@@ -809,8 +1265,12 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             .set({ isSiteOrgAdmin: true })
             .where(eq(userTable.id, bob));
         expect(
-            (await getManagementAccess({ db: drizzle({ client }), userId: bob }))
-                .permissions,
+            (
+                await getManagementAccess({
+                    db: drizzle({ client }),
+                    userId: bob,
+                })
+            ).permissions,
         ).toEqual({
             canManageOrganizations: true,
             canManageProjects: true,

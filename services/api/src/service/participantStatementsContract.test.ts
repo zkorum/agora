@@ -87,7 +87,7 @@ describe("participant statement contracts", () => {
                 prioritizationType: "qv",
                 creditPricing: "quadratic",
                 allowOpposition: true,
-                seedStatements: [{ title: "A statement" }],
+                seedStatements: [{ content: "A statement" }],
             };
             expect(
                 Dto.createNewConversationRequest.safeParse(request).success,

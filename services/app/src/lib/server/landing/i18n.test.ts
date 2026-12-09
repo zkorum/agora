@@ -8,9 +8,17 @@ import { getFaqContent } from "$components/landing/faq-content";
 
 import { getResourcePosts } from "./resources";
 
+type CatalogMessage = string | readonly { match: Record<string, string> }[];
+
+function messagePatterns(message: CatalogMessage): readonly string[] {
+  return typeof message === "string"
+    ? [message]
+    : message.flatMap((variant) => Object.values(variant.match));
+}
+
 const messages = new Map(
   Object.entries(
-    import.meta.glob<Record<string, string>>("/messages/*.json", {
+    import.meta.glob<Record<string, CatalogMessage>>("/messages/*.json", {
       eager: true,
       import: "default",
     }),
@@ -70,9 +78,14 @@ describe("landing localization", () => {
     );
 
     for (const [key, value] of Object.entries(translatedMessages ?? {})) {
-      expect(value.trim(), key).not.toBe("");
-      expect(new Set(value.match(/\{[^}]+\}/g)), key).toEqual(
-        new Set(englishMessages[key].match(/\{[^}]+\}/g)),
+      const patterns = messagePatterns(value);
+      expect(patterns.length, key).toBeGreaterThan(0);
+      for (const pattern of patterns) expect(pattern.trim(), key).not.toBe("");
+      const placeholders = /\{[^}]+\}/g;
+      expect(new Set(patterns.join(" ").match(placeholders)), key).toEqual(
+        new Set(
+          messagePatterns(englishMessages[key]).join(" ").match(placeholders),
+        ),
       );
     }
 

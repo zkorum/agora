@@ -7,10 +7,9 @@
       :translation-status="translationPreview.translationStatus"
     />
     <ZKHtmlContent
-      :html-body="displayedTitle"
+      :html-body="displayedHtml"
       :compact-mode="compactMode"
       :enable-links="false"
-      content-role="title"
     />
   </div>
 </template>
@@ -36,8 +35,7 @@ const emit = defineEmits<{
 }>();
 
 const {
-  displayedTitle,
-  displayedBody,
+  displayedHtml,
   resolvedDisplayContent,
   translationPreview,
   setTranslationMode,
@@ -52,13 +50,11 @@ const translationMode = computed({
 });
 
 watch(
-  [displayedTitle, displayedBody, resolvedDisplayContent],
-  ([title, body, activeDisplayContent]) => {
+  resolvedDisplayContent,
+  (activeDisplayContent) => {
     emit("displayStateChanged", {
       itemSlugId: props.itemSlugId,
       sourceVersion: props.displayContent.sourceVersion,
-      title,
-      body: body === "" ? null : body,
       displayContent: activeDisplayContent,
     });
   },

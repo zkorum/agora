@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatAmount } from "$logic/shared/format-amount.js";
   import OpinionCard from "$ui/agora/opinion-card.svelte";
   import Button from "$ui/shared/button.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
@@ -26,25 +27,21 @@
           {
             value: "all",
             label: "All statements",
-            count: String(opinions.length),
+            count: opinions.length,
           },
           {
             value: "pending",
             label: "Awaiting review",
-            count: String(
-              opinions.filter(
-                (opinion) => opinion.visibilityNotice === "pending",
-              ).length,
-            ),
+            count: opinions.filter(
+              (opinion) => opinion.visibilityNotice === "pending",
+            ).length,
           },
           {
             value: "hidden",
             label: "Hidden",
-            count: String(
-              opinions.filter(
-                (opinion) => opinion.visibilityNotice === "hidden",
-              ).length,
-            ),
+            count: opinions.filter(
+              (opinion) => opinion.visibilityNotice === "hidden",
+            ).length,
           },
         ]
       : [
@@ -74,7 +71,7 @@
       items={[
         { value: data.participantCount, label: "Participants" },
         { value: data.voteCount, label: "Responses" },
-        { value: String(opinions.length), label: "Statements" },
+        { value: opinions.length, label: "Statements" },
       ]}
     /></Panel
   >
@@ -122,7 +119,9 @@
               aria-hidden="true"
             ></span>
             <strong class="text-sm font-medium">{item.label}</strong>
-            <span class="text-xs text-ink-light">{item.count}</span>
+            {#if item.count !== undefined}<span class="text-xs text-ink-light"
+                >{formatAmount(item.count)}</span
+              >{/if}
           </span>
         {/snippet}
       </SegmentedControl>
@@ -156,7 +155,7 @@
     {:else}<div class="flex flex-col gap-6">
         {#each filteredOpinions as opinion (opinion.id)}<OpinionCard
             text={opinion.text}
-            author={opinion.author}
+            identity={opinion.identity}
             selected={undefined}
             onvote={undefined}
             voteBreakdown={opinion.visibilityNotice === "pending" ||

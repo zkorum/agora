@@ -1,0 +1,136 @@
+import { expect, test } from "@playwright/test";
+
+import messages from "../messages/en.json" with { type: "json" };
+import { parse, verify } from "@ucans/ucans";
+
+test("concurrent tabs and a reload keep the device identity but sign each request anew", async ({
+  context,
+  page,
+}) => {
+  const issuers = new Set<string>();
+  const nonces = new Set<string>();
+  let valid = 0;
+  await context.route("**/api/v1/auth/check-login-status", async (route) => {
+    const header = await route.request().headerValue("authorization");
+    if (!header?.startsWith("Bearer ")) {
+      await route.fulfill({ status: 401 });
+      return;
+    }
+    const token = header.slice(7);
+    const { payload } = parse(token);
+    const verification = await verify(token, {
+      audience: "did:web:localhost%3A8084",
+      isRevoked: () => Promise.resolve(false),
+      requiredCapabilities: [
+        {
+          rootIssuer: payload.iss,
+          capability: {
+            with: {
+              scheme: "https",
+              hierPart: "//agoracitizen.app/api/v1/auth/check-login-status",
+            },
+            can: { namespace: "http", segments: ["POST"] },
+          },
+        },
+      ],
+    });
+    if (!verification.ok || !payload.nnc) {
+      await route.fulfill({ status: 401 });
+      return;
+    }
+    issuers.add(payload.iss);
+    nonces.add(payload.nnc);
+    valid++;
+    await route.fulfill({
+      json: {
+        loggedInStatus: {
+          isKnown: false,
+          isRegistered: false,
+          isLoggedIn: false,
+          credentials: { email: null, phone: null, rarimo: null },
+        },
+      },
+    });
+  });
+
+  const other = await context.newPage();
+  const pages = [page, other];
+  await Promise.all(pages.map((tab) => tab.goto("/dev/session")));
+  await Promise.all(
+    pages.map((tab) =>
+      tab.getByRole("button", { name: "Check session" }).click(),
+    ),
+  );
+  for (const tab of pages)
+    await expect(tab.getByRole("status")).toHaveText("Unknown device");
+  await page.reload();
+  await page.getByRole("button", { name: "Check session" }).click();
+  await expect(page.getByRole("status")).toHaveText("Unknown device");
+  expect(valid).toBe(3);
+  expect(issuers.size).toBe(1);
+  expect(nonces.size).toBe(3);
+});
+
+test("a tab with an open sign-in cannot send a code under another tab's replacement identity", async ({
+  page,
+  context,
+}) => {
+  const sent: string[] = [];
+  await context.route("**/api/v1/auth/check-login-status", (route) =>
+    route.fulfill({
+      json: {
+        loggedInStatus: {
+          isKnown: true,
+          isRegistered: true,
+          isLoggedIn: false,
+          userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
+          credentials: {
+            email: "retired@example.org",
+            phone: null,
+            rarimo: null,
+          },
+        },
+      },
+    }),
+  );
+  await context.route("**/api/v1/auth/email/authenticate", async (route) => {
+    sent.push(route.request().postData() ?? "");
+    await route.fulfill({
+      json: {
+        success: true,
+        codeExpiry: new Date(Date.now() + 300_000).toISOString(),
+        nextCodeSoonestTime: new Date().toISOString(),
+      },
+    });
+  });
+  const other = await context.newPage();
+  for (const tab of [page, other]) {
+    await tab.goto("/projects");
+    await tab
+      .getByRole("button", { name: messages.app_account_login, exact: true })
+      .first()
+      .click();
+    await tab
+      .getByRole("textbox", { name: messages.auth_email })
+      .fill("next@example.org");
+  }
+  await other
+    .getByRole("button", { name: messages.auth_continue, exact: true })
+    .click();
+  await expect(
+    other.getByRole("textbox", { name: messages.auth_code_label }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: messages.auth_continue, exact: true })
+    .click();
+  await expect(
+    page.getByRole("textbox", { name: messages.auth_code_label }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("button", { name: messages.auth_retry, exact: true })
+      .or(page.getByRole("alert"))
+      .first(),
+  ).toBeVisible();
+  expect(sent).toHaveLength(1);
+});

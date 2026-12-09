@@ -14,7 +14,7 @@
     ref = $bindable(null),
   }: {
     title: string;
-    description: string;
+    description?: string;
     icon: IconName;
     checked?: boolean;
     disabled?: boolean;
@@ -41,7 +41,9 @@
   bind:checked
   {disabled}
   aria-labelledby={`${id}-title`}
-  aria-describedby={`${id}-description ${switchProps["aria-describedby"] ?? ""}`.trim()}
+  aria-describedby={description
+    ? `${id}-description ${switchProps["aria-describedby"] ?? ""}`.trim()
+    : switchProps["aria-describedby"]}
   class={[
     `
       group/setting @container flex w-full min-w-0 cursor-pointer items-center
@@ -60,9 +62,11 @@
     <span id={`${id}-title`} class="block text-sm font-medium text-ink-dark"
       >{title}</span
     >
-    <span id={`${id}-description`} class="mt-1 block text-[13px]"
-      >{description}</span
-    >
+    {#if description}
+      <span id={`${id}-description`} class="mt-1 block text-xs"
+        >{description}</span
+      >
+    {/if}
   </span>
   <span
     aria-hidden="true"

@@ -109,6 +109,7 @@ CREATE TABLE "conversation" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"project_id" integer NOT NULL,
+	"survey_revision_offset" integer DEFAULT 0 NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"deleted_at" timestamp(3),
 	"polis_config_id" integer UNIQUE,
@@ -242,10 +243,12 @@ CREATE TABLE "opinion" (
 	"num_agrees" integer DEFAULT 0 NOT NULL,
 	"num_disagrees" integer DEFAULT 0 NOT NULL,
 	"num_passes" integer DEFAULT 0 NOT NULL,
+	"vote_notification_voter_high_water_mark" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	"last_reacted_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "opinion_source_owner_check" CHECK (((("author_id" is not null)) or ("is_seed" = true) or (("deleted_at" is not null)) or (("account_hidden_at" is not null)))),
+	CONSTRAINT "opinion_vote_notification_high_water_mark_check" CHECK ("vote_notification_voter_high_water_mark" >= 0),
 	CONSTRAINT "opinion_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null))))
 );
 

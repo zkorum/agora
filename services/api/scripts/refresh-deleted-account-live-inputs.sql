@@ -1,6 +1,5 @@
--- One-time data backfill after deploying active-voter live eligibility.
--- Run transactionally, with writers stopped. Never update frozen snapshot tables.
--- Prepare its Flyway ordering when reviewing the user-generated schema migration.
+-- Staging source for V0120.3. Apply through Flyway with affected writers stopped.
+-- The packaged procedures commit bounded batches and leave frozen snapshots intact.
 
 WITH affected_opinions AS (
     SELECT DISTINCT v.opinion_id
@@ -22,6 +21,20 @@ UPDATE opinion statement
 SET num_agrees = tallies.agrees, num_disagrees = tallies.disagrees, num_passes = tallies.passes
 FROM tallies
 WHERE statement.id = tallies.opinion_id;
+
+-- Baseline notifications after repairing active vote counts. The author's
+-- own vote does not count towards notifications on a non-seed statement.
+UPDATE opinion o
+SET vote_notification_voter_high_water_mark = GREATEST(
+    o.vote_notification_voter_high_water_mark,
+    o.num_agrees + o.num_disagrees + o.num_passes -
+        CASE WHEN NOT o.is_seed AND EXISTS (
+            SELECT 1 FROM vote v
+            WHERE v.opinion_id = o.id AND v.author_id = o.author_id
+              AND v.current_content_id IS NOT NULL
+        ) THEN 1 ELSE 0 END
+)
+WHERE o.num_agrees + o.num_disagrees + o.num_passes > 0;
 
 WITH affected_conversations AS (
     SELECT statement.conversation_id

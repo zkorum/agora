@@ -288,7 +288,12 @@ def _validate_survey_answer_for_analysis(
     question: SurveyQuestionAnalysisRecord,
     answer: SurveyStoredAnswerAnalysisRecord,
 ) -> bool:
-    if answer.answered_question_semantic_version != question.current_semantic_version:
+    if not question.is_required and not answer.option_slug_ids and not answer.text_value_html:
+        return True
+    if (
+        question.is_required
+        and answer.answered_question_semantic_version != question.current_semantic_version
+    ):
         return False
 
     if question.question_type == "free_text":
@@ -298,7 +303,11 @@ def _validate_survey_answer_for_analysis(
         if question.constraints.get("inputMode") == "integer":
             if re.fullmatch(r"[0-9]+", text_value_html) is None:
                 return False
-            parsed_value = int(text_value_html)
+            # The API accepts leading zeroes, but only JavaScript-safe integers.
+            digits = text_value_html.lstrip("0") or "0"
+            if len(digits) > 16:
+                return False
+            parsed_value = int(digits)
             if parsed_value > 9_007_199_254_740_991:
                 return False
             min_value = int(question.constraints["minValue"])
@@ -345,38 +354,26 @@ def derive_survey_gate_status_for_analysis(
     if not has_survey:
         return "no_survey"
 
-    required_questions = [question for question in questions if question.is_required]
-    if not required_questions:
-        return "complete_valid"
     if withdrawn_at is not None:
         return "withdrawn"
 
-    valid_required_answer_count = 0
-    stale_required_question_count = 0
-    for question in required_questions:
-        stored_answer = answers_by_question_id.get(question.question_id)
-        if stored_answer is None:
-            continue
-        if _validate_survey_answer_for_analysis(question=question, answer=stored_answer):
-            valid_required_answer_count += 1
-        else:
-            stale_required_question_count += 1
-
-    if stale_required_question_count > 0:
-        return "needs_update"
-    if valid_required_answer_count == len(required_questions):
+    complete = True
+    for question in questions:
+        answer = answers_by_question_id.get(question.question_id)
+        if answer is None:
+            complete = False
+        elif not _validate_survey_answer_for_analysis(question=question, answer=answer):
+            if question.is_required:
+                return "needs_update"
+            complete = False
+    if complete:
         return "complete_valid"
     if answers_by_question_id:
         return "in_progress"
     return "not_started"
 
 
-def is_survey_gate_status_eligible_for_analysis(
-    *, survey_gate_status: str, is_optional: bool = False
-) -> bool:
-    if is_optional:
-        return True
-
+def is_survey_gate_status_eligible_for_analysis(*, survey_gate_status: str) -> bool:
     return survey_gate_status in {"no_survey", "complete_valid"}
 
 
@@ -390,7 +387,7 @@ def _fetch_survey_eligible_participants_batch(
         return {}
 
     survey_configs = session.execute(
-        select(SurveyConfig.id, SurveyConfig.conversation_id, SurveyConfig.is_optional).where(
+        select(SurveyConfig.id, SurveyConfig.conversation_id).where(
             and_(
                 SurveyConfig.conversation_id.in_(conversation_ids),
                 SurveyConfig.deleted_at.is_(None),
@@ -400,9 +397,7 @@ def _fetch_survey_eligible_participants_batch(
     if not survey_configs:
         return {}
 
-    survey_config_ids = [row.id for row in survey_configs if not row.is_optional]
-    if not survey_config_ids:
-        return {}
+    survey_config_ids = [row.id for row in survey_configs]
 
     conversation_id_by_survey_config_id = {row.id: row.conversation_id for row in survey_configs}
 
@@ -465,13 +460,15 @@ def _fetch_survey_eligible_participants_batch(
             )
         )
 
-    candidate_pairs = [
-        (conversation_id, participant_id)
+    candidate_filters = [
+        and_(
+            SurveyResponse.conversation_id == conversation_id,
+            SurveyResponse.participant_id.in_(participant_ids),
+        )
         for conversation_id, participant_ids in candidate_participant_ids_by_conv.items()
-        for participant_id in participant_ids
-        if conversation_id in questions_by_conversation_id
+        if participant_ids and conversation_id in questions_by_conversation_id
     ]
-    if not candidate_pairs:
+    if not candidate_filters:
         return {conversation_id: set() for conversation_id in questions_by_conversation_id}
 
     response_rows = session.execute(
@@ -479,12 +476,8 @@ def _fetch_survey_eligible_participants_batch(
             SurveyResponse.id,
             SurveyResponse.conversation_id,
             SurveyResponse.participant_id,
-            SurveyResponse.withdrawn_at,
         ).where(
-            and_(
-                SurveyResponse.conversation_id.in_(list(questions_by_conversation_id.keys())),
-                SurveyResponse.participant_id.in_([pair[1] for pair in candidate_pairs]),
-            )
+            or_(*candidate_filters), SurveyResponse.withdrawn_at.is_(None)
         )
     ).all()
     if not response_rows:
@@ -501,6 +494,7 @@ def _fetch_survey_eligible_participants_batch(
         ).where(
             and_(
                 SurveyAnswer.survey_response_id.in_(response_ids),
+                SurveyAnswer.survey_question_id.in_(question_ids),
                 SurveyAnswer.deleted_at.is_(None),
             )
         )
@@ -518,12 +512,9 @@ def _fetch_survey_eligible_participants_batch(
                 SurveyAnswerOption.survey_question_option_id == SurveyQuestionOption.id,
             )
             .where(SurveyAnswerOption.survey_answer_id.in_(answer_ids))
-            .where(
-                and_(
-                    SurveyAnswerOption.deleted_at.is_(None),
-                    SurveyQuestionOption.current_content_id.is_not(None),
-                )
-            )
+            # Keep retired choices in the saved answer; dropping them turns an
+            # invalid optional answer into an explicit skip.
+            .where(SurveyAnswerOption.deleted_at.is_(None))
         )
         .tuples()
         .all()
@@ -553,7 +544,7 @@ def _fetch_survey_eligible_participants_batch(
             has_survey=True,
             questions=questions_by_conversation_id[response_row.conversation_id],
             answers_by_question_id=answers_by_response_id.get(response_row.id, {}),
-            withdrawn_at=response_row.withdrawn_at,
+            withdrawn_at=None,
         )
         if is_survey_gate_status_eligible_for_analysis(survey_gate_status=survey_gate_status):
             eligible_participant_ids_by_conv[response_row.conversation_id].add(

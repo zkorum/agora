@@ -4,7 +4,7 @@ Exact SVG exports from Figma frame `24049:9481`
 (`Projects / Project details / No activities`).
 
 - `back`, `settings`: 20×20
-- `gathering`, `polis`, `prioritization`: 14×14
+- `gathering`, `polis`: 14×14
 - `civic-tomorrow-compact`: 13.1937×6.77065 inside a 20×20 organization mark
 
 Organization artwork is provider metadata, not slug-specific UI behavior.

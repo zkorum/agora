@@ -1,24 +1,24 @@
 import { expect, test } from "@playwright/test";
 
-test("toolbar selectors reuse compact chrome without increasing row height", async ({
+import messages from "../../messages/en.json" with { type: "json" };
+
+test("the collection filter stays compact on desktop and fits on mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(
     "/iframe.html?id=shared-collection-toolbar--grid&viewMode=story",
   );
-  for (const name of ["Sort by", "Filter collection"]) {
-    const control = page.getByRole("button", { name, exact: true });
-    await expect(control).toBeDisabled();
-    expect((await control.boundingBox())?.height).toBe(42);
-  }
+  const filter = page.getByRole("combobox", {
+    name: messages.collection_filter,
+    exact: true,
+  });
+  await expect(filter).toBeEnabled();
+  expect((await filter.boundingBox())?.height).toBe(42);
   await page.setViewportSize({ width: 375, height: 667 });
-  await expect(
-    page.getByRole("button", { name: "Sort by", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Sort by: Recent", exact: true }),
-  ).toBeDisabled();
+  await filter.click();
+  await page.getByRole("option", { name: "Listed", exact: true }).click();
+  await expect(filter).toHaveText("Listed");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -135,7 +135,7 @@ test("Combobox query does not replace selection until an option is chosen", asyn
   await expect(input).toHaveValue("Cherry");
   await input.fill("not a fruit");
   await expect(
-    page.getByText("No matching options", { exact: true }),
+    page.getByText(messages.selector_no_results, { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(input).toHaveValue("Cherry");
@@ -329,14 +329,25 @@ for (const component of ["select", "combobox"]) {
     );
     const control = page.getByLabel("Fruit", { exact: true });
     await control.click();
-    await page.keyboard.press("End");
-    await expect(
-      page.getByRole("option", { name: /^Option\s?39$/ }),
-    ).toBeInViewport({ ratio: 1 });
-    await page.keyboard.press("Home");
-    await expect(
-      page.getByRole("option", { name: /^Option\s?0$/ }),
-    ).toBeInViewport({ ratio: 1 });
+    const first = page.getByRole("option", { name: /^Option\s?0$/ });
+    const last = page.getByRole("option", { name: /^Option\s?39$/ });
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await expect(last).not.toBeInViewport();
+
+    // Home and End move the caret in an editable combobox.
+    if (component === "combobox") {
+      for (let i = 0; i < 4; i++) await page.keyboard.press("PageDown");
+    } else {
+      await page.keyboard.press("End");
+    }
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(first).not.toBeInViewport();
+    if (component === "combobox") {
+      for (let i = 0; i < 4; i++) await page.keyboard.press("PageUp");
+    } else {
+      await page.keyboard.press("Home");
+    }
+    await expect(first).toBeInViewport({ ratio: 1 });
   });
 
   for (const mode of ["single", "multiple"]) {
@@ -397,7 +408,7 @@ for (const component of ["select", "combobox"]) {
     );
     const control = page.getByLabel("Fruit", { exact: true });
     await page
-      .getByRole("button", { name: "Clear selection", exact: true })
+      .getByRole("button", { name: messages.selector_clear, exact: true })
       .click();
     await expect(
       page.getByLabel("Selected values", { exact: true }),
@@ -435,7 +446,7 @@ for (const component of ["select", "combobox"]) {
     ).toHaveText("apple");
     await control.click();
     await expect(
-      page.getByText("Loading options…", { exact: true }),
+      page.getByText(messages.selector_loading, { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("option")).toHaveCount(0);
   });
@@ -528,7 +539,7 @@ for (const component of ["select", "combobox"]) {
     );
     await page.getByLabel("Fruit", { exact: true }).click();
     await expect(
-      page.getByText("No options available", { exact: true }),
+      page.getByText(messages.selector_empty, { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("option")).toHaveCount(0);
   });

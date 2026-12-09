@@ -34,7 +34,7 @@
         md:max-w-137.5 md:px-20 md:py-24
       "
     >
-      <Text size="2xl">
+      <Text size="title-md" element="h1">
         <GradientText>{m.hero_tagline()}</GradientText>
       </Text>
 

@@ -87,7 +87,6 @@ import CompactFadeContainer from "src/components/post/analysis/common/CompactFad
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { useDisplayNumbers } from "src/i18n/numberFormats";
-import { htmlToCountedText } from "src/shared/richText";
 import type { RankingItemDisplayedContent } from "src/shared/types/zod";
 import { computed, ref } from "vue";
 
@@ -97,8 +96,6 @@ import ComparisonItemListContent from "./ComparisonItemListContent.vue";
 export interface ComparisonListItem {
   participantSubmitted?: boolean;
   slugId: string;
-  title: string;
-  body: string | null;
   displayContent: RankingItemDisplayedContent | undefined;
   score: number | null;
   externalUrl: string | null;
@@ -126,7 +123,6 @@ const props = defineProps<{
 const COMPACT_LIMIT = 3;
 const numbers = useDisplayNumbers();
 const { t: tSource } = useComponentI18n(analysisOpinionTextTranslations);
-const EXPANDABLE_COMPACT_TITLE_LENGTH = 220;
 
 const displayItems = computed(() =>
   props.compactMode ? props.items.slice(0, COMPACT_LIMIT) : props.items
@@ -153,8 +149,6 @@ function getItemDisplayState(
   return {
     itemSlugId: item.slugId,
     sourceVersion: item.displayContent.sourceVersion,
-    title: item.title,
-    body: item.body,
     displayContent: item.displayContent,
   };
 }
@@ -165,26 +159,12 @@ function updateItemDisplayState(state: ComparisonItemListDisplayState): void {
   itemDisplayStateBySlugId.value = nextState;
 }
 
-function hasBodyContent(body: string | null): boolean {
-  return body !== null && htmlToCountedText(body).trim().length > 0;
-}
-
 function canOpenItem(item: ComparisonListItem): boolean {
   const displayState = getItemDisplayState(item);
   if (displayState?.displayContent === undefined) {
     return false;
   }
-  if (hasBodyContent(displayState.body)) {
-    return true;
-  }
-  if (item.externalUrl !== null) {
-    return true;
-  }
-  return (
-    props.compactMode &&
-    htmlToCountedText(displayState.title).length >
-      EXPANDABLE_COMPACT_TITLE_LENGTH
-  );
+  return item.externalUrl !== null || props.compactMode;
 }
 
 function handleItemClick(item: ComparisonListItem): void {

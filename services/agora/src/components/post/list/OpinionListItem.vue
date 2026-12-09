@@ -34,8 +34,6 @@
             <CommentActionOptions
               :comment-item="opinionItem"
               :post-slug-id="conversationSlugId"
-              :conversation-author-username="conversationAuthorUsername"
-              :conversation-organization-name="conversationOrganizationName"
               :conversation-route-context="normalConversationRouteContext"
               :editable-opinion="undefined"
               :editing-opinion-slug-id="undefined"

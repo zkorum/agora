@@ -23,6 +23,12 @@
     <div class="me-incomplete-header">
       <span class="me-incomplete-title">{{ t("meTitle") }}</span>
       <AnalysisActionButton
+        v-if="compactMode"
+        type="viewMore"
+        @action-click="props.onSwitchTab()"
+      />
+      <AnalysisActionButton
+        v-else
         type="learnMore"
         @action-click="props.onLearnMore()"
       />

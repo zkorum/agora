@@ -33,7 +33,9 @@
 
 <header
   class="
-    fixed inset-x-0 top-0 z-50 transition-transform duration-300
+    fixed inset-x-0 top-0 z-50
+    focus-within:translate-y-0 focus-within:transition-none
+    motion-safe:transition-transform motion-safe:duration-300
     {headerClass}"
 >
   <div

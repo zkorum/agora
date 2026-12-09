@@ -43,7 +43,7 @@ describe("batched versus row-level pending translation refresh", () => {
         sourceVersion: "00000000-0000-4000-8000-000000000001",
         status: "available",
         mode: "original",
-        content: { title: "Proposal" },
+        content: { content: "Proposal" },
         translationControl: {
           status: "pending",
           sourceLanguageLabel: "English",

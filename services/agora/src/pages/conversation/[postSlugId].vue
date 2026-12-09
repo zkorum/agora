@@ -62,9 +62,6 @@
                   loadedConversationData.metadata.conversationSlugId
                 "
                 :conversation-title="displayedConversationTitle"
-                :author-username="
-                  loadedConversationData.metadata.authorUsername
-                "
                 :on-same-tab-click="() => handleSameTabActionBarClick()"
                 :conversation-type-config="loadedConversationData.metadata"
                 :has-survey="
@@ -118,8 +115,10 @@
               :anchor-element="undefined"
             >
               <CommentComposer
-                :participant-statements="loadedConversationData.metadata.participantStatements"
                 ref="commentComposerRef"
+                :participant-statements="
+                  loadedConversationData.metadata.participantStatements
+                "
                 :editing-target="editingTarget"
                 :action-bar-element="
                   conversationScrollContext.actionBarElement ?? undefined

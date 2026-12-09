@@ -1,0 +1,442 @@
+import { httpErrors } from "@fastify/sensible";
+import { refreshProjectSurveyAnalysis } from "./projectSurveyAnalysis.js";
+import {
+    and,
+    desc,
+    eq,
+    getColumns,
+    inArray,
+    isNotNull,
+    isNull,
+    sql,
+} from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
+import {
+    conversationTable,
+    projectSurveyAnswerTable,
+    projectSurveyRevisionTable,
+    surveyConfigTable,
+    userTable,
+} from "@/shared-backend/schema.js";
+import type { ProjectSurveyQuestion } from "@/shared/projectSurvey.js";
+import type {
+    SurveyQuestionFormItem,
+    SurveyAnswerSubmission,
+    SurveyGateSummary,
+    SurveyRouteResolution,
+} from "@/shared/types/zod.js";
+import type {
+    SurveyAnswerRecovery,
+    SurveyFormSnapshot,
+} from "@/shared/types/dto.js";
+
+type Answer = Pick<
+    typeof projectSurveyAnswerTable.$inferSelect,
+    "selectedOptionIds" | "semanticVersion"
+>;
+interface ProjectQuestion {
+    definition: ProjectSurveyQuestion;
+    questionSlugId: string;
+    answer?: Answer;
+}
+
+export type SurveyConversationLookup =
+    | { conversationId: number }
+    | { conversationSlugId: string };
+
+export async function loadSurveyDefinitions({
+    db,
+    ...lookup
+}: { db: PostgresJsDatabase } & SurveyConversationLookup) {
+    const revisions = projectSurveyRevisionTable;
+    const project = db
+        .select({
+            projectId: revisions.projectId,
+            revision: revisions.revision,
+            definition: revisions.definition,
+            sourceVersion: revisions.sourceVersion,
+        })
+        .from(revisions)
+        .where(eq(revisions.projectId, conversationTable.projectId))
+        .orderBy(desc(revisions.revision))
+        .limit(1)
+        .as("project_survey");
+    // A replacement activity survey always gets a new id. Keep the latest
+    // retired configuration for form versioning, without loading its questions.
+    const activity = db
+        .select({
+            id: surveyConfigTable.id,
+            currentRevision: surveyConfigTable.currentRevision,
+            deletedAt: surveyConfigTable.deletedAt,
+        })
+        .from(surveyConfigTable)
+        .where(eq(surveyConfigTable.conversationId, conversationTable.id))
+        .orderBy(desc(surveyConfigTable.id))
+        .limit(1)
+        .as("activity_survey");
+    const rows = await db
+        .select({
+            conversationId: conversationTable.id,
+            revisionOffset: conversationTable.surveyRevisionOffset,
+            activity: getColumns(activity),
+            project: getColumns(project),
+        })
+        .from(conversationTable)
+        .leftJoinLateral(activity, sql`true`)
+        .leftJoinLateral(project, sql`true`)
+        .where(
+            "conversationId" in lookup
+                ? eq(conversationTable.id, lookup.conversationId)
+                : and(
+                      eq(conversationTable.slugId, lookup.conversationSlugId),
+                      eq(conversationTable.isImporting, false),
+                      isNotNull(conversationTable.currentContentId),
+                  ),
+        )
+        .limit(1);
+    const definitions = rows.at(0);
+    if (!definitions) throw httpErrors.notFound("Conversation not found");
+    return definitions;
+}
+
+export async function loadParticipantProjectSurvey({
+    db,
+    latest,
+    participantId,
+}: {
+    db: PostgresJsDatabase;
+    latest: Awaited<ReturnType<typeof loadSurveyDefinitions>>["project"];
+    participantId: string | undefined;
+}) {
+    if (!latest) return undefined;
+    const questions = latest.definition?.questions ?? [];
+    const answers =
+        questions.length > 0 && participantId !== undefined
+            ? await db
+                  .select({
+                      questionId: projectSurveyAnswerTable.questionId,
+                      selectedOptionIds:
+                          projectSurveyAnswerTable.selectedOptionIds,
+                      semanticVersion: projectSurveyAnswerTable.semanticVersion,
+                  })
+                  .from(projectSurveyAnswerTable)
+                  .where(
+                      and(
+                          eq(
+                              projectSurveyAnswerTable.projectId,
+                              latest.projectId,
+                          ),
+                          eq(projectSurveyAnswerTable.userId, participantId),
+                          inArray(
+                              projectSurveyAnswerTable.questionId,
+                              questions.map((q) => q.id),
+                          ),
+                          isNull(projectSurveyAnswerTable.deletedAt),
+                      ),
+                  )
+            : [];
+    const byId = new Map(answers.map((answer) => [answer.questionId, answer]));
+    return {
+        projectId: latest.projectId,
+        revision: latest.revision,
+        sourceVersion: latest.sourceVersion,
+        questions: questions.map(
+            (definition): ProjectQuestion => ({
+                definition,
+                questionSlugId: `${String(latest.projectId)}:${definition.id}`,
+                answer: byId.get(definition.id),
+            }),
+        ),
+    };
+}
+
+function validSelection(
+    question: ProjectSurveyQuestion,
+    selected: readonly string[],
+): boolean {
+    const maximum = question.multiple
+        ? (question.maxSelections ?? question.options.length)
+        : 1;
+    if (selected.length < question.minSelections || selected.length > maximum)
+        return false;
+    const options = new Set(question.options.map((o) => o.id));
+    return (
+        new Set(selected).size === selected.length &&
+        selected.every((id) => options.has(id))
+    );
+}
+
+function projectAnswerState({
+    definition: q,
+    questionSlugId,
+    answer,
+}: ProjectQuestion) {
+    const version = q.semanticVersion ?? 1;
+    const isPassed =
+        answer !== undefined &&
+        !q.required &&
+        answer.selectedOptionIds.length === 0;
+    const valid =
+        answer !== undefined && validSelection(q, answer.selectedOptionIds);
+    const isStale =
+        answer !== undefined &&
+        (answer.semanticVersion !== version || (!isPassed && !valid));
+    return {
+        questionSlugId,
+        isRequired: q.required,
+        currentSemanticVersion: version,
+        answeredQuestionSemanticVersion: isStale
+            ? undefined
+            : answer?.semanticVersion,
+        isPassed: isPassed && !isStale,
+        isMissingRequired: q.required && !valid && !isStale,
+        isStale,
+        isCurrentAnswerValid: valid && !isStale,
+        currentAnswer:
+            valid && !isStale
+                ? {
+                      questionType: "choice" as const,
+                      optionSlugIds: answer.selectedOptionIds,
+                  }
+                : undefined,
+    };
+}
+
+function projectQuestionFormItem(
+    question: ProjectQuestion,
+): SurveyQuestionFormItem {
+    const q = question.definition;
+    return {
+        ...projectAnswerState(question),
+        scope: "project",
+        questionType: "choice",
+        questionText: q.prompt,
+        displayOrder: 0,
+        choiceDisplay: "auto",
+        isPublicAggregateSuppressionEnabled:
+            q.isPublicAggregateSuppressionEnabled,
+        constraints: {
+            type: "choice",
+            minSelections: q.minSelections,
+            maxSelections: q.multiple ? q.maxSelections : 1,
+        },
+        options: q.options.map((option, displayOrder) => ({
+            optionSlugId: option.id,
+            optionText: option.label,
+            displayOrder,
+            allowsText: false,
+        })),
+    };
+}
+
+export async function saveParticipantProjectAnswer({
+    db,
+    projectId,
+    userId,
+    question,
+    answer,
+    now,
+}: {
+    db: PostgresTransaction;
+    projectId: number;
+    userId: string;
+    question: ProjectQuestion;
+    answer: SurveyAnswerSubmission | null;
+    now: Date;
+}): Promise<Answer | undefined> {
+    const q = question.definition;
+    if (
+        answer !== null &&
+        (answer.questionType !== "choice" ||
+            Object.keys(answer.optionTextValues ?? {}).length > 0 ||
+            !validSelection(q, answer.optionSlugIds))
+    )
+        throw httpErrors.badRequest("Invalid project survey selection");
+    if (answer === null && q.required && question.answer === undefined)
+        return undefined;
+    const values = {
+        selectedOptionIds: answer?.optionSlugIds ?? [],
+        semanticVersion: q.semanticVersion ?? 1,
+        deletedAt: answer === null && q.required ? now : null,
+    };
+    const previous = question.answer;
+    if (
+        values.deletedAt === null &&
+        previous?.semanticVersion === values.semanticVersion &&
+        previous.selectedOptionIds.length === values.selectedOptionIds.length &&
+        values.selectedOptionIds.every((id) =>
+            previous.selectedOptionIds.includes(id),
+        )
+    ) {
+        return previous;
+    }
+    await db
+        .insert(projectSurveyAnswerTable)
+        .values({ projectId, userId, questionId: q.id, ...values })
+        .onConflictDoUpdate({
+            target: [
+                projectSurveyAnswerTable.projectId,
+                projectSurveyAnswerTable.userId,
+                projectSurveyAnswerTable.questionId,
+            ],
+            set: values,
+        });
+    await refreshProjectSurveyAnalysis({ db, projectId, userId });
+    return values.deletedAt === null ? values : undefined;
+}
+
+export async function withdrawProjectSurveyResponse({
+    db,
+    userId,
+    projectId,
+    now,
+}: {
+    db: PostgresJsDatabase;
+    userId: string;
+    projectId: number;
+    now: Date;
+}) {
+    await getPrimaryDatabase(db).transaction(async (tx) => {
+        await lockActiveSurveyParticipant({ db: tx, userId });
+        await withdrawProjectAnswersInTransaction({
+            db: tx,
+            userId,
+            projectId,
+            now,
+        });
+    });
+}
+
+export async function lockActiveSurveyParticipant({
+    db,
+    userId,
+}: {
+    db: PostgresTransaction;
+    userId: string;
+}) {
+    const rows = await db
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(
+            and(
+                eq(userTable.id, userId),
+                eq(userTable.isDeleted, false),
+                isNull(userTable.authRestrictedAt),
+            ),
+        )
+        .for("no key update");
+    if (rows.length === 0)
+        throw httpErrors.unauthorized("Inactive survey participant");
+}
+
+export async function withdrawProjectAnswersInTransaction({
+    db,
+    userId,
+    projectId,
+    now,
+}: {
+    db: PostgresTransaction;
+    userId: string;
+    projectId: number;
+    now: Date;
+}) {
+    const withdrawn = await db
+        .update(projectSurveyAnswerTable)
+        .set({ deletedAt: now })
+        .where(
+            and(
+                eq(projectSurveyAnswerTable.projectId, projectId),
+                eq(projectSurveyAnswerTable.userId, userId),
+                isNull(projectSurveyAnswerTable.deletedAt),
+            ),
+        );
+    if (withdrawn.count > 0)
+        await refreshProjectSurveyAnalysis({ db, projectId, userId });
+}
+
+type ParticipantProjectSurvey = Awaited<
+    ReturnType<typeof loadParticipantProjectSurvey>
+>;
+
+type QuestionProgress = Pick<
+    SurveyQuestionFormItem,
+    "questionSlugId" | "isCurrentAnswerValid" | "isPassed" | "isStale"
+>;
+
+export function participantSurveyStatus({
+    project,
+    activityQuestions,
+}: {
+    project: ParticipantProjectSurvey;
+    activityQuestions: QuestionProgress[];
+}) {
+    return statusFromQuestions([
+        ...(project?.questions.map(projectAnswerState) ?? []),
+        ...activityQuestions,
+    ]);
+}
+
+export function participantSurveyRecovery({
+    project,
+    activityQuestions,
+    formVersion,
+}: {
+    project: ParticipantProjectSurvey;
+    activityQuestions: SurveyQuestionFormItem[];
+    formVersion: Pick<SurveyFormSnapshot, "surveyConfigId" | "currentRevision">;
+}): SurveyAnswerRecovery {
+    const questions = [
+        ...(project?.questions.map(projectQuestionFormItem) ?? []),
+        ...activityQuestions,
+    ].map((q, displayOrder) => ({ ...q, displayOrder }));
+    const { surveyGate, routeResolution } = statusFromQuestions(questions);
+    if (routeResolution.kind === "none")
+        return { kind: "no_survey", surveyGate, routeResolution };
+    const form: SurveyFormSnapshot = {
+        success: true,
+        questions,
+        surveyGate,
+        ...formVersion,
+        projectSurvey: project?.questions.length
+            ? { projectId: project.projectId, revision: project.revision }
+            : undefined,
+    };
+    return { kind: "survey", form, routeResolution };
+}
+
+function statusFromQuestions(questions: QuestionProgress[]): {
+    surveyGate: SurveyGateSummary;
+    routeResolution: SurveyRouteResolution;
+} {
+    if (!questions.length)
+        return {
+            routeResolution: { kind: "none" },
+            surveyGate: {
+                hasSurvey: false,
+                status: "no_survey",
+                canParticipate: true,
+            },
+        };
+    const pending = questions.find(
+        (q) => !q.isCurrentAnswerValid && !q.isPassed,
+    );
+    const surveyGate: SurveyGateSummary = {
+        hasSurvey: true,
+        canParticipate: !pending,
+        status: !pending
+            ? "complete_valid"
+            : questions.some((q) => q.isStale)
+              ? "needs_update"
+              : questions.some((q) => q.isPassed || q.isCurrentAnswerValid)
+                ? "in_progress"
+                : "not_started",
+    };
+    const routeResolution: SurveyRouteResolution = pending
+        ? { kind: "question", questionSlugId: pending.questionSlugId }
+        : { kind: "summary" };
+    return { surveyGate, routeResolution };
+}

@@ -35,12 +35,6 @@ import {
 import { useNotify } from "src/utils/ui/notify";
 import { onScopeDispose, watch } from "vue";
 
-import {
-  beginQvLifecycleChange,
-  getQvCalculationFrontier,
-  settleQvLifecycleChange,
-} from "./qvCalculationState";
-
 async function beginConversationLifecycleMutation({
   queryClient,
   conversationSlugId,
@@ -57,31 +51,6 @@ async function beginConversationLifecycleMutation({
     predicate: (query: { queryKey: readonly unknown[] }) =>
       isQueryForViewerScope({ queryKey: query.queryKey, viewerScope: scope }),
   };
-  const isQv = queryClient
-    .getQueriesData<ExtendedConversation | ConversationDetail>(filter)
-    .some(([, data]) => {
-      const metadata =
-        data === undefined
-          ? undefined
-          : "conversationData" in data
-            ? data.conversationData.metadata
-            : data.metadata;
-      return (
-        metadata?.conversationType === "prioritizing" &&
-        metadata.prioritizationType === "qv"
-      );
-    });
-  const qvChange = isQv
-    ? beginQvLifecycleChange({ queryClient, slug: conversationSlugId })
-    : undefined;
-  if (qvChange !== undefined) {
-    await queryClient.cancelQueries({
-      queryKey: ["qv-results", conversationSlugId],
-    });
-    await queryClient.cancelQueries({
-      queryKey: ["qv-load", conversationSlugId],
-    });
-  }
   await queryClient.cancelQueries(filter);
   const previous = queryClient.getQueriesData<
     ExtendedConversation | ConversationDetail
@@ -111,14 +80,7 @@ async function beginConversationLifecycleMutation({
   }));
   return {
     scope,
-    qvChange,
     rollback: () => {
-      if (
-        qvChange !== undefined &&
-        getQvCalculationFrontier({ queryClient, slug: conversationSlugId })
-          .epoch !== qvChange.epoch
-      )
-        return;
       for (const snapshot of snapshots) {
         // A newer SSE/read/command wins over this rollback. Never repopulate
         // cleared caches or restore old counts/permissions over newer data.
@@ -137,29 +99,10 @@ async function beginConversationLifecycleMutation({
 function settleConversationLifecycleMutation({
   queryClient,
   conversationSlugId,
-  context,
 }: {
   queryClient: QueryClient;
   conversationSlugId: string;
-  context:
-    | Awaited<ReturnType<typeof beginConversationLifecycleMutation>>
-    | undefined;
 }) {
-  if (context?.qvChange !== undefined) {
-    settleQvLifecycleChange({
-      queryClient,
-      slug: conversationSlugId,
-      change: context.qvChange,
-    });
-    // Re-enabling a fresh cached query alone does not fetch. Every settlement,
-    // including transport uncertainty, must cross the writer-read barrier.
-    void queryClient.invalidateQueries({
-      queryKey: ["qv-results", conversationSlugId],
-    });
-    void queryClient.invalidateQueries({
-      queryKey: ["qv-load", conversationSlugId],
-    });
-  }
   void queryClient.invalidateQueries({
     queryKey: ["conversation", conversationSlugId],
   });
@@ -218,11 +161,10 @@ export function useCloseConversationMutation() {
 
       showNotifyMessage(t("closeError"));
     },
-    onSettled: (_data, _error, { conversationSlugId }, context) =>
+    onSettled: (_data, _error, { conversationSlugId }) =>
       settleConversationLifecycleMutation({
         queryClient,
         conversationSlugId,
-        context,
       }),
 
     retry: false,
@@ -282,11 +224,10 @@ export function useOpenConversationMutation() {
 
       showNotifyMessage(t("openError"));
     },
-    onSettled: (_data, _error, { conversationSlugId }, context) =>
+    onSettled: (_data, _error, { conversationSlugId }) =>
       settleConversationLifecycleMutation({
         queryClient,
         conversationSlugId,
-        context,
       }),
 
     retry: false,
@@ -492,11 +433,6 @@ export function useUpdateConversationMutation() {
                 config,
               }),
             }),
-          });
-        }
-        if (variables.qvStatementUpdate !== undefined) {
-          void queryClient.invalidateQueries({
-            queryKey: ["prioritization-items", variables.conversationSlugId],
           });
         }
         await cacheCreatedSeedOpinions({

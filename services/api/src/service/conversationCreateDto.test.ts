@@ -37,9 +37,7 @@ describe("conversation creation DTO", () => {
         conversationType: "prioritizing",
         prioritizationType: "qv",
         creditPricing: "quadratic",
-        seedStatements: [
-            { title: "A required title", description: "Optional details" },
-        ],
+        seedStatements: [{ content: "<p>A proposal</p><p>Details</p>" }],
     };
     it("defaults QV opposition on and keeps structured statement content", () => {
         expect(Dto.createNewConversationRequest.parse(qvRequest)).toMatchObject(
@@ -59,8 +57,13 @@ describe("conversation creation DTO", () => {
     it.each([
         {},
         { title: "" },
+        { title: "Legacy title", description: "Legacy description" },
         { title: "   ", description: "Description alone" },
-    ])("requires a statement title: %j", (statement) => {
+        { content: "" },
+        { content: "Document", title: "Competing title" },
+        { content: "Document", description: "Competing description" },
+        { content: "Document", contentPlainText: "Spoofed text" },
+    ])("rejects an empty or ambiguous statement: %j", (statement) => {
         expect(
             Dto.createNewConversationRequest.safeParse({
                 ...qvRequest,

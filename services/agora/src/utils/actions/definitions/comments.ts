@@ -5,18 +5,11 @@
 
 import type { ContentAction, ContentActionContext } from "../core/types";
 
-export interface CommentEditAction {
-  readonly disabled: boolean;
-  readonly description: string | undefined;
-  readonly handler: () => void;
-}
-
 /**
  * Translation keys for comment actions
  */
 interface CommentActionTranslations {
   report: string;
-  muteUser: string;
   delete: string;
   moderate: string;
   userReports: string;
@@ -30,12 +23,11 @@ interface CommentActionsParams {
   deleteCommentCallback: () => void | Promise<void>;
   reportCommentCallback: () => void;
   openUserReportsCallback: () => void | Promise<void>;
-  muteUserCallback: () => void | Promise<void>;
   moderateCommentCallback: () => void | Promise<void>;
   shareOpinionCallback: () => void | Promise<void>;
   translations: CommentActionTranslations;
   management: {
-    edit: CommentEditAction | undefined;
+    edit: (() => void) | undefined;
     canDelete: boolean;
     canModerate: boolean;
     editLabel: string;
@@ -46,21 +38,20 @@ export function getCommentActions({
   deleteCommentCallback,
   reportCommentCallback,
   openUserReportsCallback,
-  muteUserCallback,
   moderateCommentCallback,
   shareOpinionCallback,
   translations,
   management,
 }: CommentActionsParams): ContentAction[] {
   return [
-    ...(management.edit === undefined || management.edit.disabled
+    ...(management.edit === undefined
       ? []
       : [
           {
             id: "edit",
             label: management.editLabel,
             icon: "mdi-pencil",
-            ...management.edit,
+            handler: management.edit,
             isVisible: () => true,
           } satisfies ContentAction,
         ]),
@@ -97,15 +88,6 @@ export function getCommentActions({
       icon: "mdi-flag",
       handler: reportCommentCallback,
       isVisible: () => true,
-    },
-    {
-      id: "muteUser",
-      label: translations.muteUser,
-      icon: "mdi-account-off",
-      variant: "warning",
-      handler: muteUserCallback,
-      isVisible: (context: ContentActionContext) =>
-        !context.isOwner && context.isLoggedIn && !context.isEmbeddedMode,
     },
     {
       id: "delete",

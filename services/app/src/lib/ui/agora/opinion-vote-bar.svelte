@@ -1,5 +1,9 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
+  import {
+    formatAmount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
 
   import type { OpinionVoteBreakdown } from "./view-types.js";
 
@@ -11,9 +15,11 @@
   let {
     voteBreakdown,
     compact = false,
+    aligned = false,
   }: {
     voteBreakdown: readonly OpinionVoteBreakdown[];
     compact?: boolean;
+    aligned?: boolean;
   } = $props();
 </script>
 
@@ -38,7 +44,10 @@
 </div>
 <ul
   aria-label={m.opinion_feed_votes()}
-  class="m-0 flex list-none flex-wrap gap-5 p-0"
+  class={[
+    "m-0 list-none p-0",
+    aligned ? "grid max-w-104 grid-cols-3 gap-1" : "flex flex-wrap gap-5",
+  ]}
 >
   {#each voteBreakdown as vote (vote.choice)}<li
       class={["flex gap-1 text-xs text-ink-light", !compact && "flex-col"]}
@@ -46,6 +55,10 @@
       <span class="flex items-center gap-1.5"
         ><i class={["size-1.5 rounded-full", colors[vote.choice]]}
         ></i>{vote.label}</span
-      ><span>{vote.count} ({vote.percentage}%)</span>
+      ><span
+        >{aligned ? formatExactAmount(vote.count) : formatAmount(vote.count)} ({formatExactAmount(
+          vote.percentage,
+        )}%)</span
+      >
     </li>{/each}
 </ul>

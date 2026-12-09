@@ -28,7 +28,7 @@ it("requires fresh confirmation after a viewer switch, even when the original vi
   const client = new QueryClient();
   const app = createApp(ClosedVoteWithdrawal, {
     conversationSlugId: "votes001",
-    method: "qv",
+    method: "comparisons",
   });
   app.use(VueQueryPlugin, { queryClient: client });
   app.use(PrimeVue);

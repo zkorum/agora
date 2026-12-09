@@ -3,7 +3,6 @@ import { storeToRefs } from "pinia";
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 import type { ContentTranslationSubject } from "src/shared/types/zod";
 import { useLanguageStore } from "src/stores/language";
-import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import type { MaybeRefOrGetter } from "vue";
 import { computed, toValue } from "vue";
 
@@ -28,11 +27,16 @@ export type ContentTranslationRequestMode =
   | "read_existing"
   | "queue_if_missing";
 
+export type VueContentTranslationSubject = Exclude<
+  ContentTranslationSubject,
+  { kind: "gathering_field" | "gathering_response" }
+>;
+
 export function getContentTranslationQueryKey({
   subject,
   targetLanguageCode,
 }: {
-  subject: ContentTranslationSubject;
+  subject: VueContentTranslationSubject;
   targetLanguageCode: SupportedDisplayLanguageCodes;
 }) {
   return ["contentTranslation", subject, targetLanguageCode] as const;
@@ -76,7 +80,7 @@ export function useContentTranslationQuery({
   enabled = true,
   refetchInterval = false,
 }: {
-  subject: MaybeRefOrGetter<ContentTranslationSubject>;
+  subject: MaybeRefOrGetter<VueContentTranslationSubject>;
   targetLanguageCode: MaybeRefOrGetter<SupportedDisplayLanguageCodes>;
   requestMode: MaybeRefOrGetter<ContentTranslationRequestMode>;
   enabled?: MaybeRefOrGetter<boolean>;
@@ -84,20 +88,14 @@ export function useContentTranslationQuery({
 }) {
   const { requestContentTranslation } = useBackendContentTranslationApi();
   const { ensureParticipationAuthState } = useBackendAuthApi();
-  const viewerScope = useViewerQueryScope();
 
   return useQuery<ContentTranslationResponse>({
-    queryKey: computed(() => {
-      const currentSubject = toValue(subject);
-      const key = getContentTranslationQueryKey({
-        subject: currentSubject,
+    queryKey: computed(() =>
+      getContentTranslationQueryKey({
+        subject: toValue(subject),
         targetLanguageCode: toValue(targetLanguageCode),
-      });
-      return currentSubject.kind === "gathering_field" ||
-        currentSubject.kind === "gathering_response"
-        ? [...key, viewerScope.value]
-        : key;
-    }),
+      })
+    ),
     queryFn: async () => {
       const response = await requestContentTranslation({
         subject: toValue(subject),

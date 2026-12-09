@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { Attachment } from "svelte/attachments";
 
   import Button from "./button.svelte";
   import Icon from "./icon.svelte";
@@ -8,16 +9,19 @@
     variant,
     label,
     onedit,
+    titleRegionAttachment,
     children,
   }: {
     variant: "title" | "description" | "add";
     label: string;
     onedit?: (event: MouseEvent) => void;
+    titleRegionAttachment?: Attachment<HTMLDivElement>;
     children: Snippet;
   } = $props();
 </script>
 
 <div
+  {@attach titleRegionAttachment}
   class={[
     "relative isolate max-w-full min-w-0",
     variant === "description" ? "w-full" : "w-fit",
@@ -30,18 +34,14 @@
   ]}
 >
   {#if variant === "title"}
-    <h1
-      class="
-        text-[22px] leading-[1.3] font-semibold wrap-anywhere text-ink-darker
-      "
-    >
+    <h1 class="text-title-sm font-semibold wrap-anywhere text-ink-darker">
       {@render children()}
     </h1>
   {:else if variant !== "add" || !onedit}
     <!-- Links remain independently focusable and clickable above the edit target. -->
     <div
       class="
-        max-w-[76ch] leading-[1.55] wrap-anywhere text-ink-light
+        max-w-[76ch] text-base wrap-anywhere text-ink-light
         [&_a]:relative [&_a]:z-1
       "
     >

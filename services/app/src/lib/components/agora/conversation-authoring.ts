@@ -1,132 +1,52 @@
 import type { ConversationSetup } from "#lib/api/agora/conversation-setup.js";
-import * as m from "#lib/paraglide/messages.js";
-import { gatheringAnswerLimits } from "$logic/agora/gathering-format.js";
+import type { draftAuthoringContentSchema } from "$logic/agora/conversation-authoring-content.js";
+import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
 
-import type { ConversationSettings } from "./conversation-settings.js";
+import { getSeedOpinionComparisonKey } from "../../../../../shared/src/seedOpinions.js";
 
 type GatheringSetup = Extract<
   ConversationSetup,
   { conversationType: "gathering" }
 >;
-export type ResponseFormat = GatheringSetup["responseFormat"];
 export type Answers = GatheringSetup["seedGatheringResponses"][number];
-interface SeedText {
-  id: string;
-  title: string;
-  description: string;
-}
-interface SeedResponse {
-  id: string;
-  answers: Answers;
-}
-export interface AuthoringContent {
-  statements: SeedText[];
-  format: ResponseFormat;
-  responses: SeedResponse[];
-}
+export type AuthoringContent = ReturnType<
+  typeof draftAuthoringContentSchema.parse
+>;
 
-function defaultResponseFormat(): ResponseFormat {
-  return [
-    {
-      fieldId: crypto.randomUUID(),
-      label: m.authoring_title(),
-      characterLimit: gatheringAnswerLimits.short,
-      required: true,
-    },
-    {
-      fieldId: crypto.randomUUID(),
-      label: m.project_create_body(),
-      characterLimit: gatheringAnswerLimits.long,
-      required: true,
-    },
-  ];
-}
-
-function seedText({
-  title,
-  description = "",
+export function isDuplicateSeedStatement({
+  statements,
+  id,
+  plainText,
+  prioritizing,
 }: {
-  title: string;
-  description?: string;
-}): SeedText {
-  return { id: crypto.randomUUID(), title, description };
+  statements: Readonly<AuthoringContent["statements"]>;
+  id: string | undefined;
+  plainText: string;
+  prioritizing: boolean;
+}): boolean {
+  const candidate = getSeedOpinionComparisonKey(plainText);
+  return statements.some((row) => {
+    if (row.id === id) return false;
+    const text = prioritizing
+      ? prioritizationItemText(row.content)
+      : row.content;
+    return getSeedOpinionComparisonKey(text) === candidate;
+  });
 }
 
-export function initialContent(
-  source: ConversationSettings["participation"]["kind"] | ConversationSetup,
-): AuthoringContent {
-  if (typeof source === "string") {
-    return {
-      format: source === "gathering" ? defaultResponseFormat() : [],
-      statements: [],
-      responses: [],
-    };
-  }
-  if (source.conversationType === "gathering") {
-    return {
-      format: source.responseFormat,
-      statements: [],
-      responses: source.seedGatheringResponses.map((answers) => ({
-        id: crypto.randomUUID(),
-        answers,
-      })),
-    };
-  }
-  return {
-    format: [],
-    responses: [],
-    statements:
-      "seedStatements" in source
-        ? source.seedStatements.map(seedText)
-        : source.seedOpinions.map((title) => seedText({ title })),
-  };
-}
-export function composeSetup({
-  settings,
-  content,
+export function sameAnswers({
+  left,
+  right,
 }: {
-  settings: ConversationSettings;
-  content: AuthoringContent;
-}): ConversationSetup | undefined {
-  const base = { title: settings.title, description: settings.description };
-  const p = settings.participation;
-  if (p.kind === "gathering") {
-    if (p.gatheringMode === "amend") return undefined;
-    return {
-      ...base,
-      conversationType: "gathering",
-      allowNewResponses: p.allowNewResponses,
-      responseVisibility: p.responseVisibility,
-      responseFormat: content.format,
-      seedGatheringResponses: content.responses.map((r) => r.answers),
-    };
-  }
-  if (p.kind === "polis")
-    return {
-      ...base,
-      conversationType: "polis",
-      display: p.display,
-      allowNewOpinions: p.allowNewOpinions,
-      seedOpinions: content.statements.map(({ title }) => title),
-    };
-  if (p.method === undefined) return undefined;
-  if (p.method === "qv")
-    return {
-      ...base,
-      conversationType: "prioritizing",
-      prioritizationType: "qv",
-      allowOpposition: p.allowOpposition,
-      seedStatements: content.statements.map((s) => ({
-        title: s.title,
-        description: s.description || undefined,
-      })),
-    };
-  return {
-    ...base,
-    conversationType: "prioritizing",
-    prioritizationType: "comparisons",
-    comparisonMethod: p.method,
-    allowParticipantStatements: p.allowParticipantStatements,
-    seedOpinions: content.statements.map(({ title }) => title),
-  };
+  left: Answers;
+  right: Answers;
+}): boolean {
+  return (
+    left === right ||
+    (left.length === right.length &&
+      left.every((answer, index) => {
+        const other = right[index];
+        return other.fieldId === answer.fieldId && other.value === answer.value;
+      }))
+  );
 }

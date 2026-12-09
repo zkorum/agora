@@ -5,18 +5,21 @@ import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type {
   ContentTranslationSubject,
   LocalizedContentTranslationStatus,
+  PrioritizationItemContentVariant,
   ProjectContentVariant,
   SurveyQuestionContentVariant,
-  TitleBodyContentVariant,
 } from "src/shared/types/zod";
 import {
   zodOpinionContentVariant,
+  zodPrioritizationItemContentVariant,
   zodProjectContentVariant,
   zodSurveyQuestionContentVariant,
-  zodTitleBodyContentVariant,
 } from "src/shared/types/zod";
 import { useLanguageStore } from "src/stores/language";
-import type { ContentTranslationRequestMode } from "src/utils/api/contentTranslation/useContentTranslationQueries";
+import type {
+  ContentTranslationRequestMode,
+  VueContentTranslationSubject,
+} from "src/utils/api/contentTranslation/useContentTranslationQueries";
 import { useContentTranslationQuery } from "src/utils/api/contentTranslation/useContentTranslationQueries";
 import { updateConversationQueryCache } from "src/utils/api/post/useConversationQuery";
 import { useNotify } from "src/utils/ui/notify";
@@ -47,17 +50,10 @@ function toContentTranslationEventSubject({
   subject,
   sourceVersion,
 }: {
-  subject: ContentTranslationSubject;
+  subject: VueContentTranslationSubject;
   sourceVersion: string | undefined;
 }): ContentTranslationEventSubject | undefined {
   if (sourceVersion === undefined) {
-    return undefined;
-  }
-  // Gathering response identities must never be retained on conversation-wide SSE topics.
-  if (
-    subject.kind === "gathering_field" ||
-    subject.kind === "gathering_response"
-  ) {
     return undefined;
   }
   if (subject.kind === "conversation") {
@@ -78,7 +74,7 @@ function isSameContentTranslationSubject({
   right,
 }: {
   left: ContentTranslationSubject;
-  right: ContentTranslationSubject;
+  right: VueContentTranslationSubject;
 }): boolean {
   if (left.kind !== right.kind) {
     return false;
@@ -107,22 +103,6 @@ function isSameContentTranslationSubject({
     return (
       left.conversationSlugId === right.conversationSlugId &&
       left.itemSlugId === right.itemSlugId &&
-      left.sourceVersion === right.sourceVersion
-    );
-  }
-  if (left.kind === "gathering_field" && right.kind === "gathering_field") {
-    return (
-      left.conversationSlugId === right.conversationSlugId &&
-      left.fieldId === right.fieldId
-    );
-  }
-  if (
-    left.kind === "gathering_response" &&
-    right.kind === "gathering_response"
-  ) {
-    return (
-      left.conversationSlugId === right.conversationSlugId &&
-      left.responseSlugId === right.responseSlugId &&
       left.sourceVersion === right.sourceVersion
     );
   }
@@ -157,8 +137,8 @@ export interface RankingItemContentTranslationPreview {
   mode: ContentTranslationDisplayMode;
   sourceLanguageLabel: string | undefined;
   translationStatus: LocalizedContentTranslationStatus;
-  originalContent: TitleBodyContentVariant | undefined;
-  translatedContent: TitleBodyContentVariant | undefined;
+  originalContent: PrioritizationItemContentVariant | undefined;
+  translatedContent: PrioritizationItemContentVariant | undefined;
 }
 
 export interface ProjectContentTranslationPreview {
@@ -176,7 +156,7 @@ function useContentTranslationController({
   enabled,
   initialModePreference,
 }: {
-  subject: MaybeRefOrGetter<ContentTranslationSubject>;
+  subject: MaybeRefOrGetter<VueContentTranslationSubject>;
   expectedSourceVersion: MaybeRefOrGetter<string | undefined>;
   sourceLanguageCode: MaybeRefOrGetter<string | null | undefined>;
   enabled: MaybeRefOrGetter<boolean>;
@@ -745,9 +725,9 @@ export function useRankingItemContentTranslationPreview({
           ? response.content.variants.translated
           : undefined;
       const originalVariant =
-        zodTitleBodyContentVariant.safeParse(rawOriginalVariant);
+        zodPrioritizationItemContentVariant.safeParse(rawOriginalVariant);
       const translatedVariant =
-        zodTitleBodyContentVariant.safeParse(rawTranslatedVariant);
+        zodPrioritizationItemContentVariant.safeParse(rawTranslatedVariant);
       return {
         isAvailable: true,
         isLoadingInitialTranslation:

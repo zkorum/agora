@@ -1,6 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
@@ -27,11 +26,13 @@ import {
 import { resolveConversationTranslationDisplayPreferences } from "./conversationTranslationDisplay.js";
 import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
-
-const acceptedCalculation = alias(
-    qvCalculationTable,
-    "accepted_qv_calculation",
-);
+import {
+    qvInputItemMatchesSourceVersion,
+    currentQvCalculationCondition,
+    servedQvCalculation as acceptedCalculation,
+    servedQvCalculationCondition,
+} from "./qvQueries.js";
+import { mergePrioritizationItemContent } from "@/shared/prioritizationItemContent.js";
 
 /** Writer-side lifecycle authorization and result body share one short read boundary. */
 export async function fetchQvResults({
@@ -49,7 +50,6 @@ export async function fetchQvResults({
                 id: conversationTable.id,
                 isClosed: conversationTable.isClosed,
                 closedFinalizedAt: conversationTable.closedFinalizedAt,
-                closingTargetRevision: conversationTable.closingTargetRevision,
             })
             .from(conversationTable)
             .where(
@@ -76,13 +76,10 @@ export async function fetchQvResults({
                     generation: qvCalculationStateTable.generation,
                 },
                 calculation: {
-                    id: qvCalculationTable.id,
                     status: qvCalculationTable.status,
                 },
                 accepted: {
                     id: acceptedCalculation.id,
-                    generation: acceptedCalculation.generation,
-                    status: acceptedCalculation.status,
                 },
                 snapshot: {
                     id: qvInputSnapshotTable.id,
@@ -100,35 +97,8 @@ export async function fetchQvResults({
                 qvCalculationStateTable,
                 eq(qvCalculationStateTable.conversationId, conversation.id),
             )
-            .leftJoin(
-                qvCalculationTable,
-                and(
-                    eq(qvCalculationTable.conversationId, conversation.id),
-                    eq(
-                        qvCalculationTable.generation,
-                        qvCalculationStateTable.generation,
-                    ),
-                ),
-            )
-            .leftJoin(
-                acceptedCalculation,
-                and(
-                    or(
-                        eq(
-                            acceptedCalculation.generation,
-                            sql`coalesce(${close.servedResultRevision}, ${close.sourceRevision})`,
-                        ),
-                        and(
-                            isNull(close.id),
-                            eq(
-                                acceptedCalculation.id,
-                                qvCalculationStateTable.currentCalculationId,
-                            ),
-                        ),
-                    ),
-                    eq(acceptedCalculation.conversationId, conversation.id),
-                ),
-            )
+            .leftJoin(qvCalculationTable, currentQvCalculationCondition())
+            .leftJoin(acceptedCalculation, servedQvCalculationCondition())
             .leftJoin(
                 qvInputSnapshotTable,
                 and(
@@ -178,21 +148,7 @@ export async function fetchQvResults({
             conversation.closedFinalizedAt === null
         )
             return { status: refreshStatus, generation: state.generation };
-        // Reopening clears finalization. An old pointer must never become a
-        // fallback for a new close cycle. Corrections keep the accepted closing
-        // revision until their replacement is atomically activated.
-        if (
-            accepted?.status !== "ready" ||
-            (boundClose !== null
-                ? accepted.generation !==
-                  (boundClose.servedResultRevision ?? boundClose.sourceRevision)
-                : refreshStatus === undefined
-                  ? accepted.id !== calculation.id ||
-                    accepted.generation !== state.generation
-                  : accepted.generation !==
-                        conversation.closingTargetRevision ||
-                    accepted.generation >= state.generation)
-        )
+        if (accepted === null)
             throw httpErrors.serviceUnavailable(
                 "Calculation publication unavailable",
             );
@@ -209,10 +165,25 @@ export async function fetchQvResults({
                       isSwitchable: true,
                       failed: refreshStatus === "failed",
                   });
-        const rows = await tx
+        const capturedRows = await tx
             .select({
-                item: qvInputItemTable,
-                result: qvResultItemTable,
+                item: {
+                    itemSlugId: qvInputItemTable.itemSlugId,
+                    sourceVersion: qvInputItemTable.sourceVersion,
+                    title: qvInputItemTable.title,
+                    body: qvInputItemTable.body,
+                    content: qvInputItemTable.content,
+                },
+                result: {
+                    supportUnits: qvResultItemTable.supportUnits,
+                    oppositionUnits: qvResultItemTable.oppositionUnits,
+                    netUnits: qvResultItemTable.netUnits,
+                    supportingParticipantCount:
+                        qvResultItemTable.supportingParticipantCount,
+                    opposingParticipantCount:
+                        qvResultItemTable.opposingParticipantCount,
+                },
+                sourceDeletedAt: rankingItemTable.deletedAt,
                 source: {
                     id: rankingItemContentTable.id,
                     publicId: rankingItemContentTable.publicId,
@@ -242,18 +213,7 @@ export async function fetchQvResults({
                         rankingItemContentTable.rankingItemId,
                         rankingItemTable.id,
                     ),
-                    eq(
-                        rankingItemContentTable.publicId,
-                        qvInputItemTable.sourceVersion,
-                    ),
-                    eq(rankingItemContentTable.title, qvInputItemTable.title),
-                    or(
-                        eq(rankingItemContentTable.body, qvInputItemTable.body),
-                        and(
-                            isNull(rankingItemContentTable.body),
-                            isNull(qvInputItemTable.body),
-                        ),
-                    ),
+                    qvInputItemMatchesSourceVersion(),
                     currentRankingItemSourceCondition(),
                 ),
             )
@@ -270,12 +230,32 @@ export async function fetchQvResults({
                     ),
                 ),
             )
-            .where(eq(qvInputItemTable.snapshotId, snapshot.id))
+            .where(
+                and(
+                    eq(qvInputItemTable.snapshotId, snapshot.id),
+                    isNull(rankingItemTable.moderation),
+                ),
+            )
             .orderBy(
-                asc(qvResultItemTable.rank),
+                desc(qvResultItemTable.netUnits),
                 asc(qvInputItemTable.position),
                 asc(qvInputItemTable.itemSlugId),
             );
+        const rows = capturedRows.map(({ item, sourceDeletedAt, ...rest }) => ({
+            ...rest,
+            item: {
+                itemSlugId: item.itemSlugId,
+                sourceVersion: item.sourceVersion,
+                content:
+                    sourceDeletedAt !== null
+                        ? ""
+                        : (item.content ??
+                          mergePrioritizationItemContent({
+                              title: item.title,
+                              bodyHtml: item.body,
+                          }).content),
+            },
+        }));
         const displaySources = rows.flatMap(({ item, source }) =>
             source === null
                 ? []
@@ -286,8 +266,7 @@ export async function fetchQvResults({
                           itemSlugId: item.itemSlugId,
                           contentId: source.id,
                           // Numerical evidence owns its text; never replace it with a live edit.
-                          title: item.title,
-                          bodyHtml: item.body,
+                          content: item.content,
                           permitsNewTranslation: true,
                       },
                   ],
@@ -306,6 +285,8 @@ export async function fetchQvResults({
                                 : originalContentDisplayRequest,
                     }),
             });
+        let rank = 0;
+        let previousNetUnits: number | undefined;
         return {
             status: "ready",
             generation: state.generation,
@@ -314,7 +295,7 @@ export async function fetchQvResults({
             closedAnalysisSelection,
             capturedAt: snapshot.capturedAt,
             participantCount: snapshot.participantCount,
-            items: rows.map(({ item, result, source }) => {
+            items: rows.map(({ item, result, source }, index) => {
                 if (result === null)
                     throw httpErrors.serviceUnavailable(
                         "Calculation publication unavailable",
@@ -325,10 +306,7 @@ export async function fetchQvResults({
                               sourceVersion: item.sourceVersion,
                               status: "available" as const,
                               mode: "original" as const,
-                              content: {
-                                  title: item.title,
-                                  bodyHtml: item.body ?? undefined,
-                              },
+                              content: { content: item.content },
                               translationControl: null,
                           }
                         : displayContentByContentId.get(source.id);
@@ -336,6 +314,9 @@ export async function fetchQvResults({
                     throw httpErrors.serviceUnavailable(
                         "Calculation display unavailable",
                     );
+                // Competition ranks use the visible position of the first row in each tie.
+                if (result.netUnits !== previousNetUnits) rank = index + 1;
+                previousNetUnits = result.netUnits;
                 return {
                     itemSlugId: item.itemSlugId,
                     sourceVersion: item.sourceVersion,
@@ -347,7 +328,7 @@ export async function fetchQvResults({
                     supportingParticipantCount:
                         result.supportingParticipantCount,
                     opposingParticipantCount: result.opposingParticipantCount,
-                    rank: result.rank,
+                    rank,
                 };
             }),
         };

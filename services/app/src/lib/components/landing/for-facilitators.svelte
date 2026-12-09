@@ -85,7 +85,7 @@
         <Text size="base" weight="bold">
           <GradientText angle={81}>{m.facilitators_label()}</GradientText>
         </Text>
-        <Text size="xl" class="mt-2">
+        <Text size="title-sm" class="mt-2">
           <GradientText>{m.facilitators_description()}</GradientText>
         </Text>
       </div>

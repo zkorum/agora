@@ -61,8 +61,7 @@ const rankingItemSource = {
     itemSlugId: "item1234",
     contentId: 42,
     publicId: "00000000-0000-4000-8000-000000000042",
-    title: "Source title",
-    bodyHtml: "<p>Source body</p>",
+    content: "<p>Source document</p>",
     sourceLanguageCode: "en",
     sourceRawLanguageCode: "en",
     sourceLanguageProvider: null,
@@ -70,6 +69,7 @@ const rankingItemSource = {
 } satisfies RankingItemLocalizedContentSource;
 
 const rankingItemTranslation = {
+    translatedContent: null,
     translatedTitle: "Titre traduit",
     translatedBodyHtml: "<p>Corps traduit</p>",
     sourceLanguageCode: "en",
@@ -300,14 +300,27 @@ describe("content translation pure content helpers", () => {
             translation: { targetLanguageCode: "fr", status: "completed" },
             variants: {
                 original: {
-                    title: "Source title",
-                    bodyHtml: "<p>Source body</p>",
+                    content: "<p>Source document</p>",
                 },
                 translated: {
-                    title: "Titre traduit",
-                    bodyHtml: "<p>Corps traduit</p>",
+                    content:
+                        "<div><strong>Titre traduit</strong></div><p>Corps traduit</p>",
                 },
             },
+        });
+        const document = "<div><strong>Proposition</strong></div>Détails";
+        const updated = buildLocalizedRankingItemContent({
+            source: rankingItemSource,
+            translation: {
+                ...rankingItemTranslation,
+                translatedContent: document,
+            },
+            targetLanguageCode: "fr",
+            missingTranslationStatus: "not_requested",
+        });
+        expect(updated.content.variants).toEqual({
+            original: { content: "<p>Source document</p>" },
+            translated: { content: document },
         });
     });
 
@@ -322,7 +335,7 @@ describe("content translation pure content helpers", () => {
         expect(result.content).toMatchObject({
             initialMode: "original",
             translation: { status: "failed" },
-            variants: { original: { title: "Source title" } },
+            variants: { original: { content: "<p>Source document</p>" } },
         });
     });
 });

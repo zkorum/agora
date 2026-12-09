@@ -6,7 +6,7 @@
         {{ texts.description }}
       </div>
       <div v-if="hasSurveyQuestions" class="survey-config-editor__description">
-        {{ texts.requiredSurveyToggleHint }}
+        {{ texts.surveyParticipationHint }}
       </div>
     </div>
 
@@ -565,7 +565,7 @@ import { surveyConfigEditorTranslations } from "./SurveyConfigEditor.i18n";
 interface SurveyConfigEditorTexts {
   title: string;
   description: string;
-  requiredSurveyToggleHint: string;
+  surveyParticipationHint: string;
   noQuestionsTitle: string;
   noQuestionsDescription: string;
   questionTitle: ({ number }: { number: number }) => string;
@@ -793,7 +793,6 @@ function addQuestion(): void {
   const currentSurveyConfig = surveyConfig.value;
   if (currentSurveyConfig === null) {
     surveyConfig.value = {
-      isOptional: false,
       questions: [createEmptySurveyQuestion({ displayOrder: 0 })],
     };
     return;
@@ -815,7 +814,6 @@ function addTemplateQuestion({
   const currentSurveyConfig = surveyConfig.value;
   if (currentSurveyConfig === null) {
     surveyConfig.value = {
-      isOptional: false,
       questions: [
         createSurveyTemplateQuestion({
           templateId,

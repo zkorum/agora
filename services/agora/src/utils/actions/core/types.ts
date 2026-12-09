@@ -22,24 +22,13 @@ export interface BaseContentAction {
 }
 
 // Context for determining available content actions
-interface BaseContentActionContext {
-  isOwner: boolean;
+export interface ContentActionContext {
+  targetType: "post" | "comment";
   isSiteModerator: boolean;
   isLoggedIn: boolean;
   isEmbeddedMode: boolean;
   targetId: string;
-  targetAuthor: string;
 }
-
-export type ContentActionContext = BaseContentActionContext &
-  (
-    | { targetType: "post" }
-    | {
-        targetType: "comment";
-        isConversationOwner: boolean;
-        isOrgMember: boolean;
-      }
-  );
 
 // Content action handler function type
 export type ContentActionHandler = (

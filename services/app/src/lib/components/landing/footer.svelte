@@ -76,12 +76,7 @@
 
       {#if showFunding}
         <!-- EU Funding Acknowledgement -->
-        <p
-          class="
-            mt-4 max-w-md text-[10px]/relaxed text-muted-foreground
-            sm:text-xs/relaxed
-          "
-        >
+        <Text size="xs" class="mt-4 max-w-md text-muted-foreground">
           {m.footer_eu_funding_1()}
           <a
             href="https://trustchain.ngi.eu/"
@@ -107,7 +102,7 @@
             NGI SARGASSO
           </a>
           {m.footer_eu_funding_3()}
-        </p>
+        </Text>
       {/if}
     </div>
   </div>

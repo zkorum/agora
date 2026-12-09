@@ -1,21 +1,24 @@
 <script lang="ts">
+  import type { StatementIdentity } from "$logic/agora/statement-identity.js";
   import OpinionCard from "$ui/agora/opinion-card.svelte";
   import StatementDeck from "$ui/agora/statement-deck.svelte";
-  import type { AuthorView, OpinionVoteChoice } from "$ui/agora/view-types.js";
+  import type { OpinionVoteChoice } from "$ui/agora/view-types.js";
 
   import type { ParticipationSettings } from "./conversation-settings.js";
 
   interface Statement {
     id: string;
     title: string;
-    author?: AuthorView;
+    identity: StatementIdentity;
   }
   let {
     statements,
     display,
+    paused = false,
   }: {
     statements: readonly Statement[];
     display: Extract<ParticipationSettings, { kind: "polis" }>["display"];
+    paused?: boolean;
   } = $props();
   let votes = $state<Partial<Record<string, OpinionVoteChoice>>>({});
 </script>
@@ -23,7 +26,7 @@
 {#snippet card(statement: Statement, afterVote?: () => void)}
   <OpinionCard
     text={statement.title}
-    author={statement.author}
+    identity={statement.identity}
     selected={votes[statement.id]}
     onvote={(vote: OpinionVoteChoice) => {
       votes[statement.id] = vote;
@@ -33,7 +36,7 @@
 {/snippet}
 
 {#if display === "deck"}
-  <StatementDeck {statements} {card} />
+  <StatementDeck {statements} {card} {paused} />
 {:else}
   <div
     class="

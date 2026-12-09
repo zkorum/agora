@@ -3,7 +3,6 @@ import { createPinia, setActivePinia } from "pinia";
 import type * as QuasarModule from "quasar";
 import type { ConversationProjectSelectOption } from "src/components/newConversation/conversationProjectSelect";
 import type { PostAsSettings } from "src/composables/conversation/draft";
-import { MAX_BYTES_RICH_TEXT_HTML } from "src/shared/shared";
 import type {
   GetConversationForEditResponse,
   UpdateConversationRequest,
@@ -255,7 +254,6 @@ async function mountFlow({
   initialSession = "cached",
   page = "seed",
   returnTo = "/",
-  qv = false,
 }: {
   newSeeds?: string[];
   detailsChanged?: boolean;
@@ -263,7 +261,6 @@ async function mountFlow({
   initialSession?: "cached" | "restoring" | "signed_out";
   page?: "seed" | "details" | "survey";
   returnTo?: string;
-  qv?: boolean;
 } = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -278,23 +275,14 @@ async function mountFlow({
   }
   const response = Dto.getConversationForEditResponse.parse({
     success: true,
-    participantStatements: qv
-      ? { supported: false }
-      : { supported: true, enabled: true },
+    participantStatements: { supported: true, enabled: true },
     conversationSlugId: "seedtest",
     conversationTitle: "Original title",
     conversationBody: "Original body",
-    conversationTypeConfig: qv
-      ? {
-          conversationType: "prioritizing",
-          prioritizationType: "qv",
-          creditPricing: "quadratic",
-          allowOpposition: true,
-        }
-      : {
-          conversationType: "polis",
-          votingPresentation: "list",
-        },
+    conversationTypeConfig: {
+      conversationType: "polis",
+      votingPresentation: "list",
+    },
     contentLanguageMetadata: {
       detectedDisplayLanguageCode: null,
       detectedSourceLanguageCode: null,
@@ -383,26 +371,7 @@ async function mountFlow({
           : { allowed: false, reason: "has_votes" },
       },
     ],
-    qvStatements: qv
-      ? {
-          revision: 1,
-          editing: { allowed: true },
-          items: [
-            {
-              slugId: "qvseed01",
-              sourceVersion: "00000000-0000-4000-8000-000000000011",
-              title: "First QV statement",
-              description: "<p>First description</p>",
-            },
-            {
-              slugId: "qvseed02",
-              sourceVersion: "00000000-0000-4000-8000-000000000012",
-              title: "Second QV statement",
-            },
-          ],
-        }
-      : undefined,
-    canAddSeedOpinions: !qv,
+    canAddSeedOpinions: true,
     externalSourceConfig: null,
   });
   if (!response.success) throw new Error("Invalid test fixture");
@@ -503,127 +472,6 @@ function clickButton(label: string): void {
     throw new Error(`Missing button: ${label}`);
   button.click();
 }
-
-describe("QV statement conflict recovery", () => {
-  it("rejects an oversized markup-only optional description before sending a save", async () => {
-    const { store } = await mountFlow({
-      qv: true,
-      newSeeds: [],
-      detailsChanged: false,
-    });
-    const session = store.session;
-    if (session === undefined) throw new Error("Missing QV session");
-    session.qvItems[0] = {
-      localKey: "qvseed01",
-      title: "Valid title",
-      description: "<p></p>".repeat(MAX_BYTES_RICH_TEXT_HTML),
-    };
-    await nextTick();
-    clickButton("Save");
-    await nextTick();
-    expect(mocks.save).not.toHaveBeenCalled();
-  });
-
-  it("preserves local edits until explicit reload, then saves with current revisions", async () => {
-    const { store, response } = await mountFlow({
-      qv: true,
-      newSeeds: [],
-      detailsChanged: false,
-    });
-    const session = store.session;
-    if (session === undefined || response.qvStatements === undefined)
-      throw new Error("Missing QV session");
-    session.qvItems[0] = {
-      localKey: "qvseed01",
-      title: "My unsaved edit",
-      description: "<p>My description</p>",
-    };
-    const fresh = {
-      ...response,
-      qvStatements: {
-        ...response.qvStatements,
-        revision: 2,
-        items: response.qvStatements.items.map((item) =>
-          item.slugId === "qvseed01"
-            ? {
-                ...item,
-                title: "Another facilitator's edit",
-                sourceVersion: "00000000-0000-4000-8000-000000000021",
-              }
-            : item
-        ),
-      },
-    };
-    mocks.getForEdit.mockResolvedValue(fresh);
-    mocks.save.mockResolvedValueOnce({
-      success: false,
-      reason: "qv_statement_change_rejected",
-      changeFailure: "version_conflict",
-    });
-    await nextTick();
-    clickButton("Save");
-    await vi.waitFor(() => expect(session.qvItemsNeedRefresh).toBe(true));
-    await vi.waitFor(() => expect(session.isSaving).toBe(false));
-    expect(session.qvItems[0]?.title).toBe("My unsaved edit");
-    expect(session.original.qvStatements?.revision).toBe(1);
-    clickButton("Save");
-    await nextTick();
-    expect(mocks.save).toHaveBeenCalledTimes(1);
-
-    clickButton("Reload current statements");
-    await vi.waitFor(() => expect(session.qvItemsNeedRefresh).toBe(false));
-    expect(session.qvItems[0]?.title).toBe("Another facilitator's edit");
-    expect(session.original.qvStatements?.revision).toBe(2);
-    session.qvItems[0] = {
-      localKey: "qvseed01",
-      title: "An edit based on current content",
-      description: "<p>First description</p>",
-    };
-    mocks.save.mockResolvedValueOnce({
-      success: true,
-      participantStatements: { supported: true, enabled: true },
-    });
-    await nextTick();
-    clickButton("Save");
-    await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
-    expect(mocks.save.mock.calls[1]?.[0].qvStatementUpdate).toMatchObject({
-      expectedRevision: 2,
-      changes: [
-        {
-          action: "edit",
-          slugId: "qvseed01",
-          sourceVersion: "00000000-0000-4000-8000-000000000021",
-        },
-      ],
-    });
-  });
-
-  it("retains local edits and allows reload retry after a failed refresh", async () => {
-    const { store, response } = await mountFlow({ qv: true, newSeeds: [] });
-    const session = store.session;
-    if (session === undefined) throw new Error("Missing QV session");
-    session.qvItems[0] = {
-      localKey: "qvseed01",
-      title: "Keep this edit",
-      description: "",
-    };
-    mocks.save.mockResolvedValueOnce({
-      success: false,
-      reason: "qv_statement_change_rejected",
-      changeFailure: "version_conflict",
-    });
-    mocks.getForEdit.mockRejectedValueOnce(new Error("Network unavailable"));
-    await nextTick();
-    clickButton("Save");
-    await vi.waitFor(() => expect(session.qvItemsNeedRefresh).toBe(true));
-    await vi.waitFor(() => expect(session.isSaving).toBe(false));
-    expect(session.qvItems[0]?.title).toBe("Keep this edit");
-    mocks.getForEdit.mockResolvedValueOnce(response);
-    clickButton("Reload current statements");
-    await vi.waitFor(() => expect(session.qvItemsNeedRefresh).toBe(false));
-    expect(session.qvItems[0]?.title).toBe("First QV statement");
-  });
-});
 
 describe.each(["details", "survey"] as const)(
   "%s edit-page initialization",

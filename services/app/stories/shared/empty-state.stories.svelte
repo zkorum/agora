@@ -2,10 +2,11 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import type { ComponentProps } from "svelte";
 
+  import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
 
-  type Args = Omit<ComponentProps<typeof EmptyState>, "actions"> & {
+  type Args = ComponentProps<typeof EmptyState> & {
     withAction?: boolean;
     dir?: "ltr" | "rtl";
   };
@@ -38,6 +39,14 @@
     title: "No activities yet",
     description: "Invite people to share ideas and decide what comes next.",
     icon: "message",
+  }}
+/>
+<Story
+  name="Completion"
+  args={{
+    variant: "completion",
+    title: m.mapping_preview_complete(),
+    description: m.mapping_preview_thanks(),
   }}
 />
 <Story name="RTL" args={{ dir: "rtl" }} />

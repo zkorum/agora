@@ -67,15 +67,6 @@ describe("method-specific community counters", () => {
       },
       counts: true,
     },
-    {
-      config: {
-        conversationType: "prioritizing",
-        prioritizationType: "qv",
-        creditPricing: "quadratic",
-        allowOpposition: true,
-      },
-      counts: false,
-    },
   ] satisfies { config: ConversationTypeConfig; counts: boolean }[])(
     "exposes community counters only when available ($config.conversationType)",
     ({ config, counts }) => {
@@ -91,7 +82,6 @@ describe("method-specific community counters", () => {
         totalVoteCount: 0,
         conversationSlugId: "qvtest01",
         conversationTitle: "Title",
-        authorUsername: "author",
         conversationTypeConfig: config,
         enableRouteNavigation: false,
       });

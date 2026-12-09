@@ -41,6 +41,12 @@ export const zodDateTimeFlexible = z
     ])
     .pipe(z.coerce.date());
 export { zodSlugId };
+
+// A parsing hint, not an admission rule. Older clients also send territory
+// dial prefixes (up to seven digits). Phone policy checks the parsed number.
+export const zodSupportedCountryCallingCode = z
+    .string()
+    .regex(/^[1-9][0-9]{0,6}$/);
 export const zodOrganizationSlug = z
     .string()
     .max(MAX_LENGTH_NAME_CREATOR)
@@ -599,25 +605,16 @@ export const zodProjectDisplayedContent = createZodDisplayedContent(
     zodProjectContentVariant,
     zodProjectContentVariant,
 );
-export const zodTitleBodyContentVariant = z
-    .object({
-        title: z.string(),
-        bodyHtml: z.string().optional(),
-    })
-    .strict();
-const zodTranslatedTitleBodyContentVariant = z
-    .object({
-        title: z.string(),
-        bodyHtml: z.string().optional(),
-    })
-    .strict();
+export const zodPrioritizationItemContentVariant = z.strictObject({
+    content: z.string(),
+});
 export const zodLocalizedRankingItemContent = createZodLocalizedContent(
-    zodTitleBodyContentVariant,
-    zodTranslatedTitleBodyContentVariant,
+    zodPrioritizationItemContentVariant,
+    zodPrioritizationItemContentVariant,
 );
 export const zodRankingItemDisplayedContent = createZodDisplayedContent(
-    zodTitleBodyContentVariant,
-    zodTranslatedTitleBodyContentVariant,
+    zodPrioritizationItemContentVariant,
+    zodPrioritizationItemContentVariant,
 );
 export const zodGatheringFieldContentVariant = z
     .object({ text: z.string() })
@@ -698,14 +695,6 @@ export const zodUsername = z
     .refine((val) => val.toLowerCase() !== "agora_citizen_network", {
         message: "Username must not be 'agora_citizen_network'",
     });
-
-export const zodUserMuteAction = z.enum(["mute", "unmute"]);
-export const zodUserMuteItem = z
-    .object({
-        createdAt: zodDateTimeFlexible,
-        username: z.string(),
-    })
-    .strict();
 
 export const zodUserReportExplanation = z
     .string()
@@ -1006,6 +995,12 @@ export const zodSurveyQuestionConstraints = z.union([
     zodSurveyQuestionFreeTextIntegerConstraints,
 ]);
 
+// Activity slugs and project-scoped UUIDs share the same participant routes.
+export const zodParticipantSurveyQuestionId = z.union([
+    zodSlugId,
+    z.templateLiteral([z.int().positive(), ":", z.uuid()]),
+]);
+const participantOptionId = z.union([zodSlugId, z.uuid()]);
 export const zodSurveyQuestionOption = z
     .object({
         optionSlugId: zodSlugId.optional(),
@@ -1021,7 +1016,7 @@ export const zodSurveyQuestionContentVariant = z
         options: z.array(
             z
                 .object({
-                    optionSlugId: zodSlugId,
+                    optionSlugId: participantOptionId,
                     optionText: z.string().min(1).max(MAX_LENGTH_SURVEY_OPTION),
                 })
                 .strict(),
@@ -1201,10 +1196,10 @@ export const zodSurveyQuestionConfig = z
 
 export const zodSurveyConfig = z
     .object({
-        isOptional: z.boolean().optional().default(false),
         questions: z.array(zodSurveyQuestionConfig),
     })
-    .strict()
+    // Stored drafts may still contain the retired whole-survey setting.
+    // Discard it without changing the saved questions.
     .superRefine((value, ctx) => {
         const questionSlugIds = value.questions
             .map((question) => question.questionSlugId)
@@ -1241,10 +1236,9 @@ const zodSurveyQuestionConfigInput = z
 
 export const zodSurveyConfigInput = z
     .object({
-        isOptional: z.boolean().optional().default(false),
         questions: z.array(zodSurveyQuestionConfigInput),
     })
-    .strict()
+    // Older clients and server-side drafts can carry the retired flag too.
     .refine((value) => zodSurveyConfig.safeParse(value).success);
 
 export const zodSurveyGateStatus = z.enum([
@@ -1267,7 +1261,6 @@ export const zodSurveyAggregateSuppressionReason = z.enum([
 export const zodSurveyGateSummary = z
     .object({
         hasSurvey: z.boolean(),
-        isOptional: z.boolean(),
         canParticipate: z.boolean(),
         status: zodSurveyGateStatus,
     })
@@ -1276,12 +1269,13 @@ export const zodSurveyGateSummary = z
 export const zodSurveyAggregateRow = z
     .object({
         scope: zodSurveyAggregateScope,
+        surveyScope: z.enum(["project", "activity"]).optional(),
         clusterId: z.string(),
         clusterLabel: z.string(),
-        questionId: zodSlugId,
+        questionId: z.union([zodSlugId, z.uuid()]),
         questionType: zodSurveyQuestionType,
         question: z.string(),
-        optionId: zodSlugId,
+        optionId: z.union([zodSlugId, z.uuid()]),
         option: z.string(),
         count: z.number().int().nonnegative().optional(),
         percentage: z.number().min(0).max(100).optional(),
@@ -1312,7 +1306,7 @@ const zodSurveyOptionText = z
 
 const zodSurveyChoiceAnswer = z
     .object({
-        optionSlugIds: z.array(zodSlugId),
+        optionSlugIds: z.array(participantOptionId),
         optionTextValues: z
             .record(
                 zodSlugId,
@@ -1379,7 +1373,8 @@ export const zodSurveyAnswerSubmission = z.discriminatedUnion("questionType", [
 ]);
 
 const zodSurveyQuestionFormItemFields = {
-    questionSlugId: zodSlugId,
+    questionSlugId: zodParticipantSurveyQuestionId,
+    scope: z.enum(["project", "activity"]).optional(),
     currentAnswer: zodSurveyAnswerDraft.optional(),
     isPassed: z.boolean(),
     isMissingRequired: z.boolean(),
@@ -1395,7 +1390,9 @@ export const zodSurveyQuestionFormItem = z.discriminatedUnion("questionType", [
             ...zodSurveyQuestionFormItemFields,
             options: z
                 .array(
-                    zodSurveyQuestionOption.extend({ optionSlugId: zodSlugId }),
+                    zodSurveyQuestionOption.extend({
+                        optionSlugId: participantOptionId,
+                    }),
                 )
                 .min(2),
         })
@@ -1414,7 +1411,7 @@ export const zodSurveyRouteResolution = z.discriminatedUnion("kind", [
     z
         .object({
             kind: z.literal("question"),
-            questionSlugId: zodSlugId,
+            questionSlugId: zodParticipantSurveyQuestionId,
         })
         .strict(),
     z
@@ -2115,161 +2112,6 @@ export const zodCountryCodeEnum = z.enum([
     "ZWE",
 ]);
 
-export const zodSupportedCountryCallingCode = z.enum([
-    "297",
-    "5993",
-    "1",
-    "299",
-    "590",
-    "596",
-    "599",
-    "508",
-    "1721",
-    "1284",
-    "1340",
-    "374",
-    "995",
-    "972",
-    "81",
-    "82",
-    "65",
-    "886",
-    "35818",
-    "355",
-    "376",
-    "43",
-    "375",
-    "32",
-    "387",
-    "359",
-    "385",
-    "420",
-    "45",
-    "372",
-    "298",
-    "358",
-    "33",
-    "49",
-    "350",
-    "30",
-    "441481",
-    "3906698",
-    "36",
-    "354",
-    "353",
-    "441624",
-    "39",
-    "441534",
-    "383",
-    "371",
-    "423",
-    "370",
-    "352",
-    "356",
-    "373",
-    "377",
-    "382",
-    "31",
-    "389",
-    "47",
-    "48",
-    "351",
-    "40",
-    "378",
-    "381",
-    "421",
-    "386",
-    "34",
-    "4779",
-    "46",
-    "41",
-    "90",
-    "380",
-    "44",
-    "38",
-    "262",
-    "1684",
-    "61",
-    "5999",
-    "689",
-    "687",
-    "64",
-    "971",
-    "260",
-    "962",
-    "967",
-    "963",
-    "961",
-    "7",
-    "91",
-    "20",
-    "63",
-    "966",
-    "880",
-    "212",
-    "57",
-    "213",
-    "55",
-    "27",
-    "256",
-    "977",
-    "51",
-    "86",
-    "54",
-    "855",
-    "216",
-    "221",
-    "60",
-    "84",
-    "225",
-    "66",
-    "98",
-    "56",
-    "852",
-    "252",
-    "218",
-    "593",
-    "974",
-    "509",
-    "968",
-    "224",
-    "970",
-    "227",
-    "93",
-    "243",
-    "249",
-    "254",
-    "211",
-    "257",
-    "223",
-    "234",
-    "226",
-    "229",
-    "964",
-    "92",
-    "996",
-    "998",
-    "95",
-    "94",
-    "250",
-    "236",
-    "237",
-    "62",
-    "255",
-    "258",
-    "58",
-    "502",
-    "52",
-    "251",
-    "992",
-    "235",
-    "246",
-    "240",
-    "675",
-    "245",
-    "242",
-]);
-
 const zodCredentials = z.object({
     email: z.string().nullable(),
     phone: z
@@ -2287,9 +2129,9 @@ const zodCredentials = z.object({
 });
 
 const zodNullCredentials = z.object({
-    email: z.literal(null),
-    phone: z.literal(null),
-    rarimo: z.literal(null),
+    email: z.null(),
+    phone: z.null(),
+    rarimo: z.null(),
 });
 
 export const zodKnownDeviceLoginStatus = z
@@ -2390,8 +2232,8 @@ export type LocalizedProjectContent = z.infer<
 export type ProjectDisplayedContent = z.infer<
     typeof zodProjectDisplayedContent
 >;
-export type TitleBodyContentVariant = z.infer<
-    typeof zodTitleBodyContentVariant
+export type PrioritizationItemContentVariant = z.infer<
+    typeof zodPrioritizationItemContentVariant
 >;
 export type LocalizedRankingItemContent = z.infer<
     typeof zodLocalizedRankingItemContent
@@ -2477,8 +2319,6 @@ export type ConversationModerationProperties = z.infer<
 export type OpinionModerationProperties = z.infer<
     typeof zodOpinionModerationProperties
 >;
-export type UserMuteAction = z.infer<typeof zodUserMuteAction>;
-export type UserMuteItem = z.infer<typeof zodUserMuteItem>;
 export type Username = z.infer<typeof zodUsername>;
 export type NotificationItem = z.infer<typeof zodNotificationItem>;
 export type RegularNotificationItem = z.infer<

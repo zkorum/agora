@@ -102,18 +102,18 @@ def compute_results(
             slug: (support, opposition, supporters, opponents)
             for slug, support, opposition, supporters, opponents in aggregates
         }
-        items = session.scalars(
-            select(QvInputItem).where(QvInputItem.snapshot_id == snapshot_id)
-        ).all()
-        totals: list[ItemTotal] = []
-        for item in items:
-            support, opposition, supporters, opponents = by_slug.get(
-                item.item_slug_id, (0, 0, 0, 0)
+        items = session.execute(
+            select(QvInputItem.item_slug_id, QvInputItem.position).where(
+                QvInputItem.snapshot_id == snapshot_id
             )
+        ).tuples()
+        totals: list[ItemTotal] = []
+        for slug_id, position in items:
+            support, opposition, supporters, opponents = by_slug.get(slug_id, (0, 0, 0, 0))
             totals.append(
                 ItemTotal(
-                    slug_id=item.item_slug_id,
-                    position=item.position,
+                    slug_id=slug_id,
+                    position=position,
                     support=support,
                     opposition=opposition,
                     supporters=supporters,

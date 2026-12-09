@@ -1,5 +1,19 @@
 {
+    "project-survey": [
+        "conversation",
+        "user",
+        "organization",
+        "organization_membership",
+        "project",
+        "project_content",
+        "project_organization_ownership",
+        "premium_feature_entitlement",
+        "project_survey_revision",
+        "project_survey_question_identity"
+    ],
     "conversation-finalization": [
+        "project_survey_answer",
+        "project_survey_revision",
         "conversation_analysis_close",
         "comparison_analysis_close",
         "polis_analysis_close",
@@ -32,6 +46,7 @@
         "email",
         "device",
         "notification",
+        "notification_opinion_vote",
         "followed_topic",
         "user_spoken_languages",
         "user_display_language",
@@ -84,6 +99,11 @@
         "ranking_item_content"
     ],
     "analysis-frame-reads": [
+        "opinion_content_translation",
+        "content_translation_work",
+        "opinion_group_opinion_stats",
+        "opinion_group_user",
+        "opinion_group_candidate_opinion_metrics",
         "analysis_input_baseline",
         "analysis_work_state",
         "conversation_analysis_close",
@@ -118,13 +138,13 @@
         "conversation_view_snapshot_checkpoint_reason"
     ],
     "feed-pagination": [
+        "conversation_link",
         "conversation_analysis_close",
         "comparison_analysis_close",
         "qv_calculation_state",
         "qv_calculation",
         "qv_live_stats",
         "user",
-        "user_mute_preference",
         "organization",
         "organization_membership",
         "organization_membership_all_project_capability",
@@ -147,6 +167,8 @@
         "content_translation_work"
     ],
     "conversation-project-edit": [
+        "project_survey_revision",
+        "conversation_link",
         "qv_calculation_state",
         "qv_calculation",
         "qv_live_stats",
@@ -186,6 +208,10 @@
         "conversation_email_update_scope_safety_block"
     ],
     "conversation-seed-opinions": [
+        "notification",
+        "notification_opinion_vote",
+        "project_survey_revision",
+        "conversation_link",
         "qv_calculation_state",
         "qv_calculation",
         "qv_live_stats",
@@ -246,6 +272,10 @@
         "content_translation_work"
     ],
     "survey-option-text": [
+        "conversation_participant",
+        "project_survey_revision",
+        "project_survey_question_identity",
+        "project_survey_answer",
         "qv_calculation_state",
         "qv_calculation",
         "qv_live_stats",
@@ -286,6 +316,7 @@
         "notification_import"
     ],
     "project-page-counts": [
+        "conversation_moderation",
         "conversation_analysis_close",
         "comparison_analysis_close",
         "qv_calculation_state",
@@ -387,6 +418,7 @@
     ],
     "security-add-email-backfill": ["user", "email", "phone", "zk_passport"],
     "auth-otp": [
+        "project_survey_answer",
         "analysis_input_snapshot",
         "analysis_input_participant_eligibility",
         "ranking_input_snapshot",
@@ -448,6 +480,7 @@
         "conversation_view_snapshot"
     ],
     "opinion-paging": [
+        "project_survey_revision",
         "organization",
         "organization_membership",
         "project",
@@ -455,7 +488,6 @@
         "survey_config",
         "conversation_moderation",
         "user",
-        "user_mute_preference",
         "polis_conversation_config",
         "conversation",
         "credit_voting_config",

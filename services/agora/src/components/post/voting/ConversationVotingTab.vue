@@ -3,7 +3,9 @@
     v-if="
       conversationData?.metadata.isClosed === true &&
       (conversationData.metadata.conversationType === 'polis' ||
-        conversationData.metadata.conversationType === 'prioritizing') &&
+        (conversationData.metadata.conversationType === 'prioritizing' &&
+          conversationData.metadata.prioritizationType === 'comparisons' &&
+          conversationData.metadata.comparisonMethod === 'bws')) &&
       conversationData.metadata.isFinalizing !== true
     "
     :key="conversationData.metadata.conversationSlugId"
@@ -14,26 +16,19 @@
         : conversationData.metadata.prioritizationType
     "
   />
-  <QvVotingTab
-    v-if="
-      conversationData?.metadata.conversationType === 'prioritizing' &&
-      conversationData.metadata.prioritizationType === 'qv'
-    "
-    :key="conversationData.metadata.conversationSlugId"
-    :conversation-metadata="conversationData.metadata"
-  />
   <ComparisonVotingTab
-    v-else-if="
+    v-if="
       conversationData !== undefined &&
       conversationData.metadata.conversationType === 'prioritizing' &&
-      conversationData.metadata.prioritizationType === 'comparisons'
+      conversationData.metadata.prioritizationType === 'comparisons' &&
+      conversationData.metadata.comparisonMethod === 'bws'
     "
     :key="conversationData.metadata.comparisonMethod"
     :conversation-data="conversationData"
     :on-view-analysis="onViewAnalysis"
   />
   <ConversationCommentTab
-    v-else-if="conversationData !== undefined"
+    v-else-if="conversationData?.metadata.conversationType === 'polis'"
     :conversation-data="conversationData"
     :opinion-state="opinionState"
     :on-view-analysis="onViewAnalysis"
@@ -47,7 +42,6 @@
 import ClosedVoteWithdrawal from "src/components/post/ClosedVoteWithdrawal.vue";
 import ComparisonVotingTab from "src/components/post/comparison/ComparisonVotingTab.vue";
 import ConversationCommentTab from "src/components/post/ConversationCommentTab.vue";
-import QvVotingTab from "src/components/post/qv/QvVotingTab.vue";
 import type { OpinionEditRequest } from "src/composables/opinion/types";
 import type { OpinionListState } from "src/composables/opinion/useOpinionListState";
 import type {

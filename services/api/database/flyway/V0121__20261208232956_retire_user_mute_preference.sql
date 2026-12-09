@@ -1,0 +1,1 @@
+DROP TABLE "user_mute_preference";

@@ -73,7 +73,7 @@
           `
           : `
             inset-s-0 z-82 w-full max-w-60 bg-sky-lightest font-sans
-            leading-normal tracking-[-0.01em] text-ink-dark
+            leading-normal tracking-ui text-ink-dark
           `,
         contentProps.class,
       ]}
@@ -111,7 +111,7 @@
             >
               <Chip
                 variant="nav"
-                class="w-full px-5 py-3 text-base tracking-base"
+                class="w-full px-5 py-3 text-base tracking-ui"
               >
                 {link.label}
               </Chip>

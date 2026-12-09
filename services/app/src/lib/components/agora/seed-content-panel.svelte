@@ -1,12 +1,27 @@
 <script lang="ts">
+  import { tick } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
+
   import * as m from "#lib/paraglide/messages.js";
   import { gatheringAnswerLimits } from "$logic/agora/gathering-format.js";
+  import type {
+    LinkedContributionReviewChange,
+    LinkedStatementRow,
+  } from "$logic/agora/linked-conversation.js";
+  import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
+  import {
+    formatAmount,
+    formatCharacterCount,
+  } from "$logic/shared/format-amount.js";
+  import LinkedContributionRows from "$ui/agora/linked-contribution-rows.svelte";
+  import LinkedStatementOrigin from "$ui/agora/linked-statement-origin.svelte";
+  import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
+  import Spinner from "$ui/shared/spinner.svelte";
 
   import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
   import { MAX_SEED_GATHERING_RESPONSES_PER_CREATION } from "../../../../../shared/src/gatheringLimits.js";
@@ -17,15 +32,24 @@
   import {
     countUnicodeCodePoints,
     hasVisiblePlainText,
-    MAX_LENGTH_BODY,
     MAX_LENGTH_OPINION,
   } from "../../../../../shared/src/shared.js";
   import type { Answers, AuthoringContent } from "./conversation-authoring.js";
   import type { ParticipationSettings } from "./conversation-settings.js";
+  import EditorDialog from "./editor-dialog.svelte";
+  import SeedStatementEditor from "./seed-statement-editor.svelte";
+  import SeedSuggestions from "./seed-suggestions.svelte";
+  import StatementActionDialog from "./statement-action-dialog.svelte";
 
   let {
     content,
+    activityTitle,
+    activityBody,
     participation,
+    comparisonSubmissionsLocked = false,
+    linkedSourceId,
+    linkedItems,
+    preparingMappingStatements,
     pending,
     status,
     dir,
@@ -33,20 +57,70 @@
     onparticipation,
   }: {
     content: AuthoringContent;
+    activityTitle: string;
+    activityBody: string;
     participation: ParticipationSettings;
+    comparisonSubmissionsLocked?: boolean;
+    linkedSourceId: string | undefined;
+    preparingMappingStatements: boolean;
+    linkedItems?: {
+      sourceId: string;
+      rows: readonly LinkedStatementRow[];
+      onchange: (row: LinkedContributionReviewChange) => boolean;
+    };
     pending: boolean;
     status: "draft" | "open" | "closed";
     dir: "ltr" | "rtl";
-    onchange: (next: AuthoringContent) => Promise<boolean>;
-    onparticipation: (next: ParticipationSettings) => Promise<boolean>;
+    onchange: (next: AuthoringContent) => boolean;
+    onparticipation: (next: ParticipationSettings) => boolean;
   } = $props();
   const gathering = $derived(participation.kind === "gathering");
+  const prioritizing = $derived(participation.kind === "prioritizing");
+  function linkedStatement(row: LinkedStatementRow) {
+    return {
+      id: `linked:${linkedItems?.sourceId}:${row.id}`,
+      originalId: row.id,
+      content: row.content,
+      wording: {
+        originalContent: row.originalContent,
+        latestContent: row.latestContent,
+      },
+    };
+  }
+  const linkedStatements = $derived(
+    linkedItems?.rows.map(linkedStatement) ?? [],
+  );
+  const manualStatements = $derived(
+    content.statements.map((row) => ({
+      id: `manual:${row.id}`,
+      originalId: row.id,
+      content: row.content,
+      wording: undefined,
+    })),
+  );
+  const statements = $derived([...linkedStatements, ...manualStatements]);
+  const seedKeys = $derived(
+    new Set(statements.map((row) => getSeedOpinionComparisonKey(row.content))),
+  );
+  function isDuplicateSuggestion(content: string) {
+    return seedKeys.has(getSeedOpinionComparisonKey(content));
+  }
+  type SeedRow =
+    (typeof statements)[number] | AuthoringContent["responses"][number];
+  const rows = $derived<readonly SeedRow[]>(
+    gathering ? content.responses : statements,
+  );
+  const activityRows = $derived(
+    gathering ? content.responses : manualStatements,
+  );
+  // Keep successful additions visible without expanding every older page.
+  const addedRowIds = new SvelteSet<string>();
+  function isNewRow(row: SeedRow) {
+    return addedRowIds.has("originalId" in row ? row.originalId : row.id);
+  }
+  const count = $derived(rows.length);
   const qv = $derived(
     participation.kind === "prioritizing" && participation.method === "qv",
-  );
-  const titleLimit = MAX_LENGTH_OPINION;
-  const count = $derived(
-    gathering ? content.responses.length : content.statements.length,
   );
   const max = $derived(
     status !== "draft" && !qv
@@ -55,84 +129,80 @@
         ? MAX_SEED_GATHERING_RESPONSES_PER_CREATION
         : MAX_SEED_OPINIONS_PER_SUBMISSION,
   );
+  const canAdd = $derived(
+    (prioritizing ? content.statements.length : count) < max,
+  );
   const readOnly = $derived(status === "closed" && (gathering || qv));
+  const linked = $derived(linkedSourceId !== undefined);
+  const hasLinkedRows = $derived(
+    status === "draft" && !gathering && linkedStatements.length > 0,
+  );
+  const showManualHeading = $derived(
+    (hasLinkedRows || preparingMappingStatements) &&
+      manualStatements.length > 0,
+  );
+  const showSuggestions = $derived(
+    participation.kind === "polis" && !linked && count <= 20,
+  );
+  const suggestionContext = $derived(
+    JSON.stringify([activityTitle, activityBody, status]),
+  );
+  const existingStatements = $derived(statements.map((row) => row.content));
   const deleteAllowed = $derived(
-    !(qv && status !== "draft" && (status === "closed" || count <= 1)),
+    !qv || status === "draft" || (status !== "closed" && (linked || count > 1)),
   );
-  let failure = $state<"duplicate" | "save">();
-  const errorMessage = $derived(
-    failure === "duplicate"
-      ? m.activity_duplicate_seed()
-      : m.authoring_action_failed(),
-  );
-  async function commitContent(next: AuthoringContent) {
-    failure = undefined;
-    const saved = await onchange(next);
-    if (!saved) failure = "save";
+  let failed = $state(false);
+  function commitContent(next: AuthoringContent) {
+    const saved = onchange(next);
+    failed = !saved;
     return saved;
   }
-  function saveStatement(row: AuthoringContent["statements"][number]) {
-    const existing = content.statements.find((s) => s.id === row.id);
-    // Only a new/changed title can introduce a duplicate. Don't misreport a
-    // storage error for a legacy activity that already contains duplicates.
-    if (!qv && existing?.title !== row.title) {
-      const key = getSeedOpinionComparisonKey(row.title);
-      if (
-        content.statements.some(
-          (s) =>
-            s.id !== row.id && getSeedOpinionComparisonKey(s.title) === key,
-        )
-      ) {
-        failure = "duplicate";
-        return false;
-      }
-    }
-    return commitContent({
-      ...content,
-      statements: existing
-        ? content.statements.map((s) => (s.id === row.id ? row : s))
-        : [...content.statements, row],
-    });
-  }
-  async function commitParticipation(next: ParticipationSettings) {
-    failure = undefined;
-    if (!(await onparticipation(next))) failure = "save";
+  function commitParticipation(next: ParticipationSettings) {
+    failed = !onparticipation(next);
+    return !failed;
   }
   let editing = $state(false);
   let selected = $state<string>();
-  let title = $state("");
-  let body = $state("");
-  let quickTitle = $state("");
+  let initialStatement = $state("");
+  let deleting = $state.raw<{
+    id: string;
+    text: string;
+    content: string;
+    opener: HTMLElement;
+    neighbor: HTMLElement | undefined;
+  }>();
+  let addButton = $state.raw<HTMLElement | null>(null);
+  let responsePolicy = $state.raw<HTMLButtonElement | null>(null);
   let values = $state<Record<string, string>>({});
-  let suggesting = $state(false);
-  let suggestionTrigger = $state.raw<HTMLElement | null>(null);
-  let pendingSuggestion: string | undefined;
+  let openingAnswers = $state.raw<Record<string, string>>({});
   const id = $props.id();
   let opener: HTMLElement | undefined;
-  const examples = $derived([
-    m.demo_trees(),
-    m.demo_buses(),
-    m.demo_crossings(),
-    m.demo_benches(),
-  ]);
-  function restore(event: Event) {
-    if (opener?.isConnected) {
-      event.preventDefault();
-      opener.focus({ preventScroll: true });
-    }
+  function restoreEditorFocus(preferred: HTMLElement | undefined) {
+    // Saving the final allowed seed disables Add.
+    // Keep keyboard focus in the list, on the newly added row in that case.
+    const target =
+      [preferred, addButton].find(
+        (button) => button?.isConnected && !button.matches(":disabled"),
+      ) ??
+      (rows.length
+        ? (document.getElementById(`${id}-edit-${rows[rows.length - 1].id}`) ??
+          document.getElementById(`${id}-edit-${rows[0].id}`))
+        : responsePolicy);
+    target?.focus({ preventScroll: true });
   }
-  function edit({ key, event }: { key?: string; event: MouseEvent }) {
+  function edit({ row, event }: { row?: SeedRow; event: MouseEvent }) {
     opener =
       event.currentTarget instanceof HTMLElement
         ? event.currentTarget
         : undefined;
-    failure = undefined;
-    selected = key;
-    const row = key ? content.statements.find((s) => s.id === key) : undefined;
-    title = row?.title ?? "";
-    body = row?.description ?? "";
-    const answers = content.responses.find((s) => s.id === key)?.answers ?? [];
-    values = Object.fromEntries(answers.map((a) => [a.fieldId, a.value]));
+    failed = false;
+    selected = row?.id;
+    initialStatement = row && "content" in row ? row.content : "";
+    const answers = row && "answers" in row ? row.answers : [];
+    openingAnswers = Object.fromEntries(
+      answers.map((a) => [a.fieldId, a.value]),
+    );
+    values = { ...openingAnswers };
     editing = true;
   }
   const parseAnswers = $derived(createGatheringAnswerParser(content.format));
@@ -149,137 +219,198 @@
       return undefined;
     }
   });
-  const valid = $derived(
-    gathering
-      ? !!answers && answers.some((a) => a.value.trim())
-      : hasVisiblePlainText(title) &&
-          countUnicodeCodePoints(title.trim()) <= titleLimit &&
-          (!qv || countUnicodeCodePoints(body.trim()) <= MAX_LENGTH_BODY),
-  );
+  const valid = $derived(!!answers && answers.some((a) => a.value.trim()));
   function replaceAnswers(next: Answers) {
     const row = { id: selected ?? crypto.randomUUID(), answers: next };
-    return commitContent({
+    const saved = commitContent({
       ...content,
       responses: selected
         ? content.responses.map((r) => (r.id === selected ? row : r))
         : [...content.responses, row],
     });
+    if (saved && selected === undefined) addedRowIds.add(row.id);
+    return saved;
   }
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (pending || readOnly || !valid || (!selected && count >= max)) return;
-    if (gathering) {
-      if (!answers) return;
-      if (!(await replaceAnswers(answers))) return;
-    } else {
-      const row = {
-        id: selected ?? crypto.randomUUID(),
-        title: title.trim(),
-        description: body.trim(),
-      };
-      if (!(await saveStatement(row))) return;
-    }
-    editing = false;
-  }
-  async function remove(key: string) {
-    if (pending || !deleteAllowed) return;
-    await commitContent(
-      gathering
-        ? {
-            ...content,
-            responses: content.responses.filter((r) => r.id !== key),
-          }
-        : {
-            ...content,
-            statements: content.statements.filter((r) => r.id !== key),
-          },
+  function saveResponse() {
+    return (
+      !pending &&
+      !readOnly &&
+      valid &&
+      (selected !== undefined || count < max) &&
+      answers !== undefined &&
+      replaceAnswers(answers)
     );
   }
-  async function addQuick() {
-    const text = quickTitle.trim();
+  function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (saveResponse()) editing = false;
+  }
+  async function requestDelete({
+    row,
+    text,
+    event,
+  }: {
+    row: SeedRow;
+    text: string;
+    event: MouseEvent;
+  }) {
     if (
       pending ||
-      readOnly ||
-      count >= max ||
-      !hasVisiblePlainText(text) ||
-      countUnicodeCodePoints(text) > titleLimit
+      !deleteAllowed ||
+      !(event.currentTarget instanceof HTMLElement)
     )
       return;
+    const opener = event.currentTarget;
+    const li = opener.closest("li");
+    const sibling = li?.nextElementSibling ?? li?.previousElementSibling;
+    const neighbor = sibling instanceof HTMLElement ? sibling : undefined;
+    if ("answers" in row) {
+      const saved = commitContent({
+        ...content,
+        responses: content.responses.filter((r) => r.id !== row.id),
+      });
+      if (saved) {
+        addedRowIds.delete(row.id);
+        await tick();
+        restoreEditorFocus(neighbor);
+      }
+    } else {
+      deleting = {
+        id: row.id,
+        text,
+        content: row.content,
+        opener,
+        neighbor,
+      };
+    }
+  }
+  function saveStatement({
+    id,
+    content: value,
+    originalContent,
+  }: {
+    id: string | undefined;
+    content: string;
+    originalContent?: string;
+  }) {
+    if (pending || readOnly) return false;
+    if (id === undefined) {
+      if (!canAdd) return false;
+      const row = { id: crypto.randomUUID(), content: value };
+      const saved = onchange({
+        ...content,
+        statements: [...content.statements, row],
+      });
+      if (saved) addedRowIds.add(row.id);
+      return saved;
+    }
+    const row = statements.find((item) => item.id === id);
+    if (!row) return false;
     if (
-      !(await saveStatement({
-        id: crypto.randomUUID(),
-        title: text,
-        description: "",
-      }))
+      row.content === value &&
+      row.wording?.originalContent === originalContent
     )
-      return;
-    quickTitle = "";
+      return true;
+    return row.wording
+      ? !!linkedItems?.onchange({
+          id: row.originalId,
+          content: value,
+          originalContent,
+          accepted: true,
+        })
+      : onchange({
+          ...content,
+          statements: content.statements.map((item) =>
+            item.id === row.originalId ? { ...item, content: value } : item,
+          ),
+        });
   }
-  function finishSuggestion(open: boolean) {
-    if (open || pendingSuggestion === undefined) return;
-    const suggestion = pendingSuggestion;
-    pendingSuggestion = undefined;
-    if (pending || readOnly || count >= max) return;
-    selected = undefined;
-    title = suggestion;
-    body = "";
-    opener = suggestionTrigger ?? undefined;
-    editing = true;
+  function removeStatement(row: (typeof statements)[number]) {
+    const saved = row.wording
+      ? !!linkedItems?.onchange({
+          id: row.originalId,
+          accepted: false,
+        })
+      : onchange({
+          ...content,
+          statements: content.statements.filter(
+            (item) => item.id !== row.originalId,
+          ),
+        });
+    if (saved && !row.wording) addedRowIds.delete(row.originalId);
+    return saved;
   }
-  const panelTitle = $derived(
-    gathering
-      ? m.authoring_seed_responses()
-      : participation.kind === "polis"
+  function addSuggestion(plainText: string) {
+    if (!showSuggestions) return false;
+    const text = plainText.trim();
+    if (
+      !hasVisiblePlainText(text) ||
+      countUnicodeCodePoints(text) > MAX_LENGTH_OPINION ||
+      isDuplicateSuggestion(text)
+    )
+      return false;
+    return saveStatement({ id: undefined, content: text });
+  }
+  const panelTitle = $derived.by(() => {
+    if (gathering) return m.authoring_responses();
+    const label =
+      participation.kind === "polis"
         ? m.authoring_seed_opinions()
-        : m.authoring_seed_items(),
-  );
-  const rows = $derived(
-    gathering
-      ? content.responses.map((r) => ({
-          id: r.id,
-          text:
-            content.format
-              .map((f) => r.answers.find((a) => a.fieldId === f.fieldId)?.value)
-              .filter(Boolean)
-              .join(" · ") || m.authoring_edit_response(),
-        }))
-      : content.statements.map((s) => ({ id: s.id, text: s.title })),
-  );
+        : m.authoring_seed_items();
+    return `${label} (${formatAmount(count)})`;
+  });
+  const panelDescription = $derived.by(() => {
+    if (participation.kind === "polis") return m.authoring_seed_help();
+    if (participation.kind === "prioritizing") return m.authoring_item_help();
+    if (status === "closed") return m.moderation_submissions_closed();
+    if (!participation.allowNewResponses)
+      return m.gathering_moderation_submissions_off();
+    if (
+      participation.gatheringMode === "new" &&
+      status === "draft" &&
+      count === 0
+    )
+      return m.authoring_gathering_responses_help();
+    return undefined;
+  });
+  function plainRowText(row: SeedRow): string {
+    if ("content" in row) return row.content;
+    const byField = new Map(
+      row.answers.map((answer) => [answer.fieldId, answer.value]),
+    );
+    return (
+      content.format
+        .map((field) => byField.get(field.fieldId))
+        .filter(Boolean)
+        .join(" · ") ||
+      row.answers
+        .map((answer) => answer.value)
+        .filter(Boolean)
+        .join(" · ") ||
+      m.authoring_edit_response()
+    );
+  }
   const dialogTitle = $derived(
-    gathering
-      ? selected
-        ? m.authoring_edit_response()
-        : m.authoring_add_response()
-      : selected
-        ? m.authoring_edit_statement()
-        : m.authoring_add_statement(),
+    selected ? m.authoring_edit_response() : m.authoring_add_response(),
   );
 </script>
 
-<Panel
-  title={`${panelTitle} (${String(count)})`}
-  description={gathering
-    ? m.gathering_format_help()
-    : participation.kind === "polis"
-      ? m.authoring_seed_help()
-      : m.authoring_item_help()}
-  appearance="activity"
->
+<Panel title={panelTitle} description={panelDescription} appearance="activity">
   <div class="grid gap-3">
-    {#if failure && !editing}<p role="alert">
-        {errorMessage}
+    {#if failed && !editing && !deleting}<p role="alert">
+        {m.authoring_action_failed()}
       </p>{/if}
     {#if participation.kind === "polis"}
       <SettingRow
         title={m.conversation_settings_allow_opinions()}
-        description={m.project_detail_polis_description()}
+        description={m.conversation_settings_participant_submissions_help()}
         icon="message"
         disabled={pending}
         bind:checked={
           () => participation.allowNewOpinions,
           (checked: boolean) => {
             if (!pending)
-              void commitParticipation({
+              commitParticipation({
                 ...participation,
                 allowNewOpinions: checked,
               });
@@ -288,15 +419,16 @@
       />
     {:else if participation.kind === "gathering"}
       <SettingRow
+        bind:ref={responsePolicy}
         title={m.conversation_settings_allow_responses()}
-        description={m.project_detail_gathering_description()}
+        description={m.conversation_settings_participant_submissions_help()}
         icon="message"
         disabled={pending}
         bind:checked={
           () => participation.allowNewResponses,
           (checked: boolean) => {
             if (!pending)
-              void commitParticipation({
+              commitParticipation({
                 ...participation,
                 allowNewResponses: checked,
               });
@@ -307,13 +439,13 @@
       <SettingRow
         title={m.authoring_opposition()}
         description={m.authoring_qv_help()}
-        icon="prioritizing"
+        icon="qv"
         disabled={pending || status !== "draft"}
         bind:checked={
           () => participation.allowOpposition,
           (checked: boolean) => {
             if (!pending && status === "draft")
-              void commitParticipation({
+              commitParticipation({
                 ...participation,
                 allowOpposition: checked,
               });
@@ -323,14 +455,14 @@
     {:else}
       <SettingRow
         title={m.conversation_settings_allow_opinions()}
-        description={m.draft_preview_item_contributions()}
+        description={m.conversation_settings_participant_submissions_help()}
         icon="plus"
-        disabled={pending}
+        disabled={pending || comparisonSubmissionsLocked}
         bind:checked={
           () => participation.allowParticipantStatements,
           (checked: boolean) => {
-            if (!pending)
-              void commitParticipation({
+            if (!pending && !comparisonSubmissionsLocked)
+              commitParticipation({
                 ...participation,
                 allowParticipantStatements: checked,
               });
@@ -338,142 +470,239 @@
         }
       />
     {/if}
-    {#each rows as row (row.id)}
-      <div
+    {#if hasLinkedRows || preparingMappingStatements}
+      <h3 id={`${id}-linked`}><LinkedStatementOrigin /></h3>
+    {/if}
+    {#if preparingMappingStatements}
+      <p
         class="
-          flex items-center gap-2 rounded-xl border border-sky-lighter
-          bg-sky-white px-3 py-2
+          flex items-center gap-3 rounded-xl border border-primary-lighter
+          bg-primary-lightest px-4 py-3 text-sm font-semibold text-primary-dark
         "
       >
-        <Button
-          variant="unstyled"
-          disabled={pending}
-          class="
-            min-w-0 flex-1 cursor-pointer px-1 py-3 text-start wrap-anywhere
-          "
-          aria-haspopup="dialog"
-          onclick={(event: MouseEvent) => {
-            edit({ key: row.id, event });
-          }}>{row.text}</Button
-        >
-        {#if deleteAllowed}<Button
-            disabled={pending}
-            variant="quiet"
-            size="icon"
-            aria-label={m.selector_remove_selection({ name: row.text })}
-            onclick={() => {
-              void remove(row.id);
-            }}
-            ><span class="icon-[lucide--trash-2]" aria-hidden="true"
-            ></span></Button
-          >{/if}
-      </div>
-    {/each}
-    {#if !readOnly}
-      {#if !gathering && !qv}<form
-          onsubmit={(event) => {
-            event.preventDefault();
-            void addQuick();
-          }}
-        >
-          <Field
-            label={m.authoring_statement()}
-            placeholder={m.authoring_add_statement()}
-            bind:value={quickTitle}
-            hint={quickTitle
-              ? `${countUnicodeCodePoints(quickTitle).toString()}/${titleLimit.toString()}`
+        <Spinner size={20} />
+        {m.linked_mapping_generation_preparing()}
+      </p>
+    {/if}
+    {#snippet rowList(listRows: readonly SeedRow[], fromLink: boolean)}
+      <LinkedContributionRows
+        rows={listRows}
+        keepVisible={!fromLink && addedRowIds.size ? isNewRow : undefined}
+        labelledby={fromLink
+          ? `${id}-linked`
+          : showManualHeading
+            ? `${id}-manual`
+            : undefined}
+        class="grid gap-3"
+        horizontalWhenWide={!fromLink}
+        rowClass="rounded-xl border border-sky-lighter bg-sky-white px-3 py-2"
+      >
+        {#snippet children(row: SeedRow, index: number)}
+          {@const richContent =
+            prioritizing && "content" in row ? row.content : undefined}
+          {@const text =
+            richContent === undefined
+              ? plainRowText(row)
+              : prioritizationItemText(richContent)}
+          {@const wording = "wording" in row ? row.wording : undefined}
+          {@const richLabelId =
+            richContent === undefined
+              ? undefined
+              : `${id}-${fromLink ? "linked" : "manual"}-rich-${index}`}
+          {@const changeNotice =
+            wording?.originalContent !== undefined &&
+            wording.originalContent !== wording.latestContent
+              ? m.linked_source_changed()
               : undefined}
-            inputProps={{
-              maxlength: titleLimit * 2,
-              disabled: pending || count >= max,
-              onkeydown: (e: KeyboardEvent) => {
-                if (
-                  (e.metaKey || e.ctrlKey) &&
-                  e.key === "Enter" &&
-                  !e.isComposing
-                ) {
-                  e.preventDefault();
-                  void addQuick();
-                }
-              },
-            }}
-          />
-        </form>{/if}
+          {#snippet rowLabel()}
+            {#if wording}<span class="sr-only"
+                >{m.linked_statement_origin()}:
+              </span>{/if}
+            {#if richContent !== undefined}
+              <div dir="auto">
+                <PrioritizationItemContent content={richContent} />
+              </div>
+            {:else}
+              <bdi>{text}</bdi>
+            {/if}
+            {#if changeNotice}
+              <span class="mt-1 block text-sm font-normal text-ink-light"
+                >{changeNotice}</span
+              >
+            {/if}
+          {/snippet}
+          <div class="grid min-w-0 flex-1 wrap-anywhere">
+            <Button
+              id={`${id}-edit-${row.id}`}
+              variant="unstyled"
+              disabled={pending}
+              class="
+                col-start-1 row-start-1 cursor-pointer rounded-lg px-1 py-3
+                text-start
+                focus-visible:outline-2 focus-visible:outline-offset-2
+                focus-visible:outline-primary-base
+                disabled:pointer-events-none
+              "
+              aria-labelledby={richLabelId}
+              aria-haspopup="dialog"
+              onclick={(event: MouseEvent) => {
+                edit({ row, event });
+              }}
+            >
+              {#if richContent === undefined}{@render rowLabel()}{/if}
+            </Button>
+            {#if richContent !== undefined}
+              <!-- This non-interactive document names the edit button without
+                   also being read as separate paragraphs. -->
+              <div
+                id={richLabelId}
+                aria-hidden="true"
+                class="
+                  pointer-events-none relative col-start-1 row-start-1 min-w-0
+                  px-1 py-3 text-start
+                "
+              >
+                {@render rowLabel()}
+              </div>
+            {/if}
+          </div>
+          {#if deleteAllowed}<Button
+              disabled={pending}
+              variant="quiet"
+              size="icon"
+              class="justify-self-end"
+              aria-label={m.selector_remove_selection({ name: text })}
+              onclick={(event: MouseEvent) => {
+                void requestDelete({ row, text, event });
+              }}
+              ><span class="icon-[lucide--trash-2]" aria-hidden="true"
+              ></span></Button
+            >{/if}
+        {/snippet}
+      </LinkedContributionRows>
+    {/snippet}
+    {#if hasLinkedRows && !preparingMappingStatements}
+      {#key linkedItems?.sourceId}
+        {@render rowList(linkedStatements, true)}
+      {/key}
+    {/if}
+    {#if showManualHeading}
+      <h3
+        id={`${id}-manual`}
+        class="
+          border-t border-sky-lighter pt-3 text-sm font-semibold text-ink-light
+        "
+      >
+        {m.linked_seed_added_manually()}
+      </h3>
+    {/if}
+    {#if activityRows.length}
+      {@render rowList(activityRows, false)}
+    {/if}
+    {#if !readOnly}
       <div class="flex flex-wrap items-center gap-2">
         <Button
-          variant="neutral"
+          bind:ref={addButton}
+          variant={gathering ? "quiet" : "neutral"}
           size="control"
-          disabled={pending ||
-            count >= max ||
-            (!gathering &&
-              !qv &&
-              !!quickTitle.trim() &&
-              (!hasVisiblePlainText(quickTitle) ||
-                countUnicodeCodePoints(quickTitle.trim()) > titleLimit))}
+          disabled={pending || !canAdd}
           onclick={(event: MouseEvent) => {
-            if (!gathering && !qv && quickTitle.trim()) void addQuick();
-            else edit({ event });
+            edit({ event });
           }}
           ><Icon name="plus" />{gathering
             ? m.authoring_add_response()
             : m.authoring_add_statement()}</Button
         >
-        {#if !gathering}<Button
-            variant="quiet"
-            size="control"
-            bind:ref={suggestionTrigger}
-            disabled={pending || count >= max}
-            onclick={() => (suggesting = true)}
-            ><Icon name="sparkles" />{m.authoring_examples()}</Button
-          >{/if}
+        {#if showSuggestions}
+          {#key suggestionContext}
+            <SeedSuggestions
+              title={activityTitle}
+              body={activityBody}
+              {existingStatements}
+              disabled={pending || !canAdd}
+              onadd={addSuggestion}
+              returnFocus={() => {
+                restoreEditorFocus(undefined);
+              }}
+            />
+          {/key}
+        {/if}
       </div>
     {/if}
   </div>
 </Panel>
-<Dialog
-  bind:open={suggesting}
-  {dir}
-  title={m.authoring_examples()}
-  description={m.authoring_suggestions_help()}
-  closeLabel={m.workspace_dialog_close()}
-  rootProps={{ onOpenChangeComplete: finishSuggestion }}
-  contentProps={{
-    onCloseAutoFocus: (event: Event) => {
-      if (suggestionTrigger?.isConnected) {
+{#if deleting}
+  {@const target = deleting}
+  {@const row = statements.find((item) => item.id === target.id)}
+  <StatementActionDialog
+    {dir}
+    text={target.text}
+    action={{
+      kind: "delete",
+      linked: !!row?.wording,
+      onconfirm:
+        !gathering &&
+        !pending &&
+        deleteAllowed &&
+        row?.content === target.content
+          ? () => removeStatement(row)
+          : undefined,
+    }}
+    onclose={() => (deleting = undefined)}
+    returnFocus={() => {
+      restoreEditorFocus(
+        target.opener.isConnected ? target.opener : target.neighbor,
+      );
+    }}
+  />
+{/if}
+{#if !gathering}
+  {#if editing}
+    <SeedStatementEditor
+      {statements}
+      initialId={selected}
+      initialValue={initialStatement}
+      wording={selected
+        ? statements.find((row) => row.id === selected)?.wording
+        : undefined}
+      {prioritizing}
+      {readOnly}
+      {pending}
+      {canAdd}
+      {dir}
+      onsave={saveStatement}
+      onclose={() => (editing = false)}
+      returnFocus={() => {
+        restoreEditorFocus(opener);
+      }}
+    />
+  {/if}
+{:else}
+  <EditorDialog
+    dirty={!readOnly &&
+      content.format.some(
+        ({ fieldId }) =>
+          (values[fieldId] ?? "") !== (openingAnswers[fieldId] ?? ""),
+      )}
+    busy={pending}
+    saveOnExit={{
+      save: saveResponse,
+      disabled: readOnly || !valid || (!selected && count >= max),
+    }}
+    bind:open={editing}
+    {dir}
+    title={readOnly ? panelTitle : dialogTitle}
+    description={readOnly ? m.authoring_closed_content() : dialogTitle}
+    closeLabel={m.workspace_dialog_close()}
+    contentProps={{
+      onCloseAutoFocus: (event: Event) => {
         event.preventDefault();
-        if (!editing && pendingSuggestion === undefined)
-          suggestionTrigger.focus({ preventScroll: true });
-      }
-    },
-  }}
->
-  <div class="grid gap-3">
-    {#each examples as text (text)}<Button
-        variant="neutral"
-        size="control"
-        onclick={() => {
-          pendingSuggestion = text;
-          suggesting = false;
-        }}>{text}</Button
-      >{/each}
-  </div>
-</Dialog>
-<Dialog
-  bind:open={
-    () => editing,
-    (open: boolean) => {
-      if (!pending) editing = open;
-    }
-  }
-  {dir}
-  title={readOnly ? panelTitle : dialogTitle}
-  description={readOnly ? m.authoring_closed_content() : dialogTitle}
-  closeLabel={m.workspace_dialog_close()}
-  contentProps={{ onCloseAutoFocus: restore }}
->
-  <form {id} class="grid gap-3" onsubmit={save}>
-    {#if failure}<p role="alert">{errorMessage}</p>{/if}
-    {#if gathering}
+        restoreEditorFocus(opener);
+      },
+    }}
+  >
+    <form {id} class="grid gap-3" onsubmit={save}>
+      {#if failed}<p role="alert">{m.authoring_action_failed()}</p>{/if}
       {#each content.format as field (field.fieldId)}
         <Field
           label={field.label}
@@ -483,43 +712,29 @@
             () => values[field.fieldId] ?? "",
             (value: string) => (values[field.fieldId] = value)
           }
-          hint={`${Array.from(values[field.fieldId] ?? "").length.toString()}/${field.characterLimit.toString()}`}
+          hint={formatCharacterCount({
+            count: countUnicodeCodePoints(values[field.fieldId] ?? ""),
+            limit: field.characterLimit,
+          })}
           inputProps={{ required: field.required }}
           textareaProps={{ required: field.required }}
         />
       {/each}
-    {:else}
-      <Field
-        label={qv ? m.authoring_title() : m.authoring_statement()}
-        multiline={!qv}
-        readonly={readOnly || pending}
-        bind:value={title}
-        hint={`${countUnicodeCodePoints(title).toString()}/${titleLimit.toString()}`}
-        inputProps={{ required: true, maxlength: titleLimit * 2 }}
-        textareaProps={{ required: true, maxlength: titleLimit * 2 }}
-      />
-      {#if qv}<Field
-          label={m.conversation_settings_description()}
-          multiline
-          readonly={readOnly || pending}
-          bind:value={body}
-          textareaProps={{ maxlength: MAX_LENGTH_BODY * 2 }}
-        />{/if}
-    {/if}
-  </form>
-  {#snippet footer()}
-    {#if readOnly}<Button variant="solid" onclick={() => (editing = false)}
-        >{m.authoring_done()}</Button
-      >
-    {:else}<Button
-        variant="neutral"
-        disabled={pending}
-        onclick={() => (editing = false)}>{m.project_create_cancel()}</Button
-      ><Button
-        variant="solid"
-        type="submit"
-        form={id}
-        disabled={pending || !valid}>{m.authoring_done()}</Button
-      >{/if}
-  {/snippet}
-</Dialog>
+    </form>
+    {#snippet footer(requestClose)}
+      {#if readOnly}<Button
+          variant="solid"
+          disabled={pending}
+          onclick={requestClose}>{m.authoring_done()}</Button
+        >
+      {:else}<Button variant="neutral" disabled={pending} onclick={requestClose}
+          >{m.project_create_cancel()}</Button
+        ><Button
+          variant="solid"
+          type="submit"
+          form={id}
+          disabled={pending || !valid}>{m.authoring_done()}</Button
+        >{/if}
+    {/snippet}
+  </EditorDialog>
+{/if}

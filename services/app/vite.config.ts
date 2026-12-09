@@ -1,22 +1,23 @@
 import { sentrySvelteKit } from "@sentry/sveltekit/vite";
 import adapter from "@sveltejs/adapter-netlify";
 import { enhancedImages } from "@sveltejs/enhanced-img";
-import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 
-import { browserBuildOptions } from "./browser-targets.js";
+import { browserBuildOptions, browserOptimizeDeps } from "./browser-targets.js";
+import { createParaglidePlugin } from "./paraglide.js";
 
 export default defineConfig({
+  optimizeDeps: browserOptimizeDeps,
   build: {
     ...browserBuildOptions,
     sourcemap: true,
   },
   resolve: {
     // Netlify installs this app's dependencies, not the sibling shared package.
-    dedupe: ["html-to-text", "sanitize-html"],
+    dedupe: ["html-to-text", "libphonenumber-js", "sanitize-html", "zod"],
   },
   plugins: [
     sentrySvelteKit({
@@ -29,11 +30,7 @@ export default defineConfig({
         filesToDeleteAfterUpload: ["**/*.map"],
       },
     }),
-    paraglideVitePlugin({
-      project: "./project.inlang",
-      outdir: "./src/lib/paraglide",
-      strategy: ["url", "localStorage", "baseLocale"],
-    }),
+    createParaglidePlugin(),
     tailwindcss(),
     enhancedImages(),
     sveltekit({

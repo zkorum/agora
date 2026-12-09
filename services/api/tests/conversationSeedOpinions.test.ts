@@ -38,6 +38,7 @@ import {
     updateConversation,
 } from "../src/service/postEdit.js";
 import { postNewOpinion } from "../src/service/comment.js";
+import { syncGitHubIssues } from "../src/service/externalSource/github.js";
 import { requireConversationCapabilityBySlug } from "../src/service/organizationAuthorization.js";
 import { createConversationWriteService } from "../src/service/conversationWrite.js";
 import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
@@ -92,6 +93,7 @@ describe("seed-statement validation", () => {
                     "<p>new   statement</p>",
                 ],
                 existingOpinions: ["<p>Already here</p>"],
+                mode: "opinion",
             }),
         ).toEqual([0, 1, 2].map((index) => ({ index, reason: "duplicate" })));
     });
@@ -99,12 +101,14 @@ describe("seed-statement validation", () => {
         expect(
             validateSeedOpinionAdditions({
                 opinions: ["<script>hidden</script>"],
+                mode: "opinion",
                 existingOpinions: [],
             }),
         ).toMatchObject([{ index: 0, reason: "plain_text_empty" }]);
         expect(
             validateSeedOpinionAdditions({
                 opinions: ["<p>A new <strong>statement</strong></p>"],
+                mode: "opinion",
                 existingOpinions: ["An existing statement"],
             }),
         ).toEqual([]);
@@ -376,11 +380,11 @@ describe("conversation seed statements", () => {
                     {
                         action: "add",
                         content: {
-                            title: "First proposal",
-                            description: "<p>Detailed first proposal</p>",
+                            content:
+                                "<p>First proposal</p><p>Detailed first proposal</p>",
                         },
                     },
-                    { action: "add", content: { title: "Second proposal" } },
+                    { action: "add", content: { content: "Second proposal" } },
                 ],
             },
         });
@@ -515,8 +519,8 @@ describe("conversation seed statements", () => {
             creditPricing: "quadratic",
             allowOpposition: false,
             seedStatements: [
-                { title: "First", description: "<p>First description</p>" },
-                { title: "Second" },
+                { content: "<p>First</p><p>First description</p>" },
+                { content: "<p>Second</p>" },
             ],
         });
         const realtimeSSEManager = new RealtimeSSEManager();
@@ -565,8 +569,8 @@ describe("conversation seed statements", () => {
                 revision: 0,
                 editing: { allowed: true },
                 items: [
-                    { title: "First", description: "<p>First description</p>" },
-                    { title: "Second" },
+                    { content: "<p>First</p><p>First description</p>" },
+                    { content: "<p>Second</p>" },
                 ],
             },
         });
@@ -579,6 +583,48 @@ describe("conversation seed statements", () => {
             )
             .where(eq(conversationTable.slugId, result.conversationSlugId));
         expect(stored?.creditBudget).toBe(100);
+    });
+
+    it("adds a large QV ballot and reorders it across database batches", async () => {
+        const { request } = await createConversation({ qv: true });
+        const documents = Array.from(
+            { length: 503 },
+            (_, index) => `Proposal ${index + 1}`,
+        );
+        const added = await save(
+            Dto.updateConversationRequest.parse({
+                ...request,
+                qvStatementUpdate: {
+                    expectedRevision: 0,
+                    changes: documents.map((content) => ({
+                        action: "add",
+                        content: { content },
+                    })),
+                },
+            }),
+        );
+        if (!added.success || !added.qvStatements)
+            throw new Error("Missing QV items");
+        expect(added.qvStatements.items.map((item) => item.content)).toEqual(
+            documents,
+        );
+        const reordered = await save(
+            Dto.updateConversationRequest.parse({
+                ...request,
+                qvStatementUpdate: {
+                    expectedRevision: added.qvStatements.revision,
+                    changes: [],
+                    order: added.qvStatements.items
+                        .map((item) => item.slugId)
+                        .reverse(),
+                },
+            }),
+        );
+        if (!reordered.success || !reordered.qvStatements)
+            throw new Error("Missing reordered QV items");
+        expect(
+            reordered.qvStatements.items.map((item) => item.content),
+        ).toEqual(documents.toReversed());
     });
 
     it("edits QV content versions, preserves descriptions, reorders and soft-deletes before participation", async () => {
@@ -595,8 +641,8 @@ describe("conversation seed statements", () => {
                         slugId: first.slugId,
                         sourceVersion: first.sourceVersion,
                         content: {
-                            title: "Updated first",
-                            description: first.description,
+                            content:
+                                "<p>Updated first</p><p>Detailed first proposal</p>",
                         },
                     },
                 ],
@@ -610,8 +656,8 @@ describe("conversation seed statements", () => {
                     { slugId: second.slugId },
                     {
                         slugId: first.slugId,
-                        title: "Updated first",
-                        description: "<p>Detailed first proposal</p>",
+                        content:
+                            "<p>Updated first</p><p>Detailed first proposal</p>",
                     },
                 ],
             },
@@ -665,6 +711,128 @@ describe("conversation seed statements", () => {
             ).length,
         ).toBeGreaterThan(0);
     });
+
+    it("round-trips a document without creating a new version and rejects a stale replacement", async () => {
+        const fixture = await qvFixture();
+        const first = firstRow(fixture.statements.items);
+        const forEdit = await getConversationForEdit({
+            db,
+            userId: OWNER,
+            conversationSlugId: fixture.request.conversationSlugId,
+        });
+        if (!forEdit.success || forEdit.qvStatements === undefined)
+            throw new Error("Missing QV statements");
+        const originalDocument = firstRow(forEdit.qvStatements.items).content;
+        expect(first).not.toHaveProperty("title");
+        const edit = (content: string) =>
+            save({
+                ...fixture.request,
+                qvStatementUpdate: {
+                    expectedRevision: fixture.statements.revision,
+                    changes: [
+                        {
+                            action: "edit",
+                            slugId: first.slugId,
+                            sourceVersion: first.sourceVersion,
+                            content: { content },
+                        },
+                    ],
+                },
+            });
+        expect(await edit(originalDocument)).toMatchObject({
+            success: true,
+            qvStatements: {
+                revision: fixture.statements.revision,
+                items: fixture.statements.items,
+            },
+        });
+        const replacement = "<div>Lead</div><p>Details</p>";
+        const changed = await edit(replacement);
+        if (!changed.success || changed.qvStatements === undefined)
+            throw new Error("QV edit failed");
+        const item = firstRow(changed.qvStatements.items);
+        expect(item.content).toBe(replacement);
+        expect(item).not.toHaveProperty("description");
+        expect(item.sourceVersion).not.toBe(first.sourceVersion);
+        expect(await edit(replacement)).toMatchObject({
+            success: false,
+            reason: "qv_statement_change_rejected",
+            changeFailure: "version_conflict",
+        });
+    });
+
+    it.each(["qv", "comparisons"] as const)(
+        "marks only changed versions of linked %s items as adaptations",
+        async (method) => {
+            const fixture =
+                method === "qv"
+                    ? await qvFixture()
+                    : await seedFixture({ ranking: true });
+            const [copied, manual] =
+                "statements" in fixture
+                    ? fixture.statements.items
+                    : [fixture.first, fixture.second];
+            await db
+                .update(rankingItemContentTable)
+                .set({ originKind: "copy" })
+                .where(
+                    eq(rankingItemContentTable.publicId, copied.sourceVersion),
+                );
+            const edits = [copied, manual].map(
+                ({ slugId, sourceVersion }, index) => ({
+                    action: "edit" as const,
+                    slugId,
+                    sourceVersion,
+                    content: `Updated proposal ${index + 1}`,
+                }),
+            );
+            const result = await save({
+                ...fixture.request,
+                ...("statements" in fixture
+                    ? {
+                          qvStatementUpdate: {
+                              expectedRevision: fixture.statements.revision,
+                              changes: edits.map((change) => ({
+                                  ...change,
+                                  content: { content: change.content },
+                              })),
+                          },
+                      }
+                    : { seedOpinionChanges: edits }),
+            });
+            expect(result.success).toBe(true);
+            const versions = await db
+                .select({
+                    slug: rankingItemTable.slugId,
+                    originKind: rankingItemContentTable.originKind,
+                })
+                .from(rankingItemTable)
+                .innerJoin(
+                    rankingItemContentTable,
+                    eq(
+                        rankingItemContentTable.rankingItemId,
+                        rankingItemTable.id,
+                    ),
+                )
+                .where(
+                    eq(
+                        rankingItemTable.conversationId,
+                        fixture.conversation.id,
+                    ),
+                )
+                .orderBy(rankingItemContentTable.id);
+            expect(
+                versions
+                    .filter((v) => v.slug === copied.slugId)
+                    .map((v) => v.originKind),
+            ).toEqual(["copy", "adaptation"]);
+            expect(
+                versions
+                    .filter((v) => v.slug === manual.slugId)
+                    .map((v) => v.originKind),
+            ).toEqual([null, null]);
+        },
+    );
 
     it("locks the whole QV statement list on the first saved response", async () => {
         const fixture = await qvFixture();
@@ -736,8 +904,7 @@ describe("conversation seed statements", () => {
                         slugId: first.slugId,
                         sourceVersion: first.sourceVersion,
                         content: {
-                            title: first.title,
-                            description: first.description,
+                            content: first.content,
                         },
                     },
                 ],
@@ -767,8 +934,8 @@ describe("conversation seed statements", () => {
                     {
                         action: "add",
                         content: {
-                            title: "Appended proposal",
-                            description: "<p>Append description</p>",
+                            content:
+                                "<p>Appended proposal</p><p>Append description</p>",
                         },
                     },
                 ],
@@ -782,8 +949,8 @@ describe("conversation seed statements", () => {
                 items: [
                     { slugId: second.slugId },
                     {
-                        title: "Appended proposal",
-                        description: "<p>Append description</p>",
+                        content:
+                            "<p>Appended proposal</p><p>Append description</p>",
                     },
                 ],
             },
@@ -989,7 +1156,7 @@ describe("conversation seed statements", () => {
         });
     });
 
-    it("rejects markup-only QV titles before writing and sanitizes descriptions", async () => {
+    it("rejects markup-only QV documents before writing and sanitizes rich text", async () => {
         const fixture = await qvFixture();
         const first = firstRow(fixture.statements.items);
         await expect(
@@ -1003,7 +1170,7 @@ describe("conversation seed statements", () => {
                             action: "edit",
                             slugId: first.slugId,
                             sourceVersion: first.sourceVersion,
-                            content: { title: "<p><br></p>" },
+                            content: { content: "<p><br></p>" },
                         },
                     ],
                 },
@@ -1019,8 +1186,7 @@ describe("conversation seed statements", () => {
                         slugId: first.slugId,
                         sourceVersion: first.sourceVersion,
                         content: {
-                            title: "Safe title",
-                            description:
+                            content:
                                 '<p onclick="alert(1)">Safe text</p><script>alert(2)</script>',
                         },
                     },
@@ -1030,10 +1196,7 @@ describe("conversation seed statements", () => {
         expect(result).toMatchObject({
             success: true,
             qvStatements: {
-                items: [
-                    { title: "Safe title", description: "<p>Safe text</p>" },
-                    {},
-                ],
+                items: [{ content: "<p>Safe text</p>" }, {}],
             },
         });
     });
@@ -1041,6 +1204,7 @@ describe("conversation seed statements", () => {
     it("prepares external detection for QV edits before acquiring write locks", async () => {
         const fixture = await qvFixture();
         const first = firstRow(fixture.statements.items);
+        const second = firstRow(fixture.statements.items.slice(1));
         await grantLanguageAccess();
         const detector = vi
             .spyOn(contentLanguages, "resolveContentLanguageMetadata")
@@ -1090,10 +1254,15 @@ describe("conversation seed statements", () => {
                                     slugId: first.slugId,
                                     sourceVersion: first.sourceVersion,
                                     content: {
-                                        title: "Updated translated proposal",
-                                        description:
-                                            "<p>Translate this description</p>",
+                                        content:
+                                            "<p>Updated translated proposal</p><p>Translate this description</p>",
                                     },
+                                },
+                                {
+                                    action: "edit",
+                                    slugId: second.slugId,
+                                    sourceVersion: second.sourceVersion,
+                                    content: { content: second.content },
                                 },
                             ],
                         },
@@ -1117,6 +1286,13 @@ describe("conversation seed statements", () => {
                     .where(eq(rankingItemTable.slugId, first.slugId)),
             );
             expect(current.provider).toBe("google_translate");
+            expect(
+                detector.mock.calls.some(
+                    ([input]) =>
+                        input.useGoogleLanguageDetection &&
+                        input.text === "Second proposal",
+                ),
+            ).toBe(false);
             expect(
                 detector.mock.calls.some(
                     ([input]) =>
@@ -1234,8 +1410,7 @@ describe("conversation seed statements", () => {
                             slugId: target.slugId,
                             sourceVersion: target.sourceVersion,
                             content: {
-                                title: "A changed proposal",
-                                description: target.description,
+                                content: "A changed proposal",
                             },
                         },
                     ],
@@ -1738,7 +1913,7 @@ describe("conversation seed statements", () => {
             qvStatements: fixture.statements,
         });
         const contents = await db
-            .select({ body: rankingItemContentTable.body })
+            .select({ content: rankingItemContentTable.content })
             .from(rankingItemTable)
             .innerJoin(
                 rankingItemContentTable,
@@ -1752,7 +1927,9 @@ describe("conversation seed statements", () => {
             );
         expect(
             contents.some(
-                (item) => item.body === "<p>Detailed first proposal</p>",
+                (item) =>
+                    item.content ===
+                    "<p>First proposal</p><p>Detailed first proposal</p>",
             ),
         ).toBe(true);
     });
@@ -1787,12 +1964,12 @@ describe("conversation seed statements", () => {
                 items: [
                     {
                         slugId: fixture.statements.items[0]?.slugId,
-                        title: "First proposal",
-                        description: "<p>Detailed first proposal</p>",
+                        content:
+                            "<p>First proposal</p><p>Detailed first proposal</p>",
                     },
                     {
                         slugId: fixture.statements.items[1]?.slugId,
-                        title: "Second proposal",
+                        content: "Second proposal",
                     },
                 ],
             },
@@ -2826,7 +3003,7 @@ describe("conversation seed statements", () => {
         expect(queryLogger.mock.calls).toHaveLength(twoStatementQueries);
     });
 
-    it("requires explicit edit permissions and bounds change batches at the API boundary", () => {
+    it("requires explicit edit permissions and bounds Mapping change batches at the API boundary", async () => {
         expect(
             Dto.editableConversationSeedOpinion.safeParse({
                 slugId: "seedtest",
@@ -2834,15 +3011,28 @@ describe("conversation seed statements", () => {
                 sourceVersion: randomUUID(),
             }).success,
         ).toBe(false);
+        const { request } = await createConversation({});
+        const batch = {
+            ...request,
+            seedOpinionChanges: Array.from({ length: 51 }, () => ({
+                action: "delete",
+                slugId: "seedtest",
+                sourceVersion: randomUUID(),
+            })),
+        };
+        expect(Dto.updateConversationRequest.safeParse(batch).success).toBe(
+            false,
+        );
         expect(
-            Dto.updateConversationRequest.shape.seedOpinionChanges.safeParse(
-                Array.from({ length: 51 }, () => ({
-                    action: "delete",
-                    slugId: "seedtest",
-                    sourceVersion: randomUUID(),
-                })),
-            ).success,
-        ).toBe(false);
+            Dto.updateConversationRequest.safeParse({
+                ...batch,
+                conversationTypeConfig: {
+                    conversationType: "prioritizing",
+                    prioritizationType: "comparisons",
+                    comparisonMethod: "pairwise",
+                },
+            }).success,
+        ).toBe(true);
     });
 
     it("sanitizes edits through the normal statement rich-text boundary", async () => {
@@ -2983,6 +3173,85 @@ describe("conversation seed statements", () => {
             unchanged.success &&
                 unchanged.seedOpinions.map((seed) => seed.content),
         ).toEqual(["First seed", "Second seed"]);
+    });
+
+    it("reopens a backfilled comparison document and replaces its entire content on edit", async () => {
+        const fixture = await seedFixture({ ranking: true });
+        const { slugId, sourceVersion } = fixture.first;
+        const document =
+            "<div><strong>Proposal</strong></div><p>Old details</p>";
+        await db
+            .update(rankingItemContentTable)
+            .set({
+                title: "Proposal",
+                body: "<p>Old details</p>",
+                bodyPlainText: "Old details",
+                content: document,
+                contentPlainText: "Proposal\n\nOld details",
+            })
+            .where(eq(rankingItemContentTable.publicId, sourceVersion));
+        const read = () =>
+            getConversationForEdit({
+                db,
+                userId: OWNER,
+                conversationSlugId: fixture.conversation.slugId,
+            });
+        const edit = (content: string) =>
+            save({
+                ...fixture.request,
+                seedOpinionChanges: [
+                    { action: "edit", slugId, sourceVersion, content },
+                ],
+            });
+        expect(await read()).toMatchObject({
+            seedOpinions: [
+                { slugId, sourceVersion, content: document },
+                fixture.second,
+            ],
+        });
+        expect((await edit(document)).success).toBe(true);
+        const replacement = `<p>${"😀".repeat(500)}</p>`;
+        expect((await edit(replacement)).success).toBe(true);
+        const updated = await read();
+        if (!updated.success) throw new Error("Failed to read edited seed");
+        const current = firstRow(updated.seedOpinions);
+        expect(current).toMatchObject({ slugId, content: replacement });
+        expect(current.sourceVersion).not.toBe(sourceVersion);
+        const stored = firstRow(
+            await db
+                .select()
+                .from(rankingItemContentTable)
+                .where(
+                    eq(rankingItemContentTable.publicId, current.sourceVersion),
+                ),
+        );
+        expect(stored).toMatchObject({
+            content: replacement,
+            contentPlainText: "😀".repeat(500),
+            body: null,
+        });
+        await db
+            .update(rankingItemTable)
+            .set({ accountHiddenAt: new Date() })
+            .where(eq(rankingItemTable.slugId, slugId));
+        expect(await read()).toMatchObject({ seedOpinions: [fixture.second] });
+        expect(
+            await save({
+                ...fixture.request,
+                seedOpinionChanges: [
+                    {
+                        action: "edit",
+                        slugId,
+                        sourceVersion: current.sourceVersion,
+                        content: "Hidden",
+                    },
+                ],
+            }),
+        ).toMatchObject({
+            success: false,
+            reason: "seed_opinion_change_rejected",
+            changeFailure: "not_found",
+        });
     });
 
     it("blocks ranked edits for valid votes but allows them after the voter deletes their account", async () => {
@@ -3435,6 +3704,57 @@ describe("conversation seed statements", () => {
         expect(
             await save({ ...request, newSeedOpinionList: ["Locked"] }),
         ).toMatchObject({ success: false, reason: "conversation_locked" });
+    });
+
+    it("retains an oversized GitHub issue and its version on sync replay", async () => {
+        const { conversation } = await createConversation({
+            ranking: true,
+            sourceManaged: true,
+        });
+        const sync = (body: string) =>
+            syncGitHubIssues({
+                db,
+                conversationSlugId: conversation.slugId,
+                requestingUserId: OWNER,
+                githubClient: {
+                    listIssues: async () => [
+                        {
+                            number: 1,
+                            title: "Roadmap & \u202Escope",
+                            body,
+                            state: "open",
+                            stateReason: null,
+                            htmlUrl:
+                                "https://github.com/test/repository/issues/1",
+                            labels: ["priority"],
+                            assignees: [],
+                            milestone: null,
+                        },
+                    ],
+                },
+            });
+        const read = async () => {
+            const edit = await getConversationForEdit({
+                db,
+                userId: OWNER,
+                conversationSlugId: conversation.slugId,
+            });
+            if (!edit.success) throw new Error("Missing GitHub fixture");
+            return firstRow(edit.seedOpinions);
+        };
+        const body = "a".repeat(6000);
+        expect(await sync(body)).toEqual({ created: 1, updated: 0 });
+        const first = await read();
+        expect(first.content).toContain("<strong>Roadmap &amp; scope</strong>");
+        expect(first.content).toContain(body);
+        expect(first.editing.allowed).toBe(false);
+        expect(await sync(body)).toEqual({ created: 0, updated: 1 });
+        expect(await read()).toEqual(first);
+        await sync("Changed details");
+        const updated = await read();
+        expect(updated.slugId).toBe(first.slugId);
+        expect(updated.sourceVersion).not.toBe(first.sourceVersion);
+        expect(updated.content).toContain("Changed details");
     });
 
     it("adds manual ranking seeds and preserves source-managed lists", async () => {

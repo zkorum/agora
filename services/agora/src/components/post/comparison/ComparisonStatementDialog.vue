@@ -18,15 +18,7 @@
           :translation-status="translationPreview.translationStatus"
         />
         <ZKHtmlContent
-          class="dialog-title-text"
-          :html-body="displayedTitle"
-          :compact-mode="false"
-          :enable-links="false"
-          content-role="title"
-        />
-        <ZKHtmlContent
-          v-if="displayedBody"
-          :html-body="displayedBody"
+          :html-body="displayedHtml"
           :compact-mode="false"
           :enable-links="true"
         />
@@ -85,8 +77,7 @@ const props = withDefaults(
 
 const showDialog = defineModel<boolean>({ required: true });
 const {
-  displayedTitle,
-  displayedBody,
+  displayedHtml,
   translationPreview,
   setTranslationMode,
   resetTranslationMode,
@@ -155,12 +146,6 @@ function handleVote(): void {
   flex: 1;
   font-size: 1rem;
   line-height: 1.5;
-}
-
-.dialog-title-text {
-  font-weight: var(--font-weight-semibold);
-  font-size: 1.1rem;
-  color: $ink-darkest;
 }
 
 .dialog-translation-control {

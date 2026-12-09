@@ -7,6 +7,7 @@ from agora_analysis_worker_shared.logging_utils import log_worker_error_summary
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 
 from credit_voting_worker.capture import capture_inputs
+from credit_voting_worker.plural_work import process_next_plural_batch
 from credit_voting_worker.tally import compute_results, publish_results
 from credit_voting_worker.work import InvalidInputError, claim_next, release_failed_claim
 
@@ -24,7 +25,10 @@ def run_calculations(*, engine: Engine, stopping: Event, lease_seconds: int) -> 
         try:
             claim = claim_next(engine=engine, lease_seconds=lease_seconds)
             if claim is None:
-                stopping.wait(1)
+                if not process_next_plural_batch(
+                    engine=engine, should_stop=stopping.is_set, lease_seconds=lease_seconds
+                ):
+                    stopping.wait(1)
                 continue
             snapshot_id = capture_inputs(
                 engine=engine, claim=claim, lease_seconds=lease_seconds, should_stop=stopping.is_set

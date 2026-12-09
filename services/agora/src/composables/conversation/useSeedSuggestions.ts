@@ -189,7 +189,8 @@ export function useSeedSuggestions({
   const canAddSuggestion = computed(
     () =>
       !disabled.value &&
-      opinions.value.length < MAX_SEED_OPINIONS_PER_SUBMISSION
+      (context.value.conversationType === "prioritizing" ||
+        opinions.value.length < MAX_SEED_OPINIONS_PER_SUBMISSION)
   );
 
   async function generate(

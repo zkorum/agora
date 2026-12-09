@@ -102,6 +102,13 @@ describe("admin organization management and membership capabilities", () => {
             CREATE UNIQUE INDEX "organization_membership_active_unique"
                 ON "organization_membership" ("user_id", "organization_id")
                 WHERE "deleted_at" IS NULL;
+            CREATE TABLE "organization_invitation" (
+                "organization_id" integer, "status" text, "recipient_email" text,
+                "next_delivery_at" timestamp, "delivery_lease_token" uuid
+            );
+            CREATE TABLE "email" (
+                "user_id" uuid, "email" text, "is_deleted" boolean, "reserved_for_recovery" boolean
+            );
             CREATE TABLE "organization_membership_capability" (
                 "id" integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 "organization_membership_id" integer NOT NULL,

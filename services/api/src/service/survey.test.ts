@@ -76,17 +76,14 @@ function createPassedAnswer({
 function createSurveyState({
     questions,
     answersByQuestionId = new Map(),
-    isOptional = false,
 }: {
     questions: ActiveSurveyQuestionRecord[];
     answersByQuestionId?: Map<number, StoredSurveyAnswer>;
-    isOptional?: boolean;
 }): SurveyParticipantState {
     return {
         activeSurveyConfig: {
             id: 1,
             currentRevision: 1,
-            isOptional,
             questions,
         },
         response: undefined,
@@ -94,31 +91,29 @@ function createSurveyState({
     };
 }
 
-describe("deriveSurveyRouteResolution", () => {
-    it("does not gate participation when the whole survey is optional", async () => {
+describe("survey eligibility and participant routing", () => {
+    it("requires an explicit response even when every question is optional", async () => {
         const { deriveSurveyGate } = await surveyModulePromise;
-        const requiredQuestion = createFreeTextQuestion({
+        const optionalQuestion = createFreeTextQuestion({
             id: 1,
-            slugId: "required-question",
-            isRequired: true,
+            slugId: "optional-question",
+            isRequired: false,
             displayOrder: 0,
         });
 
         const result = deriveSurveyGate({
             surveyState: createSurveyState({
-                questions: [requiredQuestion],
-                isOptional: true,
+                questions: [optionalQuestion],
             }),
             participantId: "participant-1",
         });
 
-        expect(result.canParticipate).toBe(true);
-        expect(result.requiredQuestionCount).toBe(0);
+        expect(result.canParticipate).toBe(false);
         expect(result.status).toBe("not_started");
     });
 
     it("routes to the first untouched optional question before later required questions", async () => {
-        const { deriveSurveyRouteResolution } = await surveyModulePromise;
+        const { deriveWalkthroughStatus } = await surveyModulePromise;
         const optionalQuestion = createFreeTextQuestion({
             id: 1,
             slugId: "optional-first",
@@ -132,21 +127,21 @@ describe("deriveSurveyRouteResolution", () => {
             displayOrder: 1,
         });
 
-        const result = deriveSurveyRouteResolution({
-            surveyState: createSurveyState({
+        const result = deriveWalkthroughStatus({
+            activity: createSurveyState({
                 questions: [optionalQuestion, requiredQuestion],
             }),
-            participantId: "participant-1",
+            project: undefined,
         });
 
-        expect(result).toEqual({
+        expect(result.routeResolution).toEqual({
             kind: "question",
             questionSlugId: "optional-first",
         });
     });
 
     it("routes to the required question once the earlier optional question is passed", async () => {
-        const { deriveSurveyRouteResolution } = await surveyModulePromise;
+        const { deriveWalkthroughStatus } = await surveyModulePromise;
         const optionalQuestion = createFreeTextQuestion({
             id: 1,
             slugId: "optional-first",
@@ -160,8 +155,8 @@ describe("deriveSurveyRouteResolution", () => {
             displayOrder: 1,
         });
 
-        const result = deriveSurveyRouteResolution({
-            surveyState: createSurveyState({
+        const result = deriveWalkthroughStatus({
+            activity: createSurveyState({
                 questions: [optionalQuestion, requiredQuestion],
                 answersByQuestionId: new Map([
                     [
@@ -170,10 +165,10 @@ describe("deriveSurveyRouteResolution", () => {
                     ],
                 ]),
             }),
-            participantId: "participant-1",
+            project: undefined,
         });
 
-        expect(result).toEqual({
+        expect(result.routeResolution).toEqual({
             kind: "question",
             questionSlugId: "required-second",
         });
@@ -240,7 +235,7 @@ describe("deriveSurveyQuestionFormItem", () => {
         });
     });
 
-    it("presents required questions as optional when the whole survey is optional", async () => {
+    it("keeps unanswered required questions required", async () => {
         const { deriveSurveyQuestionFormItem } = await surveyModulePromise;
         const requiredQuestion = createFreeTextQuestion({
             id: 1,
@@ -252,11 +247,10 @@ describe("deriveSurveyQuestionFormItem", () => {
         const formItem = deriveSurveyQuestionFormItem({
             question: requiredQuestion,
             storedAnswer: undefined,
-            surveyIsOptional: true,
         });
 
-        expect(formItem.isRequired).toBe(false);
-        expect(formItem.isMissingRequired).toBe(false);
+        expect(formItem.isRequired).toBe(true);
+        expect(formItem.isMissingRequired).toBe(true);
     });
 });
 

@@ -12,6 +12,8 @@
     organizations,
     value = $bindable(),
     label,
+    inputId,
+    error,
     direction,
     disabled,
     required,
@@ -21,6 +23,8 @@
     organizations: readonly ProjectOrganization[];
     value: string | undefined;
     label: string;
+    inputId: string;
+    error?: string;
     direction: "ltr" | "rtl";
     disabled: boolean;
     required: boolean;
@@ -46,11 +50,12 @@
   dir={direction}
   {items}
   {label}
+  {error}
   placeholder={m.project_create_choose_organization()}
   bind:value
-  disabled={disabled || organizations.length === 0}
+  {disabled}
   rootProps={{ name, required }}
-  inputProps={{ "aria-label": label }}
+  inputProps={{ id: inputId }}
 >
   {#snippet indicator()}<img src={dropdownIcon} alt="" />{/snippet}
   {#snippet leading(item: OrganizationItem | undefined)}

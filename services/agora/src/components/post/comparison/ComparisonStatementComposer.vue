@@ -25,7 +25,7 @@
             min-height="6rem"
             :single-line="false"
             :placeholder="t('placeholder')"
-            :max-length="MAX_LENGTH_OPINION"
+            :max-length="getRichTextCharacterLimit('ranking_item')"
             :disabled="busy || disabled || !policy.enabled"
             @update:is-over-limit="(value: boolean) => (overLimit = value)"
           />
@@ -64,7 +64,7 @@ import { useQueryClient } from "@tanstack/vue-query";
 import { participantStatementsTranslations } from "src/components/newConversation/ParticipantStatements.i18n";
 import { useParticipationGate } from "src/composables/conversation/useParticipationGate";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import { MAX_LENGTH_OPINION } from "src/shared/shared";
+import { getRichTextCharacterLimit } from "src/shared/shared";
 import type { ParticipantStatements } from "src/shared/types/zod";
 import { useNewOpinionDraftsStore } from "src/stores/newOpinionDrafts";
 import { useComparisonApi } from "src/utils/api/comparison/comparison";
@@ -188,11 +188,7 @@ async function submit(): Promise<void> {
       body.value = "";
       open.value = false;
     }
-    for (const family of [
-      "comparison-items",
-      "comparison-load",
-      "prioritization-items",
-    ])
+    for (const family of ["comparison-items", "comparison-load"])
       void queryClient.invalidateQueries({ queryKey: [family, slug] });
     showNotifyMessage(t("created"));
   } catch {

@@ -44,7 +44,7 @@ const checks = report.equivalentChecks
     .map(({ table_name, name }) => `${table_name}.${name}`)
     .filter((key) => replacements.has(key))
     .sort();
-if (indexes.length !== 94 || checks.length !== 116)
+if (indexes.length !== 106 || checks.length !== 119)
     throw new Error(
         "Catalog audit differs; review the no-op inventory before recording it.",
     );

@@ -15,7 +15,6 @@ import {
     zodSurveyConfigInput,
 } from "@/shared/types/zod.js";
 import { normalizeUserRichTextInput } from "./richText.js";
-import { normalizeProviderRankingItemContent } from "./rankingItem.js";
 
 describe("rich-text normalization", () => {
     it("counts visible grapheme clusters instead of UTF-16 code units", () => {
@@ -43,6 +42,23 @@ describe("rich-text normalization", () => {
                 plainText: "- A\n- B",
             },
         });
+    });
+
+    it("requires authored text in Prioritizing lists, even when the renderer supplies list markers", () => {
+        for (const tag of ["ol", "ul"]) {
+            expect(
+                normalizeUserRichTextInput({
+                    html: `<${tag}><li><p><br></p></li></${tag}>`,
+                    validationMode: "ranking_item",
+                }),
+            ).toMatchObject({ success: false, reason: "plain_text_empty" });
+        }
+        expect(
+            normalizeUserRichTextInput({
+                html: "<ul><li>-</li></ul>",
+                validationMode: "ranking_item",
+            }),
+        ).toMatchObject({ success: true, content: { plainText: "- -" } });
     });
 
     it("preserves paragraphs and ordered nested lists", () => {
@@ -224,12 +240,24 @@ describe("rich-text normalization", () => {
         });
     });
 
-    it("removes bidi controls from provider ranking titles", async () => {
-        const content = await normalizeProviderRankingItemContent({
-            title: "safe\u202Etxt",
+    it("counts the whole comparison document including its block boundary", () => {
+        const html = `<div>${"😀".repeat(2500)}</div>${"B".repeat(2499)}`;
+        expect(
+            normalizeUserRichTextInput({
+                html,
+                validationMode: "ranking_item",
+            }),
+        ).toMatchObject({ success: true, content: { html } });
+        expect(
+            normalizeUserRichTextInput({
+                html: html + "x",
+                validationMode: "ranking_item",
+            }),
+        ).toMatchObject({
+            success: false,
+            reason: "plain_text_too_long",
+            count: 5001,
         });
-
-        expect(content.title).toBe("safetxt");
     });
 
     it("leaves survey character limits to the question configuration", () => {
@@ -403,6 +431,32 @@ describe("rich-text normalization", () => {
 
         expect(zodSurveyConfig.parse(legacyConfig).questions).toHaveLength(1);
         expect(() => zodSurveyConfigInput.parse(legacyConfig)).toThrow();
+    });
+
+    it("reads a saved draft with the retired survey flag without changing its questions", () => {
+        const surveyConfig = {
+            questions: [
+                {
+                    questionType: "free_text",
+                    questionText: "Why?",
+                    displayOrder: 0,
+                    isRequired: true,
+                    constraints: {
+                        type: "free_text",
+                        inputMode: "rich_text",
+                        maxPlainTextLength: 100,
+                        maxHtmlLength: 1000,
+                    },
+                },
+            ],
+        };
+        const content = { conversationType: "polis", surveyConfig };
+        expect(
+            Dto.conversationDraftContent.parse({
+                ...content,
+                surveyConfig: { ...surveyConfig, isOptional: true },
+            }),
+        ).toEqual(Dto.conversationDraftContent.parse(content));
     });
 
     it("requires creation failure location and limit metadata", () => {

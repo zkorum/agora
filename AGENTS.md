@@ -119,7 +119,9 @@ verify relevant changes to the Vue app.
 
 ## Database and generated code
 
-Ordinary API and worker row removal must use soft deletion (set `deletedAt`) or non-destructive updates/upserts. `make check-soft-deletes` enforces this in CI, API lint, and scoring-worker lint. The planned dedicated `services/deletion-worker/` is the intended hard-purge exception. See [the deletion plan](AGENTS_DELETION_SERVICE_PLAN.md), section 6.5.1, for scoring tombstones and eligibility and coordination rules. Other exceptions are tests, guarded production-excluded development cleanup, and exact hash-pinned historical destructive migrations. The separately approved, hash-pinned `V0117.0.0.1__retire_zupass.sql` may permanently remove only retired event-ticket premium entitlements. Ticket/nullifier records and other application rows remain outside its scope.
+Ordinary API and worker row removal must use soft deletion (set `deletedAt`) or non-destructive updates/upserts. `make check-soft-deletes` enforces this in CI, API lint, and scoring-worker lint. The planned dedicated `services/deletion-worker/` is the intended hard-purge exception. See [the deletion plan](AGENTS_DELETION_SERVICE_PLAN.md), section 6.5.1, for scoring tombstones and eligibility and coordination rules. Other exceptions are tests, guarded production-excluded development cleanup, and exact hash-pinned historical destructive migrations. The separately approved, hash-pinned `V0119__retire_zupass.sql` may permanently remove only retired event-ticket premium entitlements. Ticket/nullifier records and other application rows remain outside its scope.
+
+The hash-pinned `V0121__20261208232956_retire_user_mute_preference.sql` drops only the retired `user_mute_preference` table.
 
 ### Shared code and schema generation
 
@@ -171,7 +173,7 @@ duplication or owns a substantial persistence concern.
 
 Use POST for API endpoints and put request data in the body. Do not use URL path parameters or query strings for request data. SSE requires GET, for example `/api/v1/notification/stream`. Deletion endpoints follow the soft-deletion policy above.
 
-Define Zod request/response schemas, register the route with its Swagger metadata in `services/api/src/index.ts`, and have its handler call the service layer. Run `make generate` (or use `make dev-generate` to watch) to regenerate the frontend OpenAPI client. Fastify emits `services/api/openapi-zkorum.json`, and the generated client lives in `services/agora/src/api/`. Use typed frontend wrappers in `services/agora/src/utils/api/` and never edit the generated client by hand.
+Define Zod request/response schemas, register the route with its Swagger metadata in `services/api/src/index.ts`, and have its handler call the service layer. Fastify emits `services/api/openapi-zkorum.json`. Run `make generate` (or `make dev-generate` to watch) for the Vue and load-testing Axios clients and the [Svelte Fetch SDK](services/app/README.md#openapi-client). Use `make generate-svelte` for Svelte alone. Keep generated output with the spec change; never edit it by hand. Vue's typed wrappers live in `services/agora/src/utils/api/`.
 
 ### Background Jobs and Queues
 
@@ -254,6 +256,10 @@ Avoid `!important` in CSS/SCSS. Adjust selectors or structure to get the needed 
 Read the [Svelte app README](services/app/README.md) before changes. It covers routes, SSR, design system, testing, and scripts. For optional Storybook previews or story-authoring guidance, follow the [OpenCode MCP workflow](services/app/README.md#opencode-mcp-integration). Restore the server's disabled state afterward and stop Storybook only if you started it.
 
 - Use Svelte 5 runes and keep routes thin with the Routes → Components → UI hierarchy. Use `$ui`, `$components`, `$logic`, and `$state` aliases. Use explicit module extensions with native `#lib/*` package imports. Avoid barrel re-exports and keep imports within the app or its approved shared code. Never keep user data in module-level `$state()`.
+- Use generated Fetch SDK operations and response validators directly. Fix contract mismatches at the source; add a wrapper only when it owns behavior such as caching or recovery.
+- Keep the last confirmed session in one TanStack query and sign-in inputs in the dialog. A failed refresh is not a logout. Scope private data to `userId` and discard stale responses when the active account changes.
+- Treat read-only POSTs as queries. Retry transient reads once, then offer Retry in the affected section. Preserve same-account content and drafts. Never automatically replay a submission; if its response is lost, check the outcome with a read.
 - Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities. Compose `$ui/` wrappers for interactive controls. Import Bits UI primitives only inside the corresponding wrappers.
 - Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links. The [Tailwind utilities in app.css](services/app/src/app.css) also include `gradient-secondary`, `gradient-chip`, `gradient-border`, and `gradient-border-light`.
 - Use Vitest for logic and state, Storybook for the actual shared components, and Playwright for keyboard, focus, layout, and routed flows. Avoid a separate DOM/component test stack.
+- Test API recovery at the HTTP boundary so the real client handles delays, disconnects, and lost responses after writes.

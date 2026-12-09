@@ -14,7 +14,7 @@
 {#if page.status !== 404}
   <div class="flex min-h-[50vh] items-center justify-center">
     <div class="text-center">
-      <Text size="2xl" weight="bold" element="h1">{page.status}</Text>
+      <Text size="title-md" weight="bold" element="h1">{page.status}</Text>
       <Text size="base" class="mt-2 text-secondary-foreground"
         >{page.error?.message}</Text
       >

@@ -101,7 +101,13 @@ def seed(engine: Engine) -> Fixture:
         conversation.current_content_id = content.id
         item_content = session.scalars(
             insert(RankingItemContent)
-            .values(ranking_item_id=item.id, conversation_content_id=content.id, title="A")
+            .values(
+                ranking_item_id=item.id,
+                conversation_content_id=content.id,
+                title="A",
+                content="<p>A</p>",
+                content_plain_text="A",
+            )
             .returning(RankingItemContent)
         ).one()
         response = session.scalars(
@@ -335,8 +341,10 @@ def test_delayed_failure_does_not_cool_down_a_newer_success(engine: Engine) -> N
     fixture = seed(engine)
     initialize_missing_stats(engine=engine)
     with Session(engine) as session:
-        slug = session.scalars(select(Conversation.slug_id)).one()
-    stale_claim = StatsClaim(fixture.conversation_id, slug, 0, 0, None)
+        project_id, slug = session.execute(
+            select(Conversation.project_id, Conversation.slug_id)
+        ).one()
+    stale_claim = StatsClaim(fixture.conversation_id, project_id, slug, 0, 0, None)
     refresh_next_stats(engine=engine)
     _defer_stats(
         engine=engine,
@@ -392,7 +400,7 @@ def test_signal_committed_after_snapshot_stays_pending(engine: Engine) -> None:
     assert current_count(engine) == (0, 2)
 
 
-def test_required_survey_is_revalidated_and_optional_survey_does_not_gate(engine: Engine) -> None:
+def test_survey_is_revalidated_even_with_legacy_optional_flag(engine: Engine) -> None:
     fixture = seed(engine)
     with Session(engine) as session, session.begin():
         config = session.scalars(
@@ -460,4 +468,4 @@ def test_required_survey_is_revalidated_and_optional_survey_does_not_gate(engine
         config.is_optional = True
         session.execute(insert(QvStatsRefresh).values(conversation_id=fixture.conversation_id))
     refresh_next_stats(engine=engine)
-    assert current_count(engine) == (1, 4)
+    assert current_count(engine) == (0, 3)

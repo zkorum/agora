@@ -20,9 +20,9 @@ import {
 } from "../src/service/comparison.js";
 import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
 import {
-    moderateComparisonItem,
-    readComparisonModerationHistory,
-} from "../src/service/comparisonModeration.js";
+    moderateRankingItem,
+    readRankingItemModerationHistory,
+} from "../src/service/rankingItemModeration.js";
 import {
     getClosedVoteWithdrawalStatus,
     withdrawClosedVotes,
@@ -68,8 +68,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             await pool.end();
         }
         for (const migration of [
-            "../database/flyway/V0117.10__prepare_comparison_retention.sql",
-            "../database/flyway/V0117.14__protect_retained_analysis_inputs.sql",
+            "../scripts/prepare-comparison-retention-contract.sql",
+            "../scripts/prepare-polis-retention-contract.sql",
+            "../scripts/prepare-retained-participant-eligibility-contract.sql",
         ]) {
             await db.transaction(async (tx) => {
                 await tx.execute(
@@ -513,6 +514,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                         rankingItemId: item.id,
                         conversationContentId: content.id,
                         title: "Retained item",
+                        content: "<p>Retained document</p>",
+                        contentPlainText: "Retained document",
                     })
                     .returning(),
             );
@@ -608,14 +611,16 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 reason: "Off topic",
             };
             const moderate = (action: "move" | "hide" | "restore") =>
-                moderateComparisonItem({
+                moderateRankingItem({
+                    method: "comparisons",
                     db,
                     userId: f.userId,
                     request: { ...moderationRequest, action },
                     valkey: undefined,
                 });
             const history = (userId?: string) =>
-                readComparisonModerationHistory({
+                readRankingItemModerationHistory({
+                    method: "comparisons",
                     db,
                     userId,
                     request: { conversationSlugId: read.conversationSlugId },
@@ -625,7 +630,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             });
             await moderate("move");
             expect((await history()).items).toMatchObject([
-                { action: "move", title: "Retained item" },
+                { action: "move", content: "<p>Retained document</p>" },
             ]);
             await expect(
                 getComparisonResults(checkpoint),

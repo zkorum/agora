@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+import * as m from "#lib/paraglide/messages.js";
+
+import messages from "../../messages/en.json" with { type: "json" };
+
 const png = {
   name: "profile.png",
   mimeType: "image/png",
@@ -21,17 +25,19 @@ test("local images can be selected, replaced and cleared without uploads", async
   });
   const input = page.getByLabel("Profile image", { exact: true });
   await expect(input).toHaveAccessibleDescription(
-    "Local preview only. This image is not uploaded or saved.",
+    m.image_picker_invalid({ maxSizeMb: 5 }),
   );
   await input.focus();
   await expect(input).toBeFocused();
   await input.setInputFiles(png);
   const preview = page.getByRole("img", {
-    name: "Profile image preview",
+    name: m.image_picker_preview({ label: "Profile image" }),
     exact: true,
   });
   await expect(preview).toHaveJSProperty("naturalWidth", 1);
-  await expect(page.getByText("Replace image", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(messages.image_picker_replace, { exact: true }),
+  ).toBeVisible();
   const original = await preview.getAttribute("src");
   expect(original).toMatch(/^blob:/);
   await input.setInputFiles({ ...png, name: "replacement.png" });
@@ -52,11 +58,16 @@ test("local images can be selected, replaced and cleared without uploads", async
     ).toBe(false);
   }
   await page
-    .getByRole("button", { name: "Remove Profile image", exact: true })
+    .getByRole("button", {
+      name: m.image_picker_remove_label({ label: "Profile image" }),
+      exact: true,
+    })
     .click();
   await expect(preview).toHaveCount(0);
   await expect(input).toBeFocused();
-  await expect(page.getByText("Choose image", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(messages.image_picker_choose, { exact: true }),
+  ).toBeVisible();
   await input.setInputFiles(png);
   await expect(preview).toHaveJSProperty("naturalWidth", 1);
   await page
@@ -75,7 +86,7 @@ test("invalid image selections report accessible errors without replacing the cu
   const input = page.getByLabel("Profile image", { exact: true });
   await input.setInputFiles(png);
   const preview = page.getByRole("img", {
-    name: "Profile image preview",
+    name: m.image_picker_preview({ label: "Profile image" }),
     exact: true,
   });
   await expect(preview).toHaveJSProperty("naturalWidth", 1);
@@ -94,7 +105,9 @@ test("invalid image selections report accessible errors without replacing the cu
   ]) {
     await input.setInputFiles(file);
     await expect(input).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByRole("alert")).toContainText("up to 5 MB");
+    await expect(page.getByRole("alert")).toContainText(
+      m.image_picker_invalid({ maxSizeMb: 5 }),
+    );
     await expect(preview).toHaveAttribute("src", original ?? "");
   }
   await input.setInputFiles({
@@ -102,7 +115,9 @@ test("invalid image selections report accessible errors without replacing the cu
     mimeType: "image/png",
     buffer: Buffer.from("not an image"),
   });
-  await expect(page.getByRole("alert")).toContainText("could not be displayed");
+  await expect(page.getByRole("alert")).toContainText(
+    messages.image_picker_unreadable,
+  );
   await expect(preview).toHaveAttribute("src", original ?? "");
   await expect(page.getByText("broken.png")).toHaveCount(0);
   await page
@@ -117,7 +132,9 @@ test("invalid image selections report accessible errors without replacing the cu
   await page
     .getByRole("button", { name: "Set corrupt image externally" })
     .click();
-  await expect(page.getByRole("alert")).toContainText("could not be displayed");
+  await expect(page.getByRole("alert")).toContainText(
+    messages.image_picker_unreadable,
+  );
   await expect(preview).toHaveCount(0);
   await input.setInputFiles(png);
   await expect(preview).toHaveJSProperty("naturalWidth", 1);
@@ -159,8 +176,12 @@ test("a newer invalid selection cancels an older pending candidate", async ({
       element.dispatchEvent(new Event("change", { bubbles: true }));
     }
   }, png.buffer.toString("base64"));
-  await expect(page.getByRole("alert")).toContainText("up to 5 MB");
+  await expect(page.getByRole("alert")).toContainText(
+    m.image_picker_invalid({ maxSizeMb: 5 }),
+  );
   await expect(
-    page.getByRole("img", { name: "Profile image preview" }),
+    page.getByRole("img", {
+      name: m.image_picker_preview({ label: "Profile image" }),
+    }),
   ).toHaveCount(0);
 });

@@ -61,6 +61,9 @@ line-length = 100
 [tool.ruff.lint.per-file-ignores]
 "src/agora_analysis_worker_shared/generated_models.py" = ["TCH003"]
 
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+
 [tool.ruff.lint]
 select = [
     "F",

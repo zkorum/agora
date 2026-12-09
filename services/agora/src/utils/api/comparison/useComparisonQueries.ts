@@ -202,14 +202,12 @@ interface ComparisonSaveMutationParams extends Pick<
 
 export function useComparisonSaveMutation({
   conversationSlugId,
-  comparisonMethod,
   onRollback,
   onBlocked,
   onNetworkError,
   onSessionRefreshError,
 }: {
   conversationSlugId: MaybeRefOrGetter<string>;
-  comparisonMethod: MaybeRefOrGetter<ComparisonSaveRequest["comparisonMethod"]>;
   onRollback: (context: ComparisonSaveContext) => void;
   onBlocked: (rejection: ConversationParticipationRejection) => void;
   onNetworkError: () => void;
@@ -224,7 +222,7 @@ export function useComparisonSaveMutation({
     mutationFn: async (params: ComparisonSaveMutationParams) => {
       const response = await saveComparisonResponse({
         conversationSlugId: toValue(conversationSlugId),
-        comparisonMethod: toValue(comparisonMethod),
+        comparisonMethod: "bws",
         ranking: params.ranking,
         comparisons: params.comparisons,
         isComplete: params.isComplete,

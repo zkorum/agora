@@ -302,7 +302,6 @@ interface FillSurveyResult {
     justCompleted: boolean;
     status?: string;
     skipReason?: string;
-    isOptional?: boolean;
     canParticipate?: boolean;
     error?: string;
 }
@@ -422,7 +421,6 @@ async function fillSurveyForConversation({
             justCompleted: false,
             status: "no_survey",
             skipReason: "no_survey",
-            isOptional: false,
             canParticipate: true,
         };
     }
@@ -473,7 +471,6 @@ async function fillSurveyForConversation({
         metadata: {
             hasSurvey: surveyGate.hasSurvey,
             status: surveyGate.status,
-            isOptional: surveyGate.isOptional,
             canParticipate: surveyGate.canParticipate,
         },
     });
@@ -500,7 +497,6 @@ async function fillSurveyForConversation({
             justCompleted: false,
             status: surveyGate.status,
             skipReason,
-            isOptional: surveyGate.isOptional,
             canParticipate: surveyGate.canParticipate,
         };
     }
@@ -520,7 +516,6 @@ async function fillSurveyForConversation({
                 responseTime,
                 justCompleted,
                 status: surveyGate.status,
-                isOptional: surveyGate.isOptional,
                 canParticipate: surveyGate.canParticipate,
                 error: answerResult.error,
             };
@@ -549,7 +544,6 @@ async function fillSurveyForConversation({
                 responseTime,
                 justCompleted,
                 status: surveyGate.status,
-                isOptional: surveyGate.isOptional,
                 canParticipate: surveyGate.canParticipate,
                 error: saveResult.error,
             };
@@ -588,7 +582,6 @@ async function fillSurveyForConversation({
         responseTime,
         justCompleted,
         status: surveyGate.status,
-        isOptional: surveyGate.isOptional,
         canParticipate: surveyGate.canParticipate,
     };
 }
@@ -621,7 +614,6 @@ function recordSurveyFillResult({
                 status: result.status ?? null,
                 skipReason: result.skipReason ?? null,
                 questionCount: result.questionCount,
-                isOptional: result.isOptional ?? null,
                 canParticipate: result.canParticipate ?? null,
             },
         });
@@ -649,7 +641,6 @@ function recordSurveyFillResult({
                 status: result.status ?? null,
                 justCompleted: result.justCompleted,
                 questionCount: result.questionCount,
-                isOptional: result.isOptional ?? null,
                 canParticipate: result.canParticipate ?? null,
             },
         });
@@ -671,7 +662,6 @@ function recordSurveyFillResult({
             metadata: {
                 status: result.status ?? null,
                 questionCount: result.questionCount,
-                isOptional: result.isOptional ?? null,
                 canParticipate: result.canParticipate ?? null,
             },
         });

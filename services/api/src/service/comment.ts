@@ -1,5 +1,6 @@
 import { generateRandomSlugId } from "@/crypto.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import { siteModeratorViewerCondition } from "./moderationVisibility.js";
 import {
     analysisSnapshotResultTable,
     analysisSnapshotTable,
@@ -29,13 +30,12 @@ import {
     polisAnalysisCloseGenerationTable,
     polisAnalysisCloseTable,
     polisConversationConfigTable,
-    userMutePreferenceTable,
     voteTable,
 } from "@/shared-backend/schema.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
 import {
     createOpinionNotifications,
-    getNotificationRecipients,
+    getProjectNotificationRecipientIds,
 } from "./notification.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";
@@ -348,7 +348,7 @@ async function fetchLatestConversationOpinionCountSnapshot({
     return snapshotRows[0];
 }
 
-export async function fetchOpinionDisplayCounts({
+async function fetchOpinionDisplayCounts({
     db,
     conversationId,
     opinionId,
@@ -552,8 +552,14 @@ export async function fetchOpinionsByPostId({
             break;
         }
         case "hidden": {
+            if (personalizationUserId === undefined)
+                throw httpErrors.unauthorized("Site moderator required");
             whereClause = and(
                 whereClause,
+                siteModeratorViewerCondition({
+                    db,
+                    userId: personalizationUserId,
+                }),
                 eq(opinionModerationTable.moderationAction, "hide"),
                 isNotNull(opinionModerationTable.id),
             );
@@ -867,18 +873,6 @@ export async function fetchOpinionsByPostId({
         );
     }
 
-    if (personalizationUserId !== undefined) {
-        query = query.leftJoin(
-            userMutePreferenceTable,
-            and(
-                eq(userMutePreferenceTable.sourceUserId, personalizationUserId),
-                eq(userMutePreferenceTable.targetUserId, opinionTable.authorId),
-                isNull(userMutePreferenceTable.deletedAt),
-            ),
-        );
-        whereClause = and(whereClause, isNull(userMutePreferenceTable.id));
-    }
-
     const results = await query
         .orderBy(...orderByClause)
         .where(and(whereClause, currentOpinionSourceCondition()))
@@ -1069,22 +1063,6 @@ export async function countUnansweredOpinions({
                       isNotNull(voteTable.currentContentId),
                   ),
         )
-        .leftJoin(
-            userMutePreferenceTable,
-            personalizationUserId === undefined
-                ? sql`false`
-                : and(
-                      eq(
-                          userMutePreferenceTable.sourceUserId,
-                          personalizationUserId,
-                      ),
-                      eq(
-                          userMutePreferenceTable.targetUserId,
-                          opinionTable.authorId,
-                      ),
-                      isNull(userMutePreferenceTable.deletedAt),
-                  ),
-        )
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
@@ -1093,7 +1071,6 @@ export async function countUnansweredOpinions({
                 isNotNull(conversationTable.currentContentId),
                 isNotNull(opinionTable.currentContentId),
                 currentOpinionSourceCondition(),
-                isNull(userMutePreferenceTable.id),
                 getUnansweredOpinionFilter({
                     personalizationUserId,
                     excludedOpinionSlugIds,
@@ -1692,30 +1669,6 @@ function getAnalysisOpinionCurrentVisibilityFilter({
           );
 }
 
-function getAnalysisOpinionMuteFilter({
-    personalizationUserId,
-}: {
-    personalizationUserId?: string;
-}): SQL | undefined {
-    return personalizationUserId === undefined
-        ? undefined
-        : isNull(userMutePreferenceTable.id);
-}
-
-function getAnalysisOpinionMuteJoin({
-    personalizationUserId,
-}: {
-    personalizationUserId?: string;
-}): SQL | undefined {
-    return personalizationUserId === undefined
-        ? sql`false`
-        : and(
-              eq(userMutePreferenceTable.sourceUserId, personalizationUserId),
-              eq(userMutePreferenceTable.targetUserId, opinionTable.authorId),
-              isNull(userMutePreferenceTable.deletedAt),
-          );
-}
-
 function getAnalysisFrameOpinionListMetricSql(
     kind: AnalysisFrameOpinionListKind,
 ): SQL<number> {
@@ -1750,7 +1703,6 @@ async function fetchAnalysisOpinionRowsByIds({
     candidateId,
     snapshotId,
     analysisSnapshotOpinionIds,
-    personalizationUserId,
     frameMode,
     displayContentPreferences,
 }: {
@@ -1758,7 +1710,6 @@ async function fetchAnalysisOpinionRowsByIds({
     candidateId: number;
     snapshotId: number;
     analysisSnapshotOpinionIds: number[];
-    personalizationUserId?: string;
     frameMode: AnalysisFrameKey["mode"];
     displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
 }): Promise<SnapshotAnalysisOpinionRow[]> {
@@ -1825,10 +1776,6 @@ async function fetchAnalysisOpinionRowsByIds({
                 isNull(opinionModerationTable.deletedAt),
             ),
         )
-        .leftJoin(
-            userMutePreferenceTable,
-            getAnalysisOpinionMuteJoin({ personalizationUserId }),
-        )
         .where(
             and(
                 eq(
@@ -1843,7 +1790,6 @@ async function fetchAnalysisOpinionRowsByIds({
                 getAnalysisOpinionCurrentVisibilityFilter({
                     frameMode,
                 }),
-                getAnalysisOpinionMuteFilter({ personalizationUserId }),
             ),
         );
 }
@@ -1853,7 +1799,6 @@ async function fetchAnalysisOpinionRowsForList({
     candidateId,
     snapshotId,
     conversationParticipantCount,
-    personalizationUserId,
     frameMode,
     kind,
     displayContentPreferences,
@@ -1862,7 +1807,6 @@ async function fetchAnalysisOpinionRowsForList({
     candidateId: number;
     snapshotId: number;
     conversationParticipantCount: number;
-    personalizationUserId?: string;
     frameMode: AnalysisFrameKey["mode"];
     kind: AnalysisFrameOpinionListKind;
     displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
@@ -1928,10 +1872,6 @@ async function fetchAnalysisOpinionRowsForList({
                 isNull(opinionModerationTable.deletedAt),
             ),
         )
-        .leftJoin(
-            userMutePreferenceTable,
-            getAnalysisOpinionMuteJoin({ personalizationUserId }),
-        )
         .where(
             and(
                 eq(
@@ -1942,7 +1882,6 @@ async function fetchAnalysisOpinionRowsForList({
                 getAnalysisOpinionCurrentVisibilityFilter({
                     frameMode,
                 }),
-                getAnalysisOpinionMuteFilter({ personalizationUserId }),
             ),
         )
         .orderBy(
@@ -2850,7 +2789,6 @@ async function fetchAnalysisFrameGroupsByFrameKeyFromDb({
         analysisSnapshotOpinionIds: representativeRows.map(
             (row) => row.analysisSnapshotOpinionId,
         ),
-        personalizationUserId,
         frameMode: frameKey.mode,
         displayContentPreferences,
     });
@@ -3163,7 +3101,6 @@ async function fetchAnalysisFrameOpinionListByFrameKeyFromDb({
         candidateId: selectedCandidate.candidateId,
         snapshotId: selectedCandidate.snapshotId,
         conversationParticipantCount: selectedCandidate.participantCount,
-        personalizationUserId,
         frameMode: frameKey.mode,
         kind,
         displayContentPreferences,
@@ -3259,7 +3196,6 @@ export async function fetchAnalysisFrameContentByFrameKey({
                 candidateId: candidate.candidateId,
                 snapshotId: candidate.snapshotId,
                 conversationParticipantCount: candidate.participantCount,
-                personalizationUserId,
                 frameMode: frameKey.mode,
                 displayContentPreferences,
             };
@@ -3369,14 +3305,6 @@ async function getHasVotedOnAllAvailableOpinions({
                 isNotNull(voteTable.currentContentId),
             ),
         )
-        .leftJoin(
-            userMutePreferenceTable,
-            and(
-                eq(userMutePreferenceTable.sourceUserId, personalizationUserId),
-                eq(userMutePreferenceTable.targetUserId, opinionTable.authorId),
-                isNull(userMutePreferenceTable.deletedAt),
-            ),
-        )
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
@@ -3386,7 +3314,6 @@ async function getHasVotedOnAllAvailableOpinions({
                     personalizationUserId,
                     excludedOpinionSlugIds: [],
                 }),
-                isNull(userMutePreferenceTable.id),
                 currentOpinionSourceCondition(),
             ),
         )
@@ -3844,14 +3771,13 @@ export async function postNewOpinion(
         }
     }
 
-    // Create notification for conversation owner + org members (outside transaction)
-    // Skip for seed opinions
+    // Notify members of the project's owning organizations after statement creation.
     if (!isSeed) {
         try {
-            const { recipientUserIds } = await getNotificationRecipients({
+            const recipientUserIds = await getProjectNotificationRecipientIds({
                 db,
                 conversationId: participationContext.conversationId,
-                excludeUserIds: [participationContext.participantId],
+                excludeUserId: participationContext.participantId,
             });
             if (recipientUserIds.length > 0) {
                 await createOpinionNotifications({

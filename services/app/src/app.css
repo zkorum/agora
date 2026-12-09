@@ -5,6 +5,46 @@
 @plugin "@tailwindcss/typography";
 @plugin "@iconify/tailwind4";
 
+/* A landscape phone has room for columns but not for desktop-length previews. */
+@custom-variant compact-ballot {
+  @media (width < 48rem), (height <= 32rem) {
+    @slot;
+  }
+}
+
+/* The live checkpoint uses the same two-wave pulse as the Vue analysis timeline. */
+@theme {
+  --color-checkpoint-live: #24966d;
+  --shadow-checkpoint-live:
+    0 0 0 4px #24966d2e, 0 0 0 8px #24966d14, 0 0 14px #24966d57;
+  --animate-checkpoint-beat: checkpoint-beat 2s ease-in-out infinite;
+  --animate-checkpoint-wave: checkpoint-wave 2s ease-out infinite;
+
+  @keyframes checkpoint-beat {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    18% {
+      transform: scale(1.12);
+    }
+    38% {
+      transform: scale(1.08);
+    }
+  }
+  @keyframes checkpoint-wave {
+    0% {
+      opacity: 0.8;
+      transform: scale(0.6);
+    }
+    70%,
+    100% {
+      opacity: 0;
+      transform: scale(1.35);
+    }
+  }
+}
+
 @font-face {
   font-family: "Albert Sans";
   font-style: normal;
@@ -23,6 +63,32 @@
     format("woff2");
 }
 
+@theme {
+  --font-sans:
+    "Albert Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", sans-serif;
+
+  /* Figma node 784:6700: Large body is 18/24; titles use 130% leading. */
+  --tracking-ui: -0.01em;
+  --text-lg--line-height: calc(24 / 18);
+  --text-title-sm: 1.5rem;
+  --text-title-sm--line-height: 1.3;
+  --text-title-sm--letter-spacing: var(--tracking-ui);
+  --text-title-md: 2rem;
+  --text-title-md--line-height: 1.3;
+  --text-title-md--letter-spacing: var(--tracking-ui);
+  --text-title-lg: 3rem;
+  --text-title-lg--line-height: 1.3;
+  --text-title-lg--letter-spacing: var(--tracking-ui);
+
+  /* Compact statement copy matches the Vue participant feed. */
+  --text-statement: 0.9rem;
+  --text-statement--line-height: normal;
+  --text-statement--font-weight: var(--font-weight-normal);
+  --text-statement--letter-spacing: normal;
+}
+
 /* ========================================
  * THEME TOKENS
  * Maps :root CSS variables to Tailwind utility classes.
@@ -30,16 +96,13 @@
  * Pattern follows shadcn-svelte: see external/huntabyte/shadcn-svelte
  * ======================================== */
 @theme inline {
-  /* Typography */
-  --font-sans: var(--font-albert-sans);
-  --default-font-family: var(--font-sans);
-
   /* Colors - Ink (dark text/backgrounds) — Figma: node 784:6610 */
   --color-ink-darkest: var(--ink-darkest);
   --color-ink-darker: var(--ink-darker);
   --color-ink-dark: var(--ink-dark);
   --color-ink-base: var(--ink-base);
   --color-ink-light: var(--ink-light);
+  --color-conversation-action: var(--ink-base);
 
   /* Colors - Sky (light backgrounds/borders) */
   --color-sky-white: var(--sky-white);
@@ -66,8 +129,7 @@
   --color-resource-surface: #fefeff;
   --color-resource-placeholder: #f1f1f1;
 
-  /* Workspace identity, unread surfaces and dialog scrims. */
-  --color-project-mint: #bfe5d7;
+  /* Unread surfaces and dialog scrims. */
   --color-surface-unread: #fbfaff;
   --color-overlay-soft: #211a3340;
 
@@ -102,12 +164,12 @@
   --color-accent-yellow: var(--accent-yellow);
 
   /* Colors - Semantic (component-level) */
+  --color-sentiment-negative-text: var(--sentiment-negative-text);
   --color-background: var(--background);
   --color-surface-hover: var(--surface-hover);
   --color-overlay-dark: var(--overlay-dark);
 
   --color-foreground: var(--foreground);
-  /* TODO: secondary-foreground should differ from foreground per Figma review */
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-inverse-foreground: var(--inverse-foreground);
@@ -133,34 +195,7 @@
   --radius-button-lg: var(--button-lg-radius);
   --radius-chip: var(--chip-radius);
 
-  /* Typography scale — Figma node 784:6700
-   * Overrides Tailwind defaults so text-sm, text-xl etc. match our design system.
-   * Notable divergences from TW defaults: xl=24px (not 20), 2xl=32px (not 24), 3xl=48px (not 30) */
-  --font-size-xs: 0.75rem; /* 12px */
-  --font-size-xs--line-height: 1rem; /* 16px */
-  --font-size-sm: 0.875rem; /* 14px */
-  --font-size-sm--line-height: 1.25rem; /* 20px */
-  --font-size-base: 1rem; /* 16px */
-  --font-size-base--line-height: 1.5rem; /* 24px */
-  --font-size-lg: 1.125rem; /* 18px */
-  --font-size-lg--line-height: 1.5rem; /* 24px */
-  --font-size-xl: 1.5rem; /* 24px */
-  --font-size-xl--line-height: 2rem; /* 32px */
-  --font-size-2xl: 2rem; /* 32px */
-  --font-size-2xl--line-height: 2.25rem; /* 36px */
-  --font-size-3xl: 3rem; /* 48px */
-  --font-size-3xl--line-height: 3.5rem; /* 56px */
-
-  /* Per-size tracking (letter-spacing) — pair tracking-sm with text-sm, etc. */
-  --tracking-xs: -0.12px;
-  --tracking-sm: -0.14px;
-  --tracking-base: -0.16px;
-  --tracking-lg: -0.18px;
-  --tracking-xl: -0.24px;
-  --tracking-2xl: -0.32px;
-  --tracking-3xl: -0.48px;
-
-  /* Per-size leading variants (body sizes only — titles use fixed LH from font-size) */
+  /* Body leading variants; titles carry their own line height. */
   --leading-tight-lg: 1.25rem; /* 20px */
   --leading-none-lg: 1.125rem; /* 18px */
   --leading-tight-base: 1.25rem; /* 20px */
@@ -182,12 +217,6 @@
  * ======================================== */
 :root {
   /* ---- Layer 1: Palette ---- */
-
-  /* Font */
-  --font-albert-sans:
-    "Albert Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji",
-    "Segoe UI Symbol", sans-serif;
 
   /* Ink palette (dark text/backgrounds) */
   --ink-darkest: #0a0714;
@@ -248,6 +277,7 @@
   --yellow-base: #ffb323;
   --yellow-darkest: #693e03;
   --accent-yellow: #ffcc00;
+  --sentiment-negative-text: #a05e03;
 
   /* ---- Layer 2: Semantic aliases (reference palette) ---- */
 
@@ -257,10 +287,9 @@
   --overlay-dark: rgba(0, 0, 0, 0.75);
 
   /* Text */
-  --foreground: var(--ink-light);
-  /* TODO: secondary-foreground should differ from foreground per Figma review */
-  --secondary-foreground: var(--ink-light);
-  --muted-foreground: var(--sky-dark);
+  --foreground: var(--ink-darker);
+  --secondary-foreground: var(--ink-base);
+  --muted-foreground: var(--ink-light);
   --inverse-foreground: var(--sky-white);
 
   /* Borders */
@@ -298,7 +327,7 @@
   }
 
   body {
-    @apply overflow-x-hidden bg-background font-sans text-foreground;
+    @apply overflow-x-hidden bg-background text-foreground;
     font-optical-sizing: auto;
     font-synthesis: none;
   }
@@ -338,6 +367,18 @@
   span {
     @apply block text-sm;
   }
+}
+
+@utility text-statement-vote {
+  @apply text-lg/normal font-normal tracking-ui md:text-xl/normal;
+}
+
+@utility compact-composer-writing-height {
+  --composer-writing-height: clamp(
+    5rem,
+    calc(var(--composer-height, 100dvh) - 14rem),
+    9rem
+  );
 }
 
 /* Match rich-text typography between editable and rendered content. */
@@ -454,19 +495,6 @@
   );
 }
 
-/* Content-aligned fade mask (for full-width elements like marquees) */
-@utility mask-content-fade {
-  --content-max: 1120px;
-  --fade-start: max(0px, calc((100% - var(--content-max)) / 2));
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    black var(--fade-start),
-    black calc(100% - var(--fade-start)),
-    transparent
-  );
-}
-
 /* Nav chip gradient (light purple/blue) */
 @utility gradient-chip {
   background: linear-gradient(
@@ -483,15 +511,6 @@
 /* ========================================
  * ANIMATIONS
  * ======================================== */
-@keyframes marquee-scroll {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-
 /* Sheet/Drawer slide animations */
 @keyframes slide-in-from-right {
   from {
@@ -549,19 +568,19 @@
 
 @keyframes slide-in-from-bottom {
   from {
-    transform: translateY(100%);
+    translate: 0 100%;
   }
   to {
-    transform: translateY(0);
+    translate: 0 0;
   }
 }
 
 @keyframes slide-out-to-bottom {
   from {
-    transform: translateY(0);
+    translate: 0 var(--sheet-exit-y, 0px);
   }
   to {
-    transform: translateY(-100%);
+    translate: 0 100%;
   }
 }
 

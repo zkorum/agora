@@ -1,0 +1,89 @@
+<script lang="ts">
+  import { DropdownMenu } from "bits-ui";
+
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import AnchoredPopupOverlay from "$ui/shared/anchored-popup-overlay.svelte";
+  import { copyTextWithFeedback } from "$ui/shared/toast.js";
+
+  import type { ParticipantOpinionMenuItem } from "./view-types.js";
+
+  let { items }: { items: readonly ParticipantOpinionMenuItem[] } = $props();
+  let trigger = $state.raw<HTMLButtonElement | null>(null);
+  let openingDialog = false;
+  let open = $state(false);
+  const presentation = {
+    copy: { label: m.project_workspace_copy_link, icon: "icon-[lucide--link]" },
+    report: {
+      label: m.participant_statement_report,
+      icon: "icon-[lucide--flag]",
+    },
+    edit: { label: m.authoring_edit_statement, icon: "icon-[lucide--pencil]" },
+    delete: {
+      label: m.authoring_delete_statement,
+      icon: "icon-[lucide--trash-2]",
+    },
+  };
+</script>
+
+{#if items.length}
+  <DropdownMenu.Root bind:open dir={getTextDirection()}>
+    <DropdownMenu.Trigger
+      bind:ref={trigger}
+      aria-label={m.moderation_statement_actions()}
+      class="
+        inline-flex size-11 shrink-0 cursor-pointer items-center justify-center
+        rounded-lg bg-transparent text-ink-light
+        hover:bg-sky-lightest
+        focus-visible:outline-2 focus-visible:outline-offset-2
+        focus-visible:outline-primary-base
+      "
+      ><span class="icon-[lucide--ellipsis] size-5" aria-hidden="true"
+      ></span></DropdownMenu.Trigger
+    >
+    <DropdownMenu.Portal to={trigger?.closest('[role="dialog"]') ?? undefined}>
+      <AnchoredPopupOverlay {open} anchor={trigger} kind="menu" />
+      <DropdownMenu.Content
+        align="end"
+        sideOffset={4}
+        collisionPadding={8}
+        dir={getTextDirection()}
+        onCloseAutoFocus={(event) => {
+          if (openingDialog) event.preventDefault();
+          openingDialog = false;
+        }}
+        class="
+          z-80 min-w-44 rounded-xl border border-sky-lighter bg-sky-white p-1
+          text-sm text-ink-dark shadow-md
+        "
+      >
+        {#each items as item (item.kind)}
+          {@const choice = presentation[item.kind]}
+          <DropdownMenu.Item
+            class="
+              flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3
+              py-2
+              data-highlighted:bg-sky-lightest data-highlighted:outline-none
+            "
+            onSelect={() => {
+              if (item.kind === "copy") {
+                void copyTextWithFeedback({
+                  text: item.link,
+                  successMessage: m.participant_share_copied(),
+                  failureMessage: m.participant_statement_link_failed(),
+                });
+              } else if (trigger) {
+                openingDialog = true;
+                item.open(trigger);
+              }
+            }}
+          >
+            <span class={[choice.icon, "size-4 shrink-0"]} aria-hidden="true"
+            ></span>
+            {choice.label()}
+          </DropdownMenu.Item>
+        {/each}
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>
+{/if}

@@ -7,15 +7,15 @@ import { unified } from "unified";
 
 import {
   baseLocale,
+  type locales,
   localizeHref,
   toLocale,
-  type locales,
 } from "#lib/paraglide/runtime.js";
 import { SITE_ORIGIN } from "#lib/seo.js";
 import {
-  resourceTypes,
   type ResourcePost,
   type ResourcePostMeta,
+  resourceTypes,
 } from "$logic/landing/resource-types.js";
 import { parseResourceDate } from "$logic/shared/resource-date";
 

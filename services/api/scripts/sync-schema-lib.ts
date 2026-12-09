@@ -262,6 +262,11 @@ export function mapSqlType(
             pyType: "list[int]",
             saType: 'ARRAY(Integer).with_variant(JSON(), "sqlite")',
         };
+    if (lower === "uuid[]")
+        return {
+            pyType: "list[str]",
+            saType: 'ARRAY(Uuid(as_uuid=False)).with_variant(JSON(), "sqlite")',
+        };
     if (lower.startsWith("timestamp"))
         return { pyType: "datetime", saType: "DateTime" };
     if (lower === "uuid") return { pyType: "uuid_pkg.UUID", saType: "Uuid" };
@@ -433,7 +438,12 @@ export function generateSqlAlchemyModels({
         out += `    __tablename__ = "${tableName}"\n\n`;
         for (const col of columns) {
             const { pyType, saType } = mapSqlType(col.sqlType, enums);
-            const mcArgs: string[] = [saType];
+            // SQLite autogenerates rowids only for the exact INTEGER spelling.
+            const mcArgs: string[] = [
+                saType === "BigInteger" && col.isPrimaryKey && col.hasDefault
+                    ? 'BigInteger().with_variant(Integer, "sqlite")'
+                    : saType,
+            ];
             const isPk = col.isPrimaryKey;
             if (isPk) {
                 mcArgs.push("primary_key=True");

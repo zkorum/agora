@@ -1,5 +1,6 @@
 <script module lang="ts">
   import * as m from "#lib/paraglide/messages.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -47,7 +48,7 @@
         <Text element="h2" size="base" weight="bold">
           <GradientText>{m.citizens_label()}</GradientText>
         </Text>
-        <Text size="xl">
+        <Text size="title-sm">
           <GradientText>{m.citizens_description()}</GradientText>
         </Text>
         <div
@@ -69,7 +70,7 @@
         <div
           role="img"
           aria-label={m.citizens_phone_alt()}
-          class="w-full max-w-[300px] rounded-4xl bg-[#161620] p-2 shadow-xl"
+          class="w-full max-w-[300px] rounded-4xl bg-ink-darker p-2 shadow-xl"
         >
           <div
             aria-hidden="true"
@@ -103,7 +104,7 @@
                 >
                   <span class="icon-[lucide--message-circle] size-3 shrink-0"
                   ></span>
-                  {conversationStats.statements}
+                  {formatAmount(conversationStats.statements)}
                 </span>
                 <span class="inline-flex items-center gap-0.5">
                   <span class="icon-[lucide--chart-pie] size-3 shrink-0"></span>
@@ -113,11 +114,11 @@
               <div class="flex items-center gap-1.5">
                 <span class="inline-flex items-center gap-0.5">
                   <span class="icon-[lucide--vote] size-3 shrink-0"></span>
-                  {conversationStats.votes}
+                  {formatAmount(conversationStats.votes)}
                 </span>
                 <span class="inline-flex items-center gap-0.5">
                   <span class="icon-[lucide--users] size-3 shrink-0"></span>
-                  {conversationStats.participants}
+                  {formatAmount(conversationStats.participants)}
                 </span>
                 <span
                   class="
@@ -157,8 +158,8 @@
                   >
                     <span
                       class="
-                        rounded-xl bg-linear-to-r from-[#ffefd7] to-[#fff9d7]
-                        px-0.5 py-1.5 text-[#a05e03]
+                        rounded-xl bg-linear-to-r from-yellow-lightest
+                        to-yellow-lightest/50 px-0.5 py-1.5 text-yellow-darkest
                       ">Disagree</span
                     >
                     <span
@@ -168,8 +169,8 @@
                     >
                     <span
                       class="
-                        rounded-xl bg-linear-to-r from-[#f1eeff] to-[#e8f1ff]
-                        px-0.5 py-1.5 text-primary-base
+                        rounded-xl bg-linear-to-r from-gradient-light-purple
+                        to-gradient-light-blue px-0.5 py-1.5 text-primary-base
                       ">Agree</span
                     >
                   </div>

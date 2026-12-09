@@ -18,7 +18,7 @@ agora-shared-analysis-worker = { path = "../shared-analysis-worker", editable = 
 agora-shared-language = { path = "../shared-language", editable = true }
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.9", "basedpyright>=1.29", "testcontainers[postgres]>=4.0"]
+dev = ["pytest>=8.0", "ruff>=0.9", "basedpyright>=1.29", "testcontainers[postgres]>=4.15"]
 
 [build-system]
 requires = ["hatchling"]
@@ -36,6 +36,9 @@ select = ["F", "E", "W", "I", "N", "UP", "B", "A", "SIM", "TCH", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/credit_voting_worker/generated_models.py" = ["TCH003"]
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
 [tool.basedpyright]
 typeCheckingMode = "strict"

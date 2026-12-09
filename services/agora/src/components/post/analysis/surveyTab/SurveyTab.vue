@@ -222,13 +222,6 @@ const surveyAnswerCalloutCopy = computed((): SurveyAnswerCalloutCopy => {
     };
   }
 
-  if (gate?.isOptional === true) {
-    return {
-      messageKey: "myAnswersOptionalMessage",
-      actionLabelKey: "answerSurveyLabel",
-    };
-  }
-
   return {
     messageKey: "myAnswersRequiredMessage",
     actionLabelKey: "continueSurveyLabel",

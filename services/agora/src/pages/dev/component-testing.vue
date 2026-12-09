@@ -85,7 +85,6 @@
       </p>
     </SpaLink>
 
-    <QvAllocationTest />
     <AnalysisVariantLoadingTest />
     <CreateConversationProjectLanguageTest />
     <ConversationLanguageSettingDialogTest />
@@ -115,7 +114,6 @@ import CreateConversationProjectLanguageTest from "./test-components/CreateConve
 import EmbeddedBrowserWarningTest from "./test-components/EmbeddedBrowserWarningTest.vue";
 import OpinionGroupVisualizationTest from "./test-components/OpinionGroupVisualizationTest.vue";
 import PreferencesDialogTest from "./test-components/PreferencesDialogTest.vue";
-import QvAllocationTest from "./test-components/QvAllocationTest.vue";
 
 const { isActive } = usePageLayout({
   enableFooter: false,

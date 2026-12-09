@@ -30,7 +30,6 @@
               loadedConversationData.metadata.conversationSlugId
             "
             :conversation-title="displayedConversationTitle"
-            :author-username="loadedConversationData.metadata.authorUsername"
             :on-same-tab-click="() => handleSameTabActionBarClick()"
             :conversation-type-config="loadedConversationData.metadata"
             :has-survey="

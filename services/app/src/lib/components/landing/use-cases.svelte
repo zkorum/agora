@@ -91,7 +91,7 @@
             </Text>
             <ul
               class="
-                list-disc pl-6 text-base tracking-base text-secondary-foreground
+                list-disc pl-6 text-base tracking-ui text-secondary-foreground
               "
             >
               {#each useCase.examples().split("|") as example, j (j)}

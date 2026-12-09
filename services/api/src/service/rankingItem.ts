@@ -7,183 +7,71 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
+import {
+    getPrimaryDatabase,
+    getReplicaDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { eq, and, inArray, isNotNull, isNull, asc } from "drizzle-orm";
-import { encode } from "html-entities";
+import { httpErrors } from "@fastify/sensible";
 import { generateRandomSlugId } from "@/crypto.js";
 import { useCommonPost } from "./common.js";
-import { httpErrors } from "@fastify/sensible";
+import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import { computeItemSnapshot, lockRankingScoringConfig } from "./comparison.js";
 import type {
     PrioritizationItem,
     PrioritizationItemsFetchResponse,
 } from "@/shared/types/dto.js";
 import type { RankingItemLifecycleStatus } from "@/shared/types/zod.js";
-import { processUserGeneratedHtml } from "@/shared-app-api/html.js";
 import { log } from "@/app.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
 import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
-import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import {
     contentLanguageMetadataUpdateValues,
-    resolveContentLanguageMetadata,
     type ContentLanguageMetadata,
 } from "./contentLanguageMetadata.js";
-import {
-    htmlToCountedTextWithWarning,
-    normalizeUserRichTextInput,
-} from "./richText.js";
 import {
     buildRankingItemDisplayContentByContentId,
     type RankingItemDisplaySource,
     type RankingItemDisplayPreferences,
 } from "./rankingItemDisplay.js";
 import type { RankingItemContentSource } from "./contentTranslation.js";
-import { removeNonDisplayControlCharacters } from "@/shared/shared.js";
+import {
+    requireRankingItemDocument,
+    type PrioritizationItemDocument,
+} from "@/shared/prioritizationItemContent.js";
 
-export interface NormalizedRankingItemContent {
+type RankingItemBody =
+    | { bodyHtml: string; bodyPlainText: string }
+    | { bodyHtml: null; bodyPlainText: null };
+
+export type NormalizedRankingItemContent = RankingItemBody & {
     title: string;
-    bodyHtml: string | null;
-    bodyPlainText: string | null;
+    document: PrioritizationItemDocument;
     sourceLanguageMetadata: ContentLanguageMetadata;
-}
+};
 
-function buildRankingItemLanguageDetectionCorpus({
-    title,
-    bodyPlainText,
-}: {
-    title: string;
-    bodyPlainText: string | null;
-}): string {
-    return [title, bodyPlainText]
-        .map((text) => text?.trim() ?? "")
-        .filter((text) => text.length > 0)
-        .join("\n\n");
-}
-
-async function resolveRankingItemLanguageMetadata({
-    titlePlainText,
-    bodyPlainText,
-    googleCloudCredentials,
-    useGoogleLanguageDetection,
-}: {
-    titlePlainText: string;
-    bodyPlainText: string | null;
-    googleCloudCredentials?: GoogleCloudCredentials;
-    useGoogleLanguageDetection: boolean;
-}): Promise<ContentLanguageMetadata> {
-    const corpus = buildRankingItemLanguageDetectionCorpus({
-        title: titlePlainText,
-        bodyPlainText,
-    });
-    return await resolveContentLanguageMetadata({
-        text: corpus,
-        googleText: corpus,
-        googleCloudCredentials,
-        useGoogleLanguageDetection,
-    });
-}
-
-export async function normalizeFrontendRankingItemContent({
-    title,
-    bodyHtml,
-    googleCloudCredentials,
-    useGoogleLanguageDetection = false,
-}: {
-    title: string;
-    bodyHtml?: string | null;
-    googleCloudCredentials?: GoogleCloudCredentials;
-    useGoogleLanguageDetection?: boolean;
-}): Promise<NormalizedRankingItemContent> {
-    const normalizedTitleResult = normalizeUserRichTextInput({
-        html: title.trim(),
-        validationMode: "opinion",
-    });
-    if (!normalizedTitleResult.success) {
-        throw httpErrors.badRequest(normalizedTitleResult.reason);
-    }
-    const normalizedTitle = normalizedTitleResult.content.html;
-    const normalizedTitlePlainText = normalizedTitleResult.content.plainText;
-    let sanitizedBodyHtml: string | null = null;
-    let bodyPlainText: string | null = null;
-    if (bodyHtml != null && bodyHtml.trim() !== "") {
-        const normalizationResult = normalizeUserRichTextInput({
-            html: bodyHtml,
-            validationMode: "ranking_item",
-        });
-        if (!normalizationResult.success) {
-            throw httpErrors.badRequest(normalizationResult.reason);
-        }
-
-        sanitizedBodyHtml = normalizationResult.content.html;
-        bodyPlainText = normalizationResult.content.plainText;
-    }
-
-    const normalizedBodyHtml =
-        sanitizedBodyHtml !== null &&
-        bodyPlainText !== null &&
-        bodyPlainText.trim() !== ""
-            ? sanitizedBodyHtml
-            : null;
-    const normalizedBodyPlainText =
-        normalizedBodyHtml !== null ? bodyPlainText : null;
-
-    const sourceLanguageMetadata = await resolveRankingItemLanguageMetadata({
-        titlePlainText: normalizedTitlePlainText,
-        bodyPlainText: normalizedBodyPlainText,
-        googleCloudCredentials,
-        useGoogleLanguageDetection,
-    });
-
+/** The legacy projection is still used for exact historical snapshot matching. */
+export function nativeRankingItemContent(input: {
+    document: PrioritizationItemDocument;
+    sourceLanguageMetadata: ContentLanguageMetadata;
+}): NormalizedRankingItemContent {
     return {
-        title: normalizedTitle,
-        bodyHtml: normalizedBodyHtml,
-        bodyPlainText: normalizedBodyPlainText,
-        sourceLanguageMetadata,
+        ...input,
+        title: input.document.content,
+        bodyHtml: null,
+        bodyPlainText: null,
     };
 }
 
-export async function normalizeProviderRankingItemContent({
-    title,
-    bodyHtml,
-    googleCloudCredentials,
-    useGoogleLanguageDetection = false,
-}: {
-    title: string;
-    bodyHtml?: string | null;
-    googleCloudCredentials?: GoogleCloudCredentials;
-    useGoogleLanguageDetection?: boolean;
-}): Promise<NormalizedRankingItemContent> {
-    const normalizedTitle = encode(
-        removeNonDisplayControlCharacters(title.trim()),
-    );
-    const normalizedTitlePlainText = htmlToCountedTextWithWarning({
-        html: normalizedTitle,
-        context: "provider ranking title",
-    });
-    const sanitizedBodyHtml =
-        bodyHtml != null
-            ? processUserGeneratedHtml(bodyHtml, true, "output")
-            : null;
-    const bodyPlainText =
-        sanitizedBodyHtml !== null
-            ? htmlToCountedTextWithWarning({
-                  html: sanitizedBodyHtml,
-                  context: "provider ranking body",
-              })
-            : null;
-    const sourceLanguageMetadata = await resolveRankingItemLanguageMetadata({
-        titlePlainText: normalizedTitlePlainText,
-        bodyPlainText,
-        googleCloudCredentials,
-        useGoogleLanguageDetection,
-    });
-
+export function rankingItemVersionValues(input: NormalizedRankingItemContent) {
     return {
-        title: normalizedTitle,
-        bodyHtml: sanitizedBodyHtml,
-        bodyPlainText,
-        sourceLanguageMetadata,
+        ...input.document,
+        title: input.title,
+        body: input.bodyHtml,
+        bodyPlainText: input.bodyPlainText,
+        ...contentLanguageMetadataUpdateValues(input.sourceLanguageMetadata),
     };
 }
 
@@ -208,195 +96,134 @@ export function markRankingScoringDirty({
         });
 }
 
-interface CreateRankingItemCommonProps {
-    db: PostgresDatabase;
-    tx?: PostgresDatabase;
+interface CreateRankingItemProps {
+    tx: PostgresTransaction;
     conversationId: number;
     conversationSlugId: string;
     conversationContentId: number;
     authorId: string;
     isSeed: boolean;
+}
+
+interface NewRankingItem {
     position?: number;
-    googleCloudCredentials?: GoogleCloudCredentials;
-    useGoogleLanguageDetection?: boolean;
+    normalizedContent: NormalizedRankingItemContent;
+    originKind?: "copy" | "adaptation";
 }
 
-type CreateRankingItemProps = CreateRankingItemCommonProps &
-    (
-        | {
-              contentSource?: "frontend";
-              title: string;
-              normalizedContent?: never;
-              bodyHtml?: string | null;
-          }
-        | {
-              contentSource: "provider";
-              title: string;
-              normalizedContent?: never;
-              bodyHtml?: string | null;
-          }
-        | {
-              normalizedContent: NormalizedRankingItemContent;
-              title?: never;
-              bodyHtml?: never;
-              contentSource?: never;
-          }
-    );
-
-async function getNormalizedRankingItemContent(
-    props: CreateRankingItemProps,
-): Promise<NormalizedRankingItemContent> {
-    if (props.normalizedContent !== undefined) return props.normalizedContent;
-    const params = {
-        title: props.title,
-        bodyHtml: props.bodyHtml,
-        googleCloudCredentials: props.googleCloudCredentials,
-        useGoogleLanguageDetection: props.useGoogleLanguageDetection,
-    };
-    return props.contentSource === "provider"
-        ? await normalizeProviderRankingItemContent(params)
-        : await normalizeFrontendRankingItemContent(params);
-}
-
-async function createRankingItemInTx({
+/** Match RETURNING rows by identity rather than relying on PostgreSQL row order. */
+export async function createRankingItems({
     tx,
-    slugId,
+    conversationSlugId,
     conversationId,
     conversationContentId,
     authorId,
-    normalizedContent,
     isSeed,
-    position,
-    now,
-}: {
-    tx: PostgresDatabase;
-    slugId: string;
-    conversationId: number;
-    conversationContentId: number;
-    authorId: string;
-    normalizedContent: NormalizedRankingItemContent;
-    isSeed: boolean;
-    position: number | undefined;
-    now: Date;
-}): Promise<{ itemId: number; contentId: number; contentPublicId: string }> {
-    const itemRows = await tx
-        .insert(rankingItemTable)
-        .values({
-            slugId,
-            authorId,
-            conversationId,
-            isSeed,
-            position,
-            lifecycleStatus: "active",
-            createdAt: now,
-            updatedAt: now,
-        })
-        .returning({ id: rankingItemTable.id });
-    const itemRow = itemRows.at(0);
-    if (itemRow === undefined) {
-        throw new Error("Failed to create ranking item");
-    }
-
-    const contentRows = await tx
-        .insert(rankingItemContentTable)
-        .values({
-            rankingItemId: itemRow.id,
-            conversationContentId,
-            title: normalizedContent.title,
-            body: normalizedContent.bodyHtml,
-            bodyPlainText: normalizedContent.bodyPlainText,
-            ...contentLanguageMetadataUpdateValues(
-                normalizedContent.sourceLanguageMetadata,
-            ),
-            createdAt: now,
-        })
-        .returning({
-            id: rankingItemContentTable.id,
-            publicId: rankingItemContentTable.publicId,
+    items,
+}: CreateRankingItemProps & { items: readonly NewRankingItem[] }) {
+    const created: {
+        slugId: string;
+        itemId: number;
+        contentSource: RankingItemContentSource;
+    }[] = [];
+    const now = new Date();
+    const batchSize = 128;
+    for (let offset = 0; offset < items.length; offset += batchSize) {
+        const batch = items.slice(offset, offset + batchSize).map((item) => ({
+            ...item,
+            slugId: generateRandomSlugId(),
+        }));
+        const roots = await tx
+            .insert(rankingItemTable)
+            .values(
+                batch.map(({ slugId, position }) => ({
+                    slugId,
+                    position,
+                    authorId,
+                    conversationId,
+                    isSeed,
+                    lifecycleStatus: "active" as const,
+                    createdAt: now,
+                    updatedAt: now,
+                })),
+            )
+            .returning({
+                id: rankingItemTable.id,
+                slugId: rankingItemTable.slugId,
+            });
+        const ids = new Map(roots.map((row) => [row.slugId, row.id]));
+        const identified = batch.map((item) => {
+            const id = ids.get(item.slugId);
+            if (id === undefined)
+                throw new Error("Missing inserted ranking item");
+            return { ...item, id };
         });
-    const contentRow = contentRows.at(0);
-    if (contentRow === undefined) {
-        throw new Error("Failed to create ranking item content");
+        const versions = await tx
+            .insert(rankingItemContentTable)
+            .values(
+                identified.map(({ id, normalizedContent, originKind }) => ({
+                    rankingItemId: id,
+                    conversationContentId,
+                    ...rankingItemVersionValues(normalizedContent),
+                    originKind,
+                    createdAt: now,
+                })),
+            )
+            .returning({
+                id: rankingItemContentTable.id,
+                publicId: rankingItemContentTable.publicId,
+                itemId: rankingItemContentTable.rankingItemId,
+            });
+        await tx
+            .update(rankingItemTable)
+            .set({ currentContentId: rankingItemContentTable.id })
+            .from(rankingItemContentTable)
+            .where(
+                and(
+                    eq(
+                        rankingItemTable.id,
+                        rankingItemContentTable.rankingItemId,
+                    ),
+                    inArray(
+                        rankingItemContentTable.id,
+                        versions.map((row) => row.id),
+                    ),
+                ),
+            );
+        const byItem = new Map(versions.map((row) => [row.itemId, row]));
+        for (const { id, slugId, normalizedContent } of identified) {
+            const version = byItem.get(id);
+            if (!version)
+                throw new Error("Missing inserted ranking item version");
+            created.push({
+                itemId: id,
+                slugId,
+                contentSource: {
+                    conversationId,
+                    conversationSlugId,
+                    itemSlugId: slugId,
+                    contentId: version.id,
+                    publicId: version.publicId,
+                    content: normalizedContent.document.content,
+                    ...normalizedContent.sourceLanguageMetadata,
+                },
+            });
+        }
     }
-
-    await tx
-        .update(rankingItemTable)
-        .set({ currentContentId: contentRow.id })
-        .where(eq(rankingItemTable.id, itemRow.id));
-
-    return {
-        itemId: itemRow.id,
-        contentId: contentRow.id,
-        contentPublicId: contentRow.publicId,
-    };
+    return created;
 }
 
-export async function createRankingItem(
-    props: CreateRankingItemProps,
-): Promise<{
-    slugId: string;
-    itemId: number;
-    contentSource: RankingItemContentSource;
-}> {
-    const {
-        db,
-        tx,
-        conversationId,
-        conversationSlugId,
-        conversationContentId,
-        authorId,
-        isSeed,
-        position,
-    } = props;
-    const slugId = generateRandomSlugId();
-    const now = new Date();
-
-    const normalizedContent = await getNormalizedRankingItemContent(props);
-
-    const params = {
-        slugId,
-        conversationId,
-        conversationContentId,
-        authorId,
-        normalizedContent,
-        isSeed,
-        position,
-        now,
-    };
-
-    const { itemId, contentId, contentPublicId } = tx
-        ? await createRankingItemInTx({ tx, ...params })
-        : await db.transaction(async (innerTx) =>
-              createRankingItemInTx({ tx: innerTx, ...params }),
-          );
-
-    log.info(
-        `[RankingItem] Created item ${slugId} (id=${String(itemId)}, content=${String(contentId)}) for conversation ${String(conversationId)}`,
-    );
-
-    return {
-        slugId,
-        itemId,
-        contentSource: {
-            conversationId,
-            conversationSlugId,
-            itemSlugId: slugId,
-            contentId,
-            publicId: contentPublicId,
-            title: normalizedContent.title,
-            bodyHtml: normalizedContent.bodyHtml,
-            bodyPlainText: normalizedContent.bodyPlainText,
-            sourceLanguageCode:
-                normalizedContent.sourceLanguageMetadata.sourceLanguageCode,
-            sourceRawLanguageCode:
-                normalizedContent.sourceLanguageMetadata.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                normalizedContent.sourceLanguageMetadata.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                normalizedContent.sourceLanguageMetadata
-                    .sourceLanguageConfidence,
-        },
-    };
+export async function createRankingItem({
+    position,
+    normalizedContent,
+    originKind,
+    ...context
+}: CreateRankingItemProps & NewRankingItem) {
+    const [item] = await createRankingItems({
+        ...context,
+        items: [{ position, normalizedContent, originKind }],
+    });
+    return item;
 }
 
 type LifecycleFilter = RankingItemLifecycleStatus | "all";
@@ -409,16 +236,26 @@ interface FetchRankingItemsProps {
 }
 
 export async function fetchRankingItems({
-    db,
+    db: database,
     conversationSlugId,
     displayPreferences,
     lifecycleFilter = "active",
 }: FetchRankingItemsProps): Promise<PrioritizationItemsFetchResponse> {
-    const { id: conversationId } =
-        await useCommonPost().getPostMetadataFromSlugId({
-            db,
-            conversationSlugId,
-        });
+    // The project admission and selected versions must not resurrect removed content.
+    const db = getPrimaryDatabase(database);
+    const conversations = await db
+        .select({ id: conversationTable.id })
+        .from(conversationTable)
+        .where(
+            and(
+                eq(conversationTable.slugId, conversationSlugId),
+                readableAnalysisConversationCondition(db),
+            ),
+        );
+    const conversation = conversations.at(0);
+    if (conversation === undefined)
+        throw httpErrors.notFound("Conversation slugId not found");
+    const conversationId = conversation.id;
 
     const activeStatuses: RankingItemLifecycleStatus[] =
         lifecycleFilter === "all"
@@ -432,8 +269,7 @@ export async function fetchRankingItems({
             slugId: rankingItemTable.slugId,
             contentId: rankingItemContentTable.id,
             publicId: rankingItemContentTable.publicId,
-            title: rankingItemContentTable.title,
-            body: rankingItemContentTable.body,
+            content: rankingItemContentTable.content,
             sourceLanguageCode: rankingItemContentTable.sourceLanguageCode,
             sourceRawLanguageCode:
                 rankingItemContentTable.sourceRawLanguageCode,
@@ -489,8 +325,7 @@ export async function fetchRankingItems({
             itemSlugId: r.slugId,
             contentId: r.contentId,
             publicId: r.publicId,
-            title: r.title,
-            bodyHtml: r.body,
+            content: requireRankingItemDocument(r.content),
             sourceLanguageCode: r.sourceLanguageCode,
             sourceRawLanguageCode: r.sourceRawLanguageCode,
             sourceLanguageProvider: r.sourceLanguageProvider,
@@ -500,7 +335,9 @@ export async function fetchRankingItems({
     );
     const displayContentByContentId =
         await buildRankingItemDisplayContentByContentId({
-            db,
+            // Only translation display for admitted immutable versions may lag.
+            // The edit preview supplies an explicit primary even for this read.
+            db: getReplicaDatabase(database),
             sources,
             preferences: displayPreferences,
         });

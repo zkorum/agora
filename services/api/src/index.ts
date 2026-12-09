@@ -1,5 +1,13 @@
 import { createComparisonStatement } from "./service/comparisonStatements.js";
-import { moderateComparisonItem, readComparisonModerationHistory } from "./service/comparisonModeration.js";
+import { withdrawProjectSurveyResponse } from "./service/participantProjectSurvey.js";
+import {
+    fetchProjectSurvey,
+    saveProjectSurvey,
+} from "./service/projectSurvey.js";
+import {
+    moderateRankingItem,
+    readRankingItemModerationHistory,
+} from "./service/rankingItemModeration.js";
 import * as gatheringService from "./service/gathering.js";
 import { requestGatheringContentTranslation } from "./service/gatheringTranslation.js";
 import {
@@ -241,10 +249,6 @@ import {
     fetchUserReportsByCommentSlugId,
     fetchUserReportsByPostSlugId,
 } from "./service/report.js";
-import {
-    getUserMutePreferences,
-    muteUserByUsername,
-} from "./service/muteUser.js";
 import {
     getNotifications,
     markAllNotificationsAsRead,
@@ -847,7 +851,7 @@ const {
     getDisplayContentPreferencesForConversation,
 } = createContentTranslationAvailabilityService(db);
 
-// Validate S3 configuration if export feature is enabled
+let stopExportCleanup: (() => Promise<void>) | undefined;
 if (config.EXPORT_CONVOS_ENABLED) {
     if (
         !config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME ||
@@ -862,6 +866,7 @@ if (config.EXPORT_CONVOS_ENABLED) {
         await validateS3Access({
             bucketName: config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME,
         });
+        stopExportCleanup = conversationExportService.startExportCleanup(db);
     } catch (error) {
         log.error(error, "[API] Failed to validate S3 access");
         process.exit(1);
@@ -1298,7 +1303,6 @@ const popularConversationCheckInterval = setInterval(() => {
             const { topConversationSlugIdList: topSlugIds } =
                 await feedService.fetchFeedHead({
                     db,
-                    viewerId: undefined,
                     sortAlgorithm: "following",
                 });
             const changed =
@@ -2097,6 +2101,13 @@ server.after(() => {
         apiVersion,
         service: createConversationDraftService({
             db,
+            gatheringToPolisConfig: config.GATHERING_TO_POLIS_ENABLED
+                ? {
+                      provider: config.GATHERING_TO_POLIS_PROVIDER,
+                      model: config.AI_SUGGESTIONS_BEDROCK_MODEL_ID,
+                      checkModel: config.GATHERING_TO_POLIS_CHECK_MODEL,
+                  }
+                : undefined,
             createConversation: conversationWriteService.create,
         }),
         authenticate: requireAuthenticatedUserId,
@@ -2585,15 +2596,11 @@ server.after(() => {
             response: { 200: Dto.fetchFeedHeadResponse },
         },
         handler: async (request) => {
-            const { deviceStatus } = await verifyUcanOptionalAuth(db, request);
+            await verifyUcanOptionalAuth(db, request);
             return await feedService.fetchFeedHead({
                 db,
-                viewerId:
-                    deviceStatus.isKnown &&
-                    (!deviceStatus.isRegistered || deviceStatus.isLoggedIn)
-                        ? deviceStatus.userId
-                        : undefined,
                 sortAlgorithm: request.body.sortAlgorithm,
+                polisAndBwsOnly: request.body.polisAndBwsOnly,
             });
         },
     });
@@ -2882,25 +2889,6 @@ server.after(() => {
                     },
                 },
             );
-            const { isAuthorized, isSiteModerator } =
-                await canModerateConversationByOpinionSlugId({
-                    db: db,
-                    userId: deviceStatus.userId,
-                    opinionSlugId: request.body.opinionSlugId,
-                });
-
-            if (!isAuthorized) {
-                throw server.httpErrors.unauthorized(
-                    "User is not authorized to moderate this conversation",
-                );
-            }
-
-            if (!isSiteModerator && request.body.moderationAction === "hide") {
-                throw server.httpErrors.forbidden(
-                    "Only site moderators can hide opinions",
-                );
-            }
-
             await moderateByCommentSlugId({
                 db: db,
                 commentSlugId: request.body.opinionSlugId,
@@ -2908,7 +2896,6 @@ server.after(() => {
                 moderationAction: request.body.moderationAction,
                 moderationExplanation: request.body.moderationExplanation,
                 userId: deviceStatus.userId,
-                isSiteModerator,
             });
         },
     });
@@ -2965,23 +2952,10 @@ server.after(() => {
                     },
                 },
             );
-            const { isAuthorized, isSiteModerator } =
-                await canModerateConversationByOpinionSlugId({
-                    db: db,
-                    userId: deviceStatus.userId,
-                    opinionSlugId: request.body.opinionSlugId,
-                });
-
-            if (!isAuthorized) {
-                throw server.httpErrors.unauthorized(
-                    "User is not authorized to moderate this conversation",
-                );
-            }
-
             await withdrawModerationReportByCommentSlugId({
                 db: db,
                 commentSlugId: request.body.opinionSlugId,
-                isSiteModerator,
+                userId: deviceStatus.userId,
             });
         },
     });
@@ -3044,21 +3018,9 @@ server.after(() => {
                     },
                 },
             );
-            const { isAuthorized } =
-                await canModerateConversationByOpinionSlugId({
-                    db: db,
-                    userId: deviceStatus.userId,
-                    opinionSlugId: request.body.opinionSlugId,
-                });
-
-            if (!isAuthorized) {
-                throw server.httpErrors.unauthorized(
-                    "User is not authorized to moderate this conversation",
-                );
-            }
-
             return await getOpinionModerationStatus({
                 db: db,
+                userId: deviceStatus.userId,
                 commentSlugId: request.body.opinionSlugId,
             });
         },
@@ -3228,6 +3190,7 @@ server.after(() => {
                 db: db,
                 userId: deviceStatus.userId,
                 lastPostSlugId: request.body.lastConversationSlugId,
+                polisAndBwsOnly: request.body.polisAndBwsOnly,
                 baseImageServiceUrl: config.IMAGES_SERVICE_BASE_URL,
                 currentDisplayLanguage: getRequestDisplayLanguage({ request }),
                 limit: 10,
@@ -3348,11 +3311,10 @@ server.after(() => {
         },
         handler: async (request, reply) => {
             reply.header("Cache-Control", "no-store");
-            const { didWrite, deviceStatus } = await verifyUcanAndKnownDeviceStatus(
-                db,
-                request,
-                { expectedKnownDeviceStatus: { isGuestOrLoggedIn: true } },
-            );
+            const { didWrite, deviceStatus } =
+                await verifyUcanAndKnownDeviceStatus(db, request, {
+                    expectedKnownDeviceStatus: { isGuestOrLoggedIn: true },
+                });
             return await withdrawClosedVotes({
                 db,
                 didWrite,
@@ -4071,51 +4033,60 @@ server.after(() => {
         },
     });
 
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
-        url: `/api/${apiVersion}/prioritization/comparisons/statements/moderate`,
-        schema: { body: Dto.moderateComparisonItemRequest },
-        handler: async (request, reply) => {
-            const { deviceStatus } = await verifyUcanAndKnownDeviceStatus(
-                db,
-                request,
-                {
-                    expectedKnownDeviceStatus: {
-                        isLoggedIn: true,
-                        isRegistered: true,
+    for (const method of ["comparisons", "qv"] as const) {
+        server.withTypeProvider<ZodTypeProvider>().route({
+            method: "POST",
+            url: `/api/${apiVersion}/prioritization/${method}/statements/moderate`,
+            schema: { body: Dto.moderateRankingItemRequest },
+            handler: async (request, reply) => {
+                const { deviceStatus } = await verifyUcanAndKnownDeviceStatus(
+                    db,
+                    request,
+                    {
+                        expectedKnownDeviceStatus: {
+                            isLoggedIn: true,
+                            isRegistered: true,
+                        },
                     },
-                },
-            );
-            await moderateComparisonItem({
-                db,
-                userId: deviceStatus.userId,
-                request: request.body,
-                valkey: queueValkeyRef.current,
-            });
-            return reply.send();
-        },
-    });
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
-        url: `/api/${apiVersion}/prioritization/comparisons/statements/moderation-history`,
-        schema: {
-            body: Dto.comparisonModerationHistoryRequest,
-            response: { 200: Dto.comparisonModerationHistoryResponse },
-        },
-        handler: async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            const { deviceStatus } = await verifyUcanOptionalAuth(db, request);
-            return await readComparisonModerationHistory({
-                db,
-                userId:
-                    deviceStatus.isKnown &&
-                    authUtilService.isActiveRegisteredDeviceStatus(deviceStatus)
-                        ? deviceStatus.userId
-                        : undefined,
-                request: request.body,
-            });
-        },
-    });
+                );
+                await moderateRankingItem({
+                    method,
+                    db,
+                    userId: deviceStatus.userId,
+                    request: request.body,
+                    valkey: queueValkeyRef.current,
+                });
+                return reply.send();
+            },
+        });
+        server.withTypeProvider<ZodTypeProvider>().route({
+            method: "POST",
+            url: `/api/${apiVersion}/prioritization/${method}/statements/moderation-history`,
+            schema: {
+                body: Dto.rankingItemModerationHistoryRequest,
+                response: { 200: Dto.rankingItemModerationHistoryResponse },
+            },
+            handler: async (request, reply) => {
+                reply.header("Cache-Control", "private, no-store");
+                const { deviceStatus } = await verifyUcanOptionalAuth(
+                    db,
+                    request,
+                );
+                return await readRankingItemModerationHistory({
+                    method,
+                    db,
+                    userId:
+                        deviceStatus.isKnown &&
+                        authUtilService.isActiveRegisteredDeviceStatus(
+                            deviceStatus,
+                        )
+                            ? deviceStatus.userId
+                            : undefined,
+                    request: request.body,
+                });
+            },
+        });
+    }
     server.withTypeProvider<ZodTypeProvider>().route({
         method: "POST",
         url: `/api/${apiVersion}/prioritization/comparisons/statements/create`,
@@ -4340,7 +4311,8 @@ server.after(() => {
             const displayLanguage = getRequestDisplayLanguage({
                 request,
             });
-            const personalizationUserId = getPersonalizationUserId(deviceStatus);
+            const personalizationUserId =
+                getPersonalizationUserId(deviceStatus);
 
             return await fetchAnalysisFrameManifestByConversationSlugId({
                 db,
@@ -4397,7 +4369,8 @@ server.after(() => {
         handler: async (request, reply) => {
             reply.header("Cache-Control", "no-store");
             const { deviceStatus } = await verifyUcanOptionalAuth(db, request);
-            const personalizationUserId = getPersonalizationUserId(deviceStatus);
+            const personalizationUserId =
+                getPersonalizationUserId(deviceStatus);
             const headerDisplayLanguage = getRequestDisplayLanguage({
                 request,
             });
@@ -4454,7 +4427,8 @@ server.after(() => {
         handler: async (request, reply) => {
             reply.header("Cache-Control", "no-store");
             const { deviceStatus } = await verifyUcanOptionalAuth(db, request);
-            const personalizationUserId = getPersonalizationUserId(deviceStatus);
+            const personalizationUserId =
+                getPersonalizationUserId(deviceStatus);
             const headerDisplayLanguage = getRequestDisplayLanguage({
                 request,
             });
@@ -5501,35 +5475,31 @@ server.after(() => {
         },
         handler: async (request) => {
             const { deviceStatus } = await verifyUcanOptionalAuth(db, request);
-            const headerDisplayLanguage = getRequestDisplayLanguage({
-                request,
+            const { conversationSlugId } = request.body;
+            const participantId = getPersonalizationUserId(deviceStatus);
+            const surveyForm = await surveyService.fetchSurveyForm({
+                db,
+                conversationSlugId,
+                participantId,
             });
-            const [surveyForm, displayContentPreferences] = await Promise.all([
-                surveyService.fetchSurveyForm({
-                    db,
-                    conversationSlugId: request.body.conversationSlugId,
-                    participantId: deviceStatus.isKnown
-                        ? deviceStatus.userId
-                        : undefined,
-                }),
-                getDisplayContentPreferencesForConversation({
-                    conversationSlugId: request.body.conversationSlugId,
-                    personalizationUserId: deviceStatus.isKnown
-                        ? deviceStatus.userId
-                        : undefined,
-                    headerDisplayLanguage,
-                }),
-            ]);
+            const activityQuestions = surveyForm.questions.filter(
+                (q) => q.scope === "activity",
+            );
             const questionDisplayContents =
-                await getSurveyQuestionDisplayContents({
-                    conversationSlugId: request.body.conversationSlugId,
-                    questions: surveyForm.questions,
-                    displayLanguage: displayContentPreferences.displayLanguage,
-                    spokenLanguages: displayContentPreferences.spokenLanguages,
-                    targetLanguage: displayContentPreferences.targetLanguage,
-                    translationAllowed:
-                        displayContentPreferences.translationAllowed,
-                });
+                activityQuestions.length === 0
+                    ? []
+                    : await getSurveyQuestionDisplayContents({
+                          conversationSlugId,
+                          questions: activityQuestions,
+                          ...(await getDisplayContentPreferencesForConversation(
+                              {
+                                  conversationSlugId,
+                                  personalizationUserId: participantId,
+                                  headerDisplayLanguage:
+                                      getRequestDisplayLanguage({ request }),
+                              },
+                          )),
+                      });
             const displayContentsByQuestionSlugId = new Map(
                 questionDisplayContents.map((content) => [
                     content.questionSlugId,
@@ -5541,6 +5511,29 @@ server.after(() => {
                 { success: true }
             >["questions"] = [];
             for (const question of surveyForm.questions) {
+                if (
+                    question.scope === "project" &&
+                    surveyForm.projectSourceVersion &&
+                    question.questionType === "choice"
+                ) {
+                    responseQuestions.push({
+                        ...question,
+                        displayContent: {
+                            status: "available",
+                            mode: "original",
+                            sourceVersion: surveyForm.projectSourceVersion,
+                            translationControl: null,
+                            content: {
+                                questionText: question.questionText,
+                                options: question.options.map((o) => ({
+                                    optionSlugId: o.optionSlugId,
+                                    optionText: o.optionText,
+                                })),
+                            },
+                        },
+                    });
+                    continue;
+                }
                 const questionDisplayContent =
                     displayContentsByQuestionSlugId.get(
                         question.questionSlugId,
@@ -5567,7 +5560,10 @@ server.after(() => {
             }
             const response: SurveyFormFetchResponse = {
                 success: true,
-                ...surveyForm,
+                surveyConfigId: surveyForm.surveyConfigId,
+                currentRevision: surveyForm.currentRevision,
+                projectSurvey: surveyForm.projectSurvey,
+                surveyGate: surveyForm.surveyGate,
                 questions: responseQuestions,
             };
             return response;
@@ -5605,12 +5601,10 @@ server.after(() => {
         },
         handler: async (request) => {
             const { deviceStatus } = await verifyUcanOptionalAuth(db, request);
-            return await surveyService.checkSurveyStatus({
+            return await surveyService.getSurveyParticipationStatus({
                 db,
                 conversationSlugId: request.body.conversationSlugId,
-                participantId: deviceStatus.isKnown
-                    ? deviceStatus.userId
-                    : undefined,
+                participantId: getPersonalizationUserId(deviceStatus),
             });
         },
     });
@@ -5642,6 +5636,43 @@ server.after(() => {
                 getEmailUpdateOnboardingAction:
                     conversationEmailUpdateService.getParticipationOnboardingAction,
             });
+        },
+    });
+    server.withTypeProvider<ZodTypeProvider>().route({
+        method: "POST",
+        url: `/api/${apiVersion}/project/survey/response/withdraw`,
+        schema: {
+            body: Dto.projectSurveyResponseWithdrawRequest,
+            response: { 200: Dto.projectSurveyResponseWithdrawResponse },
+        },
+        handler: async (request) => {
+            const { didWrite, deviceStatus } =
+                await verifyUcanAndKnownDeviceStatus(db, request, {
+                    expectedKnownDeviceStatus: { isGuestOrLoggedIn: true },
+                });
+            if (request.body.activity)
+                return await surveyService.withdrawSurveyResponse({
+                    db,
+                    ...request.body.activity,
+                    projectId: request.body.projectId,
+                    didWrite,
+                    now: nowZeroMs(),
+                    userAgent:
+                        request.headers["user-agent"] ?? "Unknown device",
+                    currentDisplayLanguage: getRequestDisplayLanguage({
+                        request,
+                    }),
+                    valkey: queueValkeyRef.current,
+                    getEmailUpdateOnboardingAction:
+                        conversationEmailUpdateService.getParticipationOnboardingAction,
+                });
+            await withdrawProjectSurveyResponse({
+                db,
+                userId: deviceStatus.userId,
+                ...request.body,
+                now: nowZeroMs(),
+            });
+            return { success: true as const };
         },
     });
     server.withTypeProvider<ZodTypeProvider>().route({
@@ -5761,26 +5792,19 @@ server.after(() => {
         },
         handler: async (request) => {
             const { deviceStatus } = await verifyUcanOptionalAuth(db, request);
-            const parsedHeaderDisplayLanguage =
-                ZodSupportedDisplayLanguageCodes.safeParse(
-                    request.headers["accept-language"],
-                );
-            const headerDisplayLanguage: SupportedDisplayLanguageCodes =
-                parsedHeaderDisplayLanguage.success
-                    ? parsedHeaderDisplayLanguage.data
-                    : "en";
+            const viewerId = getPersonalizationUserId(deviceStatus);
             const displayContentPreferences =
                 await getDisplayContentPreferencesForConversation({
                     conversationSlugId: request.body.conversationSlugId,
-                    personalizationUserId: deviceStatus.isKnown
-                        ? deviceStatus.userId
-                        : undefined,
-                    headerDisplayLanguage,
+                    personalizationUserId: viewerId,
+                    headerDisplayLanguage: getRequestDisplayLanguage({
+                        request,
+                    }),
                 });
             const accessLevel = (await hasConversationCapabilityBySlug({
                 db,
                 conversationSlugId: request.body.conversationSlugId,
-                userId: deviceStatus.isKnown ? deviceStatus.userId : undefined,
+                userId: viewerId,
                 capability: "conversation_view_restricted_survey",
             }))
                 ? "owner"
@@ -6031,10 +6055,12 @@ server.after(() => {
                 200: Dto.generateUnusedRandomUsernameResponse,
             },
         },
-        handler: async () => {
-            return await generateUnusedRandomUsername({
-                db: db,
-            });
+        handler: async (_request, reply) => {
+            const username = await generateUnusedRandomUsername({ db });
+            // Fastify sends bare strings as text unless explicitly serialized.
+            return reply
+                .type("application/json")
+                .send(JSON.stringify(username));
         },
     });
 
@@ -6150,6 +6176,38 @@ server.after(() => {
                   });
             return await getProjectOptions({ db, projectIds });
         },
+    });
+
+    server.withTypeProvider<ZodTypeProvider>().route({
+        method: "POST",
+        url: `/api/${apiVersion}/project/survey/fetch`,
+        schema: {
+            tags: ["project"],
+            body: Dto.fetchProjectSurveyRequest,
+            response: { 200: Dto.projectSurveyAuthoringResponse },
+        },
+        handler: async (request) =>
+            fetchProjectSurvey({
+                db,
+                userId: await requireAuthenticatedUserId(request),
+                projectSlug: request.body.projectSlug,
+            }),
+    });
+
+    server.withTypeProvider<ZodTypeProvider>().route({
+        method: "POST",
+        url: `/api/${apiVersion}/project/survey/save`,
+        schema: {
+            tags: ["project"],
+            body: Dto.saveProjectSurveyRequest,
+            response: { 200: Dto.projectSurveyAuthoringResponse },
+        },
+        handler: async (request) =>
+            saveProjectSurvey({
+                db,
+                userId: await requireAuthenticatedUserId(request),
+                request: request.body,
+            }),
     });
 
     server.withTypeProvider<ZodTypeProvider>().route({
@@ -7027,58 +7085,6 @@ server.after(() => {
 
     server.withTypeProvider<ZodTypeProvider>().route({
         method: "POST",
-        url: `/api/${apiVersion}/mute/user/get`,
-        schema: {
-            response: {
-                200: Dto.getMutedUsersResponse,
-            },
-        },
-        handler: async (request) => {
-            const { deviceStatus } = await verifyUcanAndKnownDeviceStatus(
-                db,
-                request,
-                {
-                    expectedKnownDeviceStatus: {
-                        isRegistered: true,
-                        isLoggedIn: true,
-                    },
-                },
-            );
-            return await getUserMutePreferences({
-                db: db,
-                userId: deviceStatus.userId,
-            });
-        },
-    });
-
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
-        url: `/api/${apiVersion}/mute/user/create`,
-        schema: {
-            body: Dto.muteUserByUsernameRequest,
-        },
-        handler: async (request) => {
-            const { deviceStatus } = await verifyUcanAndKnownDeviceStatus(
-                db,
-                request,
-                {
-                    expectedKnownDeviceStatus: {
-                        isRegistered: true,
-                        isLoggedIn: true,
-                    },
-                },
-            );
-            await muteUserByUsername({
-                db: db,
-                muteAction: request.body.action,
-                sourceUserId: deviceStatus.userId,
-                targetUsername: request.body.targetUsername,
-            });
-        },
-    });
-
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
         url: `/api/${apiVersion}/notification/fetch`,
         schema: {
             body: Dto.fetchNotificationsRequest,
@@ -7727,7 +7733,7 @@ server.after(() => {
         method: "POST",
         url: `/api/${apiVersion}/conversation/export/readiness`,
         schema: {
-            body: Dto.getConversationExportHistoryRequest,
+            body: Dto.getExportReadinessRequest,
             response: {
                 200: Dto.getExportReadinessResponse,
             },
@@ -7747,6 +7753,7 @@ server.after(() => {
                     conversationSlugId: request.body.conversationSlugId,
                     userId: deviceStatus.userId,
                     cooldownSeconds: config.EXPORT_CONVOS_COOLDOWN_SECONDS,
+                    includePermissions: request.body.includePermissions,
                 },
             );
         },
@@ -8260,6 +8267,8 @@ const shutdown = async (signal: string) => {
             clearInterval(projectDocumentCleanupInterval);
             projectDocumentCleanupInterval = undefined;
         }
+
+        await stopExportCleanup?.();
 
         // Flush pending votes before shutdown
         await voteBuffer.shutdown();

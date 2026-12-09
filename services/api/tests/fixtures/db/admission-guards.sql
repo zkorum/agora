@@ -89,6 +89,7 @@ CREATE TABLE "conversation" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"project_id" integer NOT NULL,
+	"survey_revision_offset" integer DEFAULT 0 NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"deleted_at" timestamp(3),
 	"polis_config_id" integer UNIQUE,

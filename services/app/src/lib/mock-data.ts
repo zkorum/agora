@@ -1,16 +1,17 @@
 import type { AccountSettingsPreview } from "$components/agora/view-types.js";
-import { gatheringAnswerLimits } from "$logic/agora/gathering-format.js";
+import type { ContentAuthor } from "$logic/agora/content-author.js";
+import {
+  gatheringAnswerLimits,
+  type GatheringResponseFormat,
+} from "$logic/agora/gathering-format.js";
 import type { QvAllocationRow } from "$logic/agora/qv-allocation.js";
 import type {
-  AuthorView,
   ConversationView,
   OpinionVoteBreakdown,
   ProjectView,
   WorkspaceNavigationItem,
   WorkspaceUser,
 } from "$ui/agora/view-types.js";
-
-import type { gatheringResponseFormat } from "../../../shared/src/gathering.js";
 
 export const navigation: WorkspaceNavigationItem[] = [
   {
@@ -43,10 +44,13 @@ export const navigation: WorkspaceNavigationItem[] = [
   },
 ];
 
-export const workspaceUser: WorkspaceUser = { name: "Jamie", initials: "J" };
+export const workspaceUser = {
+  userId: "fixture:jamie",
+  username: "jamie",
+} satisfies WorkspaceUser;
 
 export const accountSettingsPreview: AccountSettingsPreview = {
-  username: workspaceUser.name,
+  username: workspaceUser.username,
   email: "jamie@example.com",
   subscriptions: [
     {
@@ -76,9 +80,8 @@ export const projects: ProjectView[] = [
     description:
       "A community-led plan for greener streets, safer journeys and welcoming public spaces. Explore how residents’ proposals become shared priorities, then return as practical plans shaped by the community.",
     organization: "Civic Tomorrow Collective",
-    cover: "coral",
-    conversationCount: "3",
-    participantCount: "32",
+    conversationCount: 3,
+    participantCount: 32,
   },
   {
     id: "youth",
@@ -86,9 +89,8 @@ export const projects: ProjectView[] = [
     description:
       "Young people and local organisations working together on the future of youth services.",
     organization: "Civic Tomorrow Collective & 1 other…",
-    cover: "gradient",
-    conversationCount: "7",
-    participantCount: "32",
+    conversationCount: 7,
+    participantCount: 32,
   },
 ];
 
@@ -100,9 +102,9 @@ export const conversations: ConversationView[] = [
       "What practical change would make Riverside greener, healthier or more enjoyable for everyone?",
     kind: "gathering",
     status: "closed",
-    contentCount: "12",
-    voteCount: "814",
-    participantCount: "32",
+    contentCount: 12,
+    voteCount: 814,
+    participantCount: 32,
   },
   {
     id: "polis",
@@ -111,9 +113,9 @@ export const conversations: ConversationView[] = [
       "Explore ideas from the first round. Agree, disagree or pass on each statement, and add a perspective we’ve missed.",
     kind: "polis",
     status: "open",
-    contentCount: "5",
-    voteCount: "1,024",
-    participantCount: "128",
+    contentCount: 5,
+    voteCount: 1024,
+    participantCount: 128,
   },
   {
     id: "prioritizing",
@@ -121,17 +123,18 @@ export const conversations: ConversationView[] = [
     description: "Help decide which community ideas to take forward.",
     kind: "prioritizing",
     status: "draft",
-    contentCount: "8",
-    voteCount: "0",
-    participantCount: "0",
+    contentCount: 8,
+    voteCount: 0,
+    participantCount: 0,
   },
 ];
 
-export const author: AuthorView = {
+export const author = {
   name: "silver_thyme",
+  username: "silver_thyme",
   initials: "ST",
-  detail: "2 minutes ago",
-};
+  detail: "",
+} satisfies ContentAuthor;
 const propositionTexts = [
   "We should make it safer and easier to walk and cycle around Riverside instead of relying on cars for short journeys.",
   "We need more public transport options to reduce traffic congestion and pollution in the city.",
@@ -142,47 +145,42 @@ export const opinionTexts = [...propositionTexts];
 export const prioritizationItemTexts = [...propositionTexts];
 
 export const opinionVoteBreakdown: OpinionVoteBreakdown[] = [
-  { choice: "disagree", label: "Disagree", count: "32", percentage: 25 },
-  { choice: "pass", label: "Unsure", count: "16", percentage: 12.5 },
-  { choice: "agree", label: "Agree", count: "80", percentage: 62.5 },
+  { choice: "disagree", label: "Disagree", count: 32, percentage: 25 },
+  { choice: "pass", label: "Unsure", count: 16, percentage: 12.5 },
+  { choice: "agree", label: "Agree", count: 80, percentage: 62.5 },
 ];
 
-export const gatheringFormat: ReturnType<typeof gatheringResponseFormat.parse> =
-  [
-    {
-      fieldId: "00000000-0000-4000-a000-000000000001",
-      label: "Title",
-      required: true,
-      characterLimit: gatheringAnswerLimits.short,
-    },
-    {
-      fieldId: "00000000-0000-4000-a000-000000000002",
-      label: "Body",
-      required: true,
-      characterLimit: gatheringAnswerLimits.long,
-    },
-  ];
+export const gatheringFormat: GatheringResponseFormat = [
+  {
+    fieldId: "00000000-0000-4000-a000-000000000001",
+    label: "Title",
+    required: true,
+    characterLimit: gatheringAnswerLimits.short,
+  },
+  {
+    fieldId: "00000000-0000-4000-a000-000000000002",
+    label: "Body",
+    required: true,
+    characterLimit: gatheringAnswerLimits.long,
+  },
+];
 
 export const qvAllocations: QvAllocationRow[] = [
   {
     id: "trees",
-    title: "Plant shade trees along everyday walking routes.",
-    description:
-      "Select three streets through a shared survey and an open invitation for residents to identify difficult summer journeys.",
+    content:
+      "<p><strong>Plant shade trees along everyday walking routes.</strong></p><p>Select three streets through a shared survey and an open invitation for residents to identify difficult summer journeys.</p>",
     votes: 7,
   },
   {
     id: "crossings",
-    title: "Make crossings safer near schools.",
-    description:
-      "Create step-free routes and safer places to cross for children and people with reduced mobility.",
+    content:
+      "<p>Make crossings safer near schools.</p><ul><li>Create step-free routes.</li><li>Provide safer places to cross for children and people with reduced mobility.</li></ul>",
     votes: 0,
   },
   {
     id: "parking",
-    title: "Keep the current amount of on-street parking.",
-    description:
-      "Retain convenient vehicle access to local shops and services.",
+    content: "Keep the current amount of on-street parking.",
     votes: -4,
   },
 ];

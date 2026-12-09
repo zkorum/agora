@@ -11,6 +11,8 @@ import {
     polisConversationConfigTable,
     rankingConversationConfigTable,
     qvConfigTable,
+    conversationLinkTable,
+    rankingItemOriginTable,
 } from "@/shared-backend/schema.js";
 import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { generateRandomSlugId } from "@/crypto.js";
@@ -24,18 +26,17 @@ import { httpErrors } from "@fastify/sensible";
 import type { ExtendedConversation } from "@/shared/types/zod.js";
 import type {
     CloseConversationResponse,
-    CreateNewConversationRequest,
     CreateNewConversationResponse,
     OpenConversationResponse,
 } from "@/shared/types/dto.js";
 import { toUnionUndefined } from "@/shared/shared.js";
 import { postNewOpinion } from "./comment.js";
 import {
-    createRankingItem,
-    normalizeFrontendRankingItemContent,
+    createRankingItems,
+    nativeRankingItemContent,
+    type NormalizedRankingItemContent,
 } from "./rankingItem.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
-import { getQvItemLanguageInput } from "./qvItems.js";
 import { createPreparedContentLanguageMetadata } from "./preparedContentLanguageMetadata.js";
 import {
     normalizeUserRichTextInput,
@@ -45,7 +46,7 @@ import { deleteAllConversationExports } from "@/service/conversationExport/index
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import {
-    getSurveyGateSummary,
+    getSurveyParticipationStatus,
     setSurveyConfigForConversation,
 } from "@/service/survey.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
@@ -88,17 +89,17 @@ import {
     createEagerContentTranslationWorkForKnownConversation,
     type ConversationContentSource,
     type OpinionContentSource,
-    type RankingItemContentSource,
     type SurveyQuestionContentSource,
 } from "./contentTranslation.js";
 import {
     lockGatheringCopyAuthors,
     prepareGatheringCreation,
 } from "./gatheringCreation.js";
+import type { ConversationCreationInput } from "./conversationDraftContent.js";
 
 interface CreateNewPostProps {
     db: PostgresDatabase;
-    request: CreateNewConversationRequest;
+    request: ConversationCreationInput;
     normalizedRichText: NormalizedCreateConversationRichText;
     authorId: string;
     createTarget?: { projectId: number; organizationId: number };
@@ -113,14 +114,34 @@ interface CreateNewPostProps {
     importMethod?: "url" | "csv";
     valkey: Valkey | undefined;
     claimDraftPublication?: ClaimDraftPublication;
+    linkedItemCount?: number;
+    voteBuffer?: VoteBuffer;
     preparedProjectLanguageSettings?: InheritableProjectLanguageSettingsInput;
 }
 
-export type ClaimDraftPublication = (
-    tx: PostgresTransaction,
-) => Promise<
+interface ItemOrigin {
+    kind: "copy" | "adaptation";
+    version:
+        | { gatheringResponseContentId: number; opinionContentId?: never }
+        | { opinionContentId: number; gatheringResponseContentId?: never };
+}
+
+export interface DraftPublicationSource {
+    conversationId: number;
+    slugId: string;
+    title: string;
+    type: "gathering" | "polis";
+    closeSourceOnPublish: boolean;
+    itemOrigins: ItemOrigin[];
+}
+
+export type ClaimDraftPublication = (tx: PostgresTransaction) => Promise<
     | { kind: "already_published"; conversationSlugId: string }
-    | { kind: "publish"; complete: (conversationId: number) => Promise<void> }
+    | {
+          kind: "publish";
+          source?: DraftPublicationSource;
+          complete: (conversationId: number) => Promise<void>;
+      }
 >;
 
 type CreateNewPostResponse =
@@ -134,7 +155,7 @@ type CreateNewPostResponse =
                 }
           ));
 
-export interface NormalizedCreateConversationRichText {
+interface NormalizedCreateConversationRichText {
     body: NormalizedUserRichText | undefined;
     seedOpinions: NormalizedUserRichText[];
 }
@@ -147,7 +168,7 @@ type NormalizeCreateConversationRichTextResult =
     | Exclude<CreateNewConversationResponse, { success: true }>;
 
 export function normalizeCreateConversationRichText(
-    request: CreateNewConversationRequest,
+    request: ConversationCreationInput,
 ): NormalizeCreateConversationRichTextResult {
     let body: NormalizedUserRichText | undefined;
     if (request.conversationBody !== undefined) {
@@ -170,10 +191,18 @@ export function normalizeCreateConversationRichText(
     }
 
     const seedOpinions: NormalizedUserRichText[] = [];
-    for (const [index, seedOpinion] of request.seedOpinionList.entries()) {
+    const seedHtml =
+        request.conversationType === "prioritizing" &&
+        request.prioritizationType === "qv"
+            ? request.seedStatements.map((item) => item.content)
+            : request.seedOpinionList;
+    for (const [index, seedOpinion] of seedHtml.entries()) {
         const normalizationResult = normalizeUserRichTextInput({
             html: seedOpinion,
-            validationMode: "opinion",
+            validationMode:
+                request.conversationType === "prioritizing"
+                    ? "ranking_item"
+                    : "opinion",
         });
         if (!normalizationResult.success) {
             return {
@@ -213,6 +242,8 @@ export async function createNewPost({
     importMethod,
     valkey,
     claimDraftPublication,
+    linkedItemCount = 0,
+    voteBuffer,
     preparedProjectLanguageSettings,
 }: CreateNewPostProps): Promise<CreateNewPostResponse> {
     const {
@@ -294,39 +325,42 @@ export async function createNewPost({
                   }),
               });
 
-    const normalizedQvItems =
-        request.conversationType === "prioritizing" &&
-        request.prioritizationType === "qv"
-            ? await Promise.all(
-                  request.seedStatements.map(
-                      async (statement) =>
-                          await normalizeFrontendRankingItemContent({
-                              title: statement.title,
-                              bodyHtml: statement.description,
-                          }),
-                  ),
-              )
+    const itemDocuments =
+        conversationType === "prioritizing"
+            ? normalizedSeedOpinions.map(({ html, plainText }) => ({
+                  content: html,
+                  contentPlainText: plainText,
+              }))
             : [];
-    const qvLanguage = createPreparedContentLanguageMetadata({
+    const itemLanguage = createPreparedContentLanguageMetadata({
         googleCloudCredentials,
     });
-    const useGoogleQvLanguageDetection =
+    const detectItemLanguageWithGoogle =
         normalizedMultilingualSetting.dynamicTranslationEnabled &&
         googleCloudCredentials !== undefined;
-    if (useGoogleQvLanguageDetection) {
-        await qvLanguage.prepare(normalizedQvItems.map(getQvItemLanguageInput));
+    if (detectItemLanguageWithGoogle) {
+        await itemLanguage.prepare(
+            // Linked source eligibility is rechecked inside the transaction.
+            // Never send an unpublished private import to a provider during preflight.
+            itemDocuments.slice(linkedItemCount).map((document) => ({
+                text: document.contentPlainText,
+            })),
+        );
     }
-    const qvItems = await Promise.all(
-        normalizedQvItems.map(async (content) => ({
-            ...content,
-            sourceLanguageMetadata: useGoogleQvLanguageDetection
-                ? await qvLanguage.resolve({
-                      ...getQvItemLanguageInput(content),
-                      useGoogleLanguageDetection: true,
-                  })
-                : content.sourceLanguageMetadata,
-        })),
-    );
+    const seedItems: NormalizedRankingItemContent[] = [];
+    for (const [position, document] of itemDocuments.entries()) {
+        seedItems.push(
+            nativeRankingItemContent({
+                document,
+                sourceLanguageMetadata: await itemLanguage.resolve({
+                    text: document.contentPlainText,
+                    useGoogleLanguageDetection:
+                        detectItemLanguageWithGoogle &&
+                        position >= linkedItemCount,
+                }),
+            }),
+        );
+    }
 
     const result = await getPrimaryDatabase(db).transaction(async (tx) => {
         const now = new Date();
@@ -337,6 +371,7 @@ export async function createNewPost({
                 ? await lockGatheringCopyAuthors({
                       tx,
                       input: request.gathering,
+                      targetProjectId: target.projectId,
                       userId: authorId,
                   })
                 : new Set<string>();
@@ -355,6 +390,22 @@ export async function createNewPost({
         // Check/lock the draft before writing any published configuration.
         const draft = await claimDraftPublication?.(tx);
         if (draft?.kind === "already_published") return draft;
+        const linkedSource = draft?.source;
+        if (
+            request.conversationType === "gathering" &&
+            request.gathering.gatheringMode === "linked_amend" &&
+            (linkedSource?.type !== "gathering" ||
+                linkedSource.slugId !==
+                    request.gathering.sourceConversationSlugId)
+        )
+            throw httpErrors.conflict(
+                "Whole-source amendments require a matching draft link",
+            );
+        if (
+            (linkedSource?.itemOrigins.length ?? 0) !== linkedItemCount ||
+            linkedItemCount > seedItems.length
+        )
+            throw new Error("Linked item origins do not match prepared seeds");
         if (request.conversationEmailUpdateEnabledOverride !== undefined) {
             if (
                 request.conversationEmailUpdateEnabledOverride &&
@@ -418,7 +469,7 @@ export async function createNewPost({
                       .insert(qvConfigTable)
                       .values({
                           allowOpposition: request.allowOpposition,
-                          itemCount: qvItems.length,
+                          itemCount: seedItems.length,
                       })
                       .returning({ id: qvConfigTable.id })
                 : [];
@@ -536,67 +587,63 @@ export async function createNewPost({
                 conversationSourceLanguageMetadata.sourceLanguageConfidence,
         };
         const seedOpinionSources: OpinionContentSource[] = [];
-        const rankingItemSources: RankingItemContentSource[] = [];
         let surveySources: SurveyQuestionContentSource[] = [];
 
-        if (normalizedSeedOpinions.length > 0) {
-            if (conversationType === "prioritizing") {
-                for (const seedOpinion of normalizedSeedOpinions) {
-                    const rankingItemResult = await createRankingItem({
-                        db,
-                        tx,
+        if (conversationType === "polis") {
+            for (const seedOpinion of normalizedSeedOpinions) {
+                await postNewOpinion({
+                    db,
+                    tx,
+                    normalizedContent: seedOpinion,
+                    conversationSlugId,
+                    now,
+                    isSeed: true,
+                    googleCloudCredentials,
+                    useGoogleLanguageDetection:
+                        linkedSource === undefined &&
+                        normalizedMultilingualSetting.dynamicTranslationEnabled,
+                    onCreatedOpinionSource: (source) => {
+                        seedOpinionSources.push(source);
+                    },
+                    conversationMetadata: {
                         conversationId: insertedConversationId,
-                        conversationSlugId,
                         conversationContentId: insertedConversationContentId,
-                        authorId,
-                        title: seedOpinion.html,
-                        isSeed: true,
-                        googleCloudCredentials,
-                        useGoogleLanguageDetection:
-                            normalizedMultilingualSetting.dynamicTranslationEnabled,
-                    });
-                    rankingItemSources.push(rankingItemResult.contentSource);
-                }
-            } else if (conversationType === "polis") {
-                for (const seedOpinion of normalizedSeedOpinions) {
-                    await postNewOpinion({
-                        db,
-                        tx,
-                        normalizedContent: seedOpinion,
-                        conversationSlugId,
-                        now,
-                        isSeed: true,
-                        googleCloudCredentials,
-                        useGoogleLanguageDetection:
-                            normalizedMultilingualSetting.dynamicTranslationEnabled,
-                        onCreatedOpinionSource: (source) => {
-                            seedOpinionSources.push(source);
-                        },
-                        conversationMetadata: {
-                            conversationId: insertedConversationId,
-                            conversationContentId:
-                                insertedConversationContentId,
-                            conversationAuthorId: authorId,
-                        },
-                    });
-                }
+                        conversationAuthorId: authorId,
+                    },
+                });
             }
         }
 
-        for (const [position, normalizedContent] of qvItems.entries()) {
-            const item = await createRankingItem({
-                db,
-                tx,
-                conversationId: insertedConversationId,
-                conversationSlugId,
-                conversationContentId: insertedConversationContentId,
-                authorId,
-                isSeed: true,
+        const createdItems = await createRankingItems({
+            tx,
+            conversationId: insertedConversationId,
+            conversationSlugId,
+            conversationContentId: insertedConversationContentId,
+            authorId,
+            isSeed: true,
+            items: seedItems.map((normalizedContent, position) => ({
                 normalizedContent,
-                position,
-            });
-            rankingItemSources.push(item.contentSource);
-        }
+                originKind: linkedSource?.itemOrigins[position]?.kind,
+                position:
+                    request.conversationType === "prioritizing" &&
+                    request.prioritizationType === "qv"
+                        ? position
+                        : undefined,
+            })),
+        });
+        const rankingItemSources = createdItems.map(
+            (item) => item.contentSource,
+        );
+        const origins = createdItems.flatMap(({ itemId }, position) => {
+            const origin = linkedSource?.itemOrigins[position];
+            return origin === undefined
+                ? []
+                : [{ rankingItemId: itemId, ...origin.version }];
+        });
+        for (let offset = 0; offset < origins.length; offset += 1000)
+            await tx
+                .insert(rankingItemOriginTable)
+                .values(origins.slice(offset, offset + 1000));
 
         if (rankingConfigId !== undefined) {
             await tx
@@ -655,9 +702,23 @@ export async function createNewPost({
             });
         }
 
+        if (linkedSource !== undefined)
+            await tx.insert(conversationLinkTable).values({
+                targetConversationId: insertedConversationId,
+                sourceConversationId: linkedSource.conversationId,
+                sourceTitleAtPublish: linkedSource.title,
+                sourceTypeAtPublish: linkedSource.type,
+            });
+        const sourceClose = linkedSource?.closeSourceOnPublish
+            ? await closeConversationInTransaction({
+                  tx,
+                  conversationSlugId: linkedSource.slugId,
+              })
+            : undefined;
         await draft?.complete(insertedConversationId);
         return {
             kind: "created" as const,
+            sourceClose,
             conversationId: insertedConversationId,
             eagerContentTranslationWorkIds,
         };
@@ -670,6 +731,12 @@ export async function createNewPost({
             publication: "replayed",
         };
     }
+    if (result.sourceClose?.transitioned)
+        await finishConversationClose({
+            transitioned: result.sourceClose,
+            valkey,
+            voteBuffer,
+        });
     if (
         request.conversationType === "prioritizing" &&
         request.prioritizationType === "comparisons"
@@ -729,14 +796,9 @@ export async function fetchPostBySlugId({
         );
     }
 
-    const { id: conversationId } =
-        await useCommonPost().getPostMetadataFromSlugId({
-            db,
-            conversationSlugId,
-        });
-    const surveyGate = await getSurveyGateSummary({
+    const { surveyGate } = await getSurveyParticipationStatus({
         db,
-        conversationId,
+        conversationId: firstPostItem.conversationId,
         participantId: personalizedUserId,
     });
 
@@ -836,137 +898,148 @@ export async function closeConversation({
     valkey,
     voteBuffer,
 }: CloseConversationProps): Promise<CloseConversationResponse> {
-    const transitioned = await db.transaction(
-        async (
-            tx,
-        ): Promise<
-            | { transitioned: false; reason: "already_closed" | "not_allowed" }
-            | {
-                  transitioned: true;
-                  conversationId: number;
-                  finalized: boolean;
-                  presentation: Awaited<
-                      ReturnType<typeof fetchCurrentConversationTypeSettings>
-                  >["presentation"];
-              }
-        > => {
-            const updatedRows = await tx
-                .update(conversationTable)
-                .set({
-                    isClosed: true,
-                    closedFinalizedAt: null,
-                    voteBufferDrained: ne(
-                        conversationTable.conversationType,
-                        "polis",
-                    ),
-                })
+    const transitioned = await getPrimaryDatabase(db).transaction((tx) =>
+        closeConversationInTransaction({ tx, conversationSlugId }),
+    );
+    if (!transitioned.transitioned)
+        return { success: false, reason: transitioned.reason };
+    await finishConversationClose({ transitioned, valkey, voteBuffer });
+    return { success: true };
+}
+
+async function closeConversationInTransaction({
+    tx,
+    conversationSlugId,
+}: {
+    tx: PostgresTransaction;
+    conversationSlugId: string;
+}): Promise<
+    | { transitioned: false; reason: "already_closed" | "not_allowed" }
+    | {
+          transitioned: true;
+          conversationId: number;
+          conversationSlugId: string;
+          finalized: boolean;
+          presentation: Awaited<
+              ReturnType<typeof fetchCurrentConversationTypeSettings>
+          >["presentation"];
+      }
+> {
+    const updatedRows = await tx
+        .update(conversationTable)
+        .set({
+            isClosed: true,
+            closedFinalizedAt: null,
+            voteBufferDrained: ne(conversationTable.conversationType, "polis"),
+        })
+        .where(
+            and(
+                eq(conversationTable.slugId, conversationSlugId),
+                eq(conversationTable.isClosed, false),
+                eq(conversationTable.isImporting, false),
+                isNotNull(conversationTable.currentContentId),
+            ),
+        )
+        .returning({
+            id: conversationTable.id,
+            isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
+            participationMode:
+                getEffectiveConversationParticipationModeWithProjectLookup(tx),
+        });
+    const conversation = updatedRows.at(0);
+    if (conversation === undefined) {
+        const current = (
+            await tx
+                .select({ isImporting: conversationTable.isImporting })
+                .from(conversationTable)
                 .where(
                     and(
                         eq(conversationTable.slugId, conversationSlugId),
-                        eq(conversationTable.isClosed, false),
-                        eq(conversationTable.isImporting, false),
                         isNotNull(conversationTable.currentContentId),
                     ),
                 )
-                .returning({
-                    id: conversationTable.id,
-                    isIndexed:
-                        effectiveConversationIndexingWithProjectLookup(tx),
-                    participationMode:
-                        getEffectiveConversationParticipationModeWithProjectLookup(
-                            tx,
-                        ),
-                });
-            const conversation = updatedRows.at(0);
-            if (conversation === undefined) {
-                const current = (
-                    await tx
-                        .select({ isImporting: conversationTable.isImporting })
-                        .from(conversationTable)
-                        .where(
-                            and(
-                                eq(
-                                    conversationTable.slugId,
-                                    conversationSlugId,
-                                ),
-                                isNotNull(conversationTable.currentContentId),
-                            ),
-                        )
-                ).at(0);
-                if (current === undefined)
-                    throw httpErrors.notFound("Conversation not found");
-                return {
-                    transitioned: false,
-                    reason: current.isImporting
-                        ? "not_allowed"
-                        : "already_closed",
-                };
-            }
-            const typeSettings = await fetchCurrentConversationTypeSettings({
-                db: tx,
-                conversationId: conversation.id,
-            });
-            const { presentation } = typeSettings;
-
-            let finalized: boolean;
-            if (presentation.conversationType === "polis") {
-                // The buffer seals admission and drains outside this transaction.
-                // Its durable lifecycle barrier also survives an API restart.
-                finalized = false;
-            } else if (
-                presentation.conversationType === "prioritizing" &&
-                presentation.prioritizationType === "qv"
-            ) {
-                await transitionQvCalculation({
-                    db: tx,
-                    conversationId: conversation.id,
-                    conversationSlugId,
-                    action: "close",
-                });
-                finalized = false;
-            } else if (presentation.conversationType === "gathering") {
-                // Gathering has no numerical finalization or worker queue.
-                await tx
-                    .update(conversationTable)
-                    .set({
-                        closingTargetRevision: 0,
-                        closedFinalizedAt: new Date(),
-                    })
-                    .where(eq(conversationTable.id, conversation.id));
-                finalized = true;
-            } else {
-                finalized = await finalizeCurrentRankingConversation({
-                    db: tx,
-                    conversationId: conversation.id,
-                });
-            }
-
-            await queueConversationSettingsUpdatedEvent({
-                db: tx,
-                conversationSlugId,
-                settings: {
-                    ...typeSettings,
-                    isIndexed: conversation.isIndexed,
-                    participationMode: conversation.participationMode,
-                    isClosed: true,
-                    isFinalizing: !finalized,
-                },
-            });
-            return {
-                transitioned: true,
-                conversationId: conversation.id,
-                finalized,
-                presentation,
-            };
-        },
-    );
-
-    if (!transitioned.transitioned) {
-        return { success: false, reason: transitioned.reason };
+        ).at(0);
+        if (current === undefined)
+            throw httpErrors.notFound("Conversation not found");
+        return {
+            transitioned: false,
+            reason: current.isImporting ? "not_allowed" : "already_closed",
+        };
     }
+    const typeSettings = await fetchCurrentConversationTypeSettings({
+        db: tx,
+        conversationId: conversation.id,
+    });
+    const { presentation } = typeSettings;
+
+    let finalized: boolean;
+    if (presentation.conversationType === "polis") {
+        // The buffer seals admission and drains outside this transaction.
+        // Its durable lifecycle barrier also survives an API restart.
+        finalized = false;
+    } else if (
+        presentation.conversationType === "prioritizing" &&
+        presentation.prioritizationType === "qv"
+    ) {
+        await transitionQvCalculation({
+            db: tx,
+            conversationId: conversation.id,
+            conversationSlugId,
+            action: "close",
+        });
+        finalized = false;
+    } else if (presentation.conversationType === "gathering") {
+        // Gathering has no numerical finalization or worker queue.
+        await tx
+            .update(conversationTable)
+            .set({
+                closingTargetRevision: 0,
+                closedFinalizedAt: new Date(),
+            })
+            .where(eq(conversationTable.id, conversation.id));
+        finalized = true;
+    } else {
+        finalized = await finalizeCurrentRankingConversation({
+            db: tx,
+            conversationId: conversation.id,
+        });
+    }
+
+    await queueConversationSettingsUpdatedEvent({
+        db: tx,
+        conversationSlugId,
+        settings: {
+            ...typeSettings,
+            isIndexed: conversation.isIndexed,
+            participationMode: conversation.participationMode,
+            isClosed: true,
+            isFinalizing: !finalized,
+        },
+    });
+    return {
+        transitioned: true,
+        conversationId: conversation.id,
+        conversationSlugId,
+        finalized,
+        presentation,
+    };
+}
+
+async function finishConversationClose({
+    transitioned,
+    voteBuffer,
+    valkey,
+}: {
+    transitioned: Extract<
+        Awaited<ReturnType<typeof closeConversationInTransaction>>,
+        { transitioned: true }
+    >;
+    voteBuffer: VoteBuffer | undefined;
+    valkey: Valkey | undefined;
+}): Promise<void> {
     if (transitioned.presentation.conversationType === "polis") {
         try {
-            await voteBuffer.flush();
+            await voteBuffer?.flush();
         } catch (error) {
             // The close is committed. Periodic flushing recovers its drain.
             logApiError({
@@ -985,11 +1058,9 @@ export async function closeConversation({
         await scheduleRankingStatsRefresh({
             valkey,
             conversationId: transitioned.conversationId,
-            conversationSlugId,
+            conversationSlugId: transitioned.conversationSlugId,
         });
     }
-
-    return { success: true };
 }
 
 interface OpenConversationProps {

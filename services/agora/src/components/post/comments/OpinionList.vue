@@ -25,7 +25,6 @@
               :editing-opinion-slug-id="editingOpinion?.opinionSlugId"
               @edit-opinion="emit('editOpinion', $event)"
               @deleted="(opinionSlugId) => handleOpinionDeleted(opinionSlugId)"
-              @muted-comment="handleOpinionMuted()"
             />
           </AsyncStateHandler>
         </div>
@@ -321,10 +320,6 @@ watch(
     }
   }
 );
-
-async function handleOpinionMuted(): Promise<void> {
-  await refreshData();
-}
 
 function handleOpinionDeleted(opinionSlugId: string): void {
   // If the deleted opinion is the currently highlighted one, clear it

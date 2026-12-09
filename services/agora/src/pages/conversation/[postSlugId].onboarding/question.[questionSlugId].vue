@@ -315,12 +315,8 @@ const {
   displayContent: computed(() => question.value?.displayContent),
 });
 
-const isSurveyOptional = computed(() => {
-  return surveyForm.value?.surveyGate.isOptional === true;
-});
-
 const isQuestionRequired = computed(() => {
-  return question.value?.isRequired === true && !isSurveyOptional.value;
+  return question.value?.isRequired === true;
 });
 
 const previousQuestionSlugId = computed(() => {

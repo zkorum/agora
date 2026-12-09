@@ -15,7 +15,11 @@ import {
     prepareParticipantStatement,
     withParticipantStatementAdmission,
 } from "./participantStatementAdmission.js";
-import { createRankingItem, markRankingScoringDirty } from "./rankingItem.js";
+import {
+    createRankingItem,
+    markRankingScoringDirty,
+    nativeRankingItemContent,
+} from "./rankingItem.js";
 import { lockRankingScoringConfig } from "./comparison.js";
 import { queueComparisonItemsUpdatedEvent } from "./realtimeEventOutbox.js";
 
@@ -40,7 +44,7 @@ export async function createComparisonStatement({
 }): Promise<z.infer<typeof Dto.createComparisonStatementResponse>> {
     const normalized = normalizeUserRichTextInput({
         html: request.statementBody,
-        validationMode: "opinion",
+        validationMode: "ranking_item",
     });
     if (!normalized.success)
         return { success: false, reason: normalized.reason };
@@ -73,19 +77,19 @@ export async function createComparisonStatement({
         }) => {
             await lockRankingScoringConfig({ db: tx, conversationId });
             const item = await createRankingItem({
-                db: tx,
                 tx,
                 conversationId,
                 conversationSlugId: request.conversationSlugId,
                 conversationContentId,
                 authorId: participantId,
                 isSeed: false,
-                normalizedContent: {
-                    title: normalized.content.html,
-                    bodyHtml: null,
-                    bodyPlainText: null,
+                normalizedContent: nativeRankingItemContent({
+                    document: {
+                        content: normalized.content.html,
+                        contentPlainText: normalized.content.plainText,
+                    },
                     sourceLanguageMetadata,
-                },
+                }),
             });
             await tx
                 .update(rankingConversationConfigTable)

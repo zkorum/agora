@@ -208,7 +208,14 @@ describe("comparison statement composition", () => {
     const { host } = mountComposer();
     await writeStatement(host);
     button({ host, label: "Submit" }).click();
-    await vi.waitUntil(() => mocks.invalidate.mock.calls.length === 3);
+    await vi.waitFor(() => {
+      expect(mocks.invalidate).toHaveBeenCalledWith({
+        queryKey: ["comparison-items", "conv1234"],
+      });
+      expect(mocks.invalidate).toHaveBeenCalledWith({
+        queryKey: ["comparison-load", "conv1234"],
+      });
+    });
     expect(mocks.create).toHaveBeenCalledExactlyOnceWith({
       conversationSlugId: "conv1234",
       statementBody: "Improve transit",

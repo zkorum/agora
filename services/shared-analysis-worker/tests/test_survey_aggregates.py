@@ -62,13 +62,11 @@ def _question(*, is_public_aggregate_suppression_enabled: bool = True) -> Survey
 
 def _config(
     *,
-    is_optional: bool = False,
     is_public_aggregate_suppression_enabled: bool = True,
 ) -> SurveyConfigSnapshot:
     return SurveyConfigSnapshot(
         id=1,
         current_revision=3,
-        is_optional=is_optional,
         questions=[
             _question(
                 is_public_aggregate_suppression_enabled=(is_public_aggregate_suppression_enabled)
@@ -205,7 +203,7 @@ def test_build_suppressed_survey_aggregates_adds_group_scope_rows() -> None:
 
 def test_build_suppressed_survey_aggregates_excludes_withdrawn_and_stale_answers() -> None:
     result = build_suppressed_survey_aggregates(
-        config=_config(is_optional=True),
+        config=_config(),
         responses=[
             _response(participant_id=USER_1, option_slug_ids=["a"], withdrawn=True),
             _response(participant_id=USER_2, option_slug_ids=["a"], semantic_version=1),
@@ -220,7 +218,7 @@ def test_build_suppressed_survey_aggregates_excludes_withdrawn_and_stale_answers
 
 
 def test_recounts_closing_choices_for_new_groups_without_account_ids() -> None:
-    config = _config(is_optional=True)
+    config = _config()
     answers = prepare_survey_choice_answers(
         config=config,
         responses=[
@@ -281,7 +279,6 @@ def test_required_free_text_validation_filters_choice_aggregates() -> None:
     config = SurveyConfigSnapshot(
         id=1,
         current_revision=1,
-        is_optional=False,
         questions=[choice_question, free_text_question],
     )
     response = SurveyResponseSnapshot(

@@ -2,7 +2,9 @@
   import { Select } from "bits-ui";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
 
+  import AnchoredPopupOverlay from "./anchored-popup-overlay.svelte";
   import Button from "./button.svelte";
   import Icon from "./icon.svelte";
   import {
@@ -132,6 +134,7 @@
         {id}
         {dir}
         bind:ref={triggerRef}
+        aria-required={triggerProps["aria-required"] ?? rootProps.required}
         aria-labelledby={triggerProps["aria-labelledby"] ??
           (triggerProps["aria-label"] || !props.label
             ? undefined
@@ -151,7 +154,9 @@
           {#if props.selectionLabel && selectedItems.length > 0}
             {@render props.selectionLabel(selectedItems)}
           {:else if props.type === "multiple" && selectedItems.length > 0}
-            {m.selector_selected_count({ count: selectedItems.length })}
+            {m.selector_selected_count({
+              count: formatAmount(selectedItems.length),
+            })}
           {:else if selectedItem}
             {#if props.triggerLabel}{@render props.triggerLabel(
                 selectedItem,
@@ -177,6 +182,12 @@
     </div>
   </SelectionSurface>
   <Select.Portal {...props.portalProps}>
+    <AnchoredPopupOverlay
+      {open}
+      anchor={triggerRef}
+      kind="select"
+      layer="z-99"
+    />
     <Select.Content
       {...contentProps}
       bind:ref={contentRef}

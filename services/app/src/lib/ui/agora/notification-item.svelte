@@ -1,63 +1,76 @@
 <script lang="ts">
-  import { Button } from "bits-ui";
-
-  import Avatar from "$ui/shared/avatar.svelte";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getLocale } from "#lib/paraglide/runtime.js";
+  import {
+    formatExactTime,
+    formatRelativeTime,
+  } from "$logic/shared/relative-time.js";
+  import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
+  import Icon from "$ui/shared/icon.svelte";
 
+  import { contentAuthorClock } from "./content-author-clock.js";
+  import ContentAvatar from "./content-avatar.svelte";
   import type { NotificationItemProps } from "./view-types.js";
 
   let {
-    author,
     title,
-    conversationTitle,
+    href,
+    leading,
     excerpt,
-    time,
+    detail,
+    createdAt,
     unread,
-    onopen,
   }: NotificationItemProps = $props();
+  const timestamp = $derived(Date.parse(createdAt));
+  const locale = $derived(getLocale());
+  const exact = $derived(formatExactTime({ timestamp, locale }));
 </script>
 
 <article
   class={[
-    `
-      relative flex w-full items-start gap-4 border-b border-sky-lighter px-4
-      py-5 text-start text-ink-dark
-      hover:bg-sky-lightest
-      max-md:flex-wrap max-md:gap-2.5
-    `,
+    "relative flex items-start gap-3 p-4 text-start text-ink-dark",
     unread ? "bg-surface-unread" : "bg-sky-white",
   ]}
 >
-  <span
-    class={[
-      "mt-2.5 size-1.5 shrink-0 rounded-full",
-      unread && "bg-primary-base",
-    ]}
-    aria-hidden="true"
-  ></span><span class="sr-only">{unread ? "Unread" : "Read"}</span><Avatar
-    {author}
-    class="max-md:hidden"
-  />
-  <div class="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-    <Button.Root
+  {#if typeof leading !== "string"}
+    <ContentAvatar seed={leading.username} />
+  {:else}
+    <span
       class="
-        cursor-pointer bg-transparent p-0 text-start font-medium text-ink-dark
-        after:absolute after:inset-0
-        focus-visible:after:outline-3 focus-visible:after:outline-offset-2
-        focus-visible:after:outline-primary-light
-      "
-      type="button"
-      onclick={onopen}>{title}</Button.Root
+        grid size-9 shrink-0 place-items-center rounded-xl bg-sky-lightest
+        text-ink-light
+      "><Icon name={leading} size={20} /></span
     >
-    <span>{conversationTitle}</span>
-    <div class="text-xs text-ink-light">
-      <ExpandableText text={excerpt} lines={3} />
-    </div>
+  {/if}
+  <div class="grid min-w-0 flex-1 gap-1">
+    <h2 class="flex items-baseline gap-2 text-base font-semibold wrap-anywhere">
+      {#if unread}
+        <span
+          class="size-2 shrink-0 self-center rounded-full bg-primary-base"
+          aria-hidden="true"
+        ></span>
+        <span class="sr-only">{m.notification_unread()}</span>
+      {/if}
+      {#if href}<CollectionPrimaryLink {href}>{title}</CollectionPrimaryLink
+        >{:else}{title}{/if}
+    </h2>
+    {#if excerpt}
+      <ExpandableText class="text-sm text-ink-dark" text={excerpt} lines={3} />
+    {/if}
+    {#if detail}<p class="text-sm text-ink-light">{detail}</p>{/if}
+    <time
+      class="text-xs text-ink-light"
+      datetime={createdAt}
+      title={$contentAuthorClock === undefined ? createdAt : exact}
+    >
+      {$contentAuthorClock === undefined
+        ? createdAt
+        : formatRelativeTime({
+            timestamp,
+            locale,
+            now: Math.max(timestamp, $contentAuthorClock),
+          })}
+    </time>
   </div>
-  <span
-    class="
-      text-xs text-ink-light
-      max-md:w-full max-md:ps-4
-    ">{time}</span
-  >
 </article>

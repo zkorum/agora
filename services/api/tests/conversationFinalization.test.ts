@@ -142,17 +142,16 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 ),
         );
         await db.transaction(async (tx) => {
-            await tx.execute(
-                sql.raw(
-                    readFileSync(
-                        new URL(
-                            "../database/flyway/V0117.14__protect_retained_analysis_inputs.sql",
-                            import.meta.url,
-                        ),
-                        "utf8",
+            for (const source of [
+                "../scripts/prepare-polis-retention-contract.sql",
+                "../scripts/prepare-retained-participant-eligibility-contract.sql",
+            ]) {
+                await tx.execute(
+                    sql.raw(
+                        readFileSync(new URL(source, import.meta.url), "utf8"),
                     ),
-                ),
-            );
+                );
+            }
         });
     }, 120_000);
 

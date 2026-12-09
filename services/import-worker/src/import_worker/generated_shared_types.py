@@ -1,4 +1,7 @@
-# WARNING: GENERATED FROM ../shared/src/languages.ts, ../shared/src/shared.ts, ../shared/src/organizationAccess.ts. DO NOT EDIT.
+# WARNING: GENERATED FILE. DO NOT EDIT.
+#   ../shared/src/languages.ts
+#   ../shared/src/shared.ts
+#   ../shared/src/organizationAccess.ts
 from __future__ import annotations
 
 from .generated_models import DisplayLanguageCode

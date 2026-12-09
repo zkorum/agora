@@ -172,9 +172,7 @@ const withdrawalMessageKey = computed(() => {
   const form = surveyForm.value;
   if (!form?.questions.some((q) => q.currentAnswer !== undefined || q.isPassed))
     return undefined;
-  return !form.surveyGate.isOptional && form.questions.some((q) => q.isRequired)
-    ? "confirmRequiredWithdrawMessage"
-    : "confirmWithdrawMessage";
+  return "confirmRequiredWithdrawMessage";
 });
 
 const viewer = useViewerQueryScope();

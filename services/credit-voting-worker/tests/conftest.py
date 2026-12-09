@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import Engine, create_engine
+from testcontainers.community.postgres import PostgresContainer
 from testcontainers.core.config import testcontainers_config
-from testcontainers.postgres import PostgresContainer
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -51,6 +51,17 @@ def engine() -> Generator[Engine]:
                 capture_output=True,
                 text=True,
             )
+            # Drizzle pushes the tables/indexes; PostgreSQL derives a choice's
+            # source-set key using the companion database migration.
+            with db.begin() as connection:
+                connection.exec_driver_sql(
+                    (api / "database/flyway/V0120.7__seal_ranking_choice_sources.sql").read_text()
+                )
+                connection.exec_driver_sql(
+                    (
+                        api / "database/flyway/V0120.8__bind_survey_choices_to_captured_inputs.sql"
+                    ).read_text()
+                )
             yield db
         finally:
             db.dispose()

@@ -1,18 +1,16 @@
-import { normalizeUserRichTextHtml } from "@/shared/richTextHtml.js";
 import { log } from "@/app.js";
-import { htmlToCountedTextResult } from "@/shared/richText.js";
 import {
-    validateRichTextHtmlByteCount,
-    validateRichTextInputWithPlainText,
+    htmlToCountedTextResult,
+    normalizeRichTextInput,
+    type NormalizedUserRichText,
+} from "@/shared/richText.js";
+import {
     type RichTextSizeValidationFailureReason,
     type RichTextValidationFailure,
     type RichTextValidationMode,
 } from "@/shared/shared.js";
 
-export interface NormalizedUserRichText {
-    html: string;
-    plainText: string;
-}
+export type { NormalizedUserRichText };
 
 export function htmlToCountedTextWithWarning({
     html,
@@ -45,7 +43,7 @@ interface NormalizeUserRichTextSuccess {
 
 export function normalizeUserRichTextInput(
     params: NormalizeUserRichTextInputParams<
-        "opinion" | "conversation_email_update"
+        "opinion" | "ranking_item" | "conversation_email_update"
     >,
 ): NormalizeUserRichTextSuccess | RichTextValidationFailure;
 export function normalizeUserRichTextInput(
@@ -53,7 +51,7 @@ export function normalizeUserRichTextInput(
 ): NormalizeUserRichTextSuccess | RichTextValidationFailure<"html_too_long">;
 export function normalizeUserRichTextInput(
     params: NormalizeUserRichTextInputParams<
-        "conversation" | "ranking_item" | "survey" | "survey_option"
+        "conversation" | "survey" | "survey_option"
     >,
 ):
     | NormalizeUserRichTextSuccess
@@ -64,33 +62,13 @@ export function normalizeUserRichTextInput({
 }: NormalizeUserRichTextInputParams<RichTextValidationMode>):
     | NormalizeUserRichTextSuccess
     | RichTextValidationFailure {
-    const rawHtmlValidation = validateRichTextHtmlByteCount({
-        htmlString: html,
+    return normalizeRichTextInput({
+        html,
         mode: validationMode,
+        toPlainText: (sanitized) =>
+            htmlToCountedTextWithWarning({
+                html: sanitized,
+                context: validationMode,
+            }),
     });
-    if (!rawHtmlValidation.success) {
-        return rawHtmlValidation;
-    }
-
-    const sanitizedHtml = normalizeUserRichTextHtml(html);
-    const plainText = htmlToCountedTextWithWarning({
-        html: sanitizedHtml,
-        context: validationMode,
-    });
-    const validationResult = validateRichTextInputWithPlainText({
-        htmlString: sanitizedHtml,
-        plainText,
-        mode: validationMode,
-    });
-    if (!validationResult.success) {
-        return validationResult;
-    }
-
-    return {
-        success: true,
-        content: {
-            html: sanitizedHtml,
-            plainText: validationResult.plainText,
-        },
-    };
 }

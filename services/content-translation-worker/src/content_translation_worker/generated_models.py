@@ -67,6 +67,11 @@ class ContentTranslationWorkStatus(StrEnum):
     failed = "failed"
 
 
+class AnalysisInputMode(StrEnum):
+    closing = "closing"
+    live = "live"
+
+
 class SpokenLanguageCode(StrEnum):
     af = "af"
     ak = "ak"
@@ -359,6 +364,36 @@ class ContentTranslationWork(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class ConversationAnalysisClose(Base):
+    __tablename__ = "conversation_analysis_close"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[int] = mapped_column(Integer)
+    close_epoch: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    source_revision: Mapped[int] = mapped_column(BigInteger)
+    selected_input_mode: Mapped[AnalysisInputMode] = mapped_column(
+        SaEnum(
+            AnalysisInputMode,
+            name="analysis_input_mode",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    requested_result_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    served_input_mode: Mapped[AnalysisInputMode] = mapped_column(
+        SaEnum(
+            AnalysisInputMode,
+            name="analysis_input_mode",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    served_result_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    selection_revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    minimum_closing_result_revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    finalized_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ConversationContent(Base):
     __tablename__ = "conversation_content"
 
@@ -437,6 +472,7 @@ class Conversation(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     slug_id: Mapped[str] = mapped_column(String(8))
     project_id: Mapped[int] = mapped_column(Integer)
+    survey_revision_offset: Mapped[int] = mapped_column(Integer, server_default="0")
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     polis_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -788,6 +824,10 @@ class Opinion(Base):
     num_agrees: Mapped[int] = mapped_column(Integer, server_default="0")
     num_disagrees: Mapped[int] = mapped_column(Integer, server_default="0")
     num_passes: Mapped[int] = mapped_column(Integer, server_default="0")
+    vote_notification_voter_high_water_mark: Mapped[int] = mapped_column(
+        Integer,
+        server_default="0",
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     last_reacted_at: Mapped[datetime] = mapped_column(DateTime)
@@ -990,6 +1030,7 @@ class QvInputItem(Base):
     position: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class QvInputSnapshot(Base):
@@ -1080,6 +1121,9 @@ class RankingItemContent(Base):
     title: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     body_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    origin_kind: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_language_code: Mapped[SpokenLanguageCode | None] = mapped_column(
         SaEnum(
             SpokenLanguageCode,
@@ -1119,6 +1163,8 @@ class RankingItemContentTranslation(Base):
     translated_title: Mapped[str] = mapped_column(Text)
     translated_body_html: Mapped[str | None] = mapped_column(Text, nullable=True)
     translated_body_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    translated_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    translated_content_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_language_code: Mapped[SpokenLanguageCode | None] = mapped_column(
         SaEnum(
             SpokenLanguageCode,

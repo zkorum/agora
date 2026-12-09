@@ -39,6 +39,7 @@ import {
     polisConversationConfigTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
+    projectSurveyRevisionTable,
     projectTable,
     projectTranslationTargetLanguageTable,
     conversationTranslationTargetLanguageTable,
@@ -48,6 +49,9 @@ import {
     projectContactTable,
 } from "../src/shared-backend/schema.js";
 import { getConversationProjectOptions } from "../src/service/conversationProject.js";
+import { fetchSurveyForm } from "../src/service/survey.js";
+import { projectSurveySchema } from "../src/shared/projectSurvey.js";
+import { randomUUID } from "node:crypto";
 import { createContentTranslationAvailabilityService } from "../src/service/contentTranslationAvailability.js";
 import { createComparisonGitHubAccess } from "../src/service/comparisonGitHubAccess.js";
 import { createConversationWriteService } from "../src/service/conversationWrite.js";
@@ -444,6 +448,60 @@ describe("conversation project editing", () => {
                 },
             },
         ]);
+    });
+
+    it("advances the participant form revision when moving to an older project survey or back", async () => {
+        const survey = () =>
+            projectSurveySchema.parse({
+                questions: [
+                    {
+                        id: randomUUID(),
+                        prompt: "Which option?",
+                        required: true,
+                        multiple: false,
+                        options: ["First", "Second"].map((label) => ({
+                            id: randomUUID(),
+                            label,
+                        })),
+                    },
+                ],
+            });
+        await db.insert(projectSurveyRevisionTable).values([
+            { projectId: sourceProjectId, revision: 9, definition: survey() },
+            {
+                projectId: destinationProjectId,
+                revision: 1,
+                definition: survey(),
+            },
+        ]);
+        const form = () =>
+            fetchSurveyForm({
+                db,
+                conversationSlugId: "conv1234",
+                participantId: undefined,
+            });
+        const before = await form();
+        const data = request();
+        expect(await updateConversation({ db, userId, data })).toMatchObject({
+            success: true,
+        });
+        const after = await form();
+        expect(after.currentRevision).toBeGreaterThan(before.currentRevision);
+        expect(after.questions[0].questionSlugId).not.toEqual(
+            before.questions[0].questionSlugId,
+        );
+        data.projectChange = {
+            expectedProjectSlug: "destination",
+            target: { kind: "project", projectSlug: "source" },
+        };
+        expect(await updateConversation({ db, userId, data })).toMatchObject({
+            success: true,
+        });
+        const returned = await form();
+        expect(returned.currentRevision).toBeGreaterThan(after.currentRevision);
+        expect(returned.questions[0].questionSlugId).toBe(
+            before.questions[0].questionSlugId,
+        );
     });
 
     it("moves atomically and publishes the assignment even if a translation wakeup fails", async () => {

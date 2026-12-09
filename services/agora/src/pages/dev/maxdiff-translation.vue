@@ -42,18 +42,11 @@
             @click="openDialog(item.slugId)"
           >
             <ZKHtmlContent
-              :html-body="item.title"
+              :html-body="getRankingItemDisplayHtml(item.displayContent)"
               :compact-mode="false"
               :enable-links="false"
-              content-role="title"
+              :collapsible="false"
             />
-            <div v-if="item.body !== null" class="candidate-body">
-              <ZKHtmlContent
-                :html-body="item.body"
-                :compact-mode="true"
-                :enable-links="false"
-              />
-            </div>
           </button>
         </div>
       </q-card-section>
@@ -103,7 +96,7 @@ import {
   type ComparisonCandidateDisplayItem,
   createComparisonCandidateDisplaySnapshot,
 } from "src/utils/comparisonCandidateDisplay";
-import { getRankingItemDisplayText } from "src/utils/translation/rankingItemDisplayText";
+import { getRankingItemDisplayHtml } from "src/utils/translation/rankingItemDisplayText";
 import { computed, ref, watch } from "vue";
 
 const { isActive } = usePageLayout({
@@ -121,11 +114,8 @@ const candidateSlugIds = ["item-a", "item-b", "item-c"] as const;
 const liveItems = computed<ComparisonCandidateDisplayItem[]>(() =>
   candidateSlugIds.map((slugId, index) => {
     const displayContent = getDisplayContent({ slugId });
-    const displayText = getRankingItemDisplayText({ displayContent });
     return {
       slugId,
-      title: displayText.title,
-      body: displayText.body,
       displayContent,
       externalUrl: index === 2 ? "https://github.com/zkorum/agora" : null,
     };
@@ -183,8 +173,7 @@ function getDisplayContent({
       status: "available",
       mode: "translated",
       content: {
-        title: translatedTitleBySlugId[slugId],
-        bodyHtml: `<p>Translated detail for ${slugId}.</p>`,
+        content: `<p>${translatedTitleBySlugId[slugId]}</p><p>Translated detail for ${slugId}.</p>`,
       },
       translationControl: {
         status: "completed",
@@ -200,8 +189,7 @@ function getDisplayContent({
     status: "available",
     mode: "original",
     content: {
-      title: originalTitleBySlugId[slugId],
-      bodyHtml: `<p>Original detail for ${slugId}.</p>`,
+      content: `<p>${originalTitleBySlugId[slugId]}</p><p>Original detail for ${slugId}.</p>`,
     },
     translationControl: {
       status: "not_requested",
@@ -284,8 +272,4 @@ watch(liveItemBySlugId, refreshCandidateSnapshot, { immediate: true });
   cursor: pointer;
 }
 
-.candidate-body {
-  margin-top: 0.75rem;
-  color: $color-text-weak;
-}
 </style>

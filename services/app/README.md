@@ -1,27 +1,14 @@
 # Agora Svelte app (`services/app`)
 
-SvelteKit home for Agora's landing page, resources and new shared product UI.
-The product entry point `/home` redirects to the localized `/projects` overview.
-Project creation is developed through a clearly marked, disposable mock API;
-real authentication and backend writes are not integrated yet.
-
-## Why SvelteKit?
-
-- **SSR + CSR**: Better first paint performance with server-side rendering, then client-side hydration
-- **Per-route control**: Configure prerendering, SSR, or CSR on a per-route basis
-- **Smaller bundles**: Svelte compiles away the framework - no runtime overhead
-- **Modern stack**: Tailwind CSS v4 + Bits UI (headless components) - clean slate, easy to maintain
-- **Future-ready**: Easy path to native apps via Tauri if needed
-- **Agent-friendly**: Simple file-based routing and explicit data flow - easy for AI coding agents
-
-The landing page is embedded in the app (not a separate static site) because features like "Explore Conversations" will need database access via SSR.
+SvelteKit frontend for Agora's public site and project workspace. Public content
+is prerendered; workspace routes use SSR and client-side navigation.
 
 ## Tech Stack
 
 - **Framework**: [SvelteKit](https://svelte.dev/docs/kit) with [Svelte 5](https://svelte.dev/docs/svelte) (runes)
 - **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) (CSS-first config)
 - **Components**: [Bits UI](https://bits-ui.com/) (headless, unstyled)
-- **i18n**: [Paraglide.js v2](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) (compile-time, type-safe)
+- **i18n**: [Paraglide.js v3](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) (compile-time, type-safe)
 - **Adapter**: `@sveltejs/adapter-netlify` (Netlify Frameworks API)
 
 ## Development
@@ -74,72 +61,253 @@ the upright face is preloaded through SvelteKit, while italics load on demand.
 No external font service or font-package dependency is required. See
 [`font provenance and regeneration`](src/lib/assets/fonts/albert-sans/README.md).
 
-## Product routes
+## Routes and mock storage
 
-- `/` remains the public landing page; visiting it does not redirect to the app.
-- `/home` redirects to `/projects`, preserving the selected language. Product
-  routes use the responsive app layout rather than the marketing header/footer.
-  It remains a stable entry point: the temporary 307 destination can later depend
-  on the user's context without changing existing entry links.
-- The `(agora)` route group separates the product layout without adding a URL
-  prefix. Future product routes can share that layout.
-- `/projects` hosts the overview and creation, with a centered creation action
-  when no projects exist. `/project/[projectSlug]` displays the result without
-  invented activities. Production features without a real API remain unavailable.
-  Populated desktop overviews place a compact creation button beside the heading;
-  the project grid contains only actual projects, not a creation placeholder card.
-- `/project/[projectSlug]/draft/[draftId]` is the activity workspace. In
-  development, open `/projects`, create or open a project, then choose an activity
-  type to open its draft. Unpublished edits stay on the page. Creating the
-  activity keeps its configuration in the mock workspace for this browser tab.
-  See the [activity design notes](ACTIVITY-DESIGN.md).
-- Mock-backed creation is enabled in development, or explicitly in staging with
-  **both** `VITE_STAGING=true` and `VITE_PROJECTS_MOCK=true`. It starts with no
-  projects, persists creations in the current tab's `sessionStorage`, and has
-  visible mock/reset controls. It does not simulate a real login or write to the
-  backend. Normal production refuses mock mode even if the mock flag is set.
+- `/` serves the public landing page. `/home` redirects to `/projects` (307),
+  preserving the language. The `(agora)` route group owns the product layout.
+- The project mock uses tab-local `sessionStorage`. Gathering and survey
+  responses stay in memory for the current workspace and account; neither is
+  written to storage or sent to the API. On **Participate**, project survey
+  answers apply across the project; activity answers apply only to that
+  activity. In the participant report, **My answers** opens the existing survey
+  drawer to answer outstanding questions, review saved answers, or withdraw
+  either response independently. Finishing closes the drawer; **Review** reopens
+  saved answers. The mock follows the activity’s participation setting or its
+  project default: account-required accepts email or phone, email verification
+  accepts email, and strong verification accepts phone only. Single-method
+  verification opens the contact field directly. Demo verification accepts
+  any six digits, sends no messages and lasts only for the current
+  in-memory session. **My answers** is under **Survey** in Mapping, Prioritizing
+  and Gathering. In Gathering, **Your response** opens the participant’s own
+  response. **Analysis** opens the report on **Responses**, where participants
+  can browse the collection when it’s public. **Analysis → Your response** shows
+  participants their own saved response, including in a private Gathering.
+  Both views offer **Survey** only when the project or activity has a survey
+  question. Facilitators see participant and response totals above the report
+  sections. After an activity closes, participants can still review and withdraw saved answers. Reloading
+  clears both responses. Viewing a report never requires completing a survey.
+  The bell beside each participant project or activity title opens local email
+  preferences even when onboarding does not ask. After demo email verification,
+  participants can set a project default, follow it, or override it for one
+  activity. Onboarding uses the same scoped choices. Neither the email address
+  nor the code is saved, no email is sent, and reloading clears the choices.
+  Quadratic voting shows participants their own submitted votes. The closed
+  Riverside example offers Raw votes and a published Plural Voting ranking based
+  on the activity's age-range question. The community selector changes scores
+  and ranks, never personal votes. **Learn more: Plural Voting** compares the
+  same two votes within one group and across two disjoint groups, and links to
+  the COCM paper and its nonnegative reference calculation. The facilitator
+  version also explains group sources and Closing vs Live rankings. The same
+  **Learn more** is available from the ranking overview as a page inside the
+  editor. Leaving that page returns to the unsaved ranking. In Setup or
+  Activity settings, the **Plural Voting** switch controls which community
+  rankings are offered. Switching it off shows Raw votes without deleting the
+  named rankings, their sources, or their default. Use a star beside a ranking
+  (including Raw) to change the default. The Add dialog starts starred; Edit
+  starts with the saved default state. Unstarring the current default on Save
+  makes Raw the default. Cancel leaves it unchanged. Open
+  **Project survey**, **This activity’s survey**, or **Linked Mapping’s survey** to add that survey’s eligible
+  questions, initially all checked. Opening a new ranking alone selects
+  nothing. **Select all** adds the survey’s current eligible questions.
+  **Clear all** removes every selection from that survey, including unavailable
+  questions and older versions, even while searching. Returning to a survey
+  keeps the draft selection, including an empty one. Editing a saved ranking
+  keeps its actual subset; newly authored questions are not added retroactively.
+  Search real prompts and answer options. **Answer options** previews the
+  configured choices, not participant answers. Only single-choice questions
+  are selectable; one question is enough.
+  Linked survey questions pin the Mapping, question ID and semantic version;
+  they require a real link to that Mapping in the same project. Choosing one
+  does not select the Mapping’s opinion groups. An unlinked QV has no linked survey.
+  **Mapping opinion groups** opens a separate searchable list. An eligible linked Mapping is
+  labeled and shown first, not preselected; the rest are sorted by title.
+  Saving activity edits opens **Review changes**. It lists just the fields,
+  rankings or content being saved. Cancel returns to the edits; **Save changes**
+  applies them. When saving a Plural Voting change, **Also close** appears
+  under the summary, checked for each open Mapping used by an enabled ranking.
+  The same option is available when creating or reopening a QV activity.
+  Uncheck a Mapping to keep it open. A Mapping used by several rankings or also
+  linked as the activity’s source appears only once.
+  **Selected only** filters the current list. Long lists render in batches;
+  search covers the whole list without requiring **Load more**.
+  **Back to ranking** or Escape
+  keeps those choices in the unsaved ranking. The starter project has
+  no project survey; add questions under **Participation & Access** on the
+  project page. The starter QV activity has optional age and location questions;
+  its published sample ranking uses age alone. An older tab gets the second
+  question once if its identified sample survey still matches the original
+  age-only template in the current language; unrecognized, customized or
+  removed surveys stay as they are. Rankings can overlap but cannot use the
+  exact same set of questions and Mappings. New
+  activities can add their own questions in **Activity settings → Survey**.
+  Facilitators can remove rankings and choose a default even after
+  close. New calculations omit missing or semantically changed questions and
+  Mappings without usable opinion groups, not the ballots. This is separate
+  from having a usable source that cannot group every voter. In Riverside,
+  both Raw and every saved Plural ranking use the same synthetic individual
+  allocations, including in older four-ballot tabs. Missing memberships do
+  not disable an option: unmatched credits count without a cross-group match.
+  Closing uses the fixture's original source versions and three-group Mapping;
+  Live uses the currently available pinned questions and served Mapping groups.
+  Neither calculation reads actual participant answers or personal votes.
+  Both rankings show the original votes for and against. **Sources** browses
+  the selected ranking’s configured inputs. Participants can inspect their own
+  saved answer without starting or editing a survey. Facilitators open the
+  authorized survey editor (read-only preview for a closed activity).
+  Selecting a Mapping first shows the opinion groups used by that ranking.
+  The synthetic Closing input pins the three-group Workshop frame; Live takes
+  the served candidate and its group sizes together. Group sizes describe the
+  Mapping, not the QV electorate. A separate link opens Mapping analysis.
+  An unlisted linked Mapping hides its title, survey prompts, links and overlap
+  from the participant report. It does not change the synthetic ranking's scores.
+  Coverage uses the eligible ballots in the capture: per usable source and,
+  when every configured source was used, across all sources. Omitted sources
+  have no measured overlap. If a positive cell is below the public threshold
+  in the margins, combined categories, or any observed source-presence
+  combination, no overlap figures or coverage hints are shown for that ranking.
+  Older stored
+  activities without a configuration keep Raw alone. Activities
+  without a published tally show no community scores. QV has no checkpoint timeline.
+- Participant statement drafts are saved on **Save draft**. Known guests and
+  signed-in users save to `localStorage` by user and conversation; visitors
+  without a user ID save to `sessionStorage` for the current tab. Typing alone
+  does not save a draft.
+- On the facilitator project page, select an activity title to edit it or open
+  its actions menu for shortcuts. Drafts offer **Preview**; published activities
+  offer participant-page actions and a confirmation to close or reopen the activity.
+  **Duplicate** is available in every activity menu. It opens an independent draft
+  in the same project using the saved setup and organizer seeds. Source links,
+  participant submissions and results are not copied.
+- **Preview** on a facilitator activity opens the participant ballot or response
+  form with the current Setup edits and seed content. Closed activities open
+  there too, with submissions disabled. Practice statements, votes, responses,
+  and survey answers last only until the preview closes. They never enter
+  participant History or community results, including when previewing a published activity.
+- `/history` shows projects and activities opened in the participant view.
+  In mock mode it starts with listed and unlisted examples. These appear as
+  **Visited** unless signed in to a registered account, which also previews
+  **Participated**. Examples are display-only: they are never saved or sent,
+  and a real visit replaces the example for that destination.
+  Submitting a response marks participation on this device; browsing,
+  opening a survey or preparing a draft does not. History stores identifiers,
+  timestamps and participation markers, **never** answers or preview links.
+  History does not call the API. Registered accounts keep separate histories
+  in this browser’s `localStorage`; guest and anonymous histories live only in
+  workspace memory and disappear on reload or identity change. History shows
+  at most 50 distinct destinations visited in the last 30 days. Expired entries
+  are omitted from reads and pruned when that account’s storage is next
+  accessed; nothing runs to erase browser storage while the app is closed.
+- `/notifications` shows a private API inbox for signed-in accounts and known
+  guests. Anonymous visitors see no Notifications link in production. In
+  workspace mock mode they can browse a sample inbox; its read state lives
+  only in memory and never goes to the API. Opening either inbox marks regular
+  notifications as read. Older entries load on scroll; the Add email reminder
+  stays pinned above them and still counts toward the badge.
+- A signed-in account menu shows the username and its avatar. Select the
+  identity to open **Settings → Account details** in the current workspace
+  (`?settings=account`); Back returns to the underlying page. Email and
+  masked phone numbers are displayed as text, not editable fields. In
+  Jamie’s preview, **Change username** updates the same account, and a
+  missing credential can be added with local verification only (any six
+  digits; no message is sent). **Add phone number** opens one focused
+  verification dialog, using the same searchable country picker, validated
+  number field and code input as phone sign-in. Typing an international prefix
+  such as `+34` selects its country before the whole number is valid. A shared
+  prefix such as `+1` needs more digits to distinguish its destinations.
+  Back from the code returns
+  to the number; Cancel returns to Account details. Existing credentials
+  cannot be replaced.
+  Account edits are in memory until reload or logout. The real-account
+  view never runs preview credential actions.
+- Language settings separate the display language used by the interface
+  from the languages the account understands. Only a registered login
+  (or Jamie’s explicit preview login) can see spoken languages. At least
+  one must be selected. A preview’s saved language choices survive a locale
+  reload in the same tab and are discarded on logout. Anonymous visitors
+  and known guests can use the display-language picker and legal links.
+- In workspace mock mode, **Organizations** in the
+  signed-in personal account menu opens `/organizations`. To use the sample
+  memberships, choose **Log in → Sign in as Jamie (local preview)**. The
+  **Memberships** and **Invitations** tabs each search by organization name.
+  Search stays in memory; Back from a review opened in **Invitations** returns
+  to that tab. Memberships offer grid and list views. A star marks the
+  default owner for new projects. The first eligible organization in creation
+  order is the initial default. Use another eligible organization’s **…** menu
+  to make it the default. Signing in as Jamie
+  selects a local account, not an API session. Only the selection persists
+  across tabs/reloads; logging out clears it. Real accounts never inherit
+  Jamie’s memberships or invites. A signed-out private deep link keeps its
+  URL behind the login gate; signing in does not accept an invitation.
+  `/organizations/[organizationSlug]` links to the private `/members`
+  roster, the admin-only `/profile` editor, and the listed public profile.
+  The shell’s Back link returns to the originating workspace entry, including
+  Notifications for an invitation opened there. A direct visit to
+  **My organizations** returns to **Projects** via `/home`; direct links to
+  nested pages use their canonical parent. The roster shows a synthetic email
+  only for memberships that shared it by accepting an invitation; historical
+  memberships need not have one. Only admins can invite, change roles, edit the
+  public profile, or remove members, and the last admin is protected. The incoming sample
+  invitation is available in both My organizations and Notifications. Its
+  email-compatible `/invitations/[invitationId]` URL opens a read-only review;
+  another account sees an unavailable message. Accepting
+  it activates membership; inviting someone never sends email. Repeating an
+  invitation to the same address for the same role keeps the original deadline.
+  Cancel a pending invitation before offering a different role. Memberships,
+  invitations, profile images and the optional new-project owner preference live
+  only in memory and reset on reload or account change. Pending offers expire
+  after seven days in an open preview. Only listed organizations where the
+  member can create projects are offered at creation; the unlisted personal
+  backing organization still owns its provisioned project, but is not a
+  membership-management destination. Project creation stores
+  the chosen owner separately from public credits and never switches accounts.
+- `/explore` lists public mock projects and listed projects in the current
+  workspace. **Active this week** uses sample counts of distinct contributors
+  over seven days, not visits or lifetime participation. The next shelf is
+  ordered by creation date and excludes only projects shown on the first shelf.
+  Each discovery shelf previews two entries on narrow screens and four at the
+  workspace `md` breakpoint. When more exist, the heading links to `/explore/active`,
+  `/explore/new` or `/explore/organizations`. Only these full lists append six
+  more entries when the end approaches, with a Load more fallback for browsers
+  without IntersectionObserver. `?previews=2` preserves the narrow-screen
+  exclusion on the New list; a direct link defaults to four. The organizations
+  list filters the full set by displayed name (`?q=…`) before pagination.
+  Search and organization profiles use the full directory. Search
+  opens `/explore/search` with the query and selected tab in the URL.
+  `/explore/organizations/[organizationSlug]` lists only explicit public
+  credits. Its project filter and layout do not change the main directory.
+  The participant page remembers Explore only for same-tab navigation; clean
+  links opened independently return to History. Imported previews are never
+  directory entries. Explore has no backend integration.
+- On the Mapping participant page, **Copy link** opens the exact statement in
+  the portable public example. Tab-local submissions have no shareable link.
+  Participants can edit or delete their own local submissions; those changes
+  do not rewrite published analysis. Reporting a demo statement does not send
+  a report to moderators. Only an adapter supplying a real opinion slug and a
+  signed-in, registered session may submit to the opinion-report API.
+- The mock is enabled in development; staging requires both
+  `VITE_STAGING=true` and `VITE_PROJECTS_MOCK=true`. Production disables it.
+- In the mock workspace, **Project settings** and published **Activity settings**
+  have an **Email updates** section. The **Create update** and **Sent updates**
+  tabs switch between the composer and history. **Test and review** prepares
+  the recipient preview before the facilitator confirms sending.
+  In the project composer, facilitators can search for individual published
+  activities or select them all, up to 1,000 per update. The mail shortcut next
+  to Settings opens this project composer; on a published activity it preselects
+  that activity without locking the audience. Only the composer opened from
+  Activity settings or its sent list keeps the audience fixed. Neither tests
+  nor confirmations send email.
+  Unsent edits stay on the page and are guarded when leaving. Simulated history
+  stays in the anonymous workspace session or, for an identified account, in
+  that account’s tab-local session storage. History keeps the newest 50 updates;
+  long messages and large activity lists can reach the tab-storage budget sooner.
 
-The product shell reuses `WorkspaceSidebar`, `WorkspaceNavigationItem` and
-`AccountMenu` in desktop navigation, the mobile drawer and component stories.
-The sidebar follows Figma's Navigation section (`24105:142114`), including the
-196px expanded and 69px collapsed widths. Its icon assets are local exports of
-that design, not replacement glyphs.
-
-**Settings** in the sidebar footer (or the mobile navigation drawer) is available
-before login. It contains the interface language, privacy policy, terms of service
-and community guidelines, with a link to the product roadmap. Account controls appear
-only when the shell has a signed-in identity. Settings for a particular project
-or activity are opened from that project or activity.
+Sign-in uses the HTTP API.
 
 **Temporary legal-page ownership:** The Vue app (`services/agora/src/pages/legal/`)
 owns the published privacy policy, terms of service and community guidelines.
-All three documents open as sections inside Svelte Settings. Each section links to
-the published version until its local copy is ready. Before launch, replace the
-placeholders with the current text and translations. Before
-deploying Svelte on the Vue app’s domain or retiring Vue, verify that the
-public `/legal/privacy/`, `/legal/terms/` and `/legal/guidelines/` URLs still
-work without login.
-
-The project list starts expanded. Projects is an ordinary navigation link;
-only its disclosure control changes list expansion. That choice survives
-navigation, closing the mobile drawer and responsive layout changes. With many
-projects, the project list scrolls internally while Participate, notifications
-and account controls remain visible. Mobile project links have larger touch
-targets and clearer spacing than the compact desktop reference.
-Short windows use tighter vertical spacing without shrinking touch targets.
-Below 480px height, the navigation itself can scroll as an accessibility
-fallback, so no controls are clipped.
-
-On mobile, project detail uses one compact back/settings/share header instead of
-stacking the global navigation bar above it. The projects overview retains its
-navigation header. The **New project** and **New activity** buttons float on
-mobile and sit inline at `md` and above; their labels and styling stay the same.
-
-The account menu always represents the individual user. Organization management
-does not switch the signed-in identity: organizations publish projects but cannot
-participate in conversations. The organization to publish from belongs in project
-creation, not in login or the account menu. Real authentication and project
-creation are not wired yet; production shows no fabricated user or projects.
+Svelte Settings links there until local text and translations are ready. When
+migrating the domain, preserve unauthenticated access to `/legal/privacy/`,
+`/legal/terms/` and `/legal/guidelines/`.
 
 ### Data access and rendering
 
@@ -191,15 +359,20 @@ the normal application routes and Playwright suite, not a separate gallery.
 `ui/agora/` contains controlled presentation components: they display values and
 emit user actions. Reusable compositions in `components/agora/` own local
 interaction state; calculations belong in small `logic/agora/` functions.
+Use `WorkspacePageHeading` for workspace page titles. Keep it in the scrolling
+content, outside sticky controls or reminders. It renders the H1 and supplies
+the same localized title to the top bar when the heading scrolls out of view.
+Pass a numeric `count` separately when the full heading needs a badge; it
+doesn’t become part of the compact title.
+
 Storybook supplies fixtures to those same source compositions, not a separate
 implementation of their behaviour. For quadratic allocation, changing a row
 updates the shared budget state and remaining-credit display; the presentation
 component owns the sticky balance/submit footer. Submission and persistence
 remain outside this preview.
 
-The participation and analysis compositions receive typed data props;
-data is supplied at their entry points. Keep temporary data in `mock-data.ts`,
-not embedded in reusable UI or duplicated in a preview implementation.
+Participation and analysis components receive typed props from their callers.
+Keep story fixtures in `mock-data.ts` and workspace examples in `api/agora/mock/`.
 
 ### Production boundary
 
@@ -244,22 +417,19 @@ production application route. Start Storybook before using its MCP tools.
 ## Dependency and Build Notes
 
 - SvelteKit configuration lives in `vite.config.ts`; Kit 3 no longer uses `svelte.config.js`.
-- Kit 3.1.1, Netlify adapter 7.0.1 and enhanced-img 1.0.0 are pinned to the reviewed migration versions. Keep the existing five-day dependency release-age policy.
-- Kit 3.1.1 declares TypeScript `^6.0.0`. Do not upgrade to TypeScript 7 without checking the framework/tooling peer ranges first.
+- Framework and adapter pins follow the five-day dependency release-age policy.
+- Kit 3.4.0 requires TypeScript `^6.0.0` and typescript-eslint 8.73.0 requires `<6.1.0`. Keep TypeScript on 6.0 until both support 7.
 - Netlify output uses `.netlify/v1/`; prerendered pages and client assets remain in `build/`. Local Netlify CLI previews require CLI 17.31.0 or later.
 - Use `SENTRY_UPLOAD_SOURCEMAPS=false VITE_STAGING=true pnpm build` for local build verification without publishing source maps or runtime telemetry. Normal production builds retain source-map uploads. Server instrumentation is disabled during builds, development and staging.
 - Run `pnpm check`, unit tests and builds sequentially: these commands can regenerate the same Paraglide output.
 - Bits UI currently uses Kit-independent exports from Runed 0.35.1. Runed's optional Kit peer range still targets Kit 2; its separate `runed/kit` helpers have incompatible navigation options and are blocked by ESLint. The peer warning is retained rather than declaring unsupported compatibility through an override.
-- Security overrides in `pnpm-workspace.yaml` update typography's selector parser
-  and the affected Minimatch toolchain paths. Import-X is pinned to 4.18.0
-  because older versions import `makeRe`, removed in Minimatch 11. Keep the
-  compatibility checks and audit clean of moderate-or-higher advisories when
-  revisiting these overrides. The low-severity `deepmerge` advisory currently has
-  no patched upstream release; it is not suppressed or hidden by a downgrade.
+- Security overrides in `pnpm-workspace.yaml` cover typography's selector parser,
+  Minimatch 10 callers, the OpenAPI generator's YAML parser and UCAN's Ed25519
+  plugin. Check `pnpm audit` against an override-free resolution when revisiting them.
 
 ### Sentry 11
 
-- `@sentry/sveltekit` is pinned to **11.11.0**, eligible under the five-day policy.
+- `@sentry/sveltekit` is pinned to **11.16.0**, eligible under the five-day policy.
   Its bundler dependency supplies patched Glob 14 directly; no Glob override or
   old `@sentry/cli` build-script allowance is needed.
 - The build plugin comes from `@sentry/sveltekit/vite`. Source-map options are
@@ -281,8 +451,13 @@ production application route. Start Storybook before using its MCP tools.
 - `browser-targets.ts` shares JavaScript/CSS transform targets between the app
   and Storybook: ES2020, Chrome 86, Firefox 91 and Safari/iOS Safari 15. Safari 14
   is no longer an SDK-supported target. Existing Tailwind 4 native CSS browser
-  requirements still apply; build targets do not provide runtime polyfills.
-  Node engines and Netlify's Node 24.22.1 already satisfy Sentry 11's requirements.
+  requirements still apply. `html-to-text` is pinned to 9.0.5, matching shared
+  and Vue: version 10 requires ES2022 built-ins even to initialize the shared
+  converter. For `sanitize-html`'s parser, the app and Storybook use Rolldown
+  to replace `Object.hasOwn` with an import of `hasown` without patching globals.
+  The app and Storybook load a grapheme-segmentation polyfill only on browsers
+  without `Intl.Segmenter`, so rich-text limits count characters consistently.
+  The app and Netlify use Node 26.13.1, which satisfies Sentry 11's requirements.
 
 ## Project Structure
 
@@ -409,7 +584,9 @@ TypeScript and Svelte rather than assuming generic plugin coverage.
   imports whose paths can be evaluated statically: literals, templates,
   concatenations and constant bindings. Explicit Vite glob paths are also
   checked. Source JS and rune modules are included.
-- Source imports stay in this app or canonical `services/shared/src` code. UI
+- Source imports stay in this app, canonical `services/shared/src` code, or
+  the UCAN contract and phone-number type policy in `services/shared-app-api/src/ucan`
+  and `services/shared-app-api/src/phone.ts`. UI
   cannot depend on feature components, application state or server code; pure
   logic cannot depend on UI, state, server code or navigation APIs. State cannot
   depend on UI/components/server code. Library layers cannot depend on routes.
@@ -417,9 +594,10 @@ TypeScript and Svelte rather than assuming generic plugin coverage.
   feature's folders. Tests can inspect layers directly.
 - Svelte checks require TypeScript on script blocks, explicit native button
   types, safe new-tab links and SSR-safe top-level browser access, including Kit 3
-  `$app/env` guards. Debug tags/inspection are errors. The only raw-HTML exception
-  is the existing repository-owned Markdown renderer in the resource `[slug]`
-  page—not every resource subroute.
+  `$app/env` guards. Debug tags/inspection are errors. Raw HTML is restricted to
+  the resource `[slug]` page's repository-owned Markdown, the sanitized project
+  description in project detail, and the Prioritizing item component, which
+  sanitizes every document with the shared output allowlist.
 
 `pnpm test:unit --run eslint/app-policy.test.ts` checks the effective configuration
 against allowed code and regression/bypass cases, outside production source.
@@ -634,6 +812,11 @@ configured. Do not add another test stack by default. Storybook is local tooling
 not a production deployment. Use semantic Playwright queries for integration,
 keyboard/focus, responsive/RTL and scrolling regressions.
 
+When a browser test locates a control by its translated name or checks a
+notification, use the page locale’s `messages/*.json` entry. For messages with
+parameters, call the generated Paraglide function with the expected values.
+Keep fixture content and user-entered text literal.
+
 ### Testing File Patterns
 
 Use **`.test.ts`** consistently, not `.spec.ts`. Runner configuration separates
@@ -806,57 +989,113 @@ For production deployment, configure:
 - `ORIGIN` - The app's public URL (required for SSR)
 - `VITE_SENTRY_ENABLED=true` - Opt in to production Sentry reporting at build time. Netlify sets this only for its production context; leave it unset for local builds and tests.
 
-## Scope
+## OpenAPI client
 
-This service owns the public landing and content experience:
+`openapi-ts.config.ts` generates a Fetch SDK, TypeScript wire types and Zod response validators from
+`../api/openapi-zkorum.json` into `src/lib/api/generated/`. This directory belongs
+to the generator; keep handwritten feature code outside it. The app build consumes
+the checked-in output and does not require a running API or Docker.
 
-| Feature               | Status      |
-| --------------------- | ----------- |
-| Landing page          | ✅ Complete |
-| Blog                  | ✅ Complete |
-| Explore conversations | 🔜 Planned  |
+- **Changed a shared DTO?** Edit canonical source, run `make sync` from the root,
+  and let the development API emit the updated spec. Sync does not generate SDKs.
+- **Changed the spec?** Run `make generate` for all clients. `make dev-generate`
+  watches the spec and the Svelte generator config.
+- **Working on Svelte generation only?** Run `make generate-svelte` from the root
+  or `pnpm generate:api` here. Include the generated changes with the input change.
 
-## Future: API Client Strategy
+Import operations from `#lib/api/generated/sdk.gen.js` and types from
+`#lib/api/generated/types.gen.js`. Operations require an explicit client so
+SvelteKit callers can supply request-scoped `fetch` rather than share credentials
+through a module singleton. Generate the HTTP contract only: a POST can be a
+read or a write, so cache and retry behavior belong to the consuming feature.
 
-### Recommended: @hey-api/openapi-ts
+SDK operations validate successful JSON payloads with a declared response schema.
+Use the SDK result directly; don't import a shared DTO or repeat `.parse()` in
+the feature. Timestamps stay strings on the wire. A validation error means the
+payload did not match the contract, not that the API was unreachable.
+`createApiClient` rejects a non-JSON or explicitly empty success when an operation
+expects validated JSON. The realtime stream needs validation per event.
 
-Modern generator (used by Vercel, PayPal) to replace `openapi-generator-cli`:
+Create a client per SvelteKit request with `createApiClient({ apiOrigin, fetch })`,
+passing the load event's `fetch`. Browser callers can pass `window.fetch`.
+For signed requests, supply `authorizationFor(request)`, which returns the full
+Authorization header value for the final request URL and method.
 
-- ✅ **Zod schemas** directly from OpenAPI (no manual Zod!)
-- ✅ **TanStack Query hooks** (plugin)
-- ✅ **Fetch-based client** (not axios)
-- ✅ **Tree-shakeable** (only import what you use)
+For device-authenticated browser calls use
+`createBrowserSessionClient({ apiOrigin, audience, fetch })`. It loads the UCAN
+signer on the first signed request. The signer uses the same origin-scoped
+IndexedDB keys, cross-tab lock and RSA DID encoding as Vue. Each request gets a
+fresh nonce and a 30-second token scoped to its path, method and API audience.
+Private keys stay in the browser. A different origin has its own device identity.
 
-Use the [Fastify plugin](https://heyapi.dev/openapi-ts/plugins/fastify) for backend integration.
+To try sign-in locally, run `make dev-api` and `make dev-landing` from the repo
+root in separate terminals. Open `/projects` at the URL printed by Vite
+(normally `http://localhost:5173`) and click **Log in**. For email, use the code
+printed in the API terminal. Local phone delivery does not send an SMS or print
+a code: use a number in the API's `SPECIALLY_AUTHORIZED_PHONES` that is allowed
+by its [phone policy](../api/README.md#phone-country-policy), and enter its
+six-digit `TEST_CODE` (`000000` by default). When the API requires
+Turnstile, configure the corresponding public `VITE_TURNSTILE_SITE_KEY` in
+this app. Development Fastify accepts the default Vite origin.
+To inspect signing alone, open `/dev/session` and click **Check session**.
+The dev page defaults to `http://127.0.0.1:8084` and
+`did:web:localhost%3A8084`; override `VITE_API_ORIGIN` and `VITE_BACK_DID` if needed.
 
-### Future Architecture
+The product workspace uses the same development defaults. For a deployed build,
+set **both** `VITE_API_ORIGIN` (an HTTPS origin) and `VITE_BACK_DID` (the
+audience Fastify accepts), and allow the workspace origin in the API's CORS
+configuration. Without those settings product sign-in is unavailable. Keys are
+origin-local; pointing two different frontends at the same API does not share
+their device sessions.
 
-```
-src/lib/
-├── api/                    # Generated by @hey-api/openapi-ts
-│   ├── client.ts           # Fetch client
-│   ├── schemas/            # Generated Zod schemas
-│   ├── services/           # Generated API functions
-│   └── types.ts            # Generated TypeScript types
-├── api-hooks/              # TanStack Query wrappers
-└── ...
-```
+The workspace shares one in-memory active-session query across navigation.
+It stays fresh for 30 seconds and refreshes stale data on focus or reconnect.
+A failed refresh keeps the last confirmed account. **Log in** reuses fresh
+data or joins one session check, then shows the account or opens sign-in.
+A `401` on another signed request rechecks the session without replaying the
+request; a `403` or network failure does not trigger sign-in. An explicit identity
+transition resets that query and cancels stale reads before displaying the
+new session. For UCAN, Fastify will not sign a retired registered device back
+in. On explicit sign-in from that state, the browser checks that key's status
+again and replaces it only if it is still current and retired.
 
-**Barrel files exception:** For generated API code, barrel files are OK (generated code is tree-shakeable by design).
+Private workspace routes set `requiredIdentity` in page data: `"registered"`
+for facilitator drafts or `"known-device"` for notifications, which guests
+can also receive. The layout keeps the requested URL while sign-in completes.
+Mock previews omit this requirement. Fastify authorizes protected data and actions.
 
-### Shared Code if API Usage Grows
+The **Login / Sign up** flow (`24306:3050`) distinguishes logging in from
+creating an account. Phone availability follows the API policy for the
+selected intent. The dialog sends each OTP request directly so neither the
+contact details, code, nor SMS challenge token enters the shared query or
+mutation cache. On the username screen, shuffle suggests a name; only
+Confirm saves it.
 
-If this service needs more backend API access, keep the shared surface small:
+The first read is `fetchFeedHead({ client, sortAlgorithm: "new", signal })`.
+Use the development Fastify origin (normally `http://localhost:8084`) or run
+`pnpm dev:api-scenario unavailable reset slow ok` in `services/app` and use
+`http://127.0.0.1:4184`. Each valid feed-head POST consumes one step: HTTP 503,
+a dropped connection, a one-second delay, or immediate success. After the last
+step the scenario serves successful reads until stopped.
 
-| Keep                             | Delete                               |
-| -------------------------------- | ------------------------------------ |
-| SSE types (~67 lines)            | Zod schemas (generated from OpenAPI) |
-| Language utilities (~40 lines)   | UCAN/DID auth (deprecated)           |
-| Consensus algorithms (~60 lines) |                                      |
-| HTML sanitization (~80 lines)    |                                      |
-| Polis URL validation (~35 lines) |                                      |
+To inspect contextual recovery, start `pnpm dev:api-scenario unavailable unavailable ok`,
+then in another terminal run `VITE_API_ORIGIN=http://127.0.0.1:4184 pnpm dev`
+and open `/dev/feed-head`. The anonymous feed-head query retries a transient
+failure once; **Retry** sends a fresh request, and a failed refresh keeps the
+last successful result visible. Contract failures are not retried. If a
+`Retry-After` delay exceeds five seconds, the section offers manual Retry instead
+of keeping a spinner up. The standalone scenario and page are for development.
+Run `pnpm test:api-recovery` for the browser check, including an offline refresh.
 
-**SSE types stay as shared TypeScript** - OpenAPI doesn't handle Server-Sent Events well. No AsyncAPI needed for current scope (4 event types).
+`src/lib/api/email-sign-in.ts` uses the generated email operations. Requesting or
+verifying a code is an explicit mutation with no offline queue or automatic retry.
+If verification may have committed but its reply is lost or invalid, the client
+checks the same device's session once. Only an active, registered session with
+the requested email confirms access. An inconclusive result can be checked again
+without resubmitting the OTP; it does not establish account merge or logout.
+
+The browser-local projects demo is separate from this SDK; see its
+[HTTP cutover and removal criteria](src/lib/api/agora/README.md#keep--replace--delete).
 
 ## License
 

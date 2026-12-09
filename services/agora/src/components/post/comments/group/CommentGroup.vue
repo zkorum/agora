@@ -60,7 +60,6 @@
         :editing-opinion-slug-id="editingOpinionSlugId"
         @edit-opinion="emit('editOpinion', $event)"
         @deleted="deletedComment(commentItem.opinionSlugId)"
-        @muted-comment="mutedComment()"
       />
     </ZKCard>
   </div>
@@ -104,7 +103,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   deleted: [opinionSlugId: string];
   editOpinion: [request: OpinionEditRequest];
-  mutedComment: [];
 }>();
 
 const { t } = useComponentI18n<CommentGroupTranslations>(
@@ -222,13 +220,6 @@ async function focusCommentById(commentId: string): Promise<void> {
  */
 function deletedComment(opinionSlugId: string): void {
   emit("deleted", opinionSlugId);
-}
-
-/**
- * Emits muted comment event
- */
-function mutedComment(): void {
-  emit("mutedComment");
 }
 </script>
 

@@ -4,17 +4,21 @@
   import Icon from "$ui/shared/icon.svelte";
   import MobileNavDrawer from "$ui/shared/mobile-nav-drawer.svelte";
 
-  import type { WorkspaceNavigationProps } from "./view-types.js";
+  import type {
+    WorkspaceLoginTarget,
+    WorkspaceNavigationProps,
+  } from "./view-types.js";
   import WorkspaceSidebar from "./workspace-sidebar.svelte";
 
   let {
     projectsExpanded = $bindable(true),
     onsettings,
+    onlogin,
     ...sidebarProps
   }: WorkspaceNavigationProps & { projectsExpanded?: boolean } = $props();
   let open = $state(false);
   let trigger = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(null);
-  let settingsRequested = false;
+  let afterClose: ((opener: HTMLElement) => void) | undefined;
 </script>
 
 <Button
@@ -38,11 +42,11 @@
     onCloseAutoFocus(event: Event) {
       if (trigger) {
         event.preventDefault();
-        if (settingsRequested) {
-          settingsRequested = false;
-          onsettings(trigger);
-        } else {
-          trigger.focus({ preventScroll: true });
+        trigger.focus({ preventScroll: true });
+        if (afterClose) {
+          const action = afterClose;
+          afterClose = undefined;
+          action(trigger);
         }
       }
     },
@@ -51,12 +55,32 @@
   {#snippet navigation()}
     <WorkspaceSidebar
       {...sidebarProps}
+      accountActions={sidebarProps.accountActions && {
+        ...sidebarProps.accountActions,
+        rememberSettingsOpener() {
+          if (trigger)
+            sidebarProps.accountActions?.rememberSettingsOpener?.(trigger);
+        },
+      }}
       bind:projectsExpanded
       mobile
       onsettings={() => {
-        settingsRequested = true;
+        afterClose = onsettings;
         open = false;
       }}
+      onlogin={onlogin &&
+        (({ opener }: WorkspaceLoginTarget) => {
+          const drawer = opener.closest('[role="dialog"]');
+          onlogin({
+            opener,
+            afterCheck(present) {
+              if (!open || !drawer?.isConnected || !trigger?.isConnected)
+                return;
+              afterClose = present;
+              open = false;
+            },
+          });
+        })}
       collapsed={false}
       ontoggle={() => undefined}
       onfollow={() => (open = false)}

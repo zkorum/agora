@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zodSlugId } from "./types/zod-slug-id.js";
+import { countUnicodeCodePoints, isPostgresText } from "./shared.js";
 
 import {
     MAX_GATHERING_FIELDS,
@@ -7,12 +8,10 @@ import {
     MAX_SEED_GATHERING_RESPONSES_PER_CREATION,
 } from "./gatheringLimits.js";
 
-// PostgreSQL text cannot store NUL. Reject lone surrogates too, rather than
-// silently replacing user text when the driver encodes it as UTF-8.
 export const gatheringText = z
     .string()
     .refine(
-        (value) => !value.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(value),
+        isPostgresText,
         "Gathering text must contain valid Unicode without NUL",
     );
 
@@ -34,16 +33,11 @@ export const gatheringResponseFormat = z
             fields.length,
         "Duplicate field identity",
     );
-export const gatheringAnswerInput = z
+const gatheringAnswerInput = z
     .object({
         fieldId: z.uuid(),
-        value: gatheringText
-            .max(MAX_GATHERING_TEXT_LENGTH * 2)
-            .refine(
-                (value) =>
-                    Array.from(value).length <= MAX_GATHERING_TEXT_LENGTH,
-                "Gathering answer exceeds character limit",
-            ),
+        // The response-wide code-point budget below also bounds each answer.
+        value: gatheringText.max(MAX_GATHERING_TEXT_LENGTH * 2),
     })
     .strict();
 export const gatheringAnswers = z
@@ -54,7 +48,16 @@ export const gatheringAnswers = z
             new Set(answers.map((answer) => answer.fieldId)).size ===
             answers.length,
         "Duplicate answer field",
-    );
+    )
+    .refine((answers) => {
+        let remaining = MAX_GATHERING_TEXT_LENGTH;
+        for (const { value } of answers) {
+            if (value.length > remaining * 2) return false;
+            remaining -= countUnicodeCodePoints(value);
+            if (remaining < 0) return false;
+        }
+        return true;
+    }, "Gathering response exceeds character limit");
 export const gatheringVisibility = z.enum(["everyone", "facilitators"]);
 export const gatheringCreation = z.discriminatedUnion("gatheringMode", [
     z
@@ -122,7 +125,7 @@ export function createGatheringAnswerParser(
             if (field.required && value.trim().length === 0) {
                 throw new Error("Required Gathering answer missing");
             }
-            if (Array.from(value).length > field.characterLimit) {
+            if (countUnicodeCodePoints(value) > field.characterLimit) {
                 throw new Error("Gathering answer exceeds character limit");
             }
             return { fieldId: field.fieldId, value };

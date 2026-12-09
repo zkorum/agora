@@ -33,6 +33,12 @@ a repeated provider call; database publication is protected by ownership and uni
 This worker does not activate analysis snapshots. Analysis first-pass enrichment and snapshot
 activation continue to use the separate analysis-worker pipeline.
 
+Prioritizing translations require the V0120 upgrade and the item-version document backfill.
+New work translates the full eligible document and stores sanitized HTML with derived plain text.
+Fresh legacy translations are reused. For HTML beyond the provider's single-input limit, the
+worker retains the markup locally, translates batches of text segments, and reassembles the
+document before publication. A failed batch does not publish a partial translation.
+
 ### Lease, retry, and database settings
 
 All settings below use the `CONTENT_TRANSLATION_WORKER_` prefix:

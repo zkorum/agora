@@ -1,8 +1,9 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { getLocale } from "#lib/paraglide/runtime.js";
   import {
     createProjectAttributionDraft,
     type ProjectAttributionDraft,
@@ -13,6 +14,8 @@
     projectLanguageSchema,
     type ProjectOrganization,
   } from "$logic/agora/project-creation.js";
+  import { getDisplayLanguageItems } from "$logic/shared/display-language.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import Combobox from "$ui/shared/combobox.svelte";
   import Disclosure from "$ui/shared/disclosure.svelte";
@@ -26,29 +29,39 @@
     MAX_LENGTH_NAME_CREATOR,
   } from "../../../../../shared/src/shared.js";
   import ProjectOrganizationPicker from "./project-organization-picker.svelte";
-  import {
-    projectAttributionRoleLabels,
-    projectLanguageLabels,
-    projectLanguageSearchText,
-  } from "./project-presentation.js";
+  import { projectAttributionRoleLabels } from "./project-presentation.js";
 
   let {
+    id,
+    errors,
     drafts = $bindable(),
     organizations,
     direction,
     disabled,
   }: {
+    id: string;
+    errors?: ReadonlyMap<string, string>;
     drafts: ProjectAttributionDraft[];
     organizations: readonly ProjectOrganization[];
     direction: "ltr" | "rtl";
     disabled: boolean;
   } = $props();
 
-  const id = $props.id();
+  const expandedDetails = new SvelteSet<number>();
+  export function revealErrors(): void {
+    for (const draft of drafts) {
+      if (
+        draft.source === "external" &&
+        ["description", "websiteUrl", "imagePath"].some((field) =>
+          errors?.has(`${id}-${field}-${draft.id}`),
+        )
+      )
+        expandedDetails.add(draft.id);
+    }
+  }
   let nextId = 0;
   const alternateDrafts = new SvelteMap<number, ProjectAttributionDraft>();
   const roleLabels = $derived(projectAttributionRoleLabels());
-  const languageLabels = $derived(projectLanguageLabels());
   const sourceItems: SelectItem<ProjectAttributionDraft["source"]>[] = $derived(
     [
       {
@@ -58,12 +71,11 @@
       { value: "external", label: m.project_create_credit_external() },
     ],
   );
-  const languageItems: SelectItem<ProjectLanguageCode>[] = $derived(
-    projectLanguageSchema.options.map((value) => ({
-      value,
-      label: languageLabels[value],
-      searchText: projectLanguageSearchText[value],
-    })),
+  const languageItems = $derived(
+    getDisplayLanguageItems({
+      displayLocale: getLocale(),
+      codes: projectLanguageSchema.options,
+    }),
   );
 
   function hasExistingCredit({
@@ -114,9 +126,15 @@
     document.getElementById(`${id}-name-${draft.id}`)?.focus();
   }
 
-  function removeCredit(id: number): void {
-    drafts = drafts.filter((draft) => draft.id !== id);
-    alternateDrafts.delete(id);
+  async function removeCredit(index: number) {
+    alternateDrafts.delete(drafts[index].id);
+    expandedDetails.delete(drafts[index].id);
+    drafts = drafts.filter((_, position) => position !== index);
+    const adjacent = drafts.at(index) ?? drafts.at(-1);
+    await tick();
+    document
+      .getElementById(adjacent ? `${id}-name-${adjacent.id}` : `${id}-add`)
+      ?.focus();
   }
 
   function changeSource({
@@ -154,8 +172,10 @@
       "
       {disabled}
     >
-      <legend class="px-1 text-[15px] font-semibold text-ink-dark"
-        >{m.project_create_credit_label({ number: index + 1 })}</legend
+      <legend class="px-1 text-base font-semibold text-ink-dark"
+        >{m.project_create_credit_label({
+          number: formatExactAmount(index + 1),
+        })}</legend
       >
       <div
         class="
@@ -165,6 +185,8 @@
       >
         {#if draft.source === "organization"}
           <ProjectOrganizationPicker
+            inputId={`${id}-name-${draft.id}`}
+            error={errors?.get(`${id}-name-${draft.id}`)}
             {organizations}
             {direction}
             label={m.project_create_credit_existing()}
@@ -188,6 +210,7 @@
         {:else}
           <Field
             label={m.project_create_credit_name()}
+            error={errors?.get(`${id}-name-${draft.id}`)}
             bind:value={draft.displayName}
             inputProps={{
               id: `${id}-name-${draft.id}`,
@@ -219,6 +242,8 @@
           dir={direction}
           items={getRoleItems(draft)}
           label={m.project_create_credit_role()}
+          error={errors?.get(`${id}-role-${draft.id}`)}
+          triggerProps={{ id: `${id}-role-${draft.id}` }}
           placeholder={m.project_create_credit_role()}
           value={draft.role}
           onValueChange={(
@@ -231,13 +256,24 @@
         />
       </div>
       {#if draft.source === "external"}
-        <Disclosure label={m.project_create_credit_additional_details()}>
+        <Disclosure
+          label={m.project_create_credit_additional_details()}
+          bind:open={
+            () => expandedDetails.has(draft.id),
+            (open: boolean) => {
+              if (open) expandedDetails.add(draft.id);
+              else expandedDetails.delete(draft.id);
+            }
+          }
+        >
           <div class="grid gap-3 pt-2">
             <Field
               label={m.project_create_credit_description()}
+              error={errors?.get(`${id}-description-${draft.id}`)}
               bind:value={draft.description}
               multiline
               textareaProps={{
+                id: `${id}-description-${draft.id}`,
                 disabled,
                 rows: 2,
                 maxlength: MAX_LENGTH_DESCRIPTION_CREATOR,
@@ -245,15 +281,25 @@
             />
             <Field
               label={m.project_create_credit_website()}
+              error={errors?.get(`${id}-websiteUrl-${draft.id}`)}
               bind:value={draft.websiteUrl}
               placeholder="https://"
-              inputProps={{ disabled, inputmode: "url" }}
+              inputProps={{
+                id: `${id}-websiteUrl-${draft.id}`,
+                disabled,
+                inputmode: "url",
+              }}
             />
             <Field
               label={m.project_create_credit_image()}
+              error={errors?.get(`${id}-imagePath-${draft.id}`)}
               bind:value={draft.imagePath}
               placeholder="https://"
-              inputProps={{ disabled, inputmode: "url" }}
+              inputProps={{
+                id: `${id}-imagePath-${draft.id}`,
+                disabled,
+                inputmode: "url",
+              }}
             />
             <Combobox
               type="single"
@@ -276,16 +322,17 @@
         variant="quiet"
         class="gap-2 self-start"
         {disabled}
-        onclick={() => {
-          removeCredit(draft.id);
-        }}
+        onclick={() => removeCredit(index)}
       >
         <Icon name="close" size={16} />
-        {m.project_create_remove_credit({ number: index + 1 })}
+        {m.project_create_remove_credit({
+          number: formatExactAmount(index + 1),
+        })}
       </Button>
     </fieldset>
   {/each}
   <Button
+    id={`${id}-add`}
     variant="quiet"
     class="gap-2 self-start"
     {disabled}

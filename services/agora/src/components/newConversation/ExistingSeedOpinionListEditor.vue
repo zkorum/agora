@@ -91,6 +91,17 @@
           </template>
         </div>
       </div>
+      <p
+        v-if="
+          editable &&
+          !opinion.deleted &&
+          !opinion.editing.allowed &&
+          !errors.has(opinion.slugId)
+        "
+        class="editing-restricted"
+      >
+        {{ restrictionMessage(opinion.editing.reason) }}
+      </p>
       <p v-if="errors.has(opinion.slugId)" class="statement-error" role="alert">
         {{ errors.get(opinion.slugId) }}
       </p>
@@ -106,7 +117,7 @@
         :show-toolbar="true"
         :single-line="false"
         :disabled="disabled"
-        :max-length="MAX_LENGTH_OPINION"
+        :max-length="getRichTextCharacterLimit(validationMode)"
         :show-character-count="true"
         min-height="3rem"
         @update:model-value="
@@ -139,7 +150,7 @@ import ZKHtmlContent from "src/components/ui-library/ZKHtmlContent.vue";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { editSeedOpinionsTranslations } from "src/pages/conversation/[conversationSlugId]/edit/seed/index.i18n";
 import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "src/shared/seedOpinions";
-import { MAX_LENGTH_OPINION } from "src/shared/shared";
+import { getRichTextCharacterLimit } from "src/shared/shared";
 import type {
   SeedOpinionValidationFailure,
   UpdateConversationResponse,
@@ -152,6 +163,7 @@ import { defineAsyncComponent, ref, watch } from "vue";
 defineOptions({ components: { PrimeButton: Button } });
 const props = defineProps<{
   modelValue: ExistingSeedOpinionDraft[];
+  validationMode: "ranking_item" | "opinion";
   editable: boolean;
   disabled: boolean;
 }>();
@@ -272,6 +284,7 @@ function validate(): boolean {
     (opinion) => opinion.deleted || opinion.content !== opinion.originalContent
   ).length;
   changeLimitError.value =
+    props.validationMode === "opinion" &&
     changedCount > MAX_SEED_OPINIONS_PER_SUBMISSION
       ? t("changeLimit", { limit: MAX_SEED_OPINIONS_PER_SUBMISSION })
       : undefined;
@@ -280,6 +293,7 @@ function validate(): boolean {
     (opinion) => opinion.content !== opinion.originalContent
   );
   const failures = validateSeedOpinionAdditions({
+    mode: props.validationMode,
     opinions: edited.map((opinion) => opinion.content),
     existingOpinions: surviving
       .filter((opinion) => opinion.content === opinion.originalContent)

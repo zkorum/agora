@@ -1,20 +1,30 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
 
+  import { participantProject } from "#lib/api/agora/participant-project.js";
   import {
+    type CreateProjectConversationDraftInput,
     type ProjectConversationDraft,
     type ProjectConversationType,
     projectConversationTypeSchema,
   } from "#lib/api/agora/projects.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import { navigating } from "$app/state";
+  import {
+    eligibleLinkedSources,
+    lastPublishedConversationId,
+    type LinkedConversationSource,
+  } from "$logic/agora/linked-conversation.js";
   import { getProjectBodyDisplayHtml } from "$logic/agora/project-rich-text.js";
+  import { displayLanguageCode } from "$logic/shared/display-language.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
-  import OrganizationIdentity from "$ui/agora/organization-identity.svelte";
+  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
+  import { observePinnedHeight } from "$ui/agora/observe-pinned-height.js";
+  import ProjectConversationCard from "$ui/agora/project-conversation-card.svelte";
   import Button from "$ui/shared/button.svelte";
   import EditableSummaryField from "$ui/shared/editable-summary-field.svelte";
   import Icon from "$ui/shared/icon.svelte";
@@ -22,14 +32,23 @@
   import SelectionCard from "$ui/shared/selection-card.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import FacilitatorLinkedNext from "./facilitator-linked-next.svelte";
   import ProjectContactSummary from "./project-contact-summary.svelte";
-  import { projectConversationOptions } from "./project-conversation-options.js";
+  import ProjectConversationActions from "./project-conversation-actions.svelte";
+  import {
+    projectConversationCredit,
+    projectConversationHref,
+  } from "./project-conversation-navigation.js";
+  import ProjectConversationOrderDialog from "./project-conversation-order-dialog.svelte";
   import ProjectConversationPicker from "./project-conversation-picker.svelte";
-  import { projectAuthenticationLabels } from "./project-presentation.js";
+  import ProjectCreditsSummary from "./project-credits-summary.svelte";
+  import { projectParticipationModeLabel } from "./project-presentation.js";
+  import ProjectSurveyField from "./project-survey-field.svelte";
   import ProjectWorkspaceStatus from "./project-workspace-status.svelte";
+  import { getWorkspaceTitleObserver } from "./workspace-page-header.js";
 
   let { projectSlug }: { projectSlug: string } = $props();
-  const organizationNamesId = $props.id();
+  const observeTitle = getWorkspaceTitleObserver();
   const { projects: workspace, openProjectSettings } = getWorkspaceProjects();
   const project = $derived(
     workspace.projects.find((entry) => entry.projectSlug === projectSlug),
@@ -37,63 +56,56 @@
   const bodyHtml = $derived(
     project?.body ? getProjectBodyDisplayHtml(project.body) : "",
   );
-  let draftsBeforeCreation = $state.raw<readonly ProjectConversationDraft[]>();
-  const visibleDrafts = $derived(
-    draftsBeforeCreation ?? workspace.getConversationDrafts(projectSlug),
+  let beforeCreation = $state.raw<{
+    projectSlug: string;
+    conversations: readonly LinkedConversationSource[];
+  }>();
+  const conversations = $derived(
+    beforeCreation?.projectSlug === projectSlug
+      ? beforeCreation.conversations
+      : workspace.getLinkedConversationSources(projectSlug),
   );
-  const createdActivities = $derived(
-    workspace.getCreatedConversations(projectSlug),
+  const sourceById = $derived(
+    new Map(conversations.map((source) => [source.id, source])),
   );
-  const activityCount = $derived(
-    visibleDrafts.length + createdActivities.length,
-  );
-  const authenticationLabels = $derived(projectAuthenticationLabels());
-  const organizations = $derived.by(() => {
-    return new Map(
-      [
-        ...(project?.referencedOrganizations ?? []),
-        ...(project?.ownerOrganizations ?? []),
-      ].map((organization) => [organization.organizationSlug, organization]),
-    );
-  });
-  const headerOrganizations = $derived.by(() => {
-    if (!project) return [];
-    const slugs = new Set([
-      ...project.ownerOrganizations.map(
-        (organization) => organization.organizationSlug,
+  const eligibleSourceIds = $derived(
+    new Set(
+      projectConversationTypeSchema.options.flatMap((targetType) =>
+        eligibleLinkedSources({ sources: conversations, targetType }).map(
+          ({ id }) => id,
+        ),
       ),
-      ...project.attributions.flatMap((attribution) =>
-        attribution.source === "organization"
-          ? [attribution.organizationSlug]
-          : [],
-      ),
-    ]);
-    const externalCredits = project.attributions.filter(
-      (attribution) => attribution.source === "external",
-    );
-    return [
-      ...Array.from(slugs).flatMap((slug) => {
-        const identity = organizations.get(slug);
-        return identity ? [{ key: slug, name: identity.name, identity }] : [];
-      }),
-      ...externalCredits.map((credit) => ({
-        key: credit,
-        name: credit.displayName,
-        imagePath: credit.imagePath,
-      })),
-    ];
-  });
-  const organizationNames = $derived(
-    new Intl.ListFormat(getLocale()).format(
-      headerOrganizations.map((organization) => organization.name),
     ),
   );
-  const direction = $derived(
-    ["ar", "fa", "he"].includes(getLocale()) ? "rtl" : "ltr",
+  const pickerSources = $derived(
+    conversations.filter(({ id }) => eligibleSourceIds.has(id)),
   );
+  const canDeleteActivity = $derived(
+    workspace.canDelete({ projectSlug, kind: "conversation" }),
+  );
+  const lastPublishedId = $derived(lastPublishedConversationId(conversations));
+  const projectTailId = $derived(conversations.at(-1)?.id);
+  const activityCount = $derived(conversations.length);
+  const contactOrganization = $derived.by(() => {
+    const slug = project?.contact?.organizationSlug;
+    if (!project || !slug) return undefined;
+    return (
+      project.ownerOrganizations.find((org) => org.organizationSlug === slug) ??
+      project.referencedOrganizations.find(
+        (org) => org.organizationSlug === slug,
+      )
+    );
+  });
+  const direction = $derived(getTextDirection());
+  let pinActions = $state(false);
   let pickerOpen = $state(false);
+  let pickerSourceId = $state<string>();
+  let newActivityButton = $state.raw<
+    HTMLButtonElement | HTMLAnchorElement | null
+  >(null);
   let draftCreationFailed = $state(false);
-  const creatingDraft = $derived(draftsBeforeCreation !== undefined);
+  let duplicateFailedId = $state<string>();
+  const creatingDraft = $derived(beforeCreation !== undefined);
   const draftCreationPending = $derived(
     creatingDraft || workspace.isCreatingConversationDraft,
   );
@@ -103,46 +115,51 @@
     destroyed = true;
   });
 
+  function reserveActionFooter(footer: HTMLElement) {
+    const pane = footer.closest("main");
+    // Both the scroll range and focus clearance belong to the shell's scroll pane.
+    return observePinnedHeight((height) => {
+      pinActions = height > 0;
+      if (height)
+        pane?.style.setProperty("--project-action-height", `${height}px`);
+      else pane?.style.removeProperty("--project-action-height");
+    })(footer);
+  }
+
   function openPicker(event: MouseEvent): void {
     if (draftCreationPending) return;
     // Some browsers don't focus buttons on tap; give the dialog a return target.
     if (event.currentTarget instanceof HTMLButtonElement) {
       event.currentTarget.focus({ preventScroll: true });
     }
+    openActivityPicker();
+  }
+
+  function openActivityPicker(sourceId?: string) {
+    if (draftCreationPending) return;
+    pickerSourceId = sourceId;
     draftCreationFailed = false;
     pickerOpen = true;
   }
 
-  function draftHref({
-    projectSlug,
-    id,
-  }: Pick<ProjectConversationDraft, "projectSlug" | "id">): string {
-    return localizeHref(
-      resolve("/(agora)/project/[projectSlug]/draft/[draftId]", {
-        projectSlug,
-        draftId: id,
-      }),
-    );
-  }
-
-  async function createDraft(
-    conversationType: ProjectConversationType,
+  async function openNewDraft(
+    write: (slug: string) => Promise<ProjectConversationDraft | undefined>,
   ): Promise<boolean> {
     if (draftCreationPending) return false;
     const slug = projectSlug;
     draftCreationFailed = false;
+    duplicateFailedId = undefined;
     // Hold the current list in place while a saved draft opens, so the cards below don't move.
-    draftsBeforeCreation = visibleDrafts;
+    beforeCreation = { projectSlug: slug, conversations };
     try {
-      const draft = await workspace.createConversationDraft({
-        projectSlug: slug,
-        conversationType,
-      });
+      const draft = await write(slug);
       if (draft === undefined) return false;
+      pickerOpen = false;
+      await tick();
       // Keep the saved draft, but respect navigation away while the write was pending.
       if (!destroyed && projectSlug === slug && navigating.type === null) {
         try {
-          await goto(draftHref(draft));
+          await goto(projectConversationHref(draft));
         } catch {
           // The saved draft remains available in the activity list if navigation fails.
         }
@@ -151,8 +168,30 @@
     } catch {
       return false;
     } finally {
-      draftsBeforeCreation = undefined;
+      beforeCreation = undefined;
     }
+  }
+
+  function createDraft(
+    input: Omit<CreateProjectConversationDraftInput, "projectSlug">,
+  ) {
+    return openNewDraft((projectSlug) =>
+      workspace.createConversationDraft({ projectSlug, ...input }),
+    );
+  }
+
+  async function duplicateDraft(conversationId: string) {
+    if (draftCreationPending) return;
+    const slug = projectSlug;
+    const created = await openNewDraft((projectSlug) =>
+      workspace.duplicateConversationDraft({
+        projectSlug,
+        conversationId,
+        displayLanguage: displayLanguageCode(getLocale()),
+      }),
+    );
+    if (!created && !destroyed && projectSlug === slug)
+      duplicateFailedId = conversationId;
   }
 
   async function createDraftFromCard(
@@ -160,7 +199,7 @@
   ): Promise<void> {
     if (draftCreationPending) return;
     const slug = projectSlug;
-    const created = await createDraft(conversationType);
+    const created = await createDraft({ conversationType });
     if (!created && !destroyed && projectSlug === slug) {
       draftCreationFailed = true;
     }
@@ -170,13 +209,6 @@
 <svelte:head>
   <title>{project?.projectTitle ?? m.app_nav_projects()} · Agora</title>
 </svelte:head>
-
-{#snippet typeBadge(type: ProjectConversationType)}
-  {@const option = projectConversationOptions[type]}
-  <ConversationBadge kind={type} label={option.label()}>
-    {#snippet artwork()}<img src={option.icon} alt="" />{/snippet}
-  </ConversationBadge>
-{/snippet}
 
 {#if workspace.status.kind === "idle" || workspace.status.kind === "loading"}
   <p class="sr-only" role="status">{m.project_create_loading()}</p>
@@ -195,7 +227,6 @@
 {:else if workspace.status.kind !== "ready"}
   <div class="p-6"><ProjectWorkspaceStatus {workspace} /></div>
 {:else if project}
-  {@const owner = project.ownerOrganizations.at(0)}
   <div
     class="
       mx-auto grid max-w-[1008px] gap-6 px-[clamp(16px,3vw,24px)] pt-6 pb-12
@@ -208,6 +239,7 @@
     >
       <EditableSummaryField
         variant="title"
+        titleRegionAttachment={observeTitle({ title: project.projectTitle })}
         label={m.project_workspace_edit_name()}
         onedit={() => {
           openProjectSettings({ projectSlug, section: "name" });
@@ -225,69 +257,12 @@
         <!-- Only the sanitized and safely linkified display HTML belongs here. -->
         <div class="agora-rich-text">{@html bodyHtml}</div>
       </EditableSummaryField>
-      {#if owner}
-        <Button
-          variant="unstyled"
-          class="
-            inline-flex min-h-10 max-w-full cursor-pointer items-center gap-2
-            rounded-lg ps-1 pe-2 text-start text-sm text-ink-light
-            hover:bg-sky-lightest
-            focus-visible:outline-2 focus-visible:outline-offset-2
-            focus-visible:outline-primary-base
-          "
-          aria-label={m.project_workspace_edit_organizations()}
-          aria-describedby={organizationNamesId}
-          aria-haspopup="dialog"
-          title={organizationNames}
-          onclick={() => {
-            openProjectSettings({ projectSlug, section: "organizations" });
-          }}
-        >
-          <span class="isolate inline-flex shrink-0" aria-hidden="true">
-            {#each headerOrganizations.slice(0, 3) as organization (organization.key)}
-              <span
-                class="
-                  grid size-6 place-items-center overflow-hidden rounded-md
-                  border-2 border-sky-off-white bg-sky-lighter
-                  not-first:-ms-1.25
-                  first:z-2
-                  nth-2:z-1
-                  [&_img]:size-full [&_img]:object-contain
-                "
-              >
-                {#if "identity" in organization}
-                  <OrganizationIdentity
-                    organization={organization.identity}
-                    compact
-                    markOnly
-                  />
-                {:else if organization.imagePath}
-                  <img
-                    src={organization.imagePath}
-                    alt=""
-                    referrerpolicy="no-referrer"
-                  />
-                {:else}
-                  <Icon name="building" size={12} />
-                {/if}
-              </span>
-            {/each}
-          </span>
-          <span class="min-w-0 wrap-anywhere">
-            {headerOrganizations.length > 1
-              ? m.project_workspace_organizations_summary({
-                  name: owner.name,
-                  count: headerOrganizations.length - 1,
-                })
-              : owner.name}
-          </span>
-          <span class="icon-[lucide--pencil] size-4 shrink-0" aria-hidden="true"
-          ></span>
-          <span id={organizationNamesId} class="sr-only"
-            >{organizationNames}</span
-          >
-        </Button>
-      {/if}
+      <ProjectCreditsSummary
+        credits={participantProject(project).credits}
+        onedit={() => {
+          openProjectSettings({ projectSlug, section: "public-credits" });
+        }}
+      />
     </header>
 
     <Panel labelledby="participation-heading" appearance="project">
@@ -310,7 +285,9 @@
         <Button
           variant="neutral"
           size="control"
-          class="min-h-[54px] justify-start text-start whitespace-normal"
+          class="
+            min-h-[54px] justify-start self-end text-start whitespace-normal
+          "
           aria-haspopup="dialog"
           onclick={() => {
             openProjectSettings({ projectSlug, section: "access" });
@@ -318,29 +295,18 @@
         >
           <Icon name="shield" size={18} />
           <span class="flex-1"
-            >{authenticationLabels[project.authentication]}</span
+            >{projectParticipationModeLabel(project.authentication)}</span
           >
           <Icon name="chevron" size={16} />
         </Button>
-        <Button
-          variant="neutral"
-          size="control"
-          class="min-h-[54px] justify-start text-start whitespace-normal"
-          disabled
-        >
-          <Icon name="list" size={18} />
-          <span class="flex-1">{m.project_detail_demographic_add()}</span>
-          <Icon name="plus" size={16} />
-        </Button>
+        <ProjectSurveyField {project} dir={direction} />
       </div>
     </Panel>
 
     {#if project.contact}
       <ProjectContactSummary
         contact={project.contact}
-        organizationName={project.contact.organizationSlug
-          ? organizations.get(project.contact.organizationSlug)?.name
-          : undefined}
+        organizationName={contactOrganization?.name}
       />
     {/if}
 
@@ -351,78 +317,115 @@
       "
       aria-labelledby="activities-heading"
     >
+      <!-- Reserve focus clearance below the sticky row even when its labels wrap. -->
       <div
         class="
           mb-4 flex flex-wrap items-center justify-between gap-3
+          md:sticky md:top-0 md:z-10 md:-mt-3 md:mb-1 md:bg-sky-white md:py-3
           [&_h2]:text-lg [&_h2]:font-semibold
+          md:[&~*_:is(a,button)]:scroll-mt-32
         "
       >
         <h2 id="activities-heading">
           {activityCount === 0
             ? m.project_create_conversations()
             : m.project_workspace_activity_count({
-                count: activityCount,
+                count: formatAmount(activityCount),
               })}
         </h2>
-        <Button
-          variant="solid"
-          size="control"
-          class="max-w-full min-w-0 text-start wrap-anywhere whitespace-normal"
-          data-workspace-floating-action
-          aria-haspopup="dialog"
-          onclick={openPicker}
-          disabled={draftCreationPending}
+        <div
+          {@attach reserveActionFooter}
+          class={[
+            `
+              flex max-w-full flex-wrap items-center justify-end gap-2
+              max-md:border-t max-md:border-sky-lighter/75 max-md:pt-2
+              max-md:pr-[max(15px,env(safe-area-inset-right,0px))]
+              max-md:pb-(--workspace-action-bottom)
+              max-md:pl-[max(15px,env(safe-area-inset-left,0px))]
+            `,
+            pinActions &&
+              `
+                max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10
+                max-md:bg-sky-white/75 max-md:backdrop-blur-sm
+              `,
+          ]}
+          data-workspace-action-footer
         >
-          <Icon name="plus" size={18} />{m.project_detail_new_conversation()}
-        </Button>
+          {#if activityCount > 1}
+            {#key projectSlug}
+              <ProjectConversationOrderDialog
+                {projectSlug}
+                dir={direction}
+                disabled={draftCreationPending}
+              />
+            {/key}
+          {/if}
+          <Button
+            bind:ref={newActivityButton}
+            variant="solid"
+            size="control"
+            class="max-w-full text-start"
+            aria-haspopup="dialog"
+            onclick={openPicker}
+            disabled={draftCreationPending}
+          >
+            <Icon name="plus" size={18} /><span
+              class="min-w-0 wrap-anywhere whitespace-normal"
+              >{m.project_detail_new_conversation()}</span
+            >
+          </Button>
+        </div>
       </div>
       {#if activityCount > 0}
-        <ul
-          class="
-            mb-4 grid min-w-0 gap-4
-            [&_a]:grid [&_a]:gap-2.5 [&_a]:rounded-xl [&_a]:border
-            [&_a]:border-sky-lighter [&_a]:p-6 [&_a]:text-ink-darker
-            [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2
-            [&_a:focus-visible]:outline-primary-base
-            [&_a:hover]:border-sky-dark [&_a:hover]:bg-sky-off-white
-          "
-        >
-          {#each createdActivities as activity (activity.id)}
+        <ul class="mb-4 grid min-w-0 gap-4">
+          {#each conversations as conversation (conversation.id)}
+            {@const liveSource = conversation.linkedConversation
+              ? sourceById.get(conversation.linkedConversation.sourceId)
+              : undefined}
             <li>
-              <a href={draftHref(activity)}
-                ><span
-                  class={[
-                    "flex flex-wrap",
-                    "items-center justify-between gap-3",
-                  ]}
-                  >{@render typeBadge(
-                    activity.setup.conversationType,
-                  )}<ConversationBadge status={activity.status} /></span
-                ><strong>{activity.setup.title}</strong></a
+              <ProjectConversationCard
+                {conversation}
+                dir={direction}
+                duplicateFailed={duplicateFailedId === conversation.id}
+                credit={projectConversationCredit({
+                  projectSlug,
+                  conversation,
+                  liveSource,
+                })}
+                href={projectConversationHref({
+                  projectSlug,
+                  id: conversation.id,
+                })}
               >
-            </li>
-          {/each}
-          {#each visibleDrafts as draft (draft.id)}
-            <li>
-              <a href={draftHref(draft)}>
-                <span
-                  class={[
-                    "flex flex-wrap",
-                    "items-center justify-between gap-3",
-                  ]}
-                >
-                  {@render typeBadge(draft.conversationType)}
-                  <span
-                    class="
-                      inline-flex items-center gap-1.5 rounded-lg
-                      bg-sky-lightest px-2.5 py-1 text-xs font-medium
-                      text-ink-dark
-                      before:size-1.5 before:rounded-full before:bg-sky-dark
-                    ">{m.project_workspace_activity_draft()}</span
-                  >
-                </span>
-                <strong>{m.project_workspace_activity_untitled()}</strong>
-              </a>
+                {#snippet actions()}
+                  <ProjectConversationActions
+                    {project}
+                    {conversation}
+                    sources={conversations}
+                    dir={direction}
+                    pending={draftCreationPending}
+                    onduplicate={() => void duplicateDraft(conversation.id)}
+                    onlink={eligibleSourceIds.has(conversation.id)
+                      ? () => {
+                          openActivityPicker(conversation.id);
+                        }
+                      : undefined}
+                    canDelete={canDeleteActivity}
+                    ondeleted={() =>
+                      newActivityButton?.focus({ preventScroll: true })}
+                  />
+                {/snippet}
+                {#snippet next()}
+                  {#if conversation.id === projectTailId || conversation.id === lastPublishedId}
+                    <FacilitatorLinkedNext
+                      {projectSlug}
+                      anchorId={conversation.id}
+                      context="project"
+                      sources={conversations}
+                    />
+                  {/if}
+                {/snippet}
+              </ProjectConversationCard>
             </li>
           {/each}
         </ul>
@@ -453,8 +456,8 @@
               }}
               disabled={draftCreationPending}
             >
-              {#snippet heading()}{@render typeBadge(type)}{/snippet}
-              {projectConversationOptions[type].shortDescription()}
+              {#snippet heading()}<ConversationBadge kind={type} />{/snippet}
+              {conversationKinds[type].shortDescription()}
             </SelectionCard>
           {/each}
         </div>
@@ -470,6 +473,8 @@
     <ProjectConversationPicker
       bind:open={pickerOpen}
       {direction}
+      initialSourceId={pickerSourceId}
+      sources={pickerSources}
       pending={draftCreationPending}
       oncreate={createDraft}
     />

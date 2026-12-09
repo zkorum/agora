@@ -80,8 +80,7 @@
                 motion-safe:group-hover:scale-105
               "
             />
-            <div
-              class="absolute inset-0 bg-brand-purple/15 mix-blend-color"
+            <div class="absolute inset-0 bg-brand-purple/15 mix-blend-color"
             ></div>
           {:else if slug === "unesco-mil-alliance"}
             <enhanced:img
@@ -103,7 +102,7 @@
           ></div>
           <div class="relative z-10 flex flex-col gap-2 drop-shadow-lg">
             <Text
-              size="xl"
+              size="title-sm"
               weight="semibold"
               element="h3"
               class="wrap-break-word text-white"

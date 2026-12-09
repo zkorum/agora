@@ -15,10 +15,10 @@ import {
     boundedLiveRefresh,
 } from "./coordinated_migration_batches.mjs";
 
-export const source = "20261127170000_coordinated_activity_upgrade";
+export const source = "20261208232828_coordinated_activity_upgrade";
 const sourceSha256 =
-    "0ecddf5ca41bfc4710ab193dab4451b5a58dc7bd4086c3b6738387e1663ea14e";
-const baseName = `V0117.0.0.2__${source}.sql`;
+    "38c7235c91a3f26b41eae1a1d4fbb4e0f43df1f7cc64f5ec039da35590fddda6";
+const baseName = `V0120__${source}.sql`;
 const delimiter = "--> statement-breakpoint";
 const legacyContextGuard = `DO $$
 BEGIN
@@ -68,6 +68,8 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         throw new Error(
             "The generated draft changed; review the deployment split again.",
         );
+    /** @type {string[]} */
+    const enumAdditions = [];
     /** @type {string[]} */
     const expand = [];
     /** @type {string[]} */
@@ -135,7 +137,7 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
             if (!newTables.has(table)) {
                 concurrentBuilds++;
                 if (indexDrops.delete(name)) {
-                    const temporary = `${name}__v0116`;
+                    const temporary = `${name}__v0120`;
                     if (temporary.length > 63)
                         throw new Error(
                             "Temporary index name exceeds PostgreSQL limit.",
@@ -171,7 +173,7 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
             )
                 throw new Error("Incomplete generated unique definition.");
             if (!newTables.has(table)) {
-                const temporary = `${name}__v0116`;
+                const temporary = `${name}__v0120`;
                 const dropReplacement =
                     name === "analysis_work_state_input_spec_unique"
                         ? `DROP CONSTRAINT "analysis_work_state_conversation_spec_unique", `
@@ -192,6 +194,10 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
             timestampNoops++;
             continue;
         }
+        if (/^ALTER TYPE "\w+" ADD VALUE /.test(sql)) {
+            enumAdditions.push(sql);
+            continue;
+        }
         if (
             /^ALTER TABLE "conversation" ALTER COLUMN "conversation_type"/.test(
                 sql,
@@ -199,11 +205,14 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
             /^DROP TYPE "conversation_type"/.test(sql) ||
             /^CREATE TYPE "conversation_type"/.test(sql)
         ) {
-            if (enumOperations++ === 0)
-                expand.push(
-                    `ALTER TYPE "conversation_type" RENAME VALUE 'ranking' TO 'prioritizing';`,
+            if (enumOperations++ === 0) {
+                enumAdditions.push(
                     `ALTER TYPE "conversation_type" ADD VALUE 'gathering' BEFORE 'polis';`,
                 );
+                expand.push(
+                    `ALTER TYPE "conversation_type" RENAME VALUE 'ranking' TO 'prioritizing';`,
+                );
+            }
             continue;
         }
         // The replacement CHECK is added in the same contract phase.
@@ -262,9 +271,10 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         enumOperations !== 6 ||
         roleColumns !== 1 ||
         legacyDrops !== 1 ||
-        omittedIndexOperations !== 192 ||
-        omittedChecks !== 117 ||
-        concurrentBuilds !== 31
+        enumAdditions.length !== 4 ||
+        omittedIndexOperations !== 212 ||
+        omittedChecks !== 119 ||
+        concurrentBuilds !== 38
     ) {
         throw new Error(
             `Unexpected generated operations; refusing an incomplete deployment split: ${JSON.stringify(
@@ -324,133 +334,88 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
             .replaceAll("maxdiff_result", "comparison_response")
             .replaceAll("'ranking'", "'prioritizing'");
     });
-    const prepared = [
-        {
-            name: "V0117.2__backfill_organization_roles.sql",
-            path: "prepare-organization-role-backfill.sql",
-        },
-        {
-            name: "V0117.4__repair_guest_merge_vote_ownership.sql",
-            path: "repair-guest-merge-vote-ownership.sql",
-        },
-        {
-            name: "V0117.5__backfill_deletion_intent.sql",
-            path: "prepare-deletion-intent-backfill.sql",
-        },
-        {
-            name: "V0117.6__prepare_realtime_retention.sql",
-            path: "prepare-realtime-retention-contract.sql",
-        },
-        {
-            name: "V0117.7__refresh_deleted_account_live_inputs.sql",
-            path: "refresh-deleted-account-live-inputs.sql",
-        },
-        {
-            name: "V0117.8__prepare_participant_unlink.sql",
-            path: "prepare-participant-unlink-contract.sql",
-        },
-        {
-            name: "V0117.9__prepare_device_retirement.sql",
-            path: "prepare-device-retirement-contract.sql",
-        },
-        {
-            name: "V0117.10__prepare_comparison_retention.sql",
-            path: "prepare-comparison-retention-contract.sql",
-        },
-    ];
+    const replay = boundedReplay(
+        body(await read("prepare-realtime-retention-contract.sql")),
+    );
+    const separator = `\n${delimiter}\n`;
     const phases = [
         phase({
             name: baseName,
-            sql: `-- Fail before DDL/backfills if legacy context cannot be safely dropped.\n${legacyContextGuard}\n\n${expand.join(`\n${delimiter}\n`)}`,
+            // New enum labels must commit before even an inline new-table CHECK uses them.
+            sql: [legacyContextGuard, ...enumAdditions].join(separator),
         }),
         phase({
-            name: "V0117.0.1__build_existing_indexes.sql",
-            sql: onlineIndexes.join(`\n${delimiter}\n`),
-            transactional: false,
-        }),
-        phase({
-            name: "V0117.1__refresh_comparison_scoring_functions.sql",
+            name: "V0120.1__expand_activity_schema.sql",
             sql: [
+                ...expand,
                 ...replacements,
                 body(await read("prepare-ranking-account-source-contract.sql")),
-            ].join("\n\n"),
+            ].join(separator),
         }),
         phase({
-            name: "V0117.3__backfill_comparison_subtypes.sql",
-            sql: boundedUpdates({
-                prefix: "agora_upgrade_0116_3",
-                expected: 1,
-                sql: `UPDATE conversation SET prioritization_type = 'comparisons'
-WHERE conversation_type = 'prioritizing' AND ranking_config_id IS NOT NULL
-  AND prioritization_type IS NULL;`,
-            }),
+            name: "V0120.2__build_existing_indexes.sql",
+            sql: onlineIndexes.join(separator),
             transactional: false,
         }),
-    ];
-    for (const { name, path } of prepared) {
-        const sourceSql = body(await read(path));
-        let sql = sourceSql;
-        let transactional = true;
-        if (name.startsWith("V0117.2__")) {
-            sql = boundedUpdates({
-                sql,
-                prefix: "agora_upgrade_0116_2",
-                expected: 1,
-            });
-            transactional = false;
-        } else if (name.startsWith("V0117.4__")) {
-            sql = boundedOwnership(sql);
-            transactional = false;
-        } else if (name.startsWith("V0117.5__")) {
-            sql = boundedUpdates({
-                sql,
-                prefix: "agora_upgrade_0116_5",
-                expected: 7,
-            });
-            transactional = false;
-        } else if (name.startsWith("V0117.6__")) {
-            sql = boundedReplay(sql);
-            transactional = false;
-        } else if (name.startsWith("V0117.7__")) {
-            sql = boundedLiveRefresh(sql);
-            transactional = false;
-        }
-        phases.push(
-            phase({
-                name,
-                sql: `-- Prepared source: scripts/${path}\n\n${sql}`,
-                transactional,
-            }),
-        );
-    }
-    phases.push(
         phase({
-            name: "V0117.11__enforce_coordinated_constraints.sql",
+            name: "V0120.3__backfill_activity_data.sql",
+            sql: [
+                boundedUpdates({
+                    sql: body(
+                        await read("prepare-organization-role-backfill.sql"),
+                    ),
+                    prefix: "agora_backfill_organization_roles",
+                    expected: 1,
+                }),
+                boundedUpdates({
+                    prefix: "agora_backfill_comparison_subtypes",
+                    expected: 1,
+                    sql: `UPDATE conversation SET prioritization_type = 'comparisons'
+WHERE conversation_type = 'prioritizing' AND ranking_config_id IS NOT NULL
+  AND prioritization_type IS NULL;`,
+                }),
+                boundedOwnership(
+                    body(await read("repair-guest-merge-vote-ownership.sql")),
+                ),
+                boundedUpdates({
+                    sql: body(
+                        await read("prepare-deletion-intent-backfill.sql"),
+                    ),
+                    prefix: "agora_backfill_deletion_intent",
+                    expected: 7,
+                }),
+                replay.backfill,
+                await read("backfill-default-project-directory-visibility.sql"),
+                boundedLiveRefresh(
+                    body(await read("refresh-deleted-account-live-inputs.sql")),
+                ),
+            ].join(separator),
+            transactional: false,
+        }),
+        phase({
+            name: "V0120.4__enforce_coordinated_constraints.sql",
             sql: `-- Do not erase unclassified legacy numerical/account context.
 ${legacyContextGuard}
 
 ALTER TABLE organization_membership ADD CONSTRAINT organization_membership_role_required
     CHECK (role IS NOT NULL) NOT VALID;
 
-${constraints.join(`\n${delimiter}\n`)}`,
+${constraints.join(separator)}`,
         }),
-    );
-    phases.push(
         phase({
-            name: "V0117.13__validate_coordinated_constraints.sql",
+            name: "V0120.5__validate_coordinated_constraints.sql",
             sql: [
                 "ALTER TABLE organization_membership VALIDATE CONSTRAINT organization_membership_role_required;",
-                // PostgreSQL can use the validated check to avoid another heap scan.
+                ...validations,
+                // Take the stronger lock only after all scans. The validated CHECK proves NOT NULL.
                 "ALTER TABLE organization_membership ALTER COLUMN role SET NOT NULL;",
                 "ALTER TABLE organization_membership DROP CONSTRAINT organization_membership_role_required;",
-                ...validations,
-            ].join(`\n${delimiter}\n`),
+            ].join(separator),
         }),
-    );
-    phases.push(
         phase({
-            name: "V0117.12__prepare_organization_governance.sql",
-            sql: `-- Deferred triggers protect new mutations, not preexisting orphan rows.
+            name: "V0120.6__install_governance_and_retention_guards.sql",
+            sql: [
+                `-- Deferred triggers protect new mutations, not preexisting orphan rows.
 DO $$
 BEGIN
     IF EXISTS (
@@ -467,43 +432,21 @@ BEGIN
         )
     ) THEN RAISE EXCEPTION 'Reconcile active projects without an active owner before governance rollout'; END IF;
 END;
-$$;
-
-${body(await read("prepare-organization-governance.sql"))}`,
-        }),
-        phase({
-            name: "V0117.14__protect_retained_analysis_inputs.sql",
-            sql: [
+$$;`,
+                body(await read("prepare-organization-governance.sql")),
+                replay.guard,
+                body(await read("prepare-participant-unlink-contract.sql")),
+                body(await read("prepare-device-retirement-contract.sql")),
+                body(await read("prepare-comparison-retention-contract.sql")),
                 body(await read("prepare-polis-retention-contract.sql")),
                 body(
                     await read(
                         "prepare-retained-participant-eligibility-contract.sql",
                     ),
                 ),
-            ].join("\n\n"),
+            ].join(separator),
         }),
-        phase({
-            name: "V0117.15__backfill_default_project_directory_visibility.sql",
-            sql: await read(
-                "backfill-default-project-directory-visibility.sql",
-            ),
-        }),
-    );
-    const version = (/** @type {string} */ name) =>
-        name.split("__")[0]?.slice(1).split(".").map(Number) ?? [];
-    phases.sort((a, b) => {
-        const left = version(a.name),
-            right = version(b.name);
-        for (
-            let index = 0;
-            index < Math.max(left.length, right.length);
-            index++
-        ) {
-            const difference = (left[index] ?? 0) - (right[index] ?? 0);
-            if (difference !== 0) return difference;
-        }
-        return 0;
-    });
+    ];
     return {
         source,
         sourceSha256,
@@ -578,6 +521,7 @@ if (
                     sha256: hash(item.sql),
                 })),
             },
+            ...reviewedMigrations.filter((item) => item.source !== plan.source),
         ];
         await writeFile(
             join(serviceDirectory, "scripts/reviewed_drizzle_migrations.mjs"),

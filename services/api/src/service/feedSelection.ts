@@ -7,7 +7,6 @@ import {
     rankingConversationConfigTable,
     qvConfigTable,
     qvLiveStatsTable,
-    userMutePreferenceTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import {
@@ -39,6 +38,7 @@ import {
 } from "./conversationDisplayCounts.js";
 import { conversationEngagementScore } from "./recommendationSystem.js";
 import { projectListedForDiscovery } from "./conversationDiscovery.js";
+import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 
 interface FeedCandidate {
     conversationId: number;
@@ -57,10 +57,10 @@ type FeedSelection =
 /** Visibility is reapplied on every page; cursors never confer access. */
 function feedVisibilityConditions({
     db,
-    viewerId,
+    polisAndBwsOnly,
 }: {
     db: ReplicaDatabase;
-    viewerId: string | undefined;
+    polisAndBwsOnly: boolean | undefined;
 }) {
     const owner = db
         .select({ projectId: projectOrganizationOwnershipTable.projectId })
@@ -93,29 +93,10 @@ function feedVisibilityConditions({
                     isNull(organizationTable.autoProvisionedForUserId),
                     eq(userTable.isDeleted, false),
                 ),
-                viewerId === undefined
-                    ? undefined
-                    : notExists(
-                          db
-                              .select({ id: userMutePreferenceTable.id })
-                              .from(userMutePreferenceTable)
-                              .where(
-                                  and(
-                                      eq(
-                                          userMutePreferenceTable.sourceUserId,
-                                          viewerId,
-                                      ),
-                                      eq(
-                                          userMutePreferenceTable.targetUserId,
-                                          organizationTable.autoProvisionedForUserId,
-                                      ),
-                                      isNull(userMutePreferenceTable.deletedAt),
-                                  ),
-                              ),
-                      ),
             ),
         );
     return and(
+        polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
         eq(conversationTable.isIndexed, true),
         eq(conversationTable.isImporting, false),
         isNotNull(conversationTable.currentContentId),
@@ -143,18 +124,19 @@ function feedVisibilityConditions({
 
 export async function selectFeedCandidates({
     db,
-    viewerId,
     request,
     purpose,
 }: {
     db: PostgresJsDatabase;
-    viewerId: string | undefined;
     request: FetchFeedRequest;
     purpose: "page" | "head";
 }): Promise<FeedSelection> {
     const limit = purpose === "page" ? FEED_PAGE_SIZE + 1 : FEED_HEAD_SIZE;
     const reader = getReplicaDatabase(db);
-    const visibility = feedVisibilityConditions({ db: reader, viewerId });
+    const visibility = feedVisibilityConditions({
+        db: reader,
+        polisAndBwsOnly: request.polisAndBwsOnly,
+    });
     const snapshot = latestConversationDisplaySnapshot(reader);
     if (request.sortAlgorithm === "new") {
         const cursor = request.cursor;
@@ -286,16 +268,16 @@ export async function selectFeedCandidates({
 
 export function selectedFeedConversations({
     db,
-    viewerId,
     conversationIds,
+    polisAndBwsOnly,
 }: {
     db: PostgresJsDatabase;
-    viewerId: string | undefined;
     conversationIds: number[];
+    polisAndBwsOnly: boolean | undefined;
 }) {
     // Recheck visibility during hydration as moderation/ownership may have changed.
     return and(
         inArray(conversationTable.id, conversationIds),
-        feedVisibilityConditions({ db, viewerId }),
+        feedVisibilityConditions({ db, polisAndBwsOnly }),
     );
 }

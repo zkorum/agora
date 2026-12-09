@@ -5,6 +5,7 @@
   import { qvAllocations } from "#lib/mock-data.js";
   import QvAllocationEditor from "$components/agora/qv-allocation-editor.svelte";
   import type { QvAllocationEditorProps } from "$components/agora/view-types.js";
+  import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
 
   import FixtureState from "../fixture-state.svelte";
@@ -26,7 +27,6 @@
     return {
       ...row,
       id: `item-${String(index + 1)}`,
-      title: `${String(index + 1)}. ${row.title}`,
       votes: 0,
     };
   });
@@ -41,6 +41,7 @@
       rows: qvAllocations,
       totalCredits: 100,
       voteLimit: 7,
+      mode: { kind: "editing" },
     },
     parameters: {
       docs: {
@@ -76,10 +77,13 @@
             }
           }
           {dir}
-          title={reading?.title ?? "Statement"}
+          title="Statement"
           description="Full response"
         >
-          {reading?.description ?? ""}
+          {#if reading}<PrioritizationItemContent
+              voting
+              content={reading.content}
+            />{/if}
         </Dialog>
       </div>
     {/snippet}
@@ -94,22 +98,25 @@
   }}
   {template}
 />
-<Story name="Closed" args={{ disabled: true }} {template} />
+<Story name="Closed" args={{ mode: { kind: "closed" } }} {template} />
 <Story
-  name="Long description"
+  name="Long document"
   args={{
     rows: qvAllocations.map((row, index) =>
       index === 0
         ? {
             ...row,
-            description:
+            content:
               "Select three streets through a shared survey and an open invitation for residents to identify difficult summer journeys. Prioritize routes to schools, public transport, local shops and health services, especially where older residents and families have few shaded places to rest. Publish the proposed planting locations so neighbors can identify access requirements before work begins. Include a maintenance plan for watering, replacing damaged trees and keeping pavements clear. Review the planting with residents after the first summer and share what has worked before extending the approach to more streets.",
           }
         : row,
     ),
   }}
-  {template}
-/>
+>
+  {#snippet template(args: Args)}
+    <QvAllocationEditor {...args} />
+  {/snippet}
+</Story>
 <Story
   name="Opposition"
   args={{

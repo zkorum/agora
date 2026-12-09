@@ -4,6 +4,7 @@
   import type { Attachment } from "svelte/attachments";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { fileImagePreview } from "$logic/shared/file-image-preview.js";
 
   import Button from "./button.svelte";
   import FieldLabel from "./field-label.svelte";
@@ -16,6 +17,7 @@
     onValueChange,
     disabled = false,
     maxBytes = 5 * 1024 * 1024,
+    dropArea,
     hint,
     hasImage = false,
     actions,
@@ -28,6 +30,11 @@
     onValueChange: (file: File | undefined) => void;
     disabled?: boolean;
     maxBytes?: number;
+    dropArea?: {
+      label: string;
+      types: readonly string[];
+      requirements: string;
+    };
     hint?: string;
     hasImage?: boolean;
     actions?: Snippet;
@@ -35,15 +42,23 @@
     onPendingChange?: (pending: boolean) => void;
   } = $props();
 
-  const acceptedTypes = [
-    "image/png",
-    "image/jpeg",
-    "image/gif",
-    "image/webp",
-    "image/avif",
-  ];
+  const acceptedTypes = $derived(
+    dropArea?.types ?? [
+      "image/png",
+      "image/jpeg",
+      "image/gif",
+      "image/webp",
+      "image/avif",
+    ],
+  );
   type Issue = "invalid" | "unreadable";
-  const selection = $derived({ value, disabled, maxBytes, hasImage });
+  const selection = $derived({
+    value,
+    disabled,
+    maxBytes,
+    hasImage,
+    acceptedTypes,
+  });
   const previewScope = $derived({ file: value, maxBytes });
   let failure = $state.raw<{ scope: typeof selection; issue: Issue }>();
   let failedPreview = $state.raw<typeof previewScope>();
@@ -60,10 +75,11 @@
     (failure?.scope === selection ? failure.issue : undefined) ?? previewIssue,
   );
   const requirements = $derived(
-    m.image_picker_invalid({ maxSizeMb: maxBytes / (1024 * 1024) }),
+    dropArea?.requirements ??
+      m.image_picker_invalid({ maxSizeMb: maxBytes / (1024 * 1024) }),
   );
   const showRequirements = $derived(
-    renderPreview !== undefined && issue !== "invalid",
+    (renderPreview !== undefined || !hint) && issue !== "invalid",
   );
   const error = $derived(
     issue === "invalid"
@@ -73,7 +89,13 @@
         : undefined,
   );
   const describedby = $derived(
-    `${id}-hint${showRequirements ? ` ${id}-requirements` : ""}${error ? ` ${id}-error` : ""}`,
+    [
+      hint && `${id}-hint`,
+      showRequirements && `${id}-requirements`,
+      error && `${id}-error`,
+    ]
+      .filter(Boolean)
+      .join(" "),
   );
 
   function trackCandidate(
@@ -103,12 +125,13 @@
     return pending?.dispose === dispose;
   }
 
-  async function select(
-    event: Event & { currentTarget: HTMLInputElement },
-  ): Promise<void> {
+  function select(event: Event & { currentTarget: HTMLInputElement }) {
     const file = event.currentTarget.files?.item(0);
     // Reset only the native picker so choosing the same file again emits change.
     event.currentTarget.value = "";
+    void chooseFile(file);
+  }
+  async function chooseFile(file: File | null | undefined): Promise<void> {
     if (!file || disabled) return;
     pending?.dispose();
     failure = undefined;
@@ -149,7 +172,6 @@
     return (image) => {
       const { file } = scope;
       if (!file) return;
-      const url = URL.createObjectURL(file);
       function handleError(): void {
         if (
           scope === previewScope &&
@@ -160,49 +182,48 @@
         }
       }
       image.addEventListener("error", handleError);
-      image.src = url;
+      const release = fileImagePreview(file)(image);
       return () => {
         image.removeEventListener("error", handleError);
-        image.removeAttribute("src");
-        URL.revokeObjectURL(url);
+        release?.();
       };
     };
   }
 </script>
 
-<div
-  class="
-    flex min-w-0 flex-col gap-2 text-(length:--field-font-size,14px)
-    text-ink-base
-  "
->
+<div class="flex min-w-0 flex-col gap-2 text-sm text-ink-base">
   <Label.Root for={id}><FieldLabel text={label} /></Label.Root>
-  {#snippet hintText()}
+  {#snippet hintText(text: string)}
     <small class="text-xs wrap-anywhere text-ink-light" id={`${id}-hint`}
-      >{hint ?? m.image_picker_local_hint()}</small
+      >{text}</small
     >
   {/snippet}
   {#if renderPreview}
-    {@render hintText()}
+    {#if hint}{@render hintText(hint)}{/if}
     {@render renderPreview(
       value && !previewIssue ? preview(previewScope) : undefined,
     )}
   {/if}
   <div class="flex flex-wrap items-center gap-3">
     <div
-      class="
-        relative overflow-hidden rounded-lg border border-sky-light bg-sky-white
-        px-4 py-3
-        focus-within:outline-2 focus-within:outline-offset-2
-        focus-within:outline-primary-base
-        data-disabled:opacity-50
-      "
+      class={[
+        `
+          relative overflow-hidden rounded-lg border border-sky-light
+          bg-sky-white px-4 py-3
+          focus-within:outline-2 focus-within:outline-offset-2
+          focus-within:outline-primary-base
+          data-disabled:opacity-50
+        `,
+        dropArea && "grid min-h-20 flex-1 place-content-center border-dashed",
+      ]}
       data-disabled={disabled ? "" : undefined}
     >
       <span aria-hidden="true"
-        >{value || hasImage
-          ? m.image_picker_replace()
-          : m.image_picker_choose()}</span
+        >{dropArea
+          ? dropArea.label
+          : value || hasImage
+            ? m.image_picker_replace()
+            : m.image_picker_choose()}</span
       >
       <input
         class="
@@ -216,6 +237,17 @@
         aria-describedby={describedby}
         aria-invalid={error ? "true" : undefined}
         onchange={select}
+        ondragover={dropArea
+          ? (event) => {
+              event.preventDefault();
+            }
+          : undefined}
+        ondrop={dropArea
+          ? (event) => {
+              event.preventDefault();
+              void chooseFile(event.dataTransfer?.files.item(0));
+            }
+          : undefined}
         {@attach attachInput}
         {@attach trackCandidate(selection)}
       />
@@ -236,18 +268,18 @@
       >
     {/if}
   </div>
+  {#if !renderPreview && hint}{@render hintText(hint)}{/if}
+  {#if showRequirements}<small
+      class="text-xs wrap-anywhere text-ink-light"
+      id={`${id}-requirements`}>{requirements}</small
+    >{/if}
   {#if renderPreview}
-    {#if showRequirements}<small
-        class="text-xs wrap-anywhere text-ink-light"
-        id={`${id}-requirements`}>{requirements}</small
-      >{/if}
     <div class="empty:absolute" role="status">
       {#if value && !previewIssue}<small
           class="text-xs wrap-anywhere text-ink-light">{value.name}</small
         >{/if}
     </div>
   {:else}
-    {@render hintText()}
     {#if value && !previewIssue}
       <figure class="m-0 flex items-center gap-3">
         <img

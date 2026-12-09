@@ -70,8 +70,13 @@ from agora_analysis_worker_shared.generated_models import (
     PolisAnalysisCloseGeneration,
     PolisConversationConfig,
     PolisVotingPresentation,
+    ProjectSurveyAnswer,
+    ProjectSurveyRevision,
     RealtimeEventOutbox,
+    SurveyAggregateQuestion,
+    SurveyAggregateResult,
     SurveyAggregateSnapshot,
+    SurveyChoiceSelection,
     SurveyConfig,
     User,
     VoteEnumSimple,
@@ -624,7 +629,42 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
     fixture = seed(engine=engine)
     with Session(engine) as session, session.begin():
         parent = session.get_one(Conversation, fixture.claim.conversation_id)
+        # A project answer may be submitted elsewhere. Only this Mapping's
+        # numerical participants enter its respondent count and Closing choices.
+        question = UUID(int=101)
+        options = [str(UUID(int=102)), str(UUID(int=103))]
+        session.add(
+            ProjectSurveyRevision(
+                project_id=parent.project_id,
+                revision=1,
+                definition={
+                    "questions": [
+                        {
+                            "id": str(question),
+                            "prompt": "Districts",
+                            "multiple": True,
+                            "required": True,
+                            "options": [
+                                {"id": o, "label": label}
+                                for o, label in zip(options, ["East", "West"], strict=True)
+                            ],
+                        }
+                    ]
+                },
+            )
+        )
+        session.add_all(
+            ProjectSurveyAnswer(
+                project_id=parent.project_id,
+                user_id=user,
+                question_id=question,
+                semantic_version=1,
+                selected_option_ids=options,
+            )
+            for user in [fixture.prepared.participants[0].user_id, UUID(int=999)]
+        )
         if initial_close:
+            session.get_one(SurveyConfig, 70).deleted_at = datetime.now(UTC)
             snapshot_id = fixture.stored.id
             session.add(
                 AnalysisInputBaseline(
@@ -654,6 +694,24 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
         assert session.scalar(select(func.count()).select_from(SurveyAggregateSnapshot)) == 2
         assert session.scalar(select(func.count()).select_from(AnalysisSurveyChoiceCapture)) == int(
             initial_close
+        )
+        captured = session.scalars(
+            select(SurveyAggregateQuestion).where(
+                SurveyAggregateQuestion.project_question_id == question
+            )
+        ).one()
+        totals = session.scalars(
+            select(SurveyAggregateResult).where(
+                SurveyAggregateResult.survey_aggregate_question_id == captured.id,
+                SurveyAggregateResult.group_id.is_(None),
+            )
+        ).all()
+        assert [(r.full_count, r.respondent_count, r.is_suppressed) for r in totals] == [
+            (1, 1, True),
+            (1, 1, True),
+        ]
+        assert session.scalar(select(func.count()).select_from(SurveyChoiceSelection)) == (
+            2 if initial_close else 0
         )
 
 

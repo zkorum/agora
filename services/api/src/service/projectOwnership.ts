@@ -19,9 +19,11 @@ export type ProjectOwnershipDatabase = PostgresJsDatabase & {
 export async function withProjectOwnershipTransaction<T>({
     db,
     operation,
+    retrySerializationFailure = false,
 }: {
     db: ProjectOwnershipDatabase;
     operation: (transaction: PostgresTransaction) => Promise<T>;
+    retrySerializationFailure?: boolean;
 }): Promise<T> {
     try {
         // Ownership spans rows and organizations. SERIALIZABLE prevents concurrent
@@ -38,6 +40,10 @@ export async function withProjectOwnershipTransaction<T>({
             "code" in databaseError &&
             (databaseError.code === "40001" || databaseError.code === "40P01")
         ) {
+            // Opt in only for operations whose side effects are all transactional.
+            if (retrySerializationFailure) {
+                return await withProjectOwnershipTransaction({ db, operation });
+            }
             throw httpErrors.conflict(
                 "Project ownership changed; retry the request",
             );

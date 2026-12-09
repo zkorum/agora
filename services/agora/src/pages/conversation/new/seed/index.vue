@@ -35,27 +35,10 @@
         v-model="participantStatements"
         :disabled="isSubmitButtonLoading || isNavigatingAway"
       />
-      <section v-if="isQvDraft" class="seed-opinions-section">
-        <p class="section-description">
-          {{ qvT("budget", { credits: QV_CREDIT_BUDGET }) }}
-        </p>
-        <q-toggle
-          v-model="allowOpposition"
-          :label="qvT('opposition')"
-          :disable="isSubmitButtonLoading"
-        />
-        <p class="section-description">{{ qvT("oppositionHelp") }}</p>
-        <QvItemListEditor
-          ref="qvEditor"
-          v-model="qvItems"
-          :disabled="isSubmitButtonLoading || isNavigatingAway"
-          :allow-add="true"
-        />
-      </section>
 
       <!-- GitHub-linked: show read-only preview (items will sync from GitHub) -->
       <div
-        v-else-if="conversationDraft.externalSourceConfig !== null"
+        v-if="conversationDraft.externalSourceConfig !== null"
         class="seed-opinions-section"
       >
         <div class="section-title">{{ t("githubSyncTitle") }}</div>
@@ -154,8 +137,6 @@ import DefaultMenuBar from "src/components/navigation/header/DefaultMenuBar.vue"
 import NewConversationLayout from "src/components/newConversation/NewConversationLayout.vue";
 import NewConversationRouteGuard from "src/components/newConversation/NewConversationRouteGuard.vue";
 import ParticipantStatementsSetting from "src/components/newConversation/ParticipantStatementsSetting.vue";
-import QvItemListEditor from "src/components/newConversation/QvItemListEditor.vue";
-import { qvItemsTranslations } from "src/components/newConversation/QvItems.i18n";
 import SeedOpinionEditor from "src/components/newConversation/SeedOpinionEditor.vue";
 import {
   type SeedOpinionsTranslations,
@@ -167,8 +148,6 @@ import { useCreateSurveyAccess } from "src/composables/conversation/useCreateSur
 import type { SeedOpinionCreateFailure } from "src/composables/conversation/usePublishConversationDraft";
 import { usePublishConversationDraft } from "src/composables/conversation/usePublishConversationDraft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import { validateRichTextInput } from "src/shared/richText";
-import { QV_CREDIT_BUDGET } from "src/shared/utils/qv";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
 import { useComparisonApi } from "src/utils/api/comparison/comparison";
@@ -195,8 +174,6 @@ const {
   validateForReview,
   isDraftModified,
   resetDraft,
-  qvItems,
-  conversationTypeConfig,
   participantStatements,
 } = useConversationDraft({ syncToStore: true });
 const { conversationDraft } = storeToRefs(useNewPostDraftsStore());
@@ -205,30 +182,6 @@ const isPrioritizingDraft = computed(
     conversationDraft.value.conversationType === "prioritizing" &&
     conversationDraft.value.prioritizationType === "comparisons"
 );
-const isQvDraft = computed(
-  () =>
-    conversationTypeConfig.value.conversationType === "prioritizing" &&
-    conversationTypeConfig.value.prioritizationType === "qv"
-);
-const allowOpposition = computed({
-  get: () =>
-    conversationTypeConfig.value.conversationType === "prioritizing" &&
-    conversationTypeConfig.value.prioritizationType === "qv"
-      ? conversationTypeConfig.value.allowOpposition
-      : true,
-  set: (value: boolean) => {
-    if (
-      conversationTypeConfig.value.conversationType === "prioritizing" &&
-      conversationTypeConfig.value.prioritizationType === "qv"
-    )
-      conversationTypeConfig.value = {
-        ...conversationTypeConfig.value,
-        allowOpposition: value,
-      };
-  },
-});
-const { t: qvT } = useComponentI18n(qvItemsTranslations);
-const qvEditor = ref<InstanceType<typeof QvItemListEditor>>();
 
 const { previewGitHubIssues } = useComparisonApi();
 const { publishConversationDraft } = usePublishConversationDraft();
@@ -326,25 +279,21 @@ async function retryPreview(): Promise<void> {
 }
 
 function validateSeedOpinions(): boolean {
-  if (isQvDraft.value) return qvEditor.value?.validate() === true;
   // GitHub-linked conversations don't need manual seeds
   if (conversationDraft.value.externalSourceConfig !== null) {
     return true;
   }
 
-  const validationResults = conversationDraft.value.seedOpinions.map((html) =>
-    validateRichTextInput({ htmlString: html, mode: "opinion" })
-  );
-  const visibleOpinionCount = validationResults.filter(
-    (result) => result.success || result.reason !== "plain_text_empty"
-  ).length;
-
-  if (isPrioritizingDraft.value && visibleOpinionCount < 2) {
+  if (seedEditor.value?.validate() !== true) return false;
+  if (
+    isPrioritizingDraft.value &&
+    conversationDraft.value.seedOpinions.length < 2
+  ) {
     showNotifyMessage(t("needMinimumForPrioritization"));
     return false;
   }
 
-  return seedEditor.value?.validate() === true;
+  return true;
 }
 
 function showSeedOpinionFailure(failure: SeedOpinionCreateFailure): void {

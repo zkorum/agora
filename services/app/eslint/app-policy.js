@@ -5,6 +5,8 @@ import { resolve as resolveImport } from "eslint-import-resolver-typescript";
 
 const appRoot = resolve(import.meta.dirname, "..");
 const sharedRoot = resolve(appRoot, "../shared/src");
+const sharedUcanRoot = resolve(appRoot, "../shared-app-api/src/ucan");
+const sharedPhonePolicy = resolve(appRoot, "../shared-app-api/src/phone.ts");
 const layers = new Set([
   "components",
   "ui",
@@ -109,7 +111,7 @@ const moduleBoundaries = {
       runed:
         "runed/kit is incompatible with Kit 3. Use supported Kit APIs directly.",
       crossApp:
-        "Import only this app or canonical services/shared/src code, not another app or repository tooling.",
+        "Import only this app or approved shared code, not another app or repository tooling.",
       layer:
         "{{from}} must not depend on {{to}}. Keep presentation, feature logic and pure logic in their own layers.",
       feature:
@@ -192,7 +194,9 @@ const moduleBoundaries = {
       }
       if (
         !contains({ directory: appRoot, file: target }) &&
-        !contains({ directory: sharedRoot, file: target })
+        !contains({ directory: sharedRoot, file: target }) &&
+        !contains({ directory: sharedUcanRoot, file: target }) &&
+        target !== sharedPhonePolicy
       ) {
         context.report({ node, messageId: "crossApp" });
         return;

@@ -102,6 +102,11 @@ export function countPlainTextCharacters(
     };
 }
 
+// PostgreSQL text and JSONB cannot represent NUL or unpaired UTF-16 surrogates.
+export function isPostgresText(value: string): boolean {
+    return !value.includes("\u0000") && !/[\uD800-\uDFFF]/u.test(value);
+}
+
 export function countUnicodeCodePoints(value: string): number {
     let count = 0;
     for (const _character of value) count += 1;
@@ -143,42 +148,38 @@ export function hasVisiblePlainText(plainText: string): boolean {
     );
 }
 
-function getRichTextValidationLimits(mode: RichTextValidationMode): {
-    characterLimit: number | undefined;
-    htmlByteLimit: number;
-} {
-    switch (mode) {
-        case "conversation":
-            return {
-                characterLimit: MAX_LENGTH_CONVERSATION_BODY,
-                htmlByteLimit: MAX_BYTES_CONVERSATION_BODY_HTML,
-            };
-        case "conversation_email_update":
-            return {
-                characterLimit: MAX_LENGTH_CONVERSATION_EMAIL_UPDATE,
-                htmlByteLimit: MAX_BYTES_CONVERSATION_EMAIL_UPDATE_HTML,
-            };
-        case "opinion":
-            return {
-                characterLimit: MAX_LENGTH_OPINION,
-                htmlByteLimit: MAX_BYTES_RICH_TEXT_HTML,
-            };
-        case "ranking_item":
-            return {
-                characterLimit: MAX_LENGTH_BODY,
-                htmlByteLimit: MAX_BYTES_RICH_TEXT_HTML,
-            };
-        case "survey":
-            return {
-                characterLimit: undefined,
-                htmlByteLimit: MAX_BYTES_RICH_TEXT_HTML,
-            };
-        case "survey_option":
-            return {
-                characterLimit: MAX_LENGTH_SURVEY_OPTION_TEXT,
-                htmlByteLimit: MAX_BYTES_SURVEY_OPTION_HTML,
-            };
-    }
+const descriptionLimits = {
+    characterLimit: MAX_LENGTH_CONVERSATION_BODY,
+    htmlByteLimit: MAX_BYTES_CONVERSATION_BODY_HTML,
+};
+const richTextValidationLimits = {
+    conversation: descriptionLimits,
+    ranking_item: descriptionLimits,
+    conversation_email_update: {
+        characterLimit: MAX_LENGTH_CONVERSATION_EMAIL_UPDATE,
+        htmlByteLimit: MAX_BYTES_CONVERSATION_EMAIL_UPDATE_HTML,
+    },
+    opinion: {
+        characterLimit: MAX_LENGTH_OPINION,
+        htmlByteLimit: MAX_BYTES_RICH_TEXT_HTML,
+    },
+    survey: {
+        characterLimit: undefined,
+        htmlByteLimit: MAX_BYTES_RICH_TEXT_HTML,
+    },
+    survey_option: {
+        characterLimit: MAX_LENGTH_SURVEY_OPTION_TEXT,
+        htmlByteLimit: MAX_BYTES_SURVEY_OPTION_HTML,
+    },
+} satisfies Record<
+    RichTextValidationMode,
+    { characterLimit: number | undefined; htmlByteLimit: number }
+>;
+
+export function getRichTextCharacterLimit(
+    mode: Exclude<RichTextValidationMode, "survey">,
+): number {
+    return richTextValidationLimits[mode].characterLimit;
 }
 
 export function validateRichTextHtmlByteCount({
@@ -188,7 +189,7 @@ export function validateRichTextHtmlByteCount({
     htmlString: string;
     mode: RichTextValidationMode;
 }): { success: true } | RichTextValidationFailure<"html_too_long"> {
-    const { htmlByteLimit } = getRichTextValidationLimits(mode);
+    const { htmlByteLimit } = richTextValidationLimits[mode];
     const htmlByteCount = countUtf8Bytes(htmlString);
     if (htmlByteCount > htmlByteLimit) {
         return {
@@ -216,9 +217,11 @@ export function validateRichTextInputWithPlainText({
         return htmlValidation;
     }
 
-    const { characterLimit } = getRichTextValidationLimits(mode);
+    const { characterLimit } = richTextValidationLimits[mode];
     if (
-        (mode === "opinion" || mode === "conversation_email_update") &&
+        (mode === "opinion" ||
+            mode === "ranking_item" ||
+            mode === "conversation_email_update") &&
         !hasVisiblePlainText(plainText)
     ) {
         return {

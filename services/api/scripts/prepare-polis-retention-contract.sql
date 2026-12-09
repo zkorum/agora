@@ -147,12 +147,15 @@ FOR EACH ROW EXECUTE FUNCTION protect_analysis_input_baseline();
 CREATE OR REPLACE FUNCTION protect_certified_analysis_input()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
-    IF EXISTS (
-        SELECT FROM analysis_input_baseline
-        WHERE input_snapshot_id = OLD.id OR baseline_input_snapshot_id = OLD.id
-    ) OR EXISTS (
-        SELECT FROM analysis_snapshot WHERE input_snapshot_id = OLD.id
-    ) THEN
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.export_votes_revoked_at IS NULL AND NEW.export_votes_revoked_at IS NOT NULL
+            AND to_jsonb(OLD) - 'export_votes_revoked_at' = to_jsonb(NEW) - 'export_votes_revoked_at' THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    IF EXISTS (SELECT FROM analysis_input_baseline
+        WHERE input_snapshot_id = OLD.id OR baseline_input_snapshot_id = OLD.id)
+      OR EXISTS (SELECT FROM analysis_snapshot WHERE input_snapshot_id = OLD.id) THEN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'analysis_input_immutable',
             MESSAGE = 'certified or published analysis evidence cannot be changed';
     END IF;
@@ -362,7 +365,7 @@ BEGIN
             MESSAGE = 'a scheduled generation cannot change its close';
     END IF;
     IF TG_OP = 'UPDATE' THEN
-        -- V0116.7 guards pinning and publication.
+        -- The generation publication trigger checks the pinned inputs.
         RETURN NEW;
     END IF;
     IF NEW.input_snapshot_id IS NOT NULL OR NEW.published_at IS NOT NULL THEN

@@ -103,7 +103,6 @@
               conversationPreview.metadata.conversationSlugId
             "
             :conversation-title="conversationPreview.payload.title"
-            :author-username="conversationPreview.metadata.authorUsername"
             :on-same-tab-click="noop"
             :conversation-type-config="conversationPreview.metadata"
             :enable-route-navigation="false"

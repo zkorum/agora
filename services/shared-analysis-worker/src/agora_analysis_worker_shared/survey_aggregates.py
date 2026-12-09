@@ -63,6 +63,7 @@ class SurveyQuestionSnapshot:
     current_semantic_version: int
     constraints: dict[str, object]
     options: list[SurveyOptionSnapshot]
+    content_public_id: UUID | None = None
     content_id: int | None = None
 
 
@@ -70,7 +71,6 @@ class SurveyQuestionSnapshot:
 class SurveyConfigSnapshot:
     id: int
     current_revision: int
-    is_optional: bool
     questions: list[SurveyQuestionSnapshot]
 
 
@@ -192,9 +192,7 @@ def prepare_survey_choice_answers[ParticipantKey](
         participant_key = participant_key_for(response.participant_id)
         if participant_key is None or response.withdrawn:
             continue
-        if not config.is_optional and not is_survey_response_complete_valid(
-            config=config, response=response
-        ):
+        if not is_survey_response_complete_valid(config=config, response=response):
             continue
         for question in questions:
             answer = response.answers_by_question_id.get(question.id)
@@ -402,7 +400,6 @@ def is_survey_response_complete_valid(
     return not response.withdrawn and all(
         _is_question_completed(question=question, response=response)
         for question in config.questions
-        if question.is_required
     )
 
 
@@ -414,8 +411,12 @@ def _is_question_completed(
     answer = response.answers_by_question_id.get(question.id)
     if answer is None:
         return False
+    if not question.is_required and not answer.option_slug_ids and not answer.text_value_html:
+        return True  # An explicitly saved blank optional response.
     if question.question_type == SurveyQuestionType.choice:
-        return _is_valid_choice_answer(question=question, answer=answer)
+        return _is_valid_choice_answer(
+            question=question, answer=answer, require_current_version=question.is_required
+        )
     return _is_valid_free_text_answer(question=question, answer=answer)
 
 
@@ -424,7 +425,10 @@ def _is_valid_free_text_answer(
     question: SurveyQuestionSnapshot,
     answer: SurveyAnswerSnapshot,
 ) -> bool:
-    if answer.answered_question_semantic_version != question.current_semantic_version:
+    if (
+        question.is_required
+        and answer.answered_question_semantic_version != question.current_semantic_version
+    ):
         return False
     constraints = question.constraints
     if constraints.get("type") != "free_text":
@@ -433,7 +437,12 @@ def _is_valid_free_text_answer(
     if constraints.get("inputMode") == "integer":
         if re.fullmatch(r"[0-9]+", text_value_html) is None:
             return False
-        parsed_value = int(text_value_html)
+        # Match the API's safe-integer range, including legacy leading zeroes,
+        # before converting a potentially long stored string.
+        digits = text_value_html.lstrip("0") or "0"
+        if len(digits) > 16:
+            return False
+        parsed_value = int(digits)
         if parsed_value > 9_007_199_254_740_991:
             return False
         min_value = _optional_int(constraints.get("minValue"))
@@ -470,10 +479,14 @@ def _is_valid_choice_answer(
     *,
     question: SurveyQuestionSnapshot,
     answer: SurveyAnswerSnapshot,
+    require_current_version: bool = True,
 ) -> bool:
     if question.question_type != SurveyQuestionType.choice:
         return False
-    if answer.answered_question_semantic_version != question.current_semantic_version:
+    if (
+        require_current_version
+        and answer.answered_question_semantic_version != question.current_semantic_version
+    ):
         return False
     if len(set(answer.option_slug_ids)) != len(answer.option_slug_ids):
         return False

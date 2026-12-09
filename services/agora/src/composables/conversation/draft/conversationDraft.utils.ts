@@ -111,7 +111,6 @@ export function createEmptyDraft(): ConversationDraft {
     inheritProjectLanguages: false,
     conversationEmailUpdateEnabledOverride: undefined,
     seedOpinions: [],
-    qvStatements: [],
     aiSuggestionDraftId: uid(),
 
     // Conversation Type

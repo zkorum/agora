@@ -1,20 +1,9 @@
 <template>
   <q-dialog v-model="showDialog" position="bottom">
     <ZKBottomDialogContainer>
-      <q-btn
-        v-if="choosingPrioritization"
-        flat
-        :icon="$q.lang.rtl ? 'mdi-chevron-right' : 'mdi-chevron-left'"
-        :label="qvT('chooseMethod')"
-        @click="choosingPrioritization = false"
-      />
       <ZKDialogOptionsList
-        :options="
-          choosingPrioritization ? prioritizationOptions : postTypeOptions
-        "
-        :selected-value="
-          choosingPrioritization ? selectedMethod : selectedValue
-        "
+        :options="postTypeOptions"
+        :selected-value="selectedValue"
         @option-selected="handleOptionSelected"
       />
     </ZKBottomDialogContainer>
@@ -27,9 +16,8 @@ import ZKDialogOptionsList from "src/components/ui-library/ZKDialogOptionsList.v
 import type { ConversationImportSettings } from "src/composables/conversation/draft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { ConversationTypeConfig } from "src/shared/types/zod";
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 
-import { qvItemsTranslations } from "../QvItems.i18n";
 import {
   type PostTypeDialogTranslations,
   postTypeDialogTranslations,
@@ -54,29 +42,6 @@ const { t } = useComponentI18n<PostTypeDialogTranslations>(
 );
 
 const showDialog = defineModel<boolean>({ required: true });
-const choosingPrioritization = ref(false);
-const { t: qvT } = useComponentI18n(qvItemsTranslations);
-watch(showDialog, (visible) => {
-  if (visible)
-    choosingPrioritization.value =
-      conversationTypeConfig.value.conversationType === "prioritizing";
-});
-const prioritizationOptions = computed(() => [
-  { title: qvT("bws"), description: qvT("bwsDescription"), value: "bws" },
-  {
-    title: qvT("pairwise"),
-    description: qvT("pairwiseDescription"),
-    value: "pairwise",
-  },
-  { title: qvT("qv"), description: qvT("qvDescription"), value: "qv" },
-]);
-const selectedMethod = computed(() =>
-  conversationTypeConfig.value.conversationType === "prioritizing"
-    ? conversationTypeConfig.value.prioritizationType === "qv"
-      ? "qv"
-      : conversationTypeConfig.value.comparisonMethod
-    : ""
-);
 const importSettings = defineModel<ConversationImportSettings>(
   "importSettings",
   { required: true }
@@ -97,7 +62,7 @@ const postTypeOptions = computed(() => {
     },
     {
       title: t("newPrioritization"),
-      description: qvT("chooseMethod"),
+      description: t("newPrioritizationDescription"),
       value: "prioritizing",
     },
     {
@@ -140,29 +105,12 @@ const configMap: Record<string, ModeChangeConfig> = {
       votingPresentation: "list",
     },
   },
-  bws: {
+  prioritizing: {
     importType: null,
     conversationTypeConfig: {
       conversationType: "prioritizing",
       prioritizationType: "comparisons",
       comparisonMethod: "bws",
-    },
-  },
-  pairwise: {
-    importType: null,
-    conversationTypeConfig: {
-      conversationType: "prioritizing",
-      prioritizationType: "comparisons",
-      comparisonMethod: "pairwise",
-    },
-  },
-  qv: {
-    importType: null,
-    conversationTypeConfig: {
-      conversationType: "prioritizing",
-      prioritizationType: "qv",
-      creditPricing: "quadratic",
-      allowOpposition: true,
     },
   },
   "polis-url": {
@@ -186,18 +134,13 @@ function handleOptionSelected(option: {
   description: string;
   value: string;
 }): void {
-  if (option.value === "prioritizing") {
-    choosingPrioritization.value = true;
-    return;
-  }
   const nextConfig = configMap[option.value];
   if (nextConfig === undefined) return;
   showDialog.value = false;
   emit(
     "modeChangeRequested",
-    (option.value === "regular" &&
-      conversationTypeConfig.value.conversationType === "polis") ||
-      option.value === selectedMethod.value
+    option.value === "regular" &&
+      conversationTypeConfig.value.conversationType === "polis"
       ? { ...nextConfig, conversationTypeConfig: conversationTypeConfig.value }
       : nextConfig
   );

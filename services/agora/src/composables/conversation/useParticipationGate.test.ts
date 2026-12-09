@@ -407,7 +407,6 @@ describe("preloaded backend participation status", () => {
         success: true,
         surveyGate: {
           hasSurvey: true,
-          isOptional: false,
           canParticipate: true,
           status: "complete_valid",
         },
@@ -475,7 +474,6 @@ describe("preloaded backend participation status", () => {
         success: true,
         surveyGate: {
           hasSurvey: true,
-          isOptional: false,
           canParticipate: true,
           status: "complete_valid",
         },

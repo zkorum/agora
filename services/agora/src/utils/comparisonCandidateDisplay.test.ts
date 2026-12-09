@@ -8,22 +8,18 @@ import {
 
 function item({
   slugId,
-  title,
-  body = null,
+  content,
 }: {
   slugId: string;
-  title: string;
-  body?: string | null;
+  content: string;
 }): ComparisonCandidateDisplayItem {
   return {
     slugId,
-    title,
-    body,
     displayContent: {
       sourceVersion: `00000000-0000-4000-8000-${slugId.padStart(12, "0")}`,
       status: "available",
       mode: "original",
-      content: { title, bodyHtml: body ?? undefined },
+      content: { content },
       translationControl: null,
     },
     externalUrl: null,
@@ -33,8 +29,8 @@ function item({
 describe("createComparisonCandidateDisplaySnapshot", () => {
   it("keeps candidate order and copies current display content", () => {
     const source = new Map([
-      ["a", item({ slugId: "a", title: "Original A" })],
-      ["b", item({ slugId: "b", title: "Original B", body: "<p>Body B</p>" })],
+      ["a", item({ slugId: "a", content: "Original A" })],
+      ["b", item({ slugId: "b", content: "<p>Original B</p><p>Body B</p>" })],
     ]);
 
     const snapshot = createComparisonCandidateDisplaySnapshot({
@@ -43,15 +39,13 @@ describe("createComparisonCandidateDisplaySnapshot", () => {
     });
 
     expect(snapshot.map((candidate) => candidate.slugId)).toEqual(["b", "a"]);
-    expect(snapshot.map((candidate) => candidate.title)).toEqual([
-      "Original B",
-      "Original A",
-    ]);
-    expect(snapshot[0]?.body).toBe("<p>Body B</p>");
+    expect(snapshot[0]?.displayContent).toMatchObject({
+      content: { content: "<p>Original B</p><p>Body B</p>" },
+    });
   });
 
   it("does not mutate when source items update after snapshot creation", () => {
-    const original = item({ slugId: "a", title: "English title" });
+    const original = item({ slugId: "a", content: "English statement" });
     const source = new Map([["a", original]]);
 
     const snapshot = createComparisonCandidateDisplaySnapshot({
@@ -59,16 +53,15 @@ describe("createComparisonCandidateDisplaySnapshot", () => {
       itemBySlugId: source,
     });
 
-    source.set("a", item({ slugId: "a", title: "Titre francais" }));
+    source.set("a", item({ slugId: "a", content: "Proposition française" }));
     if (original.displayContent.status === "available") {
-      original.displayContent.content.title = "Mutated original object";
+      original.displayContent.content.content = "Mutated original object";
     }
 
-    expect(snapshot[0]?.title).toBe("English title");
-    expect(snapshot[0]?.displayContent.status).toBe("available");
-    if (snapshot[0]?.displayContent.status === "available") {
-      expect(snapshot[0].displayContent.content.title).toBe("English title");
-    }
+    expect(snapshot[0]?.displayContent).toMatchObject({
+      status: "available",
+      content: { content: "English statement" },
+    });
   });
 
   it("omits missing candidate items from the display snapshot", () => {

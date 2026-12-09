@@ -50,7 +50,6 @@
       :show-vote-results="false"
       :conversation-route-context="props.conversationRouteContext"
       @edit-opinion="emit('editOpinion', $event)"
-      @muted-comment="handleMutedOpinion"
       @deleted="handleDeletedOpinion"
     />
 
@@ -476,22 +475,9 @@ async function refresh({
     await fetchUserVotingData();
 }
 
-function discardOpinions(
-  matches: (opinion: DisplayedOpinionItem) => boolean
-): void {
-  session.discard(matches);
-  reconciliation.restart();
-}
-
 async function handleDeletedOpinion(opinionSlugId: string): Promise<void> {
-  discardOpinions((opinion) => opinion.opinionSlugId === opinionSlugId);
-  await refresh();
-}
-
-async function handleMutedOpinion(): Promise<void> {
-  const username = displayedOpinion.value?.username;
-  if (username !== undefined)
-    discardOpinions((opinion) => opinion.username === username);
+  session.discard((opinion) => opinion.opinionSlugId === opinionSlugId);
+  reconciliation.restart();
   await refresh();
 }
 

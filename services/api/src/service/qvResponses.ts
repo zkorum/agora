@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import { httpErrors } from "@fastify/sensible";
 import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -242,6 +243,7 @@ export async function loadQvSession({
                 db: tx,
                 sources: sources.map((source) => ({
                     ...source,
+                    content: requireRankingItemDocument(source.content),
                     conversationSlugId,
                     permitsNewTranslation: true,
                 })),

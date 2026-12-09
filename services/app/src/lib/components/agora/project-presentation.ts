@@ -8,58 +8,61 @@ import {
   getProjectBodyStatus,
   projectBodyCharacterLimit,
 } from "$logic/agora/project-rich-text.js";
+import { formatCharacterCount } from "$logic/shared/format-amount.js";
+import type { IconName } from "$ui/shared/view-types.js";
+
+export function getProjectLocalizationRows(
+  drafts: CreateProjectInput["contentLocalizations"],
+) {
+  return drafts.map((draft) => ({
+    draft,
+    status: getProjectBodyStatus(draft.body),
+  }));
+}
 
 export function getActiveProjectLocalizationDrafts({
   drafts,
   targetLanguageCodes,
   dynamicTranslationEnabled,
-  hasOriginalBody,
 }: {
-  drafts: readonly CreateProjectInput["contentLocalizations"][number][];
+  drafts: ReturnType<typeof getProjectLocalizationRows>;
   targetLanguageCodes: readonly ProjectLanguageCode[];
   dynamicTranslationEnabled: boolean;
-  hasOriginalBody: boolean;
 }) {
   return drafts
-    .filter((draft) => targetLanguageCodes.includes(draft.languageCode))
-    .map((draft) => {
-      const status = getProjectBodyStatus(draft.body);
+    .filter(({ draft }) => targetLanguageCodes.includes(draft.languageCode))
+    .map(({ draft, status }) => {
       const translationRequired =
         !dynamicTranslationEnabled ||
         draft.projectTitle.trim() !== "" ||
         status.html !== "" ||
         status.failure !== undefined;
-      return {
-        draft,
-        status,
-        translationRequired,
-        bodyMissing:
-          translationRequired && hasOriginalBody && status.html === "",
-      };
+      return { draft, status, translationRequired };
     });
 }
 
 export function getProjectBodyEditorFeedback({
   status,
-  showRequiredError = false,
+  error,
 }: {
   status: ReturnType<typeof getProjectBodyStatus>;
-  showRequiredError?: boolean;
+  error?: string;
 }) {
   return {
-    countLabel: m.project_body_count({
+    countLabel: formatCharacterCount({
       count: status.characterCount,
       limit: projectBodyCharacterLimit,
     }),
-    invalidMessage:
-      status.failure === "plain_text_too_long"
-        ? m.project_body_too_long()
-        : status.failure === "html_too_long"
-          ? m.project_body_html_too_long()
-          : showRequiredError
-            ? m.project_create_localization_invalid()
-            : undefined,
+    invalidMessage: projectBodyError(status.failure) ?? error,
   };
+}
+
+export function projectBodyError(
+  failure: ReturnType<typeof getProjectBodyStatus>["failure"],
+) {
+  if (failure === "plain_text_too_long") return m.project_body_too_long();
+  if (failure === "html_too_long") return m.project_body_html_too_long();
+  return undefined;
 }
 
 export function projectAttributionRoleLabels() {
@@ -70,13 +73,54 @@ export function projectAttributionRoleLabels() {
   } satisfies Record<ProjectAttribution["role"], string>;
 }
 
-export function projectAuthenticationLabels() {
-  return {
-    guest: m.project_create_guest(),
-    account_required: m.project_create_account(),
-    email_verification: m.project_create_email(),
-    strong_verification: m.project_create_strong(),
-  } satisfies Record<CreateProjectInput["authentication"], string>;
+type ParticipationMode = CreateProjectInput["authentication"];
+interface ParticipationModePresentation {
+  icon: IconName;
+  label: () => string;
+  help: () => string;
+}
+
+const participationModeMessages = {
+  guest: {
+    icon: "people",
+    label: m.project_create_guest,
+    help: m.project_workspace_guest_help,
+  },
+  account_required: {
+    icon: "user",
+    label: m.project_create_account,
+    help: m.project_workspace_account_help,
+  },
+  email_verification: {
+    icon: "mail",
+    label: m.project_create_email,
+    help: m.project_workspace_email_help,
+  },
+  strong_verification: {
+    icon: "shield",
+    label: m.project_create_strong,
+    help: m.project_workspace_strong_help,
+  },
+} satisfies Record<ParticipationMode, ParticipationModePresentation>;
+
+export function projectParticipationModeLabel(mode: ParticipationMode) {
+  return participationModeMessages[mode].label();
+}
+
+function localizeChoices<Value extends string>(
+  messages: Record<Value, ParticipationModePresentation>,
+) {
+  const choices = [];
+  for (const value in messages) {
+    if (!Object.hasOwn(messages, value)) continue;
+    const { icon, label, help } = messages[value];
+    choices.push({ value, icon, label: label(), help });
+  }
+  return choices;
+}
+
+export function projectParticipationModeChoices() {
+  return localizeChoices(participationModeMessages);
 }
 
 export function projectEmailUpdatesLabels() {
@@ -85,37 +129,3 @@ export function projectEmailUpdatesLabels() {
     ask: m.project_create_email_ask(),
   } satisfies Record<CreateProjectInput["emailUpdates"], string>;
 }
-
-export function projectLanguageLabels() {
-  return {
-    en: "English",
-    ar: "العربية",
-    "zh-Hans": "简体中文",
-    "zh-Hant": "繁體中文",
-    fr: "Français",
-    de: "Deutsch",
-    he: "עברית",
-    hi: "हिन्दी",
-    ja: "日本語",
-    ky: "Кыргызча",
-    fa: "فارسی",
-    ru: "Русский",
-    es: "Español",
-  } satisfies Record<ProjectLanguageCode, string>;
-}
-
-export const projectLanguageSearchText = {
-  en: "en English",
-  ar: "ar Arabic",
-  "zh-Hans": "zh-Hans Chinese simplified",
-  "zh-Hant": "zh-Hant Chinese traditional",
-  fr: "fr French français",
-  de: "de German",
-  he: "he Hebrew",
-  hi: "hi Hindi हिंदी",
-  ja: "ja Japanese",
-  ky: "ky Kyrgyz",
-  fa: "fa Persian Farsi",
-  ru: "ru Russian",
-  es: "es Spanish español",
-} satisfies Record<ProjectLanguageCode, string>;

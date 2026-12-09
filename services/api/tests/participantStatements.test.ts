@@ -264,6 +264,25 @@ describe("participant statement policy", () => {
         },
     );
 
+    it("keeps Gathering-derived comparisons vote-only even after the source is gone", async () => {
+        const target = await fixture("bws");
+        await db.insert(schema.conversationLinkTable).values({
+            targetConversationId: target.conversation.id,
+            sourceTypeAtPublish: "gathering",
+            sourceTitleAtPublish: "Gathering",
+        });
+        expect(
+            await target.edit({ expectedEnabled: false, enabled: true }),
+        ).toMatchObject({
+            success: false,
+            reason: "participant_statements_unsupported",
+        });
+        expect(await target.submit()).toMatchObject({
+            success: false,
+            reason: "participant_statements_unsupported",
+        });
+    });
+
     it.each(["bws", "pairwise"] as const)(
         "rejects OFF then creates a participant-authored %s item when enabled",
         async (family) => {

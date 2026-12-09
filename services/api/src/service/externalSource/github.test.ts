@@ -444,22 +444,15 @@ describe("convertMarkdownToHtml", () => {
         );
     });
 
-    it("truncates text content to ~1000 chars", () => {
-        const longText = "A".repeat(2000);
-        const result = convertMarkdownToHtml({ markdown: longText });
-        expect(result).not.toBeNull();
-        // Strip tags to get raw text length
-        const textOnly = result?.replace(/<[^>]*>/g, "").trim() ?? "";
-        expect(textOnly.length).toBeLessThanOrEqual(1000);
-    });
-
-    it("final HTML fits within varchar(3000)", () => {
+    it("keeps the last formatted list entry of a long imported issue", () => {
         const markdown = Array.from(
             { length: 200 },
             (_, i) => `- **Item ${String(i)}** with *formatting*`,
         ).join("\n");
         const result = convertMarkdownToHtml({ markdown });
-        expect(result).not.toBeNull();
-        expect(result?.length ?? 0).toBeLessThanOrEqual(3000);
+        expect(result).toContain(
+            "<li><strong>Item 199</strong> with <em>formatting</em></li>",
+        );
+        expect(result?.trimEnd()).toMatch(/<\/ul>$/);
     });
 });

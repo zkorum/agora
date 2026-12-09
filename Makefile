@@ -8,6 +8,7 @@ OPENAPI_GENERATOR_IMAGE := openapitools/openapi-generator-cli:v7.24.0
 LOAD_TEST_CONVERSATIONS := $(or $(CONVERSATION_SLUG_IDS),$(conversations))
 CONTENT_TRANSLATION_WORKER_DEV_SCENARIO ?= simulated-success
 CONVERSATION_EMAIL_UPDATE_WORKER_DEV_SCENARIO ?= simulated-success
+GATHERING_TO_POLIS_DEV_SCENARIO ?= success
 
 PYTHON_TYPECHECK_PATTERNS := \
 	services/shared-language/src/**/*.py \
@@ -25,7 +26,13 @@ PYTHON_TYPECHECK_PATTERNS := \
 	services/credit-voting-worker/tests/**/*.py \
 	services/*/pyproject.toml
 
-generate:
+.PHONY: generate generate-svelte generate-axios
+generate: generate-axios generate-svelte
+
+generate-svelte:
+	pnpm --dir services/app run generate:api
+
+generate-axios:
 	docker run --rm \
 		-v ${PWD}:/local $(OPENAPI_GENERATOR_IMAGE) generate \
 		-i /local/services/api/openapi-zkorum.json \
@@ -194,7 +201,8 @@ dev-generate:
 	$(LOG_RUNNER) --service openapi -- $(MAKE) dev-generate-raw
 
 dev-generate-raw:
-	watchman-make -p 'services/api/openapi-zkorum.json' -t generate
+	watchman-make -p 'services/api/openapi-zkorum.json' -t generate-axios \
+		-p 'services/api/openapi-zkorum.json' 'services/app/openapi-ts.config.ts' -t generate-svelte
 
 load-test-scenario1:
 ifeq ($(strip $(LOAD_TEST_CONVERSATIONS)),)
@@ -239,10 +247,19 @@ dev-api:
 dev-api-raw:
 	cd services/api && \
 		NODE_ENV=development \
+		GATHERING_TO_POLIS_ENABLED=true \
+		GATHERING_TO_POLIS_PROVIDER=simulated \
 		CONVERSATION_EMAIL_UPDATES_ENABLED=true \
 		CONVERSATION_EMAIL_UPDATES_KILL_SWITCH=false \
 		CONVERSATION_EMAIL_UPDATE_SNS_SIMULATOR_ENABLED=true \
 		pnpm start:dev
+
+dev-gathering-to-polis-worker:
+	$(LOG_RUNNER) --service gathering-to-polis-worker -- $(MAKE) dev-gathering-to-polis-worker-raw
+
+dev-gathering-to-polis-worker-raw:
+	cd services/api && NODE_ENV=development AGORA_DEV_MODE=true GATHERING_TO_POLIS_PROVIDER=simulated \
+		GATHERING_TO_POLIS_SCENARIO="$(or $(SCENARIO),$(GATHERING_TO_POLIS_DEV_SCENARIO))" pnpm dev:gathering-to-polis-worker
 
 dev-conversation-email-update-worker:
 	$(LOG_RUNNER) --service conversation-email-update-worker -- $(MAKE) dev-conversation-email-update-worker-scenario-raw SCENARIO="$(CONVERSATION_EMAIL_UPDATE_WORKER_DEV_SCENARIO)"

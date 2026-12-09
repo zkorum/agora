@@ -4,7 +4,7 @@
     rounded
     inline-actions
     class="survey-banner"
-    :class="bannerClass"
+    :class="surveyComplete ? 'survey-banner--complete' : 'survey-banner--required'"
   >
     <template #avatar>
       <q-icon :name="bannerIcon" size="sm" />
@@ -20,7 +20,7 @@
         class="survey-banner__action-btn"
         flat
         no-caps
-        :color="buttonColor"
+        :color="surveyComplete ? 'positive' : 'warning'"
         :label="buttonLabel"
         :loading="isNavigating"
         @click="handleOpenSurvey"
@@ -73,24 +73,9 @@ const effectiveSurveyGate = computed(() => {
 
 const hasSurvey = computed(() => effectiveSurveyGate.value.hasSurvey);
 
-const bannerClass = computed(() => {
-  if (needsAuth.value) {
-    return "survey-banner--required";
-  }
-
-  const status = effectiveSurveyGate.value.status;
-  if (status === "complete_valid") {
-    return "survey-banner--complete";
-  }
-
-  if (status === "in_progress" || status === "not_started") {
-    return effectiveSurveyGate.value.canParticipate
-      ? "survey-banner--progress"
-      : "survey-banner--required";
-  }
-
-  return "survey-banner--required";
-});
+const surveyComplete = computed(() =>
+  !needsAuth.value && effectiveSurveyGate.value.status === "complete_valid"
+);
 
 const surveyStatusIcons = {
   complete_valid: "check_circle",
@@ -106,25 +91,11 @@ const bannerIcon = computed(() =>
     : surveyStatusIcons[effectiveSurveyGate.value.status]
 );
 
-const buttonColor = computed<"warning" | "primary" | "positive">(() => {
-  if (bannerClass.value === "survey-banner--complete") {
-    return "positive";
-  }
-
-  if (bannerClass.value === "survey-banner--required") {
-    return "warning";
-  }
-
-  return "primary";
-});
-
 const bannerCopy = computed(() => {
   return resolveRequirementBannerCopy({
     hasSurvey: hasSurvey.value,
-    isOptional: effectiveSurveyGate.value.isOptional,
     needsAuth: needsAuth.value,
     surveyGateStatus: effectiveSurveyGate.value.status,
-    canParticipate: effectiveSurveyGate.value.canParticipate,
   });
 });
 
@@ -166,12 +137,6 @@ async function handleOpenSurvey(): Promise<void> {
     color: color.adjust($warning, $lightness: -28%);
   }
 
-  &.survey-banner--progress {
-    background-color: rgba($primary, 0.08);
-    border-color: rgba($primary, 0.18);
-    color: $primary;
-  }
-
   &.survey-banner--complete {
     background-color: rgba($positive, 0.08);
     border-color: rgba($positive, 0.22);
@@ -187,10 +152,6 @@ async function handleOpenSurvey(): Promise<void> {
     background-color: rgba($warning, 0.14);
   }
 
-  &.survey-banner--progress :deep(.q-banner__avatar > .q-icon) {
-    background-color: rgba($primary, 0.12);
-  }
-
   &.survey-banner--complete :deep(.q-banner__avatar > .q-icon) {
     background-color: rgba($positive, 0.12);
   }
@@ -204,10 +165,6 @@ async function handleOpenSurvey(): Promise<void> {
 
   &.survey-banner--required :deep(.survey-banner__action-btn) {
     background-color: rgba($warning, 0.14);
-  }
-
-  &.survey-banner--progress :deep(.survey-banner__action-btn) {
-    background-color: rgba($primary, 0.1);
   }
 
   &.survey-banner--complete :deep(.survey-banner__action-btn) {

@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+import { app_account_menu_for } from "#lib/paraglide/messages.js";
+
+import messages from "../../messages/en.json" with { type: "json" };
+
 test("Storybook uses the same repository-owned font faces as the app", async ({
   page,
 }) => {
@@ -38,14 +42,17 @@ test("Storybook uses the same repository-owned font faces as the app", async ({
 test("navigation actions update the controlled selection", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/iframe.html?id=agora-app-shell--workspace&viewMode=story");
-  const history = page.getByRole("button", { name: "History", exact: true });
+  const history = page.getByRole("button", {
+    name: messages.app_nav_history,
+    exact: true,
+  });
   await history.click();
   await expect(history).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main")).toContainText(
     "Current navigation item: history.",
   );
   await expect(
-    page.getByRole("button", { name: "Projects", exact: true }),
+    page.getByRole("button", { name: messages.app_nav_projects, exact: true }),
   ).not.toHaveAttribute("aria-current");
 });
 
@@ -53,9 +60,12 @@ test("Projects selection does not override the user's disclosure choice", async 
   page,
 }) => {
   await page.goto("/iframe.html?id=agora-app-shell--workspace&viewMode=story");
-  const projects = page.getByRole("button", { name: "Projects", exact: true });
+  const projects = page.getByRole("button", {
+    name: messages.app_nav_projects,
+    exact: true,
+  });
   const disclosure = page.getByRole("button", {
-    name: "Expand or collapse projects",
+    name: messages.app_nav_toggle_projects,
     exact: true,
   });
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
@@ -77,49 +87,104 @@ test("the account menu stays personal and restores keyboard focus", async ({
     "/iframe.html?id=agora-account-menu--personal-account&viewMode=story",
   );
   const trigger = page.getByRole("button", {
-    name: "Your account: Jamie",
+    name: app_account_menu_for({ name: "jamie" }),
     exact: true,
   });
   await trigger.focus();
   await page.keyboard.press("Enter");
-  const menu = page.getByRole("menu", { name: "Your account", exact: true });
+  const menu = page.getByRole("menu", {
+    name: messages.app_account_menu,
+    exact: true,
+  });
   await expect(menu).toBeVisible();
-  await expect(menu.getByText("Personal", { exact: true })).toBeVisible();
-  await expect(menu.getByText("Jamie", { exact: true })).toBeVisible();
+  await expect(
+    menu.getByText(messages.settings_account_details, { exact: true }),
+  ).toBeVisible();
+  await expect(menu.getByText("jamie", { exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitemradio")).toHaveCount(0);
   await expect(
-    menu.getByRole("menuitem", { name: "Settings", exact: true }),
+    menu.getByRole("menuitem", {
+      name: messages.app_account_settings,
+      exact: true,
+    }),
   ).toHaveCount(0);
-  for (const name of ["Manage organizations", "Log out"]) {
-    await expect(
-      menu.getByRole("menuitem", { name, exact: true }),
-    ).toBeDisabled();
-  }
+  await expect(
+    menu.getByRole("menuitem", { name: messages.app_account_organizations }),
+  ).toHaveCount(0);
+  await expect(
+    menu.getByRole("menuitem", { name: messages.app_account_logout }),
+  ).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(trigger).toBeFocused();
+});
+
+test("Cancel detects an edited activity subscription even from another settings section", async ({
+  page,
+}) => {
+  await page.goto(
+    "/iframe.html?id=agora-workspace-sidebar--default&viewMode=story",
+  );
+  const open = page.getByRole("button", {
+    name: messages.app_account_settings,
+  });
+  const settings = page.getByRole("dialog", {
+    name: messages.app_account_settings,
+  });
+  const cancel = settings.getByRole("button", {
+    name: messages.project_create_cancel,
+  });
+  const updates = settings.getByRole("button", {
+    name: messages.settings_email_updates,
+  });
+  const project = settings.getByRole("button", { name: "A Greener Riverside" });
+  const activity = settings.getByRole("switch", {
+    name: "Where do we agree on better journeys?",
+  });
+  await open.click();
+  await updates.click();
+  await project.click();
+  await activity.check();
+  await settings
+    .getByRole("button", { name: messages.settings_account_details })
+    .click();
+  await cancel.click();
+  await page
+    .getByRole("dialog", { name: messages.editor_discard_title })
+    .getByRole("button", { name: messages.editor_keep_editing })
+    .click();
+
+  await updates.click();
+  await project.click();
+  await expect(activity).toBeChecked();
+  await activity.uncheck();
+  await cancel.click();
+  await expect(open).toBeFocused();
 });
 
 test("account actions are enabled independently", async ({ page }) => {
   await page.goto(
     "/iframe.html?id=agora-account-menu--partial-actions&viewMode=story",
   );
-  await page.getByRole("button", { name: "Your account: Jamie" }).click();
+  await page
+    .getByRole("button", { name: app_account_menu_for({ name: "jamie" }) })
+    .click();
   const organizations = page.getByRole("menuitem", {
-    name: "Manage organizations",
+    name: messages.app_account_organizations,
     exact: true,
   });
   await expect(organizations).toBeEnabled();
   await expect(
-    page.getByRole("menuitem", { name: "Log out", exact: true }),
+    page.getByRole("menuitem", {
+      name: messages.app_account_logout,
+      exact: true,
+    }),
   ).toBeDisabled();
   await organizations.click();
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
-test("user names and initials render as text, not executable markup", async ({
-  page,
-}) => {
+test("usernames render as text, not executable markup", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const dialogs: string[] = [];
@@ -131,10 +196,12 @@ test("user names and initials render as text, not executable markup", async ({
     "/iframe.html?id=agora-account-menu--untrusted-looking-name&viewMode=story",
   );
   const name = "<img src=x onerror=alert(1)>";
-  await page.getByRole("button", { name: `Your account: ${name}` }).click();
+  await page
+    .getByRole("button", { name: app_account_menu_for({ name }) })
+    .click();
   const menu = page.getByRole("menu");
   await expect(menu.getByText(name, { exact: true })).toBeVisible();
-  await expect(menu.getByText("<J>", { exact: true })).toBeVisible();
+  await expect(menu.locator("img[src^='data:image/svg+xml']")).toBeVisible();
   await expect(page.locator("img[onerror]")).toHaveCount(0);
   expect(dialogs).toEqual([]);
   expect(errors).toEqual([]);
@@ -149,7 +216,7 @@ for (const story of ["workspace", "rtl"]) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/iframe.html?id=agora-app-shell--${story}&viewMode=story`);
     const trigger = page.getByRole("button", {
-      name: "Your account: Jamie",
+      name: app_account_menu_for({ name: "jamie" }),
       exact: true,
     });
     await trigger.click();
@@ -161,28 +228,34 @@ for (const story of ["workspace", "rtl"]) {
     await page.setViewportSize(desktop);
     await expect(page.getByRole("menu")).toHaveCount(0);
     await page.setViewportSize(mobile);
-    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    await page.getByRole("button", { name: messages.nav_open_menu }).click();
     const drawer = page.getByRole("dialog", {
-      name: "Workspace navigation",
+      name: messages.app_nav_workspace,
       exact: true,
     });
     await expect(drawer).toBeVisible();
-    await drawer.getByRole("button", { name: "Your account: Jamie" }).click();
+    await drawer
+      .getByRole("button", { name: app_account_menu_for({ name: "jamie" }) })
+      .click();
     await expect(page.getByRole("menu")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(drawer).toBeVisible();
     await expect(
-      drawer.getByRole("button", { name: "Your account: Jamie" }),
+      drawer.getByRole("button", {
+        name: app_account_menu_for({ name: "jamie" }),
+      }),
     ).toBeFocused();
-    await drawer.getByRole("button", { name: "Your account: Jamie" }).click();
+    await drawer
+      .getByRole("button", { name: app_account_menu_for({ name: "jamie" }) })
+      .click();
     await expect(page.getByRole("menu")).toBeVisible();
     await page.setViewportSize(desktop);
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(drawer).toHaveCount(0);
     await page.setViewportSize(mobile);
     await expect(
-      page.getByRole("button", { name: "Open navigation menu" }),
+      page.getByRole("button", { name: messages.nav_open_menu }),
     ).toHaveAttribute("aria-expanded", "false");
     await trigger.click();
     await expect(page.getByRole("menu")).toBeVisible();
@@ -196,7 +269,7 @@ test("sidebar icons load locally with their exported dimensions", async ({
     "/iframe.html?id=agora-workspace-sidebar--children-expanded&viewMode=story",
   );
   await expect(
-    page.getByRole("button", { name: "Expand or collapse projects" }),
+    page.getByRole("button", { name: messages.app_nav_toggle_projects }),
   ).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("[data-workspace-sidebar]")).toHaveCSS(
     "width",

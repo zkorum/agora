@@ -1,4 +1,7 @@
+import { closedInvitationDelivery } from "../organizationInvitationEmail.js";
 import {
+    emailTable,
+    organizationInvitationTable,
     organizationLocalizationTable,
     organizationMembershipTable,
     organizationTable,
@@ -12,7 +15,7 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import { useCommonUser } from "../common.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
@@ -543,6 +546,39 @@ export async function removeUserOrganizationMapping({
             throw httpErrors.notFound("Organization mapping does not exist");
         }
 
+        // An older offer to the same person must not undo their removal.
+        await transaction
+            .update(organizationInvitationTable)
+            .set({ status: "revoked", ...closedInvitationDelivery })
+            .where(
+                and(
+                    eq(
+                        organizationInvitationTable.organizationId,
+                        organizationId,
+                    ),
+                    eq(organizationInvitationTable.status, "pending"),
+                    inArray(
+                        organizationInvitationTable.recipientEmail,
+                        transaction
+                            .select({ email: emailTable.email })
+                            .from(emailTable)
+                            .where(
+                                and(
+                                    eq(emailTable.userId, targetUserId),
+                                    // A reserved address still belongs to this account
+                                    // and can become active within the invitation window.
+                                    or(
+                                        eq(emailTable.isDeleted, false),
+                                        eq(
+                                            emailTable.reservedForRecovery,
+                                            true,
+                                        ),
+                                    ),
+                                ),
+                            ),
+                    ),
+                ),
+            );
         const now = new Date();
         await transaction
             .update(organizationMembershipTable)
@@ -787,6 +823,18 @@ export async function deleteOrganization({
                 throw httpErrors.notFound("Organization not found");
 
             const now = new Date();
+            await tx
+                .update(organizationInvitationTable)
+                .set({ status: "revoked", ...closedInvitationDelivery })
+                .where(
+                    and(
+                        eq(
+                            organizationInvitationTable.organizationId,
+                            organization.id,
+                        ),
+                        eq(organizationInvitationTable.status, "pending"),
+                    ),
+                );
             await tx
                 .update(organizationTable)
                 .set({

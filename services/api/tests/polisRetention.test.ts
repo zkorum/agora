@@ -6,7 +6,7 @@ import { zstdCompressSync } from "node:zlib";
 import { pushSchema } from "drizzle-kit/api-postgres";
 import { desc, eq, getTableName, is, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
-import { PgTable } from "drizzle-orm/pg-core";
+import { PgTable, withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
 import pino from "pino";
@@ -20,6 +20,11 @@ import {
 } from "../src/service/closedVoteWithdrawal.js";
 import { zodSSEConversationAnalysisUpdatedData } from "../src/shared/types/sse.js";
 import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
+import { getFilteredUserComments } from "../src/service/user.js";
+import {
+    fetchModerationReportByCommentSlugId,
+    moderateByCommentSlugId,
+} from "../src/service/moderation.js";
 import {
     fetchSurveyAggregatedResults,
     getActiveSurveyConfigRecord,
@@ -67,17 +72,19 @@ describe("complete retained Polis evidence contracts", () => {
             await pool.end();
         }
         await db.transaction(async (tx) => {
-            await tx.execute(
-                sql.raw(
-                    await readFile(
-                        new URL(
-                            "../database/flyway/V0117.14__protect_retained_analysis_inputs.sql",
-                            import.meta.url,
+            for (const source of [
+                "../scripts/prepare-polis-retention-contract.sql",
+                "../scripts/prepare-retained-participant-eligibility-contract.sql",
+            ]) {
+                await tx.execute(
+                    sql.raw(
+                        await readFile(
+                            new URL(source, import.meta.url),
+                            "utf8",
                         ),
-                        "utf8",
                     ),
-                ),
-            );
+                );
+            }
         });
     }, 120_000);
     beforeEach(async () => {
@@ -430,14 +437,13 @@ describe("complete retained Polis evidence contracts", () => {
                 conversationId,
                 now,
                 surveyConfig: {
-                    isOptional: true,
                     questions: [
                         {
                             questionType: "choice",
                             choiceDisplay: "list",
                             displayOrder: 0,
                             questionText: "Choose an option",
-                            isRequired: true,
+                            isRequired: false,
                             isPublicAggregateSuppressionEnabled: false,
                             constraints: {
                                 type: "choice",
@@ -901,19 +907,13 @@ describe("complete retained Polis evidence contracts", () => {
         });
     });
 
-    it("switches to ready Live immediately and reuses pending Live work across repeated switches", async () => {
-        const f = await closingFixture();
-        const { close } = await bindInitialClose({ fixture: f });
-        await db
-            .update(schema.polisConversationConfigTable)
-            .set({ analysisDataGeneration: close.sourceRevision })
-            .where(eq(schema.polisConversationConfigTable.id, f.configId));
-        const users = await db
-            .select({ id: schema.userTable.id })
-            .from(schema.userTable)
-            .orderBy(schema.userTable.username);
-        const actor = first(users);
-        const outsider = first(users.slice(1));
+    async function grantProjectManager({
+        projectId,
+        userId,
+    }: {
+        projectId: number;
+        userId: string;
+    }) {
         const organization = first(
             await db
                 .insert(schema.organizationTable)
@@ -929,11 +929,195 @@ describe("complete retained Polis evidence contracts", () => {
         await db.insert(schema.organizationMembershipTable).values({
             role: "manager",
             organizationId: organization.id,
-            userId: actor.id,
+            userId,
         });
         await db.insert(schema.projectOrganizationOwnershipTable).values({
-            projectId: f.parent.projectId,
+            projectId,
             organizationId: organization.id,
+        });
+    }
+
+    it("reads profile counts from the published view when the replica has not received it yet", async () => {
+        await db.transaction(
+            async (staleReader) => {
+                expect(
+                    await staleReader
+                        .select({ id: schema.conversationViewSnapshotTable.id })
+                        .from(schema.conversationViewSnapshotTable),
+                ).toEqual([]);
+                const f = await closingFixture();
+                const [authorId] = f.users;
+                await grantProjectManager({
+                    projectId: f.parent.projectId,
+                    userId: authorId,
+                });
+                const opinion = first(
+                    await db
+                        .insert(schema.opinionTable)
+                        .values({
+                            conversationId: f.parent.id,
+                            authorId,
+                            slugId: "opinion1",
+                        })
+                        .returning(),
+                );
+                const version = first(
+                    await db
+                        .insert(schema.opinionContentTable)
+                        .values({
+                            conversationContentId: f.contentId,
+                            opinionId: opinion.id,
+                            content: "Published",
+                        })
+                        .returning(),
+                );
+                await db
+                    .update(schema.opinionTable)
+                    .set({ currentContentId: version.id })
+                    .where(eq(schema.opinionTable.id, opinion.id));
+                await db.insert(schema.analysisSnapshotOpinionTable).values({
+                    analysisSnapshotId: f.snapshot.id,
+                    opinionId: opinion.id,
+                    opinionContentId: version.id,
+                    localOpinionIndex: 0,
+                    numAgrees: 1,
+                    numDisagrees: 1,
+                });
+                await expect(
+                    getFilteredUserComments({
+                        db: withReplicas(db, [staleReader]),
+                        userId: authorId,
+                        limit: 10,
+                        baseImageServiceUrl: "https://example.org/",
+                    }),
+                ).resolves.toMatchObject([
+                    {
+                        opinionItem: {
+                            numAgrees: 1,
+                            numDisagrees: 1,
+                            numPasses: 0,
+                            numParticipants: 2,
+                        },
+                        conversationData: {
+                            metadata: { conversationViewSnapshotId: f.view.id },
+                        },
+                    },
+                ]);
+            },
+            { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
+    });
+
+    it("keeps a moved Mapping decision readable but restricts a hidden reason immediately while closed", async () => {
+        const f = await closingFixture();
+        await bindInitialClose({ fixture: f });
+        const [manager, moderator] = f.users;
+        await grantProjectManager({
+            projectId: f.parent.projectId,
+            userId: manager,
+        });
+        await db
+            .update(schema.userTable)
+            .set({ isSiteModerator: true })
+            .where(eq(schema.userTable.id, moderator));
+        const opinion = first(
+            await db
+                .insert(schema.opinionTable)
+                .values({
+                    conversationId: f.parent.id,
+                    slugId: "opinion1",
+                    authorId: manager,
+                })
+                .returning(),
+        );
+        const version = first(
+            await db
+                .insert(schema.opinionContentTable)
+                .values({
+                    opinionId: opinion.id,
+                    conversationContentId: f.contentId,
+                    content: "Original",
+                })
+                .returning(),
+        );
+        await db
+            .update(schema.opinionTable)
+            .set({ currentContentId: version.id })
+            .where(eq(schema.opinionTable.id, opinion.id));
+        const read = (userId: string) =>
+            fetchModerationReportByCommentSlugId({
+                db,
+                commentSlugId: opinion.slugId,
+                userId,
+            });
+        const request = {
+            db,
+            commentSlugId: opinion.slugId,
+            moderationReason: "other" as const,
+        };
+        await moderateByCommentSlugId({
+            ...request,
+            userId: manager,
+            moderationAction: "move",
+            moderationExplanation: "Moved reason",
+        });
+        await expect(read(manager)).resolves.toMatchObject({
+            action: "move",
+            explanation: "Moved reason",
+        });
+        const readProfile = () =>
+            getFilteredUserComments({
+                db,
+                userId: manager,
+                limit: 10,
+                baseImageServiceUrl: "https://example.org/",
+            });
+        await expect(readProfile()).resolves.toMatchObject([
+            {
+                opinionItem: {
+                    opinion: "Original",
+                    moderation: { action: "move" },
+                },
+            },
+        ]);
+        await expect(
+            moderateByCommentSlugId({
+                ...request,
+                userId: manager,
+                moderationAction: "hide",
+                moderationExplanation: "Denied",
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        await moderateByCommentSlugId({
+            ...request,
+            userId: moderator,
+            moderationAction: "hide",
+            moderationExplanation: "Restricted reason",
+        });
+        await expect(read(manager)).resolves.toEqual({ status: "unmoderated" });
+        await expect(read(moderator)).resolves.toMatchObject({
+            action: "hide",
+            explanation: "Restricted reason",
+        });
+        await expect(readProfile()).resolves.toEqual([]);
+    });
+
+    it("switches to ready Live immediately and reuses pending Live work across repeated switches", async () => {
+        const f = await closingFixture();
+        const { close } = await bindInitialClose({ fixture: f });
+        await db
+            .update(schema.polisConversationConfigTable)
+            .set({ analysisDataGeneration: close.sourceRevision })
+            .where(eq(schema.polisConversationConfigTable.id, f.configId));
+        const users = await db
+            .select({ id: schema.userTable.id })
+            .from(schema.userTable)
+            .orderBy(schema.userTable.username);
+        const actor = first(users);
+        const outsider = first(users.slice(1));
+        await grantProjectManager({
+            projectId: f.parent.projectId,
+            userId: actor.id,
         });
         const selectMode = {
             db,
@@ -1365,32 +1549,21 @@ describe("complete retained Polis evidence contracts", () => {
                       })
                     : undefined;
             if (retainsSurveyChoices && survey !== undefined) {
-                await runPython({
-                    script: [
-                        "import os",
-                        "from sqlalchemy import create_engine",
-                        "from sqlalchemy.orm import Session",
-                        "from agora_analysis_worker_shared.db import _persist_initial_closing_survey_choices",
-                        "from agora_analysis_worker_shared.survey_aggregates import SurveyChoiceAnswer",
-                        `conversation_id = ${String(original.parent.id)}`,
-                        `snapshot_id = ${String(original.snapshot.id)}`,
-                        `survey_id = ${String(survey.aggregateId)}`,
-                        "engine = create_engine(os.environ['AGORA_TEST_POSTGRES_DSN'])",
-                        "with Session(engine) as session, session.begin():",
-                        "    _persist_initial_closing_survey_choices(session, snapshot_ids_by_conversation_id={conversation_id: snapshot_id}, survey_ids_by_conversation_id={conversation_id: survey_id}, choices_by_conversation_id={conversation_id: [SurveyChoiceAnswer(1, 'question', ('option01',))]})",
-                        "engine.dispose()",
-                    ].join("\n"),
-                });
-                expect(
-                    await db.select().from(schema.analysisSurveyChoiceTable),
-                ).toEqual([
-                    {
+                // This checkpoint predates shared survey-choice captures. The
+                // current worker must still regroup its stored legacy choices.
+                await db
+                    .insert(schema.analysisSurveyChoiceCaptureTable)
+                    .values({
                         surveyAggregateSnapshotId: survey.aggregateId,
-                        participantIndex: 1,
-                        questionSlugId: "question",
-                        optionSlugIds: ["option01"],
-                    },
-                ]);
+                        baselineInputSnapshotId:
+                            original.snapshot.inputSnapshotId,
+                    });
+                await db.insert(schema.analysisSurveyChoiceTable).values({
+                    surveyAggregateSnapshotId: survey.aggregateId,
+                    participantIndex: 1,
+                    questionSlugId: "question",
+                    optionSlugIds: ["option01"],
+                });
             }
             const f =
                 survey === undefined
@@ -2101,6 +2274,39 @@ describe("complete retained Polis evidence contracts", () => {
         expect(
             await db.select().from(schema.analysisInputBaselineTable),
         ).toHaveLength(2);
+    });
+
+    it("allows one-way export revocation without changing certified evidence", async () => {
+        const { complete } = await seed();
+        const input = schema.analysisInputSnapshotTable;
+        const certified = eq(input.id, complete.id);
+        const revokedAt = new Date();
+        await expect(
+            db
+                .update(input)
+                .set({ exportVotesRevokedAt: revokedAt, voteCount: 0 })
+                .where(certified),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_input_immutable" },
+        });
+        const [revoked] = await db
+            .update(input)
+            .set({ exportVotesRevokedAt: revokedAt })
+            .where(certified)
+            .returning();
+        expect(revoked).toMatchObject({
+            exportVotesRevokedAt: revokedAt,
+            voteCount: complete.voteCount,
+            payload: complete.payload,
+        });
+        await expect(
+            db
+                .update(input)
+                .set({ exportVotesRevokedAt: null })
+                .where(certified),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_input_immutable" },
+        });
     });
 
     it.each([

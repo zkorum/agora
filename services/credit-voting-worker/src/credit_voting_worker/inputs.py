@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import groupby
 from typing import TYPE_CHECKING
 
 from agora_analysis_worker_shared.generated_models import SurveyQuestionType
@@ -12,7 +13,7 @@ from agora_analysis_worker_shared.survey_aggregates import (
     SurveyResponseSnapshot,
     is_survey_response_complete_valid,
 )
-from sqlalchemy import func, select
+from sqlalchemy import Nullable, func, select
 
 from credit_voting_worker.generated_models import (
     ConversationParticipant,
@@ -31,10 +32,15 @@ from credit_voting_worker.generated_models import (
     User,
 )
 from credit_voting_worker.generated_rules import QV_RULE_VERSION
+from credit_voting_worker.project_survey import (
+    ProjectSurvey,
+    load_project_survey,
+    project_survey_eligible_accounts,
+)
 from credit_voting_worker.work import InvalidInputError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from uuid import UUID
 
     from sqlalchemy import Select
@@ -106,10 +112,10 @@ def _available_allocation_condition() -> ColumnElement[bool]:
     )
 
 
-def eligible_response_query(*, conversation_id: int) -> Select[tuple[UUID, UUID, UUID]]:
+def eligible_response_query(*, conversation_id: int) -> Select[tuple[UUID, UUID]]:
     """Account-eligible saved ballots; capture validates before projecting choices."""
     return (
-        select(QvResponse.id, QvResponseVersion.id, User.id)
+        select(QvResponseVersion.id, User.id)
         .select_from(QvResponse)
         .join(ConversationParticipant, ConversationParticipant.id == QvResponse.participant_id)
         .join(User, User.id == ConversationParticipant.user_id)
@@ -124,12 +130,11 @@ def eligible_response_query(*, conversation_id: int) -> Select[tuple[UUID, UUID,
     )
 
 
-def load_required_survey(*, session: Session, conversation_id: int) -> SurveyConfigSnapshot | None:
+def _load_activity_survey(*, session: Session, conversation_id: int) -> SurveyConfigSnapshot | None:
     config = session.scalars(
         select(SurveyConfig).where(
             SurveyConfig.conversation_id == conversation_id,
             SurveyConfig.deleted_at.is_(None),
-            SurveyConfig.is_optional.is_(False),
         )
     ).one_or_none()
     if config is None:
@@ -140,9 +145,7 @@ def load_required_survey(*, session: Session, conversation_id: int) -> SurveyCon
             .join(
                 SurveyQuestionContent, SurveyQuestionContent.id == SurveyQuestion.current_content_id
             )
-            .where(
-                SurveyQuestion.survey_config_id == config.id, SurveyQuestion.is_required.is_(True)
-            )
+            .where(SurveyQuestion.survey_config_id == config.id)
         )
         .tuples()
         .all()
@@ -167,7 +170,6 @@ def load_required_survey(*, session: Session, conversation_id: int) -> SurveyCon
     return SurveyConfigSnapshot(
         id=config.id,
         current_revision=config.current_revision,
-        is_optional=False,
         questions=[
             SurveyQuestionSnapshot(
                 id=q.id,
@@ -175,7 +177,7 @@ def load_required_survey(*, session: Session, conversation_id: int) -> SurveyCon
                 display_order=q.display_order,
                 question_type=SurveyQuestionType(q.question_type.value),
                 question_text="",
-                is_required=True,
+                is_required=q.is_required,
                 is_public_aggregate_suppression_enabled=q.is_public_aggregate_suppression_enabled,
                 current_semantic_version=q.current_semantic_version,
                 constraints=constraints,
@@ -186,90 +188,128 @@ def load_required_survey(*, session: Session, conversation_id: int) -> SurveyCon
     )
 
 
-def survey_eligible_accounts(
+def _activity_survey_eligible_accounts(
     *,
     session: Session,
     conversation_id: int,
     config: SurveyConfigSnapshot,
-    account_ids: list[UUID],
+    account_ids: Collection[UUID],
 ) -> set[UUID]:
-    # Match the API gate: a required survey with no required questions gates nobody,
-    # including participants who have never created a survey response.
-    if not config.questions:
-        return set(account_ids)
-    responses = session.scalars(
-        select(SurveyResponse).where(
-            SurveyResponse.conversation_id == conversation_id,
-            SurveyResponse.participant_id.in_(account_ids),
-        )
-    ).all()
-    if not responses:
-        return set()
-    answers = session.scalars(
-        select(SurveyAnswer).where(
-            SurveyAnswer.survey_response_id.in_([r.id for r in responses]),
-            SurveyAnswer.deleted_at.is_(None),
-        )
-    ).all()
-    options_by_answer: dict[int, list[str]] = {}
-    if answers:
-        for answer_id, slug_id in session.execute(
-            select(SurveyAnswerOption.survey_answer_id, SurveyQuestionOption.slug_id)
-            .join(
-                SurveyQuestionOption,
-                SurveyQuestionOption.id == SurveyAnswerOption.survey_question_option_id,
-            )
-            .where(
-                SurveyAnswerOption.survey_answer_id.in_([a.id for a in answers]),
-                SurveyAnswerOption.deleted_at.is_(None),
-            )
-        ).tuples():
-            # Keep even retired selected options: the shared validator rejects
-            # unknown choices instead of silently dropping them from an answer.
-            options_by_answer.setdefault(answer_id, []).append(slug_id)
-    answers_by_response: dict[int, dict[int, SurveyAnswerSnapshot]] = {}
-    for answer in answers:
-        answers_by_response.setdefault(answer.survey_response_id, {})[answer.survey_question_id] = (
-            SurveyAnswerSnapshot(
-                question_id=answer.survey_question_id,
-                answered_question_semantic_version=answer.answered_question_semantic_version,
-                option_slug_ids=options_by_answer.get(answer.id, []),
-                text_value_html=answer.text_value_html,
-                text_value_plain_text=answer.text_value_plain_text,
-            )
-        )
-    return {
-        response.participant_id
-        for response in responses
-        if is_survey_response_complete_valid(
-            config=config,
-            response=SurveyResponseSnapshot(
-                participant_id=response.participant_id,
-                withdrawn=response.withdrawn_at is not None,
-                answers_by_question_id=answers_by_response.get(response.id, {}),
+    # Keep retired selected options: an invalid choice must not turn into an explicit skip.
+    rows = session.execute(
+        select(
+            SurveyResponse.participant_id,
+            SurveyAnswer.survey_question_id,
+            SurveyAnswer.answered_question_semantic_version,
+            SurveyAnswer.text_value_html,
+            SurveyAnswer.text_value_plain_text,
+            Nullable(
+                func.array_agg(SurveyQuestionOption.slug_id).filter(
+                    SurveyQuestionOption.id.is_not(None)
+                )
             ),
         )
-    }
+        .join_from(
+            SurveyResponse, SurveyAnswer, SurveyAnswer.survey_response_id == SurveyResponse.id
+        )
+        .outerjoin(
+            SurveyAnswerOption,
+            (SurveyAnswerOption.survey_answer_id == SurveyAnswer.id)
+            & SurveyAnswerOption.deleted_at.is_(None),
+        )
+        .outerjoin(
+            SurveyQuestionOption,
+            SurveyQuestionOption.id == SurveyAnswerOption.survey_question_option_id,
+        )
+        .where(
+            SurveyResponse.conversation_id == conversation_id,
+            SurveyResponse.participant_id.in_(account_ids),
+            SurveyResponse.withdrawn_at.is_(None),
+            SurveyAnswer.survey_question_id.in_([q.id for q in config.questions]),
+            SurveyAnswer.deleted_at.is_(None),
+        )
+        .group_by(SurveyResponse.participant_id, SurveyAnswer.id)
+        .order_by(SurveyResponse.participant_id)
+        .execution_options(yield_per=500)
+    ).tuples()
+    eligible: set[UUID] = set()
+    for participant_id, answers in groupby(rows, key=lambda row: row[0]):
+        response = SurveyResponseSnapshot(
+            participant_id=participant_id,
+            withdrawn=False,
+            answers_by_question_id={
+                question_id: SurveyAnswerSnapshot(
+                    question_id, version, list(choices or ()), html, text
+                )
+                for _, question_id, version, html, text, choices in answers
+            },
+        )
+        if is_survey_response_complete_valid(config=config, response=response):
+            eligible.add(participant_id)
+    return eligible
 
 
-def count_live_participants(*, session: Session, conversation_id: int) -> int:
+@dataclass(frozen=True)
+class ParticipationSurveys:
+    project: ProjectSurvey | None
+    activity: SurveyConfigSnapshot | None
+
+
+def load_participation_surveys(
+    *, session: Session, conversation_id: int, project_id: int
+) -> ParticipationSurveys | None:
+    project = load_project_survey(session, project_id)
+    activity = _load_activity_survey(session=session, conversation_id=conversation_id)
+    if not ((project and project.questions) or (activity and activity.questions)):
+        return None
+    return ParticipationSurveys(project=project, activity=activity)
+
+
+def survey_eligible_accounts(
+    *,
+    session: Session,
+    conversation_id: int,
+    surveys: ParticipationSurveys,
+    account_ids: Collection[UUID],
+) -> set[UUID]:
+    eligible = (
+        project_survey_eligible_accounts(
+            session=session, survey=surveys.project, account_ids=account_ids
+        )
+        if surveys.project is not None
+        else set(account_ids)
+    )
+    if not eligible or surveys.activity is None or not surveys.activity.questions:
+        return eligible
+    return _activity_survey_eligible_accounts(
+        session=session,
+        conversation_id=conversation_id,
+        config=surveys.activity,
+        account_ids=eligible,
+    )
+
+
+def count_live_participants(*, session: Session, conversation_id: int, project_id: int) -> int:
     candidates = eligible_response_query(conversation_id=conversation_id).where(
         _available_allocation_condition()
     )
-    config = load_required_survey(session=session, conversation_id=conversation_id)
-    if config is None or not config.questions:
+    surveys = load_participation_surveys(
+        session=session, conversation_id=conversation_id, project_id=project_id
+    )
+    if surveys is None:
         return session.scalars(select(func.count()).select_from(candidates.subquery())).one()
     total = 0
     # Bound the SQL IN lists and Python memory; never load sparse ballot values to count people.
-    rows = session.execute(candidates.execution_options(yield_per=500))
-    for batch in rows.tuples().partitions(500):
-        account_ids = [user_id for _, _, user_id in batch]
+    account_ids = session.scalars(
+        candidates.with_only_columns(User.id).execution_options(yield_per=500)
+    )
+    for batch in account_ids.partitions(500):
         total += len(
             survey_eligible_accounts(
                 session=session,
                 conversation_id=conversation_id,
-                config=config,
-                account_ids=account_ids,
+                surveys=surveys,
+                account_ids=batch,
             )
         )
     return total

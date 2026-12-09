@@ -5,24 +5,30 @@
     title,
     description,
     icon,
-    badge,
     children,
+    mobileRow = false,
   }: {
     title: string;
     description: string;
     icon: Snippet;
-    badge?: { text: string; emphasis: boolean };
     children?: Snippet;
+    mobileRow?: boolean;
   } = $props();
   const headingId = $props.id();
 </script>
 
 <section
   aria-labelledby={headingId}
-  class="
-    @container/help-card flex min-w-0 flex-col gap-2 rounded-xl border
-    border-sky-lighter bg-sky-white p-3 wrap-anywhere
-  "
+  class={[
+    "@container/help-card flex min-w-0 flex-col wrap-anywhere",
+    mobileRow
+      ? `
+        gap-1 py-2
+        sm:gap-2 sm:rounded-xl sm:border sm:border-sky-lighter sm:bg-sky-white
+        sm:p-3
+      `
+      : "gap-2 rounded-xl border border-sky-lighter bg-sky-white p-3",
+  ]}
 >
   <h3
     id={headingId}
@@ -31,10 +37,15 @@
     "
   >
     <span
-      class="
-        grid size-9 shrink-0 place-items-center rounded-[10px]
-        bg-primary-lightest text-primary-dark
-      "
+      class={[
+        "grid shrink-0 place-items-center text-primary-dark",
+        mobileRow
+          ? `
+            size-5
+            sm:size-9 sm:rounded-[10px] sm:bg-primary-lightest
+          `
+          : "size-9 rounded-[10px] bg-primary-lightest",
+      ]}
       aria-hidden="true"
     >
       {@render icon()}
@@ -42,22 +53,13 @@
     {title}
   </h3>
   <p class="text-sm/tight-lg text-ink-light">{description}</p>
-  {#if badge}
-    <span
-      class={[
-        "mt-auto w-fit rounded-lg px-2 py-1 text-xs font-semibold",
-        badge.emphasis
-          ? "bg-primary-lightest text-primary-dark"
-          : "bg-sky-lighter text-ink-dark",
-      ]}>{badge.text}</span
-    >
-  {/if}
   {#if children}
     <div
       class="
-        @container mt-1 min-w-0 flex-1 rounded-lg border border-sky-lighter
-        bg-sky-off-white p-1
-        @xs/help-card:p-3
+        @container mt-1 min-w-0 flex-1
+        @sm/help-card:rounded-lg @sm/help-card:border
+        @sm/help-card:border-sky-lighter @sm/help-card:bg-sky-off-white
+        @sm/help-card:p-3
       "
     >
       {@render children()}

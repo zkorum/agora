@@ -25,6 +25,7 @@ export default tseslint.config(
       "playwright-report/",
       "storybook-static/",
       "src/lib/paraglide/",
+      "src/lib/api/generated/",
       "vite.config.ts.timestamp-*",
       "postcss.config.js",
     ],
@@ -218,6 +219,26 @@ export default tseslint.config(
     },
   },
   {
+    files: [
+      "src/lib/components/agora/**/*.svelte",
+      "src/routes/(agora)/**/*.svelte",
+    ],
+    // The shared heading owns the H1. The session gate and standalone participation view also render outside the shell.
+    ignores: [
+      "src/lib/components/agora/{workspace-page-heading,workspace-session,participation-view}.svelte",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "SvelteElement[kind=html][name.name='h1']",
+          message:
+            "Use WorkspacePageHeading so the page title moves into the top bar on scroll.",
+        },
+      ],
+    },
+  },
+  {
     files: ["**/*.svelte.ts", "**/*.svelte.js"],
     rules: { "svelte/no-top-level-browser-globals": "error" },
   },
@@ -229,9 +250,26 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/lib/components/agora/project-detail.svelte"],
+    files: [
+      "src/lib/components/agora/{project-detail,participant-project}.svelte",
+    ],
     rules: {
       // This sink receives only the output of getProjectBodyDisplayHtml.
+      "svelte/no-at-html-tags": "off",
+    },
+  },
+  {
+    files: ["src/lib/components/agora/participant-live-link.svelte"],
+    rules: {
+      // Only a generated, same-origin participant demo URL. sessionStorage is
+      // copied on open, and the receiving workspace immediately drops its opener.
+      "svelte/no-target-blank": "off",
+    },
+  },
+  {
+    files: ["src/lib/ui/agora/prioritization-item-content.svelte"],
+    rules: {
+      // This component sanitizes every document with the shared output allowlist.
       "svelte/no-at-html-tags": "off",
     },
   },

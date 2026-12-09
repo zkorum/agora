@@ -427,13 +427,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/dev/test-components/QvAllocationTest': RouteRecordInfo<
-      '/dev/test-components/QvAllocationTest',
-      '/dev/test-components/QvAllocationTest',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/email-updates/': RouteRecordInfo<
       '/email-updates/',
       '/email-updates',
@@ -645,13 +638,6 @@ declare module 'vue-router/auto-routes' {
     '/settings/account/administrator/project/': RouteRecordInfo<
       '/settings/account/administrator/project/',
       '/settings/account/administrator/project',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/settings/account/content-preference/': RouteRecordInfo<
-      '/settings/account/content-preference/',
-      '/settings/account/content-preference',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -1157,12 +1143,6 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
-    'src/pages/dev/test-components/QvAllocationTest.vue': {
-      routes:
-        | '/dev/test-components/QvAllocationTest'
-      views:
-        | never
-    }
     'src/pages/email-updates/index.vue': {
       routes:
         | '/email-updates/'
@@ -1347,12 +1327,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/settings/account/administrator/project/index.vue': {
       routes:
         | '/settings/account/administrator/project/'
-      views:
-        | never
-    }
-    'src/pages/settings/account/content-preference/index.vue': {
-      routes:
-        | '/settings/account/content-preference/'
       views:
         | never
     }

@@ -41,11 +41,7 @@ import {
 import type { NormalizedUserRichText } from "./richText.js";
 import { getSurveyConfigForConversation } from "./survey.js";
 import type { VoteBuffer } from "./voteBuffer.js";
-import {
-    getQvItemLanguageInput,
-    prepareQvItemUpdate,
-    type NormalizedQvItemUpdate,
-} from "./qvItems.js";
+import { prepareQvItemUpdate, type NormalizedQvItemUpdate } from "./qvItems.js";
 
 export function buildConversationEditLanguageInput({
     title,
@@ -218,7 +214,9 @@ export async function prepareConversationEditLanguages({
     const changes = data.seedOpinionChanges ?? [];
     if (
         (changes.length > 0 || normalizedSeeds.length > 0) &&
-        (source.isImporting || source.externalSourceConfig !== null)
+        (source.isImporting ||
+            source.externalSourceConfig !== null ||
+            source.creditVotingConfigId !== null)
     )
         return { success: false, reason: "seed_opinions_not_allowed" };
     const seedChanges = await prepareSeedOpinionChanges({
@@ -230,6 +228,10 @@ export async function prepareConversationEditLanguages({
         lockTargets: false,
     });
     if (!seedChanges.success) return seedChanges;
+    const inputs: { text: string; googleText?: string }[] = [
+        ...normalizedSeeds.map((opinion) => ({ text: opinion.plainText })),
+        ...getSeedOpinionChangeLanguageInputs(seedChanges.changes),
+    ];
     if (qvItemUpdate !== undefined) {
         if (source.creditVotingConfigId === null)
             return { success: false, reason: "seed_opinions_not_allowed" };
@@ -242,6 +244,10 @@ export async function prepareConversationEditLanguages({
             lockConfig: false,
         });
         if (!qvChanges.success) return qvChanges;
+        for (const change of qvChanges.changes) {
+            if (change.action !== "delete")
+                inputs.push({ text: change.content.document.contentPlainText });
+        }
     }
     const contentChanged =
         data.conversationTitle !== source.title ||
@@ -270,15 +276,6 @@ export async function prepareConversationEditLanguages({
             return { success: false, reason: "premium_access_expired" };
     }
 
-    const inputs: { text: string; googleText?: string }[] = [
-        ...normalizedSeeds.map((opinion) => ({ text: opinion.plainText })),
-        ...getSeedOpinionChangeLanguageInputs(seedChanges.changes),
-        ...(qvItemUpdate?.changes.flatMap((change) =>
-            change.action === "delete"
-                ? []
-                : [getQvItemLanguageInput(change.content)],
-        ) ?? []),
-    ];
     if (contentChanged || data.surveyConfig !== undefined) {
         const effectiveSurvey =
             data.surveyConfig === undefined

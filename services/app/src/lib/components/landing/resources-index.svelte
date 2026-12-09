@@ -7,6 +7,7 @@
     ResourcePostMeta,
     ResourceType,
   } from "$logic/landing/resource-types.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
   import { formatResourceDate } from "$logic/shared/resource-date.js";
   import Button from "$ui/shared/button.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
@@ -123,7 +124,7 @@
           <Text size="base" weight="bold" element="p">
             <GradientText>{getFeaturedLabel(featuredPost)}</GradientText>
           </Text>
-          <Text size="3xl" weight="medium" leading="none" element="h1">
+          <Text size="title-lg" weight="medium" element="h1">
             <GradientText>{featuredPost.title}</GradientText>
           </Text>
         </div>
@@ -194,7 +195,7 @@
           <span
             class="rounded-full bg-white/80 px-2 py-0.5 text-xs text-ink-light"
           >
-            {getFilterCount(filter.value)}
+            {formatAmount(getFilterCount(filter.value))}
           </span>
         </Button>
       {/each}
@@ -238,7 +239,7 @@
                 <GradientText angle={135}>{getPostCategory(post)}</GradientText>
               </span>
 
-              <Text size="xl" weight="medium" leading="none" element="h2">
+              <Text size="title-sm" weight="medium" element="h2">
                 <a
                   href={localizeHref(`/resources/${post.slug}`)}
                   class="

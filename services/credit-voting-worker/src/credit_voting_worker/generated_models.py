@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
+    ARRAY,
     JSON,
     BigInteger,
     Boolean,
@@ -182,6 +183,12 @@ class LanguageDetectionProvider(StrEnum):
     google_translate = "google_translate"
 
 
+class ConversationType(StrEnum):
+    gathering = "gathering"
+    polis = "polis"
+    prioritizing = "prioritizing"
+
+
 class ConversationLanguageSettingsSource(StrEnum):
     conversation_override = "conversation_override"
     project_inherited = "project_inherited"
@@ -192,12 +199,6 @@ class ParticipationMode(StrEnum):
     strong_verification = "strong_verification"
     email_verification = "email_verification"
     guest = "guest"
-
-
-class ConversationType(StrEnum):
-    gathering = "gathering"
-    polis = "polis"
-    prioritizing = "prioritizing"
 
 
 class EventSlug(StrEnum):
@@ -289,6 +290,22 @@ class ConversationContent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class ConversationLink(Base):
+    __tablename__ = "conversation_link"
+
+    target_conversation_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_type_at_publish: Mapped[ConversationType] = mapped_column(
+        SaEnum(
+            ConversationType,
+            name="conversation_type",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    source_title_at_publish: Mapped[str] = mapped_column(Text)
+
+
 class ConversationParticipant(Base):
     __tablename__ = "conversation_participant"
 
@@ -304,6 +321,7 @@ class Conversation(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     slug_id: Mapped[str] = mapped_column(String(8))
     project_id: Mapped[int] = mapped_column(Integer)
+    survey_revision_offset: Mapped[int] = mapped_column(Integer, server_default="0")
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     polis_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -369,6 +387,70 @@ class Conversation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     last_reacted_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class PrioritizationRankingChoice(Base):
+    __tablename__ = "prioritization_ranking_choice"
+
+    conversation_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    option_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
+    label: Mapped[str] = mapped_column(String(120))
+    source_set_key: Mapped[str] = mapped_column(String(64), server_default="")
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class PrioritizationRankingConfig(Base):
+    __tablename__ = "prioritization_ranking_config"
+
+    conversation_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    default_option_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+
+
+class PrioritizationRankingOption(Base):
+    __tablename__ = "prioritization_ranking_option"
+
+    id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True, default=uuid_pkg.uuid4)
+    conversation_id: Mapped[int] = mapped_column(Integer)
+    ranking_rule: Mapped[str] = mapped_column(Text)
+
+
+class PrioritizationRankingSource(Base):
+    __tablename__ = "prioritization_ranking_source"
+
+    conversation_id: Mapped[int] = mapped_column(Integer)
+    option_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_question_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    activity_question_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    semantic_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mapping_conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class ProjectSurveyAnswer(Base):
+    __tablename__ = "project_survey_answer"
+
+    project_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
+    question_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
+    semantic_version: Mapped[int] = mapped_column(Integer)
+    selected_option_ids: Mapped[list[str]] = mapped_column(
+        ARRAY(Uuid(as_uuid=False)).with_variant(JSON(), "sqlite"),
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ProjectSurveyRevision(Base):
+    __tablename__ = "project_survey_revision"
+
+    project_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    source_version: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class Project(Base):
@@ -501,6 +583,7 @@ class QvInputItem(Base):
     position: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class QvInputSnapshot(Base):
@@ -526,6 +609,68 @@ class QvLiveStats(Base):
     revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
     refreshed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     retry_after: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class QvPluralBatch(Base):
+    __tablename__ = "qv_plural_batch"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    conversation_id: Mapped[int] = mapped_column(Integer)
+    config_revision: Mapped[int] = mapped_column(Integer)
+    close_id: Mapped[int] = mapped_column(Integer)
+    snapshot_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    input_mode: Mapped[AnalysisInputMode] = mapped_column(
+        SaEnum(
+            AnalysisInputMode,
+            name="analysis_input_mode",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime)
+    attempt_count: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+class QvPluralMappingInput(Base):
+    __tablename__ = "qv_plural_mapping_input"
+
+    batch_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    mapping_conversation_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    view_snapshot_id: Mapped[int] = mapped_column(Integer)
+    candidate_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checked_preference_revision: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+class QvPluralResultItem(Base):
+    __tablename__ = "qv_plural_result_item"
+
+    result_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    item_slug_id: Mapped[str] = mapped_column(String(8), primary_key=True)
+    support_hundredths: Mapped[int] = mapped_column(BigInteger)
+    opposition_hundredths: Mapped[int] = mapped_column(BigInteger)
+    net_hundredths: Mapped[int] = mapped_column(BigInteger)
+
+
+class QvPluralResult(Base):
+    __tablename__ = "qv_plural_result"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    batch_id: Mapped[int] = mapped_column(Integer)
+    option_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    snapshot_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    input_mode: Mapped[AnalysisInputMode] = mapped_column(
+        SaEnum(
+            AnalysisInputMode,
+            name="analysis_input_mode",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    source_versions: Mapped[Any] = mapped_column(JSON(none_as_null=True))
+    coverage: Mapped[Any] = mapped_column(JSON(none_as_null=True))
 
 
 class QvResponse(Base):
@@ -573,7 +718,7 @@ class QvResultItem(Base):
 class QvStatsRefresh(Base):
     __tablename__ = "qv_stats_refresh"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
     conversation_id: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -589,6 +734,9 @@ class RankingItemContent(Base):
     title: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     body_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    origin_kind: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_language_code: Mapped[SpokenLanguageCode | None] = mapped_column(
         SaEnum(
             SpokenLanguageCode,
@@ -664,6 +812,51 @@ class RealtimeEventOutboxTopic(Base):
     topic: Mapped[str] = mapped_column(String(255))
 
 
+class SurveyAggregateOption(Base):
+    __tablename__ = "survey_aggregate_option"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    survey_aggregate_question_id: Mapped[int] = mapped_column(Integer)
+    survey_question_option_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    option_slug_id: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    project_option_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    option_order: Mapped[int] = mapped_column(Integer)
+    option_text: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class SurveyAggregateQuestion(Base):
+    __tablename__ = "survey_aggregate_question"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    survey_aggregate_snapshot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    capture_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    source_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    project_question_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    activity_content_public_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    min_selections: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_selections: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    survey_question_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    question_slug_id: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    question_order: Mapped[int] = mapped_column(Integer)
+    question_type: Mapped[SurveyQuestionType] = mapped_column(
+        SaEnum(
+            SurveyQuestionType,
+            name="survey_question_type",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    question_text: Mapped[str] = mapped_column(String(500))
+    is_required: Mapped[bool] = mapped_column(Boolean)
+    is_public_aggregate_suppression_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
+    question_semantic_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class SurveyAnswerOption(Base):
     __tablename__ = "survey_answer_option"
 
@@ -689,6 +882,35 @@ class SurveyAnswer(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class SurveyChoiceCaptureSource(Base):
+    __tablename__ = "survey_choice_capture_source"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    capture_id: Mapped[int] = mapped_column(BigInteger)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_survey_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    survey_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    survey_config_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class SurveyChoiceCapture(Base):
+    __tablename__ = "survey_choice_capture"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(Integer)
+    mapping_input_snapshot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    qv_input_snapshot_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+
+
+class SurveyChoiceSelection(Base):
+    __tablename__ = "survey_choice_selection"
+
+    capture_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    question_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    participant_index: Mapped[int] = mapped_column(Integer, primary_key=True)
+    option_id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
 
 class SurveyConfig(Base):

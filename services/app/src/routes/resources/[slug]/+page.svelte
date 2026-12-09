@@ -11,7 +11,7 @@
 
 <article class="mx-auto max-w-3xl px-6 pb-20">
   <header class="mb-12">
-    <Text size="2xl" weight="bold" element="h1" class="mb-4">
+    <Text size="title-md" weight="bold" element="h1" class="mb-4">
       <GradientText>{data.post.title}</GradientText>
     </Text>
     <Text

@@ -1,5 +1,19 @@
 import { httpErrors } from "@fastify/sensible";
-import { getEffectiveConversationParticipationModeWithProjectLookup } from "./conversationParticipationMode.js";
+import {
+    loadParticipantProjectSurvey,
+    participantSurveyRecovery,
+    participantSurveyStatus,
+    loadSurveyDefinitions,
+    lockActiveSurveyParticipant,
+    type SurveyConversationLookup,
+    saveParticipantProjectAnswer,
+    withdrawProjectAnswersInTransaction,
+} from "./participantProjectSurvey.js";
+import {
+    getEffectiveConversationParticipationMode,
+    getEffectiveConversationParticipationModeWithProjectLookup,
+} from "./conversationParticipationMode.js";
+import type { ParticipationMode } from "@/shared/participationMode.js";
 import {
     and,
     asc,
@@ -9,6 +23,7 @@ import {
     isNull,
     notInArray,
     or,
+    sql,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
@@ -25,11 +40,13 @@ import {
     opinionTable,
     polisAnalysisCloseGenerationTable,
     polisAnalysisCloseTable,
+    projectTable,
     rankingConversationConfigTable,
     surveyAggregateOptionTable,
     surveyAggregateQuestionTable,
     surveyAggregateResultTable,
     surveyAggregateSnapshotTable,
+    surveyChoiceCaptureSourceTable,
     surveyAnswerOptionTable,
     surveyAnswerTable,
     surveyConfigTable,
@@ -38,7 +55,6 @@ import {
     surveyQuestionOptionTable,
     surveyQuestionTable,
     surveyResponseTable,
-    userTable,
     voteTable,
 } from "@/shared-backend/schema.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
@@ -55,7 +71,6 @@ import {
     hasSurveyResponsesForMathWork,
 } from "@/shared-backend/analysisScheduler.js";
 import {
-    doesSurveyRequireCompletion,
     shouldRecomputeAnalysisForSurveyConfigChange,
     shouldRecomputeAnalysisForSurveyTransition,
     type SurveyGateStatus as InternalSurveyGateStatus,
@@ -97,7 +112,6 @@ import {
     type SurveyQuestionOption,
     type SurveyQuestionType,
     type SurveyResultsAccessLevel,
-    type SurveyRouteResolution,
 } from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type {
@@ -167,7 +181,7 @@ interface ConversationAccessContext {
 interface SurveyConfigUpdateEffect {
     previousRequiresSurvey: boolean;
     nextRequiresSurvey: boolean;
-    didRequiredQuestionSemanticChange: boolean;
+    didQuestionEligibilityChange: boolean;
     currentQuestionSources: SurveyQuestionContentSource[];
 }
 
@@ -223,15 +237,8 @@ async function resolveSurveyBlockLanguageMetadata({
 
 interface InternalSurveyGateSummary {
     hasSurvey: boolean;
-    isOptional: boolean;
     canParticipate: boolean;
     status: InternalSurveyGateStatus;
-}
-
-interface SurveyGateDetails extends InternalSurveyGateSummary {
-    requiredQuestionCount: number;
-    validRequiredAnswerCount: number;
-    staleRequiredQuestionCount: number;
 }
 
 interface SurveyAnalysisRefreshContextBase {
@@ -323,25 +330,46 @@ async function lockSurveyParticipantWrite({
     db,
     conversationId,
     participantId,
+    expectedParticipationMode,
+    allowClosed,
 }: {
-    db: PostgresJsDatabase;
+    db: PostgresTransaction;
     conversationId: number;
     participantId: string;
+    expectedParticipationMode: ParticipationMode;
+    allowClosed: boolean;
 }): Promise<void> {
+    await lockActiveSurveyParticipant({ db, userId: participantId });
     // KEY SHARE excludes survey editors' UPDATE lock, but is compatible with
     // other participants and the analysis scheduler's NO KEY UPDATE lock.
-    await db
-        .select({ id: conversationTable.id })
+    const conversations = await db
+        .select({
+            mode: getEffectiveConversationParticipationMode(
+                projectTable.participationMode,
+            ),
+            isClosed: conversationTable.isClosed,
+        })
         .from(conversationTable)
-        .where(eq(conversationTable.id, conversationId))
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .where(
+            and(
+                eq(conversationTable.id, conversationId),
+                isNotNull(conversationTable.currentContentId),
+                eq(conversationTable.isImporting, false),
+                isNull(projectTable.deletedAt),
+            ),
+        )
         .for("key share");
-    // Lock the owner before reading answers, including simultaneous first saves
-    // for which there is no response row to lock yet.
-    await db
-        .select({ id: userTable.id })
-        .from(userTable)
-        .where(eq(userTable.id, participantId))
-        .for("no key update");
+    const conversation = conversations.at(0);
+    if (!conversation) throw httpErrors.notFound("Conversation not found");
+    if (
+        conversation.mode !== expectedParticipationMode ||
+        (!allowClosed && conversation.isClosed)
+    )
+        throw httpErrors.conflict("Conversation participation changed");
 }
 
 export async function scheduleConversationAnalysisForSurveyChange({
@@ -508,22 +536,6 @@ async function scheduleConversationAnalysisForParticipantSurveyTransition({
     });
 }
 
-function toSurveyGateDto({
-    surveyGate,
-}: {
-    surveyGate: SurveyGateDetails;
-}): SurveyGateSummary {
-    return {
-        hasSurvey: surveyGate.hasSurvey,
-        isOptional: surveyGate.isOptional,
-        canParticipate: surveyGate.canParticipate,
-        status:
-            surveyGate.status === "withdrawn"
-                ? "not_started"
-                : surveyGate.status,
-    };
-}
-
 export interface ActiveSurveyOptionRecord {
     id: number;
     slugId: string;
@@ -555,7 +567,6 @@ export interface ActiveSurveyQuestionRecord {
 export interface ActiveSurveyConfigRecord {
     id: number;
     currentRevision: number;
-    isOptional: boolean;
     questions: ActiveSurveyQuestionRecord[];
 }
 
@@ -592,44 +603,6 @@ function isStoredSurveyAnswerPassed({
         storedAnswer.optionSlugIds.length === 0 &&
         !hasVisiblePlainText(getStoredSurveyAnswerPlainText(storedAnswer))
     );
-}
-
-function getParticipantSurveyQuestion({
-    question,
-    surveyIsOptional,
-}: {
-    question: ActiveSurveyQuestionRecord;
-    surveyIsOptional: boolean;
-}): ActiveSurveyQuestionRecord {
-    if (!surveyIsOptional || !question.isRequired) {
-        return question;
-    }
-
-    return {
-        ...question,
-        isRequired: false,
-    };
-}
-
-function isSurveyQuestionCompleted({
-    question,
-    storedAnswer,
-}: {
-    question: ActiveSurveyQuestionRecord;
-    storedAnswer: StoredSurveyAnswer | undefined;
-}): boolean {
-    if (storedAnswer === undefined) {
-        return false;
-    }
-
-    if (isStoredSurveyAnswerPassed({ question, storedAnswer })) {
-        return true;
-    }
-
-    return validateSurveyAnswer({
-        question,
-        answer: storedSurveyAnswerToAnswerDraft({ question, storedAnswer }),
-    });
 }
 
 export interface SurveyParticipantState {
@@ -786,60 +759,6 @@ function storedSurveyAnswerToAnswerDraft({
                     : { optionTextValues: storedAnswer.optionTextValues }),
             };
     }
-}
-
-export function surveyQuestionToAnswerDraft({
-    question,
-    storedAnswer,
-}: {
-    question: ActiveSurveyQuestionRecord;
-    storedAnswer: StoredSurveyAnswer;
-}): SurveyAnswerDraft | undefined {
-    if (isStoredSurveyAnswerPassed({ question, storedAnswer })) {
-        return undefined;
-    }
-
-    return storedSurveyAnswerToAnswerDraft({ question, storedAnswer });
-}
-
-function isStoredSurveyAnswerCurrentAndValid({
-    question,
-    storedAnswer,
-}: {
-    question: ActiveSurveyQuestionRecord;
-    storedAnswer: StoredSurveyAnswer;
-}): boolean {
-    if (
-        storedAnswer.answeredQuestionSemanticVersion !==
-        question.currentSemanticVersion
-    ) {
-        return false;
-    }
-
-    if (isStoredSurveyAnswerPassed({ question, storedAnswer })) {
-        return false;
-    }
-
-    return validateSurveyAnswer({
-        question,
-        answer: storedSurveyAnswerToAnswerDraft({ question, storedAnswer }),
-    });
-}
-
-function getRequiredQuestionValidationState({
-    question,
-    storedAnswer,
-}: {
-    question: ActiveSurveyQuestionRecord;
-    storedAnswer: StoredSurveyAnswer | undefined;
-}): "missing" | "valid" | "stale" {
-    if (storedAnswer === undefined) {
-        return "missing";
-    }
-
-    return isStoredSurveyAnswerCurrentAndValid({ question, storedAnswer })
-        ? "valid"
-        : "stale";
 }
 
 function validateIntegerSurveyTextAnswer({
@@ -1086,63 +1005,65 @@ function normalizeSurveyAnswerForStorage({
     };
 }
 
-export function deriveSurveyQuestionFormItem({
+function activityAnswerState({
     question,
     storedAnswer,
-    surveyIsOptional = false,
 }: {
     question: ActiveSurveyQuestionRecord;
     storedAnswer: StoredSurveyAnswer | undefined;
-    surveyIsOptional?: boolean;
-}): SurveyQuestionFormItem {
-    const effectiveQuestion = getParticipantSurveyQuestion({
-        question,
-        surveyIsOptional,
-    });
-    const candidateAnswer =
-        storedAnswer === undefined
-            ? undefined
-            : surveyQuestionToAnswerDraft({
-                  question: effectiveQuestion,
-                  storedAnswer,
-              });
+}) {
     const isPassed =
         storedAnswer !== undefined &&
         isStoredSurveyAnswerPassed({
-            question: effectiveQuestion,
+            question,
             storedAnswer,
         });
+    const candidateAnswer =
+        storedAnswer === undefined || isPassed
+            ? undefined
+            : storedSurveyAnswerToAnswerDraft({
+                  question,
+                  storedAnswer,
+              });
+    const valid =
+        candidateAnswer !== undefined &&
+        validateSurveyAnswer({
+            question,
+            answer: candidateAnswer,
+        });
     const isStale =
-        effectiveQuestion.isRequired &&
+        question.isRequired &&
         storedAnswer !== undefined &&
         !isPassed &&
-        candidateAnswer !== undefined &&
         (storedAnswer.answeredQuestionSemanticVersion !==
-            effectiveQuestion.currentSemanticVersion ||
-            !validateSurveyAnswer({
-                question: effectiveQuestion,
-                answer: candidateAnswer,
-            }));
+            question.currentSemanticVersion ||
+            !valid);
     const currentAnswer = isStale ? undefined : candidateAnswer;
-    const isCurrentAnswerValid =
-        currentAnswer !== undefined &&
-        validateSurveyAnswer({
-            question: effectiveQuestion,
-            answer: currentAnswer,
-        });
+    const isCurrentAnswerValid = valid && !isStale;
 
     return {
-        ...surveyQuestionToConfig({ question: effectiveQuestion }),
+        questionSlugId: question.slugId,
+        isRequired: question.isRequired,
         currentAnswer,
         isPassed,
         isMissingRequired:
-            effectiveQuestion.isRequired && !isCurrentAnswerValid && !isStale,
+            question.isRequired && !isCurrentAnswerValid && !isStale,
         isStale,
         isCurrentAnswerValid,
-        currentSemanticVersion: effectiveQuestion.currentSemanticVersion,
+        currentSemanticVersion: question.currentSemanticVersion,
         answeredQuestionSemanticVersion: isStale
             ? undefined
             : storedAnswer?.answeredQuestionSemanticVersion,
+    };
+}
+
+export function deriveSurveyQuestionFormItem(
+    input: Parameters<typeof activityAnswerState>[0],
+): SurveyQuestionFormItem {
+    return {
+        ...surveyQuestionToConfig({ question: input.question }),
+        scope: "activity",
+        ...activityAnswerState(input),
     };
 }
 
@@ -1152,229 +1073,47 @@ export function deriveSurveyGate({
 }: {
     surveyState: SurveyParticipantState;
     participantId: string | undefined;
-}): SurveyGateDetails {
-    const { activeSurveyConfig, response, answersByQuestionId } = surveyState;
-    if (activeSurveyConfig === undefined) {
-        return {
-            hasSurvey: false,
-            isOptional: false,
-            canParticipate: true,
-            status: "no_survey",
-            requiredQuestionCount: 0,
-            validRequiredAnswerCount: 0,
-            staleRequiredQuestionCount: 0,
-        };
+}): InternalSurveyGateSummary {
+    if (!surveyState.activeSurveyConfig?.questions.length) {
+        return { hasSurvey: false, canParticipate: true, status: "no_survey" };
     }
-
-    const surveyIsOptional = activeSurveyConfig.isOptional;
-    const requiredQuestions = activeSurveyConfig.questions.filter(
-        (question) => question.isRequired,
-    );
-    const requiresSurveyCompletion = doesSurveyRequireCompletion({
-        isOptional: surveyIsOptional,
-        requiredQuestionCount: requiredQuestions.length,
-    });
-
-    if (!requiresSurveyCompletion) {
-        const completedQuestionCount = activeSurveyConfig.questions.filter(
-            (question) => {
-                return isSurveyQuestionCompleted({
-                    question: getParticipantSurveyQuestion({
-                        question,
-                        surveyIsOptional,
-                    }),
-                    storedAnswer: answersByQuestionId.get(question.id),
-                });
-            },
-        ).length;
-
-        const status =
-            response?.withdrawnAt !== null &&
-            response?.withdrawnAt !== undefined
-                ? "withdrawn"
-                : completedQuestionCount ===
-                        activeSurveyConfig.questions.length &&
-                    activeSurveyConfig.questions.length > 0
-                  ? "complete_valid"
-                  : answersByQuestionId.size > 0
-                    ? "in_progress"
-                    : "not_started";
-        return {
-            hasSurvey: true,
-            isOptional: surveyIsOptional,
-            canParticipate: true,
-            status,
-            requiredQuestionCount: 0,
-            validRequiredAnswerCount: 0,
-            staleRequiredQuestionCount: 0,
-        };
-    }
-
     if (participantId === undefined) {
         return {
             hasSurvey: true,
-            isOptional: surveyIsOptional,
             canParticipate: false,
             status: "not_started",
-            requiredQuestionCount: requiredQuestions.length,
-            validRequiredAnswerCount: 0,
-            staleRequiredQuestionCount: 0,
         };
     }
-
-    if (response?.withdrawnAt !== null && response?.withdrawnAt !== undefined) {
-        return {
-            hasSurvey: true,
-            isOptional: surveyIsOptional,
-            canParticipate: false,
-            status: "withdrawn",
-            requiredQuestionCount: requiredQuestions.length,
-            validRequiredAnswerCount: 0,
-            staleRequiredQuestionCount: requiredQuestions.length,
-        };
+    if (
+        surveyState.response?.withdrawnAt !== undefined &&
+        surveyState.response.withdrawnAt !== null
+    ) {
+        return { hasSurvey: true, canParticipate: false, status: "withdrawn" };
     }
-
-    let validRequiredAnswerCount = 0;
-    let staleRequiredQuestionCount = 0;
-    for (const question of requiredQuestions) {
-        const validationState = getRequiredQuestionValidationState({
-            question,
-            storedAnswer: answersByQuestionId.get(question.id),
-        });
-
-        if (validationState === "missing") {
-            continue;
-        }
-
-        if (validationState === "valid") {
-            validRequiredAnswerCount += 1;
-        } else {
-            staleRequiredQuestionCount += 1;
-        }
-    }
-
-    let status: InternalSurveyGateStatus;
-    if (staleRequiredQuestionCount > 0) {
-        status = "needs_update";
-    } else if (validRequiredAnswerCount === requiredQuestions.length) {
-        status = "complete_valid";
-    } else if (answersByQuestionId.size > 0) {
-        status = "in_progress";
-    } else {
-        status = "not_started";
-    }
-
-    return {
-        hasSurvey: true,
-        isOptional: surveyIsOptional,
-        canParticipate: status === "complete_valid",
-        status,
-        requiredQuestionCount: requiredQuestions.length,
-        validRequiredAnswerCount,
-        staleRequiredQuestionCount,
-    };
+    return deriveWalkthroughStatus({
+        activity: surveyState,
+        project: undefined,
+    }).surveyGate;
 }
 
-export function deriveSurveyRouteResolution({
-    surveyState,
-    participantId,
+export function deriveWalkthroughStatus({
+    activity,
+    project,
 }: {
-    surveyState: SurveyParticipantState;
-    participantId: string | undefined;
-}): SurveyRouteResolution {
-    return resolveSurveyRoute({
-        surveyState,
-        surveyGate: deriveSurveyGate({ surveyState, participantId }),
+    activity: SurveyParticipantState;
+    project: Awaited<ReturnType<typeof loadParticipantProjectSurvey>>;
+}) {
+    const config = activity.activeSurveyConfig;
+    return participantSurveyStatus({
+        project,
+        activityQuestions:
+            config?.questions.map((question) =>
+                activityAnswerState({
+                    question,
+                    storedAnswer: activity.answersByQuestionId.get(question.id),
+                }),
+            ) ?? [],
     });
-}
-
-function resolveSurveyRoute({
-    surveyState,
-    surveyGate,
-}: {
-    surveyState: SurveyParticipantState;
-    surveyGate: SurveyGateDetails;
-}): SurveyRouteResolution {
-    if (surveyGate.status === "no_survey") {
-        return { kind: "none" };
-    }
-
-    if (surveyGate.requiredQuestionCount === 0) {
-        if (surveyGate.status === "complete_valid") {
-            return { kind: "summary" };
-        }
-
-        if (surveyState.activeSurveyConfig === undefined) {
-            return { kind: "none" };
-        }
-
-        for (const question of surveyState.activeSurveyConfig.questions) {
-            const questionFormItem = deriveSurveyQuestionFormItem({
-                question,
-                storedAnswer: surveyState.answersByQuestionId.get(question.id),
-                surveyIsOptional: surveyState.activeSurveyConfig.isOptional,
-            });
-            if (
-                !questionFormItem.isCurrentAnswerValid &&
-                !questionFormItem.isPassed
-            ) {
-                return {
-                    kind: "question",
-                    questionSlugId: question.slugId,
-                };
-            }
-        }
-
-        return { kind: "none" };
-    }
-
-    if (surveyGate.status === "complete_valid") {
-        return { kind: "summary" };
-    }
-
-    if (surveyState.activeSurveyConfig === undefined) {
-        return { kind: "none" };
-    }
-
-    for (const question of surveyState.activeSurveyConfig.questions) {
-        const questionFormItem = deriveSurveyQuestionFormItem({
-            question,
-            storedAnswer: surveyState.answersByQuestionId.get(question.id),
-            surveyIsOptional: surveyState.activeSurveyConfig.isOptional,
-        });
-        if (
-            !questionFormItem.isCurrentAnswerValid &&
-            !questionFormItem.isPassed
-        ) {
-            return {
-                kind: "question",
-                questionSlugId: question.slugId,
-            };
-        }
-    }
-
-    const firstQuestion = surveyState.activeSurveyConfig.questions.at(0);
-    if (firstQuestion === undefined) {
-        return { kind: "none" };
-    }
-
-    return {
-        kind: "question",
-        questionSlugId: firstQuestion.slugId,
-    };
-}
-
-function deriveSurveyStatus({
-    surveyState,
-    surveyGate,
-}: {
-    surveyState: SurveyParticipantState;
-    surveyGate: SurveyGateDetails;
-}): SurveyStatusCheckResponse {
-    return {
-        surveyGate: toSurveyGateDto({ surveyGate }),
-        routeResolution: resolveSurveyRoute({ surveyState, surveyGate }),
-    };
 }
 
 async function getConversationAccessContextBySlugId({
@@ -1433,7 +1172,6 @@ export async function getActiveSurveyConfigRecord({
         .select({
             id: surveyConfigTable.id,
             currentRevision: surveyConfigTable.currentRevision,
-            isOptional: surveyConfigTable.isOptional,
         })
         .from(surveyConfigTable)
         .where(
@@ -1448,7 +1186,16 @@ export async function getActiveSurveyConfigRecord({
     if (surveyConfig === undefined) {
         return undefined;
     }
+    return await loadActivitySurveyQuestions({ db, surveyConfig });
+}
 
+async function loadActivitySurveyQuestions({
+    db,
+    surveyConfig,
+}: {
+    db: PostgresJsDatabase;
+    surveyConfig: Pick<ActiveSurveyConfigRecord, "id" | "currentRevision">;
+}): Promise<ActiveSurveyConfigRecord> {
     const questionRows = await db
         .select({
             questionId: surveyQuestionTable.id,
@@ -1541,7 +1288,6 @@ export async function getActiveSurveyConfigRecord({
     return {
         id: surveyConfig.id,
         currentRevision: surveyConfig.currentRevision,
-        isOptional: surveyConfig.isOptional,
         questions: questionRows.map((question) => ({
             id: question.questionId,
             slugId: question.questionSlugId,
@@ -1568,16 +1314,13 @@ export async function loadSurveyParticipantState({
     db,
     conversationId,
     participantId,
+    activeSurveyConfig,
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
     participantId: string | undefined;
+    activeSurveyConfig: ActiveSurveyConfigRecord | undefined;
 }): Promise<SurveyParticipantState> {
-    const activeSurveyConfig = await getActiveSurveyConfigRecord({
-        db,
-        conversationId,
-    });
-
     if (activeSurveyConfig === undefined || participantId === undefined) {
         return {
             activeSurveyConfig,
@@ -1640,14 +1383,15 @@ async function softDeleteSurveyResponseAnswers({
     now: Date;
 }): Promise<void> {
     const answerRows = await db
-        .select({ id: surveyAnswerTable.id })
-        .from(surveyAnswerTable)
+        .update(surveyAnswerTable)
+        .set({ deletedAt: now, updatedAt: now })
         .where(
             and(
                 eq(surveyAnswerTable.surveyResponseId, surveyResponseId),
                 isNull(surveyAnswerTable.deletedAt),
             ),
-        );
+        )
+        .returning({ id: surveyAnswerTable.id });
 
     const answerIds = answerRows.map((answer) => answer.id);
     if (answerIds.length === 0) {
@@ -1661,16 +1405,6 @@ async function softDeleteSurveyResponseAnswers({
             and(
                 inArray(surveyAnswerOptionTable.surveyAnswerId, answerIds),
                 isNull(surveyAnswerOptionTable.deletedAt),
-            ),
-        );
-
-    await db
-        .update(surveyAnswerTable)
-        .set({ deletedAt: now, updatedAt: now })
-        .where(
-            and(
-                inArray(surveyAnswerTable.id, answerIds),
-                isNull(surveyAnswerTable.deletedAt),
             ),
         );
 }
@@ -1814,94 +1548,75 @@ function constraintsAreEqual({
     return JSON.stringify(left) === JSON.stringify(right);
 }
 
-async function replaceSurveyConfigById({
+async function replaceActivitySurvey({
     db,
-    surveyConfigId,
+    conversationId,
+    existingSurveyConfig,
     surveyConfig,
     now,
     sourceLanguageMetadata,
 }: {
     db: PostgresJsDatabase;
-    surveyConfigId: number;
+    conversationId: number;
+    existingSurveyConfig: ActiveSurveyConfigRecord;
     surveyConfig: SurveyConfig;
     now: Date;
     sourceLanguageMetadata: ContentLanguageMetadata;
-}): Promise<{ didSemanticChange: boolean }> {
-    const surveyConfigRows = await db
-        .select({ conversationId: surveyConfigTable.conversationId })
-        .from(surveyConfigTable)
-        .where(eq(surveyConfigTable.id, surveyConfigId))
-        .limit(1);
-    const surveyConfigRow = surveyConfigRows.at(0);
-    if (surveyConfigRow === undefined) {
-        throw httpErrors.notFound("Survey config not found");
-    }
-
-    const existingSurveyConfig = await getActiveSurveyConfigRecord({
-        db,
-        conversationId: surveyConfigRow.conversationId,
-    });
-    if (existingSurveyConfig === undefined) {
-        throw httpErrors.notFound("Survey config not found");
-    }
-
+}): Promise<{ didQuestionEligibilityChange: boolean }> {
     const existingQuestionsBySlugId = new Map(
         existingSurveyConfig.questions.map((question) => [
             question.slugId,
             question,
         ]),
     );
-    let didSemanticChange = false;
+    let didQuestionEligibilityChange = false;
 
     // Temporarily move active rows away from their current display orders so
     // reorders and inserts cannot collide with the partial unique indexes.
-    for (const [
-        index,
-        existingQuestion,
-    ] of existingSurveyConfig.questions.entries()) {
+    await db
+        .update(surveyQuestionTable)
+        .set({ displayOrder: sql`-${surveyQuestionTable.id}` })
+        .where(
+            and(
+                eq(surveyQuestionTable.surveyConfigId, existingSurveyConfig.id),
+                isNotNull(surveyQuestionTable.currentContentId),
+            ),
+        );
+    const nextQuestionSlugIds = new Set(
+        surveyConfig.questions.map((question) => question.questionSlugId),
+    );
+    const retainedQuestionIds = existingSurveyConfig.questions
+        .filter(
+            (question) =>
+                question.options.length > 0 &&
+                nextQuestionSlugIds.has(question.slugId),
+        )
+        .map((question) => question.id);
+    if (retainedQuestionIds.length > 0)
         await db
-            .update(surveyQuestionTable)
-            .set({ displayOrder: -(index + 1) })
-            .where(eq(surveyQuestionTable.id, existingQuestion.id));
-
-        for (const [
-            optionIndex,
-            existingOption,
-        ] of existingQuestion.options.entries()) {
-            await db
-                .update(surveyQuestionOptionTable)
-                .set({ displayOrder: -(optionIndex + 1) })
-                .where(eq(surveyQuestionOptionTable.id, existingOption.id));
-        }
-    }
+            .update(surveyQuestionOptionTable)
+            .set({ displayOrder: sql`-${surveyQuestionOptionTable.id}` })
+            .where(
+                and(
+                    inArray(
+                        surveyQuestionOptionTable.surveyQuestionId,
+                        retainedQuestionIds,
+                    ),
+                    isNotNull(surveyQuestionOptionTable.currentContentId),
+                ),
+            );
 
     for (const question of surveyConfig.questions) {
-        if (question.questionSlugId === undefined) {
-            if (question.isRequired) {
-                didSemanticChange = true;
-            }
-            await insertSurveyQuestion({
-                db,
-                surveyConfigId,
-                conversationId: surveyConfigRow.conversationId,
-                question,
-                now,
-                sourceLanguageMetadata,
-            });
-            continue;
-        }
-
-        const existingQuestion = existingQuestionsBySlugId.get(
-            question.questionSlugId,
-        );
+        const existingQuestion =
+            question.questionSlugId === undefined
+                ? undefined
+                : existingQuestionsBySlugId.get(question.questionSlugId);
         if (existingQuestion === undefined) {
-            if (question.isRequired) {
-                didSemanticChange = true;
-            }
+            didQuestionEligibilityChange = true;
             await insertSurveyQuestion({
                 db,
-                surveyConfigId,
-                conversationId: surveyConfigRow.conversationId,
+                surveyConfigId: existingSurveyConfig.id,
+                conversationId,
                 question,
                 now,
                 sourceLanguageMetadata,
@@ -1921,8 +1636,6 @@ async function replaceSurveyConfigById({
         }
 
         let semanticChanged = false;
-        const questionAffectsEligibility =
-            existingQuestion.isRequired || question.isRequired;
         const constraintsChanged = !constraintsAreEqual({
             left: existingQuestion.constraints,
             right: question.constraints,
@@ -1932,16 +1645,6 @@ async function replaceSurveyConfigById({
             constraintsChanged
         ) {
             semanticChanged = true;
-            if (questionAffectsEligibility) {
-                didSemanticChange = true;
-            }
-        }
-
-        if (
-            existingQuestion.isRequired !== question.isRequired &&
-            questionAffectsEligibility
-        ) {
-            didSemanticChange = true;
         }
 
         const questionTextChanged =
@@ -1949,9 +1652,6 @@ async function replaceSurveyConfigById({
         const nextOptions = getSurveyQuestionConfigOptions({ question });
         if (questionTextChanged && question.textChangeIsSemantic === true) {
             semanticChanged = true;
-            if (questionAffectsEligibility) {
-                didSemanticChange = true;
-            }
         }
 
         if (questionTextChanged || constraintsChanged) {
@@ -1989,9 +1689,6 @@ async function replaceSurveyConfigById({
         for (const existingOption of existingQuestion.options) {
             if (!nextOptionSlugIds.has(existingOption.slugId)) {
                 semanticChanged = true;
-                if (questionAffectsEligibility) {
-                    didSemanticChange = true;
-                }
                 await db
                     .update(surveyQuestionOptionTable)
                     .set({
@@ -2006,9 +1703,6 @@ async function replaceSurveyConfigById({
         for (const option of nextOptions) {
             if (option.optionSlugId === undefined) {
                 semanticChanged = true;
-                if (questionAffectsEligibility) {
-                    didSemanticChange = true;
-                }
                 const optionSlugId = generateRandomSlugId();
                 const insertedOption = await db
                     .insert(surveyQuestionOptionTable)
@@ -2047,9 +1741,6 @@ async function replaceSurveyConfigById({
             );
             if (existingOption === undefined) {
                 semanticChanged = true;
-                if (questionAffectsEligibility) {
-                    didSemanticChange = true;
-                }
                 const insertedOption = await db
                     .insert(surveyQuestionOptionTable)
                     .values({
@@ -2087,9 +1778,6 @@ async function replaceSurveyConfigById({
             if (existingOption.optionText !== option.optionText) {
                 if (option.textChangeIsSemantic === true) {
                     semanticChanged = true;
-                    if (questionAffectsEligibility) {
-                        didSemanticChange = true;
-                    }
                 }
                 const insertedOptionContent = await db
                     .insert(surveyQuestionOptionContentTable)
@@ -2131,6 +1819,12 @@ async function replaceSurveyConfigById({
             }
         }
 
+        if (
+            semanticChanged ||
+            existingQuestion.isRequired !== question.isRequired
+        ) {
+            didQuestionEligibilityChange = true;
+        }
         await db
             .update(surveyQuestionTable)
             .set({
@@ -2153,19 +1847,9 @@ async function replaceSurveyConfigById({
             .where(eq(surveyQuestionTable.id, existingQuestion.id));
     }
 
-    const nextQuestionSlugIds = new Set(
-        surveyConfig.questions
-            .map((question) => question.questionSlugId)
-            .filter(
-                (questionSlugId): questionSlugId is string =>
-                    questionSlugId !== undefined,
-            ),
-    );
     for (const existingQuestion of existingSurveyConfig.questions) {
         if (!nextQuestionSlugIds.has(existingQuestion.slugId)) {
-            if (existingQuestion.isRequired) {
-                didSemanticChange = true;
-            }
+            didQuestionEligibilityChange = true;
             await db
                 .update(surveyQuestionTable)
                 .set({
@@ -2181,12 +1865,11 @@ async function replaceSurveyConfigById({
         .update(surveyConfigTable)
         .set({
             currentRevision: existingSurveyConfig.currentRevision + 1,
-            isOptional: surveyConfig.isOptional,
             updatedAt: now,
         })
-        .where(eq(surveyConfigTable.id, surveyConfigId));
+        .where(eq(surveyConfigTable.id, existingSurveyConfig.id));
 
-    return { didSemanticChange };
+    return { didQuestionEligibilityChange };
 }
 
 export async function setSurveyConfigForConversation({
@@ -2213,42 +1896,20 @@ export async function setSurveyConfigForConversation({
         db,
         conversationId,
     });
-    const existingSurveyConfigRows = await db
-        .select({ id: surveyConfigTable.id })
-        .from(surveyConfigTable)
-        .where(
-            and(
-                eq(surveyConfigTable.conversationId, conversationId),
-                isNull(surveyConfigTable.deletedAt),
-            ),
-        )
-        .limit(1);
-    const existingSurveyConfig = existingSurveyConfigRows.at(0);
-    const previousRequiresSurvey = doesSurveyRequireCompletion({
-        isOptional: previousSurveyConfig?.isOptional ?? false,
-        requiredQuestionCount:
-            previousSurveyConfig?.questions.filter(
-                (question) => question.isRequired,
-            ).length ?? 0,
-    });
-    const nextRequiresSurvey = doesSurveyRequireCompletion({
-        isOptional: normalizedSurveyConfig?.isOptional ?? false,
-        requiredQuestionCount:
-            normalizedSurveyConfig?.questions.filter(
-                (question) => question.isRequired,
-            ).length ?? 0,
-    });
+    const previousRequiresSurvey =
+        (previousSurveyConfig?.questions.length ?? 0) > 0;
+    const nextRequiresSurvey = normalizedSurveyConfig !== null;
     if (normalizedSurveyConfig === null) {
-        if (existingSurveyConfig !== undefined) {
+        if (previousSurveyConfig !== undefined) {
             await db
                 .update(surveyConfigTable)
                 .set({ deletedAt: now, updatedAt: now })
-                .where(eq(surveyConfigTable.id, existingSurveyConfig.id));
+                .where(eq(surveyConfigTable.id, previousSurveyConfig.id));
         }
         return {
             previousRequiresSurvey,
             nextRequiresSurvey,
-            didRequiredQuestionSemanticChange: previousRequiresSurvey,
+            didQuestionEligibilityChange: previousRequiresSurvey,
             currentQuestionSources: [],
         };
     }
@@ -2263,13 +1924,13 @@ export async function setSurveyConfigForConversation({
             useGoogleLanguageDetection,
         }));
 
-    if (existingSurveyConfig === undefined) {
+    if (previousSurveyConfig === undefined) {
         const insertedSurveyConfig = await db
             .insert(surveyConfigTable)
             .values({
                 conversationId,
                 currentRevision: 1,
-                isOptional: normalizedSurveyConfig.isOptional,
+
                 createdAt: now,
                 updatedAt: now,
                 deletedAt: null,
@@ -2293,14 +1954,15 @@ export async function setSurveyConfigForConversation({
         return {
             previousRequiresSurvey,
             nextRequiresSurvey,
-            didRequiredQuestionSemanticChange: nextRequiresSurvey,
+            didQuestionEligibilityChange: nextRequiresSurvey,
             currentQuestionSources,
         };
     }
 
-    const { didSemanticChange } = await replaceSurveyConfigById({
+    const { didQuestionEligibilityChange } = await replaceActivitySurvey({
         db,
-        surveyConfigId: existingSurveyConfig.id,
+        existingSurveyConfig: previousSurveyConfig,
+        conversationId,
         surveyConfig: normalizedSurveyConfig,
         now,
         sourceLanguageMetadata: surveySourceLanguageMetadata,
@@ -2309,7 +1971,7 @@ export async function setSurveyConfigForConversation({
     return {
         previousRequiresSurvey,
         nextRequiresSurvey,
-        didRequiredQuestionSemanticChange: didSemanticChange,
+        didQuestionEligibilityChange,
         currentQuestionSources: [],
     };
 }
@@ -2330,7 +1992,6 @@ export async function getSurveyConfigForConversation({
     }
 
     return {
-        isOptional: activeSurveyConfig.isOptional,
         questions: activeSurveyConfig.questions.map((question) =>
             surveyQuestionToConfig({ question }),
         ),
@@ -2351,23 +2012,83 @@ export async function fetchSurveyConfig({
     return await getSurveyConfigForConversation({ db, conversationId });
 }
 
-export async function getSurveyGateSummary({
-    db,
-    conversationId,
-    participantId,
-}: {
+type WalkthroughRead = SurveyConversationLookup & {
     db: PostgresJsDatabase;
-    conversationId: number;
     participantId: string | undefined;
-}): Promise<SurveyGateSummary> {
-    const surveyState = await loadSurveyParticipantState({
+};
+async function loadWalkthrough({
+    db,
+    participantId,
+    ...lookup
+}: WalkthroughRead) {
+    const definitions = await loadSurveyDefinitions({ db, ...lookup });
+    const config = definitions.activity;
+    const activity = await loadSurveyParticipantState({
         db,
-        conversationId,
+        conversationId: definitions.conversationId,
+        participantId,
+        activeSurveyConfig:
+            config?.deletedAt === null
+                ? await loadActivitySurveyQuestions({
+                      db,
+                      surveyConfig: config,
+                  })
+                : undefined,
+    });
+    const project = await loadParticipantProjectSurvey({
+        db,
+        latest: definitions.project,
         participantId,
     });
-    return toSurveyGateDto({
-        surveyGate: deriveSurveyGate({ surveyState, participantId }),
-    });
+    const formVersion = {
+        surveyConfigId: config?.id ?? 0,
+        currentRevision:
+            definitions.revisionOffset +
+            (project?.revision ?? 0) +
+            (config?.currentRevision ?? 0) +
+            (config?.deletedAt ? 1 : 0),
+    };
+    const recoveryFor = (state: SurveyParticipantState) =>
+        participantSurveyRecovery({
+            project,
+            formVersion,
+            activityQuestions:
+                state.activeSurveyConfig?.questions.map((question) =>
+                    deriveSurveyQuestionFormItem({
+                        question,
+                        storedAnswer: state.answersByQuestionId.get(
+                            question.id,
+                        ),
+                    }),
+                ) ?? [],
+        });
+    return { activity, project, formVersion, recoveryFor };
+}
+
+function walkthroughStatus(
+    recovery: SurveyAnswerRecovery,
+): SurveyStatusCheckResponse {
+    return {
+        routeResolution: recovery.routeResolution,
+        surveyGate:
+            recovery.kind === "survey"
+                ? recovery.form.surveyGate
+                : recovery.surveyGate,
+    };
+}
+
+function savedFormQuestion({
+    recovery,
+    questionSlugId,
+}: {
+    recovery: Extract<SurveyAnswerRecovery, { kind: "survey" }>;
+    questionSlugId: string;
+}) {
+    const saved = recovery.form.questions.find(
+        (question) => question.questionSlugId === questionSlugId,
+    );
+    if (!saved) throw new Error("Missing saved survey question");
+    return saved;
 }
 
 export async function fetchSurveyForm({
@@ -2378,89 +2099,45 @@ export async function fetchSurveyForm({
     db: PostgresJsDatabase;
     conversationSlugId: string;
     participantId: string | undefined;
-}): Promise<{
-    surveyConfigId: number;
-    currentRevision: number;
-    questions: SurveyQuestionFormItem[];
-    surveyGate: SurveyGateSummary;
-}> {
-    const { conversationId } = await getConversationAccessContextBySlugId({
-        db,
-        conversationSlugId,
-    });
-    const surveyState = await loadSurveyParticipantState({
-        db,
-        conversationId,
-        participantId,
-    });
-    if (surveyState.activeSurveyConfig === undefined) {
-        throw httpErrors.notFound("Survey not found");
-    }
-    const activeSurveyConfig = surveyState.activeSurveyConfig;
-    const surveyGate = deriveSurveyGate({
-        surveyState,
-        participantId,
-    });
-
-    return {
-        surveyConfigId: activeSurveyConfig.id,
-        currentRevision: activeSurveyConfig.currentRevision,
-        questions: activeSurveyConfig.questions.map((question) =>
-            deriveSurveyQuestionFormItem({
-                question,
-                storedAnswer: surveyState.answersByQuestionId.get(question.id),
-                surveyIsOptional: activeSurveyConfig.isOptional,
-            }),
-        ),
-        surveyGate: toSurveyGateDto({ surveyGate }),
-    };
-}
-
-export async function checkSurveyStatus({
-    db,
-    conversationSlugId,
-    participantId,
-}: {
-    db: PostgresJsDatabase;
-    conversationSlugId: string;
-    participantId: string | undefined;
-}): Promise<{
-    surveyGate: SurveyGateSummary;
-    routeResolution: SurveyRouteResolution;
-}> {
-    const { conversationId } = await getConversationAccessContextBySlugId({
-        db,
-        conversationSlugId,
-    });
-    return await getSurveyParticipationStatus({
-        db,
-        conversationId,
-        participantId,
-    });
+}) {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const walkthrough = await loadWalkthrough({
+                db: tx,
+                conversationSlugId,
+                participantId,
+            });
+            const recovery = walkthrough.recoveryFor(walkthrough.activity);
+            if (recovery.kind !== "survey")
+                throw httpErrors.notFound("Survey not found");
+            return {
+                ...recovery.form,
+                projectSourceVersion: walkthrough.project?.sourceVersion,
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function getSurveyParticipationStatus({
     db,
-    conversationId,
-    participantId,
-}: {
-    db: PostgresJsDatabase;
-    conversationId: number;
-    participantId: string | undefined;
-}) {
-    const surveyState = await loadSurveyParticipantState({
-        db,
-        conversationId,
-        participantId,
-    });
-    const surveyGate = deriveSurveyGate({ surveyState, participantId });
-    return {
-        surveyGate: toSurveyGateDto({ surveyGate }),
-        routeResolution: deriveSurveyRouteResolution({
-            surveyState,
-            participantId,
-        }),
-    };
+    ...input
+}: WalkthroughRead) {
+    const primary = getPrimaryDatabase(db);
+    async function read(reader: PostgresJsDatabase) {
+        const walkthrough = await loadWalkthrough({
+            db: reader,
+            ...input,
+        });
+        return deriveWalkthroughStatus(walkthrough);
+    }
+    // Admission may already be part of a write transaction. Never replace its snapshot.
+    return "rollback" in primary
+        ? await read(primary)
+        : await primary.transaction(read, {
+              isolationLevel: "repeatable read",
+              accessMode: "read only",
+          });
 }
 
 interface SurveyAggregateRowsFromSnapshot {
@@ -2471,6 +2148,7 @@ interface SurveyAggregateRowsFromSnapshot {
 
 async function fetchSurveyAggregateRowsFromSnapshot({
     db,
+    conversationId,
     surveyAggregateSnapshotId,
     overallSurveyAggregateSnapshotId,
     selectedCandidateId,
@@ -2479,6 +2157,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
     currentPublicSuppressionByQuestionId,
 }: {
     db: PostgresJsDatabase;
+    conversationId: number;
     surveyAggregateSnapshotId: number;
     overallSurveyAggregateSnapshotId: number;
     selectedCandidateId: number | undefined;
@@ -2493,13 +2172,14 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             groupKey: opinionGroupTable.key,
             systemDescriptionId: opinionGroupLineageTable.systemDescriptionId,
             adminDescriptionId: opinionGroupLineageTable.adminDescriptionId,
-            questionId: surveyAggregateQuestionTable.questionSlugId,
+            questionId: sql<string>`coalesce(${surveyAggregateQuestionTable.questionSlugId}, ${surveyAggregateQuestionTable.projectQuestionId}::text)`,
             questionType: surveyAggregateQuestionTable.questionType,
+            projectQuestionId: surveyAggregateQuestionTable.projectQuestionId,
             question: surveyAggregateQuestionTable.questionText,
             questionOrder: surveyAggregateQuestionTable.questionOrder,
             isPublicAggregateSuppressionEnabled:
                 surveyAggregateQuestionTable.isPublicAggregateSuppressionEnabled,
-            optionId: surveyAggregateOptionTable.optionSlugId,
+            optionId: sql<string>`coalesce(${surveyAggregateOptionTable.optionSlugId}, ${surveyAggregateOptionTable.projectOptionId}::text)`,
             option: surveyAggregateOptionTable.optionText,
             optionOrder: surveyAggregateOptionTable.optionOrder,
             suppressedCount: surveyAggregateResultTable.suppressedCount,
@@ -2525,6 +2205,21 @@ async function fetchSurveyAggregateRowsFromSnapshot({
                 surveyAggregateResultTable.surveyAggregateOptionId,
             ),
         )
+        .innerJoin(conversationTable, eq(conversationTable.id, conversationId))
+        .innerJoin(
+            projectTable,
+            and(
+                eq(projectTable.id, conversationTable.projectId),
+                isNull(projectTable.deletedAt),
+            ),
+        )
+        .leftJoin(
+            surveyChoiceCaptureSourceTable,
+            eq(
+                surveyChoiceCaptureSourceTable.id,
+                surveyAggregateQuestionTable.sourceId,
+            ),
+        )
         .leftJoin(
             opinionGroupTable,
             eq(opinionGroupTable.id, surveyAggregateResultTable.groupId),
@@ -2534,27 +2229,40 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             eq(opinionGroupLineageTable.id, opinionGroupTable.lineageId),
         )
         .where(
-            or(
-                and(
+            and(
+                isNull(conversationTable.deletedAt),
+                or(
+                    isNull(surveyAggregateQuestionTable.projectQuestionId),
                     eq(
-                        surveyAggregateResultTable.surveyAggregateSnapshotId,
-                        overallSurveyAggregateSnapshotId,
+                        surveyChoiceCaptureSourceTable.projectId,
+                        projectTable.id,
                     ),
-                    eq(surveyAggregateResultTable.scope, "overall"),
                 ),
-                selectedCandidateId === undefined
-                    ? undefined
-                    : and(
-                          eq(
-                              surveyAggregateResultTable.surveyAggregateSnapshotId,
-                              surveyAggregateSnapshotId,
+                or(
+                    and(
+                        eq(
+                            surveyAggregateResultTable.surveyAggregateSnapshotId,
+                            overallSurveyAggregateSnapshotId,
+                        ),
+                        eq(surveyAggregateResultTable.scope, "overall"),
+                    ),
+                    selectedCandidateId === undefined
+                        ? undefined
+                        : and(
+                              eq(
+                                  surveyAggregateResultTable.surveyAggregateSnapshotId,
+                                  surveyAggregateSnapshotId,
+                              ),
+                              eq(
+                                  surveyAggregateResultTable.scope,
+                                  "opinion_group",
+                              ),
+                              eq(
+                                  surveyAggregateResultTable.candidateId,
+                                  selectedCandidateId,
+                              ),
                           ),
-                          eq(surveyAggregateResultTable.scope, "opinion_group"),
-                          eq(
-                              surveyAggregateResultTable.candidateId,
-                              selectedCandidateId,
-                          ),
-                      ),
+                ),
             ),
         )
         .orderBy(
@@ -2604,7 +2312,10 @@ async function fetchSurveyAggregateRowsFromSnapshot({
     for (const row of aggregateRows) {
         const isPublicAggregateSuppressionEnabled =
             currentPublicSuppressionByQuestionId?.get(row.questionId) ??
-            row.isPublicAggregateSuppressionEnabled;
+            (row.projectQuestionId !== null ||
+                row.isPublicAggregateSuppressionEnabled);
+        const surveyScope =
+            row.projectQuestionId === null ? "activity" : "project";
         hasPublicAggregateSuppressionEnabled ||=
             isPublicAggregateSuppressionEnabled;
 
@@ -2645,6 +2356,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
         if (row.scope === "overall") {
             suppressedRows.push({
                 scope: "overall",
+                surveyScope,
                 clusterId: "",
                 clusterLabel: "",
                 questionId: row.questionId,
@@ -2660,6 +2372,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             });
             fullRows.push({
                 scope: "overall",
+                surveyScope,
                 clusterId: "",
                 clusterLabel: "",
                 questionId: row.questionId,
@@ -2686,6 +2399,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
         const clusterLabel = description?.label ?? `Group ${row.groupKey}`;
         suppressedRows.push({
             scope: "cluster",
+            surveyScope,
             clusterId: row.groupKey,
             clusterLabel,
             questionId: row.questionId,
@@ -2701,6 +2415,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
         });
         fullRows.push({
             scope: "cluster",
+            surveyScope,
             clusterId: row.groupKey,
             clusterLabel,
             questionId: row.questionId,
@@ -2885,10 +2600,19 @@ export async function fetchSurveyAggregatedResults({
         };
     }
 
-    const activeSurveyConfig = await getActiveSurveyConfigRecord({
-        db,
-        conversationId: conversation.conversationId,
-    });
+    const [activeSurveyConfig, definitions] = await Promise.all([
+        getActiveSurveyConfigRecord({
+            db,
+            conversationId: conversation.conversationId,
+        }),
+        loadSurveyDefinitions({
+            db,
+            conversationId: conversation.conversationId,
+        }),
+    ]);
+    const projectQuestions = definitions.project?.definition?.questions ?? [];
+    const hasCurrentSurvey =
+        activeSurveyConfig !== undefined || projectQuestions.length > 0;
     const emptyResults = {
         hasSurvey: false,
         accessLevel,
@@ -2896,7 +2620,7 @@ export async function fetchSurveyAggregatedResults({
         suppressedRows: [],
     };
     if (
-        activeSurveyConfig === undefined &&
+        !hasCurrentSurvey &&
         checkpointViewSnapshotId === undefined &&
         !conversation.isClosed
     ) {
@@ -2912,7 +2636,7 @@ export async function fetchSurveyAggregatedResults({
     if (
         selection.surveySource === undefined ||
         selection.conversationViewSnapshot === undefined ||
-        (activeSurveyConfig === undefined &&
+        (!hasCurrentSurvey &&
             checkpointViewSnapshotId === undefined &&
             selection.closedAnalysisSelection?.servedInputMode !== "closing")
     ) {
@@ -2927,8 +2651,19 @@ export async function fetchSurveyAggregatedResults({
     });
     if (snapshot === undefined) return emptyResults;
 
+    const suppression =
+        activeSurveyConfig === undefined
+            ? new Map<string, boolean>()
+            : getCurrentPublicSuppressionByQuestionId({ activeSurveyConfig });
+    for (const question of projectQuestions) {
+        suppression.set(
+            question.id,
+            question.isPublicAggregateSuppressionEnabled,
+        );
+    }
     const aggregateRows = await fetchSurveyAggregateRowsFromSnapshot({
         db,
+        conversationId: conversation.conversationId,
         surveyAggregateSnapshotId: snapshot.id,
         overallSurveyAggregateSnapshotId: snapshot.overallId,
         // Frozen aggregates belong to the original groups. On a replacement
@@ -2940,12 +2675,7 @@ export async function fetchSurveyAggregatedResults({
         displayLanguage,
         useSystemDescriptions:
             selection.candidate?.useSystemDescriptions ?? false,
-        currentPublicSuppressionByQuestionId:
-            activeSurveyConfig === undefined
-                ? undefined
-                : getCurrentPublicSuppressionByQuestionId({
-                      activeSurveyConfig,
-                  }),
+        currentPublicSuppressionByQuestionId: suppression,
     });
 
     return {
@@ -3084,49 +2814,39 @@ async function persistSurveyAnswer({
     const previousSelectedSlugIds = new Set(
         previousAnswer?.optionSlugIds ?? [],
     );
-    const addedOptions = selectedOptions.filter(
-        (option) => !previousSelectedSlugIds.has(option.slugId),
-    );
-    if (addedOptions.length > 0) {
-        await db.insert(surveyAnswerOptionTable).values(
-            addedOptions.map((option) => ({
-                surveyAnswerId: savedAnswer.id,
-                surveyQuestionId: question.id,
-                surveyQuestionOptionId: option.id,
-                textValueHtml: option.text?.html ?? null,
-                textValuePlainText: option.text?.plainText ?? null,
-            })),
-        );
-    }
-    for (const option of selectedOptions) {
-        if (
-            previousSelectedSlugIds.has(option.slugId) &&
+    const changedOptions = selectedOptions.filter(
+        (option) =>
+            !previousSelectedSlugIds.has(option.slugId) ||
             option.text?.html !==
                 getSurveyOptionText({
                     values: previousAnswer?.optionTextValues,
                     optionSlugId: option.slugId,
-                })?.textValueHtml
-        ) {
-            await db
-                .update(surveyAnswerOptionTable)
-                .set({
+                })?.textValueHtml,
+    );
+    if (changedOptions.length > 0) {
+        const excluded = alias(surveyAnswerOptionTable, "excluded");
+        await db
+            .insert(surveyAnswerOptionTable)
+            .values(
+                changedOptions.map((option) => ({
+                    surveyAnswerId: savedAnswer.id,
+                    surveyQuestionId: question.id,
+                    surveyQuestionOptionId: option.id,
                     textValueHtml: option.text?.html ?? null,
                     textValuePlainText: option.text?.plainText ?? null,
-                })
-                .where(
-                    and(
-                        eq(
-                            surveyAnswerOptionTable.surveyAnswerId,
-                            savedAnswer.id,
-                        ),
-                        eq(
-                            surveyAnswerOptionTable.surveyQuestionOptionId,
-                            option.id,
-                        ),
-                        isNull(surveyAnswerOptionTable.deletedAt),
-                    ),
-                );
-        }
+                })),
+            )
+            .onConflictDoUpdate({
+                target: [
+                    surveyAnswerOptionTable.surveyAnswerId,
+                    surveyAnswerOptionTable.surveyQuestionOptionId,
+                ],
+                targetWhere: isNull(surveyAnswerOptionTable.deletedAt),
+                set: {
+                    textValueHtml: excluded.textValueHtml,
+                    textValuePlainText: excluded.textValuePlainText,
+                },
+            });
     }
     const optionTextEntries: (readonly [string, SurveyOptionText])[] = [];
     for (const option of selectedOptions) {
@@ -3146,43 +2866,6 @@ async function persistSurveyAnswer({
             optionTextEntries.length === 0
                 ? undefined
                 : Object.fromEntries<SurveyOptionText>(optionTextEntries),
-    };
-}
-
-function deriveSurveyAnswerRecovery({
-    surveyState,
-    status,
-}: {
-    surveyState: SurveyParticipantState;
-    status: SurveyStatusCheckResponse;
-}): SurveyAnswerRecovery {
-    const { surveyGate, routeResolution } = status;
-    const config = surveyState.activeSurveyConfig;
-    if (config === undefined) {
-        return {
-            kind: "no_survey",
-            surveyGate,
-            routeResolution: { kind: "none" },
-        };
-    }
-    return {
-        kind: "survey",
-        form: {
-            success: true,
-            surveyConfigId: config.id,
-            currentRevision: config.currentRevision,
-            surveyGate,
-            questions: config.questions.map((question) =>
-                deriveSurveyQuestionFormItem({
-                    question,
-                    storedAnswer: surveyState.answersByQuestionId.get(
-                        question.id,
-                    ),
-                    surveyIsOptional: config.isOptional,
-                }),
-            ),
-        },
-        routeResolution,
     };
 }
 
@@ -3210,7 +2893,6 @@ async function getSurveyWriteParticipationStatus({
     const gate = status.surveyGate;
     const reason = getParticipationBlockedReasonFromSurveyGateStatus({
         surveyGateStatus: gate.status,
-        isOptional: gate.isOptional,
     });
     if (reason !== undefined) {
         return {
@@ -3237,7 +2919,7 @@ async function getSurveyWriteParticipationStatus({
 }
 
 export async function saveSurveyAnswer({
-    db,
+    db: database,
     conversationSlugId,
     questionSlugId,
     expectedQuestionSemanticVersion,
@@ -3265,6 +2947,7 @@ export async function saveSurveyAnswer({
     skipEmailUpdateConsent: boolean;
     getEmailUpdateOnboardingAction: GetSurveyEmailUpdateAction;
 }): Promise<SurveyAnswerSaveResponse> {
+    const db = getPrimaryDatabase(database);
     const participationCheck = await checkConversationParticipation({
         db,
         conversationSlugId,
@@ -3292,38 +2975,35 @@ export async function saveSurveyAnswer({
             db: tx,
             conversationId: conversation.conversationId,
             participantId,
+            expectedParticipationMode: participationCheck.participationMode,
+            allowClosed: false,
         });
-        const loadedSurveyState = await loadSurveyParticipantState({
+        const walkthrough = await loadWalkthrough({
             db: tx,
             conversationId: conversation.conversationId,
             participantId,
         });
-        const previousSurveyGate = deriveSurveyGate({
-            surveyState: loadedSurveyState,
-            participantId,
-        });
-        const previousStatus = deriveSurveyStatus({
-            surveyState: loadedSurveyState,
-            surveyGate: previousSurveyGate,
-        });
+        const loadedSurveyState = walkthrough.activity;
+        const previousStatus = deriveWalkthroughStatus(walkthrough);
         const activeSurveyConfig = loadedSurveyState.activeSurveyConfig;
         const storedQuestion = activeSurveyConfig?.questions.find(
             (question) => question.slugId === questionSlugId,
         );
         async function recoverChangedSurvey() {
-            const recovery = deriveSurveyAnswerRecovery({
-                surveyState: loadedSurveyState,
-                status:
-                    storedQuestion === undefined
-                        ? previousStatus
-                        : {
-                              ...previousStatus,
-                              routeResolution: {
-                                  kind: "question",
-                                  questionSlugId: storedQuestion.slugId,
-                              },
+            const previousRecovery = walkthrough.recoveryFor(loadedSurveyState);
+            const recovery: SurveyAnswerRecovery =
+                previousRecovery.kind === "survey" &&
+                previousRecovery.form.questions.some(
+                    (q) => q.questionSlugId === questionSlugId,
+                )
+                    ? {
+                          ...previousRecovery,
+                          routeResolution: {
+                              kind: "question",
+                              questionSlugId,
                           },
-            });
+                      }
+                    : previousRecovery;
             // Optional saved responses stay valid, but an unsaved draft must not
             // be silently reinterpreted as an answer to different wording.
             return {
@@ -3345,6 +3025,62 @@ export async function saveSurveyAnswer({
             };
         }
 
+        const project = walkthrough.project;
+        const projectQuestion = project?.questions.find(
+            (q) => q.questionSlugId === questionSlugId,
+        );
+        if (project && projectQuestion) {
+            if (
+                (projectQuestion.definition.semanticVersion ?? 1) !==
+                expectedQuestionSemanticVersion
+            )
+                return await recoverChangedSurvey();
+            const firstProjectAnswer = !project.questions.some(
+                (q) => q.answer !== undefined,
+            );
+            projectQuestion.answer = await saveParticipantProjectAnswer({
+                db: tx,
+                projectId: project.projectId,
+                userId: participantId,
+                question: projectQuestion,
+                answer,
+                now,
+            });
+            const recovery = walkthrough.recoveryFor(loadedSurveyState);
+            if (recovery.kind !== "survey")
+                throw new Error("Missing survey after answer");
+            const status = walkthroughStatus(recovery);
+            return {
+                analysisRefreshScheduled: false,
+                response: {
+                    success: true,
+                    surveyConfigId: recovery.form.surveyConfigId,
+                    currentRevision: recovery.form.currentRevision,
+                    savedQuestion: savedFormQuestion({
+                        recovery,
+                        questionSlugId,
+                    }),
+                    ...status,
+                    justCompleted:
+                        !previousStatus.surveyGate.canParticipate &&
+                        status.surveyGate.canParticipate,
+                    participationStatus:
+                        await getSurveyWriteParticipationStatus({
+                            db: tx,
+                            status,
+                            participantId,
+                            conversationSlugId,
+                            skipEmailUpdateConsent,
+                            getEmailUpdateOnboardingAction,
+                        }),
+                    recovery:
+                        knownSurveyRevision === recovery.form.currentRevision &&
+                        !firstProjectAnswer
+                            ? undefined
+                            : recovery,
+                } satisfies SurveyAnswerSaveResponse,
+            };
+        }
         if (
             activeSurveyConfig === undefined ||
             storedQuestion?.currentSemanticVersion !==
@@ -3353,9 +3089,10 @@ export async function saveSurveyAnswer({
             return await recoverChangedSurvey();
         }
 
-        const question = getParticipantSurveyQuestion({
-            question: storedQuestion,
-            surveyIsOptional: activeSurveyConfig.isOptional,
+        const question = storedQuestion;
+        const previousSurveyGate = deriveSurveyGate({
+            surveyState: loadedSurveyState,
+            participantId,
         });
         let normalizedAnswer: SurveyAnswerForStorage | null;
         try {
@@ -3378,7 +3115,10 @@ export async function saveSurveyAnswer({
                       });
             if (
                 normalizedAnswer?.questionType === "free_text" &&
-                !validateSurveyAnswer({ question, answer: normalizedAnswer })
+                !validateSurveyAnswer({
+                    question,
+                    answer: normalizedAnswer,
+                })
             ) {
                 throw httpErrors.badRequest("Invalid survey answer payload");
             }
@@ -3386,7 +3126,8 @@ export async function saveSurveyAnswer({
             // A non-semantic config change can still disable an annotation field.
             // Return its new constraints instead of trapping an old client on 400s.
             if (
-                knownSurveyRevision !== activeSurveyConfig.currentRevision &&
+                knownSurveyRevision !==
+                    walkthrough.formVersion.currentRevision &&
                 error instanceof httpErrors.HttpError &&
                 error.statusCode === 400
             ) {
@@ -3442,10 +3183,10 @@ export async function saveSurveyAnswer({
                 surveyState: nextSurveyState,
                 participantId,
             });
-            const status = deriveSurveyStatus({
-                surveyState: nextSurveyState,
-                surveyGate: nextSurveyGate,
-            });
+            const recovery = walkthrough.recoveryFor(nextSurveyState);
+            if (recovery.kind !== "survey")
+                throw new Error("Missing survey after answer");
+            const status = walkthroughStatus(recovery);
             const justCompleted =
                 previousSurveyGate.status !== "complete_valid" &&
                 nextSurveyGate.status === "complete_valid";
@@ -3478,7 +3219,6 @@ export async function saveSurveyAnswer({
                 shouldRecomputeAnalysisForSurveyTransition({
                     previousSurveyGateStatus: previousSurveyGate.status,
                     nextSurveyGateStatus: nextSurveyGate.status,
-                    isOptional: activeSurveyConfig.isOptional,
                 })
                     ? await scheduleConversationAnalysisForParticipantSurveyTransition(
                           {
@@ -3494,26 +3234,21 @@ export async function saveSurveyAnswer({
                     success: true,
                     surveyGate: status.surveyGate,
                     participationStatus,
-                    justCompleted,
-                    surveyConfigId: activeSurveyConfig.id,
-                    currentRevision: activeSurveyConfig.currentRevision,
-                    savedQuestion: deriveSurveyQuestionFormItem({
-                        question: storedQuestion,
-                        storedAnswer: answersByQuestionId.get(
-                            storedQuestion.id,
-                        ),
-                        surveyIsOptional: activeSurveyConfig.isOptional,
+                    justCompleted:
+                        !previousStatus.surveyGate.canParticipate &&
+                        status.surveyGate.canParticipate,
+                    surveyConfigId: recovery.form.surveyConfigId,
+                    currentRevision: recovery.form.currentRevision,
+                    savedQuestion: savedFormQuestion({
+                        recovery,
+                        questionSlugId,
                     }),
                     routeResolution: status.routeResolution,
                     recovery:
-                        knownSurveyRevision ===
-                            activeSurveyConfig.currentRevision &&
+                        knownSurveyRevision === recovery.form.currentRevision &&
                         loadedSurveyState.response !== undefined
                             ? undefined
-                            : deriveSurveyAnswerRecovery({
-                                  surveyState: nextSurveyState,
-                                  status,
-                              }),
+                            : recovery,
                 } satisfies SurveyAnswerSaveResponse,
                 analysisRefreshScheduled,
             };
@@ -3563,9 +3298,10 @@ export async function saveSurveyAnswer({
 }
 
 export async function withdrawSurveyResponse({
-    db,
+    db: database,
     conversationSlugId,
     expectedForm,
+    projectId,
     didWrite,
     userAgent,
     now,
@@ -3577,6 +3313,7 @@ export async function withdrawSurveyResponse({
     db: PostgresJsDatabase;
     conversationSlugId: string;
     expectedForm?: SurveyResponseWithdrawRequest["expectedForm"];
+    projectId?: number;
     didWrite: string;
     userAgent: string;
     now: Date;
@@ -3585,6 +3322,7 @@ export async function withdrawSurveyResponse({
     skipEmailUpdateConsent: boolean;
     getEmailUpdateOnboardingAction: GetSurveyEmailUpdateAction;
 }): Promise<SurveyResponseWithdrawResponse> {
+    const db = getPrimaryDatabase(database);
     const participationCheck = await checkConversationParticipation({
         db,
         conversationSlugId,
@@ -3613,38 +3351,61 @@ export async function withdrawSurveyResponse({
             db: tx,
             conversationId: conversation.conversationId,
             participantId,
+            expectedParticipationMode: participationCheck.participationMode,
+            allowClosed: true,
         });
-        // The absence check must use the writer too: replica lag must not turn
-        // withdrawal of an existing response into a successful no-op.
-        const previousSurveyState = await loadSurveyParticipantState({
+        const walkthrough = await loadWalkthrough({
             db: tx,
             conversationId: conversation.conversationId,
             participantId,
         });
+        const previousSurveyState = walkthrough.activity;
+        const previousRecovery = walkthrough.recoveryFor(previousSurveyState);
         const activeSurveyConfig = previousSurveyState.activeSurveyConfig;
-        // Survey edits are excluded by the participant write lock above. Do not
-        // act on consent given for a form with different participation rules.
         if (
             expectedForm !== undefined &&
-            (expectedForm.surveyConfigId !== activeSurveyConfig?.id ||
+            (previousRecovery.kind !== "survey" ||
+                expectedForm.surveyConfigId !==
+                    previousRecovery.form.surveyConfigId ||
                 expectedForm.currentRevision !==
-                    activeSurveyConfig.currentRevision)
+                    previousRecovery.form.currentRevision)
         )
             throw httpErrors.conflict("Survey changed before withdrawal");
-        const previousSurveyGate = deriveSurveyGate({
-            surveyState: previousSurveyState,
-            participantId,
-        });
-        const previousStatus = deriveSurveyStatus({
-            surveyState: previousSurveyState,
-            surveyGate: previousSurveyGate,
-        });
+        const previousStatus = walkthroughStatus(previousRecovery);
+        if (projectId !== undefined) {
+            if (walkthrough.project?.projectId !== projectId)
+                throw httpErrors.conflict("Project survey changed");
+            await withdrawProjectAnswersInTransaction({
+                db: tx,
+                userId: participantId,
+                projectId,
+                now,
+            });
+            for (const q of walkthrough.project.questions) q.answer = undefined;
+            const recovery = walkthrough.recoveryFor(previousSurveyState);
+            return {
+                recovery,
+                analysisRefreshScheduled: false,
+                participationStatus: await getSurveyWriteParticipationStatus({
+                    db: tx,
+                    status: walkthroughStatus(recovery),
+                    participantId,
+                    conversationSlugId,
+                    skipEmailUpdateConsent,
+                    getEmailUpdateOnboardingAction,
+                }),
+            };
+        }
         if (activeSurveyConfig === undefined) {
             // The active-form loader deliberately skips retired surveys. A
             // withdrawal still has to retire responses from the live form.
             const withdrawnRows = await tx
                 .update(surveyResponseTable)
-                .set({ withdrawnAt: now, completedAt: null, updatedAt: now })
+                .set({
+                    withdrawnAt: now,
+                    completedAt: null,
+                    updatedAt: now,
+                })
                 .where(
                     and(
                         eq(
@@ -3674,10 +3435,7 @@ export async function withdrawSurveyResponse({
             previousSurveyState.response === undefined
         ) {
             return {
-                recovery: deriveSurveyAnswerRecovery({
-                    surveyState: previousSurveyState,
-                    status: previousStatus,
-                }),
+                recovery: previousRecovery,
                 analysisRefreshScheduled: false,
                 participationStatus: await getSurveyWriteParticipationStatus({
                     db: tx,
@@ -3690,6 +3448,10 @@ export async function withdrawSurveyResponse({
             };
         }
         const surveyResponseId = previousSurveyState.response.id;
+        const previousSurveyGate = deriveSurveyGate({
+            surveyState: previousSurveyState,
+            participantId,
+        });
 
         await softDeleteSurveyResponseAnswers({
             db: tx,
@@ -3716,10 +3478,8 @@ export async function withdrawSurveyResponse({
             surveyState: nextSurveyState,
             participantId,
         });
-        const status = deriveSurveyStatus({
-            surveyState: nextSurveyState,
-            surveyGate: nextSurveyGate,
-        });
+        const recovery = walkthrough.recoveryFor(nextSurveyState);
+        const status = walkthroughStatus(recovery);
         await queueConversationSurveyUpdatedEvent({
             db: tx,
             conversationSlugId,
@@ -3741,7 +3501,6 @@ export async function withdrawSurveyResponse({
             shouldRecomputeAnalysisForSurveyTransition({
                 previousSurveyGateStatus: previousSurveyGate.status,
                 nextSurveyGateStatus: nextSurveyGate.status,
-                isOptional: activeSurveyConfig.isOptional,
             })
                 ? await scheduleConversationAnalysisForParticipantSurveyTransition(
                       {
@@ -3752,10 +3511,7 @@ export async function withdrawSurveyResponse({
                   )
                 : false;
         return {
-            recovery: deriveSurveyAnswerRecovery({
-                surveyState: nextSurveyState,
-                status,
-            }),
+            recovery,
             analysisRefreshScheduled,
             participationStatus: await getSurveyWriteParticipationStatus({
                 db: tx,
@@ -3848,10 +3604,12 @@ export async function updateSurveyConfigByAuthor({
                 multilingualSetting.dynamicTranslationEnabled,
         });
 
-        const activeSurveyConfig = await getActiveSurveyConfigRecord({
+        const walkthrough = await loadWalkthrough({
             db: tx,
             conversationId: conversation.conversationId,
+            participantId: userId,
         });
+        const { activeSurveyConfig } = walkthrough.activity;
         if (activeSurveyConfig === undefined) {
             throw httpErrors.internalServerError(
                 "Survey config was not persisted",
@@ -3875,11 +3633,7 @@ export async function updateSurveyConfigByAuthor({
         return {
             analysisRefreshScheduled,
             currentRevision: activeSurveyConfig.currentRevision,
-            surveyGate: await getSurveyGateSummary({
-                db: tx,
-                conversationId: conversation.conversationId,
-                participantId: userId,
-            }),
+            surveyGate: deriveWalkthroughStatus(walkthrough).surveyGate,
         };
     });
 
@@ -3950,11 +3704,13 @@ export async function deleteSurveyConfigByAuthor({
 
         return {
             analysisRefreshScheduled,
-            surveyGate: await getSurveyGateSummary({
-                db: tx,
-                conversationId: conversation.conversationId,
-                participantId: userId,
-            }),
+            surveyGate: (
+                await getSurveyParticipationStatus({
+                    db: tx,
+                    conversationId: conversation.conversationId,
+                    participantId: userId,
+                })
+            ).surveyGate,
         };
     });
 

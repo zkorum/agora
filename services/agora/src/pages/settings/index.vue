@@ -186,12 +186,6 @@ const accountSettings = computed<SettingsInterface[]>(() => {
       to: "/settings/account/profile/",
       style: "none",
     },
-    {
-      type: "navigation",
-      label: t("contentPreference"),
-      to: "/settings/account/content-preference/",
-      style: "none",
-    },
     ...emailUpdatesSettings,
   ];
 });

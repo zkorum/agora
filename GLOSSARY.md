@@ -17,6 +17,20 @@ A structured participation exercise.
 - Other code names: `activity*`.
 - UI: activity (EN); activité (FR).
 
+### linkedConversation
+
+A source conversation whose contributions are carried into a follow-up
+conversation. The follow-up owns its copies and retains credit to the source.
+
+- UI: linked activity (EN).
+
+### duplicate
+
+Start an independent, same-type conversation draft from the settings and
+organizer seed content of a draft or published conversation.
+
+- UI: Duplicate (EN).
+
 ### polis
 
 A conversation that maps agreement and disagreement through opinion votes and
@@ -68,7 +82,7 @@ An organizer-supplied opinion used to seed a Polis conversation, rather than
 added through the participant contribution flow. “Seed” describes origin, not
 another entity type or necessarily AI-generated content.
 
-- UI: seed statement (EN).
+- UI: seed statement (EN); Seed on moderation cards.
 
 ### seedItem
 
@@ -84,7 +98,7 @@ An organizer-supplied Gathering response, rather than one added through the
 participant contribution flow. “Seed” describes origin, not a separate content
 type or necessarily AI-generated content.
 
-- UI: seed response (EN).
+- UI: response in Gathering setup; seed response when distinguishing its origin (EN).
 
 ### seedSuggestion
 
@@ -153,6 +167,40 @@ vote costs.
 - Other code names: `creditVoting*` in the current configuration/worker namespace.
 - UI: Quadratic voting (EN).
 
+### rankingRule
+
+The rule used to turn participants’ prioritization inputs into a community
+ranking. For example, the raw QV rule ranks items by the sum of signed votes.
+
+### pluralVoting
+
+Agora’s QV-specific [ranking rule](#rankingrule) that uses Connection-Oriented
+Cluster Match (COCM) to recognize support and opposition across selected
+groups. It uses the same submitted allocations as the raw tally.
+
+- UI: Plural Voting (EN).
+
+### rankingOption
+
+A choice of community ranking for one activity. Raw votes and a facilitator’s
+named Plural Voting rankings are options; the default is the preferred option
+to display, not a different set of ballots.
+
+- Other code names: `prioritization_ranking_option` (stored named options only;
+  Raw is implicit).
+- UI: ranking (EN, as in “Add ranking”); Raw votes (EN, the raw option).
+
+### rankingSource
+
+One single-choice question or Mapping used by a named Plural Voting ranking.
+A question groups participants by the option they chose; a Mapping uses their
+[opinion group](#opiniongroup) assignments in that Mapping result. A linked
+Mapping’s survey questions and its opinion groups are independent sources.
+
+- Other code names: `prioritization_ranking_source` (database).
+- UI: Group sources (EN): Project survey, This activity’s survey, Linked
+  Mapping’s survey, and Mapping opinion groups.
+
 ### ranking
 
 An ordering of items by preference or priority, or computing that ordering.
@@ -209,6 +257,25 @@ A participant's resumable collection of comparison answers and progress. It is
 not necessarily complete and is not contributed content.
 
 - Other code names: `maxdiff_result` (historical).
+
+### surveyResponse
+
+A participant’s record of going through a survey. A configured survey is a
+required participation step: answer each required question and
+either answer or explicitly skip each optional question, even if all are optional.
+
+- Code: `survey_response` (activity survey).
+
+### surveyAnswer
+
+The recorded response to one question: an answer or, for an optional question,
+an explicit skip. A skip is a response without a selected option or written
+answer; no response has been recorded for a question the participant never reached.
+
+- Code: `survey_answer` (activity survey); `project_survey_answer` (project
+  survey).
+- UI: answer (EN, as in “Review your answers”). Use “skipped” only for a
+  recorded skip; [pass](#pass) is a vote on a Mapping statement.
 
 ### qvResponse
 
@@ -332,6 +399,12 @@ individual users act on its behalf.
 
 - UI: organization (EN).
 
+### personal organization
+
+An [organization](#organization) automatically provisioned for a user, with that
+user as its initial Admin. It has its own organization ID even when its display
+name matches the user’s username.
+
 ### project
 
 A grouping of related conversations administered through owning organizations.
@@ -350,9 +423,9 @@ permission to view restricted information rather than an ownership relationship.
 
 ### projectOrganizationAttribution
 
-Public credit for an organization associated with a project, including externally
-represented organizations. Attribution does not itself grant application
-management permissions.
+Public credit for either an Agora organization or an externally represented
+organization, never an individual account. Attribution does not itself grant
+application management permissions.
 
 - UI: Project Owners, Sponsors and Partners (EN). The public `project_owner`
   attribution role is distinct from administrative ownership.
@@ -384,6 +457,11 @@ current ownership.
 
 A user's membership role in a particular organization: admin, manager or
 moderator. The same role name does not imply site-wide authority.
+
+### organizationInvitation
+
+An offer sent to an email address to join one organization in a specified role.
+It grants no membership or permissions until the verified recipient accepts.
 
 ### capability
 
@@ -453,7 +531,9 @@ is distinct from deleting its content or moving it to another conversation.
 A moderation action excluding an opinion from new votes and new analysis inputs
 while keeping it publicly readable in the same conversation's moderation history.
 
-- UI: Move (EN); Déplacer (FR). The destination list is Moderation History (EN).
+- Facilitator workspace UI: Moderate (EN); Modérer (FR). Undo moderation reverses
+  the decision from Moderation History. The Vue app calls the action Move (EN);
+  Déplacer (FR).
 
 ### hide (opinion moderation)
 
@@ -544,6 +624,15 @@ the availability of that calculation's results.
 The captured items, ballots and calculation rules used for one QV result.
 It is numerical evidence for that result, not the current editable response set.
 
+### coverage (Plural Voting)
+
+The extent to which the ballots counted in a ranking can be grouped using
+each selected source and all the sources together. It describes the ballots in
+that ranking, not participation in the survey or Mapping as a whole.
+
+- Code: `coverage` on a calculated Plural ranking; `PluralCoverage` is its public TypeScript type. The worker’s `PluralCoverage` is the internal calculation summary.
+- UI: Group coverage (EN). See [coverage notes](doc/quadratic-voting-implementation.md#what-a-coverage-warning-means) for disclosure rules.
+
 ### score (comparisons)
 
 A model-derived preference value for an item, scoped to a participant or a
@@ -561,7 +650,8 @@ Formatting it as a percentage does not make it a participant-support percentage.
 ### rank
 
 An item's position in an ordering, not its score or support percentage.
-Equal QV net totals share a rank; deterministic display order does not break a tie.
+Equal net Raw vote totals share a rank, as do equal displayed Plural scores within
+the same ranking; display order does not break a tie.
 
 ### supportUnits
 
@@ -576,7 +666,14 @@ It is nonnegative and distinct from Polis disagreement.
 ### netUnits
 
 QV support units minus opposition units for an item. This signed quantity
-determines its QV rank.
+determines its **Raw votes** rank; Plural Voting ranks items by adjusted score.
+
+### adjustedScore (Plural Voting)
+
+An item’s adjusted support minus its adjusted opposition in one Plural Voting
+ranking. It is not a count of participants, votes or credits.
+
+- UI: Adjusted score (EN).
 
 ### supportingParticipantCount / opposingParticipantCount
 
@@ -588,7 +685,9 @@ regardless of vote magnitude.
 
 ### opinionGroup
 
-A group of participants with similar voting patterns, not an individual opinion.
+A group of participants formed from similar voting patterns in a Mapping.
+Participating in a Mapping does not by itself mean the participant was assigned
+to an opinion group; choosing the same survey answer does not form an opinion group.
 
 - Other code names: `cluster*` in analysis/API vocabulary; “cluster” also remains
   a valid mathematical term when discussing clustering.
@@ -598,6 +697,14 @@ A group of participants with similar voting patterns, not an individual opinion.
 
 A candidate grouping solution for an analysis snapshot, potentially containing
 several opinion groups. It is not an individual group or a comparison candidate.
+
+### groupAwareConsensusAgree
+
+An opinion’s agreement score across the groups in one opinion-group candidate.
+The report sorts this score directly; the Analysis **Approved** list also
+accounts for how many participants voted on the opinion.
+
+- UI: Most approved first (EN, report sort).
 
 ## Languages
 

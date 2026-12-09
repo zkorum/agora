@@ -32,20 +32,14 @@ vi.mock("../core/handlers", () => ({
   useActionHandlers: () => ({}),
 }));
 
-vi.mock("../core/permissions", () => ({
-  createActionContext: vi.fn(),
-}));
-
 import { useContentActions } from "./content-actions";
 
 const context: ContentActionContext = {
-  isOwner: false,
   isSiteModerator: false,
   isLoggedIn: true,
   isEmbeddedMode: false,
   targetType: "post",
   targetId: "conversation",
-  targetAuthor: "owner",
 };
 
 describe("content action execution", () => {

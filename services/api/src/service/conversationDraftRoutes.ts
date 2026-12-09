@@ -50,6 +50,23 @@ export function registerConversationDraftRoutes({
                     }),
             );
             routes.post(
+                "/duplicate",
+                {
+                    schema: {
+                        summary:
+                            "Duplicate a draft or published conversation as an independent draft",
+                        body: Dto.duplicateConversationRequest,
+                        response: { 200: Dto.conversationDraft },
+                    },
+                },
+                async (request) =>
+                    await service.duplicate({
+                        request: request.body,
+                        userId: userId(request),
+                        displayLanguage: displayLanguage(request),
+                    }),
+            );
+            routes.post(
                 "/list",
                 {
                     schema: {
@@ -59,6 +76,74 @@ export function registerConversationDraftRoutes({
                 },
                 async (request) =>
                     await service.list({
+                        request: request.body,
+                        userId: userId(request),
+                    }),
+            );
+            routes.post(
+                "/list-linked-conversations",
+                {
+                    schema: {
+                        body: Dto.listLinkedConversationsRequest,
+                        summary:
+                            "List eligible source activities for this draft",
+                        response: { 200: Dto.listLinkedConversationsResponse },
+                    },
+                },
+                async (request) =>
+                    await service.listLinkedConversations({
+                        request: request.body,
+                        userId: userId(request),
+                    }),
+            );
+            routes.post(
+                "/list-linked-gathering-responses",
+                {
+                    schema: {
+                        body: Dto.listLinkedGatheringResponsesRequest,
+                        summary:
+                            "List Gathering responses available to copy into a Mapping or Prioritizing draft",
+                        response: {
+                            200: Dto.listLinkedGatheringResponsesResponse,
+                        },
+                    },
+                },
+                async (request) =>
+                    await service.listLinkedGatheringResponses({
+                        request: request.body,
+                        userId: userId(request),
+                    }),
+            );
+            routes.post(
+                "/list-linked-mapping-opinions",
+                {
+                    schema: {
+                        body: Dto.listLinkedMappingOpinionsRequest,
+                        summary:
+                            "List Mapping opinions available to copy into a Prioritizing draft, most approved first",
+                        response: {
+                            200: Dto.listLinkedMappingOpinionsResponse,
+                        },
+                    },
+                },
+                async (request) =>
+                    await service.listLinkedMappingOpinions({
+                        request: request.body,
+                        userId: userId(request),
+                    }),
+            );
+            routes.post(
+                "/set-linked-conversation",
+                {
+                    schema: {
+                        body: Dto.setDraftLinkedConversationRequest,
+                        summary:
+                            "Set, replace or clear the published source selected for a draft",
+                        response: { 200: Dto.conversationDraft },
+                    },
+                },
+                async (request) =>
+                    await service.setLinkedConversation({
                         request: request.body,
                         userId: userId(request),
                     }),
@@ -87,6 +172,20 @@ export function registerConversationDraftRoutes({
                 },
                 async (request) =>
                     await service.save({
+                        request: request.body,
+                        userId: userId(request),
+                    }),
+            );
+            routes.post(
+                "/retry-mapping-generation",
+                {
+                    schema: {
+                        body: Dto.retryGatheringToPolisGenerationRequest,
+                        response: { 200: Dto.gatheringToPolisGeneration },
+                    },
+                },
+                async (request) =>
+                    await service.retryGatheringToPolisGeneration({
                         request: request.body,
                         userId: userId(request),
                     }),

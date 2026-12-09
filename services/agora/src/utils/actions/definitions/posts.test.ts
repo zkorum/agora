@@ -6,8 +6,6 @@ import { getPostActions } from "./posts";
 const context: ContentActionContext = {
   targetType: "post",
   targetId: "conversation",
-  targetAuthor: "another-owner",
-  isOwner: false,
   isSiteModerator: false,
   isLoggedIn: true,
   isEmbeddedMode: false,
@@ -15,19 +13,16 @@ const context: ContentActionContext = {
 
 function visibleActionIds({
   conversationCapabilities,
-  actionContext = context,
 }: {
   conversationCapabilities: Parameters<
     typeof getPostActions
   >[0]["conversationCapabilities"];
-  actionContext?: ContentActionContext;
 }): string[] {
   const handler = vi.fn();
   return getPostActions({
     conversationCapabilities,
     reportPostCallback: handler,
     openUserReportsCallback: handler,
-    muteUserCallback: handler,
     moderatePostCallback: handler,
     moderationHistoryCallback: handler,
     copyEmbedLinkCallback: handler,
@@ -43,7 +38,6 @@ function visibleActionIds({
     isConversationExportAvailable: false,
     translations: {
       report: "Report",
-      muteUser: "Mute",
       delete: "Delete",
       edit: "Edit",
       share: "Share",
@@ -58,7 +52,7 @@ function visibleActionIds({
       closeConversation: "Close",
     },
   })
-    .filter((action) => action.isVisible(actionContext))
+    .filter((action) => action.isVisible(context))
     .map((action) => action.id);
 }
 
@@ -101,7 +95,7 @@ describe("conversation action capabilities", () => {
     expect(actions).toContain("syncGitHub");
   });
 
-  it("does not infer management rights from authorship", () => {
+  it("hides management actions without the corresponding capabilities", () => {
     const actions = visibleActionIds({
       conversationCapabilities: {
         canEdit: false,
@@ -110,7 +104,6 @@ describe("conversation action capabilities", () => {
         canClose: false,
         canReopen: false,
       },
-      actionContext: { ...context, isOwner: true },
     });
 
     expect(actions).not.toContain("edit");

@@ -1,15 +1,19 @@
 import { fileURLToPath } from "node:url";
 
-import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
-import { browserBuildOptions } from "../browser-targets.js";
+import {
+  browserBuildOptions,
+  browserOptimizeDeps,
+} from "../browser-targets.js";
+import { createParaglidePlugin } from "../paraglide.js";
 
 // Deliberately independent of the production Kit/Netlify/Sentry configuration.
 export default defineConfig({
   build: browserBuildOptions,
+  optimizeDeps: browserOptimizeDeps,
   server: {
     watch: {
       // Production verification must not trigger reloads for every generated page.
@@ -22,11 +26,7 @@ export default defineConfig({
     },
   },
   plugins: [
-    paraglideVitePlugin({
-      project: "./project.inlang",
-      outdir: "./src/lib/paraglide",
-      strategy: ["url", "localStorage", "baseLocale"],
-    }),
+    createParaglidePlugin(),
     svelte({ configFile: false, preprocess: vitePreprocess() }),
     tailwindcss(),
   ],

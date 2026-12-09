@@ -1,4 +1,5 @@
 import * as ucans from "@ucans/ucans";
+import { browserDeviceKeyPrefix } from "src/shared-app-api/ucan/browser-device";
 import {
   httpMethodToAbility,
   httpPathnameToResourcePointer,
@@ -20,7 +21,7 @@ interface CreateDidReturn {
 
 export type KeyAction = "overwrite" | "get" | "create";
 
-export const PREFIXED_KEY = "com.zkorum.agora/v1/sign";
+export const PREFIXED_KEY = browserDeviceKeyPrefix;
 
 async function getDidForKeyAction({
   cryptoStore,

@@ -8,7 +8,7 @@
 
 <script setup lang="ts">
 import type { TurnstileAction } from "src/shared/types/turnstile";
-import { loadTurnstile } from "src/utils/auth/turnstile";
+import { loadTurnstile } from "src/shared/browser/turnstile";
 import { processEnv } from "src/utils/processEnv";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 

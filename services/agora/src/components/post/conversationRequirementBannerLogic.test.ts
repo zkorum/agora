@@ -7,10 +7,8 @@ describe("resolveRequirementBannerCopy", () => {
     expect(
       resolveRequirementBannerCopy({
         hasSurvey: true,
-        isOptional: false,
         needsAuth: false,
         surveyGateStatus: "not_started",
-        canParticipate: false,
       })
     ).toEqual({
       titleKey: "requiredSurveyTitle",
@@ -23,10 +21,8 @@ describe("resolveRequirementBannerCopy", () => {
     expect(
       resolveRequirementBannerCopy({
         hasSurvey: true,
-        isOptional: false,
         needsAuth: true,
         surveyGateStatus: "not_started",
-        canParticipate: false,
       })
     ).toEqual({
       titleKey: "requiredAccessTitle",
@@ -39,10 +35,8 @@ describe("resolveRequirementBannerCopy", () => {
     expect(
       resolveRequirementBannerCopy({
         hasSurvey: true,
-        isOptional: false,
         needsAuth: true,
         surveyGateStatus: "not_started",
-        canParticipate: false,
       })
     ).toEqual({
       titleKey: "requiredAccessTitle",
@@ -51,31 +45,7 @@ describe("resolveRequirementBannerCopy", () => {
     });
   });
 
-  it("uses optional survey copy only for survey-level optional surveys", () => {
-    expect(
-      resolveRequirementBannerCopy({
-        hasSurvey: true,
-        isOptional: true,
-        needsAuth: false,
-        surveyGateStatus: "not_started",
-        canParticipate: true,
-      })
-    ).toMatchObject({
-      titleKey: "optionalSurveyTitle",
-      messageKey: "optionalSurveyMessage",
-    });
-
-    expect(
-      resolveRequirementBannerCopy({
-        hasSurvey: true,
-        isOptional: false,
-        needsAuth: false,
-        surveyGateStatus: "not_started",
-        canParticipate: true,
-      })
-    ).toMatchObject({
-      titleKey: "surveyAvailableTitle",
-      messageKey: "openViaOnboardingMessage",
-    });
+  it("requires the survey before participation", () => {
+    expect(resolveRequirementBannerCopy({hasSurvey: true, needsAuth: false, surveyGateStatus: "not_started"})).toMatchObject({titleKey: "requiredSurveyTitle", buttonKey: "startSurveyLabel"});
   });
 });

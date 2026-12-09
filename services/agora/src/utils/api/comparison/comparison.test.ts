@@ -93,7 +93,7 @@ describe("ranking response ingress", () => {
     );
   });
 
-  it.each([undefined, "bws", "pairwise"] as const)(
+  it.each([undefined, "bws"] as const)(
     "uses the shared save contract and preserves the requested method (%s)",
     async (comparisonMethod) => {
       mocks.save.mockResolvedValue({

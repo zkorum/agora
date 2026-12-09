@@ -4,10 +4,11 @@
 
   import Button from "./button.svelte";
   const base =
-    "flex min-w-0 flex-col gap-4 rounded-xl border bg-sky-white p-6 text-start text-base text-ink-light motion-safe:transition-colors max-md:gap-2 max-md:p-3.5 max-md:text-sm";
+    "flex min-w-0 flex-col rounded-xl border bg-sky-white text-start text-ink-light motion-safe:transition-colors";
   const interactive =
     "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary-dark has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 has-focus-visible:outline-primary-dark";
   type Props = {
+    compact?: boolean;
     disabled?: boolean;
     heading: Snippet;
     children?: Snippet;
@@ -17,11 +18,18 @@
         name: string;
         value: Value;
         checked: boolean;
+        required?: boolean;
+        describedBy?: string;
         onselect: (value: Value) => void;
       }
     | { mode: "action"; onclick: () => void }
   );
   let props: Props = $props();
+  const spacing = $derived(
+    props.compact
+      ? "gap-1 px-4 py-3 text-sm"
+      : "gap-4 p-6 text-base max-md:gap-2 max-md:p-3.5 max-md:text-sm",
+  );
   const id = $props.id();
   const headingId = `${id}-heading`;
   const descriptionId = `${id}-description`;
@@ -44,11 +52,21 @@
       value={props.value}
       checked={props.checked}
       disabled={props.disabled}
+      required={props.required}
       aria-labelledby={headingId}
-      aria-describedby={props.children ? descriptionId : undefined}
-      onchange={(event) => {
-        if (props.mode === "radio" && event.currentTarget.checked)
-          props.onselect(props.value);
+      aria-describedby={[props.children && descriptionId, props.describedBy]
+        .filter(Boolean)
+        .join(" ") || undefined}
+      onclick={(event) => {
+        if (
+          props.mode !== "radio" ||
+          props.checked === event.currentTarget.checked
+        )
+          return;
+        props.onselect(props.value);
+        // A controlled selection may reject the change. Cancelling activation
+        // restores the entire radio group, including its previously checked item.
+        if (!props.checked) event.preventDefault();
       }}
     />{/snippet}
   <Label.Root
@@ -56,6 +74,7 @@
     data-selection-card
     class={[
       base,
+      spacing,
       interactive,
       `
         border-sky-lighter
@@ -73,6 +92,7 @@
     variant="unstyled"
     class={[
       base,
+      spacing,
       interactive,
       "border-sky-lighter enabled:hover:border-sky-dark enabled:hover:bg-sky-off-white disabled:cursor-wait disabled:opacity-70",
     ].join(" ")}

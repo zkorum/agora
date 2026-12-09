@@ -107,14 +107,17 @@ export async function applyConversationProjectAssignment({
       queryClient.resetQueries({
         queryKey: ["survey-results-aggregated", conversationSlugId],
       }),
-      ...[
-        "analysis",
-        "analysisFrameContent",
-        "survey-completion-counts",
-      ].map((family) =>
-        queryClient.invalidateQueries({
-          queryKey: [family, conversationSlugId],
-        })
+      queryClient.resetQueries({
+        queryKey: ["survey-form", conversationSlugId],
+      }),
+      queryClient.resetQueries({
+        queryKey: ["survey-status", conversationSlugId],
+      }),
+      ...["analysis", "analysisFrameContent", "survey-completion-counts"].map(
+        (family) =>
+          queryClient.invalidateQueries({
+            queryKey: [family, conversationSlugId],
+          })
       ),
     ]);
     if (isCurrent?.() === false) return;

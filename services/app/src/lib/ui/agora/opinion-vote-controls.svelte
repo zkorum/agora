@@ -16,23 +16,23 @@
     {
       value: "disagree",
       label: m.authoring_disagree(),
-      color: "bg-accent-yellow",
+      color: "bg-yellow-base",
       states:
-        "hover:bg-yellow-lightest aria-checked:border-yellow-base aria-checked:bg-yellow-lightest aria-checked:text-yellow-darkest",
+        "enabled:hover:bg-yellow-lightest focus-visible:outline-yellow-darkest aria-checked:border-yellow-base aria-checked:bg-yellow-lightest aria-checked:text-yellow-darkest",
     },
     {
       value: "pass",
       label: m.authoring_unsure(),
       color: "bg-sky-base",
       states:
-        "hover:bg-sky-lighter aria-checked:border-sky-base aria-checked:bg-sky-lighter aria-checked:text-ink-darker",
+        "enabled:hover:bg-sky-lighter focus-visible:outline-ink-base aria-checked:border-sky-dark aria-checked:bg-sky-lighter aria-checked:text-ink-dark",
     },
     {
       value: "agree",
       label: m.authoring_agree(),
       color: "bg-primary-base",
       states:
-        "hover:bg-primary-lightest aria-checked:border-primary-base aria-checked:bg-primary-lightest aria-checked:text-primary-dark",
+        "enabled:hover:bg-primary-lightest focus-visible:outline-primary-base aria-checked:border-primary-base aria-checked:bg-primary-lightest aria-checked:text-primary-dark",
     },
   ] as const);
   function change(next: string): void {
@@ -61,11 +61,11 @@
           `
             flex min-h-11 min-w-0 cursor-pointer flex-col items-center
             justify-center gap-1 rounded-lg border border-sky-lighter
-            bg-sky-white px-0.5 py-1.5 text-center text-[13px]/4 font-medium
-            text-ink-base
+            bg-sky-white px-0.5 py-1.5 text-center text-[0.8125rem]/4
+            font-medium text-ink-base
             focus-visible:outline-2 focus-visible:outline-offset-1
-            focus-visible:outline-primary-base
             disabled:cursor-not-allowed disabled:opacity-45
+            motion-safe:transition-colors
             @3xs/votes:text-sm/4
             @min-[19rem]/votes:flex-row @min-[19rem]/votes:px-1.5
             @min-[26rem]/votes:min-h-12.5 @min-[26rem]/votes:gap-2

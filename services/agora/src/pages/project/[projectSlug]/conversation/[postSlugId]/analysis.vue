@@ -1,21 +1,10 @@
 <template>
   <template v-if="props.conversationData !== undefined">
-    <QvAnalysisTab
+    <ComparisonResultsTab
       v-if="
         props.conversationData.metadata.conversationType === 'prioritizing' &&
-        props.conversationData.metadata.prioritizationType === 'qv'
-      "
-      :conversation-slug-id="props.conversationData.metadata.conversationSlugId"
-      :is-closed="props.conversationData.metadata.isClosed"
-      :can-edit-conversation="
-        props.conversationData.interaction.conversationCapabilities.canEdit
-      "
-      :on-view-items="props.navigateToDiscoverTab"
-    />
-    <ComparisonResultsTab
-      v-else-if="
-        props.conversationData.metadata.conversationType === 'prioritizing' &&
-        props.conversationData.metadata.prioritizationType === 'comparisons'
+        props.conversationData.metadata.prioritizationType === 'comparisons' &&
+        props.conversationData.metadata.comparisonMethod === 'bws'
       "
       :conversation-data="props.conversationData"
       :navigate-to-voting-tab="props.navigateToDiscoverTab"
@@ -23,7 +12,7 @@
       @analysis-live-pause-stats="emit('analysisLivePauseStats', $event)"
     />
     <ConversationAnalysisTab
-      v-else
+      v-else-if="props.conversationData.metadata.conversationType === 'polis'"
       :conversation-data="props.conversationData"
       :navigate-to-discover-tab="props.navigateToDiscoverTab"
       :conversation-scroll-context="props.conversationScrollContext"
@@ -36,7 +25,6 @@
 <script setup lang="ts">
 import ComparisonResultsTab from "src/components/post/comparison/ComparisonResultsTab.vue";
 import ConversationAnalysisTab from "src/components/post/ConversationAnalysisTab.vue";
-import QvAnalysisTab from "src/components/post/qv/QvAnalysisTab.vue";
 import type { ConversationActionBarStats } from "src/composables/conversation/useConversationActionBarStats";
 import type { ConversationScrollContext } from "src/composables/conversation/useConversationParentState";
 import type { ExtendedConversationDisplayData } from "src/shared/types/zod";

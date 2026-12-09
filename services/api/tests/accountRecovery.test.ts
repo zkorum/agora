@@ -217,6 +217,7 @@ describe("explicit verified account recovery", () => {
         return {
             userId,
             oldKey,
+            projectId: project.id,
             freshKey,
             email,
             proof,
@@ -305,6 +306,79 @@ describe("explicit verified account recovery", () => {
                 vote: "agree",
             }),
         });
+    });
+
+    it("moves project answers on merge without reviving or filling in a withdrawn destination response", async () => {
+        const guest = await seed("guest_device");
+        const userId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: userId, username: "destination" });
+        const other = first(
+            await db
+                .insert(schema.projectTable)
+                .values({
+                    slug: "other-project",
+                    title: "Other",
+                    directoryVisibility: "unlisted",
+                })
+                .returning(),
+        );
+        const moved = { projectId: guest.projectId, questionId: randomUUID() };
+        const withheld = { projectId: other.id, questionId: randomUUID() };
+        const withdrawn = { projectId: other.id, questionId: randomUUID() };
+        await db
+            .insert(schema.projectSurveyQuestionIdentityTable)
+            .values([moved, withheld, withdrawn]);
+        const now = new Date();
+        await db.insert(schema.projectSurveyAnswerTable).values([
+            {
+                ...moved,
+                userId: guest.userId,
+                semanticVersion: 1,
+                selectedOptionIds: [],
+            },
+            {
+                ...withheld,
+                userId: guest.userId,
+                semanticVersion: 1,
+                selectedOptionIds: [],
+            },
+            {
+                ...withdrawn,
+                userId,
+                semanticVersion: 1,
+                selectedOptionIds: [],
+                deletedAt: now,
+            },
+        ]);
+        expect(
+            await db.transaction((tx) =>
+                findAccountParticipationSource({ db: tx, userId }),
+            ),
+        ).toBe("survey_response");
+        await db.transaction((tx) =>
+            mergeGuestIntoVerifiedUser({
+                db: tx,
+                guestUserId: guest.userId,
+                verifiedUserId: userId,
+                now,
+            }),
+        );
+        const answers = await db
+            .select({
+                questionId: schema.projectSurveyAnswerTable.questionId,
+                deletedAt: schema.projectSurveyAnswerTable.deletedAt,
+            })
+            .from(schema.projectSurveyAnswerTable)
+            .where(eq(schema.projectSurveyAnswerTable.userId, userId));
+        expect(answers).toHaveLength(2);
+        expect(answers).toEqual(
+            expect.arrayContaining([
+                { questionId: moved.questionId, deletedAt: null },
+                { questionId: withdrawn.questionId, deletedAt: now },
+            ]),
+        );
     });
 
     it("can merge a recovered guest without transferring retired original keys", async () => {

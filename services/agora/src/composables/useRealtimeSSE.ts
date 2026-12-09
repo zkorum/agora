@@ -1,10 +1,9 @@
-import { type InfiniteData, useQueryClient } from "@tanstack/vue-query";
+import { useQueryClient } from "@tanstack/vue-query";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { AnalysisFrameContent } from "src/shared/types/dto";
 import {
   type AnySSEEvent,
   type FetchCommentStatsResponse,
-  type FetchFeedResponse,
   type FetchNextUnansweredOpinionResponse,
   type FetchProjectPageResponse,
   type SSEContentTranslationUpdatedData,
@@ -32,6 +31,7 @@ import { useLanguageStore } from "src/stores/language";
 import { useNotificationStore } from "src/stores/notification";
 import { useOpinionRedactionStore } from "src/stores/opinionRedaction";
 import { useOpinionUpdatesStore } from "src/stores/opinionUpdates";
+import { useUserStore } from "src/stores/user";
 import { refreshClosedAnalysisSelection } from "src/utils/analysis/refreshClosedAnalysisSelection";
 import { useBackendAuthApi } from "src/utils/api/auth";
 import type { AnalysisData } from "src/utils/api/comment/analysisData";
@@ -58,20 +58,6 @@ import { useInvalidateExportQueries } from "src/utils/api/conversationExport/use
 import { getErrorLogContext } from "src/utils/api/errorLog";
 import { applyConversationProjectAssignment } from "src/utils/api/post/conversationProjectCache";
 import { useBackendPostEditApi } from "src/utils/api/post/postEdit";
-import {
-  clearQvCalculationFrontiers,
-  reconcileProjectQvCalculationLifecycle,
-  reconcileQvCalculationLifecycle,
-  retainQvCalculationEvent,
-} from "src/utils/api/post/qvCalculationState";
-import {
-  applyQvStats,
-  clearRetainedQvStats,
-  getRetainedQvStats,
-  invalidateProjectQvStats,
-  reconcileProjectQvStats,
-  retainQvStats,
-} from "src/utils/api/post/qvStatsUpdate";
 import {
   clearAllRetainedConversationRankingStatsUpdates,
   retainConversationRankingStatsUpdate,
@@ -107,7 +93,9 @@ import {
 import { createOpinionVoteCountsTracker } from "src/utils/sse/opinionVoteCounts";
 import { publishContentTranslationEvent } from "src/utils/translation/contentTranslationEvents";
 import { useNotify } from "src/utils/ui/notify";
+import { isVueConversationType } from "src/utils/vueConversationType";
 import { type MaybeRefOrGetter, onUnmounted, ref, toValue, watch } from "vue";
+import { useRoute } from "vue-router";
 
 import {
   createLiveAnalysisCatchUpController,
@@ -140,7 +128,14 @@ const SSE_HEARTBEAT_TIMEOUT_MS = 45_000;
 const realtimeSSEHotDisposeHandlers = new Set<() => void>();
 
 interface ParsedRealtimeSSEEvent {
-  event: AnySSEEvent;
+  event: Exclude<
+    AnySSEEvent,
+    {
+      event:
+        | "conversation_qv_calculation_updated"
+        | "conversation_qv_stats_updated";
+    }
+  >;
   id: string | null;
 }
 
@@ -334,6 +329,15 @@ export function useRealtimeSSE({
   const homeFeedStore = useHomeFeedStore();
   const opinionUpdatesStore = useOpinionUpdatesStore();
   const authStore = useAuthenticationStore();
+  const profile = useUserStore();
+  const route = useRoute();
+  function invalidateProfileActivity() {
+    profile.invalidateActivity({
+      refresh:
+        authStore.isGuestOrLoggedIn &&
+        route.matched.some((record) => record.name === "/user-profile"),
+    });
+  }
   const languageStore = useLanguageStore();
   const queryClient = useQueryClient();
   const exportQueries = useInvalidateExportQueries();
@@ -869,34 +873,9 @@ export function useRealtimeSSE({
           event: { event: frame.event, data: result.data },
         };
       }
-      case "conversation_qv_calculation_updated": {
-        const result =
-          zodSSEEventDataByType.conversation_qv_calculation_updated.safeParse(
-            rawData
-          );
-        if (!result.success) {
-          logInvalidSSEPayload({ event: frame.event, error: result.error });
-          return undefined;
-        }
-        return {
-          id: frame.id,
-          event: { event: frame.event, data: result.data },
-        };
-      }
-      case "conversation_qv_stats_updated": {
-        const result =
-          zodSSEEventDataByType.conversation_qv_stats_updated.safeParse(
-            rawData
-          );
-        if (!result.success) {
-          logInvalidSSEPayload({ event: frame.event, error: result.error });
-          return undefined;
-        }
-        return {
-          id: frame.id,
-          event: { event: frame.event, data: result.data },
-        };
-      }
+      case "conversation_qv_calculation_updated":
+      case "conversation_qv_stats_updated":
+        return undefined;
       case "comparison_items_updated": {
         const result =
           zodSSEEventDataByType.comparison_items_updated.safeParse(rawData);
@@ -1089,8 +1068,6 @@ export function useRealtimeSSE({
 
     const messages: string[] = [];
     const isClosedChanged =
-      (data.settings.presentation.conversationType !== "prioritizing" ||
-        data.settings.presentation.prioritizationType !== "qv") &&
       previousMetadata.isClosed !== data.settings.isClosed;
 
     if (isClosedChanged) {
@@ -1197,8 +1174,6 @@ export function useRealtimeSSE({
           liveAnalysisCatchUpController.clearAll();
           opinionManagementRefresher.clear();
           clearAllRetainedConversationRankingStatsUpdates(queryClient);
-          clearRetainedQvStats(queryClient);
-          clearQvCalculationFrontiers(queryClient);
           for (const timer of surveyRefreshTimers.values()) clearTimeout(timer);
           surveyRefreshTimers.clear();
           // An expired replay may include privacy events. Drop cached payloads,
@@ -1206,6 +1181,7 @@ export function useRealtimeSSE({
           queryClient.removeQueries({ type: "inactive" });
           void queryClient.resetQueries({ type: "active" });
           useOpinionRedactionStore().requireResync();
+          invalidateProfileActivity();
           break;
         }
         case "connected": {
@@ -1357,113 +1333,6 @@ export function useRealtimeSSE({
           });
           break;
         }
-        case "conversation_qv_calculation_updated": {
-          const data = sseEvent.data;
-          const accepted = retainQvCalculationEvent({ queryClient, data });
-          updateConversationQueryCache({
-            queryClient,
-            conversationSlugId: data.conversationSlugId,
-            updateConversation: (conversation) =>
-              reconcileQvCalculationLifecycle({ queryClient, conversation }),
-          });
-          queryClient.setQueriesData<InfiniteData<FetchFeedResponse>>(
-            { queryKey: ["feed"] },
-            (feed) =>
-              feed === undefined
-                ? feed
-                : {
-                    ...feed,
-                    pages: feed.pages.map((page) => ({
-                      ...page,
-                      feedItemList: page.feedItemList.map((item) => ({
-                        ...item,
-                        conversationData: reconcileQvCalculationLifecycle({
-                          queryClient,
-                          conversation: item.conversationData,
-                        }),
-                      })),
-                    })),
-                  }
-          );
-          queryClient.setQueriesData<FetchProjectPageResponse>(
-            { queryKey: ["projectPage"] },
-            (page) =>
-              page === undefined
-                ? page
-                : {
-                    ...page,
-                    activities: page.activities.map((activity) =>
-                      reconcileProjectQvCalculationLifecycle({
-                        queryClient,
-                        activity,
-                      })
-                    ),
-                  }
-          );
-          if (accepted || data.closedSelectionChanged === true)
-            void refreshQvCalculation({
-              slug: data.conversationSlugId,
-              refreshSession:
-                data.status === "open" || data.status === "calculating",
-            });
-          break;
-        }
-        case "conversation_qv_stats_updated": {
-          const accepted = retainQvStats({ queryClient, data: sseEvent.data });
-          // Another HTTP read may already have retained a newer revision without
-          // updating this display. Reconcile caches from the newest known count,
-          // even when this particular event is duplicate or older.
-          const data =
-            getRetainedQvStats({
-              queryClient,
-              conversationSlugId: sseEvent.data.conversationSlugId,
-            }) ?? sseEvent.data;
-          updateConversationQueryCache({
-            queryClient,
-            conversationSlugId: data.conversationSlugId,
-            updateConversation: (conversation) =>
-              applyQvStats({ conversation, data }),
-          });
-          queryClient.setQueriesData<InfiniteData<FetchFeedResponse>>(
-            { queryKey: ["feed"] },
-            (feed) =>
-              feed === undefined
-                ? feed
-                : {
-                    ...feed,
-                    pages: feed.pages.map((page) => ({
-                      ...page,
-                      feedItemList: page.feedItemList.map((item) => ({
-                        ...item,
-                        conversationData: applyQvStats({
-                          conversation: item.conversationData,
-                          data,
-                        }),
-                      })),
-                    })),
-                  }
-          );
-          // Project totals can include activities outside the loaded page; fetch
-          // authoritative totals rather than reconstructing them from a partial list.
-          queryClient.setQueriesData<FetchProjectPageResponse>(
-            { queryKey: ["projectPage"] },
-            (page) =>
-              page === undefined
-                ? page
-                : {
-                    ...page,
-                    activities: page.activities.map((activity) =>
-                      reconcileProjectQvStats({ queryClient, activity })
-                    ),
-                  }
-          );
-          if (accepted)
-            invalidateProjectQvStats({
-              queryClient,
-              conversationSlugId: data.conversationSlugId,
-            });
-          break;
-        }
         case "conversation_ranking_stats_updated": {
           const data = sseEvent.data;
           if (data.closedSelectionChanged === true) {
@@ -1502,10 +1371,7 @@ export function useRealtimeSSE({
           break;
         }
         case "popular_conversation": {
-          const data = sseEvent.data;
-          homeFeedStore.onPopularConversationUpdate(
-            data.topConversationSlugIdList
-          );
+          void homeFeedStore.hasNewPostCheck("following");
           break;
         }
         case "conversation_analysis_updated": {
@@ -1635,11 +1501,7 @@ export function useRealtimeSSE({
           break;
         }
         case "comparison_items_updated": {
-          for (const family of [
-            "comparison-items",
-            "comparison-load",
-            "prioritization-items",
-          ])
+          for (const family of ["comparison-items", "comparison-load"])
             void queryClient.invalidateQueries({
               queryKey: [family, sseEvent.data.conversationSlugId],
             });
@@ -1662,6 +1524,20 @@ export function useRealtimeSSE({
             data.conversationSlugId,
             data.timestamp
           );
+          if (!isVueConversationType(data.settings.presentation)) {
+            invalidateProfileActivity();
+            void queryClient.resetQueries({
+              queryKey: ["conversation", data.conversationSlugId],
+            });
+            void queryClient.resetQueries({
+              queryKey: ["projectConversationPage"],
+              predicate: (query) =>
+                query.queryKey[2] === data.conversationSlugId,
+            });
+            void queryClient.invalidateQueries({ queryKey: ["feed"] });
+            void queryClient.resetQueries({ queryKey: ["projectPage"] });
+            break;
+          }
           if (data.settings.projectAssignment !== undefined) {
             void applyConversationProjectAssignment({
               queryClient,
@@ -1745,19 +1621,10 @@ export function useRealtimeSSE({
                         }),
                         isIndexed: data.settings.isIndexed,
                         participationMode: data.settings.participationMode,
-                        isClosed:
-                          data.settings.presentation.conversationType ===
-                            "prioritizing" &&
-                          data.settings.presentation.prioritizationType === "qv"
-                            ? conversation.metadata.isClosed
-                            : data.settings.isClosed,
+                        isClosed: data.settings.isClosed,
                         isFinalizing:
-                          data.settings.presentation.conversationType ===
-                            "prioritizing" &&
-                          data.settings.presentation.prioritizationType === "qv"
-                            ? conversation.metadata.isFinalizing
-                            : (data.settings.isFinalizing ??
-                              conversation.metadata.isFinalizing),
+                          data.settings.isFinalizing ??
+                          conversation.metadata.isFinalizing,
                       },
               }),
             }),
@@ -1768,7 +1635,6 @@ export function useRealtimeSSE({
             for (const family of [
               "comparison-items",
               "comparison-load",
-              "prioritization-items",
               "comments",
             ])
               void queryClient.invalidateQueries({
@@ -2092,11 +1958,7 @@ export function useRealtimeSSE({
       queryClient,
       conversationSlugId: data.conversationSlugId,
       updateConversation: (conversation) => {
-        if (
-          conversation.metadata.conversationType === "prioritizing" &&
-          conversation.metadata.prioritizationType === "qv"
-        )
-          return conversation;
+        if (!isVueConversationType(conversation.metadata)) return conversation;
         const previousSnapshotId =
           conversation.metadata.conversationViewSnapshotId;
         if (
@@ -2169,11 +2031,7 @@ export function useRealtimeSSE({
       queryClient,
       conversationSlugId: data.conversationSlugId,
       updateConversation: (conversation) => {
-        if (
-          conversation.metadata.conversationType === "prioritizing" &&
-          conversation.metadata.prioritizationType === "qv"
-        )
-          return conversation;
+        if (!isVueConversationType(conversation.metadata)) return conversation;
         const previousSnapshotId =
           conversation.metadata.conversationViewSnapshotId;
         if (
@@ -2218,25 +2076,6 @@ export function useRealtimeSSE({
       data.timestamp
     );
     return true;
-  }
-
-  async function refreshQvCalculation({
-    slug,
-    refreshSession,
-  }: {
-    slug: string;
-    refreshSession: boolean;
-  }): Promise<void> {
-    await queryClient.cancelQueries({ queryKey: ["qv-results", slug] });
-    await queryClient.invalidateQueries({ queryKey: ["qv-results", slug] });
-    await queryClient.invalidateQueries({ queryKey: ["conversation", slug] });
-    // The owner snapshot also carries isClosed. Refresh it on close/reopen
-    // without resetting the response editor's independent in-memory draft.
-    if (refreshSession) {
-      await queryClient.cancelQueries({ queryKey: ["qv-load", slug] });
-      await queryClient.invalidateQueries({ queryKey: ["qv-load", slug] });
-    }
-    await queryClient.invalidateQueries({ queryKey: ["projectPage"] });
   }
 
   function updateRankingStatsFromEvent(

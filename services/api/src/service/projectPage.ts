@@ -1,4 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
+import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 import {
     and,
     desc,
@@ -1200,6 +1201,7 @@ function getProjectPageConversationWhereClause({
 
 async function fetchProjectActivityRows({
     db,
+    polisAndBwsOnly,
     projectId,
     limit,
     activityCursor,
@@ -1207,6 +1209,7 @@ async function fetchProjectActivityRows({
     db: PostgresJsDatabase;
     projectId: number;
     limit: number;
+    polisAndBwsOnly?: boolean;
     activityCursor: ProjectPageActivityCursor | undefined;
 }): Promise<ProjectActivityRow[]> {
     if (limit <= 0) {
@@ -1234,7 +1237,10 @@ async function fetchProjectActivityRows({
             languageSettingsSource: conversationTable.languageSettingsSource,
         })
         .from(conversationTable)
-        .innerJoin(projectTable, eq(projectTable.id, conversationTable.projectId))
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
         .innerJoin(
             conversationContentTable,
             eq(conversationContentTable.id, conversationTable.currentContentId),
@@ -1243,6 +1249,7 @@ async function fetchProjectActivityRows({
             and(
                 getProjectPageConversationWhereClause({ projectId }),
                 getActivityCursorWhereClause({ activityCursor }),
+                polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
             ),
         )
         .orderBy(
@@ -1263,6 +1270,7 @@ async function fetchProjectActivityRows({
         isEdited: row.isEdited,
         conversationType: row.conversationType,
         title: row.title,
+        prioritizationType: row.prioritizationType,
         bodyPlainText: row.bodyPlainText,
         sourceLanguageCode: row.sourceLanguageCode,
         sourceRawLanguageCode: row.sourceRawLanguageCode,
@@ -1366,6 +1374,7 @@ async function fetchProjectActivityTranslations({
 
 async function fetchProjectActivities({
     db,
+    polisAndBwsOnly,
     projectId,
     projectTranslationPolicy,
     displayLanguage,
@@ -1377,10 +1386,12 @@ async function fetchProjectActivities({
     projectTranslationPolicy: TranslationTargetLanguagePolicy;
     displayLanguage: SupportedDisplayLanguageCodes;
     activityLimit: number;
+    polisAndBwsOnly?: boolean;
     activityCursor: ProjectPageActivityCursor | undefined;
 }): Promise<FetchProjectPageActivitiesResponse> {
     const rows = await fetchProjectActivityRows({
         db,
+        polisAndBwsOnly,
         projectId,
         limit: activityLimit + 1,
         activityCursor,
@@ -1461,12 +1472,14 @@ async function fetchProjectActivities({
 
 async function assertVisibleProjectConversation({
     db,
+    polisAndBwsOnly,
     projectId,
     conversationSlugId,
 }: {
     db: PostgresJsDatabase;
     projectId: number;
     conversationSlugId: string;
+    polisAndBwsOnly?: boolean;
 }): Promise<void> {
     const rows = await db
         .select({ conversationId: conversationTable.id })
@@ -1475,6 +1488,7 @@ async function assertVisibleProjectConversation({
             and(
                 getProjectPageConversationWhereClause({ projectId }),
                 eq(conversationTable.slugId, conversationSlugId),
+                polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
             ),
         )
         .limit(1);
@@ -1486,9 +1500,11 @@ async function assertVisibleProjectConversation({
 
 export async function fetchProjectAggregateCounts({
     db,
+    polisAndBwsOnly,
     projectId,
 }: {
     db: PostgresJsDatabase;
+    polisAndBwsOnly?: boolean;
     projectId: number;
 }): Promise<{
     activityCount: number;
@@ -1500,7 +1516,12 @@ export async function fetchProjectAggregateCounts({
             conversationId: conversationTable.id,
         })
         .from(conversationTable)
-        .where(getProjectPageConversationWhereClause({ projectId }));
+        .where(
+            and(
+                getProjectPageConversationWhereClause({ projectId }),
+                polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
+            ),
+        );
     const conversationIds = rows.map((row) => row.conversationId);
     const countsByConversationId =
         await fetchConversationDisplayCountsByConversationId({
@@ -1976,12 +1997,14 @@ async function fetchProjectContact({
 
 async function buildProjectShellPayload({
     db,
+    polisAndBwsOnly,
     baseImageServiceUrl,
     project,
     additionalLanguageCodes,
     currentDisplayLanguage,
     requesterUserId,
 }: ProjectPageServiceParams & {
+    polisAndBwsOnly?: boolean;
     project: ProjectBaseRow;
     additionalLanguageCodes: SupportedDisplayLanguageCodes[];
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
@@ -2021,7 +2044,11 @@ async function buildProjectShellPayload({
             effectiveLanguageCode: preferredContentLanguage,
             baseImageServiceUrl,
         }),
-        fetchProjectAggregateCounts({ db, projectId: project.projectId }),
+        fetchProjectAggregateCounts({
+            db,
+            projectId: project.projectId,
+            polisAndBwsOnly,
+        }),
         fetchProjectPageDocuments({
             db,
             projectId: project.projectId,
@@ -2095,6 +2122,7 @@ async function buildProjectPagePayload({
     const [projectShellPayload, activityPage] = await Promise.all([
         buildProjectShellPayload({
             db,
+            polisAndBwsOnly: request.polisAndBwsOnly,
             baseImageServiceUrl,
             project,
             additionalLanguageCodes,
@@ -2103,6 +2131,7 @@ async function buildProjectPagePayload({
         }),
         fetchProjectActivities({
             db,
+            polisAndBwsOnly: request.polisAndBwsOnly,
             projectId: project.projectId,
             projectTranslationPolicy: getProjectContentTranslationPolicy({
                 project,
@@ -2160,6 +2189,7 @@ export async function fetchProjectPageActivities({
     });
     return await fetchProjectActivities({
         db,
+        polisAndBwsOnly: request.polisAndBwsOnly,
         projectId: project.projectId,
         projectTranslationPolicy: getProjectContentTranslationPolicy({
             project,
@@ -2189,6 +2219,7 @@ export async function fetchProjectConversationPage({
 
     await assertVisibleProjectConversation({
         db,
+        polisAndBwsOnly: request.polisAndBwsOnly,
         projectId: project.projectId,
         conversationSlugId: request.conversationSlugId,
     });
@@ -2199,6 +2230,7 @@ export async function fetchProjectConversationPage({
 
     return await buildProjectShellPayload({
         db,
+        polisAndBwsOnly: request.polisAndBwsOnly,
         baseImageServiceUrl,
         project,
         additionalLanguageCodes,

@@ -28,7 +28,7 @@
 </template>
 
 <script setup lang="ts">
-import { hashKey, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { hashKey, useQuery } from "@tanstack/vue-query";
 import { storeToRefs } from "pinia";
 import {
   type ProjectPageTranslations,
@@ -45,11 +45,8 @@ import type {
 } from "src/shared/types/dto";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";
-import { reconcileProjectQvCalculationLifecycle } from "src/utils/api/post/qvCalculationState";
-import { reconcileProjectQvStats } from "src/utils/api/post/qvStatsUpdate";
 import { useBackendProjectPageApi } from "src/utils/api/projectPage";
 import { getSingleRouteParam } from "src/utils/router/params";
-import { useQvStatsSubscriptions } from "src/utils/sse/qvStatsSubscriptions";
 import { useNotify } from "src/utils/ui/notify";
 import { computed, onActivated, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -57,13 +54,6 @@ import { useRoute } from "vue-router";
 const activityPageSize = 12;
 
 const route = useRoute();
-const queryClient = useQueryClient();
-function reconcileActivity(activity: ProjectPageActivity): ProjectPageActivity {
-  return reconcileProjectQvCalculationLifecycle({
-    queryClient,
-    activity: reconcileProjectQvStats({ queryClient, activity }),
-  });
-}
 const { fetchProjectPage, fetchProjectPageActivities, accessProjectDocument } =
   useBackendProjectPageApi();
 const { showNotifyMessage } = useNotify();
@@ -109,19 +99,13 @@ const projectPageQueryKey = computed(() => [
 const projectPageQuery = useQuery({
   queryKey: projectPageQueryKey,
   queryFn: async () => {
-    const data = await fetchProjectPage({
+    return await fetchProjectPage({
       request: {
         projectSlug: projectSlug.value,
         activityLimit: activityPageSize,
       },
       authenticated: isGuestOrLoggedIn.value,
     });
-    return {
-      ...data,
-      activities: data.activities.map((activity) =>
-        reconcileActivity(activity)
-      ),
-    };
   },
   enabled: computed(
     () =>
@@ -141,6 +125,11 @@ watch(
   projectPageData,
   (data) => {
     if (data === undefined) {
+      activityScope = undefined;
+      activities.value = [];
+      nextActivityCursor.value = undefined;
+      latestPaginationRequestId += 1;
+      activePaginationRequestId.value = undefined;
       return;
     }
     const scope = hashKey(projectPageQueryKey.value);
@@ -160,7 +149,7 @@ watch(
     activities.value = [
       ...data.activities,
       ...(keepPagination ? activities.value.slice(data.activities.length) : []),
-    ].map(reconcileActivity);
+    ];
     if (!keepPagination) nextActivityCursor.value = data.nextActivityCursor;
     activityScope = scope;
   },
@@ -172,15 +161,6 @@ watch([projectSlug, displayLanguage, isGuestOrLoggedIn, userId], () => {
   if (activityScope !== hashKey(projectPageQueryKey.value))
     activities.value = [];
 });
-useQvStatsSubscriptions(() =>
-  isProjectRootRoute.value
-    ? activities.value.flatMap((activity) =>
-        activity.isIndexed && activity.prioritizationType === "qv"
-          ? [activity.slugId]
-          : []
-      )
-    : []
-);
 
 async function loadMoreActivities(): Promise<void> {
   const cursor = nextActivityCursor.value;
@@ -203,6 +183,13 @@ async function loadMoreActivities(): Promise<void> {
   };
   latestPaginationRequestId = requestIdentity.requestId;
   activePaginationRequestId.value = requestIdentity.requestId;
+  const isCurrentPage = () =>
+    requestIdentity.requestId === latestPaginationRequestId &&
+    requestIdentity.projectSlug === projectSlug.value &&
+    requestIdentity.languageCode === displayLanguage.value &&
+    requestIdentity.authenticated === isGuestOrLoggedIn.value &&
+    requestIdentity.userId === userId.value &&
+    cursor === nextActivityCursor.value;
   try {
     const response = await fetchProjectPageActivities({
       request: {
@@ -212,30 +199,11 @@ async function loadMoreActivities(): Promise<void> {
       },
       authenticated: requestIdentity.authenticated,
     });
-    if (
-      requestIdentity.projectSlug !== projectSlug.value ||
-      requestIdentity.languageCode !== displayLanguage.value ||
-      requestIdentity.authenticated !== isGuestOrLoggedIn.value ||
-      requestIdentity.userId !== userId.value ||
-      requestIdentity.cursor !== nextActivityCursor.value
-    ) {
-      return;
-    }
-    activities.value = [
-      ...activities.value,
-      ...response.activities.map((activity) => reconcileActivity(activity)),
-    ];
+    if (!isCurrentPage()) return;
+    activities.value = [...activities.value, ...response.activities];
     nextActivityCursor.value = response.nextActivityCursor;
   } catch {
-    if (
-      requestIdentity.projectSlug !== projectSlug.value ||
-      requestIdentity.languageCode !== displayLanguage.value ||
-      requestIdentity.authenticated !== isGuestOrLoggedIn.value ||
-      requestIdentity.userId !== userId.value ||
-      requestIdentity.cursor !== nextActivityCursor.value
-    ) {
-      return;
-    }
+    if (!isCurrentPage()) return;
     showNotifyMessage({
       message: t("activitiesLoadFailed"),
       actionLabel: t("retryAction"),

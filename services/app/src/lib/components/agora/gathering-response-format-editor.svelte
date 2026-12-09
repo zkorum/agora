@@ -2,10 +2,14 @@
   import { tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { gatheringAnswerLimits } from "$logic/agora/gathering-format.js";
+  import {
+    gatheringAnswerLimits,
+    type GatheringResponseFormat,
+    getGatheringAnswerPreset,
+  } from "$logic/agora/gathering-format.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
-  import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import NumberField from "$ui/shared/number-field.svelte";
@@ -16,9 +20,9 @@
     MAX_GATHERING_FIELDS,
     MAX_GATHERING_TEXT_LENGTH,
   } from "../../../../../shared/src/gatheringLimits.js";
+  import EditorDialog from "./editor-dialog.svelte";
 
-  type Format = ReturnType<typeof gatheringResponseFormat.parse>;
-  type Draft = Omit<Format[number], "characterLimit"> & {
+  type Draft = Omit<GatheringResponseFormat[number], "characterLimit"> & {
     characterLimit: number | undefined;
     expanded: boolean;
   };
@@ -28,27 +32,28 @@
     disabled = false,
     dir = "ltr",
   }: {
-    fields: readonly Format[number][];
-    onsave: (format: Format) => void;
+    fields: Readonly<GatheringResponseFormat>;
+    onsave: (format: GatheringResponseFormat) => boolean;
     disabled?: boolean;
     dir?: "ltr" | "rtl";
   } = $props();
   const { short, long } = gatheringAnswerLimits;
   const id = $props.id();
   let draft = $state<Draft[]>([]);
+  let openingFields = $state("");
   let open = $state(false);
   let attemptedSave = $state(false);
+  let saveFailed = $state(false);
   let opener: HTMLElement | null = $state(null);
-  const parsed = $derived(
-    gatheringResponseFormat.safeParse(
-      draft.map(({ fieldId, label, required, characterLimit }) => ({
-        fieldId,
-        label,
-        required,
-        characterLimit,
-      })),
-    ),
+  const editableFields = $derived(
+    draft.map(({ fieldId, label, required, characterLimit }) => ({
+      fieldId,
+      label,
+      required,
+      characterLimit,
+    })),
   );
+  const parsed = $derived(gatheringResponseFormat.safeParse(editableFields));
   const issues = $derived(
     attemptedSave && !parsed.success ? parsed.error.issues : [],
   );
@@ -61,7 +66,9 @@
 
   function start() {
     draft = fields.map((field) => ({ ...field, expanded: true }));
+    openingFields = JSON.stringify(editableFields);
     attemptedSave = false;
+    saveFailed = false;
     open = true;
   }
   async function add() {
@@ -94,12 +101,12 @@
     draft.splice(index, 1);
     await focusFieldToggle(adjacent.fieldId);
   }
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (disabled) return;
+  let firstInvalid: string | undefined;
+  function validate() {
+    saveFailed = false;
+    firstInvalid = undefined;
     if (!parsed.success) {
       attemptedSave = true;
-      let firstInvalid: string | undefined;
       for (const issue of parsed.error.issues) {
         const [index, property] = issue.path;
         const field = typeof index === "number" ? draft.at(index) : undefined;
@@ -109,12 +116,24 @@
             firstInvalid ??= `${id}-${field.fieldId}-${property}`;
         }
       }
-      await tick();
-      if (firstInvalid) document.getElementById(firstInvalid)?.focus();
-      return;
     }
-    onsave(parsed.data);
-    open = false;
+    return parsed.success;
+  }
+  async function focusInvalid() {
+    await tick();
+    if (firstInvalid) document.getElementById(firstInvalid)?.focus();
+  }
+  function save() {
+    if (disabled || !parsed.success) return false;
+    const saved = onsave(parsed.data);
+    saveFailed = !saved;
+    return saved;
+  }
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (disabled) return;
+    if (!validate()) void focusInvalid();
+    else if (save()) open = false;
   }
 </script>
 
@@ -126,7 +145,9 @@
   {disabled}
   onclick={start}>{m.gathering_format_edit()}</Button
 >
-<Dialog
+<EditorDialog
+  dirty={JSON.stringify(editableFields) !== openingFields}
+  saveOnExit={{ save, validate, focusInvalid, disabled }}
   bind:open
   {dir}
   wide
@@ -142,9 +163,11 @@
     },
   }}
 >
-  <form class="grid gap-4" id={formId} novalidate onsubmit={save}>
+  <form class="grid gap-4" id={formId} novalidate onsubmit={submit}>
     {#each draft as field, index (field.fieldId)}
-      {@const name = m.gathering_format_field({ number: index + 1 })}
+      {@const name = m.gathering_format_field({
+        number: formatExactAmount(index + 1),
+      })}
       {@const invalidLabel = issues.some(
         (issue) => issue.path[0] === index && issue.path[1] === "label",
       )}
@@ -210,29 +233,22 @@
               required: true,
             }}
           />
-          <div
-            class="
-              flex flex-wrap items-end gap-4
-              [&>.selection-root]:max-w-88 [&>.selection-root]:flex-[1_1_14rem]
-            "
-          >
-            <Select
-              type="single"
-              variant="field"
-              {dir}
-              label={m.gathering_format_preset()}
-              items={presets}
-              placeholder={m.gathering_format_custom()}
-              value={field.characterLimit === short
-                ? "short"
-                : field.characterLimit === long
-                  ? "long"
-                  : undefined}
-              onValueChange={(value) => {
-                if (value === "short") field.characterLimit = short;
-                else if (value === "long") field.characterLimit = long;
-              }}
-            />
+          <div class="flex flex-wrap items-end gap-4">
+            <div class="max-w-88 min-w-0 flex-[1_1_14rem]">
+              <Select
+                type="single"
+                variant="field"
+                {dir}
+                label={m.gathering_format_preset()}
+                items={presets}
+                placeholder={m.gathering_format_custom()}
+                value={getGatheringAnswerPreset(field.characterLimit)}
+                onValueChange={(value) => {
+                  if (value === "short") field.characterLimit = short;
+                  else if (value === "long") field.characterLimit = long;
+                }}
+              />
+            </div>
             <NumberField
               label={m.gathering_format_limit()}
               id={`${id}-${field.fieldId}-characterLimit`}
@@ -262,8 +278,13 @@
       >
     </div>
     {#if issues.length}<p class="text-red-darkest" role="alert" id={errorId}>
-        {m.gathering_format_invalid({ max: MAX_GATHERING_TEXT_LENGTH })}
+        {m.gathering_format_invalid({
+          max: formatExactAmount(MAX_GATHERING_TEXT_LENGTH),
+        })}
       </p>{/if}
+    {#if saveFailed}<p class="text-red-darkest" role="alert"
+        >{m.authoring_action_failed()}</p
+      >{/if}
   </form>
   {#snippet footer()}<Button
       variant="solid"
@@ -271,4 +292,4 @@
       type="submit"
       form={formId}>{m.gathering_format_save()}</Button
     >{/snippet}
-</Dialog>
+</EditorDialog>

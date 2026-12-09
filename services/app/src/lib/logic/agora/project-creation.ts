@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { ZodSupportedDisplayLanguageCodes } from "../../../../../shared/src/languages.js";
 import { participationModeValues } from "../../../../../shared/src/participationMode.js";
+import { projectSurveySchema } from "../../../../../shared/src/projectSurvey.js";
 import {
   MAX_LENGTH_NAME_CREATOR,
   MAX_LENGTH_TITLE,
@@ -48,10 +49,15 @@ const projectBodySchema = z.string().transform((value, context) => {
   }
   return html;
 });
+export const projectTitleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_LENGTH_TITLE);
 export const projectContentLocalizationSchema = z
   .object({
     languageCode: projectLanguageSchema,
-    projectTitle: z.string().trim().min(1).max(MAX_LENGTH_TITLE),
+    projectTitle: projectTitleSchema,
     body: projectBodySchema,
   })
   .strict();
@@ -100,7 +106,7 @@ const projectLogoSourceSchema = z
 export const createProjectInputSchema = z
   .object({
     projectSlug: projectSlugSchema,
-    projectTitle: z.string().trim().min(1).max(MAX_LENGTH_TITLE),
+    projectTitle: projectTitleSchema,
     body: projectBodySchema,
     ownerOrganizationSlugs: z
       .array(projectSlugSchema)
@@ -201,6 +207,7 @@ export const workspaceProjectSchema = createProjectInputSchema
     createdAt: z.iso.datetime(),
     directoryVisibility: projectDirectoryVisibilitySchema.default("unlisted"),
     headerBackgroundImageSrc: projectHeaderBackgroundImageSrcSchema.optional(),
+    survey: projectSurveySchema.optional(),
     ownerOrganizations: z.array(projectOrganizationSchema).min(1),
     referencedOrganizations: z.array(projectOrganizationSchema).default([]),
   })
@@ -233,18 +240,8 @@ export const workspaceProjectSchema = createProjectInputSchema
         message: "Referenced organization identities must be unique",
       });
     }
-    const publicReferences = [
-      ...(project.contact?.organizationSlug === undefined
-        ? []
-        : [project.contact.organizationSlug]),
-      ...project.attributions.flatMap((attribution) =>
-        attribution.source === "organization"
-          ? [attribution.organizationSlug]
-          : [],
-      ),
-    ];
     if (
-      publicReferences.some(
+      projectReferenceSlugs(project).some(
         (slug) => !owners.has(slug) && !references.has(slug),
       )
     ) {
@@ -259,6 +256,40 @@ export const workspaceProjectSchema = createProjectInputSchema
 export type CreateProjectInput = z.infer<typeof createProjectInputSchema>;
 export type ProjectOrganization = z.infer<typeof projectOrganizationSchema>;
 export type WorkspaceProject = z.infer<typeof workspaceProjectSchema>;
+
+export function projectReferenceSlugs({
+  contact,
+  attributions,
+}: Pick<CreateProjectInput, "contact" | "attributions">): string[] {
+  return [
+    ...(contact?.organizationSlug ? [contact.organizationSlug] : []),
+    ...attributions.flatMap((credit) =>
+      credit.source === "organization" ? [credit.organizationSlug] : [],
+    ),
+  ];
+}
+
+export function projectPublicOrganizationChoices({
+  project,
+  publicOrganizations,
+}: {
+  project: WorkspaceProject;
+  publicOrganizations: readonly ProjectOrganization[];
+}): ProjectOrganization[] {
+  // Keep the saved public identity even if the directory has since changed.
+  // An owner without an explicit credit or contact is not a public reference.
+  const referenced = new Set(projectReferenceSlugs(project));
+  const saved = [
+    ...project.referencedOrganizations,
+    ...project.ownerOrganizations,
+  ].filter((org) => referenced.has(org.organizationSlug));
+  const choices = new Map<string, ProjectOrganization>();
+  for (const org of [...saved, ...publicOrganizations]) {
+    if (!choices.has(org.organizationSlug))
+      choices.set(org.organizationSlug, org);
+  }
+  return [...choices.values()];
+}
 
 export function createProjectSlug({
   title,

@@ -3,16 +3,26 @@
     text,
     id,
     required = false,
+    size = "sm",
   }: {
     text: string;
     id?: string;
     required?: boolean;
+    size?: "sm" | "base";
   } = $props();
 </script>
 
 <span
-  ><span {id}>{text}</span>{#if required}<span
-      class="ms-[0.25em] text-red-darkest"
-      aria-hidden="true">*</span
-    >{/if}</span
+  {id}
+  class={[
+    "font-medium text-ink-base",
+    size === "base" ? "text-base" : "text-sm",
+  ]}
+  >{text}{#if required}<span
+      class="
+        ms-[0.25em] text-red-darkest
+        after:content-['*']
+      "
+      aria-hidden="true"
+    ></span>{/if}</span
 >

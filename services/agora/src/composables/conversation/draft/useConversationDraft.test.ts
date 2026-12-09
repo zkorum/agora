@@ -72,7 +72,9 @@ describe("conversation family state", () => {
       creditPricing: "quadratic",
       allowOpposition: true,
     };
-    expect(draft.participantStatements.value).toEqual({ supported: false });
+    expect(draft.conversationTypeConfig.value).toMatchObject({
+      comparisonMethod: "bws",
+    });
     draft.conversationTypeConfig.value = {
       conversationType: "polis",
       votingPresentation: "list",
@@ -107,18 +109,8 @@ describe("conversation family state", () => {
         );
         draft.conversationTypeConfig.value = {
           conversationType: "prioritizing",
-          prioritizationType: "qv",
-          creditPricing: "quadratic",
-          allowOpposition: true,
-        };
-        draft.participantStatements.value = { supported: true, enabled: true };
-        expect(store.conversationDraft.participantStatements).toEqual({
-          supported: false,
-        });
-        draft.conversationTypeConfig.value = {
-          conversationType: "prioritizing",
           prioritizationType: "comparisons",
-          comparisonMethod: "pairwise",
+          comparisonMethod: "bws",
         };
         expect(store.conversationDraft.participantStatements).toEqual({
           supported: true,
@@ -188,47 +180,6 @@ describe("conversation family state", () => {
     }
   });
 
-  it("preserves QV statement descriptions across mode switches and resets the structured draft", () => {
-    const draft = useConversationDraft({ syncToStore: false });
-    draft.seedOpinions.value = ["Existing BWS title"];
-    draft.conversationTypeConfig.value = {
-      conversationType: "prioritizing",
-      prioritizationType: "qv",
-      creditPricing: "quadratic",
-      allowOpposition: false,
-    };
-    expect(draft.qvItems.value.at(0)?.title).toBe("Existing BWS title");
-    draft.qvItems.value = [
-      {
-        localKey: "qv-1",
-        title: "Structured title",
-        description: "<p>Keep these details</p>",
-      },
-    ];
-    draft.conversationTypeConfig.value = {
-      conversationType: "prioritizing",
-      prioritizationType: "comparisons",
-      comparisonMethod: "bws",
-    };
-    draft.conversationTypeConfig.value = {
-      conversationType: "prioritizing",
-      prioritizationType: "qv",
-      creditPricing: "quadratic",
-      allowOpposition: false,
-    };
-    expect(draft.qvItems.value).toEqual([
-      {
-        localKey: "qv-1",
-        title: "Structured title",
-        description: "<p>Keep these details</p>",
-      },
-    ]);
-    expect(draft.isDraftModified()).toBe(true);
-    draft.resetDraft();
-    expect(draft.qvItems.value).toEqual([]);
-    expect(draft.isDraftModified()).toBe(false);
-  });
-
   it("owns configs assigned by form controls instead of retaining their mutable input", () => {
     const draft = useConversationDraft({ syncToStore: false });
     const config: Extract<
@@ -250,7 +201,6 @@ describe("conversation family state", () => {
       additionalLanguageCodes: ["fr"],
     };
     draft.surveyConfig.value = {
-      isOptional: false,
       questions: [createEmptySurveyQuestion({ displayOrder: 0 })],
     };
     const snapshot = draft.getDraftSnapshot();

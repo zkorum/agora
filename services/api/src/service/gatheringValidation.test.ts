@@ -86,6 +86,29 @@ describe("Gathering contracts", () => {
             }),
         ).toEqual([{ fieldId: field.fieldId, value: "😀😀" }]);
     });
+    it("shares the 5,000-character response budget across fields", () => {
+        const format = [field, { ...field, fieldId: randomUUID() }].map(
+            (input) => ({
+                ...input,
+                characterLimit: 5_000,
+            }),
+        );
+        const answers = format.map(({ fieldId }) => ({
+            fieldId,
+            value: "😀".repeat(2_500),
+        }));
+        const parse = createGatheringAnswerParser(format);
+        expect(parse(answers)).toEqual(answers);
+        answers[1].value += "x";
+        expect(() => parse(answers)).toThrow(
+            "Gathering response exceeds character limit",
+        );
+        expect(
+            gatheringResponseFormat.safeParse([
+                { ...field, characterLimit: 5_001 },
+            ]).success,
+        ).toBe(false);
+    });
     it("reuses an independently frozen format when parsing a response batch", () => {
         const rule = { ...field, characterLimit: 2 };
         const parseAnswers = createGatheringAnswerParser([rule]);

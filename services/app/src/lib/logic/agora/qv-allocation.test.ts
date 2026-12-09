@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import { canChangeAllocation, getRemainingCredits } from "./qv-allocation.js";
+import {
+  canChangeAllocation,
+  getRemainingCredits,
+  restoreQvRows,
+  submittedQvBallot,
+} from "./qv-allocation.js";
+
+it("keeps votes across reordering without transferring them to revised or replacement statements", () => {
+  const ballot = submittedQvBallot([
+    { id: "park", content: "Extend park hours", votes: 2 },
+    { id: "bus", content: "Add a night bus", votes: -3 },
+    { id: "library", content: "Open on Sundays", votes: 1 },
+  ]);
+  const items = [
+    { id: "bus", content: "Add a night bus" },
+    { id: "library", content: "Close on Sundays" },
+    { id: "another-park", content: "Extend park hours" },
+  ];
+
+  expect(restoreQvRows({ items, ballot }).map((row) => row.votes)).toEqual([
+    -3, 0, 0,
+  ]);
+});
 
 describe("quadratic allocation budget", () => {
   it("leaves the allowance available when nothing is allocated", () => {
@@ -139,6 +161,23 @@ describe("quadratic allocation budget", () => {
         remainingCredits: 51,
         voteLimit: undefined,
       }),
+    ).toBe(true);
+  });
+
+  it("allows refunding, but not adding, opposition on a support-only ballot", () => {
+    const policy = {
+      allowOpposition: false,
+      remainingCredits: 100,
+      voteLimit: undefined,
+    };
+    expect(
+      canChangeAllocation({ ...policy, votes: 0, direction: "fewer" }),
+    ).toBe(false);
+    expect(
+      canChangeAllocation({ ...policy, votes: -2, direction: "fewer" }),
+    ).toBe(false);
+    expect(
+      canChangeAllocation({ ...policy, votes: -2, direction: "more" }),
     ).toBe(true);
   });
 

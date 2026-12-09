@@ -1,9 +1,24 @@
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+    and,
+    asc,
+    eq,
+    inArray,
+    isNotNull,
+    isNull,
+    lt,
+    ne,
+    or,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationParticipantTable,
-    type conversationTable,
+    conversationTable,
+    conversationAnalysisCloseTable,
+    qvCalculationTable,
+    qvCalculationStateTable,
     qvAllocationTable,
+    qvInputItemTable,
     qvResponseTable,
     qvResponseCommandTable,
     qvResponseVersionTable,
@@ -12,6 +27,80 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
+
+export const servedQvCalculation = alias(
+    qvCalculationTable,
+    "served_qv_calculation",
+);
+
+export function currentQvCalculationCondition() {
+    return and(
+        eq(
+            qvCalculationTable.conversationId,
+            qvCalculationStateTable.conversationId,
+        ),
+        eq(qvCalculationTable.generation, qvCalculationStateTable.generation),
+    );
+}
+
+/** Bound closes serve the selected publication; only legacy closes use the current pointer. */
+export function servedQvCalculationCondition() {
+    const close = conversationAnalysisCloseTable;
+    return and(
+        eq(
+            servedQvCalculation.conversationId,
+            qvCalculationTable.conversationId,
+        ),
+        eq(servedQvCalculation.status, "ready"),
+        or(
+            eq(servedQvCalculation.generation, close.servedResultRevision),
+            and(
+                isNull(close.servedResultRevision),
+                eq(servedQvCalculation.generation, close.sourceRevision),
+            ),
+            and(
+                isNull(close.id),
+                eq(
+                    servedQvCalculation.id,
+                    qvCalculationStateTable.currentCalculationId,
+                ),
+                or(
+                    eq(servedQvCalculation.id, qvCalculationTable.id),
+                    and(
+                        ne(qvCalculationTable.status, "ready"),
+                        lt(
+                            servedQvCalculation.generation,
+                            qvCalculationTable.generation,
+                        ),
+                        eq(
+                            servedQvCalculation.generation,
+                            conversationTable.closingTargetRevision,
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    );
+}
+
+/** A retained result can use a translation only for the exact text it captured. */
+export function qvInputItemMatchesSourceVersion() {
+    return and(
+        eq(qvInputItemTable.sourceVersion, rankingItemContentTable.publicId),
+        eq(qvInputItemTable.title, rankingItemContentTable.title),
+        or(
+            eq(qvInputItemTable.body, rankingItemContentTable.body),
+            and(
+                isNull(qvInputItemTable.body),
+                isNull(rankingItemContentTable.body),
+            ),
+        ),
+        or(
+            isNull(qvInputItemTable.content), // Legacy snapshot with only title/body.
+            eq(qvInputItemTable.content, rankingItemContentTable.content),
+        ),
+    );
+}
 
 export function buildQvCommandReceiptQuery({
     db,
@@ -156,8 +245,7 @@ export function buildQvItemSourcesQuery({
             itemSlugId: rankingItemTable.slugId,
             contentId: rankingItemContentTable.id,
             publicId: rankingItemContentTable.publicId,
-            title: rankingItemContentTable.title,
-            bodyHtml: rankingItemContentTable.body,
+            content: rankingItemContentTable.content,
             sourceLanguageCode: rankingItemContentTable.sourceLanguageCode,
             sourceRawLanguageCode:
                 rankingItemContentTable.sourceRawLanguageCode,

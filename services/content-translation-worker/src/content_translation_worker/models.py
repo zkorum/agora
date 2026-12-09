@@ -144,9 +144,7 @@ class RankingItemSource:
     item_slug_id: str
     content_id: int
     public_id: uuid.UUID
-    title: str
-    body_html: str | None
-    body_plain_text: str | None
+    content: str
     source_language_code: str | None
     source_raw_language_code: str | None
     source_language_provider: LanguageDetectionProvider | None
@@ -257,7 +255,7 @@ class OpinionTranslationBundle:
 @dataclass(frozen=True)
 class RankingItemTranslationBundle:
     source: RankingItemSource
-    translations: tuple[TitleBodyTranslation, ...]
+    translations: tuple[LocalizedTranslationResult, ...]
     source_decision: TranslationSourceDecision
 
 

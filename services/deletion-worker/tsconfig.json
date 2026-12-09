@@ -1,0 +1,13 @@
+{
+    "include": ["src/surveyChoices*.ts"],
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "Node16",
+        "moduleResolution": "Node16",
+        "baseUrl": "src",
+        "paths": { "@/*": ["*"] },
+        "strict": true,
+        "skipLibCheck": true,
+        "noEmit": true
+    }
+}

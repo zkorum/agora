@@ -4,7 +4,6 @@ import { getConversationUpdatesOverrideUpdate } from "src/components/newConversa
 import type {
   ConversationFormState,
   PostAsSettings,
-  QvItemDraft,
 } from "src/composables/conversation/draft/conversationDraft.types";
 import type {
   ConversationEmailUpdateConfigurationResponse,
@@ -46,8 +45,6 @@ export interface EditConversationSession extends EditConversationDetails {
   postAs: PostAsSettings;
   newSeedOpinions: string[];
   existingSeedOpinions: ExistingSeedOpinionDraft[];
-  qvItems: QvItemDraft[];
-  qvItemsNeedRefresh: boolean;
   participantPolicyNeedsRefresh: boolean;
   isSaving: boolean;
 }
@@ -84,48 +81,6 @@ export function buildSeedOpinionChanges(
       return [{ ...identity, action: "edit", content: opinion.content }];
     return [];
   });
-}
-
-export function buildQvItemUpdate(
-  session: EditConversationSession
-): UpdateConversationRequest["qvStatementUpdate"] {
-  const original = session.original.qvStatements;
-  if (original === undefined) return undefined;
-  const current = new Map(session.qvItems.map((item) => [item.localKey, item]));
-  const changes: NonNullable<
-    UpdateConversationRequest["qvStatementUpdate"]
-  >["changes"] = [];
-  for (const item of original.items) {
-    const draft = current.get(item.slugId);
-    if (draft === undefined)
-      changes.push({
-        action: "delete",
-        slugId: item.slugId,
-        sourceVersion: item.sourceVersion,
-      });
-    else if (
-      draft.title !== item.title ||
-      draft.description !== (item.description ?? "")
-    )
-      changes.push({
-        action: "edit",
-        slugId: item.slugId,
-        sourceVersion: item.sourceVersion,
-        content: {
-          title: draft.title,
-          description:
-            draft.description.trim() === "" ? undefined : draft.description,
-        },
-      });
-  }
-  const order = session.qvItems.map((item) => item.localKey);
-  if (
-    changes.length === 0 &&
-    JSON.stringify(order) ===
-      JSON.stringify(original.items.map((item) => item.slugId))
-  )
-    return undefined;
-  return { expectedRevision: original.revision, changes, order };
 }
 
 export function createEditConversationForm(
@@ -245,7 +200,6 @@ export const useEditConversationStore = defineStore("editConversation", () => {
       session.value !== undefined &&
       (session.value.newSeedOpinions.length > 0 ||
         hasExistingSeedOpinionChanges(session.value) ||
-        buildQvItemUpdate(session.value) !== undefined ||
         hasEditConversationDetailsChanges(session.value))
   );
 
@@ -254,22 +208,13 @@ export const useEditConversationStore = defineStore("editConversation", () => {
       EditConversationSession,
       | "existingSeedOpinions"
       | "aiSuggestionDraftId"
-      | "qvItems"
-      | "qvItemsNeedRefresh"
       | "participantPolicyNeedsRefresh"
     >
   ): void {
     session.value = {
       ...value,
       aiSuggestionDraftId: uid(),
-      qvItemsNeedRefresh: false,
       participantPolicyNeedsRefresh: false,
-      qvItems:
-        value.original.qvStatements?.items.map((item) => ({
-          localKey: item.slugId,
-          title: item.title,
-          description: item.description ?? "",
-        })) ?? [],
       existingSeedOpinions: value.original.seedOpinions.map((opinion) => ({
         slugId: opinion.slugId,
         sourceVersion: opinion.sourceVersion,

@@ -25,7 +25,7 @@
   args={{
     voteBreakdown: opinionVoteBreakdown.map((vote) => ({
       ...vote,
-      count: "0",
+      count: 0,
       percentage: 0,
     })),
   }}
@@ -34,7 +34,7 @@
   name="Unanimous"
   args={{
     voteBreakdown: [
-      { choice: "agree", label: "Agree", count: "128", percentage: 100 },
+      { choice: "agree", label: "Agree", count: 1_280, percentage: 100 },
     ],
   }}
 />

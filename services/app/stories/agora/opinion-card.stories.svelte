@@ -14,6 +14,10 @@
   } from "$ui/agora/view-types.js";
 
   import FixtureState from "../fixture-state.svelte";
+  import {
+    bylineFixtureTime,
+    useBylineFixtureTime,
+  } from "../content-author-clock.js";
   import type { FixtureStateView } from "../view-types.js";
 
   type Args = Omit<OpinionCardProps, "onvote"> & {
@@ -23,7 +27,16 @@
   const { Story } = defineMeta<Snippet<[Args, unknown]>, typeof OpinionCard>({
     title: "Agora/Opinion card",
     component: OpinionCard,
-    args: { text: opinionTexts[0], author, selected: undefined },
+    beforeEach: useBylineFixtureTime,
+    args: {
+      text: opinionTexts[0],
+      identity: {
+        kind: "submitted",
+        participant: { username: author.username },
+        createdAt: bylineFixtureTime,
+      },
+      selected: undefined,
+    },
   });
 
   const longOpinion = [
@@ -55,6 +68,19 @@
 {/snippet}
 
 <Story name="Unanswered" {template} />
+<Story
+  name="Guest submission"
+  args={{
+    identity: {
+      kind: "submitted",
+      participant: { label: "guest" },
+      createdAt: bylineFixtureTime,
+    },
+  }}
+  {template}
+/>
+<Story name="Seed" args={{ identity: { kind: "seed" } }} {template} />
+<Story name="Linked" args={{ identity: { kind: "linked" } }} {template} />
 <Story name="Disagreed" args={{ selected: "disagree" }} {template} />
 <Story name="Unsure" args={{ selected: "pass" }} {template} />
 <Story name="Agreed" args={{ selected: "agree" }} {template} />

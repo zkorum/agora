@@ -52,20 +52,29 @@ export function getProjectManagementPermissions(
     };
 }
 
-// Called by index.ts before mutations, never by the mutation services themselves.
-export async function requireOrganizationCapability({
+/** Keep capability-bearing reads and mutation admission on the caller's primary or transaction. */
+export function organizationsWithCapability({
     db,
     userId,
     organizationSlug,
     capability,
+    listedOnly = false,
 }: {
     db: PostgresJsDatabase;
     userId: string;
-    organizationSlug: string;
+    organizationSlug?: string;
+    listedOnly?: boolean;
     capability: OrganizationAccessCapability;
-}): Promise<ReadonlySet<OrganizationAccessCapability>> {
-    const rows = await getPrimaryDatabase(db)
-        .select({ role: organizationMembershipTable.role })
+}) {
+    return getPrimaryDatabase(db)
+        .select({
+            id: organizationTable.id,
+            slug: organizationTable.slug,
+            name: organizationTable.displayName,
+            createdAt: organizationTable.createdAt,
+            userId: organizationMembershipTable.userId,
+            role: organizationMembershipTable.role,
+        })
         .from(organizationMembershipTable)
         .innerJoin(
             organizationTable,
@@ -81,8 +90,13 @@ export async function requireOrganizationCapability({
         .where(
             and(
                 eq(organizationMembershipTable.userId, userId),
-                eq(organizationTable.slug, organizationSlug),
+                organizationSlug === undefined
+                    ? undefined
+                    : eq(organizationTable.slug, organizationSlug),
                 isNull(organizationTable.deletedAt),
+                listedOnly
+                    ? eq(organizationTable.directoryVisibility, "listed")
+                    : undefined,
                 isNull(organizationMembershipTable.deletedAt),
                 eq(userTable.isDeleted, false),
                 inArray(
@@ -90,13 +104,24 @@ export async function requireOrganizationCapability({
                     organizationRolesWithCapability(capability),
                 ),
             ),
-        )
-        .limit(1);
-    if (rows.length === 0)
-        throw httpErrors.forbidden("Missing organization capability");
-    return new Set(
-        rows.flatMap((row) => organizationRoleCapabilities[row.role]),
-    );
+        );
+}
+
+export async function requireOrganizationCapability(scope: {
+    db: PostgresJsDatabase;
+    userId: string;
+    organizationSlug: string;
+    capability: OrganizationAccessCapability;
+}): Promise<ReadonlySet<OrganizationAccessCapability>> {
+    const eligible = organizationsWithCapability(scope).as("eligible");
+    const org = (
+        await getPrimaryDatabase(scope.db)
+            .select({ role: eligible.role })
+            .from(eligible)
+            .limit(1)
+    ).at(0);
+    if (!org) throw httpErrors.forbidden("Missing organization capability");
+    return new Set(organizationRoleCapabilities[org.role]);
 }
 
 export async function requireProjectCapabilityBySlug({

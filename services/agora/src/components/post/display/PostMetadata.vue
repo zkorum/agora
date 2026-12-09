@@ -129,12 +129,10 @@ import { useContentActions } from "src/utils/actions/definitions/content-actions
 import { useComparisonApi } from "src/utils/api/comparison/comparison";
 import { useBackendConversationEmailUpdatesApi } from "src/utils/api/conversationUpdates/conversationEmailUpdates";
 import { useInvalidateParticipationAfterPreference } from "src/utils/api/conversationUpdates/useConversationEmailUpdateQueries";
-import { useBackendUserMuteApi } from "src/utils/api/muteUser";
 import {
   useCloseConversationMutation,
   useOpenConversationMutation,
 } from "src/utils/api/post/useConversationMutations";
-import { useInvalidateFeedQuery } from "src/utils/api/post/useFeedQuery";
 import {
   type ConversationRouteContext,
   normalConversationRouteContext,
@@ -155,7 +153,6 @@ const props = withDefaults(
   defineProps<{
     authorVerified: boolean;
     posterUserName: string;
-    authorUsername: string;
     createdAt: Date;
     isEdited: boolean;
     postSlugId: string;
@@ -191,9 +188,6 @@ const postActions = useContentActions();
 const { isLoggedIn } = storeToRefs(useAuthenticationStore());
 const conversationEmailUpdatesApi = useBackendConversationEmailUpdatesApi();
 const invalidateParticipation = useInvalidateParticipationAfterPreference();
-
-const { muteUser } = useBackendUserMuteApi();
-const { invalidateFeed } = useInvalidateFeedQuery();
 
 const closeConversationMutation = useCloseConversationMutation();
 const openConversationMutation = useOpenConversationMutation();
@@ -257,13 +251,6 @@ async function openUserReportsCallback() {
       conversationSlugId: props.postSlugId,
     },
   });
-}
-
-async function muteUserCallback() {
-  const isSuccessful = await muteUser(props.posterUserName, "mute");
-  if (isSuccessful) {
-    invalidateFeed();
-  }
 }
 
 async function moderatePostCallback() {
@@ -353,7 +340,6 @@ function shareCallback() {
   shareActions.showShareActions({
     targetType: "post",
     targetId: props.postSlugId,
-    targetAuthor: props.authorUsername,
     copyLinkCallback: async () => {
       await copyToClipboard(sharePostUrl);
       notify.showCopiedToClipboard();
@@ -429,14 +415,12 @@ async function clickedMoreIcon(): Promise<void> {
 
   postActions.showPostActions({
     targetId: props.postSlugId,
-    targetAuthor: props.posterUserName,
     conversationCapabilities: props.conversationCapabilities,
     callbacks: {
       reportPostCallback: () => {
         void reportContentCallback();
       },
       openUserReportsCallback,
-      muteUserCallback,
       moderatePostCallback,
       moderationHistoryCallback,
       copyEmbedLinkCallback,
@@ -453,7 +437,8 @@ async function clickedMoreIcon(): Promise<void> {
         showCloseDialog.value = true;
       },
       isConversationClosed: props.isClosed,
-      isConversationExportAvailable: !isPrioritizingConversation.value,
+      isConversationExportAvailable:
+        props.conversationTypeConfig.conversationType === "polis",
       conversationDeletedCallback,
     },
   });

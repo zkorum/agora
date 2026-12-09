@@ -1,27 +1,27 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import * as m from "#lib/paraglide/messages.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
+  import ProjectUnlistedLabel from "./project-unlisted-label.svelte";
   import type { ProjectView } from "./view-types.js";
 
   let {
     project,
-    onopen,
     href,
     organization,
-    metadata,
-    layout = "grid",
+    details,
+    compact = false,
   }: {
     project: ProjectView;
+    href: string;
     organization?: Snippet;
-    metadata?: Snippet;
-    layout?: "grid" | "list";
-  } & (
-    | { href: string; onopen?: never }
-    | { href?: never; onopen: () => void }
-  ) = $props();
+    details?: Snippet;
+    compact?: boolean;
+  } = $props();
 </script>
 
 <article
@@ -31,90 +31,85 @@
       bg-sky-white p-2 shadow-(--shadow-surface-subtle)
       hover:shadow-[0_2px_5px_#0000000d]
     `,
-    layout === "list"
-      ? `
-        max-md:min-h-(--project-card-min-height,417px)
-        md:flex-row
-      `
-      : "min-h-(--project-card-min-height,417px)",
+    compact ? "min-h-80" : "min-h-(--project-card-min-height,417px)",
   ]}
 >
   <div
     class={[
-      "h-32 shrink-0 rounded-md",
-      layout === "list" && "md:h-auto md:min-h-32.5 md:w-40",
-      project.cover === "coral"
-        ? "bg-(--organization-coral)"
-        : project.cover === "mint"
-          ? "bg-project-mint"
-          : `
-            bg-[linear-gradient(165deg,var(--primary-base)_30%,var(--brand-blue))]
-          `,
+      "shrink-0 overflow-hidden rounded-md gradient-border-light",
+      compact ? "h-24" : "h-32",
     ]}
     aria-hidden="true"
-  ></div>
-  <div class="flex flex-1 flex-col gap-2 px-3 py-4">
-    <div
-      class="
-        flex min-h-5 flex-wrap items-center gap-2 text-sm/none-base
-        text-ink-light
-      "
-    >
-      {#if organization}{@render organization()}{:else}{project.organization}{/if}
+  >
+    {#if project.coverImageSrc}<img
+        class="size-full object-cover"
+        src={project.coverImageSrc}
+        alt=""
+      />{/if}
+  </div>
+  <div class="flex min-w-0 flex-1 flex-col gap-2 px-3 py-4">
+    {#if organization !== undefined || project.organization.trim()}<div
+        class="
+          flex min-h-5 flex-wrap items-center gap-2 text-sm/none-base
+          wrap-anywhere text-ink-light
+        "
+      >
+        {#if organization}{@render organization()}{:else}<bdi
+            >{project.organization}</bdi
+          >{/if}
+      </div>{/if}
+    <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <h2 class="m-0 max-w-full min-w-0 text-lg/6 font-semibold wrap-anywhere">
+        <Button
+          variant="unstyled"
+          class="
+            block cursor-pointer bg-transparent p-0 text-start text-ink-dark
+            no-underline
+            after:absolute after:inset-0 after:rounded-xl
+            hover:text-primary-dark hover:underline
+            hover:after:ring-1 hover:after:ring-primary-light
+            focus-visible:text-primary-dark focus-visible:underline
+            focus-visible:after:outline-3 focus-visible:after:outline-offset-2
+            focus-visible:after:outline-primary-light
+          "
+          {href}><bdi class="line-clamp-2">{project.title}</bdi></Button
+        >
+      </h2>
+      {#if project.directoryVisibility === "unlisted"}<ProjectUnlistedLabel
+        />{/if}
     </div>
-    <h2 class="m-0 text-lg/6 font-semibold wrap-anywhere">
-      {#if href !== undefined}
-        <Button
-          variant="unstyled"
-          class="
-            cursor-pointer bg-transparent p-0 text-start text-ink-dark
-            no-underline
-            after:absolute after:inset-0 after:rounded-xl
-            focus-visible:after:outline-3 focus-visible:after:outline-offset-2
-            focus-visible:after:outline-primary-light
-          "
-          {href}>{project.title}</Button
-        >
-      {:else}
-        <Button
-          variant="unstyled"
-          class="
-            cursor-pointer bg-transparent p-0 text-start text-ink-dark
-            no-underline
-            after:absolute after:inset-0 after:rounded-xl
-            focus-visible:after:outline-3 focus-visible:after:outline-offset-2
-            focus-visible:after:outline-primary-light
-          "
-          onclick={onopen}>{project.title}</Button
-        >
-      {/if}
-    </h2>
-    <p
-      class="
-        mt-1 line-clamp-5 flex-1 text-sm/5.25 wrap-anywhere whitespace-pre-wrap
-        text-ink-light
-      "
-    >
-      {project.description}
-    </p>
+    {#if project.description}<p
+        class="
+          mt-1 mb-2 line-clamp-2 text-sm/5.25 wrap-anywhere whitespace-pre-wrap
+          text-ink-light
+        "
+      >
+        {project.description}
+      </p>{/if}
     <footer
       class="
-        mt-4 flex min-h-[47px] gap-3 border-t border-sky-lighter pt-4 text-sm
-        text-ink-light
+        mt-auto flex min-h-[47px] flex-wrap items-center gap-3 border-t
+        border-sky-lighter pt-4 text-sm text-ink-light
       "
     >
-      {#if metadata}{@render metadata()}{:else if project.participantCount}<span
-          class="inline-flex items-center gap-1.25"
-        >
-          <Icon name="list" size={14} />
-          {project.conversationCount}
-          <span class="sr-only">activities</span>
-        </span>
+      {#if details}
+        {@render details()}
+      {:else}
         <span class="inline-flex items-center gap-1.25">
-          <Icon name="people" size={14} />
-          {project.participantCount}
-          <span class="sr-only">participants</span>
-        </span>{/if}
+          <Icon name="list" size={14} />
+          {formatAmount(project.conversationCount)}
+          <span class={{ "sr-only": project.participantCount !== undefined }}
+            >{m.project_create_conversations()}</span
+          >
+        </span>
+        {#if project.participantCount !== undefined}<span
+            class="inline-flex items-center gap-1.25"
+          >
+            <Icon name="people" size={14} />
+            {formatAmount(project.participantCount)}
+            <span class="sr-only">{m.authoring_participants()}</span>
+          </span>{/if}
+      {/if}
     </footer>
   </div>
 </article>

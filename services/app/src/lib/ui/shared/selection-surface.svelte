@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
 
   import Button from "./button.svelte";
   import Chip from "./chip.svelte";
@@ -44,24 +45,26 @@
   ]}
   {dir}
 >
-  {#if label}<Label.Root for={id} class="text-sm font-medium text-ink-base"
+  {#if label}<Label.Root for={id}
       ><FieldLabel text={label} id={`${id}-label`} {required} /></Label.Root
     >{/if}
   {@render children()}
   {#if selected.length > 0 && onRemove}
     <ul
       class="m-0 flex list-none flex-wrap gap-1.5 p-0"
-      aria-label={m.selector_selected_count({ count: selected.length })}
+      aria-label={m.selector_selected_count({
+        count: formatExactAmount(selected.length),
+      })}
     >
       {#each selected as item (item.value)}
-        <li>
-          <Chip gradient={false}>
-            {item.label}
+        <li class="max-w-full min-w-0">
+          <Chip gradient={false} class="max-w-full">
+            <span class="min-w-0 wrap-anywhere">{item.label}</span>
             <Button
               variant="unstyled"
               class="
-                ms-1 inline-grid size-6 cursor-pointer place-items-center
-                rounded-full text-ink-light
+                ms-1 inline-grid size-6 shrink-0 cursor-pointer
+                place-items-center rounded-full text-ink-light
                 focus-visible:outline-2 focus-visible:outline-offset-2
                 focus-visible:outline-primary-base
                 disabled:cursor-not-allowed disabled:opacity-50

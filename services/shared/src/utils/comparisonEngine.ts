@@ -135,6 +135,7 @@ export interface ComparisonEngine {
     readonly complete: boolean;
     readonly result: string[] | undefined;
     getCandidates: (limit?: number) => string[];
+    isPairUnordered: (pair: { first: string; second: string }) => boolean;
     getUnorderedPairs: () => [string, string][];
     getOrderedPairs: () => [string, string][];
     exportState: () => ComparisonEngineState;
@@ -371,6 +372,8 @@ export function createComparisonEngine(
             return result ? [...result] : undefined;
         },
         getCandidates,
+        isPairUnordered: ({ first, second }) =>
+            getComparison(first, second) === undefined,
         getUnorderedPairs,
         getOrderedPairs,
         exportState,

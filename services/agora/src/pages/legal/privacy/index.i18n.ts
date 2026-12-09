@@ -65,7 +65,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Last updated on"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/05 (YYYY/MM/DD)",
         ],
       },
       {
@@ -1124,7 +1124,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "While a conversation stays closed, Live results can refresh using currently eligible inputs. Closing uses inputs retained at closure. Moderation can update the Closing result at the same checkpoint link until reopening, when that link becomes fixed. For opinion-group analysis, we may retain validated survey choices linked by a participant number local to the checkpoint to recalculate group totals. These records contain no free text and do not publish individual choices. ",
+              "While a conversation stays closed, Live results can refresh using currently eligible inputs. Closing uses inputs retained at closure. Moderation can update the Closing result at the same checkpoint link until reopening, when that link becomes fixed. For opinion-group analysis, we may retain validated survey choices linked by a participant number local to the checkpoint to recalculate group totals. These records contain no free text and do not publish individual choices. Both project and activity survey choices may be retained this way. For quadratic voting, we keep only choices used by the configured rankings, linked to a ballot number within that closing calculation. Withdrawing a survey response stops its use in future live calculations, but does not erase choices retained for that closing calculation. ",
             ],
           },
           {
@@ -1155,6 +1155,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. Erased data may remain in restricted backups for at most 30 days after live-system removal, unavailable for ordinary use. Copies/restores do not restart that period; deletion instructions are reapplied before restored data is exposed.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. The participant preview keeps History on your device. Guest history lasts for the current session. When signed in, your browser saves visits and participation markers for your account and drops visits older than 30 days when it next reads that history. Where server-side History is enabled, we keep identifiers for up to 50 projects or activities per guest or signed-in account and the time of each last visit. Each record expires 30 days after that visit. Expiry does not remove votes or answers.",
             ],
           },
         ],
@@ -1255,7 +1261,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Where supported after closing, you may withdraw your entire voting contribution, not individual votes or comparisons. This excludes it from new Live calculations without erasing retained inputs or historical personalization. You cannot vote again until reopening. Withdrawing a required survey excludes your votes from Live calculations; withdrawing an optional survey affects only survey answers. ",
+              "Where supported after closing, you may withdraw your entire voting contribution, not individual votes or comparisons. This excludes it from new Live calculations without erasing retained inputs or historical personalization. You cannot vote again until reopening. Withdrawing your activity survey response excludes your votes from new Live calculations. ",
             ],
           },
           {
@@ -1449,7 +1455,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Zuletzt aktualisiert am"],
           },
-          ": 30. November 2026",
+          ": 2026/12/05 (JJJJ/MM/TT)",
         ],
       },
       {
@@ -2539,7 +2545,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Solange eine Diskussion geschlossen ist, können Live-Ergebnisse mit aktuell zulässigen Eingaben aktualisiert werden. Abschlussergebnisse beruhen auf den beim Schließen gesicherten Eingaben. Moderation kann das Abschlussergebnis unter demselben Zwischenstandslink aktualisieren, bis es bei Wiedereröffnung unter diesem Link festgeschrieben wird. Für Meinungsgruppenanalysen können wir geprüfte Umfrageantworten über eine nur im jeweiligen Zwischenstand gültige Teilnehmernummer verknüpfen und aufbewahren, um Gruppensummen neu zu berechnen. Diese Datensätze enthalten keinen Freitext und veröffentlichen keine individuellen Entscheidungen. ",
+              "Solange eine Diskussion geschlossen ist, können Live-Ergebnisse mit aktuell zulässigen Eingaben aktualisiert werden. Abschlussergebnisse beruhen auf den beim Schließen gesicherten Eingaben. Moderation kann das Abschlussergebnis unter demselben Zwischenstandslink aktualisieren, bis es bei Wiedereröffnung unter diesem Link festgeschrieben wird. Für Meinungsgruppenanalysen können wir geprüfte Umfrageantworten über eine nur im jeweiligen Zwischenstand gültige Teilnehmernummer verknüpfen und aufbewahren, um Gruppensummen neu zu berechnen. Diese Datensätze enthalten keinen Freitext und veröffentlichen keine individuellen Entscheidungen. Das gilt für Antworten auf Projekt- und Aktivitätsumfragen. Bei der quadratischen Abstimmung speichern wir nur die für die eingerichteten Ranglisten verwendeten Auswahlantworten, verknüpft mit einer Stimmzettelnummer dieser Abschlussberechnung. Ein Widerruf beendet die Verwendung in künftigen Live-Berechnungen, löscht aber nicht die für diese Abschlussberechnung gespeicherte Auswahl. ",
             ],
           },
           {
@@ -2570,6 +2576,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. Gelöschte Daten können nach ihrer Entfernung aus dem laufenden System noch höchstens 30 Tage in zugangsbeschränkten Sicherungen verbleiben. Sie stehen dort nicht zur gewöhnlichen Nutzung bereit. Kopieren oder Wiederherstellen startet die Frist nicht neu; Löschanweisungen werden erneut umgesetzt, bevor wiederhergestellte Daten zugänglich werden.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. Der Verlauf der Teilnahmevorschau bleibt auf Ihrem Gerät. Der Gastverlauf besteht nur während der aktuellen Sitzung. Wenn Sie angemeldet sind, speichert Ihr Browser Besuche und Teilnahmevermerke für Ihr Konto. Beim nächsten Lesen des Verlaufs verwirft er Besuche, die mehr als 30 Tage zurückliegen. Wo der serverseitige Verlauf aktiviert ist, speichern wir pro Gastkennung oder angemeldetem Konto die Kennungen von bis zu 50 Projekten oder Aktivitäten sowie den Zeitpunkt des jeweils letzten Besuchs. Jeder Eintrag verfällt 30 Tage nach diesem Besuch. Stimmen und Antworten bleiben davon unberührt.",
             ],
           },
         ],
@@ -2676,7 +2688,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Wo dies nach Abschluss möglich ist, können Sie Ihren gesamten Abstimmungsbeitrag zurückziehen, nicht einzelne Stimmen oder Vergleiche. Damit bleibt er bei neuen Live-Berechnungen unberücksichtigt; aufbewahrte Eingaben und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Ziehen Sie eine Pflichtumfrage zurück, zählen Ihre Stimmen nicht mehr für Live-Berechnungen. Bei einer freiwilligen Umfrage betrifft die Rücknahme nur die Umfrageantworten. ",
+              "Wo dies nach Abschluss möglich ist, können Sie Ihren gesamten Abstimmungsbeitrag zurückziehen, nicht einzelne Stimmen oder Vergleiche. Damit bleibt er bei neuen Live-Berechnungen unberücksichtigt; aufbewahrte Eingaben und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Wenn Sie Ihre Antworten auf die Umfrage der Aktivität zurückziehen, zählen Ihre Stimmen bei neuen Live-Berechnungen nicht mehr. ",
             ],
           },
           {
@@ -2875,7 +2887,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["अंतिम बार अपडेट किया गया:"],
           },
-          ": 30 नवंबर 2026",
+          ": 2026/12/05 (वर्ष/माह/दिन)",
         ],
       },
       {
@@ -3938,7 +3950,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "चर्चा बंद रहने पर भी मौजूदा पात्र इनपुट से लाइव परिणाम अपडेट हो सकते हैं। समापन परिणाम में बंद करते समय सुरक्षित किए गए इनपुट लगते हैं। मॉडरेशन से उसी सहेजे गए चरण के लिंक पर समापन परिणाम बदल सकता है; चर्चा फिर खुलने पर उस लिंक का परिणाम स्थिर हो जाता है। राय समूहों के योग की पुनर्गणना के लिए हम सत्यापित सर्वेक्षण चयन उस चरण की स्थानीय प्रतिभागी संख्या से जोड़कर रख सकते हैं। इन रिकॉर्ड में खुला पाठ नहीं होता और व्यक्तिगत चयन प्रकाशित नहीं होते। ",
+              "चर्चा बंद रहने पर भी मौजूदा पात्र इनपुट से लाइव परिणाम अपडेट हो सकते हैं। समापन परिणाम में बंद करते समय सुरक्षित किए गए इनपुट लगते हैं। मॉडरेशन से उसी सहेजे गए चरण के लिंक पर समापन परिणाम बदल सकता है; चर्चा फिर खुलने पर उस लिंक का परिणाम स्थिर हो जाता है। राय समूहों के योग की पुनर्गणना के लिए हम सत्यापित सर्वेक्षण चयन उस चरण की स्थानीय प्रतिभागी संख्या से जोड़कर रख सकते हैं। इन रिकॉर्ड में खुला पाठ नहीं होता और व्यक्तिगत चयन प्रकाशित नहीं होते। यह परियोजना और गतिविधि, दोनों के सर्वेक्षणों पर लागू होता है। क्वाड्रैटिक वोटिंग में हम केवल तय रैंकिंग के लिए इस्तेमाल किए गए विकल्प रखते हैं, जिन्हें उसी समापन गणना के मतपत्र क्रमांक से जोड़ा जाता है। उत्तर वापस लेने पर आगे की लाइव गणनाओं में उसका उपयोग बंद हो जाता है, लेकिन उस समापन गणना के लिए रखे गए विकल्प नहीं मिटते। ",
             ],
           },
           {
@@ -3969,6 +3981,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. चालू सिस्टम से हटाने के बाद मिटाया गया डेटा सीमित पहुँच वाले बैकअप में अधिकतम 30 दिन रह सकता है और सामान्य उपयोग के लिए उपलब्ध नहीं होता। प्रति बनाने या बहाल करने पर यह अवधि दोबारा शुरू नहीं होती; बहाल डेटा उपलब्ध कराने से पहले मिटाने के निर्देश फिर लागू किए जाते हैं।",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. प्रतिभागी पूर्वावलोकन का इतिहास आपके डिवाइस पर ही रहता है। अतिथि का इतिहास केवल मौजूदा सत्र तक रहता है। साइन इन करने पर ब्राउज़र आपके खाते के लिए दर्ज करता है कि आपने क्या देखा और कहाँ भाग लिया। अगली बार इतिहास पढ़ते समय वह 30 दिन से पुरानी प्रविष्टियाँ हटा देता है। जहाँ सर्वर पर इतिहास रखने की सुविधा चालू है, वहाँ हम हर अतिथि पहचान या साइन इन किए गए खाते के लिए अधिकतम 50 परियोजनाओं या गतिविधियों की पहचान और हर एक को आखिरी बार खोलने का समय रखते हैं। हर प्रविष्टि उस आखिरी बार खोलने के 30 दिन बाद समाप्त हो जाती है। इससे मत या उत्तर नहीं मिटते।",
             ],
           },
         ],
@@ -4069,7 +4087,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "जहाँ समापन के बाद सुविधा उपलब्ध है, आप अपना पूरा मतदान योगदान वापस ले सकते हैं, अलग-अलग वोट या तुलनाएँ नहीं। इससे योगदान नई लाइव गणनाओं से बाहर होता है; सुरक्षित इनपुट या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। अनिवार्य सर्वेक्षण से उत्तर वापस लेने पर आपके वोट लाइव गणनाओं से बाहर होते हैं; वैकल्पिक सर्वेक्षण में केवल सर्वेक्षण के उत्तर प्रभावित होते हैं। ",
+              "जहाँ समापन के बाद सुविधा उपलब्ध है, आप अपना पूरा मतदान योगदान वापस ले सकते हैं, अलग-अलग वोट या तुलनाएँ नहीं। इससे योगदान नई लाइव गणनाओं से बाहर होता है; सुरक्षित इनपुट या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। गतिविधि के सर्वेक्षण से अपने उत्तर वापस लेने पर आपके वोट नई लाइव गणनाओं में शामिल नहीं होते। ",
             ],
           },
           {
@@ -4263,7 +4281,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["تاريخ آخر تحديث"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/05 (YYYY/MM/DD)",
         ],
       },
       {
@@ -5316,7 +5334,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "ما دامت المحادثة مغلقة، يمكن تحديث النتائج الحالية باستخدام المشاركات المؤهلة حاليًا. تُحسب نتائج الإغلاق باستخدام المدخلات المحتفظ بها عند الإغلاق. وقد يغيّر الإشراف نتيجة الإغلاق على رابط نقطة التحقق نفسه حتى إعادة الفتح، وعندها يثبت ما يشير إليه الرابط. ولإعادة حساب إجماليات مجموعات الرأي، قد نحتفظ بخيارات الاستبيان التي تم التحقق منها مرتبطة برقم مشارك خاص بنقطة التحقق. لا تتضمن هذه السجلات نصوصًا حرة ولا تنشر الخيارات الفردية. ",
+              "ما دامت المحادثة مغلقة، يمكن تحديث النتائج الحالية باستخدام المشاركات المؤهلة حاليًا. تُحسب نتائج الإغلاق باستخدام المدخلات المحتفظ بها عند الإغلاق. وقد يغيّر الإشراف نتيجة الإغلاق على رابط نقطة التحقق نفسه حتى إعادة الفتح، وعندها يثبت ما يشير إليه الرابط. ولإعادة حساب إجماليات مجموعات الرأي، قد نحتفظ بخيارات الاستبيان التي تم التحقق منها مرتبطة برقم مشارك خاص بنقطة التحقق. لا تتضمن هذه السجلات نصوصًا حرة ولا تنشر الخيارات الفردية. ينطبق ذلك على اختيارات استبياني المشروع والنشاط. في التصويت التربيعي نحتفظ فقط بالاختيارات المستخدمة في التصنيفات المحددة، ونربطها برقم ورقة اقتراع خاص بحساب الإغلاق هذا. يؤدي سحب الإجابة إلى وقف استخدامها في الحسابات الحية اللاحقة، لكنه لا يمحو الاختيارات المحتفظ بها لحساب الإغلاق. ",
             ],
           },
           {
@@ -5347,6 +5365,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. قد تبقى البيانات الممحوة في نسخ احتياطية مقيّدة لمدة لا تتجاوز 30 يومًا بعد إزالتها من الأنظمة الحية، دون إتاحتها للاستخدام المعتاد. ولا يعيد النسخ أو الاستعادة بدء تلك المدة؛ ويُعاد تطبيق تعليمات الحذف قبل إتاحة البيانات المستعادة.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. يبقى سجلّ معاينة واجهة المشارك على جهازك. يبقى سجلّ الضيف طوال الجلسة الحالية فقط. وعند تسجيل الدخول، يحفظ المتصفح لحسابك الزيارات وما إذا كنت قد شاركت، ويستبعد الزيارات التي مضى عليها أكثر من 30 يومًا في المرة التالية التي يقرأ فيها ذلك السجلّ. وحيثما تكون ميزة السجلّ على الخادم مفعّلة، نحتفظ لكل هوية ضيف أو حساب مسجّل الدخول بمعرّفات ما يصل إلى 50 مشروعًا أو نشاطًا ووقت آخر زيارة لكل منها. تنتهي صلاحية كل قيد بعد 30 يومًا من تلك الزيارة. ولا يؤدي ذلك إلى حذف الأصوات أو الإجابات.",
             ],
           },
         ],
@@ -5443,7 +5467,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "إذا كانت الميزة متاحة بعد الإغلاق، يمكنك سحب مساهمتك التصويتية كاملة، لا أصواتًا أو مقارنات منفردة. تُستبعد بذلك من الحسابات الجديدة للنتائج الحالية دون محو المدخلات المحتفظ بها أو تخصيص العروض السابقة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. سحب الرد على استبيان إلزامي يستبعد أصواتك من الحسابات الحالية، أما سحب الرد على استبيان اختياري فيؤثر في إجابات الاستبيان فقط. ",
+              "إذا كانت الميزة متاحة بعد الإغلاق، يمكنك سحب مساهمتك التصويتية كاملة، لا أصواتًا أو مقارنات منفردة. تُستبعد بذلك من الحسابات الجديدة للنتائج الحالية دون محو المدخلات المحتفظ بها أو تخصيص العروض السابقة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. إذا سحبت ردك على استبيان النشاط، فلن تُحتسب أصواتك في الحسابات الحالية الجديدة. ",
             ],
           },
           {
@@ -5640,7 +5664,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Última actualización"],
           },
-          ": 2026/11/30 (AAAA/MM/DD)",
+          ": 2026/12/05 (AAAA/MM/DD)",
         ],
       },
       {
@@ -6737,7 +6761,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Mientras la conversación permanezca cerrada, los resultados actuales pueden actualizarse con las participaciones que sigan siendo válidas. El cálculo del cierre usa los datos conservados al cerrar. La moderación puede cambiar el resultado del cierre bajo el mismo enlace; al reabrirse la conversación, ese enlace queda fijo. Para recalcular los totales por grupo de opinión, podemos conservar las opciones validadas de la encuesta asociadas a un número de participante propio del punto de control. Esos registros no contienen texto libre ni publican opciones individuales. ",
+              "Mientras la conversación permanezca cerrada, los resultados actuales pueden actualizarse con las participaciones que sigan siendo válidas. El cálculo del cierre usa los datos conservados al cerrar. La moderación puede cambiar el resultado del cierre bajo el mismo enlace; al reabrirse la conversación, ese enlace queda fijo. Para recalcular los totales por grupo de opinión, podemos conservar las opciones validadas de la encuesta asociadas a un número de participante propio del punto de control. Esos registros no contienen texto libre ni publican opciones individuales. Esto se aplica a las encuestas del proyecto y de la actividad. En la votación cuadrática conservamos solo las opciones utilizadas por las clasificaciones configuradas, asociadas a un número de papeleta propio de ese cálculo de cierre. Retirar una respuesta impide usarla en futuros cálculos en vivo, pero no borra las opciones conservadas para ese cierre. ",
             ],
           },
           {
@@ -6768,6 +6792,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. Los datos suprimidos pueden permanecer en copias de seguridad restringidas un máximo de 30 días después de su eliminación de los sistemas en producción, sin estar disponibles para el uso ordinario. Las copias o restauraciones no reinician ese plazo; las instrucciones de eliminación se reaplican antes de exponer los datos restaurados.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. El historial de la vista previa para participantes permanece en tu dispositivo. El historial de invitado dura solo la sesión actual. Si inicias sesión, el navegador guarda para tu cuenta qué visitaste y dónde participaste. La próxima vez que lea ese historial, descartará las visitas de más de 30 días. Cuando el historial en el servidor está habilitado, conservamos por identidad de invitado o cuenta con sesión iniciada los identificadores de hasta 50 proyectos o actividades y la fecha y hora de la última visita a cada uno. Cada registro caduca 30 días después de esa visita. La caducidad no elimina votos ni respuestas.",
             ],
           },
         ],
@@ -6870,7 +6900,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Cuando se admita después del cierre, podrá retirar toda su participación en la votación, pero no votos o comparaciones individuales. Se excluirá de los nuevos cálculos con datos actuales sin borrar los datos conservados ni la personalización histórica. No podrá volver a votar hasta la reapertura. Retirar las respuestas a una encuesta obligatoria excluye sus votos de los cálculos actuales; en una encuesta opcional solo afecta a las respuestas. ",
+              "Cuando se admita después del cierre, podrá retirar toda su participación en la votación, pero no votos o comparaciones individuales. Se excluirá de los nuevos cálculos con datos actuales sin borrar los datos conservados ni la personalización histórica. No podrá volver a votar hasta la reapertura. Si retira sus respuestas a la encuesta de la actividad, sus votos se excluirán de los nuevos cálculos con datos actuales. ",
             ],
           },
           {
@@ -7069,7 +7099,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["آخرین به‌روزرسانی"],
           },
-          ": 2026/11/30 (سال/ماه/روز)",
+          ": 2026/12/05 (سال/ماه/روز)",
         ],
       },
       {
@@ -8130,7 +8160,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "تا وقتی گفت‌وگو بسته است، نتایج زنده ممکن است با مشارکت‌های واجد شرایط فعلی به‌روز شوند. مبنای محاسبهٔ نتیجهٔ زمان بسته‌شدن، داده‌های نگهداری‌شده در همان زمان است. تصمیم‌های مدیریتی می‌توانند نتیجهٔ زمان بسته‌شدن را در همان پیوند نقطهٔ ثبت تغییر دهند؛ با بازگشایی، نتیجهٔ آن پیوند ثابت می‌شود. برای محاسبهٔ دوبارهٔ مجموع‌ها در گروه‌های نظر، ممکن است گزینه‌های تأییدشدهٔ نظرسنجی را با شمارهٔ شرکت‌کننده‌ای مختص همان نقطهٔ ثبت نگه داریم. این سوابق متن آزاد ندارند و انتخاب‌های افراد را منتشر نمی‌کنند. ",
+              "تا وقتی گفت‌وگو بسته است، نتایج زنده ممکن است با مشارکت‌های واجد شرایط فعلی به‌روز شوند. مبنای محاسبهٔ نتیجهٔ زمان بسته‌شدن، داده‌های نگهداری‌شده در همان زمان است. تصمیم‌های مدیریتی می‌توانند نتیجهٔ زمان بسته‌شدن را در همان پیوند نقطهٔ ثبت تغییر دهند؛ با بازگشایی، نتیجهٔ آن پیوند ثابت می‌شود. برای محاسبهٔ دوبارهٔ مجموع‌ها در گروه‌های نظر، ممکن است گزینه‌های تأییدشدهٔ نظرسنجی را با شمارهٔ شرکت‌کننده‌ای مختص همان نقطهٔ ثبت نگه داریم. این سوابق متن آزاد ندارند و انتخاب‌های افراد را منتشر نمی‌کنند. این قاعده دربارهٔ گزینه‌های انتخاب‌شده در نظرسنجی پروژه و فعالیت صدق می‌کند. در رأی‌گیری درجه‌دو فقط انتخاب‌های مورد استفاده در رتبه‌بندی‌های تنظیم‌شده را با شمارهٔ برگهٔ رأی مخصوص همان محاسبهٔ پایان نگه می‌داریم. پس‌گرفتن پاسخ، استفاده از آن را در محاسبه‌های زندهٔ بعدی متوقف می‌کند، اما انتخاب‌های نگه‌داشته‌شده برای آن محاسبهٔ پایان را پاک نمی‌کند. ",
             ],
           },
           {
@@ -8161,6 +8191,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. داده‌های محوشده ممکن است حداکثر 30 روز پس از حذف از سامانهٔ زنده در پشتیبان‌های با دسترسی محدود بمانند و برای استفادهٔ عادی در دسترس نباشند. کپی/بازیابی این مدت را از نو آغاز نمی‌کند؛ پیش از در دسترس قرار گرفتن داده‌های بازیابی‌شده، دستورهای حذف دوباره اعمال می‌شوند.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. سابقهٔ پیش‌نمایش شرکت‌کننده روی دستگاه شما می‌ماند. سابقهٔ مهمان فقط تا پایان نشست جاری می‌ماند. وقتی وارد حساب شده‌اید، مرورگر بازدیدها و نشانه‌های مشارکت را برای همان حساب ذخیره می‌کند و دفعهٔ بعد که سابقه را می‌خواند، بازدیدهای قدیمی‌تر از 30 روز را کنار می‌گذارد. در مواردی که سابقهٔ سمت سرور فعال است، برای هر شناسهٔ مهمان یا حساب واردشده، شناسهٔ حداکثر 50 پروژه یا فعالیت و زمان آخرین بازدید از هرکدام را نگه می‌داریم. هر رکورد 30 روز پس از آن بازدید منقضی می‌شود. انقضا رأی‌ها یا پاسخ‌ها را حذف نمی‌کند.",
             ],
           },
         ],
@@ -8257,7 +8293,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "در صورت پشتیبانی پس از بسته‌شدن، می‌توانید همهٔ مشارکت رأی‌گیری خود را یکجا پس بگیرید، نه رأی یا مقایسه‌ای جداگانه را. این مشارکت از محاسبات جدید زنده کنار گذاشته می‌شود، بدون آنکه ورودی‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. تا بازگشایی نمی‌توانید دوباره رأی دهید. پس گرفتن پاسخ نظرسنجی اجباری رأی‌هایتان را از محاسبات زنده کنار می‌گذارد؛ پس گرفتن پاسخ نظرسنجی اختیاری فقط بر پاسخ‌های نظرسنجی اثر دارد. ",
+              "در صورت پشتیبانی پس از بسته‌شدن، می‌توانید همهٔ مشارکت رأی‌گیری خود را یکجا پس بگیرید، نه رأی یا مقایسه‌ای جداگانه را. این مشارکت از محاسبات جدید زنده کنار گذاشته می‌شود، بدون آنکه ورودی‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. تا بازگشایی نمی‌توانید دوباره رأی دهید. اگر پاسخ خود به نظرسنجی فعالیت را پس بگیرید، رأی‌هایتان در محاسبات زندهٔ جدید لحاظ نمی‌شوند. ",
             ],
           },
           {
@@ -8454,7 +8490,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Dernière mise à jour le"],
           },
-          ": 2026/11/30 (AAAA/MM/JJ)",
+          ": 2026/12/05 (AAAA/MM/JJ)",
         ],
       },
       {
@@ -9557,7 +9593,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Tant qu’une conversation reste close, les résultats actuels peuvent être recalculés à partir des participations encore admissibles. Le calcul de clôture utilise les données conservées à la clôture. La modération peut modifier le résultat de clôture sous le même lien ; ce lien devient fixe à la réouverture. Pour recalculer les totaux par groupe d’opinion, nous pouvons conserver les choix validés du questionnaire associés à un numéro de participant propre au jalon. Ces données ne contiennent pas de texte libre et ne rendent pas publics les choix individuels. ",
+              "Tant qu’une conversation reste close, les résultats actuels peuvent être recalculés à partir des participations encore admissibles. Le calcul de clôture utilise les données conservées à la clôture. La modération peut modifier le résultat de clôture sous le même lien ; ce lien devient fixe à la réouverture. Pour recalculer les totaux par groupe d’opinion, nous pouvons conserver les choix validés du questionnaire associés à un numéro de participant propre au jalon. Ces données ne contiennent pas de texte libre et ne rendent pas publics les choix individuels. Cela vaut pour les questionnaires du projet et de l’activité. Pour le vote quadratique, nous ne conservons que les choix utilisés par les classements configurés, associés à un numéro de bulletin propre au calcul de clôture. Retirer une réponse met fin à son utilisation dans les futurs calculs en direct, sans effacer les choix conservés pour cette clôture. ",
             ],
           },
           {
@@ -9588,6 +9624,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. Les données effacées peuvent subsister dans des sauvegardes à accès restreint pendant 30 jours au maximum après leur suppression des systèmes en production, sans être disponibles pour un usage ordinaire. Les copies ou restaurations ne font pas repartir ce délai ; les instructions d’effacement sont réappliquées avant que les données restaurées ne soient exposées.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. L’historique de l’aperçu participant reste sur votre appareil. L’historique invité dure le temps de la session en cours. Lorsque vous êtes connecté, votre navigateur enregistre les visites et les indications de participation pour votre compte. À la prochaine lecture de cet historique, il écarte les visites de plus de 30 jours. Lorsque l’historique côté serveur est activé, nous conservons, par identifiant invité ou compte connecté, les identifiants de 50 projets ou activités au maximum ainsi que la date et l’heure de la dernière visite de chacun. Chaque entrée expire 30 jours après cette visite. Cette expiration n’efface ni les votes ni les réponses.",
             ],
           },
         ],
@@ -9694,7 +9736,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Lorsque cette option est disponible après la clôture, vous pouvez retirer tous vos votes ensemble, mais pas un vote ou une comparaison isolés. Ils seront exclus des nouveaux calculs sur les données actuelles sans effacer les données conservées ni la personnalisation historique. Vous ne pourrez revoter qu’après la réouverture. Retirer vos réponses à un questionnaire obligatoire exclut vos votes des calculs actuels ; pour un questionnaire facultatif, seules les réponses sont concernées. ",
+              "Lorsque cette option est disponible après la clôture, vous pouvez retirer tous vos votes ensemble, mais pas un vote ou une comparaison isolés. Ils seront exclus des nouveaux calculs sur les données actuelles sans effacer les données conservées ni la personnalisation historique. Vous ne pourrez revoter qu’après la réouverture. Si vous retirez vos réponses au questionnaire de l’activité, vos votes seront exclus des nouveaux calculs sur les données actuelles. ",
             ],
           },
           {
@@ -9895,7 +9937,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["עודכן לאחרונה בתאריך"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/05 (YYYY/MM/DD)",
         ],
       },
       {
@@ -10946,7 +10988,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "כל עוד הדיון סגור ניתן לעדכן את התוצאות העדכניות לפי ההשתתפות הכשירה כעת. חישוב תוצאת הסגירה מבוסס על הנתונים שנשמרו בעת הסגירה. החלטות ניהול תוכן עשויות לעדכן את תוצאת הסגירה באותו קישור לנקודת הביקורת; עם הפתיחה מחדש התוצאה בקישור מתקבעת. כדי לחשב מחדש סיכומים לפי קבוצת דעה, אנו עשויים לשמור בחירות מאומתות בסקר המקושרות למספר משתתף מקומי לנקודת הביקורת. רשומות אלה אינן מכילות מלל חופשי ואינן מפרסמות בחירות אישיות. ",
+              "כל עוד הדיון סגור ניתן לעדכן את התוצאות העדכניות לפי ההשתתפות הכשירה כעת. חישוב תוצאת הסגירה מבוסס על הנתונים שנשמרו בעת הסגירה. החלטות ניהול תוכן עשויות לעדכן את תוצאת הסגירה באותו קישור לנקודת הביקורת; עם הפתיחה מחדש התוצאה בקישור מתקבעת. כדי לחשב מחדש סיכומים לפי קבוצת דעה, אנו עשויים לשמור בחירות מאומתות בסקר המקושרות למספר משתתף מקומי לנקודת הביקורת. רשומות אלה אינן מכילות מלל חופשי ואינן מפרסמות בחירות אישיות. הדבר חל על תשובות הבחירה בסקר הפרויקט ובסקר הפעילות. בהצבעה ריבועית נשמרות רק הבחירות המשמשות בדירוגים שהוגדרו, בשיוך למספר פתק הצבעה מקומי לחישוב הסגירה. משיכת תשובה מפסיקה את השימוש בה בחישובים חיים עתידיים, אך אינה מוחקת את הבחירות שנשמרו לחישוב הסגירה הזה. ",
             ],
           },
           {
@@ -10977,6 +11019,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. נתונים שנמחקו עשויים להישאר בגיבויים מוגבלים עד 30 ימים לאחר הסרתם בפועל מהמערכת הפעילה, ללא זמינות לשימוש רגיל. העתקה או שחזור אינם מתחילים תקופה זו מחדש; הוראות המחיקה מוחלות מחדש לפני חשיפת נתונים משוחזרים.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. ההיסטוריה בתצוגה המקדימה למשתתפים נשארת במכשיר שלך. היסטוריית האורח נשמרת רק במהלך ההפעלה הנוכחית. לאחר כניסה לחשבון, הדפדפן שומר עבורו ביקורים וסימוני השתתפות. בקריאה הבאה של ההיסטוריה הוא מסיר ביקורים מלפני יותר מ־30 ימים. כאשר תכונת ההיסטוריה בשרת פעילה, אנחנו שומרים לכל זהות אורח או חשבון מחובר מזהים של עד 50 פרויקטים או פעילויות ואת מועד הביקור האחרון בכל אחד מהם. כל רשומה פגה 30 ימים לאחר אותו ביקור. פקיעתה אינה מוחקת הצבעות או תשובות.",
             ],
           },
         ],
@@ -11073,7 +11121,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "כאשר האפשרות זמינה לאחר הסגירה, ניתן למשוך את מלוא ההשתתפות בהצבעה, אך לא קולות או השוואות בודדים. ההצבעות יוחרגו מחישובים עדכניים חדשים בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. לא ניתן להצביע שוב עד לפתיחה מחדש. משיכת תשובות לסקר חובה מחריגה את ההצבעות מהחישובים העדכניים; משיכת תשובות לסקר רשות משפיעה רק על התשובות לסקר. ",
+              "כאשר האפשרות זמינה לאחר הסגירה, ניתן למשוך את מלוא ההשתתפות בהצבעה, אך לא קולות או השוואות בודדים. ההצבעות יוחרגו מחישובים עדכניים חדשים בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. לא ניתן להצביע שוב עד לפתיחה מחדש. אם תמשכו את תשובותיכם לסקר הפעילות, ההצבעות שלכם לא ייכללו בחישובים עדכניים חדשים. ",
             ],
           },
           {
@@ -11270,7 +11318,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最終更新日"],
           },
-          "：2026/11/30（YYYY/MM/DD）",
+          "：2026/12/05（YYYY/MM/DD）",
         ],
       },
       {
@@ -12331,7 +12379,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "対話が終了したままでも、現在有効な参加データに基づく結果は更新されることがあります。終了時の結果は、その時点で保持した入力に基づきます。モデレーションにより同じチェックポイントのリンク先にある終了時の結果が更新されることがありますが、対話を再開するとリンク先の結果は固定されます。意見グループごとの合計を再計算するため、確認済みのアンケート選択肢を、そのチェックポイント内だけの参加者番号とともに保持することがあります。この記録には自由記述を含めず、個人の選択を公開しません。 ",
+              "対話が終了したままでも、現在有効な参加データに基づく結果は更新されることがあります。終了時の結果は、その時点で保持した入力に基づきます。モデレーションにより同じチェックポイントのリンク先にある終了時の結果が更新されることがありますが、対話を再開するとリンク先の結果は固定されます。意見グループごとの合計を再計算するため、確認済みのアンケート選択肢を、そのチェックポイント内だけの参加者番号とともに保持することがあります。この記録には自由記述を含めず、個人の選択を公開しません。 これはプロジェクトとアクティビティの両方のアンケートに適用されます。二次投票では、設定されたランキングに使用する選択肢だけを、その終了時の計算内でのみ有効な投票番号に結び付けて保持します。回答を撤回すると以後のライブ計算には使われませんが、その終了時の計算用に保持した選択内容は消去されません。 ",
             ],
           },
           {
@@ -12362,6 +12410,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. 消去されたデータは、現用システムからの実際の除去後、アクセス制限付きバックアップに最長30日間残る場合があり、通常の利用には使用できません。複製・復元でこの期間が再起算されることはなく、復元データを公開する前に削除指示を再適用します。",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. 参加者向けプレビューの履歴はお使いの端末内にのみ保存されます。ゲストの履歴は現在のセッション中のみ保持されます。ログイン中は、ブラウザーが訪問先と参加の有無をアカウントごとに保存し、次に履歴を読み込む際に30日を過ぎた記録を除きます。サーバー側の履歴機能が有効な場合は、ゲスト識別子またはログイン中のアカウントごとに、最大50件のプロジェクトやアクティビティの識別子と、それぞれの最終訪問日時を保存します。各記録はその訪問から30日後に失効します。失効しても投票や回答は削除されません。",
             ],
           },
         ],
@@ -12458,7 +12512,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "対応する対話では、終了後に投票内容のすべてを一括で取り消せます。個別の票や比較だけを取り消すことはできません。最新データによる今後の集計から除外されますが、保持された入力や過去の結果における個人向け表示は消去されません。再開までは再投票できません。必須アンケートの回答を取り下げると投票も最新データの集計から除外されます。任意アンケートでは回答だけが対象です。 ",
+              "対応する対話では、終了後に投票内容のすべてを一括で取り消せます。個別の票や比較だけを取り消すことはできません。最新データによる今後の集計から除外されますが、保持された入力や過去の結果における個人向け表示は消去されません。再開までは再投票できません。この活動のアンケートへの回答を取り下げると、投票も最新データによる今後の集計から除外されます。 ",
             ],
           },
           {
@@ -12655,7 +12709,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Акыркы жаңыртылган күнү"],
           },
-          ": 2026/11/30 (YYYY/MM/DD)",
+          ": 2026/12/05 (YYYY/MM/DD)",
         ],
       },
       {
@@ -13738,7 +13792,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Талкуу жабык турганда да учурдагы жыйынтыктар жарактуу катышуу маалыматтары боюнча жаңыртылышы мүмкүн. Жабылгандагы жыйынтык талкуу жабылганда сакталган маалыматтардан эсептелет. Модерация жабылгандагы жыйынтыкты ошол эле көзөмөлдүк кесиндинин шилтемесинде өзгөртө алат; талкуу кайра ачылганда шилтемедеги жыйынтык бекитилет. Пикир топторунун жалпы көрсөткүчтөрүн кайра эсептөө үчүн текшерилген сурамжылоо тандоолорун ошол кесиндиге гана тиешелүү катышуучу номери менен сакташыбыз мүмкүн. Бул жазуулар эркин текстти камтыбайт жана жеке тандоолор жарыяланбайт. ",
+              "Талкуу жабык турганда да учурдагы жыйынтыктар жарактуу катышуу маалыматтары боюнча жаңыртылышы мүмкүн. Жабылгандагы жыйынтык талкуу жабылганда сакталган маалыматтардан эсептелет. Модерация жабылгандагы жыйынтыкты ошол эле көзөмөлдүк кесиндинин шилтемесинде өзгөртө алат; талкуу кайра ачылганда шилтемедеги жыйынтык бекитилет. Пикир топторунун жалпы көрсөткүчтөрүн кайра эсептөө үчүн текшерилген сурамжылоо тандоолорун ошол кесиндиге гана тиешелүү катышуучу номери менен сакташыбыз мүмкүн. Бул жазуулар эркин текстти камтыбайт жана жеке тандоолор жарыяланбайт. Бул долбоордун да, иш-чаранын да сурамжылоосунда тандалган жоопторго тиешелүү. Квадраттык добуш берүүдө белгиленген рейтингдерде колдонулган тандоолор гана сакталат жана алар ошол жабылуу эсебине гана тиешелүү бюллетень номери менен байланышат. Жооп кайтарылып алынса, ал кийинки учурдагы эсептөөлөрдө колдонулбайт, бирок ошол жабылуу эсеби үчүн сакталган тандоолор өчүрүлбөйт. ",
             ],
           },
           {
@@ -13769,6 +13823,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. Өчүрүлгөн маалыматтар иштеп жаткан тутумдан алынгандан кийин эң көп 30 күн чектелген камдык көчүрмөлөрдө калышы мүмкүн жана кадимки колдонууга жеткиликсиз болот. Көчүрүү/калыбына келтирүү бул мөөнөттү кайра баштабайт; калыбына келтирилген маалымат ачылганга чейин өчүрүү көрсөтмөлөрү кайра колдонулат.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. Катышуучу үчүн алдын ала көрүү режиминин таржымалы түзмөгүңүздө калат. Коноктун таржымалы учурдагы сеанс аяктаганга чейин гана сакталат. Аккаунтка киргенде браузер кайсы барактарга киргениңизди жана кайсы жерде катышканыңызды ошол аккаунт үчүн сактайт. Таржымалды кийинки жолу окуганда 30 күндөн ашкан жазууларды алып салат. Серверде таржымал сактоо иштетилгенде, ар бир коноктун идентификатору же кирген аккаунт үчүн эң көп 50 долбоордун же иш-аракеттин идентификаторун жана ар бирине акыркы жолу кирген убакытты сактайбыз. Ар бир жазуунун мөөнөтү ошол акыркы кирүүдөн 30 күн өткөндө бүтөт. Бул добуштарды же жоопторду өчүрбөйт.",
             ],
           },
         ],
@@ -13869,7 +13929,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Мүмкүнчүлүк каралган учурда талкуу жабылгандан кийин добуш берүүдөгү салымыңызды толугу менен кайтарып ала аласыз, бирок айрым добуштарды же салыштырууларды өзүнчө кайтарып ала албайсыз. Салым учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбей калат; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Кайра ачылганга чейин добуш бере албайсыз. Милдеттүү сурамжылоонун жообун кайтарып алуу добуштарды учурдагы эсептөөлөрдөн чыгарат; ыктыярдуу сурамжылоодо жооптор гана өзгөрөт. ",
+              "Мүмкүнчүлүк каралган учурда талкуу жабылгандан кийин добуш берүүдөгү салымыңызды толугу менен кайтарып ала аласыз, бирок айрым добуштарды же салыштырууларды өзүнчө кайтарып ала албайсыз. Салым учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбей калат; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Кайра ачылганга чейин добуш бере албайсыз. Иш-чаранын сурамжылоосуна берген жообуңузду кайтарып алсаңыз, добуштарыңыз учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбейт. ",
             ],
           },
           {
@@ -14063,7 +14123,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Дата последнего обновления"],
           },
-          ": 2026/11/30 (ГГГГ/ММ/ДД)",
+          ": 2026/12/05 (ГГГГ/ММ/ДД)",
         ],
       },
       {
@@ -15142,7 +15202,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Пока обсуждение закрыто, текущие результаты могут обновляться по данным, действительным на момент расчёта. Для расчёта результата закрытия используются данные, сохранённые при закрытии. Модерация может менять результат закрытия по той же ссылке на контрольную точку; при повторном открытии результат по ссылке фиксируется. Для пересчёта итогов по группам мнений мы можем сохранять проверенные варианты ответов на опрос с номером участника, действующим только в пределах этой точки. В этих записях нет произвольного текста, индивидуальный выбор не публикуется. ",
+              "Пока обсуждение закрыто, текущие результаты могут обновляться по данным, действительным на момент расчёта. Для расчёта результата закрытия используются данные, сохранённые при закрытии. Модерация может менять результат закрытия по той же ссылке на контрольную точку; при повторном открытии результат по ссылке фиксируется. Для пересчёта итогов по группам мнений мы можем сохранять проверенные варианты ответов на опрос с номером участника, действующим только в пределах этой точки. В этих записях нет произвольного текста, индивидуальный выбор не публикуется. Это относится к опросам проекта и отдельного обсуждения. При квадратичном голосовании мы сохраняем только варианты, используемые в настроенных рейтингах, и связываем их с номером бюллетеня в рамках данного расчёта при закрытии. Отзыв ответа прекращает его использование в будущих текущих расчётах, но не удаляет варианты, сохранённые для этого расчёта при закрытии. ",
             ],
           },
           {
@@ -15173,6 +15233,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. Удалённые данные могут оставаться в резервных копиях с ограниченным доступом не более 30 дней после удаления из действующих систем, без возможности обычного использования. Копирование и восстановление не запускают этот срок заново; указания об удалении повторно применяются до предоставления доступа к восстановленным данным.",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. В режиме предварительного просмотра для участников история остаётся на вашем устройстве. Гостевая история хранится только до конца текущего сеанса. После входа браузер сохраняет для вашей учётной записи сведения о посещениях и отметки об участии. Когда он в следующий раз читает историю, записи старше 30 дней удаляются. Там, где включена серверная история, мы храним для каждого гостевого идентификатора или учётной записи пользователя, вошедшего в систему, идентификаторы до 50 проектов или обсуждений и время последнего посещения каждого из них. Каждая запись истекает через 30 дней после этого посещения. Голоса и ответы при этом не удаляются.",
             ],
           },
         ],
@@ -15275,7 +15341,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Если после закрытия доступен отзыв, можно отозвать всё своё участие в голосовании, но не отдельные голоса или сравнения. Оно исключается из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. До повторного открытия голосовать нельзя. Отзыв ответов на обязательный опрос исключает ваши голоса из текущих расчётов; отзыв ответов на необязательный опрос затрагивает только ответы. ",
+              "Если после закрытия доступен отзыв, можно отозвать всё своё участие в голосовании, но не отдельные голоса или сравнения. Оно исключается из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. До повторного открытия голосовать нельзя. Если вы отзовёте ответы на опрос этого мероприятия, ваши голоса не войдут в новые расчёты по текущим данным. ",
             ],
           },
           {
@@ -15472,7 +15538,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最后更新日期"],
           },
-          "：2026/11/30（YYYY/MM/DD）",
+          "：2026/12/05（YYYY/MM/DD）",
         ],
       },
       {
@@ -16501,7 +16567,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "讨论关闭期间，实时结果仍可根据当前符合条件的参与数据更新。结束时的结果根据关闭时保留的数据计算。审核可更新同一检查点链接下的结束时结果；讨论重新开放后，该链接对应的结果即固定。为重新计算各意见群组的汇总数据，我们可能保留已验证的问卷选项，并关联仅在该检查点内使用的参与者编号。这些记录不含自由文本，也不会公开个人选择。 ",
+              "讨论关闭期间，实时结果仍可根据当前符合条件的参与数据更新。结束时的结果根据关闭时保留的数据计算。审核可更新同一检查点链接下的结束时结果；讨论重新开放后，该链接对应的结果即固定。为重新计算各意见群组的汇总数据，我们可能保留已验证的问卷选项，并关联仅在该检查点内使用的参与者编号。这些记录不含自由文本，也不会公开个人选择。 这适用于项目问卷和活动问卷。对于二次方投票，我们只保留已配置的排名所用的选项，并关联仅用于此次关闭计算的选票编号。撤回问卷回答后，今后的实时计算不再使用该回答，但不会删除为此次关闭计算保留的选项。 ",
             ],
           },
           {
@@ -16532,6 +16598,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. 数据从线上系统实际移除后，已删除数据可能在受限备份中保留最多30天，不可用于常规使用。复制或恢复不会重新起算该期限；恢复的数据开放访问前会重新应用删除指令。",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. 参与者预览的历史记录仅保存在你的设备上。访客历史记录仅在当前会话期间保留。登录时，浏览器会为你的账号保存访问记录和参与标记，并在下次读取历史记录时清除超过30天的访问记录。启用服务器端历史记录时，我们会为每个访客身份或已登录账号保存最多50个项目或活动的标识符，以及上次访问各项的时间。每条记录在该次访问的30天后过期。过期不会删除投票或回答。",
             ],
           },
         ],
@@ -16624,7 +16696,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支持此功能的讨论中，关闭后可一次性撤回自己的全部投票，但不能单独撤回某一票或某次比较。今后的实时计算将不再计入这些投票，但保留的输入数据和历史个性化显示不会被清除。重新开放前不能再次投票。撤回必填问卷的回答会使您的投票不再计入实时计算；撤回选填问卷只影响问卷回答。 ",
+              "在支持此功能的讨论中，关闭后可一次性撤回自己的全部投票，但不能单独撤回某一票或某次比较。今后的实时计算将不再计入这些投票，但保留的输入数据和历史个性化显示不会被清除。重新开放前不能再次投票。如果您撤回对本次活动问卷的回答，您的投票将不再计入新的实时计算。 ",
             ],
           },
           {
@@ -16819,7 +16891,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最後更新日期"],
           },
-          "：2026/11/30（YYYY/MM/DD）",
+          "：2026/12/05（YYYY/MM/DD）",
         ],
       },
       {
@@ -17848,7 +17920,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "討論關閉期間，即時結果仍可依目前符合條件的參與資料更新。結束時的結果依關閉時保留的資料計算。審核可更新同一檢查點連結下的結束時結果；討論重新開放後，該連結對應的結果即固定。為重新計算各意見群組的彙總資料，我們可能保留已驗證的問卷選項，並關聯僅在該檢查點內使用的參與者編號。這些紀錄不含自由文字，也不會公開個人選擇。 ",
+              "討論關閉期間，即時結果仍可依目前符合條件的參與資料更新。結束時的結果依關閉時保留的資料計算。審核可更新同一檢查點連結下的結束時結果；討論重新開放後，該連結對應的結果即固定。為重新計算各意見群組的彙總資料，我們可能保留已驗證的問卷選項，並關聯僅在該檢查點內使用的參與者編號。這些紀錄不含自由文字，也不會公開個人選擇。 這適用於專案問卷和活動問卷。對於平方投票，我們只保留已設定的排名所用的選項，並關聯僅用於這次關閉計算的選票編號。撤回問卷回答後，往後的即時計算不再使用該回答，但不會刪除為這次關閉計算保留的選項。 ",
             ],
           },
           {
@@ -17879,6 +17951,12 @@ export const privacyPolicyContent = {
             tag: "p",
             children: [
               "4.8. 已刪除資料可在受限制備份中，於從運作中系統移除後最多保留 30 天，不供一般使用。複製／還原不會重新起算該期間；還原資料開放存取前，會重新套用刪除指示。",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              "4.9. 參與者預覽的歷史紀錄只會儲存在你的裝置上。訪客歷史紀錄只會保留到目前的工作階段結束。登入時，瀏覽器會為你的帳戶儲存造訪紀錄和參與標記，並在下次讀取歷史紀錄時清除超過 30 天的造訪紀錄。啟用伺服器端歷史紀錄時，我們會為每個訪客身分或已登入帳戶儲存最多 50 個專案或活動的識別碼，以及上次造訪各項的時間。每筆紀錄會在該次造訪的 30 天後到期。到期不會刪除投票或回答。",
             ],
           },
         ],
@@ -17973,7 +18051,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支援此功能的討論中，關閉後可一次撤回自己的全部投票，但不能單獨撤回某一票或某次比較。今後的即時計算將不再計入這些投票，但保留的輸入資料和歷史個人化顯示不會被清除。重新開放前不能再次投票。撤回必填問卷的回答會使您的投票不再計入即時計算；撤回選填問卷只影響問卷回答。 ",
+              "在支援此功能的討論中，關閉後可一次撤回自己的全部投票，但不能單獨撤回某一票或某次比較。今後的即時計算將不再計入這些投票，但保留的輸入資料和歷史個人化顯示不會被清除。重新開放前不能再次投票。如果您撤回對本次活動問卷的回答，您的投票將不再計入新的即時計算。 ",
             ],
           },
           {

@@ -13,6 +13,10 @@ CREATE TYPE "analysis_result_outcome_enum" AS ENUM('success', 'insufficient_data
 
 CREATE TYPE "analysis_work_error_kind_enum" AS ENUM('red_dwarf_exception', 'red_dwarf_contract_violation', 'database_error', 'valkey_error', 'transaction_error', 'unknown_error');
 
+CREATE TYPE "content_translation_source_kind" AS ENUM('conversation', 'opinion', 'survey_question', 'project', 'ranking_item', 'gathering_field', 'gathering_response');
+
+CREATE TYPE "content_translation_work_status" AS ENUM('pending', 'running', 'completed', 'failed');
+
 CREATE TYPE "conversation_language_settings_source" AS ENUM('conversation_override', 'project_inherited');
 
 CREATE TYPE "conversation_type" AS ENUM('gathering', 'polis', 'prioritizing');
@@ -46,6 +50,8 @@ CREATE TYPE "participation_mode" AS ENUM('account_required', 'strong_verificatio
 CREATE TYPE "polis_voting_presentation" AS ENUM('list', 'one_at_a_time');
 
 CREATE TYPE "spoken_language_code" AS ENUM('af', 'ak', 'am', 'ar', 'as', 'ay', 'az', 'be', 'bg', 'bho', 'bm', 'bn', 'bs', 'ca', 'ceb', 'ckb', 'co', 'cs', 'cy', 'da', 'de', 'doi', 'dv', 'ee', 'el', 'en', 'eo', 'es', 'et', 'eu', 'fa', 'fi', 'fil', 'fr', 'fy', 'ga', 'gd', 'gl', 'gn', 'gom', 'gu', 'ha', 'haw', 'he', 'hi', 'hmn', 'hr', 'ht', 'hu', 'hy', 'id', 'ig', 'ilo', 'is', 'it', 'ja', 'jv', 'ka', 'kk', 'km', 'kn', 'ko', 'kri', 'ku', 'ky', 'la', 'lb', 'lg', 'ln', 'lo', 'lt', 'lus', 'lv', 'mai', 'mg', 'mi', 'mk', 'ml', 'mn', 'mni-Mtei', 'mr', 'ms', 'mt', 'my', 'nb', 'ne', 'nl', 'nn', 'no', 'nso', 'ny', 'om', 'or', 'pa', 'pl', 'ps', 'pt', 'qu', 'ro', 'ru', 'rw', 'sa', 'sd', 'si', 'sk', 'sl', 'sm', 'sn', 'so', 'sq', 'sr', 'st', 'su', 'sv', 'sw', 'ta', 'te', 'tg', 'th', 'ti', 'tk', 'tn', 'tr', 'ts', 'tt', 'ug', 'uk', 'ur', 'uz', 'vi', 'xh', 'yi', 'yo', 'zh-Hans', 'zh-Hant', 'zu');
+
+CREATE TYPE "vote_enum_simple" AS ENUM('agree', 'disagree');
 
 CREATE TABLE "analysis_input_baseline" (
 	"input_snapshot_id" integer PRIMARY KEY,
@@ -149,6 +155,38 @@ CREATE TABLE "analysis_work_state" (
 	CONSTRAINT "analysis_work_state_running_lease_check" CHECK (((((("running_data_generation" is null)) and (("lease_owner" is null)) and (("lease_token" is null)) and (("lease_expires_at" is null)))) or (((("running_data_generation" is not null)) and (("lease_owner" is not null)) and (("lease_token" is not null)) and (("lease_expires_at" is not null))))))
 );
 
+CREATE TABLE "content_translation_work" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "content_translation_work_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"conversation_id" integer,
+	"source_kind" "content_translation_source_kind" NOT NULL,
+	"project_content_id" integer,
+	"conversation_content_id" integer,
+	"opinion_content_id" integer,
+	"survey_question_content_id" integer,
+	"survey_question_option_content_ids" integer[],
+	"ranking_item_content_id" integer,
+	"gathering_field_id" uuid,
+	"gathering_response_content_id" integer,
+	"display_language_code" "display_language_code" NOT NULL,
+	"status" "content_translation_work_status" DEFAULT 'pending'::"content_translation_work_status" NOT NULL,
+	"priority_rank" integer DEFAULT 2 NOT NULL,
+	"attempt_count" integer DEFAULT 0 NOT NULL,
+	"lease_owner" varchar(100),
+	"lease_token" uuid,
+	"lease_expires_at" timestamp(0),
+	"last_error_code" varchar(100),
+	"last_error_message" text,
+	"requested_at" timestamp(0),
+	"completed_at" timestamp(0),
+	"failed_at" timestamp(0),
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "content_translation_work_gathering_source_check" CHECK ((((("source_kind" = 'gathering_field') and (("gathering_field_id" is not null)) and (("gathering_response_content_id" is null)))) or ((("source_kind" = 'gathering_response') and (("gathering_field_id" is null)) and (("gathering_response_content_id" is not null)))) or ((("source_kind" not in ('gathering_field', 'gathering_response')) and (("gathering_field_id" is null)) and (("gathering_response_content_id" is null)))))),
+	CONSTRAINT "content_translation_work_source_check" CHECK ((((("source_kind" = 'conversation') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is not null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'project') and (("conversation_id" is null)) and (("project_content_id" is not null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'opinion') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is not null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'survey_question') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is not null)) and (("survey_question_option_content_ids" is not null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'ranking_item') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is not null)))) or ((("source_kind" in ('gathering_field', 'gathering_response')) and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))))),
+	CONSTRAINT "content_translation_work_running_lease_check" CHECK ((((("status" <> 'running') and (("lease_owner" is null)) and (("lease_token" is null)) and (("lease_expires_at" is null)))) or ((("status" = 'running') and (("lease_owner" is not null)) and (("lease_token" is not null)) and (("lease_expires_at" is not null)))))),
+	CONSTRAINT "content_translation_work_priority_rank_check" CHECK ("priority_rank" >= 0 AND "priority_rank" <= 2)
+);
+
 CREATE TABLE "conversation_analysis_close" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_analysis_close_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"conversation_id" integer NOT NULL,
@@ -185,6 +223,7 @@ CREATE TABLE "conversation" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"project_id" integer NOT NULL,
+	"survey_revision_offset" integer DEFAULT 0 NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"deleted_at" timestamp(3),
 	"polis_config_id" integer UNIQUE,
@@ -287,6 +326,22 @@ CREATE TABLE "opinion_content" (
 	CONSTRAINT "opinion_content_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL)))
 );
 
+CREATE TABLE "opinion_content_translation" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_content_translation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"opinion_content_id" integer NOT NULL,
+	"display_language_code" "display_language_code" NOT NULL,
+	"translated_content" text NOT NULL,
+	"translated_content_plain_text" text,
+	"source_language_code" "spoken_language_code",
+	"source_raw_language_code" varchar(35),
+	"source_language_provider" "language_detection_provider",
+	"source_language_confidence" real,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "opinion_content_translation_unique" UNIQUE("opinion_content_id","display_language_code"),
+	CONSTRAINT "opinion_content_translation_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL)))
+);
+
 CREATE TABLE "opinion_group_candidate_assessment" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_candidate_assessment_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"candidate_id" integer NOT NULL UNIQUE,
@@ -305,6 +360,24 @@ CREATE TABLE "opinion_group_candidate_description_locale_request" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "opinion_group_candidate_description_locale_request_unique" UNIQUE("candidate_id","locale")
+);
+
+CREATE TABLE "opinion_group_candidate_opinion_metrics" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_candidate_opinion_metrics_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"candidate_id" integer NOT NULL,
+	"analysis_snapshot_opinion_id" integer NOT NULL,
+	"group_aware_consensus_agree" real,
+	"group_aware_consensus_disagree" real,
+	"divisiveness" real,
+	"majority_type" "vote_enum_simple",
+	"majority_probability_success" real,
+	"agreement_rank" integer,
+	"disagreement_rank" integer,
+	"divisiveness_rank" integer,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "opinion_group_candidate_opinion_metrics_unique" UNIQUE("candidate_id","analysis_snapshot_opinion_id"),
+	CONSTRAINT "opinion_group_candidate_opinion_metrics_majority_check" CHECK (("majority_type" IS NULL AND "majority_probability_success" IS NULL) OR ("majority_type" IS NOT NULL AND "majority_probability_success" IS NOT NULL)),
+	CONSTRAINT "opinion_group_candidate_opinion_metrics_rank_check" CHECK (("agreement_rank" IS NULL OR "agreement_rank" > 0) AND ("disagreement_rank" IS NULL OR "disagreement_rank" > 0) AND ("divisiveness_rank" IS NULL OR "divisiveness_rank" > 0))
 );
 
 CREATE TABLE "opinion_group_candidate" (
@@ -373,6 +446,23 @@ CREATE TABLE "opinion_group_lineage" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL
 );
 
+CREATE TABLE "opinion_group_opinion_stats" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_opinion_stats_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"group_id" integer NOT NULL,
+	"analysis_snapshot_opinion_id" integer NOT NULL,
+	"num_agrees" integer DEFAULT 0 NOT NULL,
+	"num_disagrees" integer DEFAULT 0 NOT NULL,
+	"num_passes" integer DEFAULT 0 NOT NULL,
+	"representative_agreement_type" "vote_enum_simple",
+	"representative_probability_agreement" real,
+	"representative_number_agreement" integer,
+	"raw_repness" jsonb,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "opinion_group_opinion_stats_unique" UNIQUE("group_id","analysis_snapshot_opinion_id"),
+	CONSTRAINT "opinion_group_opinion_stats_counts_check" CHECK ("num_agrees" >= 0 AND "num_disagrees" >= 0 AND "num_passes" >= 0),
+	CONSTRAINT "opinion_group_opinion_stats_representative_check" CHECK ((("representative_agreement_type" IS NULL AND "representative_probability_agreement" IS NULL AND "representative_number_agreement" IS NULL AND "raw_repness" IS NULL) OR ("representative_agreement_type" IS NOT NULL AND "representative_probability_agreement" IS NOT NULL AND "representative_number_agreement" IS NOT NULL AND "raw_repness" IS NOT NULL)))
+);
+
 CREATE TABLE "opinion_group_spec" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_spec_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"analysis_spec_id" integer NOT NULL,
@@ -399,6 +489,19 @@ CREATE TABLE "opinion_group" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "opinion_group_candidate_key_unique" UNIQUE("candidate_id","key"),
 	CONSTRAINT "opinion_group_candidate_lineage_unique" UNIQUE("candidate_id","lineage_id")
+);
+
+CREATE TABLE "opinion_group_user" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_user_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"candidate_id" integer NOT NULL,
+	"group_id" integer NOT NULL,
+	"user_id" uuid,
+	"participant_id" uuid,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "opinion_group_user_candidate_unique" UNIQUE("candidate_id","user_id"),
+	CONSTRAINT "opinion_group_user_group_unique" UNIQUE("group_id","user_id"),
+	CONSTRAINT "opinion_group_participant_candidate_unique" UNIQUE("candidate_id","participant_id"),
+	CONSTRAINT "opinion_group_user_identity_check" CHECK (((("user_id" is not null)) or (("participant_id" is not null))))
 );
 
 CREATE TABLE "opinion_group_variant" (
@@ -435,10 +538,12 @@ CREATE TABLE "opinion" (
 	"num_agrees" integer DEFAULT 0 NOT NULL,
 	"num_disagrees" integer DEFAULT 0 NOT NULL,
 	"num_passes" integer DEFAULT 0 NOT NULL,
+	"vote_notification_voter_high_water_mark" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	"last_reacted_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "opinion_source_owner_check" CHECK (((("author_id" is not null)) or ("is_seed" = true) or (("deleted_at" is not null)) or (("account_hidden_at" is not null)))),
+	CONSTRAINT "opinion_vote_notification_high_water_mark_check" CHECK ("vote_notification_voter_high_water_mark" >= 0),
 	CONSTRAINT "opinion_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null))))
 );
 
@@ -468,6 +573,7 @@ CREATE TABLE "polis_conversation_config" (
 	"allow_participant_statements" boolean DEFAULT true NOT NULL,
 	"analysis_data_generation" integer DEFAULT 0 NOT NULL,
 	"preferred_opinion_group_count" integer,
+	"facilitator_preference_revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2)
@@ -543,6 +649,24 @@ CREATE INDEX "analysis_work_state_lease_expiry_idx" ON "analysis_work_state" ("l
 
 CREATE UNIQUE INDEX "analysis_work_state_running_conversation_unique" ON "analysis_work_state" ("conversation_id") WHERE ("running_data_generation" is not null);
 
+CREATE UNIQUE INDEX "content_translation_work_conversation_unique" ON "content_translation_work" ("conversation_content_id","display_language_code") WHERE (("source_kind" = 'conversation') and (("conversation_content_id" is not null)));
+
+CREATE UNIQUE INDEX "content_translation_work_project_unique" ON "content_translation_work" ("project_content_id","display_language_code") WHERE (("source_kind" = 'project') and (("project_content_id" is not null)));
+
+CREATE UNIQUE INDEX "content_translation_work_opinion_unique" ON "content_translation_work" ("opinion_content_id","display_language_code") WHERE (("source_kind" = 'opinion') and (("opinion_content_id" is not null)));
+
+CREATE UNIQUE INDEX "content_translation_work_survey_question_unique" ON "content_translation_work" ("survey_question_content_id","survey_question_option_content_ids","display_language_code") WHERE (("source_kind" = 'survey_question') and (("survey_question_content_id" is not null)) and (("survey_question_option_content_ids" is not null)));
+
+CREATE UNIQUE INDEX "content_translation_work_ranking_item_unique" ON "content_translation_work" ("ranking_item_content_id","display_language_code") WHERE (("source_kind" = 'ranking_item') and (("ranking_item_content_id" is not null)));
+
+CREATE UNIQUE INDEX "content_translation_work_gathering_field_unique" ON "content_translation_work" ("gathering_field_id","display_language_code") WHERE "source_kind" = 'gathering_field';
+
+CREATE UNIQUE INDEX "content_translation_work_gathering_response_unique" ON "content_translation_work" ("gathering_response_content_id","display_language_code") WHERE "source_kind" = 'gathering_response';
+
+CREATE INDEX "content_translation_work_claim_idx" ON "content_translation_work" ("priority_rank","updated_at","id") WHERE "status" = 'pending';
+
+CREATE INDEX "content_translation_work_lease_expiry_idx" ON "content_translation_work" ("lease_expires_at","id") WHERE "status" = 'running';
+
 CREATE INDEX "conversation_deleted_idx" ON "conversation" ("deleted_at","id") WHERE ("deleted_at" is not null);
 
 CREATE INDEX "conversation_feed_idx" ON "conversation" ("created_at" DESC,"id" DESC) WHERE "is_indexed" = true AND "is_importing" = false;
@@ -584,6 +708,8 @@ CREATE INDEX "og_candidate_desc_locale_request_translation_updated_idx" ON "opin
 CREATE INDEX "opinion_group_lineage_description_work_lease_expiry_idx" ON "opinion_group_lineage_description_work" ("lease_expires_at") WHERE ("lease_token" is not null);
 
 CREATE INDEX "opinion_group_lineage_description_work_claim_idx" ON "opinion_group_lineage_description_work" ("conversation_id","updated_at","id") WHERE ("lease_token" is null);
+
+CREATE INDEX "opinion_group_opinion_stats_representative_idx" ON "opinion_group_opinion_stats" ("group_id","representative_probability_agreement" DESC NULLS LAST,"analysis_snapshot_opinion_id") WHERE ((("representative_agreement_type" is not null)) and (("representative_probability_agreement" is not null)));
 
 CREATE INDEX "opinion_group_scope_latest_lineage_idx" ON "opinion_group" ("scope_id","candidate_id" DESC NULLS LAST) WHERE ("lineage_id" is not null);
 

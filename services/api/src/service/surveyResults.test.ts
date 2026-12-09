@@ -29,7 +29,6 @@ function buildSurveyAggregateRows({
 const surveyConfig: ActiveSurveyConfigRecord = {
     id: 1,
     currentRevision: 1,
-    isOptional: false,
     questions: [
         {
             id: 11,
@@ -136,6 +135,16 @@ function createCompleteMonoChoiceState({
                 textValueHtml: null,
                 textValuePlainText: null,
                 optionSlugIds: [optionSlugId],
+            },
+        ],
+        [
+            12,
+            {
+                answerId: responseId * 10 + 2,
+                answeredQuestionSemanticVersion: 1,
+                textValueHtml: null,
+                textValuePlainText: null,
+                optionSlugIds: [],
             },
         ],
     ]);

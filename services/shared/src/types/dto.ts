@@ -1,4 +1,9 @@
 import { z } from "zod";
+import { projectSurveySchema } from "../projectSurvey.js";
+import {
+    gatheringToPolisGenerationStates,
+    gatheringToPolisGenerationFailures,
+} from "../gatheringToPolisGeneration.js";
 import { zodParticipationModeSettingsSource } from "../participationMode.js";
 import {
     gatheringCreation,
@@ -45,8 +50,6 @@ import {
     zodUserReportReason,
     zodUserReportExplanation,
     zodUserReportItem,
-    zodUserMuteAction,
-    zodUserMuteItem,
     zodRegularNotificationItem,
     zodSecurityAddEmailNotification,
     zodPolisKey,
@@ -91,6 +94,7 @@ import {
     zodSurveyAggregateRow,
     zodSurveyCompletionCounts,
     zodSurveyQuestionFormItem,
+    zodParticipantSurveyQuestionId,
     zodSurveyGateSummary,
     zodSurveyResultsAccessLevel,
     zodSurveyRouteResolution,
@@ -137,6 +141,7 @@ import {
 } from "../languages.js";
 import {
     MAX_BYTES_RICH_TEXT_HTML,
+    MAX_BYTES_CONVERSATION_BODY_HTML,
     MAX_BYTES_CONVERSATION_EMAIL_UPDATE_HTML,
     MAX_LENGTH_CONVERSATION_EMAIL_UPDATE,
     MAX_LENGTH_CONVERSATION_TITLE,
@@ -1330,12 +1335,14 @@ export class Dto {
     static fetchFeedRequest = z.discriminatedUnion("sortAlgorithm", [
         z
             .object({
+                polisAndBwsOnly: z.boolean().optional(),
                 sortAlgorithm: z.literal("new"),
                 cursor: zodNewFeedCursor.nullable(),
             })
             .strict(),
         z
             .object({
+                polisAndBwsOnly: z.boolean().optional(),
                 sortAlgorithm: z.literal("following"),
                 cursor: zodPopularFeedCursor.nullable(),
             })
@@ -1359,6 +1366,7 @@ export class Dto {
     ]);
     static fetchFeedHeadRequest = z
         .object({
+            polisAndBwsOnly: z.boolean().optional(),
             sortAlgorithm: zodFeedSortAlgorithm,
         })
         .strict();
@@ -1718,12 +1726,15 @@ export class Dto {
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
         })
         .strict();
-    static qvItemInput = z
-        .object({
-            title: z.string().trim().min(1).max(MAX_BYTES_RICH_TEXT_HTML),
-            description: z.string().max(MAX_BYTES_RICH_TEXT_HTML).optional(),
-        })
-        .strict();
+    private static prioritizationItemHtmlInput = gatheringText
+        .max(MAX_BYTES_CONVERSATION_BODY_HTML)
+        .refine(
+            (html) => countUtf8Bytes(html) <= MAX_BYTES_CONVERSATION_BODY_HTML,
+            "Prioritizing item HTML exceeds its UTF-8 byte limit",
+        );
+    static qvItemInput = z.strictObject({
+        content: Dto.prioritizationItemHtmlInput.trim().min(1),
+    });
     static qvItemChange = z.discriminatedUnion("action", [
         z
             .object({ action: z.literal("add"), content: Dto.qvItemInput })
@@ -1761,9 +1772,11 @@ export class Dto {
                     .strict(),
             ]),
             items: z.array(
-                Dto.qvItemInput
-                    .extend({ slugId: zodSlugId, sourceVersion: z.uuid() })
-                    .strict(),
+                z.strictObject({
+                    slugId: zodSlugId,
+                    sourceVersion: z.uuid(),
+                    content: z.string(),
+                }),
             ),
         })
         .strict();
@@ -1781,6 +1794,7 @@ export class Dto {
         Dto.createNewConversationBaseRequest
             .extend(zodRankingConversationTypeConfig.shape)
             .extend({
+                seedOpinionList: z.array(zodOpinionContentInput),
                 allowParticipantStatements: z.boolean().default(false),
                 externalSourceConfig: zodExternalSourceConfig
                     .nullable()
@@ -1791,10 +1805,7 @@ export class Dto {
         .extend({
             allowOpposition: z.boolean().default(true),
             seedOpinionList: z.array(z.string()).max(0).default([]),
-            seedStatements: z
-                .array(Dto.qvItemInput)
-                .min(1)
-                .max(MAX_SEED_OPINIONS_PER_SUBMISSION),
+            seedStatements: z.array(Dto.qvItemInput).min(1),
             surveyConfig: zodSurveyConfigInput.nullable().optional(),
         });
     static createNewConversationRequest = z.discriminatedUnion(
@@ -1830,82 +1841,86 @@ export class Dto {
             languageSettingsSource:
                 zodConversationLanguageSettingsSource.optional(),
         });
-    static conversationDraftContent = z.discriminatedUnion("conversationType", [
-        Dto.draftBase.omit({ seedOpinionList: true }).extend({
-            conversationType: z.literal("gathering"),
-            gathering: z
-                .discriminatedUnion("gatheringMode", [
-                    gatheringCreation.options[0].partial().extend({
-                        gatheringMode: z.literal("new"),
-                        responseFormat: z
-                            .array(
-                                gatheringFieldInput
-                                    .partial()
-                                    .required({ fieldId: true })
-                                    .extend({
-                                        label: gatheringText
-                                            .max(200)
-                                            .optional(),
-                                    }),
-                            )
-                            .max(MAX_GATHERING_FIELDS)
-                            .optional(),
-                    }),
-                    gatheringCreation.options[1].partial().extend({
-                        gatheringMode: z.literal("amend"),
-                    }),
-                ])
-                .optional(),
-        }),
-        Dto.createPolisConversation
-            .omit({ projectSlug: true, postAsOrganization: true })
-            .partial()
-            .extend(Dto.draftBase.shape)
-            .extend({ conversationType: z.literal("polis") }),
-        z.discriminatedUnion("prioritizationType", [
+    private static draftContentWithQvHtml<T extends z.ZodString>(html: T) {
+        return z.discriminatedUnion("conversationType", [
             Dto.draftBase.omit({ seedOpinionList: true }).extend({
-                conversationType: z.literal("prioritizing"),
-                prioritizationType: z.null().optional(),
+                conversationType: z.literal("gathering"),
+                gathering: z
+                    .discriminatedUnion("gatheringMode", [
+                        gatheringCreation.options[0].partial().extend({
+                            gatheringMode: z.literal("new"),
+                            responseFormat: z
+                                .array(
+                                    gatheringFieldInput
+                                        .partial()
+                                        .required({ fieldId: true })
+                                        .extend({
+                                            label: gatheringText
+                                                .max(200)
+                                                .optional(),
+                                        }),
+                                )
+                                .max(MAX_GATHERING_FIELDS)
+                                .optional(),
+                        }),
+                        gatheringCreation.options[1].partial().extend({
+                            gatheringMode: z.literal("amend"),
+                        }),
+                    ])
+                    .optional(),
             }),
-            Dto.createComparisonConversation
+            Dto.createPolisConversation
                 .omit({ projectSlug: true, postAsOrganization: true })
                 .partial()
                 .extend(Dto.draftBase.shape)
-                .extend({
+                .extend({ conversationType: z.literal("polis") }),
+            z.discriminatedUnion("prioritizationType", [
+                Dto.draftBase.omit({ seedOpinionList: true }).extend({
                     conversationType: z.literal("prioritizing"),
-                    prioritizationType: z.literal("comparisons"),
+                    prioritizationType: z.null().optional(),
                 }),
-            Dto.createQvConversation
-                .omit({
-                    projectSlug: true,
-                    postAsOrganization: true,
-                    seedOpinionList: true,
-                })
-                .partial()
-                .extend(Dto.draftBase.omit({ seedOpinionList: true }).shape)
-                .extend({
-                    conversationType: z.literal("prioritizing"),
-                    prioritizationType: z.literal("qv"),
-                    seedStatements: z
-                        .array(
-                            Dto.qvItemInput.extend({
-                                title: gatheringText
-                                    .max(MAX_BYTES_RICH_TEXT_HTML)
-                                    .optional(),
-                                description: gatheringText
-                                    .max(MAX_BYTES_RICH_TEXT_HTML)
-                                    .optional(),
-                            }),
-                        )
-                        .max(MAX_SEED_OPINIONS_PER_SUBMISSION)
-                        .optional(),
-                }),
-        ]),
-    ]);
+                Dto.createComparisonConversation
+                    .omit({ projectSlug: true, postAsOrganization: true })
+                    .partial()
+                    .extend(Dto.draftBase.shape)
+                    .extend({
+                        conversationType: z.literal("prioritizing"),
+                        prioritizationType: z.literal("comparisons"),
+                        seedOpinionList: z
+                            .array(Dto.prioritizationItemHtmlInput)
+                            .optional(),
+                    }),
+                Dto.createQvConversation
+                    .omit({
+                        projectSlug: true,
+                        postAsOrganization: true,
+                        seedOpinionList: true,
+                    })
+                    .partial()
+                    .extend(Dto.draftBase.omit({ seedOpinionList: true }).shape)
+                    .extend({
+                        conversationType: z.literal("prioritizing"),
+                        prioritizationType: z.literal("qv"),
+                        seedStatements: z
+                            .array(z.strictObject({ content: html }))
+                            .optional(),
+                    }),
+            ]),
+        ]);
+    }
+    // Previously stored two-field drafts may exceed today's input budget after merging.
+    static conversationDraftContent = Dto.draftContentWithQvHtml(gatheringText);
     static createConversationDraftRequest = z.strictObject({
         projectSlug: zodProjectSlug,
         conversationType: zodConversationType,
     });
+    static duplicateConversationRequest = z.xor([
+        z.strictObject({
+            projectSlug: zodProjectSlug,
+            conversationSlugId: zodSlugId,
+        }),
+        z.strictObject({ projectSlug: zodProjectSlug, draftId: z.uuid() }),
+    ]);
     private static conversationDraftCursor = z.strictObject({
         id: z.uuid(),
         createdAt: z.iso.datetime(),
@@ -1916,14 +1931,142 @@ export class Dto {
         limit: z.number().int().min(1).max(100).default(50),
     });
     static conversationDraftRequest = z.strictObject({ draftId: z.uuid() });
+    private static sourcePageCursor = z.int32().min(1).optional();
+    private static draftSourcePageRequest = Dto.conversationDraftRequest.extend(
+        {
+            beforeId: Dto.sourcePageCursor,
+            limit: z.number().int().min(1).max(100).default(50),
+        },
+    );
+    static listLinkedConversationsRequest = Dto.draftSourcePageRequest;
+    static listLinkedConversationsResponse = z.strictObject({
+        conversations: z.array(
+            z.strictObject({
+                conversationSlugId: zodSlugId,
+                conversationType: zodConversationType.extract([
+                    "gathering",
+                    "polis",
+                ]),
+                conversationTitle: z.string(),
+                sourceLanguageCode: ZodSupportedSpokenLanguageCodes.optional(),
+                isClosed: z.boolean(),
+            }),
+        ),
+        nextBeforeId: Dto.sourcePageCursor,
+    });
+    private static linkedSourceContentRequest = Dto.draftSourcePageRequest
+        .omit({ beforeId: true })
+        .extend({
+            sourceConversationSlugId: zodSlugId,
+        });
+    static listLinkedGatheringResponsesRequest =
+        Dto.linkedSourceContentRequest.extend({
+            beforeId: Dto.sourcePageCursor,
+        });
+    static listLinkedGatheringResponsesResponse = z.strictObject({
+        responseFormat: gatheringResponseFormat,
+        responses: z.array(
+            z.strictObject({
+                responseSlugId: zodSlugId,
+                sourceVersion: z.uuid(),
+                answers: gatheringAnswers,
+            }),
+        ),
+        nextBeforeId: Dto.sourcePageCursor,
+    });
+    private static linkedMappingOpinionCursor = z.strictObject({
+        candidateId: z.int32().positive().nullable(),
+        agreement: z.number().min(0).max(1).nullable(),
+        opinionId: z.int32().positive(),
+    });
+    static listLinkedMappingOpinionsRequest =
+        Dto.linkedSourceContentRequest.extend({
+            after: Dto.linkedMappingOpinionCursor.optional(),
+        });
+    static listLinkedMappingOpinionsResponse = z.strictObject({
+        opinions: z.array(
+            z.strictObject({
+                opinionSlugId: zodSlugId,
+                sourceVersion: z.uuid(),
+                content: z.string(),
+            }),
+        ),
+        next: Dto.linkedMappingOpinionCursor.optional(),
+    });
     static mutateConversationDraftRequest = Dto.conversationDraftRequest.extend(
         {
             expectedRevision: z.number().int().nonnegative(),
         },
     );
+    private static draftLinkSource = z.strictObject({
+        sourceConversationSlugId: zodSlugId,
+        closeSourceOnPublish: z.boolean().default(true),
+    });
+    static draftLinkedConversation = z.discriminatedUnion("sourceType", [
+        Dto.draftLinkSource.extend({
+            sourceType: z.literal("gathering"),
+            selectedResponses: z
+                .array(
+                    z.strictObject({
+                        responseSlugId: zodSlugId,
+                        sourceVersion: z.uuid(),
+                    }),
+                )
+                .optional(),
+        }),
+        Dto.draftLinkSource.extend({
+            sourceType: z.literal("polis"),
+            selectedOpinions: z.array(
+                z.strictObject({
+                    opinionSlugId: zodSlugId,
+                    sourceVersion: z.uuid(),
+                }),
+            ),
+        }),
+    ]);
+    static setDraftLinkedConversationRequest =
+        Dto.mutateConversationDraftRequest.extend({
+            linkedConversation: Dto.draftLinkedConversation.nullable(),
+        });
+    private static draftLinkedPrioritizingItem = z.strictObject({
+        sourceVersion: z.uuid(),
+        content: gatheringText,
+        originKind: z.enum(["copy", "adaptation"]),
+    });
+    static draftLinkedPrioritizingItemEdit = z.strictObject({
+        sourceVersion: z.uuid(),
+        content: Dto.prioritizationItemHtmlInput,
+    });
+    static draftMappingSuggestion = z.strictObject({
+        suggestionId: z.uuid(),
+        content: gatheringText.max(MAX_BYTES_RICH_TEXT_HTML),
+        accepted: z.boolean(),
+    });
+    static gatheringToPolisGeneration = z.strictObject({
+        id: z.uuid(),
+        status: z.enum(gatheringToPolisGenerationStates),
+        failure: z.enum(gatheringToPolisGenerationFailures).optional(),
+        omittedCandidates: z.number().int().nonnegative(),
+        stateVersion: z.number().int().nonnegative(),
+    });
+    static retryGatheringToPolisGenerationRequest =
+        Dto.mutateConversationDraftRequest.extend({
+            generationId: z.uuid(),
+        });
     static saveConversationDraftRequest =
         Dto.mutateConversationDraftRequest.extend({
-            content: Dto.conversationDraftContent,
+            content: Dto.draftContentWithQvHtml(
+                Dto.prioritizationItemHtmlInput,
+            ),
+            linkedConversation: Dto.draftLinkedConversation
+                .nullable()
+                .optional(),
+            linkedPrioritizingItemEdits: z
+                .array(Dto.draftLinkedPrioritizingItemEdit)
+                .optional(),
+            mappingSuggestionReviews: z
+                .array(Dto.draftMappingSuggestion)
+                .optional(),
         });
     static publishConversationDraftRequest =
         Dto.mutateConversationDraftRequest.extend({
@@ -1940,6 +2083,12 @@ export class Dto {
     );
     static conversationDraft = Dto.conversationDraftSummary.extend({
         content: Dto.conversationDraftContent,
+        linkedConversation: Dto.draftLinkedConversation.optional(),
+        mappingSuggestions: z.array(Dto.draftMappingSuggestion).optional(),
+        mappingGeneration: Dto.gatheringToPolisGeneration.optional(),
+        linkedPrioritizingItems: z
+            .array(Dto.draftLinkedPrioritizingItem)
+            .optional(),
     });
     static listConversationDraftsResponse = z.strictObject({
         drafts: z.array(Dto.conversationDraftSummary),
@@ -2302,6 +2451,12 @@ export class Dto {
             })
             .strict(),
     ]);
+    static getExportReadinessRequest = z
+        .object({
+            conversationSlugId: zodSlugId,
+            includePermissions: z.boolean().optional(),
+        })
+        .strict();
     static getExportReadinessResponse = z.discriminatedUnion("status", [
         // User has an active export processing
         z
@@ -2323,6 +2478,7 @@ export class Dto {
         z
             .object({
                 status: z.literal("ready"),
+                canIncludeVotes: z.boolean().optional(),
             })
             .strict(),
     ]);
@@ -2518,10 +2674,7 @@ export class Dto {
                 .strict()
                 .optional(),
             surveyConfig: zodSurveyConfigInput.nullable().optional(),
-            newSeedOpinionList: z
-                .array(zodOpinionContentInput)
-                .max(MAX_SEED_OPINIONS_PER_SUBMISSION)
-                .optional(),
+            newSeedOpinionList: z.array(zodOpinionContentInput).optional(),
             seedOpinionChanges: z
                 .array(
                     z.discriminatedUnion("action", [
@@ -2542,18 +2695,12 @@ export class Dto {
                             .strict(),
                     ]),
                 )
-                .max(MAX_SEED_OPINIONS_PER_SUBMISSION)
                 .optional(),
             qvStatementUpdate: z
                 .object({
                     expectedRevision: z.number().int().nonnegative(),
-                    changes: z
-                        .array(Dto.qvItemChange)
-                        .max(MAX_SEED_OPINIONS_PER_SUBMISSION),
-                    order: z
-                        .array(zodSlugId)
-                        .max(MAX_SEED_OPINIONS_PER_SUBMISSION)
-                        .optional(),
+                    changes: z.array(Dto.qvItemChange),
+                    order: z.array(zodSlugId).optional(),
                 })
                 .strict()
                 .optional(),
@@ -2562,7 +2709,31 @@ export class Dto {
                 .nullable()
                 .optional(),
         })
-        .strict();
+        .strict()
+        .superRefine((request, ctx) => {
+            if (
+                request.conversationTypeConfig.conversationType ===
+                "prioritizing"
+            )
+                return;
+            for (const field of [
+                "newSeedOpinionList",
+                "seedOpinionChanges",
+            ] as const) {
+                if (
+                    (request[field]?.length ?? 0) >
+                    MAX_SEED_OPINIONS_PER_SUBMISSION
+                ) {
+                    ctx.addIssue({
+                        code: "too_big",
+                        origin: "array",
+                        maximum: MAX_SEED_OPINIONS_PER_SUBMISSION,
+                        inclusive: true,
+                        path: [field],
+                    });
+                }
+            }
+        });
     static seedOpinionValidationFailure = z.discriminatedUnion("reason", [
         z
             .object({
@@ -2705,17 +2876,25 @@ export class Dto {
     static surveyFormSnapshot = z
         .object({
             success: z.literal(true),
-            surveyConfigId: z.number().int().positive(),
+            surveyConfigId: z.number().int().nonnegative(),
+            projectSurvey: z
+                .strictObject({
+                    projectId: z.int().positive(),
+                    revision: z.int().positive(),
+                })
+                .optional(),
             currentRevision: z.number().int().positive(),
             questions: z.array(
-                zodSurveyQuestionFormItem.and(
-                    z
-                        .object({
-                            displayContent:
-                                zodSurveyQuestionDisplayedContent.optional(),
-                        })
-                        .strict(),
-                ),
+                z.discriminatedUnion("questionType", [
+                    zodSurveyQuestionFormItem.options[0].extend({
+                        displayContent:
+                            zodSurveyQuestionDisplayedContent.optional(),
+                    }),
+                    zodSurveyQuestionFormItem.options[1].extend({
+                        displayContent:
+                            zodSurveyQuestionDisplayedContent.optional(),
+                    }),
+                ]),
             ),
             surveyGate: zodSurveyGateSummary,
         })
@@ -2723,13 +2902,14 @@ export class Dto {
     static surveyFormFetchResponse = z.discriminatedUnion("success", [
         Dto.surveyFormSnapshot.extend({
             questions: z.array(
-                zodSurveyQuestionFormItem.and(
-                    z
-                        .object({
-                            displayContent: zodSurveyQuestionDisplayedContent,
-                        })
-                        .strict(),
-                ),
+                z.discriminatedUnion("questionType", [
+                    zodSurveyQuestionFormItem.options[0].extend({
+                        displayContent: zodSurveyQuestionDisplayedContent,
+                    }),
+                    zodSurveyQuestionFormItem.options[1].extend({
+                        displayContent: zodSurveyQuestionDisplayedContent,
+                    }),
+                ]),
             ),
         }),
         z
@@ -2832,7 +3012,7 @@ export class Dto {
     static surveyAnswerSaveRequest = z
         .object({
             conversationSlugId: zodSlugId,
-            questionSlugId: zodSlugId,
+            questionSlugId: zodParticipantSurveyQuestionId,
             expectedQuestionSemanticVersion: z.number().int().positive(),
             knownSurveyRevision: z.number().int().positive(),
             answer: zodSurveyAnswerSubmission.nullable(),
@@ -2861,7 +3041,7 @@ export class Dto {
                 success: z.literal(true),
                 surveyGate: zodSurveyGateSummary,
                 justCompleted: z.boolean(),
-                surveyConfigId: z.number().int().positive(),
+                surveyConfigId: z.number().int().nonnegative(),
                 currentRevision: z.number().int().positive(),
                 savedQuestion: zodSurveyQuestionFormItem,
                 routeResolution: zodSurveyRouteResolution,
@@ -2886,13 +3066,19 @@ export class Dto {
     static surveyResponseWithdrawRequest = z
         .object({
             conversationSlugId: zodSlugId,
-            expectedForm: Dto.surveyFormSnapshot.pick({
-                surveyConfigId: true,
-                currentRevision: true,
-            }).optional(),
+            expectedForm: Dto.surveyFormSnapshot
+                .pick({
+                    surveyConfigId: true,
+                    currentRevision: true,
+                })
+                .optional(),
             skipEmailUpdateConsent: z.boolean().optional().default(false),
         })
         .strict();
+    static projectSurveyResponseWithdrawRequest = z.strictObject({
+        projectId: z.int().positive(),
+        activity: Dto.surveyResponseWithdrawRequest.optional(),
+    });
     static surveyResponseWithdrawResponse = z.discriminatedUnion("success", [
         z
             .object({
@@ -2903,6 +3089,10 @@ export class Dto {
             })
             .strict(),
         Dto.conversationParticipationRejection,
+    ]);
+    static projectSurveyResponseWithdrawResponse = z.union([
+        Dto.surveyResponseWithdrawResponse,
+        z.strictObject({ success: z.literal(true) }),
     ]);
     static surveyResultsAggregatedRequest = z
         .object({
@@ -2983,7 +3173,7 @@ export class Dto {
             statementBody: zodOpinionContentInput,
         })
         .strict();
-    static moderateComparisonItemRequest = z
+    static moderateRankingItemRequest = z
         .object({
             conversationSlugId: zodSlugId,
             itemSlugId: zodSlugId,
@@ -2991,20 +3181,19 @@ export class Dto {
             reason: z.string().trim().min(1).max(1000),
         })
         .strict();
-    static comparisonModerationHistoryRequest = z
+    static rankingItemModerationHistoryRequest = z
         .object({
             conversationSlugId: zodSlugId,
             beforeId: z.number().int().positive().optional(),
         })
         .strict();
-    static comparisonModerationHistoryResponse = z.object({
+    static rankingItemModerationHistoryResponse = z.object({
         items: z.array(
             z.object({
                 id: z.number().int(),
                 itemSlugId: zodSlugId,
                 action: z.enum(["move", "hide"]),
-                title: z.string(),
-                body: z.string().optional(),
+                content: z.string(),
                 reason: z.string(),
             }),
         ),
@@ -3171,6 +3360,7 @@ export class Dto {
         .strict();
     static fetchUserConversationsRequest = z
         .object({
+            polisAndBwsOnly: z.boolean().optional(),
             lastConversationSlugId: zodSlugId.optional(),
         })
         .strict();
@@ -3259,14 +3449,6 @@ export class Dto {
             })
             .strict(),
     ]);
-
-    static muteUserByUsernameRequest = z
-        .object({
-            targetUsername: z.string(),
-            action: zodUserMuteAction,
-        })
-        .strict();
-    static getMutedUsersResponse = z.array(zodUserMuteItem);
 
     static moderateReportPostRequest = z
         .object({
@@ -3667,6 +3849,21 @@ export class Dto {
     static setProjectDirectoryVisibilityResponse = z.strictObject({
         directoryVisibility: zodProjectDirectoryVisibility,
     });
+    static fetchProjectSurveyRequest = z.strictObject({
+        projectSlug: zodProjectSlug,
+    });
+    static saveProjectSurveyRequest = z.strictObject({
+        projectSlug: zodProjectSlug,
+        projectId: z.int().positive(),
+        expectedRevision: z.int().nonnegative(),
+        // Removal must be explicit; an omitted field is an invalid request.
+        survey: projectSurveySchema.nullable(),
+    });
+    static projectSurveyAuthoringResponse = z.strictObject({
+        projectId: z.int().positive(),
+        revision: z.int().nonnegative(),
+        survey: projectSurveySchema.optional(),
+    });
     static updateProjectLanguageSettingsRequest = z
         .object({
             projectSlug: zodProjectSlug,
@@ -3850,6 +4047,7 @@ export class Dto {
         .strict();
     static fetchProjectPageRequest = z
         .object({
+            polisAndBwsOnly: z.boolean().optional(),
             projectSlug: zodProjectSlug,
             activityLimit: z.number().int().min(1).max(50).default(12),
             activityCursor: zodProjectPageActivityCursor.optional(),
@@ -3865,6 +4063,7 @@ export class Dto {
         .strict();
     static fetchProjectPageActivitiesRequest = z
         .object({
+            polisAndBwsOnly: z.boolean().optional(),
             projectSlug: zodProjectSlug,
             activityLimit: z.number().int().min(1).max(50).default(12),
             activityCursor: zodProjectPageActivityCursor.optional(),
@@ -3888,6 +4087,7 @@ export class Dto {
     static projectContentFetchResponse = zodProjectDisplayedContent;
     static fetchProjectConversationPageRequest = z
         .object({
+            polisAndBwsOnly: z.boolean().optional(),
             projectSlug: zodProjectSlug,
             conversationSlugId: zodSlugId,
         })
@@ -5725,7 +5925,6 @@ export type FetchUserReportsByPostSlugIdResponse = z.infer<
 export type FetchUserReportsByCommentSlugIdResponse = z.infer<
     typeof Dto.fetchOpinionReportsResponse
 >;
-export type GetMutedUsersResponse = z.infer<typeof Dto.getMutedUsersResponse>;
 export type GetOpinionBySlugIdListRequest = z.infer<
     typeof Dto.getOpinionBySlugIdListRequest
 >;
@@ -5805,6 +6004,12 @@ export type SetProjectDirectoryVisibilityRequest = z.infer<
 >;
 export type SetProjectDirectoryVisibilityResponse = z.infer<
     typeof Dto.setProjectDirectoryVisibilityResponse
+>;
+export type SaveProjectSurveyRequest = z.infer<
+    typeof Dto.saveProjectSurveyRequest
+>;
+export type ProjectSurveyAuthoringResponse = z.infer<
+    typeof Dto.projectSurveyAuthoringResponse
 >;
 export type CreateProjectResponse = z.infer<typeof Dto.createProjectResponse>;
 export type AdminProject = z.infer<typeof zodAdminProject>;

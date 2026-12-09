@@ -43,7 +43,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "This conversation has no statements to export. Add some statements first.",
     errorUnsupportedConversationType:
-      "Export is not available for prioritization conversations yet.",
+      "Export is unavailable for this activity type.",
     exportFeatureDisabled: "Export feature is disabled",
   },
   de: {
@@ -66,7 +66,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "Diese Diskussion enthält keine Aussagen zum Export. Bitte fügen Sie zuerst einige Aussagen hinzu.",
     errorUnsupportedConversationType:
-      "Der Export ist für Diskussionen im Priorisierungsmodus noch nicht verfügbar.",
+      "Für diese Art von Aktivität ist kein Export verfügbar.",
     exportFeatureDisabled: "Exportfunktion ist deaktiviert",
   },
   hi: {
@@ -88,7 +88,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "इस चर्चा में निर्यात करने के लिए कोई कथन नहीं है। पहले कुछ कथन जोड़ें।",
     errorUnsupportedConversationType:
-      "प्राथमिकता निर्धारण चर्चाओं के लिए निर्यात अभी उपलब्ध नहीं है।",
+      "इस प्रकार की गतिविधि के लिए निर्यात उपलब्ध नहीं है।",
     exportFeatureDisabled: "निर्यात सुविधा अक्षम है",
   },
   ar: {
@@ -108,8 +108,7 @@ export const exportPageTranslations: Record<
     errorConversationNotFound: "المحادثة غير موجودة",
     errorNoOpinions:
       "لا توجد مقترحات في هذه المحادثة للتصدير. أضف بعض المقترحات أولاً.",
-    errorUnsupportedConversationType:
-      "التصدير غير متاح لمحادثات تحديد الأولويات بعد.",
+    errorUnsupportedConversationType: "التصدير غير متاح لهذا النوع من الأنشطة.",
     exportFeatureDisabled: "ميزة التصدير معطلة",
   },
   es: {
@@ -132,7 +131,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "Esta conversación no tiene proposiciones para exportar. Añada algunas proposiciones primero.",
     errorUnsupportedConversationType:
-      "La exportación aún no está disponible para conversaciones de priorización.",
+      "La exportación no está disponible para este tipo de actividad.",
     exportFeatureDisabled: "La función de exportación está deshabilitada",
   },
   fa: {
@@ -154,7 +153,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "این گفت‌وگو گزاره‌ای برای خروجی ندارد. ابتدا چند گزاره اضافه کنید.",
     errorUnsupportedConversationType:
-      "خروجی برای گفت‌وگوهای اولویت‌بندی هنوز در دسترس نیست.",
+      "برای این نوع فعالیت نمی‌توان خروجی گرفت.",
     exportFeatureDisabled: "قابلیت خروجی غیرفعال است",
   },
   he: {
@@ -172,7 +171,7 @@ export const exportPageTranslations: Record<
     errorActiveExportInProgress: "ייצוא כבר מתבצע. אנא המתינו לסיומו.",
     errorConversationNotFound: "השיחה לא נמצאה",
     errorNoOpinions: "לשיחה זו אין הצהרות לייצוא. הוסיפו הצהרות תחילה.",
-    errorUnsupportedConversationType: "ייצוא עדיין אינו זמין לשיחות תעדוף.",
+    errorUnsupportedConversationType: "הייצוא אינו זמין לסוג פעילות זה.",
     exportFeatureDisabled: "תכונת הייצוא מושבתת",
   },
   fr: {
@@ -194,7 +193,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "Cette conversation ne contient pas de propositions à exporter. Ajoutez d’abord quelques propositions.",
     errorUnsupportedConversationType:
-      "L’export n'est pas encore disponible pour les conversations de priorisation.",
+      "L’export n’est pas disponible pour ce type d’activité.",
     exportFeatureDisabled: "La fonction d’export est désactivée",
   },
   "zh-Hans": {
@@ -212,7 +211,7 @@ export const exportPageTranslations: Record<
     errorActiveExportInProgress: "导出正在进行中。请等待完成。",
     errorConversationNotFound: "未找到对话",
     errorNoOpinions: "此对话没有可导出的意见。请先添加一些意见。",
-    errorUnsupportedConversationType: "优先排序对话尚不支持导出。",
+    errorUnsupportedConversationType: "此类活动不支持导出。",
     exportFeatureDisabled: "导出功能已禁用",
   },
   "zh-Hant": {
@@ -230,7 +229,7 @@ export const exportPageTranslations: Record<
     errorActiveExportInProgress: "匯出正在進行中。請等待完成。",
     errorConversationNotFound: "未找到對話",
     errorNoOpinions: "此對話沒有可匯出的意見。請先新增一些意見。",
-    errorUnsupportedConversationType: "優先排序對話尚不支援匯出。",
+    errorUnsupportedConversationType: "此類活動不支援匯出。",
     exportFeatureDisabled: "匯出功能已停用",
   },
   ja: {
@@ -253,7 +252,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "この会話にはエクスポートする意見がありません。まず意見を追加してください。",
     errorUnsupportedConversationType:
-      "優先順位付けの会話はまだエクスポートできません。",
+      "この種類のアクティビティはエクスポートできません。",
     exportFeatureDisabled: "エクスポート機能は無効です",
   },
   ky: {
@@ -275,7 +274,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "Бул талкууда экспорттоого пикирлер жок. Алгач пикирлерди кошуңуз.",
     errorUnsupportedConversationType:
-      "Артыкчылык берүү талкууларын экспорттоо азырынча жеткиликтүү эмес.",
+      "Мындай иш-аракетти экспорттоо мүмкүн эмес.",
     exportFeatureDisabled: "Экспорт функциясы өчүрүлгөн",
   },
   ru: {
@@ -298,7 +297,7 @@ export const exportPageTranslations: Record<
     errorNoOpinions:
       "В этом обсуждении нет высказываний для экспорта. Сначала добавьте высказывания.",
     errorUnsupportedConversationType:
-      "Экспорт пока недоступен для обсуждений с приоритизацией.",
+      "Для этого типа активности экспорт недоступен.",
     exportFeatureDisabled: "Функция экспорта отключена",
   },
 };

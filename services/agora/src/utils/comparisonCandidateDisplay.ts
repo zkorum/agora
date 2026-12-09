@@ -2,8 +2,6 @@ import type { RankingItemDisplayedContent } from "src/shared/types/zod";
 
 export interface ComparisonCandidateDisplayItem {
   slugId: string;
-  title: string;
-  body: string | null;
   displayContent: RankingItemDisplayedContent;
   externalUrl: string | null;
 }

@@ -1,68 +1,39 @@
 <script lang="ts">
-  import dropdownIcon from "#lib/assets/agora/project-creation/dropdown.svg";
-  import languagesIcon from "#lib/assets/agora/project-creation/languages.svg";
   import * as m from "#lib/paraglide/messages.js";
   import {
-    type CreateProjectInput,
-    projectContentLocalizationSchema,
     type ProjectLanguageCode,
-    projectLanguageSchema,
-    projectTargetLanguageLimit,
+    projectTitleSchema,
   } from "$logic/agora/project-creation.js";
-  import Combobox from "$ui/shared/combobox.svelte";
+  import { displayLanguages } from "$logic/shared/display-language.js";
   import Field from "$ui/shared/field.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
-  import SettingRow from "$ui/shared/setting-row.svelte";
 
   import {
-    getActiveProjectLocalizationDrafts,
+    type getActiveProjectLocalizationDrafts,
     getProjectBodyEditorFeedback,
-    projectLanguageLabels,
-    projectLanguageSearchText,
   } from "./project-presentation.js";
+  import TranslationLanguageFields from "./translation-language-fields.svelte";
 
   let {
     id,
     direction,
     disabled,
     hasOriginalBody,
-    showRequiredBodyErrors,
+    errors,
     targetLanguageCodes = $bindable(),
     dynamicTranslationEnabled = $bindable(),
-    localizationDrafts = $bindable(),
+    activeLocalizations = $bindable(),
   }: {
     id: string;
     direction: "ltr" | "rtl";
     disabled: boolean;
     hasOriginalBody: boolean;
-    showRequiredBodyErrors: boolean;
+    errors?: ReadonlyMap<string, string>;
     targetLanguageCodes: ProjectLanguageCode[];
     dynamicTranslationEnabled: boolean;
-    localizationDrafts: CreateProjectInput["contentLocalizations"];
+    activeLocalizations: ReturnType<typeof getActiveProjectLocalizationDrafts>;
   } = $props();
-
-  const languageLabels = $derived(projectLanguageLabels());
-  const languageItems = $derived(
-    projectLanguageSchema.options.map((value) => ({
-      value,
-      label: languageLabels[value],
-      searchText: projectLanguageSearchText[value],
-      disabled:
-        targetLanguageCodes.length >= projectTargetLanguageLimit &&
-        !targetLanguageCodes.includes(value),
-    })),
-  );
-  const activeLocalizations = $derived(
-    getActiveProjectLocalizationDrafts({
-      drafts: localizationDrafts,
-      targetLanguageCodes,
-      dynamicTranslationEnabled,
-      hasOriginalBody,
-    }),
-  );
 </script>
-
-{#snippet indicator()}<img src={dropdownIcon} alt="" />{/snippet}
 
 <div class="flex flex-col gap-6">
   <div class="flex flex-col gap-1">
@@ -72,66 +43,50 @@
     >
       {m.project_create_languages()}
     </h2>
-    <p class="m-0 text-base leading-[1.4] text-ink-light">
+    <p class="m-0 text-base text-ink-light">
       {m.project_create_languages_description()}
     </p>
   </div>
-  <p class="m-0 text-sm leading-[1.4] text-ink-light">
+  <p class="m-0 text-sm text-ink-light">
     <strong class="me-2 text-ink-dark">{m.project_create_auto()}</strong>
     {m.project_create_auto_description()}
   </p>
-  <Combobox
-    type="multiple"
-    variant="field"
+  <TranslationLanguageFields
+    inputId={`${id}-target-languages`}
+    error={errors?.get(`${id}-target-languages`)}
     dir={direction}
-    items={languageItems}
-    label={m.project_create_additional_languages()}
-    hint={m.project_create_additional_languages_hint({
-      limit: projectTargetLanguageLimit,
-    })}
-    placeholder={m.project_create_additional_languages()}
-    bind:value={targetLanguageCodes}
-    rootProps={{ name: "targetLanguageCodes" }}
-    clearable
-    {disabled}
-    {indicator}
-  >
-    {#snippet leading()}<img src={languagesIcon} alt="" />{/snippet}
-  </Combobox>
-  <SettingRow
-    title={m.project_create_dynamic_translation()}
-    description={m.project_create_dynamic_translation_description()}
-    icon="globe"
-    bind:checked={dynamicTranslationEnabled}
+    bind:targetLanguageCodes
+    bind:dynamicTranslationEnabled
     {disabled}
   />
   {#if activeLocalizations.length > 0}
-    <p class="m-0 text-sm leading-[1.4] text-ink-light">
+    <p class="m-0 text-sm text-ink-light">
       {dynamicTranslationEnabled
         ? m.project_create_manual_translations_optional()
         : m.project_create_manual_translations_required()}
     </p>
-    {#each activeLocalizations as { draft, status, translationRequired, bodyMissing } (draft.languageCode)}
+    {#each activeLocalizations as { draft, status, translationRequired } (draft.languageCode)}
       <div class="flex flex-col gap-3 rounded-xl border border-sky-lighter p-4">
-        <h3 class="m-0 text-[15px] font-semibold text-ink-dark">
-          {languageLabels[draft.languageCode]}
+        <h3 class="m-0 text-base font-semibold text-ink-dark">
+          {displayLanguages[draft.languageCode].label}
         </h3>
         <Field
           label={m.project_create_localized_name({
-            language: languageLabels[draft.languageCode],
+            language: displayLanguages[draft.languageCode].label,
           })}
           bind:value={draft.projectTitle}
+          error={errors?.get(`${id}-name-${draft.languageCode}`)}
+          readonly={disabled}
           inputProps={{
+            id: `${id}-name-${draft.languageCode}`,
             required: translationRequired,
-            maxlength:
-              projectContentLocalizationSchema.shape.projectTitle.maxLength ??
-              undefined,
+            maxlength: projectTitleSchema.maxLength ?? undefined,
           }}
         />
         <RichTextEditor
           id={`${id}-body-${draft.languageCode}`}
           label={m.project_create_localized_body({
-            language: languageLabels[draft.languageCode],
+            language: displayLanguages[draft.languageCode].label,
           })}
           value={draft.body}
           onValueChange={(value: string) => {
@@ -139,9 +94,10 @@
           }}
           placeholder={m.project_create_body_placeholder()}
           {disabled}
+          required={translationRequired && hasOriginalBody}
           {...getProjectBodyEditorFeedback({
             status,
-            showRequiredError: showRequiredBodyErrors && bodyMissing,
+            error: errors?.get(`${id}-body-${draft.languageCode}`),
           })}
         />
       </div>

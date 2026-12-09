@@ -90,19 +90,23 @@ export async function loadHistoricalMigrationHashes(): Promise<
     return new Map(Object.entries(schema.parse(JSON.parse(source))));
 }
 
-// Explicit approval for permanent deletion of retired event-ticket grants.
-// Pin the entire migration rather than allowing general table/DELETE exceptions.
-export const approvedEntitlementRetirement = {
-    path: "services/api/database/flyway/V0117.0.0.1__retire_zupass.sql",
-    sha256: "178bd7ad290f429453a68683ae488f58fa4a5cded6fce9760a1f5b364745b8b8",
-};
+// Pin each approved retirement in full rather than exempting a table or operation.
+const approvedRetirementHashes = new Map([
+    [
+        "services/api/database/flyway/V0119__retire_zupass.sql",
+        "178bd7ad290f429453a68683ae488f58fa4a5cded6fce9760a1f5b364745b8b8",
+    ],
+    [
+        "services/api/database/flyway/V0121__20261208232956_retire_user_mute_preference.sql",
+        "3945853ec4deaa87ff6346e69cfed9337c1aebb2fa065a3b24e55749c970e0b8",
+    ],
+]);
 
 export function getApprovedRetirementFinding(
     source: PolicySource,
 ): SourceFinding | undefined {
-    return source.path === approvedEntitlementRetirement.path &&
-        createHash("sha256").update(source.source).digest("hex") ===
-            approvedEntitlementRetirement.sha256
+    return createHash("sha256").update(source.source).digest("hex") ===
+        approvedRetirementHashes.get(source.path)
         ? undefined
         : { line: 1, operation: "Approved retirement migration modified" };
 }
@@ -441,7 +445,7 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
             ...source,
             path: relative(repositoryRoot, source.path).replaceAll("\\", "/"),
         };
-        if (normalized.path === approvedEntitlementRetirement.path) {
+        if (approvedRetirementHashes.has(normalized.path)) {
             const changed = getApprovedRetirementFinding(normalized);
             if (changed !== undefined)
                 findings.push({ ...changed, path: source.path });

@@ -1,11 +1,12 @@
 import { compile } from "html-to-text";
 import {
-    MAX_LENGTH_BODY,
-    MAX_LENGTH_CONVERSATION_BODY,
-    MAX_LENGTH_CONVERSATION_EMAIL_UPDATE,
-    MAX_LENGTH_OPINION,
-    MAX_LENGTH_SURVEY_OPTION_TEXT,
+    normalizePrioritizationItemHtml,
+    normalizeUserRichTextHtml,
+} from "./richTextHtml.js";
+import {
+    getRichTextCharacterLimit,
     countPlainTextCharacters,
+    hasVisiblePlainText,
     type RichTextValidationFailure,
     type RichTextValidationMode,
     type RichTextValidationSuccess,
@@ -26,6 +27,9 @@ function normalizePlainText(value: string): string {
 }
 
 const convertHtmlToCountedTextPrimary = compile({
+    // Authored HTML has its own byte budget. Historical and imported versions
+    // must never acquire a partial plain-text representation at the library's 16 MiB cutoff.
+    limits: { maxInputLength: Infinity },
     wordwrap: false,
     whitespaceCharacters: " \t\r\n\f\u200b\u00a0",
     selectors: [
@@ -142,6 +146,46 @@ export function htmlToCountedText(htmlString: string): string {
     return htmlToCountedTextResult(htmlString).plainText;
 }
 
+export interface NormalizedUserRichText {
+    html: string;
+    plainText: string;
+}
+
+/** Bound raw HTML before parsing, then validate exactly the sanitized value to be stored. */
+export function normalizeRichTextInput({
+    html,
+    mode,
+    toPlainText = htmlToCountedText,
+}: {
+    html: string;
+    mode: RichTextValidationMode;
+    toPlainText?: (html: string) => string;
+}):
+    | { success: true; content: NormalizedUserRichText }
+    | RichTextValidationFailure {
+    const size = validateRichTextHtmlByteCount({ htmlString: html, mode });
+    if (!size.success) return size;
+    const sanitized =
+        mode === "ranking_item"
+            ? normalizePrioritizationItemHtml(html)
+            : normalizeUserRichTextHtml(html);
+    // List numbering and bullets belong in the plain-text projection but do not
+    // make an otherwise empty item a proposal. Check the authored text first.
+    const emptyListDocument =
+        mode === "ranking_item" &&
+        sanitized.includes("<li>") &&
+        !hasVisiblePlainText(convertHtmlToCountedTextFallback(sanitized));
+    const plainText = emptyListDocument ? "" : toPlainText(sanitized);
+    const validation = validateRichTextInputWithPlainText({
+        htmlString: sanitized,
+        plainText,
+        mode,
+    });
+    return validation.success
+        ? { success: true, content: { html: sanitized, plainText } }
+        : validation;
+}
+
 export function countHtmlPlainTextCharacters(htmlString: string): {
     characterCount: number;
 } {
@@ -171,23 +215,6 @@ export function validateHtmlStringCharacterCount(
         htmlString,
         maxCharacterCount: characterLimit,
     });
-}
-
-function getRichTextCharacterLimit(
-    mode: RichTextCharacterValidationMode,
-): number {
-    switch (mode) {
-        case "conversation":
-            return MAX_LENGTH_CONVERSATION_BODY;
-        case "conversation_email_update":
-            return MAX_LENGTH_CONVERSATION_EMAIL_UPDATE;
-        case "opinion":
-            return MAX_LENGTH_OPINION;
-        case "ranking_item":
-            return MAX_LENGTH_BODY;
-        case "survey_option":
-            return MAX_LENGTH_SURVEY_OPTION_TEXT;
-    }
 }
 
 export function validateRichTextInput({

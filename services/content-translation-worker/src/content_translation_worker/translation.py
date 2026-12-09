@@ -12,13 +12,14 @@ from google.oauth2.service_account import Credentials as ServiceAccountCredentia
 from pydantic import BaseModel, ConfigDict
 
 from content_translation_worker.generated_models import DisplayLanguageCode
+from content_translation_worker.html_translation_parts import HtmlTranslationParts
 from content_translation_worker.translation_model import (
     GoogleTranslationModel,
     build_google_translation_model_path,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from google.auth.credentials import Credentials
 
@@ -41,6 +42,7 @@ DISPLAY_LANGUAGE_TO_GOOGLE_CODE = {
 }
 GOOGLE_TRANSLATE_MAX_TEXT_CODEPOINTS = 30_000
 GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS = 25_000
+GOOGLE_TRANSLATE_MAX_REQUEST_ITEMS = 1024
 
 
 class ContentTranslationProviderError(RuntimeError):
@@ -154,6 +156,7 @@ def translate_text_for_claim_target(
     source_language_code: str | None,
     target_language_code: DisplayLanguageCode,
     mime_type: str,
+    check_active: Callable[[], None] | None = None,
 ) -> list[LocalizedTranslationResult]:
     chinese_target = target_language_code in {
         DisplayLanguageCode.zh_hans,
@@ -181,12 +184,21 @@ def translate_text_for_claim_target(
             )
         ]
     provider_target = DisplayLanguageCode.zh_hant if chinese_target else target_language_code
-    result = translation_service.translate_texts(
-        texts=[text_value],
-        source_language_code=source_language_code,
-        target_language_code=provider_target.value,
-        mime_type=mime_type,
-    )[0]
+    if mime_type == "text/html" and len(text_value) > GOOGLE_TRANSLATE_MAX_TEXT_CODEPOINTS:
+        result = _translate_large_html(
+            service=translation_service,
+            document=text_value,
+            source_language=source_language_code,
+            target_language=provider_target,
+            check_active=check_active,
+        )
+    else:
+        result = translation_service.translate_texts(
+            texts=[text_value],
+            source_language_code=source_language_code,
+            target_language_code=provider_target.value,
+            mime_type=mime_type,
+        )[0]
     localized = [LocalizedTranslationResult(display_language_code=provider_target, result=result)]
     if chinese_target:
         localized.append(
@@ -204,6 +216,43 @@ def translate_text_for_claim_target(
             )
         )
     return localized
+
+
+def _translate_large_html(
+    *,
+    service: ContentTranslationService,
+    document: str,
+    source_language: str | None,
+    target_language: DisplayLanguageCode,
+    check_active: Callable[[], None] | None,
+) -> ContentTranslationResult:
+    parts = HtmlTranslationParts(document, text_limit=GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS)
+    items = [_TranslationRequestItem(index=i, text=value) for i, value in enumerate(parts.texts)]
+    translated: list[str] = []
+    detected: set[str] = set()
+    for chunk in _translation_request_chunks(items):
+        if check_active is not None:
+            check_active()
+        results = service.translate_texts(
+            texts=chunk.texts,
+            source_language_code=source_language,
+            target_language_code=target_language.value,
+            mime_type="text/plain",
+        )
+        if len(results) != len(chunk.items):
+            raise ContentTranslationProviderError("Incomplete document translation")
+        for result in results:
+            if not result.translated_text.strip():
+                raise ContentTranslationProviderError("Empty document translation segment")
+            translated.append(result.translated_text)
+            if result.source_language_provider and result.source_raw_language_code:
+                detected.add(result.source_raw_language_code)
+    language = detected.pop() if len(detected) == 1 else None
+    return ContentTranslationResult(
+        translated_text=parts.render(translated),
+        source_raw_language_code=language,
+        source_language_provider="google_translate" if language is not None else None,
+    )
 
 
 _simplified_to_traditional_converter: OpenCcConverter | None = None
@@ -403,7 +452,7 @@ def _translation_request_chunks(
             current_items
             and current_codepoints + item_codepoints > GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS
         )
-        if would_exceed_request:
+        if would_exceed_request or len(current_items) >= GOOGLE_TRANSLATE_MAX_REQUEST_ITEMS:
             chunks.append(_TranslationRequestChunk(items=current_items))
             current_items = []
             current_codepoints = 0

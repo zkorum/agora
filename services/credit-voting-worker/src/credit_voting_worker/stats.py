@@ -20,6 +20,7 @@ from credit_voting_worker.generated_models import (
     RealtimeEventOutboxTopic,
 )
 from credit_voting_worker.inputs import count_live_participants
+from credit_voting_worker.work import InvalidInputError
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class StatsClaim:
     conversation_id: int
+    project_id: int
     slug_id: str
     participant_count: int
     revision: int
@@ -86,14 +88,14 @@ def refresh_next_stats(
             raise
         _defer_stats(engine=engine, claim=claim, error=error)
         return claim.conversation_id
-    except SQLAlchemyError as error:
+    except (InvalidInputError, SQLAlchemyError) as error:
         if claim is None:
             raise
         _defer_stats(engine=engine, claim=claim, error=error)
         return claim.conversation_id
 
 
-def _defer_stats(*, engine: Engine, claim: StatsClaim, error: SQLAlchemyError) -> None:
+def _defer_stats(*, engine: Engine, claim: StatsClaim, error: Exception) -> None:
     # The failed snapshot has rolled back before this independent transaction.
     # Do not overwrite a successful refresh by another worker in the meantime.
     # If the database itself is unavailable, propagate to process-wide backoff.
@@ -128,6 +130,7 @@ def _claim_next_stats(
     row = session.execute(
         select(
             QvLiveStats.conversation_id,
+            Conversation.project_id,
             Conversation.slug_id,
             QvLiveStats.participant_count,
             QvLiveStats.revision,
@@ -160,7 +163,9 @@ def _claim_next_stats(
 
 
 def _refresh_stats(*, session: Session, claim: StatsClaim) -> None:
-    count = count_live_participants(session=session, conversation_id=claim.conversation_id)
+    count = count_live_participants(
+        session=session, conversation_id=claim.conversation_id, project_id=claim.project_id
+    )
     # Revision zero has never been published, including when its initial count is zero.
     changed = claim.revision == 0 or count != claim.participant_count
     revision = claim.revision + int(changed)

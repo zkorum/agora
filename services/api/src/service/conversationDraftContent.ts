@@ -1,29 +1,112 @@
 import { httpErrors } from "@fastify/sensible";
 import { z } from "zod";
-import { normalizeUserRichTextHtml } from "@/shared/richTextHtml.js";
+import {
+    normalizeUserRichTextHtml,
+    normalizePrioritizationItemHtml,
+} from "@/shared/richTextHtml.js";
+import { mergePrioritizationItemContent } from "@/shared/prioritizationItemContent.js";
 import type { ParticipationMode } from "@/shared/participationMode.js";
 import { Dto } from "@/shared/types/dto.js";
+import { gatheringCreation, gatheringVisibility } from "@/shared/gathering.js";
 import {
     getManualMultilingualSettingsFromProjectLanguageSettings,
     type InheritableProjectLanguageSettingsInput,
 } from "./translationLanguageSetting.js";
 
 export type DraftContent = z.infer<typeof Dto.conversationDraftContent>;
+export type DraftLinkedConversation = z.infer<
+    typeof Dto.draftLinkedConversation
+>;
+
+// Only a claimed, managed draft can request whole-source capture. Direct create
+// keeps its existing explicit selection and private-source restrictions.
+const linkedAmendmentCreation =
+    Dto.createNewConversationRequest.options[0].extend({
+        gathering: gatheringCreation.options[1]
+            .omit({ selectedResponses: true })
+            .extend({
+                gatheringMode: z.literal("linked_amend"),
+                responseVisibility: gatheringVisibility.optional(),
+            }),
+    });
+export type ConversationCreationInput =
+    | z.infer<typeof Dto.createNewConversationRequest>
+    | z.infer<typeof linkedAmendmentCreation>;
 
 const draftDocument = z.record(z.string(), z.unknown());
-const maxDraftDocumentBytes = 1_000_000;
+const storedLinkedPrioritizingItems = z.array(
+    z.strictObject({
+        sourceVersion: z.uuid(),
+        content: z.string(),
+        originalContentHash: z.string(),
+    }),
+);
+export type StoredLinkedPrioritizingItem = z.infer<
+    typeof storedLinkedPrioritizingItems
+>[number];
+const storedQvItems = z.array(
+    z.union([
+        z.strictObject({ content: z.string() }),
+        z
+            .strictObject({
+                title: z.string().optional(),
+                description: z.string().optional(),
+            })
+            .transform(({ title, description }) => ({
+                content: mergePrioritizationItemContent({
+                    title: title ?? "",
+                    bodyHtml: description ?? null,
+                }).content,
+            })),
+    ]),
+);
+export const maxDraftDocumentBytes = 1_000_000;
+// Even a version UUID alone needs 36 bytes. Fetch one beyond this bound so
+// an oversized select-all fails the document check instead of being truncated.
+export const draftVersionPinReadLimit =
+    Math.floor(maxDraftDocumentBytes / 36) + 1;
+
+export function splitDraftDocument(document: unknown) {
+    const {
+        linkedConversation,
+        linkedPrioritizingItems,
+        mappingSuggestions,
+        ...content
+    } = draftDocument.parse(document);
+    return {
+        content,
+        mappingSuggestions:
+            Dto.conversationDraft.shape.mappingSuggestions.parse(
+                mappingSuggestions,
+            ),
+        linkedPrioritizingItems: storedLinkedPrioritizingItems
+            .optional()
+            .parse(linkedPrioritizingItems),
+        linkedConversation: Dto.draftLinkedConversation
+            .optional()
+            .parse(linkedConversation),
+    };
+}
 
 export function readDraftContent({
     content,
     conversationType,
 }: {
-    content: unknown;
+    content: Record<string, unknown>;
     conversationType: DraftContent["conversationType"];
 }): DraftContent {
-    return Dto.conversationDraftContent.parse({
-        ...draftDocument.parse(content),
-        conversationType,
-    });
+    if (
+        conversationType === "prioritizing" &&
+        content.prioritizationType === "qv" &&
+        content.seedStatements !== undefined
+    ) {
+        return Dto.conversationDraftContent.parse({
+            ...content,
+            conversationType,
+            seedStatements: storedQvItems.parse(content.seedStatements),
+        });
+    }
+    return Dto.conversationDraftContent.parse({ ...content, conversationType });
 }
 
 function normalizeOptionalHtml(html: string | undefined): string | undefined {
@@ -41,7 +124,9 @@ function normalizeDraftHtml(draft: DraftContent): DraftContent {
             ...draft,
             conversationBody: body,
             seedOpinionList: draft.seedOpinionList?.map(
-                normalizeUserRichTextHtml,
+                draft.conversationType === "prioritizing"
+                    ? normalizePrioritizationItemHtml
+                    : normalizeUserRichTextHtml,
             ),
         };
     }
@@ -52,19 +137,15 @@ function normalizeDraftHtml(draft: DraftContent): DraftContent {
         return {
             ...draft,
             conversationBody: body,
-            seedStatements: draft.seedStatements?.map((item) => ({
-                title: normalizeOptionalHtml(item.title),
-                description: normalizeOptionalHtml(item.description),
+            seedStatements: draft.seedStatements?.map(({ content }) => ({
+                content: normalizePrioritizationItemHtml(content),
             })),
         };
     }
     return { ...draft, conversationBody: body };
 }
 
-export function prepareDraftContent(draft: DraftContent): {
-    conversationType: DraftContent["conversationType"];
-    content: Record<string, unknown>;
-} {
+export function prepareDraftContent(draft: DraftContent): DraftContent {
     // An omitted source means inheritance. Reject contradictory values rather
     // than reporting a successful save that silently loses an override.
     if (
@@ -77,11 +158,84 @@ export function prepareDraftContent(draft: DraftContent): {
             "Draft overrides require an explicit settings source",
         );
     }
-    const cleaned = Dto.conversationDraftContent.safeParse(
+    const cleaned = Dto.saveConversationDraftRequest.shape.content.safeParse(
         normalizeDraftHtml(draft),
     );
     if (!cleaned.success) throw httpErrors.badRequest("Invalid draft content");
-    const { conversationType, ...content } = cleaned.data;
+    return cleaned.data;
+}
+
+export function linkedDraftContent({
+    content,
+    linkedConversation,
+    savingSettings,
+    replacedGatheringSource = false,
+}: {
+    content: DraftContent;
+    linkedConversation: DraftLinkedConversation | undefined;
+    savingSettings: boolean;
+    replacedGatheringSource?: boolean;
+}): DraftContent {
+    if (content.conversationType === "gathering") {
+        if (linkedConversation?.sourceType === "gathering") {
+            const gathering = content.gathering;
+            if (
+                savingSettings &&
+                gathering?.gatheringMode === "amend" &&
+                (gathering.selectedResponses !== undefined ||
+                    (gathering.sourceConversationSlugId !== undefined &&
+                        gathering.sourceConversationSlugId !==
+                            linkedConversation.sourceConversationSlugId))
+            )
+                throw httpErrors.badRequest(
+                    "A linked amendment takes its whole source from the draft link",
+                );
+            return {
+                ...content,
+                gathering: {
+                    gatheringMode: "amend",
+                    allowNewResponses:
+                        gathering?.gatheringMode === "amend"
+                            ? gathering.allowNewResponses
+                            : undefined,
+                    responseVisibility:
+                        gathering?.gatheringMode !== "amend" ||
+                        (replacedGatheringSource && !savingSettings)
+                            ? undefined
+                            : gathering.responseVisibility,
+                    seedGatheringResponses: gathering?.seedGatheringResponses,
+                },
+            };
+        }
+        if (
+            replacedGatheringSource &&
+            content.gathering?.gatheringMode !== "new"
+        )
+            return {
+                ...content,
+                gathering: {
+                    gatheringMode: "new",
+                    seedGatheringResponses:
+                        content.gathering?.seedGatheringResponses,
+                },
+            };
+    }
+    if (
+        linkedConversation?.sourceType !== "gathering" ||
+        content.conversationType !== "prioritizing"
+    )
+        return content;
+    if (content.prioritizationType === "comparisons") {
+        if (savingSettings && content.allowParticipantStatements === true)
+            throw httpErrors.badRequest(
+                "Participants can only vote in Gathering-derived Prioritizing activities",
+            );
+        return { ...content, allowParticipantStatements: false };
+    }
+    return { ...content, prioritizationType: "qv" };
+}
+
+export function checkDraftDocument(content: Record<string, unknown>) {
     const json = JSON.stringify(content, (_key, value: unknown): unknown => {
         // PostgreSQL JSONB cannot represent NUL or lone surrogates.
         if (
@@ -95,17 +249,22 @@ export function prepareDraftContent(draft: DraftContent): {
     if (Buffer.byteLength(json) > maxDraftDocumentBytes) {
         throw httpErrors.badRequest("Draft content exceeds storage limit");
     }
-    return { conversationType, content };
 }
 
 export function parseDraftPublication({
-    content,
+    content: settings,
+    linkedItems,
+    mappingSuggestions,
+    linkedConversation,
     projectSlug,
     postAsOrganization,
     projectParticipationMode,
     projectLanguageSettings,
 }: {
     content: DraftContent;
+    linkedItems?: StoredLinkedPrioritizingItem[];
+    mappingSuggestions?: z.infer<typeof Dto.draftMappingSuggestion>[];
+    linkedConversation?: DraftLinkedConversation;
     projectSlug: string;
     postAsOrganization: string | undefined;
     projectParticipationMode: ParticipationMode;
@@ -113,9 +272,47 @@ export function parseDraftPublication({
         | InheritableProjectLanguageSettingsInput
         | undefined;
 }) {
+    // Imported documents retain their selected order, before independently authored seeds.
+    let content = settings;
+    if (
+        settings.conversationType === "polis" &&
+        mappingSuggestions !== undefined
+    )
+        content = {
+            ...settings,
+            seedOpinionList: [
+                ...mappingSuggestions
+                    .filter((suggestion) => suggestion.accepted)
+                    .map((suggestion) => suggestion.content),
+                ...(settings.seedOpinionList ?? []),
+            ],
+        };
+    if (
+        linkedItems !== undefined &&
+        settings.conversationType === "prioritizing"
+    ) {
+        if (settings.prioritizationType === "qv") {
+            content = {
+                ...settings,
+                creditPricing: settings.creditPricing ?? "quadratic",
+                seedStatements: [
+                    ...linkedItems.map(({ content }) => ({ content })),
+                    ...(settings.seedStatements ?? []),
+                ],
+            };
+        } else if (settings.prioritizationType === "comparisons") {
+            content = {
+                ...settings,
+                seedOpinionList: [
+                    ...linkedItems.map((item) => item.content),
+                    ...(settings.seedOpinionList ?? []),
+                ],
+            };
+        }
+    }
     const participationModeSettingsSource =
         content.participationModeSettingsSource ?? "project_inherited";
-    return Dto.createNewConversationRequest.safeParse({
+    const request = {
         ...content,
         projectSlug,
         postAsOrganization,
@@ -135,5 +332,19 @@ export function parseDraftPublication({
         isIndexed: content.isIndexed ?? true,
         seedOpinionList:
             "seedOpinionList" in content ? (content.seedOpinionList ?? []) : [],
-    });
+    };
+    if (
+        content.conversationType === "gathering" &&
+        linkedConversation?.sourceType === "gathering"
+    )
+        return linkedAmendmentCreation.safeParse({
+            ...request,
+            gathering: {
+                ...content.gathering,
+                gatheringMode: "linked_amend",
+                sourceConversationSlugId:
+                    linkedConversation.sourceConversationSlugId,
+            },
+        });
+    return Dto.createNewConversationRequest.safeParse(request);
 }

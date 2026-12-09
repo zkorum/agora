@@ -16,11 +16,24 @@ ui/
 - No business logic - only presentation
 - Internal UI state is OK (open/closed, hover, focus)
 - If swapping Bits UI for another library, only this folder changes
+- Pass counts as numbers. At display time use [`formatAmount`](../logic/shared/format-amount.ts)
+  for compact summaries and badges (e.g. `1.8K` in English), or `formatExactAmount`
+  for live character counters and validation messages where every digit matters.
 
 ## Sharing
 
 **Usually starts in `shared/`** - design system components are inherently reusable.
 Landing-specific UI belongs in `landing/` only when it would not be useful elsewhere.
+
+For a content byline, use [`agora/content-author.svelte`](agora/content-author.svelte).
+Pass `{ username }` for a public author, or `{ name }` for a label that should
+only show initials (such as an anonymous participant). Add `timestamp` in epoch
+milliseconds for relative time and a localized exact-date tooltip. Callers need
+no clock, avatar URL, or preformatted date. Omit the byline if authorship is
+unavailable; keep organization logos in `organization-identity.svelte`.
+For Mapping statements, use [`agora/statement-identity.svelte`](agora/statement-identity.svelte).
+Pass `isSeed` for a known seed so its fixed avatar and translated label appear
+without a username or timestamp.
 
 ## Responsive styling and tokens
 
@@ -31,6 +44,18 @@ Landing-specific UI belongs in `landing/` only when it would not be useful elsew
   available space rather than the viewport.
 - Use the shared palette in `src/app.css` and Tailwind's spacing and radius
   scales. Keep genuinely component-specific geometry local.
+- Text inherits Albert Sans. Use `text-title-sm`, `text-title-md`, and
+  `text-title-lg` for the 24, 32, and 48px design titles. Use `text-statement-vote`
+  for the statement being voted on (18–20px with 1.5 line height), `text-statement`
+  for compact result and management rows, and `text-xs` for bylines and dates.
+  On narrow or short viewports, participant ballots use rem-based previews:
+  two lines in best–worst columns, four in pairwise cards, three in quadratic
+  rows and five in Mapping cards. Very narrow best–worst rows stack their
+  choices to accommodate enlarged text. `ExpandableText` takes its collapsed
+  line count from `--preview-lines` or the `lines` prop; neither limits expanded
+  content or the full statement reader. Keep the statement
+  darker than its attribution; when voting is unavailable, dim the controls
+  rather than the text people can still read.
 - ESLint checks Svelte components and stories for arbitrary viewport breakpoints and
   literal color utilities. Use Tailwind variants for complex layout and
   descendant selectors for third-party markup. New scoped CSS blocks and
@@ -52,24 +77,81 @@ Landing-specific UI belongs in `landing/` only when it would not be useful elsew
 
 ## Workspace dialog actions
 
+Use `Dialog` with `variant="participant-action"` for responsive detail sheets.
+Participant Share uses `variant="participant-menu"` below `md` and an anchored
+`Popover` from `md` up. Facilitator project-card actions stay anchored to their
+ellipsis trigger at every width (`ConversationActionMenu` with
+`mobilePresentation="popover"`). Restore focus to the trigger on dismissal.
+
+Anchored popups opened by touch consume the first outside tap; a second tap
+can activate the page underneath. This follows the opening pointer, not viewport
+width. In the popup portal, put `shared/anchored-popup-overlay.svelte` before
+the content, one layer below it. It uses [Bits UI’s Popover.Overlay](https://bits-ui.com/docs/components/popover#overlay-component)
+for popovers and a transparent hit surface for DropdownMenu, Select and Combobox.
+Only the editable combobox control needs a hole in the surface. Let Bits handle
+dismissal, Escape and focus; do not cancel `onInteractOutside` or intercept page
+clicks. Modal dialogs and sheets keep their own overlays.
+
 Use the shared `Button` with `size="control"` for routine create, save, and
 cancel actions. Use the shared `Dialog` action footer insets rather than padding
 individual buttons or assigning them fixed widths.
 
+### Moving between dialog views
+
+- **A list and its detail are one dialog.** The method guide and export history
+  change the title and body in place. Header Back names the parent view; it
+  returns focus to the row that opened the detail, or a suitable fallback if
+  the row is gone. Close dismisses the whole dialog. Completing a preview can
+  offer that same return action without opening another sheet.
+- **A sequence of questions uses form navigation.** Onboarding, survey preview,
+  and survey editing share `project-survey-navigation.svelte`. Keep Previous
+  and Next beside the question count in the footer. The form owns validation,
+  skipping and completion; the dialog doesn't need to know about questions.
+- **An interruption can be a child dialog.** An unsaved-changes decision must
+  keep its parent editor and draft intact. Let `editor-dialog.svelte` coordinate
+  save/discard and replay an attempted navigation only after the decision.
+
+Choose browser history separately from presentation. An anchored menu on
+desktop can become a sheet on mobile without becoming a new destination.
+Use a shallow entry when browser Back should dismiss a visit and reveal the
+same underlying page. The route or feature owns a typed `App.PageState` marker;
+keep inputs, practice votes and survey answers out of history. An internal
+step such as a survey question need not create another entry. Use a URL when
+a user should be able to open the destination directly or reload into it.
+Keep routing out of `shared/dialog.svelte`.
+
 ### Help me choose
 
-Use `shared/help-dialog.svelte` for read-only comparisons that help users
-choose a setting. The feature supplies the comparison content; the dialog
+Project and activity settings use [the same participation field](../components/agora/participation-mode-field.svelte).
+Its guide compares the four modes in the order shown in the select.
+Activity settings also let facilitators inherit the project default.
+
+Use `shared/help-dialog.svelte` for the comparison.
+The feature supplies the comparison content. In a single-view guide the dialog
 keeps the localized acknowledgment visible below the scrollable body.
 Dismissing help returns users to their current choice without saving it.
 Use `shared/help-comparison-card.svelte` for each option. It places the icon
-beside the heading and the explanation below. Authentication options can add
-a requirement badge; activity methods can add a local, interactive example.
+beside the heading and the explanation below. Activity methods can add a local,
+interactive example.
+For Mapping, render the same statement feed, deck and vote controls as the
+participant preview. When two examples cannot fit side by side in the dialog,
+use the shared tabs to show one full-width example rather than stacking feeds.
+Keep example votes and deck position until the dialog closes, including when
+switching tabs or resizing. Trying an example never submits a vote or changes
+the draft’s display setting.
+
+The Prioritizing guide opens with three method descriptions and marks the method
+currently selected in Setup. Each row opens the participant ballot on its own,
+full-screen on mobile. Back returns to the method list and keeps practice votes
+until the guide closes. Finishing an example offers a return to the method
+list. Browser Back dismisses the whole guide to Setup. Forward or a reload
+of the open guide shows the list again with no practice votes. Choosing a
+method for the activity happens in Setup.
 
 ## Rich text
 
-Use `shared/rich-text-editor.svelte` for supported HTML body fields only, not
-titles. It loads Tiptap on the client and shares its formatting controls between
+Use `shared/rich-text-editor.svelte` for supported HTML documents (including
+Prioritizing items), not plain-text titles. It loads Tiptap on the client and shares its formatting controls between
 the roomy inline toolbar and the compact selection bubble. Use the
 `agora-rich-text` utility for matching content typography; it does not sanitize
 HTML. The feature that owns the field validates the HTML and renders only

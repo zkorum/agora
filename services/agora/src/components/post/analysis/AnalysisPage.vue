@@ -158,8 +158,9 @@
                 :clusters="polisClusters"
                 :total-participant-count="analysisParticipantCount"
                 :ai-labeling-enabled="props.aiLabelingEnabled"
-                :compact-mode="currentTab === 'Summary'"
+                :current-tab="currentTab"
                 :conversation-scroll-context="props.conversationScrollContext"
+                @switch-to-groups="onTabChange('Groups')"
               />
             </div>
 

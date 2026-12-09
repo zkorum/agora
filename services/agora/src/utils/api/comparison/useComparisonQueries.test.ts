@@ -1,9 +1,6 @@
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { createPinia } from "pinia";
-import type {
-  ComparisonLoadResponse,
-  ComparisonSaveRequest,
-} from "src/shared/types/dto";
+import type { ComparisonLoadResponse } from "src/shared/types/dto";
 import { createComparisonEngine } from "src/shared/utils/comparisonEngine";
 import type { useComparisonApi } from "src/utils/api/comparison/comparison";
 import { participationRejectionFixture } from "src/utils/api/participation/participationTestFixtures";
@@ -34,9 +31,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function mountSaveMutation(
-  comparisonMethod: ComparisonSaveRequest["comparisonMethod"]
-) {
+function mountSaveMutation() {
   const queryClient = new QueryClient();
   const rollback = vi.fn();
   const blocked = vi.fn();
@@ -47,7 +42,6 @@ function mountSaveMutation(
     setup() {
       mutation = useComparisonSaveMutation({
         conversationSlugId: "example",
-        comparisonMethod,
         onRollback: rollback,
         onBlocked: blocked,
         onNetworkError: networkError,
@@ -94,128 +88,122 @@ function saveParams(): Parameters<
   };
 }
 
-describe.each(["bws", "pairwise"] as const)(
-  "comparison participation handoff lifetime (%s)",
-  (comparisonMethod) => {
-    it.each([false, true])(
-      "always rolls back, but routes only the current onboarding session (current=%s)",
-      async (current) => {
-        const { mutation, rollback, blocked } =
-          mountSaveMutation(comparisonMethod);
-        save.mockResolvedValue({
-          status: "success",
-          data: participationRejectionFixture("account_required"),
-        });
-        await mutation.mutateAsync({
-          ranking: null,
-          comparisons: [],
-          isComplete: false,
-          context: {
-            previousState: createComparisonEngine([
-              "first",
-              "second",
-              "third",
-            ]).exportState(),
-            previousCandidates: ["first", "second", "third"],
-            isCurrent: () => true,
-            isParticipationCurrent: () => current,
-          },
-        });
-        expect(rollback).toHaveBeenCalledOnce();
-        expect(save).toHaveBeenCalledWith(
-          expect.objectContaining({ comparisonMethod })
-        );
-        expect(blocked).toHaveBeenCalledTimes(current ? 1 : 0);
-        if (current) expect(rollback).toHaveBeenCalledBefore(blocked);
-      }
-    );
-
-    it("forwards the explicit method and caches accepted displayed history", async () => {
-      const { mutation, queryClient, rollback } =
-        mountSaveMutation(comparisonMethod);
+describe("BWS participation handoff lifetime", () => {
+  it.each([false, true])(
+    "always rolls back, but routes only the current onboarding session (current=%s)",
+    async (current) => {
+      const { mutation, rollback, blocked } = mountSaveMutation();
       save.mockResolvedValue({
         status: "success",
-        data: { success: true, candidateSets: [["third", "first"]] },
+        data: participationRejectionFixture("account_required"),
       });
-      const params = saveParams();
-      await mutation.mutateAsync(params);
+      await mutation.mutateAsync({
+        ranking: null,
+        comparisons: [],
+        isComplete: false,
+        context: {
+          previousState: createComparisonEngine([
+            "first",
+            "second",
+            "third",
+          ]).exportState(),
+          previousCandidates: ["first", "second", "third"],
+          isCurrent: () => true,
+          isParticipationCurrent: () => current,
+        },
+      });
+      expect(rollback).toHaveBeenCalledOnce();
       expect(save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          comparisonMethod,
-          comparisons: params.comparisons,
-        })
+        expect.objectContaining({ comparisonMethod: "bws" })
       );
-      expect(
-        queryClient
-          .getQueriesData<ComparisonLoadResponse>({
-            queryKey: ["comparison-load", "example"],
-          })
-          .map(([, data]) => data)
-      ).toEqual([
-        expect.objectContaining({
-          comparisons: params.comparisons,
-          candidateSets: [["third", "first"]],
-        }),
-      ]);
-      expect(rollback).not.toHaveBeenCalled();
-    });
+      expect(blocked).toHaveBeenCalledTimes(current ? 1 : 0);
+      if (current) expect(rollback).toHaveBeenCalledBefore(blocked);
+    }
+  );
 
-    it("does not roll back an accepted save when session refresh fails", async () => {
-      const { mutation, queryClient, rollback, networkError, sessionError } =
-        mountSaveMutation(comparisonMethod);
-      save.mockResolvedValue({
-        status: "success",
-        data: { success: true, candidateSets: [["third", "first"]] },
-      });
-      refreshSession.mockRejectedValue(new Error("Session refresh failed"));
-      await expect(mutation.mutateAsync(saveParams())).resolves.toMatchObject({
-        success: true,
-      });
-      expect(rollback).not.toHaveBeenCalled();
-      expect(networkError).not.toHaveBeenCalled();
-      expect(sessionError).toHaveBeenCalledOnce();
-      expect(
-        queryClient.getQueriesData({ queryKey: ["comparison-load", "example"] })
-      ).toEqual([]);
+  it("forwards the explicit method and caches accepted displayed history", async () => {
+    const { mutation, queryClient, rollback } = mountSaveMutation();
+    save.mockResolvedValue({
+      status: "success",
+      data: { success: true, candidateSets: [["third", "first"]] },
     });
+    const params = saveParams();
+    await mutation.mutateAsync(params);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comparisonMethod: "bws",
+        comparisons: params.comparisons,
+      })
+    );
+    expect(
+      queryClient
+        .getQueriesData<ComparisonLoadResponse>({
+          queryKey: ["comparison-load", "example"],
+        })
+        .map(([, data]) => data)
+    ).toEqual([
+      expect.objectContaining({
+        comparisons: params.comparisons,
+        candidateSets: [["third", "first"]],
+      }),
+    ]);
+    expect(rollback).not.toHaveBeenCalled();
+  });
 
-    it("ignores accepted responses from an obsolete session", async () => {
-      const { mutation, queryClient, rollback, sessionError } =
-        mountSaveMutation(comparisonMethod);
-      save.mockResolvedValue({
-        status: "success",
-        data: { success: true, candidateSets: [] },
-      });
-      const params = saveParams();
-      params.context.isCurrent = () => false;
-      await mutation.mutateAsync(params);
-      expect(refreshSession).not.toHaveBeenCalled();
-      expect(rollback).not.toHaveBeenCalled();
-      expect(sessionError).not.toHaveBeenCalled();
-      expect(
-        queryClient.getQueriesData({ queryKey: ["comparison-load", "example"] })
-      ).toEqual([]);
+  it("does not roll back an accepted save when session refresh fails", async () => {
+    const { mutation, queryClient, rollback, networkError, sessionError } =
+      mountSaveMutation();
+    save.mockResolvedValue({
+      status: "success",
+      data: { success: true, candidateSets: [["third", "first"]] },
     });
+    refreshSession.mockRejectedValue(new Error("Session refresh failed"));
+    await expect(mutation.mutateAsync(saveParams())).resolves.toMatchObject({
+      success: true,
+    });
+    expect(rollback).not.toHaveBeenCalled();
+    expect(networkError).not.toHaveBeenCalled();
+    expect(sessionError).toHaveBeenCalledOnce();
+    expect(
+      queryClient.getQueriesData({ queryKey: ["comparison-load", "example"] })
+    ).toEqual([]);
+  });
 
-    it("ignores a response invalidated during session refresh", async () => {
-      const { mutation, queryClient, rollback } =
-        mountSaveMutation(comparisonMethod);
-      save.mockResolvedValue({
-        status: "success",
-        data: { success: true, candidateSets: [] },
-      });
-      let current = true;
-      refreshSession.mockImplementation(() => {
-        current = false;
-        return Promise.resolve();
-      });
-      const params = saveParams();
-      params.context.isCurrent = () => current;
-      await mutation.mutateAsync(params);
-      expect(rollback).not.toHaveBeenCalled();
-      expect(
-        queryClient.getQueriesData({ queryKey: ["comparison-load", "example"] })
-      ).toEqual([]);
+  it("ignores accepted responses from an obsolete session", async () => {
+    const { mutation, queryClient, rollback, sessionError } =
+      mountSaveMutation();
+    save.mockResolvedValue({
+      status: "success",
+      data: { success: true, candidateSets: [] },
     });
-  }
-);
+    const params = saveParams();
+    params.context.isCurrent = () => false;
+    await mutation.mutateAsync(params);
+    expect(refreshSession).not.toHaveBeenCalled();
+    expect(rollback).not.toHaveBeenCalled();
+    expect(sessionError).not.toHaveBeenCalled();
+    expect(
+      queryClient.getQueriesData({ queryKey: ["comparison-load", "example"] })
+    ).toEqual([]);
+  });
+
+  it("ignores a response invalidated during session refresh", async () => {
+    const { mutation, queryClient, rollback } = mountSaveMutation();
+    save.mockResolvedValue({
+      status: "success",
+      data: { success: true, candidateSets: [] },
+    });
+    let current = true;
+    refreshSession.mockImplementation(() => {
+      current = false;
+      return Promise.resolve();
+    });
+    const params = saveParams();
+    params.context.isCurrent = () => current;
+    await mutation.mutateAsync(params);
+    expect(rollback).not.toHaveBeenCalled();
+    expect(
+      queryClient.getQueriesData({ queryKey: ["comparison-load", "example"] })
+    ).toEqual([]);
+  });
+});

@@ -7,6 +7,7 @@ import {
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationTable,
+    conversationLinkTable,
     deviceTable,
     polisConversationConfigTable,
     rankingConversationConfigTable,
@@ -68,6 +69,7 @@ async function fetchParticipantStatementPolicy({
                 conversationId: conversationTable.id,
                 conversationContentId: conversationTable.currentContentId,
                 conversationType: conversationTable.conversationType,
+                linkedSourceType: conversationLinkTable.sourceTypeAtPublish,
                 prioritizationType: conversationTable.prioritizationType,
                 isImporting: conversationTable.isImporting,
                 dynamicTranslationEnabled:
@@ -78,6 +80,13 @@ async function fetchParticipantStatementPolicy({
                     rankingConversationConfigTable.allowParticipantStatements,
             })
             .from(conversationTable)
+            .leftJoin(
+                conversationLinkTable,
+                eq(
+                    conversationLinkTable.targetConversationId,
+                    conversationTable.id,
+                ),
+            )
             .leftJoin(
                 polisConversationConfigTable,
                 eq(

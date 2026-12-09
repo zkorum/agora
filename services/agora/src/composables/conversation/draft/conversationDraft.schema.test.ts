@@ -4,7 +4,7 @@ import { zodSerializableConversationDraft } from "./conversationDraft.schema";
 import { createEmptyDraft } from "./conversationDraft.utils";
 
 describe("zodSerializableConversationDraft", () => {
-  it.each(["polis", "comparisons", "qv"])(
+  it.each(["polis", "comparisons"])(
     "migrates a missing %s policy using the family default",
     (family) => {
       const { participantStatements, ...base } = createEmptyDraft();
@@ -12,26 +12,15 @@ describe("zodSerializableConversationDraft", () => {
       const config =
         family === "polis"
           ? { conversationType: "polis", votingPresentation: "list" }
-          : family === "comparisons"
-            ? {
-                conversationType: "prioritizing",
-                prioritizationType: "comparisons",
-                comparisonMethod: "pairwise",
-              }
-            : {
-                conversationType: "prioritizing",
-                prioritizationType: "qv",
-                creditPricing: "quadratic",
-                allowOpposition: true,
-              };
+          : {
+              conversationType: "prioritizing",
+              prioritizationType: "comparisons",
+              comparisonMethod: "bws",
+            };
       expect(
         zodSerializableConversationDraft.parse({ ...base, ...config })
           .participantStatements
-      ).toEqual(
-        family === "qv"
-          ? { supported: false }
-          : { supported: true, enabled: family === "polis" }
-      );
+      ).toEqual({ supported: true, enabled: family === "polis" });
     }
   );
   it.each(["ranking", "maxdiff"])(
@@ -52,33 +41,26 @@ describe("zodSerializableConversationDraft", () => {
       expect(draft).not.toHaveProperty("rankingMode");
     }
   );
-  it("round-trips incomplete structured QV drafts and the opposition choice", () => {
-    const input = {
-      ...createEmptyDraft(),
-      conversationType: "prioritizing",
-      prioritizationType: "qv",
-      participantStatements: { supported: false },
-      creditPricing: "quadratic",
-      allowOpposition: false,
-      qvStatements: [
-        {
-          localKey: "local-1",
-          title: "",
-          description: "<p>Details in progress</p>",
-        },
-      ],
-    };
-    const restored = zodSerializableConversationDraft.parse(
-      JSON.parse(JSON.stringify(input))
-    );
-    expect(restored).toMatchObject({
+  it.each([
+    { conversationType: "gathering" },
+    {
       conversationType: "prioritizing",
       prioritizationType: "qv",
       creditPricing: "quadratic",
-      allowOpposition: false,
-      qvStatements: input.qvStatements,
-    });
-    expect(restored).not.toHaveProperty("votingPresentation");
+      allowOpposition: true,
+    },
+    {
+      conversationType: "prioritizing",
+      prioritizationType: "comparisons",
+      comparisonMethod: "pairwise",
+    },
+  ])("rejects unsupported persisted configurations: %j", (config) => {
+    expect(
+      zodSerializableConversationDraft.safeParse({
+        ...createEmptyDraft(),
+        ...config,
+      }).success
+    ).toBe(false);
   });
   it.each([undefined, true, false])(
     "preserves the Email Updates override %s",

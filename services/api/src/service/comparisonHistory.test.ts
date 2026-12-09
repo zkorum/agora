@@ -433,6 +433,8 @@ describe("incremental comparison history with revision triggers", () => {
                     rankingItemId: item.id,
                     conversationContentId: content.id,
                     title: `Item ${String(index)}`,
+                    content: `Item ${String(index)}`,
+                    contentPlainText: `Item ${String(index)}`,
                 })
                 .returning({ id: rankingItemContentTable.id });
             await db
@@ -672,6 +674,8 @@ describe("incremental comparison history with revision triggers", () => {
                     conversationContentId:
                         historicalContent.conversationContentId,
                     title: "Updated item",
+                    content: "Updated item",
+                    contentPlainText: "Updated item",
                 })
                 .returning({ id: rankingItemContentTable.id });
             await db

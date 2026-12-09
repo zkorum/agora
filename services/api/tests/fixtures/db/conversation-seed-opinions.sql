@@ -45,6 +45,8 @@ CREATE TYPE "language_detection_provider" AS ENUM('lingua', 'google_translate');
 
 CREATE TYPE "moderation_reason_enum" AS ENUM('misleading', 'antisocial', 'illegal', 'doxing', 'sexual', 'spam', 'off_topic', 'other');
 
+CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email');
+
 CREATE TYPE "opinion_group_clusterer_enum" AS ENUM('kmeans');
 
 CREATE TYPE "opinion_group_reducer_enum" AS ENUM('pca');
@@ -290,6 +292,15 @@ CREATE TABLE "conversation_email_update" (
 	CONSTRAINT "conversation_email_update_review_test_email_canonical_check" CHECK ("review_test_email_snapshot" IS NULL OR (length(btrim("review_test_email_snapshot")) > 0 AND "review_test_email_snapshot" = lower(btrim("review_test_email_snapshot"))))
 );
 
+CREATE TABLE "conversation_link" (
+	"target_conversation_id" integer PRIMARY KEY,
+	"source_conversation_id" integer,
+	"source_type_at_publish" "conversation_type" NOT NULL,
+	"source_title_at_publish" text NOT NULL,
+	CONSTRAINT "conversation_link_distinct_source" CHECK ("target_conversation_id" <> "source_conversation_id"),
+	CONSTRAINT "conversation_link_source_type_check" CHECK ("source_type_at_publish" in ('gathering', 'polis'))
+);
+
 CREATE TABLE "conversation_moderation" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_moderation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"conversation_id" integer NOT NULL,
@@ -323,6 +334,7 @@ CREATE TABLE "conversation" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"project_id" integer NOT NULL,
+	"survey_revision_offset" integer DEFAULT 0 NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"deleted_at" timestamp(3),
 	"polis_config_id" integer UNIQUE,
@@ -421,6 +433,27 @@ CREATE TABLE "email" (
 	CONSTRAINT "email_recovery_reservation_check" CHECK ((("reserved_for_recovery" = false) or ("is_deleted" = true)))
 );
 
+CREATE TABLE "notification_opinion_vote" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_opinion_vote_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"notification_id" integer NOT NULL CONSTRAINT "notification_opinion_vote_notification_unique" UNIQUE,
+	"opinion_id" integer NOT NULL,
+	"conversation_id" integer NOT NULL,
+	"num_votes" integer DEFAULT 1 NOT NULL,
+	"is_seed" boolean DEFAULT false NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "notification_opinion_vote_positive_count" CHECK ("num_votes" >= 1)
+);
+
+CREATE TABLE "notification" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"slug_id" varchar(8) NOT NULL UNIQUE,
+	"user_id" uuid NOT NULL,
+	"is_read" boolean DEFAULT false NOT NULL,
+	"notification_type" "notification_type_enum" NOT NULL,
+	"security_key" varchar(64),
+	"created_at" timestamp(0) DEFAULT now() NOT NULL
+);
+
 CREATE TABLE "opinion_content" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_content_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL UNIQUE,
@@ -496,10 +529,12 @@ CREATE TABLE "opinion" (
 	"num_agrees" integer DEFAULT 0 NOT NULL,
 	"num_disagrees" integer DEFAULT 0 NOT NULL,
 	"num_passes" integer DEFAULT 0 NOT NULL,
+	"vote_notification_voter_high_water_mark" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	"last_reacted_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "opinion_source_owner_check" CHECK (((("author_id" is not null)) or ("is_seed" = true) or (("deleted_at" is not null)) or (("account_hidden_at" is not null)))),
+	CONSTRAINT "opinion_vote_notification_high_water_mark_check" CHECK ("vote_notification_voter_high_water_mark" >= 0),
 	CONSTRAINT "opinion_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null))))
 );
 
@@ -566,6 +601,7 @@ CREATE TABLE "polis_conversation_config" (
 	"allow_participant_statements" boolean DEFAULT true NOT NULL,
 	"analysis_data_generation" integer DEFAULT 0 NOT NULL,
 	"preferred_opinion_group_count" integer,
+	"facilitator_preference_revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2)
@@ -631,6 +667,16 @@ CREATE TABLE "project_organization_ownership" (
 	"organization_id" integer NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"deleted_at" timestamp(0)
+);
+
+CREATE TABLE "project_survey_revision" (
+	"project_id" integer,
+	"revision" integer,
+	"definition" jsonb,
+	"source_version" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"created_at" timestamp(3) DEFAULT now() NOT NULL,
+	CONSTRAINT "project_survey_revision_pkey" PRIMARY KEY("project_id","revision"),
+	CONSTRAINT "project_survey_revision_positive" CHECK ("revision" > 0)
 );
 
 CREATE TABLE "project" (
@@ -749,12 +795,17 @@ CREATE TABLE "ranking_item_content" (
 	"title" text NOT NULL,
 	"body" text,
 	"body_plain_text" text,
+	"content" text,
+	"content_plain_text" text,
+	"origin_kind" text,
 	"source_language_code" "spoken_language_code",
 	"source_raw_language_code" varchar(35),
 	"source_language_provider" "language_detection_provider",
 	"source_language_confidence" real,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "ranking_item_content_id_item_unique" UNIQUE("id","ranking_item_id"),
+	CONSTRAINT "ranking_item_origin_kind_check" CHECK ("origin_kind" in ('copy', 'adaptation')),
+	CONSTRAINT "ranking_item_document_pair_check" CHECK (((((("content" is null)) and (("content_plain_text" is null)))) or (((("content" is not null)) and (("content_plain_text" is not null)))))),
 	CONSTRAINT "ranking_item_content_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL))),
 	CONSTRAINT "ranking_item_content_body_plain_text_pair_check" CHECK ((("body" IS NULL AND "body_plain_text" IS NULL) OR ("body" IS NOT NULL AND "body_plain_text" IS NOT NULL)))
 );
@@ -792,7 +843,7 @@ CREATE TABLE "ranking_item" (
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "ranking_item_id_conversation_unique" UNIQUE("id","conversation_id"),
 	CONSTRAINT "ranking_item_source_owner_check" CHECK (((("author_id" is not null)) or ("is_seed" = true) or (("deleted_at" is not null)) or (("account_hidden_at" is not null)))),
-	CONSTRAINT "ranking_item_participant_moderation_check" CHECK (((("moderation" is null)) or ((("is_seed" = false) and ("moderation" in ('move', 'hide')))))),
+	CONSTRAINT "ranking_item_participant_moderation_check" CHECK (((("moderation" is null)) or ("moderation" = 'hide') or ((("is_seed" = false) and ("moderation" = 'move'))))),
 	CONSTRAINT "ranking_item_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null))))
 );
 
@@ -1034,6 +1085,8 @@ CREATE INDEX "conversation_email_update_delivery_history_idx" ON "conversation_e
 
 CREATE INDEX "conversation_email_update_creator_created_idx" ON "conversation_email_update" ("created_by_user_id","created_at");
 
+CREATE INDEX "conversation_link_source_idx" ON "conversation_link" ("source_conversation_id") WHERE ("source_conversation_id" is not null);
+
 CREATE UNIQUE INDEX "conversation_moderation_active_conversation_unique" ON "conversation_moderation" ("conversation_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "conversation_participant_user_idx" ON "conversation_participant" ("user_id");
@@ -1067,6 +1120,10 @@ CREATE UNIQUE INDEX "email_active_unique" ON "email" ("email") WHERE (("is_delet
 CREATE UNIQUE INDEX "email_active_primary_user_unique" ON "email" ("user_id") WHERE "type" = 'primary' AND "is_deleted" = false;
 
 CREATE INDEX "email_idx" ON "email" ("email");
+
+CREATE INDEX "notification_user_created_id_idx" ON "notification" ("user_id","created_at" DESC,"id" DESC);
+
+CREATE UNIQUE INDEX "notification_user_security_key_unique" ON "notification" ("user_id","security_key");
 
 CREATE UNIQUE INDEX "opinion_moderation_active_opinion_unique" ON "opinion_moderation" ("opinion_id") WHERE ("deleted_at" is null);
 
@@ -1139,6 +1196,8 @@ CREATE INDEX "realtime_event_outbox_topic_replay_idx" ON "realtime_event_outbox_
 CREATE UNIQUE INDEX "survey_answer_option_answer_option_active_uidx" ON "survey_answer_option" ("survey_answer_id","survey_question_option_id") WHERE "deleted_at" IS NULL;
 
 CREATE UNIQUE INDEX "survey_answer_response_question_active_uidx" ON "survey_answer" ("survey_response_id","survey_question_id") WHERE "deleted_at" IS NULL;
+
+CREATE INDEX "survey_config_conversation_history_idx" ON "survey_config" ("conversation_id","id");
 
 CREATE UNIQUE INDEX "survey_config_active_conversation_uidx" ON "survey_config" ("conversation_id") WHERE "deleted_at" IS NULL;
 

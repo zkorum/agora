@@ -35,7 +35,6 @@
           <PostMetadata
             :author-verified="false"
             :poster-user-name="conversationData.metadata.authorUsername"
-            :author-username="conversationData.metadata.authorUsername"
             :created-at="new Date(conversationData.metadata.createdAt)"
             :is-edited="conversationData.metadata.isEdited"
             :post-slug-id="conversationData.metadata.conversationSlugId"

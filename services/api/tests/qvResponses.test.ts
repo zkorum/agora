@@ -197,6 +197,8 @@ describe("QV explicit saved responses", () => {
                         rankingItemId: item.id,
                         conversationContentId: content.id,
                         title: `Proposal ${position}`,
+                        content: `Proposal ${position}`,
+                        contentPlainText: `Proposal ${position}`,
                         sourceLanguageCode: "en",
                     })
                     .returning(),
@@ -870,8 +872,8 @@ describe("QV explicit saved responses", () => {
     });
 
     it.each([false, true])(
-        "stages Live after survey withdrawal during the first tally only when eligibility changes (optional=%s)",
-        async (isOptional) => {
+        "stages Live after survey withdrawal during the first tally for required and optional questions (required=%s)",
+        async (isRequired) => {
             const f = await fixture();
             const conversationId = f.conversation.id;
             const conversationSlugId = f.conversation.slugId;
@@ -890,13 +892,12 @@ describe("QV explicit saved responses", () => {
                         conversationId,
                         now: request.now,
                         surveyConfig: {
-                            isOptional,
                             questions: [
                                 {
                                     questionType: "choice",
                                     choiceDisplay: "list",
                                     questionText: "Question",
-                                    isRequired: true,
+                                    isRequired,
                                     isPublicAggregateSuppressionEnabled: false,
                                     displayOrder: 0,
                                     constraints: {
@@ -962,7 +963,7 @@ describe("QV explicit saved responses", () => {
                 )
                 .orderBy(schema.qvCalculationTable.generation);
             expect(jobs.map((job) => job.generation)).toEqual(
-                isOptional ? [1] : [1, 2],
+                [1, 2],
             );
             await expect(
                 fetchQvResults({ db, conversationSlugId }),

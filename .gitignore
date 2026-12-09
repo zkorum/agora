@@ -18,8 +18,8 @@ private-keys/
 services/app-native
 services/python-bridge/
 
-# doc
-doc/.*
+# local documentation
+/doc/
 
 # local
 .local*

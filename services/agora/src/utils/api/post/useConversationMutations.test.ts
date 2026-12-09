@@ -14,7 +14,6 @@ import type {
   UpdateConversationRequest,
   UpdateConversationResponse,
 } from "src/shared/types/dto";
-import { Dto } from "src/shared/types/dto";
 import type {
   ConversationTypeConfig,
   ExtendedConversation,
@@ -40,10 +39,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn<() => Promise<ConversationDetail>>(),
   close: vi.fn<() => Promise<CloseConversationResponse>>(),
   open: vi.fn<() => Promise<OpenConversationResponse>>(),
-  results:
-    vi.fn<() => Promise<ReturnType<typeof Dto.qvResultsResponse.parse>>>(),
 }));
-vi.mock("./qv", () => ({ useQvApi: () => ({ results: mocks.results }) }));
 vi.mock("./postEdit", () => ({
   useBackendPostEditApi: () => ({ updateConversation: mocks.save }),
 }));
@@ -71,7 +67,6 @@ vi.mock("src/stores/language", async () => {
   };
 });
 
-import { getQvCalculationFrontier } from "./qvCalculationState";
 import {
   useCloseConversationMutation,
   useOpenConversationMutation,
@@ -82,7 +77,6 @@ import {
   type ConversationDetail,
   useConversationQuery,
 } from "./useConversationQuery";
-import { useQvResults } from "./useQvResults";
 
 const slug = "conv1234";
 const viewerScope = {
@@ -216,7 +210,6 @@ function mountMutation(config: ConversationTypeConfig) {
         open: ReturnType<typeof useOpenConversationMutation>;
       }
     | undefined;
-  let qvResults: ReturnType<typeof useQvResults> | undefined;
   const app = createApp({
     setup() {
       mutation = useUpdateConversationMutation();
@@ -224,12 +217,6 @@ function mountMutation(config: ConversationTypeConfig) {
         close: useCloseConversationMutation(),
         open: useOpenConversationMutation(),
       };
-      if (
-        config.conversationType === "prioritizing" &&
-        config.prioritizationType === "qv"
-      ) {
-        qvResults = useQvResults(slug);
-      }
       const query = useConversationQuery({
         conversationSlugId: slug,
         enabled: () => auth.isLoggedIn,
@@ -269,7 +256,6 @@ function mountMutation(config: ConversationTypeConfig) {
     legacy,
     other,
     auth,
-    qvResults,
   };
 }
 
@@ -292,84 +278,6 @@ function request(
 }
 
 describe("conversation lifecycle freshness", () => {
-  it.each(["close", "open"] as const)(
-    "reconciles a failed %s despite fresh ready results and preserves newer cache updates",
-    async (operation) => {
-      mocks.results.mockResolvedValue(
-        Dto.qvResultsResponse.parse({
-          status: "ready",
-          generation: 1,
-          calculationId: "00000000-0000-4000-8000-000000000003",
-          capturedAt: new Date(),
-          participantCount: 1,
-          items: [],
-        })
-      );
-      const { lifecycle, queryClient, qvResults } = mountMutation({
-        conversationType: "prioritizing",
-        prioritizationType: "qv",
-        creditPricing: "quadratic",
-        allowOpposition: true,
-      });
-      await vi.waitFor(() =>
-        expect(qvResults?.ready.value?.status).toBe("ready")
-      );
-      // Let the generation-key switch settle before checking request counts.
-      await vi.waitFor(() =>
-        expect(qvResults?.query.isFetching.value).toBe(false)
-      );
-      const readsBefore = mocks.results.mock.calls.length;
-      const response = Promise.withResolvers<{ success: true }>();
-      const refreshed = Promise.withResolvers<ConversationDetail>();
-      mocks.fetch.mockReturnValue(refreshed.promise);
-      mocks[operation].mockReturnValue(response.promise);
-      const saving = lifecycle[operation].mutateAsync({
-        conversationSlugId: slug,
-      });
-      const rejected = expect(saving).rejects.toThrow("Offline");
-      await vi.waitFor(() => expect(mocks[operation]).toHaveBeenCalledOnce());
-      expect(qvResults?.ready.value).toBeUndefined();
-      queryClient.setQueryData<ConversationDetail>(key, (data) =>
-        data === undefined
-          ? data
-          : {
-              ...data,
-              conversationData: {
-                ...data.conversationData,
-                metadata: {
-                  ...data.conversationData.metadata,
-                  participantCount: 7,
-                },
-                interaction: {
-                  ...data.conversationData.interaction,
-                  conversationCapabilities: {
-                    ...data.conversationData.interaction
-                      .conversationCapabilities,
-                    canEdit: false,
-                  },
-                },
-              },
-            }
-      );
-      response.reject(new Error("Offline"));
-      await rejected;
-      expect(
-        queryClient.getQueryData<ConversationDetail>(key)?.conversationData
-          .metadata.participantCount
-      ).toBe(7);
-      expect(
-        queryClient.getQueryData<ConversationDetail>(key)?.conversationData
-          .interaction.conversationCapabilities.canEdit
-      ).toBe(false);
-      await vi.waitFor(() => {
-        expect(mocks.results.mock.calls.length).toBeGreaterThan(readsBefore);
-        expect(qvResults?.ready.value?.status).toBe("ready");
-        expect(
-          getQvCalculationFrontier({ queryClient, slug }).requiresFreshRead
-        ).toBe(false);
-      });
-    }
-  );
   it.each(["close", "open"] as const)(
     "refreshes server permissions after %s without inventing the reverse permission",
     async (operation) => {
@@ -590,7 +498,7 @@ describe("conversation presentation edits", () => {
       const response = Promise.withResolvers<UpdateConversationResponse>();
       mocks.save.mockReturnValue(response.promise);
       const saving = mutation.mutateAsync(
-        request({ ...config, comparisonMethod: "pairwise" })
+        request({ conversationType: "polis", votingPresentation: "list" })
       );
       await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
       if (signOut) {

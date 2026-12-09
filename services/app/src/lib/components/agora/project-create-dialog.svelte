@@ -1,33 +1,41 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
 
   import type { ProjectsApi } from "#lib/api/agora/projects.js";
-  import closeIconAsset from "#lib/assets/agora/project-creation/close.svg";
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import {
     type CreateProjectInput,
     createProjectInputSchema,
     createProjectSlug,
     type ProjectLanguageCode,
     projectLanguageSchema,
-    projectTargetLanguageLimit,
+    projectTitleSchema,
     type WorkspaceProject,
   } from "$logic/agora/project-creation.js";
   import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
+  import AdaptiveSingleSelect from "$ui/shared/adaptive-single-select.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
+  import RequiredFieldsNote from "$ui/shared/required-fields-note.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
 
+  import EditorDialog from "./editor-dialog.svelte";
   import ProjectAccessFields from "./project-access-fields.svelte";
+  import {
+    getNativeEmailTypeMismatch,
+    validateProjectForm,
+  } from "./project-form-validation.js";
   import ProjectLanguageFields from "./project-language-fields.svelte";
   import {
     getActiveProjectLocalizationDrafts,
     getProjectBodyEditorFeedback,
+    getProjectLocalizationRows,
   } from "./project-presentation.js";
   import ProjectSectionNavigation from "./project-section-navigation.svelte";
+  import ProjectValidationSummary from "./project-validation-summary.svelte";
+  import { createSettingsSectionScroller } from "./settings-section-scroller.js";
 
   let {
     api,
@@ -45,11 +53,14 @@
   let projectTitle = $state("");
   let body = $state("");
   const bodyStatus = $derived(getProjectBodyStatus(body));
-  let showRequiredBodyErrors = $state(false);
+  let attempted = $state(false);
   let ownerOrganizationSlug = $state<string | undefined>();
+  let initialOwner = $state<string>();
+  let ownerItems = $state.raw<{ value: string; label: string }[]>([]);
   let authentication = $state<CreateProjectInput["authentication"]>("guest");
   let emailUpdates = $state<CreateProjectInput["emailUpdates"]>("off");
   let contactEmail = $state("");
+  let emailTypeMismatch = $state(false);
   let targetLanguageCodes = $state<ProjectLanguageCode[]>([]);
   let dynamicTranslationEnabled = $state(false);
   let localizationDrafts = $state(
@@ -60,29 +71,107 @@
     })),
   );
   let optionsStatus = $state<"loading" | "ready" | "error">("loading");
-  let submitting = $state(false);
-  let error = $state<string | undefined>();
-  let activeSection = $state("details");
-  let panel: HTMLFieldSetElement | undefined;
-  const direction = $derived(
-    dir ?? (["ar", "fa", "he"].includes(getLocale()) ? "rtl" : "ltr"),
+  const localizationRows = $derived(
+    getProjectLocalizationRows(localizationDrafts),
   );
-  const navigation = $derived([
+  let activeLocalizations = $derived(
+    getActiveProjectLocalizationDrafts({
+      drafts: localizationRows,
+      targetLanguageCodes,
+      dynamicTranslationEnabled,
+    }),
+  );
+  const email = $derived(emailUpdates === "ask" ? contactEmail : undefined);
+  const input = $derived({
+    ownerOrganizationSlugs: ownerOrganizationSlug
+      ? [ownerOrganizationSlug]
+      : [],
+    projectTitle,
+    body,
+    authentication,
+    emailUpdates,
+    contact: email === undefined ? undefined : { email },
+    languageSettings: { targetLanguageCodes, dynamicTranslationEnabled },
+    contentLocalizations: activeLocalizations
+      .filter(({ translationRequired }) => translationRequired)
+      .map(({ draft }) => ({ ...draft })),
+  });
+  const dirty = $derived(
+    projectTitle !== "" ||
+      ownerOrganizationSlug !== initialOwner ||
+      bodyStatus.html !== "" ||
+      bodyStatus.failure !== undefined ||
+      authentication !== "guest" ||
+      emailUpdates !== "off" ||
+      contactEmail !== "" ||
+      targetLanguageCodes.length > 0 ||
+      dynamicTranslationEnabled ||
+      localizationRows.some(
+        ({ draft, status }) =>
+          draft.projectTitle !== "" ||
+          status.html !== "" ||
+          status.failure !== undefined,
+      ),
+  );
+  let submitting = $state(false);
+  const validation = $derived.by(() => {
+    if (!attempted) return undefined;
+    return validateProjectForm({
+      id,
+      navigation,
+      projectTitle,
+      bodyStatus,
+      contactEmail: email,
+      emailRequired: emailUpdates === "ask",
+      emailTypeMismatch,
+      emailSection: "email",
+      localizations: activeLocalizations,
+      targetLanguageCodes,
+    });
+  });
+  let failure = $state.raw<{
+    input: typeof input;
+    message: string;
+  }>();
+  const error = $derived.by(() => {
+    if (!failure) return undefined;
+    return failure.input === input ? failure.message : undefined;
+  });
+  type NavigationSection = "details" | "authentication" | "email" | "languages";
+  let activeSection = $state<NavigationSection>("details");
+  const direction = $derived(dir ?? getTextDirection());
+  let retired = false;
+  onDestroy(() => {
+    retired = true;
+  });
+  const navigation: { id: NavigationSection; label: string }[] = $derived([
     { id: "details", label: m.project_create_details() },
     { id: "authentication", label: m.project_create_authentication() },
     { id: "email", label: m.project_create_email_updates() },
     { id: "languages", label: m.project_create_languages() },
   ]);
+  const scroller = createSettingsSectionScroller<NavigationSection>({
+    id,
+    sections: () => navigation,
+    onActiveChange: (section) => {
+      activeSection = section;
+    },
+  });
 
   async function loadOptions(): Promise<void> {
     optionsStatus = "loading";
     try {
       const options = await api.getCreationOptions();
+      ownerItems = options.organizations.map((org) => ({
+        value: org.organizationSlug,
+        label: org.name,
+      }));
       ownerOrganizationSlug = options.organizations.find(
         (organization) =>
           organization.organizationSlug ===
           options.defaultOwnerOrganizationSlug,
       )?.organizationSlug;
+      initialOwner = ownerOrganizationSlug;
       optionsStatus = "ready";
     } catch {
       optionsStatus = "error";
@@ -93,53 +182,13 @@
     void loadOptions();
   });
 
-  function goToSection(section: string): void {
-    if (!panel) return;
-    const target = panel.querySelector<HTMLElement>(
-      `#${CSS.escape(`${id}-${section}`)}`,
-    );
-    if (!target) return;
-    panel.scrollTo({
-      top:
-        panel.scrollTop +
-        target.getBoundingClientRect().top -
-        panel.getBoundingClientRect().top -
-        12,
-    });
-  }
-
-  function trackPanel(node: HTMLFieldSetElement): () => void {
-    panel = node;
-    const sections = Array.from(
-      node.querySelectorAll<HTMLElement>("[data-section]"),
-    );
-    let frame = 0;
-    function update(): void {
-      frame = 0;
-      const top = node.getBoundingClientRect().top + 24;
-      let current = sections.at(0);
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top > top) break;
-        current = section;
-      }
-      if (node.scrollHeight - node.clientHeight - node.scrollTop <= 1)
-        current = sections.at(-1);
-      activeSection = current?.dataset.section ?? "details";
-    }
-    function scheduleUpdate(): void {
-      if (!frame) frame = requestAnimationFrame(update);
-    }
-    node.addEventListener("scroll", scheduleUpdate, { passive: true });
-    return () => {
-      node.removeEventListener("scroll", scheduleUpdate);
-      if (frame) cancelAnimationFrame(frame);
-      panel = undefined;
-    };
-  }
-
-  async function focusBody(fieldId: string): Promise<void> {
+  async function focusInvalid(target: {
+    section: NavigationSection;
+    targetId: string;
+  }) {
     await tick();
-    panel?.querySelector<HTMLElement>(`#${CSS.escape(fieldId)}`)?.focus();
+    if (!submitting && !scroller.reveal(target))
+      scroller.reveal({ section: target.section });
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
@@ -150,29 +199,18 @@
       ownerOrganizationSlug === undefined
     )
       return;
-    error = undefined;
-    if (bodyStatus.failure !== undefined) {
-      await focusBody(`${id}-body`);
+    failure = undefined;
+    emailTypeMismatch = getNativeEmailTypeMismatch(event.currentTarget);
+    attempted = true;
+    if (validation?.sections[0]) {
+      await focusInvalid(validation.sections[0]);
       return;
     }
-    const activeLocalizations = getActiveProjectLocalizationDrafts({
-      drafts: localizationDrafts,
-      targetLanguageCodes,
-      dynamicTranslationEnabled,
-      hasOriginalBody: bodyStatus.html !== "",
-    });
-    const invalidLocalization = activeLocalizations.find(
-      ({ status, bodyMissing }) => status.failure !== undefined || bodyMissing,
-    );
-    if (invalidLocalization) {
-      showRequiredBodyErrors = true;
-      await focusBody(`${id}-body-${invalidLocalization.draft.languageCode}`);
-      return;
-    }
+    const submittedInput = input;
     let createdProject: WorkspaceProject | undefined;
-    submitting = true;
     try {
-      const parsed = createProjectInputSchema.safeParse({
+      const data = createProjectInputSchema.parse({
+        ...submittedInput,
         projectSlug: createProjectSlug({
           title: projectTitle,
           uniquePart: Array.from(
@@ -180,113 +218,111 @@
             (byte) => byte.toString(16).padStart(2, "0"),
           ).join(""),
         }),
-        projectTitle,
-        body,
-        ownerOrganizationSlugs: [ownerOrganizationSlug],
-        authentication,
-        emailUpdates,
-        contact: emailUpdates === "ask" ? { email: contactEmail } : undefined,
-        languageSettings: {
-          targetLanguageCodes,
-          dynamicTranslationEnabled,
-        },
-        contentLocalizations: activeLocalizations
-          .filter(({ translationRequired }) => translationRequired)
-          .map(({ draft }) => draft),
       });
-      if (!parsed.success) {
-        const paths = parsed.error.issues.map((issue) => issue.path[0]);
-        error = paths.includes("contact")
-          ? m.project_create_contact_details_invalid()
-          : paths.includes("contentLocalizations")
-            ? m.project_create_localization_invalid()
-            : paths.includes("languageSettings")
-              ? m.project_create_language_limit({
-                  limit: projectTargetLanguageLimit,
-                })
-              : m.project_create_invalid();
-        return;
-      }
-      const result = await api.create(parsed.data);
+      submitting = true;
+      const result = await api.create(data);
       if (!result.success) {
-        error =
-          result.reason === "organization_not_allowed"
-            ? m.project_create_organization_error()
-            : m.project_create_slug_error();
+        failure = {
+          input: submittedInput,
+          message:
+            result.reason === "organization_not_allowed"
+              ? m.project_create_organization_error()
+              : m.project_create_slug_error(),
+        };
         return;
       }
       createdProject = result.project;
     } catch {
-      error = m.project_create_error();
+      failure = { input: submittedInput, message: m.project_create_error() };
     } finally {
       submitting = false;
+      if (error) {
+        await tick();
+        document.getElementById(`${id}-save-error`)?.focus();
+      }
     }
-    if (createdProject) {
+    if (createdProject && !retired) {
       open = false;
       await oncreated(createdProject);
     }
   }
 </script>
 
-<Dialog
+<EditorDialog
+  {dirty}
+  busy={submitting}
   title={m.project_create_title()}
   description={m.project_create_description()}
   variant="settings"
   closeLabel={m.project_create_close()}
   dir={direction}
-  bind:open={
-    () => open,
-    (value: boolean) => {
-      if (!submitting) open = value;
-    }
-  }
+  bind:open
 >
-  {#snippet closeIcon()}<img src={closeIconAsset} alt="" />{/snippet}
   <form
+    novalidate
     id={`${id}-form`}
     onsubmit={submit}
     aria-busy={submitting}
     class="
-      flex h-full min-w-0 items-start gap-4 [--avatar-detail-display:none]
-      [--avatar-gap:0.75rem] [--avatar-name-size:1rem] [--field-font-size:1rem]
-      [--field-padding:17px] [--field-radius:0.75rem]
+      relative flex h-full min-w-0 items-start gap-4 [--field-padding:17px]
+      [--field-radius:0.75rem]
       max-sm:flex-col
     "
   >
     <ProjectSectionNavigation
       {id}
+      dir={direction}
       label={m.project_create_title()}
       sections={navigation}
       active={activeSection}
-      onSelect={goToSection}
+      onSelect={(section: NavigationSection) => {
+        scroller.reveal({ section });
+      }}
     />
     <fieldset
       class="
-        flex max-h-full min-h-0 min-w-0 flex-1 flex-col gap-7 overflow-y-auto
-        overscroll-contain rounded-2xl border border-sky-lighter bg-sky-white
-        p-7
+        flex max-h-full min-h-0 min-w-0 flex-1 scroll-pt-3 flex-col gap-7
+        overflow-y-auto overscroll-contain rounded-2xl border border-sky-lighter
+        bg-sky-white p-7
         max-sm:w-full max-sm:px-4 max-sm:py-5
       "
       disabled={submitting}
-      {@attach trackPanel}
+      {@attach scroller.attach}
     >
       <section
         class="flex shrink-0 scroll-mt-3 flex-col gap-6"
         id={`${id}-details`}
-        data-section="details"
+        aria-labelledby={`${id}-details-heading`}
+        tabindex="-1"
       >
-        <h2 class="m-0 text-lg/6 font-semibold text-ink-darker">
+        <h2
+          id={`${id}-details-heading`}
+          class="m-0 text-lg/6 font-semibold text-ink-darker"
+        >
           {m.project_create_details()}
         </h2>
+        <RequiredFieldsNote />
+        {#if optionsStatus === "ready" && ownerItems.length}
+          <AdaptiveSingleSelect
+            dir={direction}
+            label={m.org_managing()}
+            placeholder={m.project_create_choose_organization()}
+            hint={m.org_owner_hint()}
+            items={ownerItems}
+            bind:value={ownerOrganizationSlug}
+            disabled={submitting}
+            required
+          />
+        {/if}
         <Field
           label={m.project_create_name()}
           bind:value={projectTitle}
+          error={validation?.errors.get(`${id}-name`)}
           placeholder={m.project_create_name_placeholder()}
           inputProps={{
+            id: `${id}-name`,
             required: true,
-            maxlength:
-              createProjectInputSchema.shape.projectTitle.maxLength ??
-              undefined,
+            maxlength: projectTitleSchema.maxLength ?? undefined,
           }}
         />
         <RichTextEditor
@@ -309,13 +345,15 @@
         bind:authentication
         bind:emailUpdates
         bind:contactEmail
+        bind:emailTypeMismatch
+        contactEmailError={validation?.errors.get(`${id}-contact-email`)}
         showContactEmail={false}
         contactEmailRequired={emailUpdates === "ask"}
       />
       <section
         id={`${id}-languages`}
-        data-section="languages"
         aria-labelledby={`${id}-languages-heading`}
+        tabindex="-1"
         class="
           flex shrink-0 scroll-mt-3 flex-col gap-6 border-t border-sky-lighter
           pt-7
@@ -326,22 +364,26 @@
           {direction}
           disabled={submitting}
           hasOriginalBody={bodyStatus.html !== ""}
-          {showRequiredBodyErrors}
+          errors={validation?.errors}
           bind:targetLanguageCodes
           bind:dynamicTranslationEnabled
-          bind:localizationDrafts
+          bind:activeLocalizations
         />
       </section>
-      <p class="m-0 shrink-0 text-[13px] leading-[1.4] text-ink-light">
-        {m.project_create_defaults_notice()}
-      </p>
     </fieldset>
   </form>
-  {#snippet footer()}
+  {#snippet footer(requestClose)}
     <div class="flex min-w-0 flex-1 flex-col gap-2">
+      <ProjectValidationSummary
+        sections={validation?.sections ?? []}
+        disabled={submitting}
+        onSelect={focusInvalid}
+      />
       {#if error}<p
           class="m-0 text-sm leading-[1.4] text-red-darkest"
           role="alert"
+          tabindex="-1"
+          id={`${id}-save-error`}
         >
           {error}
         </p>{/if}
@@ -375,7 +417,7 @@
           variant="neutral"
           size="control"
           disabled={submitting}
-          onclick={() => (open = false)}>{m.project_create_cancel()}</Button
+          onclick={requestClose}>{m.project_create_cancel()}</Button
         >
         <Button
           variant="solid"
@@ -394,4 +436,4 @@
       </div>
     </div>
   {/snippet}
-</Dialog>
+</EditorDialog>

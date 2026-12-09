@@ -9,26 +9,6 @@ export type ComparisonSelection =
   | { kind: "best"; best: string }
   | { kind: "comparison"; best: string; worst: string };
 
-export function isPairwiseCandidateSet(
-  candidates: readonly string[]
-): candidates is readonly [string, string] {
-  return candidates.length === 2 && candidates[0] !== candidates[1];
-}
-
-export function selectPairwiseComparison({
-  candidates,
-  best,
-}: {
-  candidates: readonly string[];
-  best: string;
-}): Extract<ComparisonSelection, { kind: "comparison" }> | undefined {
-  if (!isPairwiseCandidateSet(candidates)) return undefined;
-  const [first, second] = candidates;
-  if (best === first) return { kind: "comparison", best, worst: second };
-  if (best === second) return { kind: "comparison", best, worst: first };
-  return undefined;
-}
-
 export function reconcileComparisonItems({
   instance,
   items,

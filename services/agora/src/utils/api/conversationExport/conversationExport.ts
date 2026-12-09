@@ -121,7 +121,7 @@ export function useBackendConversationExportApi() {
   async function fetchExportReadiness(
     conversationSlugId: string
   ): Promise<GetExportReadinessResponse> {
-    const params = { conversationSlugId };
+    const params = { conversationSlugId, includePermissions: true };
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1ConversationExportReadinessPost(
         params

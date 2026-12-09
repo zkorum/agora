@@ -32,6 +32,9 @@ test.each([
     const runtime = await createProjectsRuntime({ mockDelayMs: 0 });
     expect(runtime !== undefined).toBe(expected);
     if (runtime) {
+      expect((await runtime.api.getCreationOptions()).organizations).toEqual(
+        [],
+      );
       expect(await runtime.api.loadWorkspace()).toMatchObject({
         projects: [
           {

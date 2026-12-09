@@ -15,11 +15,9 @@ import {
   zodPolisVotingPresentation,
   zodPreferredOpinionGroupCount,
   zodProjectSlug,
-  zodQvConversationTypeConfig,
   zodRankingConversationTypeConfig,
   zodSupportedParticipantStatements,
   zodSurveyConfig,
-  zodUnsupportedParticipantStatements,
 } from "src/shared/types/zod";
 import { isValidPolisUrl } from "src/shared/utils/polis";
 import { z } from "zod";
@@ -103,15 +101,6 @@ const zodConversationDraftBase = z.object({
   inheritProjectLanguages: z.boolean().default(false),
   conversationEmailUpdateEnabledOverride: z.boolean().optional(),
   seedOpinions: z.array(z.string()),
-  qvStatements: z
-    .array(
-      z.object({
-        localKey: z.string(),
-        title: z.string(),
-        description: z.string(),
-      })
-    )
-    .default([]),
   aiSuggestionDraftId: z.uuid().default(uid),
 
   // Publishing options
@@ -153,7 +142,7 @@ export const zodSerializableConversationDraft = z.preprocess(
             ...val,
             conversationType: "prioritizing",
             prioritizationType: "comparisons",
-            comparisonMethod: "bws",
+            comparisonMethod: "rankingMode" in val ? val.rankingMode : "bws",
           }
         : val;
     if (
@@ -188,23 +177,15 @@ export const zodSerializableConversationDraft = z.preprocess(
       }),
       votingPresentation: zodPolisVotingPresentation.default("list"),
     }),
-    z.discriminatedUnion("prioritizationType", [
-      zodConversationDraftBase
-        .extend(zodRankingConversationTypeConfig.shape)
-        .extend({
-          participantStatements: zodSupportedParticipantStatements.default({
-            supported: true,
-            enabled: false,
-          }),
+    zodConversationDraftBase
+      .extend(zodRankingConversationTypeConfig.shape)
+      .extend({
+        comparisonMethod: z.literal("bws"),
+        participantStatements: zodSupportedParticipantStatements.default({
+          supported: true,
+          enabled: false,
         }),
-      zodConversationDraftBase
-        .extend(zodQvConversationTypeConfig.shape)
-        .extend({
-          participantStatements: zodUnsupportedParticipantStatements.default({
-            supported: false,
-          }),
-        }),
-    ]),
+      }),
   ])
 );
 

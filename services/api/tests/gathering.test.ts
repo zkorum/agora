@@ -799,7 +799,6 @@ describe("Gathering backend", () => {
         for (const sortAlgorithm of ["new", "following"]) {
             const feed = await selectFeedCandidates({
                 db,
-                viewerId: undefined,
                 purpose: "head",
                 request: Dto.fetchFeedRequest.parse({
                     sortAlgorithm,
@@ -809,6 +808,20 @@ describe("Gathering backend", () => {
             expect(
                 feed.rows.some((row) => row.slugId === f.conversationSlugId),
             ).toBe(true);
+            const filtered = await selectFeedCandidates({
+                db,
+                purpose: "head",
+                request: Dto.fetchFeedRequest.parse({
+                    sortAlgorithm,
+                    cursor: null,
+                    polisAndBwsOnly: true,
+                }),
+            });
+            expect(
+                filtered.rows.some(
+                    (row) => row.slugId === f.conversationSlugId,
+                ),
+            ).toBe(false);
         }
     });
     it("allows concurrent readers while preserving the lifecycle lock boundary", async () => {

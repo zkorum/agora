@@ -15,11 +15,29 @@
   const seo = $derived(page.data.seo);
   const isResources = $derived(/\/resources(\/|$)/.test(page.url.pathname));
   const isAgora = $derived(page.route.id?.startsWith("/(agora)/") ?? false);
-  const title = $derived(seo?.title ?? m.meta_title());
+  const isActivityPreview = $derived(page.route.id === "/activity-preview");
+  const title = $derived(
+    isActivityPreview
+      ? m.activity_preview_title()
+      : (seo?.title ?? m.meta_title()),
+  );
   const description = $derived(seo?.description ?? m.meta_description());
   const ogType = $derived(seo?.ogType ?? "website");
   const ogImage = $derived(seo?.ogImage ?? DEFAULT_OG_IMAGE);
   const ogImageType = $derived(seo?.ogImageType ?? "image/png");
+
+  function skipToContent(event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    const main = document.getElementById("main-content");
+    if (!main) return;
+    // Keep this a focus change, not a navigation (notably on gated routes).
+    event.preventDefault();
+    main.focus({ preventScroll: true });
+    // The workspace scrolls inside main; the public site scrolls the page.
+    main.scrollTo({ top: 0, behavior: "instant" });
+    main.scrollIntoView({ block: "start", behavior: "instant" });
+  }
 </script>
 
 <svelte:head>
@@ -77,7 +95,21 @@
   <link rel="alternate" hreflang="x-default" href={page.url.pathname} />
 </svelte:head>
 
-{#if isAgora}
+{#if !isActivityPreview}
+  <a
+    href="#main-content"
+    onclick={skipToContent}
+    class="
+      sr-only
+      focus:not-sr-only focus:fixed focus:inset-s-3 focus:top-3 focus:z-60
+      focus:rounded-md focus:bg-sky-white focus:px-4 focus:py-2
+      focus:font-semibold focus:text-ink-dark focus:outline-2
+      focus:outline-primary-base
+    ">{m.nav_skip_to_content()}</a
+  >
+{/if}
+
+{#if isAgora || isActivityPreview}
   {@render children()}
 {:else}
   <div
@@ -90,7 +122,7 @@
       hideOnScroll={true}
       variant={isResources ? "resources" : "default"}
     />
-    <main class="flex-1 pt-24">
+    <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
       {@render children()}
     </main>
     <Footer showFunding={!isResources} />

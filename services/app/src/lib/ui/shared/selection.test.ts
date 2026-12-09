@@ -5,10 +5,9 @@ import type Combobox from "./combobox.svelte";
 import type Select from "./select.svelte";
 import {
   type ComboboxProps,
-  filterSelectionItems,
+  createSelectionSearch,
   findSelectionItem,
   getSelectionItems,
-  normalizeSelectionSearch,
   resolveMultipleSelectionChange,
   resolveSingleSelectionChange,
   type SelectProps,
@@ -237,34 +236,23 @@ describe("selection contracts", () => {
 });
 
 describe("selection search", () => {
+  const search = createSelectionSearch(items);
+
   test("normalizes whitespace, case and accents without changing visible labels", () => {
-    expect(normalizeSelectionSearch("  FRANÇAIS  ")).toBe("francais");
-    expect(filterSelectionItems({ items, query: "francais" })).toEqual([
-      items[0],
-    ]);
+    expect(search("  FRANCAIS  ")).toEqual([items[0]]);
     expect(items[0]?.label).toBe("Français");
   });
 
   test("searches aliases, descriptions and native-script labels", () => {
-    expect(filterSelectionItems({ items, query: "french fr" })).toEqual([
-      items[0],
-    ]);
-    expect(filterSelectionItems({ items, query: "Japanese" })).toEqual([
-      items[1],
-    ]);
-    expect(filterSelectionItems({ items, query: "日本語" })).toEqual([
-      items[1],
-    ]);
-    expect(filterSelectionItems({ items, query: "spanish language" })).toEqual([
-      items[2],
-    ]);
+    expect(search("french fr")).toEqual([items[0]]);
+    expect(search("Japanese")).toEqual([items[1]]);
+    expect(search("日本語")).toEqual([items[1]]);
+    expect(search("spanish language")).toEqual([items[2]]);
   });
 
   test("empty search keeps canonical options and no match returns an empty result", () => {
-    expect(filterSelectionItems({ items, query: "   " })).toBe(items);
-    expect(
-      filterSelectionItems({ items, query: "unavailable-language" }),
-    ).toEqual([]);
-    expect(filterSelectionItems({ items: [], query: "French" })).toEqual([]);
+    expect(search("   ")).toBe(items);
+    expect(search("unavailable-language")).toEqual([]);
+    expect(createSelectionSearch([])("French")).toEqual([]);
   });
 });

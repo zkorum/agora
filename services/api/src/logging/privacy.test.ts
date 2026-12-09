@@ -36,6 +36,37 @@ function captureServer() {
 }
 
 describe("API logging privacy", () => {
+    it("emits generation totals without source text, model payloads or identifiers", async () => {
+        const capture = captureServer();
+        try {
+            const totals = {
+                outcome: "retry",
+                reason: "provider_unavailable",
+                calls: 2,
+                reservedTokens: 11000,
+                attemptCount: 1,
+                ageMs: 5123,
+            };
+            capture.server.log.info(
+                {
+                    gatheringToPolis: {
+                        ...totals,
+                        answer: "private-answer",
+                        draftId: "private-draft",
+                        providerResponse: "private-provider",
+                    },
+                },
+                "Gathering-to-Polis generation",
+            );
+            expect(capture.records()[0]).toMatchObject({
+                gatheringToPolis: totals,
+                msg: "Gathering-to-Polis generation",
+            });
+            expect(capture.lines.join("")).not.toContain("private-");
+        } finally {
+            await capture.server.close();
+        }
+    });
     it("preserves the registered explicit replica-routing message", async () => {
         const capture = captureServer();
         try {

@@ -28,6 +28,7 @@ import {
     conversationTranslationTargetLanguageTable,
     conversationViewSnapshotTable,
     organizationTable,
+    projectOrganizationAttributionTable,
     projectContactTable,
     projectExternalOrganizationTable,
     projectTable,
@@ -46,6 +47,11 @@ import {
 import { fetchConversationDisplayCountsByConversationId } from "../src/service/conversationDisplayCounts.js";
 import { isProjectIndexable } from "../src/service/conversationIndexing.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import {
+    fetchExploreOrganization,
+    fetchExploreOrganizations,
+    searchExploreDirectory,
+} from "../src/service/exploreDirectory.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -86,7 +92,7 @@ describe("project published participation counts", () => {
     }, 120_000);
 
     beforeEach(async () => {
-        await db.execute(sql`TRUNCATE project_contact, project_external_organization,
+        await db.execute(sql`TRUNCATE project_contact, project_external_organization, project_organization_attribution,
             organization, conversation, conversation_view_snapshot,
             ranking_conversation_config, ranking_conversation_stats_snapshot,
             comparison_analysis_close, conversation_analysis_close, project,
@@ -172,6 +178,140 @@ describe("project published participation counts", () => {
         }
         return row.id;
     }
+
+    it("lists each publicly credited project once and keeps unlisted projects and activities out of discovery", async () => {
+        await db.insert(organizationTable).values({
+            slug: "council",
+            displayName: "Council",
+            defaultLanguageCode: "en",
+            directoryVisibility: "listed",
+            isFullImagePath: false,
+        });
+        await db.insert(projectOrganizationAttributionTable).values([
+            { projectId: 1, organizationId: 1, role: "project_owner" },
+            { projectId: 1, organizationId: 1, role: "partner" },
+            { projectId: 2, organizationId: 1, role: "sponsor" },
+        ]);
+        await db
+            .update(projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(projectTable.id, 2));
+        await addConversation({ slugId: "1" });
+        await addConversation({ slugId: "2", isIndexed: false });
+        const context = {
+            db,
+            displayLanguage: "en",
+            baseImageServiceUrl: "https://example.org",
+        } as const;
+        const page = await fetchExploreOrganization({
+            ...context,
+            organizationSlug: "council",
+        });
+        expect(page?.organization.projectCount).toBe(1);
+        expect(page?.projects).toMatchObject([
+            {
+                projectSlug: "test-project",
+                conversationCount: 1,
+                credits: [
+                    { organizationSlug: "council", role: "project_owner" },
+                    { organizationSlug: "council", role: "partner" },
+                ],
+            },
+        ]);
+        const results = await searchExploreDirectory({
+            ...context,
+            query: "council",
+            tab: "all",
+        });
+        expect(results.projects).toEqual(page?.projects);
+        await db
+            .update(organizationTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(organizationTable.id, 1));
+        expect(
+            await fetchExploreOrganization({
+                ...context,
+                organizationSlug: "council",
+            }),
+        ).toBeUndefined();
+        const hidden = await searchExploreDirectory({
+            ...context,
+            query: "council",
+            tab: "all",
+        });
+        expect(hidden.projects).toEqual([]);
+        expect(hidden.organizations).toEqual([]);
+    });
+
+    it("searches only the displayed project description, including an intentionally empty translation", async () => {
+        await db
+            .update(projectContentTable)
+            .set({
+                body: "<p>Community garden</p>",
+                bodyPlainText: "Community garden",
+            })
+            .where(eq(projectContentTable.id, 1));
+        await db.insert(projectContentTranslationTable).values({
+            projectContentId: 1,
+            displayLanguageCode: "en",
+            sourceKind: "manual",
+            translatedTitle: "Neighbourhood meeting",
+        });
+        const context = {
+            db,
+            displayLanguage: "en",
+            baseImageServiceUrl: "https://example.org/",
+            tab: "projects",
+        } as const;
+        const byTitle = await searchExploreDirectory({
+            ...context,
+            query: "neighbourhood",
+        });
+        expect(
+            byTitle.projects.map(({ projectSlug, description }) => ({
+                projectSlug,
+                description,
+            })),
+        ).toEqual([{ projectSlug: "test-project", description: undefined }]);
+        expect(
+            (await searchExploreDirectory({ ...context, query: "garden" }))
+                .projects,
+        ).toEqual([]);
+    });
+
+    it("continues the organizations list in the same localized alphabetical order as its first page", async () => {
+        const names = [
+            { slug: "ecole", displayName: "École" },
+            ...Array.from({ length: 24 }, (_, i) => ({
+                slug: `zebra-${String(i).padStart(2, "0")}`,
+                displayName: "Zèbre",
+            })),
+        ];
+        await db.insert(organizationTable).values(
+            names.map<typeof organizationTable.$inferInsert>((name) => ({
+                ...name,
+                defaultLanguageCode: "fr",
+                directoryVisibility: "listed",
+                isFullImagePath: false,
+            })),
+        );
+        const context = {
+            db,
+            displayLanguage: "fr",
+            baseImageServiceUrl: "https://example.org/",
+        } as const;
+        const first = await fetchExploreOrganizations(context);
+        expect(first.organizations[0]?.organizationSlug).toBe("ecole");
+        expect(first.nextCursor).toBeDefined();
+        const last = await fetchExploreOrganizations({
+            ...context,
+            cursor: first.nextCursor,
+        });
+        expect(last.organizations.map((org) => org.organizationSlug)).toEqual([
+            "zebra-23",
+        ]);
+        expect(last.nextCursor).toBeUndefined();
+    });
 
     async function addSnapshot({
         conversationId,
@@ -824,6 +964,61 @@ describe("project published participation counts", () => {
             });
         },
     );
+
+    it("filters project activities and counts before pagination, including unlisted BWS", async () => {
+        await addConversation({ slugId: "1" });
+        for (const [slugId, rankingMode] of [
+            ["2", "bws"],
+            ["3", "pairwise"],
+        ] as const) {
+            const conversationId = await addConversation({
+                slugId,
+                isIndexed: rankingMode !== "bws",
+            });
+            const [config] = await db
+                .insert(rankingConversationConfigTable)
+                .values({ rankingMode })
+                .returning();
+            if (!config) throw new Error("Missing comparison config");
+            await db
+                .update(conversationTable)
+                .set({
+                    conversationType: "prioritizing",
+                    prioritizationType: "comparisons",
+                    polisConfigId: null,
+                    rankingConfigId: config.id,
+                })
+                .where(eq(conversationTable.id, conversationId));
+        }
+        const request = {
+            projectSlug: "test-project",
+            activityLimit: 1,
+            polisAndBwsOnly: true,
+        };
+        const common = {
+            db,
+            currentDisplayLanguage: "en",
+            baseImageServiceUrl: "https://example.org",
+            requesterUserId: undefined,
+        } as const;
+        const first = await fetchProjectPage({ ...common, request });
+        expect(first.project.activityCount).toBe(2);
+        expect(first.activities).toMatchObject([{ conversationType: "polis" }]);
+        expect(first.nextActivityCursor).toBeDefined();
+        const next = await fetchProjectPageActivities({
+            ...common,
+            request: { ...request, activityCursor: first.nextActivityCursor },
+        });
+        expect(next.activities).toMatchObject([
+            { conversationType: "prioritizing", isIndexed: false },
+        ]);
+        expect(next.nextActivityCursor).toBeUndefined();
+        const unfiltered = await fetchProjectPage({
+            ...common,
+            request: { projectSlug: request.projectSlug, activityLimit: 12 },
+        });
+        expect(unfiltered.project.activityCount).toBe(3);
+    });
 
     it("uses published ranking counters rather than the old Polis-style snapshot", async () => {
         const configs = await db

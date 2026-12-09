@@ -181,9 +181,9 @@ export function generatePythonSharedTypes({
     const sections = PYTHON_SHARED_SECTION_GENERATORS.map((generateSection) =>
         generateSection(sources),
     );
-    const sourceList = sourcePaths.join(", ");
+    const sourceList = sourcePaths.map((path) => `#   ${path}`).join("\n");
     const sectionBody = sections
         .map((section) => `# ${section.title}\n${section.body}`)
         .join("\n\n");
-    return `# WARNING: GENERATED FROM ${sourceList}. DO NOT EDIT.\nfrom __future__ import annotations\n\nfrom .generated_models import DisplayLanguageCode\n\n${sectionBody}\n`;
+    return `# WARNING: GENERATED FILE. DO NOT EDIT.\n${sourceList}\nfrom __future__ import annotations\n\nfrom .generated_models import DisplayLanguageCode\n\n${sectionBody}\n`;
 }

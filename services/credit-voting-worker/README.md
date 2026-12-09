@@ -28,6 +28,52 @@ Once dependencies are provisioned, run `python -m credit_voting_worker` in the s
 
 ## Guarantees
 
+### Plural Voting
+
+`plural_config.py` provides two internal writer operations: save a configuration
+at its expected revision, and enqueue an approved batch against an exact close
+and snapshot. The caller supplies the authorized Mapping views. Candidate
+selection follows the Mapping facilitator’s preference, with its normal Auto
+fallback. Callers must authorize source use before submission and check
+current disclosure permissions before serving results. No HTTP endpoint or
+participant-facing integration is provided by this worker.
+
+A saved Mapping facilitator preference advances a revision (V0120.1). The worker
+checks the latest approved Live batch on its existing ballot capture and Mapping
+view. If the effective candidate changes, it recalculates the affected options
+and carries forward the other scores. Closing publications remain immutable.
+
+The calculation loop claims queued batches, resolves shared sources once in a
+repeatable-read transaction on the writer, and stores only item scores, source
+provenance and disclosure-checked ballot coverage. Where all disjoint source
+overlaps pass the small-count check, coverage includes the eligible ballot
+count and how many matched each source, any source, and every usable source.
+These are not the linked Mapping’s group sizes. A fresh writer transaction checks the
+configuration, capture, current close and claim, then inserts the results for
+all pending rankings and their item scores in batches before marking the work
+ready. Original Closing capture also freezes the configured survey questions
+and validated option selections by ballot index in the shared survey-choice
+tables (V0120.1) with input guards installed by V0120.8. Closing tallies read
+these choices after checking source availability; they never recover missing
+historical answers from current accounts. A captured question with no matching
+ballots is distinct from an omitted source. Live does not persist its survey
+memberships.
+Connections require a writable PostgreSQL server. A new Live request can
+refresh the scores; an existing successful Closing result is immutable.
+Single-choice questions can come from the project, the QV activity, or its
+directly linked same-project Mapping. Selecting a Mapping question does not
+select its opinion groups or require QV voters to participate in the Mapping.
+If a selected source has no usable groups or question version, the worker
+records its position as omitted and calculates with the remaining memberships.
+If all sources are omitted, every ballot contributes its direct credits on
+each side with no cross-group adjustment. Permission to disclose the score or
+the omission remains a separate decision.
+The [ranking tables](../api/database/flyway/V0120.1__expand_activity_schema.sql)
+and their companion [source constraint triggers](../api/database/flyway/V0120.7__seal_ranking_choice_sources.sql)
+must exist before deploying this worker. PostgreSQL rejects duplicate source sets
+within a configuration revision (`ranking_choice_sources_unique`). The calculator
+does not check for duplicates or decide which rankings are allowed.
+
 - Accepted mutations append transactionally to `qv_stats_refresh`; no hot counter
   row update or ballot aggregation in participant Saves. Duplicate command receipts
   do not enqueue another refresh.
@@ -41,8 +87,11 @@ Once dependencies are provisioned, run `python -m credit_voting_worker` in the s
   interval (one second by default). Signals remain pending until the next complete
   refresh; a sustained burst cannot trigger an aggregate per individual Save.
 - Account-deleted/hidden, detached, withdrawn and retired responses do not count.
-  Required surveys use the shared numerical-input eligibility validator; optional
-  surveys do not gate participation. Survey reads are bounded in participant batches.
+  Live counts and new captures check both the current project survey and the
+  QV activity’s own survey. Every question needs a valid answer or, for an
+  optional question, an explicit skip. Linked Mapping surveys only supply
+  memberships. Survey reads are bounded in participant batches; withdrawing
+  later does not rewrite a frozen capture.
 - Startup discovery drains bounded batches, then runs at reconciliation cadence,
   not before every refresh. Periodic reconciliation
   repairs absent wakeups, including source changes outside the normal API paths.
@@ -84,6 +133,11 @@ Once dependencies are provisioned, run `python -m credit_voting_worker` in the s
   are recovered only when unlocked. Shutdown interrupts between capture batches.
 - Tally sums signed vote units, keeps positive/absolute-negative totals and per-item
   participant counts, includes untouched zeroes and uses competition ranks 1, 1, 3.
+- The first publication binds Closing. A Live refresh can publish without being
+  selected. The report reads the served generation, omits locally moderated
+  items and applies competition ranks to the remaining totals. A takedown changes
+  neither the captured ballot count nor another item's votes. Restore uses the
+  same evidence, including when the item was hidden before capture.
 - Publication locks lifecycle before work, verifies generation/claim/lease using
   database wall time, and atomically writes all result rows, current pointer,
   finalization state and outbox event. Failed publication cannot expose a partial set.
@@ -94,7 +148,8 @@ Once dependencies are provisioned, run `python -m credit_voting_worker` in the s
 - Transient failures schedule capped, jittered backoff and release the calculation
   slot. There is no small retry budget or public Retry action. Invalid persisted
   input/provenance fails explicitly without publishing an incomplete result.
-- Ordinary account changes after capture do not change evidence or results; deletion
+- Ordinary account changes after capture do not change Closing evidence; Live
+  can refresh from current eligibility. Deletion
   before the capture snapshot may exclude a participant. Parent deletion revokes
   reads/publication. Future physical cleanup must coordinate job locks/leases and
   retain the current result-owned graph; it is not implemented here.

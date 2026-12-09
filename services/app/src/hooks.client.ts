@@ -3,6 +3,9 @@ import type { ClientCaughtError, HandleClientError } from "@sveltejs/kit/hooks";
 import { sentryEnabled } from "#lib/sentry-enabled.js";
 import { sentryOptions } from "#lib/sentry-options.js";
 import { recoverFromDynamicImportError } from "$logic/shared/dynamic-import-error";
+import { initializeGraphemeSegmentation } from "$logic/shared/grapheme-compatibility.js";
+
+export const init = initializeGraphemeSegmentation;
 
 let sentryPromise: ReturnType<typeof initializeSentry> | undefined;
 

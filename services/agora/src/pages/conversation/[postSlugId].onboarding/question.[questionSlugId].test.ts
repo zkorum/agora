@@ -207,14 +207,12 @@ function createSurveyGate(): SurveyGateSummary {
   if (state.surveyRemoved)
     return {
       hasSurvey: false,
-      isOptional: false,
       canParticipate: true,
       status: "no_survey",
     };
   return {
     hasSurvey: true,
-    isOptional: state.optional,
-    canParticipate: state.optional || state.completed,
+    canParticipate: state.completed,
     status: state.completed ? "complete_valid" : "in_progress",
   };
 }
@@ -237,7 +235,7 @@ function createSaveResponse({
     surveyGate: {
       ...createSurveyGate(),
       status,
-      canParticipate: status === "complete_valid" || state.optional,
+      canParticipate: status === "complete_valid",
     },
   };
 }
@@ -367,7 +365,6 @@ describe("questionnaire completion", () => {
         kind: "no_survey",
         surveyGate: {
           hasSurvey: false,
-          isOptional: false,
           canParticipate: true,
           status: "no_survey",
         },

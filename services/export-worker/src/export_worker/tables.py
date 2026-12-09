@@ -153,7 +153,7 @@ RESOURCES = {
     ),
 }
 DEFINITIONS = {
-    "skipped": "An optional question was saved without an answer. Unvisited questions have no row.",
+    "skipped": "A blank answer was recorded for a question that could be skipped.",
     "completion_recorded": "Survey completion was recorded. Repeated on answer rows; "
     "a completion with no current answers has one row with no question or skip.",
     "participant_id": "One export-local ID links a person's included records. Not a global ID.",

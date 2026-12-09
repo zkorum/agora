@@ -4,10 +4,8 @@ import type { ConversationRequirementBannerTranslations } from "./ConversationRe
 
 export interface RequirementBannerCopyState {
   hasSurvey: boolean;
-  isOptional: boolean;
   needsAuth: boolean;
   surveyGateStatus: SurveyGateStatus;
-  canParticipate: boolean;
 }
 
 export interface RequirementBannerCopyKeys {
@@ -18,10 +16,8 @@ export interface RequirementBannerCopyKeys {
 
 export function resolveRequirementBannerCopy({
   hasSurvey,
-  isOptional,
   needsAuth,
   surveyGateStatus,
-  canParticipate,
 }: RequirementBannerCopyState): RequirementBannerCopyKeys {
   if (needsAuth) {
     return {
@@ -41,18 +37,9 @@ export function resolveRequirementBannerCopy({
 
   if (surveyGateStatus === "not_started") {
     return {
-      titleKey: isOptional
-        ? "optionalSurveyTitle"
-        : canParticipate
-          ? "surveyAvailableTitle"
-          : "requiredSurveyTitle",
-      messageKey: isOptional
-        ? "optionalSurveyMessage"
-        : canParticipate
-          ? "openViaOnboardingMessage"
-          : "requiredSurveyMessage",
-      buttonKey:
-        isOptional || canParticipate ? "openSurveyLabel" : "startSurveyLabel",
+      titleKey: "requiredSurveyTitle",
+      messageKey: "requiredSurveyMessage",
+      buttonKey: "startSurveyLabel",
     };
   }
 
@@ -72,9 +59,7 @@ export function resolveRequirementBannerCopy({
     case "in_progress":
       return {
         titleKey: "surveyInProgressTitle",
-        messageKey: canParticipate
-          ? "surveyInProgressAvailableMessage"
-          : "surveyInProgressRequiredMessage",
+        messageKey: "surveyInProgressRequiredMessage",
         buttonKey: "continueSurveyLabel",
       };
     case "no_survey":

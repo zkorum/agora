@@ -357,6 +357,7 @@ export function useSurveyWithdrawMutation({
     }) => {
       if (!context.isViewerCurrent()) return undefined;
       const response = await withdrawSurveyResponse({
+        projectId: context.projectOnlyId,
         conversationSlugId: context.conversationSlugId,
         expectedForm,
         skipEmailUpdateConsent: onboarding.hasSkippedEmailUpdateConsent(

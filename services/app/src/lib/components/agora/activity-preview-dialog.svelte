@@ -1,0 +1,120 @@
+<script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
+
+  import * as m from "#lib/paraglide/messages.js";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
+  import { resolve } from "$app/paths";
+  import Button from "$ui/shared/button.svelte";
+  import Icon from "$ui/shared/icon.svelte";
+  import { desktopMediaQueries } from "$ui/shared/responsive.js";
+  import SegmentedControl from "$ui/shared/segmented-control.svelte";
+  import Spinner from "$ui/shared/spinner.svelte";
+  import type { SegmentedControlItem } from "$ui/shared/view-types.js";
+
+  import { connectActivityPreviewFrame } from "./activity-preview-frame.js";
+  import type { ActivityPreviewInput } from "./activity-preview-input.js";
+  import EditorDialog from "./editor-dialog.svelte";
+
+  let {
+    open = $bindable(),
+    opener,
+    getInput,
+    dir,
+  }: {
+    getInput: () => ActivityPreviewInput;
+    dir: "ltr" | "rtl";
+    open: boolean;
+    opener: HTMLElement | null;
+  } = $props();
+  const desktopViewport = new MediaQuery(desktopMediaQueries.md);
+  let preferMobile = $state(false);
+  const mobile = $derived(!desktopViewport.current || preferMobile);
+  let connection = $state<"loading" | "ready" | "unavailable">("loading");
+
+  function connectFrame(frame: HTMLIFrameElement) {
+    return connectActivityPreviewFrame({
+      frame,
+      getInput: () => $state.snapshot(getInput()),
+      exit: () => (open = false),
+      ready: () => (connection = "ready"),
+      unavailable: () => (connection = "unavailable"),
+    });
+  }
+</script>
+
+<EditorDialog
+  bind:open
+  dirty={false}
+  {dir}
+  variant="activity-preview"
+  title={m.activity_preview_title()}
+  closeLabel={m.activity_preview_exit()}
+  contentProps={{
+    onCloseAutoFocus: (event: Event) => {
+      preferMobile = false;
+      connection = "loading";
+      if (opener?.isConnected) {
+        event.preventDefault();
+        opener.focus({ preventScroll: true });
+      }
+    },
+  }}
+>
+  {#snippet headerSummary()}
+    <SegmentedControl
+      label={m.activity_preview_title()}
+      items={[
+        {
+          value: "desktop",
+          label: m.activity_preview_desktop(),
+          disabled: !desktopViewport.current,
+        },
+        { value: "mobile", label: m.activity_preview_mobile() },
+      ]}
+      value={mobile ? "mobile" : "desktop"}
+      onchange={(value) => (preferMobile = value === "mobile")}
+    >
+      {#snippet itemContent(item: SegmentedControlItem)}
+        <Icon name={item.value === "desktop" ? "desktop" : "mobile"} />
+        <span class="max-md:sr-only">{item.label}</span>
+      {/snippet}
+    </SegmentedControl>
+  {/snippet}
+  {#if open}
+    <div
+      class={[
+        "relative mx-auto w-full min-w-0 flex-1 bg-sky-off-white",
+        mobile && "max-w-[390px] border-x border-sky-lighter",
+      ]}
+    >
+      {#if connection !== "unavailable"}
+        <iframe
+          {@attach connectFrame}
+          src={localizeHref(resolve("/activity-preview"))}
+          referrerpolicy="no-referrer"
+          title={m.activity_preview_title()}
+          inert={connection !== "ready"}
+          class="absolute inset-0 size-full border-0"
+        ></iframe>
+      {/if}
+      {#if connection !== "ready"}
+        <div class="absolute inset-0 bg-sky-off-white">
+          {#if connection === "loading"}
+            <div
+              role="progressbar"
+              aria-label={m.activity_preview_title()}
+              class="flex justify-center p-4"><Spinner /></div
+            >
+          {:else}
+            <div class="grid justify-items-center gap-2 p-4">
+              <p role="alert">{m.authoring_action_failed()}</p>
+              <Button variant="neutral" onclick={() => (connection = "loading")}
+                >{m.auth_retry()}</Button
+              >
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</EditorDialog>

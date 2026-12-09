@@ -12,9 +12,9 @@
     render: template,
     args: {
       items: [
-        { label: "Participants", value: "128" },
-        { label: "Statements", value: "5" },
-        { label: "Responses", value: "1,024" },
+        { label: "Participants", value: 128 },
+        { label: "Statements", value: 5 },
+        { label: "Responses", value: 1_024 },
       ],
     },
   });
@@ -29,9 +29,17 @@
   name="Zero"
   args={{
     items: [
-      { label: "Participants", value: "0" },
-      { label: "Responses", value: "0" },
+      { label: "Participants", value: 0 },
+      { label: "Responses", value: 0 },
     ],
   }}
 />
 <Story name="RTL" args={{ dir: "rtl" }} />
+<Story
+  name="Exact counts"
+  args={{
+    variant: "detail",
+    primary: { label: "Used in this analysis", value: 12_345 },
+    items: [{ label: "Latest analysis", value: 123_456 }],
+  }}
+/>

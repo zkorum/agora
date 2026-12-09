@@ -112,7 +112,7 @@ export function boundedOwnership(sql) {
         sql.slice(0, first).trim() +
         separator +
         boundedJob({
-            name: "agora_upgrade_0115_4",
+            name: "agora_repair_vote_ownership",
             table: "vote",
             sql: sql
                 .slice(first)
@@ -129,39 +129,40 @@ export function boundedReplay(sql) {
     const split = sql.indexOf("CREATE OR REPLACE FUNCTION");
     if (split < 0)
         throw new Error("Replay contract is missing its boundary function.");
-    return (
-        boundedUpdates({
+    return {
+        backfill: boundedUpdates({
             sql: sql.slice(0, split),
-            prefix: "agora_upgrade_0115_6",
+            prefix: "agora_backfill_replay",
             expected: 2,
-        }) +
-        separator +
-        sql.slice(split)
-    );
+        }),
+        guard: sql.slice(split),
+    };
 }
 
 /** @param {string} sql */
 export function boundedLiveRefresh(sql) {
     const parts = statements(sql);
-    const tallies = parts.at(0);
-    const analysis = parts.at(1);
-    const scoring = parts.at(2);
+    const [tallies, notificationBaseline, analysis, scoring] = parts;
     if (
-        parts.length !== 3 ||
+        parts.length !== 4 ||
         tallies === undefined ||
+        notificationBaseline === undefined ||
         analysis === undefined ||
         scoring === undefined
     ) {
         throw new Error(
-            "Live-refresh source changed; review the three scoped jobs.",
+            "Live-refresh source changed; review the opinion and conversation batches.",
         );
     }
     const tallyWhere =
         "WHERE voter.is_deleted AND v.current_content_id IS NOT NULL";
+    const baselineWhere =
+        "WHERE o.num_agrees + o.num_disagrees + o.num_passes > 0";
     const analysisWhere = "WHERE c.polis_config_id = config.id";
     const scoringWhere = "WHERE scope.ranking_config_id = config.id";
     if (
         !tallies.includes(tallyWhere) ||
+        !notificationBaseline.endsWith(baselineWhere) ||
         !analysis.includes(analysisWhere) ||
         !scoring.includes(scoringWhere)
     ) {
@@ -184,16 +185,18 @@ export function boundedLiveRefresh(sql) {
     }
     return [
         boundedJob({
-            name: "agora_upgrade_0115_7_tallies",
+            name: "agora_refresh_vote_tallies",
             table: "opinion",
-            sql:
+            sql: [
                 tallies.replace(
                     tallyWhere,
                     `${tallyWhere} AND v.opinion_id >= mb_lower AND v.opinion_id <= mb_boundary`,
                 ) + ";",
+                `${notificationBaseline} AND (${range({ table: "opinion", alias: "o" })});`,
+            ].join("\n\n"),
         }),
         boundedJob({
-            name: "agora_upgrade_0115_7_analysis",
+            name: "agora_refresh_live_analysis",
             table: "conversation",
             sql:
                 scopedAnalysis.replace(
@@ -202,7 +205,7 @@ export function boundedLiveRefresh(sql) {
                 ) + ";",
         }),
         boundedJob({
-            name: "agora_upgrade_0115_7_scoring",
+            name: "agora_refresh_live_scoring",
             table: "conversation",
             sql:
                 scoring.replace(

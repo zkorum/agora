@@ -29,6 +29,7 @@ from content_translation_worker.generated_models import (
     ContentTranslationWork,
     ContentTranslationWorkStatus,
     Conversation,
+    ConversationAnalysisClose,
     ConversationContent,
     ConversationContentTranslation,
     ConversationViewSnapshot,
@@ -88,6 +89,7 @@ from content_translation_worker.models import (
     SurveyRevision,
     SurveyTranslationBundle,
 )
+from content_translation_worker.translation import ContentTranslationProviderError
 from content_translation_worker.work_policy import (
     retry_delays_seconds,
     translation_target_languages,
@@ -183,11 +185,13 @@ def remove_non_display_control_characters(value: str) -> str:
     )
 
 
-def sanitize_translated_html(value: str) -> str:
+def sanitize_translated_html(
+    value: str, *, allowed_tags: frozenset[str] = ALLOWED_TRANSLATED_HTML_TAGS
+) -> str:
     return remove_non_display_control_characters(
         bleach.clean(
             remove_non_display_control_characters(value),
-            tags=ALLOWED_TRANSLATED_HTML_TAGS,
+            tags=allowed_tags,
             attributes={},
             strip=True,
         )
@@ -1379,15 +1383,54 @@ def fetch_ranking_item_source(
         .correlate(RankingItemContent, Conversation)
         .exists()
     )
+    close = ConversationAnalysisClose
+    requested = aliased(QvCalculation)
     qv_revision = (
         select(QvInputItem.item_slug_id)
         .select_from(QvCalculationState)
-        .join(QvCalculation, QvCalculation.id == QvCalculationState.current_calculation_id)
+        .join(
+            requested,
+            and_(
+                requested.conversation_id == QvCalculationState.conversation_id,
+                requested.generation == QvCalculationState.generation,
+            ),
+        )
+        .outerjoin(
+            close,
+            and_(
+                close.conversation_id == QvCalculationState.conversation_id,
+                close.close_epoch == Conversation.vote_buffer_epoch,
+                close.source_revision == Conversation.closing_target_revision,
+                close.finalized_at == Conversation.closed_finalized_at,
+                Conversation.vote_buffer_drained.is_(True),
+            ),
+        )
+        .join(
+            QvCalculation,
+            and_(
+                QvCalculation.conversation_id == QvCalculationState.conversation_id,
+                or_(
+                    QvCalculation.generation
+                    == func.coalesce(close.served_result_revision, close.source_revision),
+                    and_(
+                        close.id.is_(None),
+                        QvCalculation.id == QvCalculationState.current_calculation_id,
+                        or_(
+                            QvCalculation.id == requested.id,
+                            and_(
+                                requested.status != "ready",
+                                QvCalculation.generation < requested.generation,
+                                QvCalculation.generation == Conversation.closing_target_revision,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
         .join(QvInputSnapshot, QvInputSnapshot.id == QvCalculation.input_snapshot_id)
         .join(QvInputItem, QvInputItem.snapshot_id == QvInputSnapshot.id)
         .where(
             QvCalculationState.conversation_id == Conversation.id,
-            QvCalculation.conversation_id == Conversation.id,
             QvCalculation.status == "ready",
             Conversation.is_closed.is_(True),
             Conversation.closed_finalized_at.is_not(None),
@@ -1395,6 +1438,7 @@ def fetch_ranking_item_source(
             QvInputItem.source_version == RankingItemContent.public_id,
             QvInputItem.title == RankingItemContent.title,
             QvInputItem.body.is_not_distinct_from(RankingItemContent.body),
+            or_(QvInputItem.content.is_(None), QvInputItem.content == RankingItemContent.content),
         )
         .correlate(Conversation, RankingItem, RankingItemContent)
         .exists()
@@ -1405,9 +1449,7 @@ def fetch_ranking_item_source(
             RankingItem.slug_id.label("item_slug_id"),
             RankingItemContent.id,
             RankingItemContent.public_id,
-            RankingItemContent.title,
-            RankingItemContent.body,
-            RankingItemContent.body_plain_text,
+            RankingItemContent.content,
             RankingItemContent.source_language_code,
             RankingItemContent.source_raw_language_code,
             RankingItemContent.source_language_provider,
@@ -1420,6 +1462,9 @@ def fetch_ranking_item_source(
             and_(
                 RankingItemContent.id == ranking_item_content_id,
                 RankingItem.conversation_id == observed.conversation_id,
+                select(Project.id)
+                .where(Project.id == Conversation.project_id, Project.deleted_at.is_(None))
+                .exists(),
                 RankingItem.author_id.is_not_distinct_from(observed.author_id),
                 RankingItem.is_seed == observed.is_seed,
                 RankingItem.current_content_id.is_not(None),
@@ -1441,14 +1486,14 @@ def fetch_ranking_item_source(
     ).one_or_none()
     if row is None:
         return None
+    if row.content is None:
+        raise ValueError("Ranking item version is missing its backfilled document")
     return RankingItemSource(
         conversation_slug_id=row.conversation_slug_id,
         item_slug_id=row.item_slug_id,
         content_id=row.id,
         public_id=row.public_id,
-        title=row.title,
-        body_html=row.body,
-        body_plain_text=row.body_plain_text,
+        content=row.content,
         source_language_code=row.source_language_code,
         source_raw_language_code=row.source_raw_language_code,
         source_language_provider=row.source_language_provider,
@@ -1822,20 +1867,16 @@ def _persist_ranking_item_translation(
     source = bundle.source
     source_decision = bundle.source_decision
     for translated in bundle.translations:
-        display_language_code = translated.language
-        title_result = translated.title
-        translated_title = sanitize_translated_html(title_result.translated_text)
-        body_result = translated.body
-        translated_body_html = (
-            sanitize_translated_html(body_result.translated_text)
-            if body_result is not None
-            else None
+        display_language_code = translated.display_language_code
+        # Backfilled documents use a div to separate the bold lead from a bare-text body.
+        content = sanitize_translated_html(
+            translated.result.translated_text, allowed_tags=ALLOWED_TRANSLATED_HTML_TAGS | {"div"}
         )
-        translated_body_plain_text = (
-            html_to_counted_text(translated_body_html) if translated_body_html is not None else None
-        )
+        plain_text = html_to_counted_text(content)
+        if not plain_text.strip():
+            raise ContentTranslationProviderError("Provider returned an empty item document")
         source_metadata = build_translation_source_metadata_from_results(
-            [title_result, *([] if body_result is None else [body_result])],
+            [translated.result],
             use_google_detected_source=source_decision.use_google_detected_source,
             fallback_source_language_code=source.source_language_code,
             fallback_source_raw_language_code=source.source_raw_language_code,
@@ -1850,9 +1891,9 @@ def _persist_ranking_item_translation(
         stmt = pg_insert(RankingItemContentTranslation).values(
             ranking_item_content_id=source.content_id,
             display_language_code=display_language_code,
-            translated_title=translated_title,
-            translated_body_html=translated_body_html,
-            translated_body_plain_text=translated_body_plain_text,
+            translated_content=content,
+            translated_content_plain_text=plain_text,
+            translated_title=content,  # Legacy display projection during the coordinated cutover.
             source_language_code=source_metadata.source_language_code,
             source_raw_language_code=source_metadata.source_raw_language_code,
             source_language_provider=source_metadata.source_language_provider,
@@ -1867,9 +1908,11 @@ def _persist_ranking_item_translation(
                     RankingItemContentTranslation.display_language_code,
                 ],
                 set_={
-                    "translated_title": translated_title,
-                    "translated_body_html": translated_body_html,
-                    "translated_body_plain_text": translated_body_plain_text,
+                    "translated_content": stmt.excluded.translated_content,
+                    "translated_content_plain_text": stmt.excluded.translated_content_plain_text,
+                    "translated_title": stmt.excluded.translated_title,
+                    "translated_body_html": None,
+                    "translated_body_plain_text": None,
                     "source_language_code": source_metadata.source_language_code,
                     "source_raw_language_code": source_metadata.source_raw_language_code,
                     "source_language_provider": source_metadata.source_language_provider,

@@ -6,11 +6,13 @@ import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+    fetchAnalysisFrameGroupsByFrameKey,
     fetchAnalysisFrameGroupLabelsByFrameKey,
     fetchAnalysisFrameManifestByConversationSlugId,
 } from "../src/service/comment.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "../src/service/conversationViewSnapshot.js";
 import { getDescriptionTextsByGroupId } from "../src/service/opinionGroupAnalysis.js";
+import { readLinkedMappingOpinions } from "../src/service/linkedMappingOpinions.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto, type AnalysisFrameKey } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
@@ -705,6 +707,240 @@ describe("published analysis frame reads", () => {
                 })
             ).frameKey,
         ).toEqual(newer);
+    });
+
+    it("pages copyable Mapping opinions by raw agreement on their current wording", async () => {
+        const {
+            frameKey,
+            viewValues: { conversationId, conversationContentId },
+        } = await publishedFrame();
+        for (const [index, [text, agreement]] of (
+            [
+                ["Low", 0.4],
+                ["Tie A", 0.8],
+                ["Tie B", 0.8],
+                ["Highest", 0.95],
+                ["Old wording", 1],
+                ["New", null],
+                ["Moved", 1],
+            ] as const
+        ).entries()) {
+            const opinion = first(
+                await db
+                    .insert(schema.opinionTable)
+                    .values({
+                        conversationId,
+                        isSeed: true,
+                        slugId: randomUUID().slice(0, 8),
+                    })
+                    .returning(),
+            );
+            const version = {
+                opinionId: opinion.id,
+                conversationContentId,
+                content: text,
+            };
+            const original = first(
+                await db
+                    .insert(schema.opinionContentTable)
+                    .values(version)
+                    .returning(),
+            );
+            if (agreement !== null) {
+                const frozen = first(
+                    await db
+                        .insert(schema.analysisSnapshotOpinionTable)
+                        .values({
+                            analysisSnapshotId: frameKey.analysisSnapshotId,
+                            opinionId: opinion.id,
+                            opinionContentId: original.id,
+                            localOpinionIndex: index,
+                            numAgrees: text === "Highest" ? 1 : 100,
+                        })
+                        .returning(),
+                );
+                await db
+                    .insert(schema.opinionGroupCandidateOpinionMetricsTable)
+                    .values({
+                        candidateId: frameKey.candidateId,
+                        analysisSnapshotOpinionId: frozen.id,
+                        groupAwareConsensusAgree: agreement,
+                    });
+            }
+            const current =
+                text === "Old wording"
+                    ? first(
+                          await db
+                              .insert(schema.opinionContentTable)
+                              .values({ ...version, content: "Edited" })
+                              .returning(),
+                      )
+                    : original;
+            await db
+                .update(schema.opinionTable)
+                .set({ currentContentId: current.id })
+                .where(eq(schema.opinionTable.id, opinion.id));
+            if (text === "Moved")
+                await db.insert(schema.opinionModerationTable).values({
+                    opinionId: opinion.id,
+                    moderationAction: "move",
+                    moderationReason: "spam",
+                });
+        }
+        type Page = Awaited<ReturnType<typeof readLinkedMappingOpinions>>;
+        const read = (after?: Page["next"]) =>
+            db.transaction(
+                (tx) =>
+                    readLinkedMappingOpinions({
+                        tx,
+                        conversationId,
+                        after,
+                        limit: 1,
+                    }),
+                { accessMode: "read only" },
+            );
+        let page = await read();
+        for (const text of [
+            "Highest",
+            "Tie B",
+            "Tie A",
+            "Low",
+            "New",
+            "Edited",
+        ]) {
+            expect(page.opinions).toEqual([
+                {
+                    content: text,
+                    opinionSlugId: expect.any(String),
+                    sourceVersion: expect.any(String),
+                },
+            ]);
+            if (text !== "Edited") {
+                expect(page.next?.candidateId).toBe(frameKey.candidateId);
+                page = await read(page.next);
+            }
+        }
+        expect(page.next).toBeUndefined();
+    });
+
+    it("redacts a hidden checkpoint representative without replacing its stored group description", async () => {
+        const frame = await publishedFrame();
+        const { conversationId, conversationContentId, opinionGroupSpecId } =
+            frame.viewValues;
+        const frameKey = {
+            ...frame.frameKey,
+            mode: "checkpoint",
+        } satisfies AnalysisFrameKey;
+        await db
+            .insert(schema.conversationViewSnapshotCheckpointReasonTable)
+            .values({
+                conversationId,
+                opinionGroupSpecId,
+                conversationViewSnapshotId: frameKey.conversationViewSnapshotId,
+                reason: "first_displayable_analysis",
+            });
+        const opinion = first(
+            await db
+                .insert(schema.opinionTable)
+                .values({
+                    conversationId,
+                    slugId: randomUUID().slice(0, 8),
+                    isSeed: true,
+                })
+                .returning(),
+        );
+        const text = "Representative source wording";
+        const content = first(
+            await db
+                .insert(schema.opinionContentTable)
+                .values({
+                    opinionId: opinion.id,
+                    conversationContentId,
+                    content: text,
+                })
+                .returning(),
+        );
+        await db
+            .update(schema.opinionTable)
+            .set({ currentContentId: content.id })
+            .where(eq(schema.opinionTable.id, opinion.id));
+        const evidence = first(
+            await db
+                .insert(schema.analysisSnapshotOpinionTable)
+                .values({
+                    analysisSnapshotId: frameKey.analysisSnapshotId,
+                    opinionId: opinion.id,
+                    opinionContentId: content.id,
+                    localOpinionIndex: 0,
+                })
+                .returning(),
+        );
+        await db
+            .insert(schema.opinionGroupCandidateOpinionMetricsTable)
+            .values({
+                candidateId: frameKey.candidateId,
+                analysisSnapshotOpinionId: evidence.id,
+            });
+        const group = first(
+            await db
+                .select()
+                .from(schema.opinionGroupTable)
+                .where(
+                    and(
+                        eq(
+                            schema.opinionGroupTable.candidateId,
+                            frameKey.candidateId,
+                        ),
+                        eq(schema.opinionGroupTable.key, "0"),
+                    ),
+                ),
+        );
+        await db.insert(schema.opinionGroupOpinionStatsTable).values({
+            groupId: group.id,
+            analysisSnapshotOpinionId: evidence.id,
+            representativeAgreementType: "agree",
+            representativeProbabilityAgreement: 1,
+            representativeNumAgreement: 1,
+            rawRepness: {},
+        });
+        const request = {
+            db: withReplicas(db, [replicaDb]),
+            conversationSlugId: frame.conversationSlugId,
+            frameKey,
+        };
+        const read = () =>
+            fetchAnalysisFrameGroupsByFrameKey({
+                ...request,
+                resolveDisplayContentPreferences: async () => ({
+                    displayLanguage: "en",
+                    targetLanguage: "en",
+                    spokenLanguages: [],
+                    translationAllowed: false,
+                }),
+            });
+        await db.insert(schema.opinionModerationTable).values({
+            opinionId: opinion.id,
+            moderationAction: "move",
+            moderationReason: "spam",
+            moderationExplanation: "Decision explanation",
+        });
+        expect((await read()).clusters["0"]?.representative).toMatchObject([
+            { content: { status: "visible", html: text } },
+        ]);
+        await db
+            .update(schema.opinionModerationTable)
+            .set({ moderationAction: "hide" })
+            .where(eq(schema.opinionModerationTable.opinionId, opinion.id));
+        const hidden = await read();
+        expect(
+            first(hidden.clusters["0"]?.representative ?? []).content,
+        ).toEqual({ status: "redacted", reason: "hidden_by_moderation" });
+        expect(JSON.stringify(hidden)).not.toContain("Decision explanation");
+        const labels = await fetchAnalysisFrameGroupLabelsByFrameKey(request);
+        expect(labels.labels["0"]).toMatchObject({
+            aiLabel: "Group 0",
+            aiSummary: "Published group description",
+        });
     });
 
     it("serves ready labels in a genuinely read-only transaction", async () => {

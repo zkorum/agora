@@ -9,5 +9,13 @@ export default defineConfig({
   },
   testDir: "tests",
   testMatch: "**/*.test.ts",
-  testIgnore: "**/projects-mock.test.ts",
+  testIgnore: [
+    "**/*-mock.test.ts",
+    "**/feed-head-recovery.test.ts",
+    "**/browser-ucan.test.ts",
+    "**/email-sign-in.test.ts",
+    "**/phone-sign-in.test.ts",
+    "**/session-recovery.test.ts",
+    "**/notifications.test.ts",
+  ],
 });

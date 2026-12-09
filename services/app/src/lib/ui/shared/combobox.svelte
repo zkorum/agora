@@ -1,13 +1,16 @@
 <script lang="ts" generics="Item extends SelectItem">
   import { Combobox } from "bits-ui";
+  import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
 
+  import AnchoredPopupOverlay from "./anchored-popup-overlay.svelte";
   import Button from "./button.svelte";
   import Icon from "./icon.svelte";
+  import SearchableOptionList from "./searchable-option-list.svelte";
   import {
     type ComboboxProps,
-    filterSelectionItems,
     findSelectionItem,
     getSelectionItems,
     resolveMultipleSelectionChange,
@@ -64,9 +67,6 @@
         : [],
   );
   const query = $derived(open ? searchDraft.text : undefined);
-  const visibleItems = $derived(
-    filterSelectionItems({ items, query: query ?? "" }),
-  );
   const inputValue = $derived(
     query ?? (props.type === "single" ? (selectedItem?.label ?? "") : ""),
   );
@@ -227,10 +227,13 @@
           placeholder:text-sky-dark placeholder:opacity-100
         "
         placeholder={props.type === "multiple" && selectedItems.length > 0
-          ? m.selector_selected_count({ count: selectedItems.length })
+          ? m.selector_selected_count({
+              count: formatAmount(selectedItems.length),
+            })
           : props.placeholder}
         aria-describedby={describedby}
         aria-invalid={props.error ? "true" : inputProps["aria-invalid"]}
+        aria-required={inputProps["aria-required"] ?? rootProps.required}
         oninput={search}
         onclick={activate}
         onfocus={focus}
@@ -285,6 +288,12 @@
     />
   {/if}
   <Combobox.Portal {...props.portalProps}>
+    <AnchoredPopupOverlay
+      {open}
+      anchor={controlRef}
+      kind="combobox"
+      layer="z-99"
+    />
     <Combobox.Content
       {...contentProps}
       bind:ref={contentRef}
@@ -315,17 +324,14 @@
         <p class={selectionClasses.status} role="alert">
           {props.status.message}
         </p>
-      {:else if items.length === 0}
-        <p class={selectionClasses.status} role="status">
-          {m.selector_empty()}
-        </p>
-      {:else if visibleItems.length === 0}
-        <p class={selectionClasses.status} role="status">
-          {m.selector_no_results()}
-        </p>
       {:else}
-        <Combobox.Viewport class={selectionClasses.viewport}>
-          {#each visibleItems as item (item.value)}
+        <SearchableOptionList {items} mode="external" query={query ?? ""}>
+          {#snippet viewport(options: Snippet)}
+            <Combobox.Viewport class={selectionClasses.viewport}
+              >{@render options()}</Combobox.Viewport
+            >
+          {/snippet}
+          {#snippet option(item: Item)}
             {#snippet customLabel()}{@render props.itemLabel?.(item)}{/snippet}
             <Combobox.Item
               value={item.value}
@@ -345,8 +351,8 @@
                 />
               {/snippet}
             </Combobox.Item>
-          {/each}
-        </Combobox.Viewport>
+          {/snippet}
+        </SearchableOptionList>
       {/if}
     </Combobox.Content>
   </Combobox.Portal>

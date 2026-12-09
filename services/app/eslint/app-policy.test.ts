@@ -41,6 +41,17 @@ async function policy({ file, code }: { file?: string; code: string }) {
 }
 
 describe("Svelte design system boundaries", () => {
+  test("a locally named attachment cannot bypass the shared workspace heading", async () => {
+    const findings = await messages({
+      file: "src/routes/(agora)/example/+page.svelte",
+      code: '<script lang="ts">const observeTitle = () => () => {};</script><h1 {@attach observeTitle()}>Example</h1>',
+    });
+    expect(
+      findings.find((finding) => finding.ruleId === "no-restricted-syntax")
+        ?.message,
+    ).toContain("WorkspacePageHeading");
+  });
+
   test.each([
     [
       "src/lib/components/agora/probe.svelte",

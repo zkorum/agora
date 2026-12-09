@@ -501,7 +501,6 @@ export async function saveGatheringResponse({
             userAgent,
             now,
             currentDisplayLanguage,
-            requireCompletedSurvey: false,
         };
         let identity = await lockGatheringIdentity({ tx, didWrite });
         if (identity === undefined) {

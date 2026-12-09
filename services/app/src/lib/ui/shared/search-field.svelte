@@ -23,7 +23,7 @@
 
 <Label.Root
   class="
-    flex h-10.5 w-(--search-field-width,min(316px,100%)) min-w-0 items-center
+    flex h-10.5 w-(--search-field-width,316px) max-w-full min-w-0 items-center
     gap-2.5 rounded-lg border border-sky-lighter bg-sky-white px-3 py-2.25
     text-sky-dark
     focus-within:outline-2 focus-within:outline-offset-1
@@ -33,9 +33,10 @@
     {...attributes}
     class={[
       `
-        w-full min-w-0 border-0 bg-transparent text-sm text-ink-dark
+        w-full min-w-0 border-0 bg-transparent text-base text-ink-dark
         outline-none
         placeholder:text-sky-dark
+        pointer-fine:text-sm
       `,
       attributes.class,
     ]}

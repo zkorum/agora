@@ -63,6 +63,7 @@ def generate_translation_bundle(
             source_language_code=source_language,
             target_language_code=target,
             mime_type=mime_type,
+            check_active=check_active,
         )
         check_active()
         return {result.display_language_code: result.result for result in results}
@@ -127,7 +128,7 @@ def generate_translation_bundle(
             ),
         )
 
-    if isinstance(source, OpinionSource):
+    if isinstance(source, (OpinionSource, RankingItemSource)):
         decision = choose_user_content_translation_source(
             source_language_code=source.source_language_code,
             source_language_provider=source.source_language_provider,
@@ -140,37 +141,15 @@ def generate_translation_bundle(
             source_language_code=decision.source_language_code_for_translation,
             target_language_code=target,
             mime_type="text/html",
+            check_active=check_active,
         )
         check_active()
-        return OpinionTranslationBundle(
-            source=source, translations=tuple(results), source_decision=decision
-        )
-
-    if isinstance(source, RankingItemSource):
-        decision = choose_user_content_translation_source(
-            source_language_code=source.source_language_code,
-            source_language_provider=source.source_language_provider,
-            source_language_confidence=source.source_language_confidence,
-        )
-        titles = translate_field(
-            value=source.title,
-            source_language=decision.source_language_code_for_translation,
-            mime_type="text/html",
-        )
-        bodies = translate_optional(
-            value=source.body_html,
-            source_language=decision.source_language_code_for_translation,
-            mime_type="text/html",
-        )
+        if isinstance(source, OpinionSource):
+            return OpinionTranslationBundle(
+                source=source, translations=tuple(results), source_decision=decision
+            )
         return RankingItemTranslationBundle(
-            source=source,
-            source_decision=decision,
-            translations=tuple(
-                TitleBodyTranslation(
-                    language=language, title=titles[language], body=bodies[language]
-                )
-                for language in languages
-            ),
+            source=source, translations=tuple(results), source_decision=decision
         )
 
     if isinstance(source, ConversationSource):

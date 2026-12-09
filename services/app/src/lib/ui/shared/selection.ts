@@ -105,8 +105,7 @@ export function findSelectionItem<Item extends SelectItem>({
 }
 
 export type SelectionChange<Value> =
-  | { accepted: false }
-  | { accepted: true; value: Value };
+  { accepted: false } | { accepted: true; value: Value };
 
 export function resolveSingleSelectionChange<Item extends SelectItem>({
   items,
@@ -173,7 +172,7 @@ export function getSelectionItems<Item extends SelectItem>({
   return items.filter((item) => selected.has(item.value));
 }
 
-export function normalizeSelectionSearch(text: string): string {
+function normalizeSelectionSearch(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -181,19 +180,29 @@ export function normalizeSelectionSearch(text: string): string {
     .toLocaleLowerCase();
 }
 
-export function filterSelectionItems<Item extends SelectItem>({
-  items,
-  query,
-}: {
-  items: readonly Item[];
-  query: string;
-}): readonly Item[] {
-  const terms = normalizeSelectionSearch(query).split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return items;
-  return items.filter((item) => {
-    const searchable = normalizeSelectionSearch(
+// Match the searchable picker threshold in the Vue app, before any filtering.
+export function shouldShowSelectionSearch(itemCount: number): boolean {
+  return itemCount >= 8;
+}
+
+export function createSelectionSearch<Item extends SelectItem>(
+  items: readonly Item[],
+): (query: string) => readonly Item[] {
+  const entries = items.map((item) => ({
+    item,
+    text: normalizeSelectionSearch(
       `${item.label} ${item.description ?? ""} ${item.searchText ?? ""}`,
-    );
-    return terms.every((term) => searchable.includes(term));
-  });
+    ),
+  }));
+  return (query) => {
+    const normalized = normalizeSelectionSearch(query);
+    if (!normalized) return items;
+
+    const terms = normalized.split(/\s+/);
+    const matches: Item[] = [];
+    for (const { item, text } of entries) {
+      if (terms.every((term) => text.includes(term))) matches.push(item);
+    }
+    return matches;
+  };
 }

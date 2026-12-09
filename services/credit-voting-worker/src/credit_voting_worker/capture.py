@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict
 from uuid import uuid4
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, literal, select, update
 from sqlalchemy.orm import Session
 
+from credit_voting_worker.closing_survey import capture_closing_questions
 from credit_voting_worker.generated_models import (
     Conversation,
     CreditVotingConfig,
@@ -29,7 +30,7 @@ from credit_voting_worker.generated_rules import (
 from credit_voting_worker.inputs import (
     QvItemInput,
     eligible_response_query,
-    load_required_survey,
+    load_participation_surveys,
     project_live_ballot,
     survey_eligible_accounts,
 )
@@ -73,8 +74,8 @@ def capture_inputs(
         if job.input_snapshot_id is not None:
             renew_claim(session=session, claim=claim, lease_seconds=lease_seconds)
             return job.input_snapshot_id
-        active = session.scalar(
-            select(Conversation.id)
+        target = session.execute(
+            select(Conversation.project_id, Conversation.closed_finalized_at)
             .join(
                 QvCalculationState,
                 QvCalculationState.conversation_id == Conversation.id,
@@ -87,9 +88,10 @@ def capture_inputs(
                 Conversation.current_content_id.is_not(None),
                 QvCalculationState.generation == claim.generation,
             )
-        )
-        if active is None:
+        ).one_or_none()
+        if target is None:
             return None
+        project_id = target.project_id
         config = session.scalars(
             select(CreditVotingConfig)
             .join(
@@ -98,24 +100,6 @@ def capture_inputs(
             )
             .where(Conversation.id == claim.conversation_id)
         ).one()
-        items = (
-            session.execute(
-                select(RankingItem, RankingItemContent)
-                .join(
-                    RankingItemContent,
-                    RankingItemContent.id == RankingItem.current_content_id,
-                )
-                .where(
-                    RankingItem.conversation_id == claim.conversation_id,
-                    RankingItem.is_seed.is_(True),
-                    RankingItem.deleted_at.is_(None),
-                    RankingItem.account_hidden_at.is_(None),
-                )
-                .order_by(RankingItem.position, RankingItem.id)
-            )
-            .tuples()
-            .all()
-        )
         snapshot_id = uuid4()
         session.execute(
             insert(QvInputSnapshot).values(
@@ -130,29 +114,60 @@ def capture_inputs(
                 participant_count=0,
             )
         )
-        for offset in range(0, len(items), 1000):
+        # Capture local seeds even if hidden. The report projects current
+        # moderation onto stored per-item totals; restore must work without
+        # recapturing ballots or changing a close's population.
+        source = (
+            select(
+                RankingItem.id,
+                RankingItem.slug_id,
+                RankingItemContent.id,
+                RankingItemContent.content.is_(None),
+            )
+            .join(RankingItemContent, RankingItemContent.id == RankingItem.current_content_id)
+            .where(
+                RankingItem.conversation_id == claim.conversation_id,
+                RankingItem.is_seed.is_(True),
+                RankingItem.deleted_at.is_(None),
+                RankingItem.account_hidden_at.is_(None),
+            )
+            .order_by(RankingItem.position, RankingItem.id)
+        )
+        items = session.execute(source.execution_options(yield_per=500)).tuples()
+        item_by_id: dict[int, QvItemInput] = {}
+        for batch in items.partitions(500):
             if should_stop():
                 raise InterruptedError("QV capture stopped")
+            for item_id, slug, content_id, missing_document in batch:
+                if missing_document:
+                    raise ValueError("Ranking item version is missing its backfilled document")
+                item_by_id[item_id] = QvItemInput(slug_id=slug, content_id=content_id)
+            # Copy documents inside PostgreSQL from the same repeatable-read snapshot.
             session.execute(
-                insert(QvInputItem).values(
+                insert(QvInputItem).from_select(
                     [
-                        {
-                            "snapshot_id": snapshot_id,
-                            "item_slug_id": item.slug_id,
-                            "source_version": content.public_id,
-                            "position": item.position,
-                            "title": content.title,
-                            "body": content.body,
-                        }
-                        for item, content in items[offset : offset + 1000]
-                    ]
+                        QvInputItem.snapshot_id,
+                        QvInputItem.item_slug_id,
+                        QvInputItem.source_version,
+                        QvInputItem.position,
+                        QvInputItem.title,
+                        QvInputItem.body,
+                        QvInputItem.content,
+                    ],
+                    source.with_only_columns(
+                        literal(snapshot_id),
+                        RankingItem.slug_id,
+                        RankingItemContent.public_id,
+                        RankingItem.position,
+                        RankingItemContent.title,
+                        RankingItemContent.body,
+                        RankingItemContent.content,
+                    ).where(RankingItem.id.in_([item_id for item_id, *_ in batch])),
                 )
             )
-        item_by_id = {
-            item.id: QvItemInput(slug_id=item.slug_id, content_id=content.id)
-            for item, content in items
-        }
-        survey = load_required_survey(session=session, conversation_id=claim.conversation_id)
+        surveys = load_participation_surveys(
+            session=session, conversation_id=claim.conversation_id, project_id=project_id
+        )
         candidates = session.execute(
             eligible_response_query(conversation_id=claim.conversation_id)
             .order_by(User.id)
@@ -165,27 +180,26 @@ def capture_inputs(
                 raise InterruptedError("QV capture stopped")
             eligible_accounts = (
                 None
-                if survey is None
+                if surveys is None
                 else survey_eligible_accounts(
                     session=session,
                     conversation_id=claim.conversation_id,
-                    config=survey,
-                    account_ids=[account_id for _, _, account_id in batch],
+                    surveys=surveys,
+                    account_ids=[account_id for _, account_id in batch],
                 )
             )
-            versions = [
-                version_id
-                for _, version_id, account_id in batch
+            account_by_version = {
+                version_id: account_id
+                for version_id, account_id in batch
                 if eligible_accounts is None or account_id in eligible_accounts
-            ]
-            account_by_version = {version_id: account_id for _, version_id, account_id in batch}
-            if not versions:
+            }
+            if not account_by_version:
                 continue
             version_rows = session.scalars(
-                select(QvResponseVersion).where(QvResponseVersion.id.in_(versions))
+                select(QvResponseVersion).where(QvResponseVersion.id.in_(account_by_version.keys()))
             ).all()
             allocations = session.scalars(
-                select(QvAllocation).where(QvAllocation.version_id.in_(versions))
+                select(QvAllocation).where(QvAllocation.version_id.in_(account_by_version.keys()))
             ).all()
             allocations_by_version: dict[UUID, list[QvAllocation]] = {}
             for allocation in allocations:
@@ -233,6 +247,13 @@ def capture_inputs(
             .where(QvInputSnapshot.id == snapshot_id)
             .values(participant_count=participant_count)
         )
+        if target.closed_finalized_at is None:
+            capture_closing_questions(
+                session,
+                conversation_id=claim.conversation_id,
+                snapshot_id=snapshot_id,
+                project_id=project_id,
+            )
         session.execute(
             update(QvCalculation)
             .where(QvCalculation.id == claim.calculation_id)

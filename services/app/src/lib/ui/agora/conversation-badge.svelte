@@ -1,83 +1,91 @@
-<script lang="ts">
-  import type { Snippet } from "svelte";
-
+<script module lang="ts">
   import * as m from "#lib/paraglide/messages.js";
+
+  import type { ConversationViewStatus } from "./view-types.js";
+
+  const styles = {
+    compact: {
+      badge: "gap-1.5 rounded-md px-1.75 py-0.75 text-xs",
+      tile: "-ms-1 rounded-sm p-1",
+    },
+    guidance: {
+      badge: "rounded-lg p-0.5 text-sm leading-none font-medium",
+      tile: "rounded-md p-1.5",
+    },
+    icon: {
+      badge: "rounded-md",
+      tile: "rounded-md p-(--conversation-icon-padding,6px)",
+    },
+  };
+  const statuses = {
+    open: { color: "bg-green-base", label: m.conversation_status_open },
+    closed: { color: "bg-red-base", label: m.conversation_status_closed },
+    draft: { color: "bg-sky-dark", label: m.project_workspace_activity_draft },
+  } satisfies Record<
+    ConversationViewStatus,
+    { color: string; label: () => string }
+  >;
+</script>
+
+<script lang="ts">
+  import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import Icon from "$ui/shared/icon.svelte";
 
-  import type {
-    ConversationViewKind,
-    ConversationViewStatus,
-  } from "./view-types.js";
+  import { conversationKinds } from "./conversation-kinds.js";
+  import { prioritizationMethodLabel } from "./prioritization-method.js";
+  import type { ConversationViewKind } from "./view-types.js";
 
-  let {
-    kind,
-    status,
-    label,
-    artwork,
-    variant = "compact",
-  }: {
-    kind?: ConversationViewKind;
-    status?: ConversationViewStatus;
-    label?: string;
-    artwork?: Snippet;
-    variant?: "compact" | "guidance" | "icon";
-  } = $props();
+  type Props =
+    | {
+        kind: ConversationViewKind;
+        method?: PrioritizationMethod;
+        variant?: keyof typeof styles;
+        status?: never;
+      }
+    | {
+        status: ConversationViewStatus;
+        kind?: never;
+        method?: never;
+        variant?: never;
+      };
+
+  let props: Props = $props();
 
   const base =
     "inline-flex w-fit items-center whitespace-nowrap bg-sky-lightest text-ink-base";
-  const labels = {
-    gathering: m.project_detail_gathering,
-    polis: m.project_detail_polis,
-    prioritizing: m.project_detail_prioritization,
-  };
 </script>
 
-{#if kind}
-  <span
-    class={[
-      base,
-      variant === "guidance"
-        ? "rounded-lg p-0.5 text-sm leading-none font-medium"
-        : variant === "icon"
-          ? "rounded-md"
-          : "gap-1.5 rounded-md px-1.75 py-0.75 text-xs",
-    ]}
-    role={variant === "icon" ? "img" : undefined}
-    aria-label={variant === "icon" ? (label ?? labels[kind]()) : undefined}
-    ><span
+{#if props.kind}
+  {@const presentation = conversationKinds[props.kind]}
+  {@const variant = props.variant ?? "compact"}
+  {@const kindLabel = presentation.label()}
+  {@const badgeMethod =
+    props.kind === "prioritizing" ? props.method : undefined}
+  {@const methodLabel = badgeMethod && prioritizationMethodLabel(badgeMethod)}
+  {@const iconLabel =
+    variant === "icon"
+      ? methodLabel
+        ? `${kindLabel}: ${methodLabel}`
+        : kindLabel
+      : methodLabel}
+  <span class={[base, styles[variant].badge]}>
+    <span
       class={[
         "inline-flex text-sky-white",
-        variant === "compact" ? "-ms-1 rounded-sm p-1" : "rounded-md p-1.5",
-        kind === "gathering"
-          ? "bg-yellow-base"
-          : kind === "polis"
-            ? "bg-primary-base"
-            : "bg-green-base",
+        styles[variant].tile,
+        presentation.tileColor,
       ]}
-      >{#if artwork}{@render artwork()}{:else}<Icon
-          name={kind}
-          size={14}
-        />{/if}</span
-    >{#if variant !== "icon"}<span class={{ "p-1.5": variant === "guidance" }}
-        >{label ?? labels[kind]()}</span
-      >{/if}</span
-  >
-{:else if status}
-  <span class={[base, "gap-1.5 rounded-md px-2.5 py-1.25 text-xs"]}
-    ><span
-      class={[
-        "size-1.5 rounded-full",
-        status === "open"
-          ? "bg-green-base"
-          : status === "closed"
-            ? "bg-red-base"
-            : "bg-sky-dark",
-      ]}
-    ></span>{label ??
-      (status === "open"
-        ? m.conversation_status_open()
-        : status === "closed"
-          ? m.conversation_status_closed()
-          : m.project_workspace_activity_draft())}</span
-  >
+    >
+      <Icon name={badgeMethod ?? props.kind} size={14} label={iconLabel} />
+    </span>
+    {#if variant !== "icon"}
+      <span class={{ "p-1.5": variant === "guidance" }}>{kindLabel}</span>
+    {/if}
+  </span>
+{:else}
+  {@const status = statuses[props.status]}
+  <span class={[base, "gap-1.5 rounded-md px-2.5 py-1.25 text-xs"]}>
+    <span class={["size-1.5 rounded-full", status.color]}></span>
+    {status.label()}
+  </span>
 {/if}

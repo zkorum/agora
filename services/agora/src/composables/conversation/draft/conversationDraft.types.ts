@@ -67,8 +67,6 @@ export interface ConversationDraftBase {
   conversationEmailUpdateEnabledOverride?: boolean;
   /** Initial opinion responses to seed the conversation */
   seedOpinions: string[];
-  /** Retained storage key for structured QV items in existing serialized drafts. */
-  qvStatements: QvItemDraft[];
   /** Random identifier renewed for each new draft; only sent with AI suggestion requests, for usage counts. */
   aiSuggestionDraftId: string;
 
@@ -95,12 +93,6 @@ export interface ConversationDraftBase {
 
   // Import Settings
   importSettings: ConversationImportSettings;
-}
-
-export interface QvItemDraft {
-  localKey: string;
-  title: string;
-  description: string;
 }
 
 export type ConversationDraft = ConversationDraftBase &

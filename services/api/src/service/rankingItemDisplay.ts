@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
+import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import {
     contentTranslationWorkTable,
     rankingItemContentTranslationTable,
@@ -25,14 +25,35 @@ export async function buildRankingItemDisplayContentByContentId({
     sources,
     preferences,
 }: {
-    db: PostgresDatabase;
+    db: ReplicaDatabase;
     sources: RankingItemDisplaySource[];
     preferences: RankingItemDisplayPreferences;
 }): Promise<Map<number, RankingItemDisplayedContent>> {
-    if (sources.length === 0) {
-        return new Map();
+    const displays = new Map<number, RankingItemDisplayedContent>();
+    // Bound IN lists for both completed translations and outstanding work.
+    const batchSize = 1000;
+    for (let offset = 0; offset < sources.length; offset += batchSize) {
+        await addDisplayBatch({
+            db,
+            sources: sources.slice(offset, offset + batchSize),
+            preferences,
+            displays,
+        });
     }
+    return displays;
+}
 
+async function addDisplayBatch({
+    db,
+    sources,
+    preferences,
+    displays,
+}: {
+    db: ReplicaDatabase;
+    sources: RankingItemDisplaySource[];
+    preferences: RankingItemDisplayPreferences;
+    displays: Map<number, RankingItemDisplayedContent>;
+}): Promise<void> {
     const sourcesByContentId = new Map(
         sources.map((source) => [source.contentId, source]),
     );
@@ -41,6 +62,8 @@ export async function buildRankingItemDisplayContentByContentId({
               .select({
                   rankingItemContentId:
                       rankingItemContentTranslationTable.rankingItemContentId,
+                  translatedContent:
+                      rankingItemContentTranslationTable.translatedContent,
                   translatedTitle:
                       rankingItemContentTranslationTable.translatedTitle,
                   translatedBodyHtml:
@@ -59,7 +82,7 @@ export async function buildRankingItemDisplayContentByContentId({
                   and(
                       inArray(
                           rankingItemContentTranslationTable.rankingItemContentId,
-                          sources.map((source) => source.contentId),
+                          [...sourcesByContentId.keys()],
                       ),
                       eq(
                           rankingItemContentTranslationTable.displayLanguageCode,
@@ -135,10 +158,6 @@ export async function buildRankingItemDisplayContentByContentId({
         ),
     );
 
-    const displayContentByContentId = new Map<
-        number,
-        RankingItemDisplayedContent
-    >();
     for (const source of sources) {
         const translation = translationsByContentId.get(source.contentId);
         const { permitsNewTranslation } = source;
@@ -161,13 +180,11 @@ export async function buildRankingItemDisplayContentByContentId({
             displayLanguage: preferences.displayLanguage,
             spokenLanguages: preferences.spokenLanguages,
         });
-        displayContentByContentId.set(
+        displays.set(
             source.contentId,
             permitsNewTranslation
                 ? displayContent
                 : { ...displayContent, translationControl: null },
         );
     }
-
-    return displayContentByContentId;
 }

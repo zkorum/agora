@@ -155,13 +155,12 @@ afterEach(() => {
 
 describe("NewConversationControlBar", () => {
   it.each(["cancel", "confirm"] as const)(
-    "keeps QV settings intact until an import switch is confirmed: %s",
+    "keeps BWS settings intact until an import switch is confirmed: %s",
     async (decision) => {
       const originalConfig = {
         conversationType: "prioritizing",
-        prioritizationType: "qv",
-        creditPricing: "quadratic",
-        allowOpposition: false,
+        prioritizationType: "comparisons",
+        comparisonMethod: "bws",
       } as const;
       const conversationTypeConfig =
         ref<ConversationTypeConfig>(originalConfig);
@@ -196,7 +195,7 @@ describe("NewConversationControlBar", () => {
                 additionalLanguageCodes: [],
                 dynamicTranslationEnabled: false,
               },
-              title: "Keep the QV draft",
+              title: "Keep the BWS draft",
               content: "Keep its description",
             })
         )

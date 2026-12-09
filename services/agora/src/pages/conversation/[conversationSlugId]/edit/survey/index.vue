@@ -288,7 +288,7 @@ const hasAnySummaryChanges = computed(() => {
 const surveyEditorTexts = computed(() => ({
   title: t("title"),
   description: t("description"),
-  requiredSurveyToggleHint: t("requiredSurveyToggleHint"),
+  surveyParticipationHint: t("surveyParticipationHint"),
   noQuestionsTitle: t("noSurveyTitle"),
   noQuestionsDescription: t("noSurveyDescription"),
   questionTitle: ({ number }: { number: number }) =>

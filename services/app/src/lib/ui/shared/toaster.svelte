@@ -1,38 +1,49 @@
 <script lang="ts">
-  import { Toaster } from "svelte-sonner";
+  import { Portal } from "bits-ui";
+  import { onMount } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
 
-  import Icon from "./icon.svelte";
+  import { subscribeToToasts, type ToastNotice } from "./toast.js";
+  import ToastItem from "./toast-item.svelte";
 
   let { dir }: { dir: "ltr" | "rtl" } = $props();
+  const notices = new SvelteMap<string, ToastNotice>();
+  const newestFirst = $derived([...notices.values()].reverse());
+
+  function show(notice: ToastNotice): void {
+    notices.set(notice.id, notice);
+  }
+
+  function dismiss(id: string): void {
+    notices.delete(id);
+  }
+
+  onMount(() => subscribeToToasts({ show, dismiss }));
 </script>
 
-<Toaster
-  {dir}
-  position={dir === "rtl" ? "bottom-left" : "bottom-right"}
-  theme="light"
-  closeButton
-  closeButtonAriaLabel={m.project_workspace_dismiss_notification()}
-  containerAriaLabel={m.project_workspace_notifications()}
-  toastOptions={{
-    unstyled: true,
-    classes: {
-      toast:
-        "flex w-(--width) items-center gap-1.5 rounded-lg border border-sky-lighter border-s-3 border-s-primary-base bg-sky-white py-4 ps-6 pe-12 font-sans text-sm font-medium text-primary-dark shadow-[0_2px_8px_#0000001a]",
-      content: "flex min-w-0 flex-1 flex-col gap-0.5",
-      title: "leading-normal",
-      description: "font-normal leading-[1.4] text-ink-base",
-      icon: "flex size-4 shrink-0 items-center",
-      closeButton:
-        "absolute end-2.5 top-1/2 grid size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-ink-light hover:bg-sky-lightest hover:text-ink-dark focus-visible:text-ink-dark focus-visible:outline-2 focus-visible:outline-primary-base focus-visible:outline-offset-2",
-    },
-  }}
->
-  {#snippet successIcon()}
-    <Icon name="circle-check" size={16} />
-  {/snippet}
-  {#snippet closeIcon()}
-    <Icon name="close" size={16} />
-  {/snippet}
-</Toaster>
+<Portal>
+  <section
+    {dir}
+    aria-label={m.project_workspace_notifications()}
+    aria-live="polite"
+    aria-relevant="additions text"
+    aria-atomic="false"
+  >
+    {#if newestFirst.length}
+      <ol
+        class="
+          pointer-events-none fixed right-0 bottom-0 z-110 m-0 flex max-h-1/2
+          w-full max-w-sm list-none flex-col-reverse gap-4 overflow-y-auto
+          overscroll-contain p-4
+          sm:p-6
+        "
+      >
+        {#each newestFirst as notice (notice.id)}
+          <ToastItem {notice} onDismiss={dismiss} />
+        {/each}
+      </ol>
+    {/if}
+  </section>
+</Portal>

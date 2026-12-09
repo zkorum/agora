@@ -2,9 +2,12 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import * as m from "#lib/paraglide/messages.js";
   import type { Snippet } from "svelte";
-  import { createSampleModerationOpinions } from "$components/agora/sample-moderation-opinions.js";
+  import {
+    createSampleOpinionReview,
+    type SampleOpinionReview,
+  } from "$components/agora/sample-moderation-opinions.js";
   import OpinionModerationFeed from "$components/agora/opinion-moderation-feed.svelte";
-  import { createOpinionMoves } from "$components/agora/opinion-moderation.js";
+  import Toaster from "$ui/shared/toaster.svelte";
   import FixtureState from "../fixture-state.svelte";
   import type { FixtureStateView } from "../view-types.js";
 
@@ -23,19 +26,20 @@
 </script>
 
 {#snippet template(args: Args)}
-  <FixtureState initial={createOpinionMoves}>
+  <FixtureState initial={createSampleOpinionReview}>
     {#snippet children({
-      value: moves,
-    }: FixtureStateView<ReturnType<typeof createOpinionMoves>>)}
+      value: example,
+    }: FixtureStateView<SampleOpinionReview>)}
       <OpinionModerationFeed
         dir={args.dir}
         heading={m.authoring_moderation_example()}
-        description={m.moderation_sample_explanation()}
-        opinions={createSampleModerationOpinions(moves.get)}
-        onmove={args.facilitator ? moves.move : undefined}
+        opinions={example.opinions}
+        onmove={args.facilitator ? example.move : undefined}
+        onundo={args.facilitator ? example.undo : undefined}
       />
     {/snippet}
   </FixtureState>
+  <Toaster dir={args.dir} />
 {/snippet}
 <Story name="Facilitator" {template} />
 <Story name="Read only" args={{ facilitator: false }} {template} />

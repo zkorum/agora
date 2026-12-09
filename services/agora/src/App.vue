@@ -54,7 +54,6 @@ import {
   isProjectRouteName,
 } from "./utils/router/conversationRouteContext";
 import { getSingleRouteParam } from "./utils/router/params";
-import { qvStatsTopics } from "./utils/sse/qvStatsSubscriptions";
 import { contentTranslationSubscriptions } from "./utils/translation/contentTranslationSubscriptions";
 import { useNotify } from "./utils/ui/notify";
 
@@ -110,7 +109,6 @@ const realtimeProjectSlug = computed(() => {
 });
 const realtimeTopics = computed(() => {
   const topics = new Set(contentTranslationSubscriptions.topics.value);
-  for (const topic of qvStatsTopics.value) topics.add(topic);
   if (realtimeConversationSlugId.value !== undefined) {
     topics.add(
       buildContentTranslationTopic({

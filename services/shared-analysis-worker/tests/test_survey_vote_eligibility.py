@@ -434,7 +434,7 @@ def test_removed_options_cannot_keep_a_required_survey_eligible(
 
 
 @pytest.mark.parametrize("mode", ["optional", "no_required_questions", "no_survey"])
-def test_nonblocking_surveys_keep_all_voters_eligible(engine: Engine, mode: str) -> None:
+def test_only_absent_surveys_keep_all_voters_eligible(engine: Engine, mode: str) -> None:
     with Session(engine) as session:
         if mode == "optional":
             session.execute(update(SurveyConfig).values(is_optional=True))
@@ -444,4 +444,5 @@ def test_nonblocking_surveys_keep_all_voters_eligible(engine: Engine, mode: str)
             session.execute(update(SurveyConfig).values(deleted_at=NOW))
         session.commit()
     rows = fetch_vote_input_rows_batch(engine, conversation_ids=[1])
-    assert {row.user_id for row in rows[1]} == {UUID(int=value) for value in range(1, 7)}
+    expected = {"optional": [1], "no_required_questions": [1, 4], "no_survey": range(1, 7)}
+    assert {row.user_id for row in rows[1]} == {UUID(int=value) for value in expected[mode]}

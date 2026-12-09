@@ -21,8 +21,8 @@
     args: {
       label: "Activity status",
       items: [
-        { value: "open", label: "Open", count: "3" },
-        { value: "closed", label: "Closed", count: "1" },
+        { value: "open", label: "Open", count: 3 },
+        { value: "closed", label: "Closed", count: 0 },
       ],
       value: "open",
     },

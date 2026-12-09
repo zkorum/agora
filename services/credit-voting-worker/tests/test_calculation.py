@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from decimal import Decimal
 from threading import Event
 from typing import TYPE_CHECKING, Literal
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import MetaData, Table, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from test_stats import current_count, seed
@@ -20,6 +21,8 @@ from credit_voting_worker.generated_models import (
     Conversation,
     ConversationAnalysisClose,
     CreditVotingConfig,
+    ProjectSurveyAnswer,
+    ProjectSurveyRevision,
     QvAllocation,
     QvCalculation,
     QvCalculationState,
@@ -35,6 +38,11 @@ from credit_voting_worker.generated_models import (
     RankingItemContent,
     RealtimeEventOutbox,
     User,
+)
+from credit_voting_worker.plural_tally import (
+    CoverageNote,
+    SnapshotMemberships,
+    calculate_plural_tallies,
 )
 from credit_voting_worker.stats import initialize_missing_stats, refresh_next_stats
 from credit_voting_worker.tally import ItemTotal, compute_results, publish_results, rank_totals
@@ -132,6 +140,8 @@ def add_opposing_choice(*, engine: Engine, conversation_id: int) -> str:
                 ranking_item_id=item.id,
                 conversation_content_id=original.conversation_content_id,
                 title="B",
+                content="B",
+                content_plain_text="B",
             )
             .returning(RankingItemContent)
         ).one()
@@ -172,6 +182,7 @@ def test_capture_precedes_calculation_and_publication_is_atomic(engine: Engine) 
         assert session.scalar(select(func.count()).select_from(QvResultItem)) == 0
         assert session.scalars(select(QvCalculationState.current_calculation_id)).one() is None
         assert session.scalars(select(QvInputSnapshot.participant_count)).one() == 1
+        assert session.scalars(select(QvInputItem.content)).one() == "<p>A</p>"
         eligibility = session.scalars(select(QvInputBallotEligibility)).one()
         assert eligibility.snapshot_id == snapshot
         assert eligibility.ballot_index == 0
@@ -199,6 +210,47 @@ def test_capture_precedes_calculation_and_publication_is_atomic(engine: Engine) 
         ).one()
         assert event.payload["generation"] == 1
         assert "participantCount" not in event.payload
+
+
+def test_plural_scores_use_only_the_requested_numerical_capture(engine: Engine) -> None:
+    fixture = seed(engine)
+    opposing = add_opposing_choice(engine=engine, conversation_id=fixture.conversation_id)
+    close(engine=engine, conversation_id=fixture.conversation_id)
+    work = claim(engine)
+    snapshot = capture(engine=engine, work=work)
+    with Session(engine) as session, session.begin():
+        session.execute(update(QvAllocation).values(votes=1))
+        (tally,) = calculate_plural_tallies(
+            session=session,
+            snapshot_id=snapshot,
+            options=[SnapshotMemberships(snapshot, 2, {0: frozenset({(0, 1), (1, 1)})})],
+            should_stop=lambda: False,
+        )
+        scores = tally.scores
+        assert tally.coverage.combined == CoverageNote.undisclosed
+        assert scores[opposing].net == Decimal("-2.45")
+        assert sorted(score.net for score in scores.values()) == [Decimal("-2.45"), Decimal("3.46")]
+        with pytest.raises(InvalidInputError, match="outside"):
+            calculate_plural_tallies(
+                session=session,
+                snapshot_id=snapshot,
+                options=[SnapshotMemberships(snapshot, 1, {1: frozenset({(0, 1)})})],
+                should_stop=lambda: False,
+            )
+        with pytest.raises(InvalidInputError, match="different QV input snapshot"):
+            calculate_plural_tallies(
+                session=session,
+                snapshot_id=snapshot,
+                options=[SnapshotMemberships(uuid4(), 1, {0: frozenset({(0, 1)})})],
+                should_stop=lambda: False,
+            )
+        with pytest.raises(InterruptedError):
+            calculate_plural_tallies(
+                session=session,
+                snapshot_id=snapshot,
+                options=[SnapshotMemberships(snapshot, 1, {})],
+                should_stop=lambda: True,
+            )
 
 
 def test_live_refresh_keeps_original_close_and_publishes_only_the_requested_generation(
@@ -275,6 +327,94 @@ def test_deletion_after_capture_and_transient_retry_reuse_identical_inputs(engin
         assert bound.served_input_mode == AnalysisInputMode.closing
 
 
+def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: Engine) -> None:
+    fixture = seed(engine)
+    required, optional = uuid4(), uuid4()
+    options = [str(uuid4()), str(uuid4())]
+    with Session(engine) as session, session.begin():
+        project_id = session.scalars(select(Conversation.project_id)).one()
+        identity = Table(
+            "project_survey_question_identity", MetaData(), autoload_with=session.connection()
+        )
+        session.execute(
+            insert(identity),
+            [{"project_id": project_id, "question_id": q} for q in (required, optional)],
+        )
+        session.execute(
+            insert(ProjectSurveyRevision).values(
+                project_id=project_id,
+                revision=1,
+                definition={
+                    "questions": [
+                        {
+                            "id": str(q),
+                            "prompt": "District",
+                            "required": q == required,
+                            "multiple": q == required,
+                            "minSelections": 2 if q == required else 1,
+                            "options": [{"id": o, "label": str(i)} for i, o in enumerate(options)],
+                        }
+                        for q in (required, optional)
+                    ]
+                },
+            )
+        )
+        session.execute(
+            insert(ProjectSurveyAnswer).values(
+                project_id=project_id,
+                user_id=fixture.user_id,
+                question_id=required,
+                semantic_version=1,
+                selected_option_ids=options,
+            )
+        )
+    initialize_missing_stats(engine=engine)
+
+    def live_count():
+        refresh_next_stats(engine=engine, reconcile_seconds=0)
+        return current_count(engine)[0]
+
+    assert live_count() == 0  # Missing an optional response differs from explicitly skipping.
+    with Session(engine) as session, session.begin():
+        session.execute(
+            insert(ProjectSurveyAnswer).values(
+                project_id=project_id,
+                user_id=fixture.user_id,
+                question_id=optional,
+                semantic_version=1,
+                selected_option_ids=[],
+            )
+        )
+    assert live_count() == 1
+    close(engine=engine, conversation_id=fixture.conversation_id)
+    original = claim(engine)
+    frozen = capture(engine=engine, work=original)
+    assert publish(engine=engine, work=original, snapshot=frozen)
+    with Session(engine) as session, session.begin():
+        session.execute(
+            update(ProjectSurveyAnswer)
+            .where(ProjectSurveyAnswer.question_id == optional)
+            .values(deleted_at=datetime.now())
+        )
+        session.execute(update(QvCalculationState).values(generation=original.generation + 1))
+        session.execute(
+            insert(QvCalculation).values(
+                conversation_id=fixture.conversation_id, generation=original.generation + 1
+            )
+        )
+    assert live_count() == 0
+    refreshed = capture(engine=engine, work=claim(engine))
+    with Session(engine) as session:
+        assert session.get_one(QvInputSnapshot, refreshed).participant_count == 0
+        assert session.get_one(QvInputSnapshot, frozen).participant_count == 1
+        assert (
+            session.scalars(
+                select(QvResultItem.net_units).where(QvResultItem.snapshot_id == frozen)
+            ).one()
+            == 3
+        )
+
+
 def test_deleted_before_capture_is_excluded_and_yields_explicit_empty_input(engine: Engine) -> None:
     fixture = seed(engine)
     close(engine=engine, conversation_id=fixture.conversation_id)
@@ -325,6 +465,8 @@ def test_capture_projects_only_unavailable_choices_without_rewriting_the_saved_b
                     ranking_item_id=item.id,
                     conversation_content_id=original.conversation_content_id,
                     title="A replacement",
+                    content="A replacement",
+                    content_plain_text="A replacement",
                 )
                 .returning(RankingItemContent.id)
             ).one()
@@ -564,6 +706,18 @@ def test_expired_lease_recovery_prevents_stale_worker_writes(engine: Engine) -> 
     release_failed_claim(engine=engine, claim=old, permanent=True)
     assert capture(engine=engine, work=current) == snapshot
     assert publish(engine=engine, work=current, snapshot=snapshot)
+
+
+def test_missing_live_document_does_not_create_a_legacy_snapshot(engine: Engine) -> None:
+    fixture = seed(engine)
+    close(engine=engine, conversation_id=fixture.conversation_id)
+    work = claim(engine)
+    with Session(engine) as session, session.begin():
+        session.execute(update(RankingItemContent).values(content=None, content_plain_text=None))
+    with pytest.raises(ValueError, match="missing its backfilled document"):
+        capture(engine=engine, work=work)
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(QvInputSnapshot)) == 0
 
 
 def test_interrupted_capture_rolls_back_partial_input_and_can_resume(engine: Engine) -> None:

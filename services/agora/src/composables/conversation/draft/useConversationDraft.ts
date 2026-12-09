@@ -5,7 +5,6 @@
  * settings stay together; individual controls are read-only projections.
  */
 
-import { uid } from "quasar";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { validateHtmlStringCharacterCount } from "src/shared/richText";
 import { MAX_LENGTH_CONVERSATION_BODY } from "src/shared/shared";
@@ -34,6 +33,7 @@ import {
   areConversationMultilingualSettingsEqual,
   cloneConversationMultilingualSetting,
 } from "src/utils/translation/conversationMultilingualSetting";
+import { isVueConversationType } from "src/utils/vueConversationType";
 import { computed, type ComputedRef, type Ref, ref, toRaw, watch } from "vue";
 
 import {
@@ -46,7 +46,6 @@ import type {
   ConversationImportSettings,
   MutationResult,
   PostAsSettings,
-  QvItemDraft,
   UseConversationDraftConfig,
   ValidationResult,
   ValidationState,
@@ -68,7 +67,6 @@ export interface UseConversationDraftReturn {
   inheritProjectLanguages: Ref<boolean>;
   conversationEmailUpdateEnabledOverride: Ref<boolean | undefined>;
   seedOpinions: Ref<string[]>;
-  qvItems: Ref<QvItemDraft[]>;
   conversationTypeConfig: Ref<Readonly<ConversationTypeConfig>>;
   conversationType: ComputedRef<ConversationType>;
   votingPresentation: ComputedRef<PolisVotingPresentation>;
@@ -169,31 +167,11 @@ export function useConversationDraft(
     initialDraft.conversationEmailUpdateEnabledOverride
   );
   const seedOpinions = ref<string[]>([...initialDraft.seedOpinions]);
-  const qvItems = ref<QvItemDraft[]>(
-    initialDraft.qvStatements.map((item) => ({ ...item }))
-  );
   const aiSuggestionDraftId = ref(initialDraft.aiSuggestionDraftId);
   const conversationTypeConfig = computed({
     get: () => projectConversationTypeConfig(ownedStatementSettings.value),
     set: (value: Readonly<ConversationTypeConfig>) => {
-      if (
-        value.conversationType === "prioritizing" &&
-        value.prioritizationType === "qv" &&
-        qvItems.value.length === 0
-      ) {
-        qvItems.value = seedOpinions.value.map((title) => ({
-          localKey: uid(),
-          title,
-          description: "",
-        }));
-      } else if (
-        (value.conversationType === "polis" ||
-          (value.conversationType === "prioritizing" &&
-            value.prioritizationType === "comparisons")) &&
-        seedOpinions.value.length === 0
-      ) {
-        seedOpinions.value = qvItems.value.map((item) => item.title);
-      }
+      if (!isVueConversationType(value)) return;
       ownedStatementSettings.value = changeConversationStatementSettings({
         current: ownedStatementSettings.value,
         config: value,
@@ -247,7 +225,6 @@ export function useConversationDraft(
       conversationEmailUpdateEnabledOverride:
         conversationEmailUpdateEnabledOverride.value,
       seedOpinions: [...seedOpinions.value],
-      qvStatements: qvItems.value.map((item) => ({ ...item })),
       isPrivate: isPrivate.value,
       participationMode: participationMode.value,
       aiLabelingEnabled: aiLabelingEnabled.value,
@@ -478,8 +455,7 @@ export function useConversationDraft(
     // Check seed opinions changes
     const hasSeedOpinionsChanges =
       JSON.stringify(seedOpinions.value) !==
-        JSON.stringify(emptyDraft.seedOpinions) ||
-      JSON.stringify(qvItems.value) !== JSON.stringify(emptyDraft.qvStatements);
+      JSON.stringify(emptyDraft.seedOpinions);
 
     // Check conversation type changes
     const hasConversationTypeChanges =
@@ -557,7 +533,6 @@ export function useConversationDraft(
     conversationEmailUpdateEnabledOverride.value =
       emptyDraft.conversationEmailUpdateEnabledOverride;
     seedOpinions.value = [];
-    qvItems.value = [];
     conversationTypeConfig.value = projectConversationTypeConfig(emptyDraft);
     participantStatements.value = emptyDraft.participantStatements;
     aiSuggestionDraftId.value = emptyDraft.aiSuggestionDraftId;
@@ -581,6 +556,11 @@ export function useConversationDraft(
    * Initializes draft from provided data (for edit page or restoration)
    */
   function initializeFromData(data: ConversationFormState): void {
+    if (!isVueConversationType(data.conversationTypeConfig)) return;
+    const settings = zodConversationStatementSettings.parse({
+      ...data.conversationTypeConfig,
+      participantStatements: data.participantStatements,
+    });
     title.value = data.title;
     content.value = data.content;
     multilingualSetting.value = cloneConversationMultilingualSetting(
@@ -592,10 +572,7 @@ export function useConversationDraft(
     participationMode.value = data.participationMode;
     aiLabelingEnabled.value = data.aiLabelingEnabled;
     preferredOpinionGroupCount.value = data.preferredOpinionGroupCount;
-    ownedStatementSettings.value = zodConversationStatementSettings.parse({
-      ...data.conversationTypeConfig,
-      participantStatements: data.participantStatements,
-    });
+    ownedStatementSettings.value = settings;
     surveyConfig.value = cloneSurveyConfig({
       surveyConfig: toRaw(data.surveyConfig),
     });
@@ -657,7 +634,6 @@ export function useConversationDraft(
     inheritProjectLanguages,
     conversationEmailUpdateEnabledOverride,
     seedOpinions,
-    qvItems,
     conversationTypeConfig,
     conversationType,
     votingPresentation,

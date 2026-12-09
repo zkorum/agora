@@ -5,6 +5,7 @@ import {
 } from "@/shared/types/zod.js";
 import {
     conversationTable,
+    conversationLinkTable,
     qvConfigTable,
     polisConversationConfigTable,
     rankingConversationConfigTable,
@@ -37,6 +38,7 @@ export async function fetchCurrentConversationTypeSettings({
     const rows = await db
         .select({
             conversationType: conversationTable.conversationType,
+            linkedSourceType: conversationLinkTable.sourceTypeAtPublish,
             prioritizationType: conversationTable.prioritizationType,
             votingPresentation: polisConversationConfigTable.votingPresentation,
             rankingMode: rankingConversationConfigTable.rankingMode,
@@ -50,6 +52,13 @@ export async function fetchCurrentConversationTypeSettings({
                 rankingConversationConfigTable.allowParticipantStatements,
         })
         .from(conversationTable)
+        .leftJoin(
+            conversationLinkTable,
+            eq(
+                conversationLinkTable.targetConversationId,
+                conversationTable.id,
+            ),
+        )
         .leftJoin(
             polisConversationConfigTable,
             eq(
@@ -80,6 +89,9 @@ export async function fetchCurrentConversationTypeSettings({
 }
 
 export function parseStoredParticipantStatements(row: {
+    linkedSourceType:
+        | (typeof conversationLinkTable.$inferSelect)["sourceTypeAtPublish"]
+        | null;
     conversationType: "polis" | "prioritizing" | "gathering";
     prioritizationType: "comparisons" | "qv" | null;
     polisAllowParticipantStatements: boolean | null;
@@ -88,7 +100,8 @@ export function parseStoredParticipantStatements(row: {
     if (
         row.conversationType === "gathering" ||
         (row.conversationType === "prioritizing" &&
-            row.prioritizationType === "qv")
+            (row.prioritizationType === "qv" ||
+                row.linkedSourceType === "gathering"))
     )
         return zodParticipantStatements.parse({ supported: false });
     return zodParticipantStatements.parse({

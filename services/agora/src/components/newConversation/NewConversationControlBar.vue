@@ -153,7 +153,6 @@ import {
   type NewConversationControlBarTranslations,
   newConversationControlBarTranslations,
 } from "./NewConversationControlBar.i18n";
-import { qvItemsTranslations } from "./QvItems.i18n";
 
 interface ControlButton {
   id: string;
@@ -189,7 +188,6 @@ const props = withDefaults(defineProps<Props>(), {
 const { t, locale } = useComponentI18n<NewConversationControlBarTranslations>(
   newConversationControlBarTranslations
 );
-const { t: typeT } = useComponentI18n(qvItemsTranslations);
 const { t: tVotingPresentation } =
   useComponentI18n<VotingPresentationTranslations>(
     votingPresentationTranslations
@@ -224,12 +222,6 @@ const votingPresentation = computed({
 });
 const conversationType = computed(
   () => conversationTypeConfig.value.conversationType
-);
-const comparisonMethod = computed(() =>
-  conversationTypeConfig.value.conversationType === "prioritizing" &&
-  conversationTypeConfig.value.prioritizationType === "comparisons"
-    ? conversationTypeConfig.value.comparisonMethod
-    : undefined
 );
 const supportsOpinionGroupAnalysis = computed(
   () => conversationTypeConfig.value.conversationType === "polis"
@@ -605,7 +597,7 @@ const controlButtons = computed((): ControlButton[] => [
     id: "post-type",
     label:
       conversationType.value === "prioritizing"
-        ? `${t("typePrioritizing")} · ${comparisonMethod.value === undefined ? "QV" : comparisonMethod.value === "bws" ? "BWS" : typeT("pairwise")}`
+        ? t("typePrioritizing")
         : importSettings.value.importType === "polis-url"
           ? t("importFromPolisUrl")
           : importSettings.value.importType === "csv-import"

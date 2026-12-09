@@ -15,7 +15,6 @@ export interface ConversationSurveySummaryTranslations {
   editAnswerLabel: string;
   withdrawResponseLabel: string;
   withdrawDialogCancelLabel: string;
-  confirmWithdrawMessage: string;
   confirmRequiredWithdrawMessage: string;
   failedToWithdrawMessage: string;
 }
@@ -41,8 +40,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "Edit",
     withdrawResponseLabel: "Withdraw response",
     withdrawDialogCancelLabel: "Cancel",
-    confirmWithdrawMessage:
-      "Withdraw your answers to this optional survey? Your votes will still count if otherwise eligible.",
     confirmRequiredWithdrawMessage:
       "Withdraw your answers to this required survey? Your votes will be excluded from new calculations that use currently eligible votes. This does not erase saved results.",
     failedToWithdrawMessage: "Failed to withdraw your survey response.",
@@ -66,8 +63,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "Bearbeiten",
     withdrawResponseLabel: "Antwort zurückziehen",
     withdrawDialogCancelLabel: "Abbrechen",
-    confirmWithdrawMessage:
-      "Antworten auf diese freiwillige Umfrage zurückziehen? Ihre Stimmen zählen weiterhin, sofern sie die übrigen Voraussetzungen erfüllen.",
     failedToWithdrawMessage:
       "Es ist fehlgeschlagen, Ihre Umfrageantwort zurückzuziehen.",
   },
@@ -90,8 +85,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "संपादित करें",
     withdrawResponseLabel: "उत्तर वापस लें",
     withdrawDialogCancelLabel: "रद्द करें",
-    confirmWithdrawMessage:
-      "इस वैकल्पिक सर्वेक्षण के अपने उत्तर वापस लें? अन्य शर्तें पूरी होने पर आपके वोट गिने जाते रहेंगे।",
     failedToWithdrawMessage: "आपके सर्वेक्षण उत्तर को वापस लेने में विफल रहा।",
   },
   ar: {
@@ -110,8 +103,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "تعديل",
     withdrawResponseLabel: "سحب الرد",
     withdrawDialogCancelLabel: "إلغاء",
-    confirmWithdrawMessage:
-      "هل تريد سحب إجاباتك من هذا الاستبيان الاختياري؟ سيستمر احتساب أصواتك إذا استوفت الشروط الأخرى.",
     confirmRequiredWithdrawMessage:
       "هل تريد سحب إجاباتك من هذا الاستبيان الإلزامي؟ ستُستبعد أصواتك من الحسابات الجديدة القائمة على الأصوات المؤهلة حاليًا. لن تُمحى النتائج المحفوظة.",
     failedToWithdrawMessage: "فشل سحب رد الاستبيان الخاص بك.",
@@ -133,8 +124,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "Editar",
     withdrawResponseLabel: "Retirar respuesta",
     withdrawDialogCancelLabel: "Cancelar",
-    confirmWithdrawMessage:
-      "¿Retirar tus respuestas a esta encuesta opcional? Tus votos seguirán contando si cumplen los demás requisitos.",
     confirmRequiredWithdrawMessage:
       "¿Retirar tus respuestas a esta encuesta obligatoria? Tus votos quedarán fuera de los nuevos cálculos que usen votos actualmente válidos. Los resultados guardados no se borrarán.",
     failedToWithdrawMessage: "No se pudo retirar su respuesta de la encuesta.",
@@ -156,8 +145,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "ویرایش",
     withdrawResponseLabel: "پس گرفتن پاسخ",
     withdrawDialogCancelLabel: "لغو",
-    confirmWithdrawMessage:
-      "پاسخ‌هایتان را از این نظرسنجی اختیاری پس می‌گیرید؟ اگر رأی‌هایتان سایر شرایط را داشته باشند، همچنان شمرده می‌شوند.",
     confirmRequiredWithdrawMessage:
       "پاسخ‌هایتان را از این نظرسنجی اجباری پس می‌گیرید؟ رأی‌هایتان از محاسبات جدید مبتنی بر رأی‌های واجد شرایط فعلی کنار گذاشته می‌شوند. نتایج ذخیره‌شده پاک نمی‌شوند.",
     failedToWithdrawMessage: "پس گرفتن پاسخ نظرسنجی شما انجام نشد.",
@@ -179,8 +166,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "Modifier",
     withdrawResponseLabel: "Retirer la réponse",
     withdrawDialogCancelLabel: "Annuler",
-    confirmWithdrawMessage:
-      "Retirer vos réponses à ce questionnaire facultatif ? Vos votes resteront pris en compte s’ils remplissent les autres conditions.",
     confirmRequiredWithdrawMessage:
       "Retirer vos réponses à ce questionnaire obligatoire ? Vos votes seront exclus des nouveaux calculs fondés sur les votes actuellement admissibles. Les résultats enregistrés ne seront pas effacés.",
     failedToWithdrawMessage:
@@ -202,8 +187,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "עריכה",
     withdrawResponseLabel: "משיכת התגובה",
     withdrawDialogCancelLabel: "ביטול",
-    confirmWithdrawMessage:
-      "למשוך את התשובות שלך לסקר הרשות? ההצבעות שלך עדיין ייספרו אם הן עומדות בשאר התנאים.",
     confirmRequiredWithdrawMessage:
       "למשוך את התשובות שלך לסקר החובה? ההצבעות שלך לא ייכללו בחישובים חדשים המבוססים על ההצבעות הכשירות כעת. תוצאות שמורות לא יימחקו.",
     failedToWithdrawMessage: "משיכת תגובת הסקר נכשלה.",
@@ -224,8 +207,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "編集",
     withdrawResponseLabel: "回答を取り下げる",
     withdrawDialogCancelLabel: "キャンセル",
-    confirmWithdrawMessage:
-      "この任意アンケートへの回答を取り下げますか？ 他の条件を満たしていれば、投票は引き続き集計されます。",
     confirmRequiredWithdrawMessage:
       "この必須アンケートへの回答を取り下げますか？ 現在有効な票を使う今後の集計から、あなたの投票が除外されます。保存済みの結果は消去されません。",
     failedToWithdrawMessage: "アンケート回答を取り下げられませんでした。",
@@ -247,8 +228,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "Түзөтүү",
     withdrawResponseLabel: "Жоопту кайтарып алуу",
     withdrawDialogCancelLabel: "Жокко чыгаруу",
-    confirmWithdrawMessage:
-      "Бул ыктыярдуу сурамжылоодогу жоопторуңузду кайтарып аласызбы? Башка шарттар аткарылса, добуштарыңыз эсептеле берет.",
     confirmRequiredWithdrawMessage:
       "Бул милдеттүү сурамжылоодогу жоопторуңузду кайтарып аласызбы? Добуштарыңыз учурда жарактуу добуштар боюнча жаңы эсептөөлөргө кирбей калат. Сакталган жыйынтыктар өчүрүлбөйт.",
     failedToWithdrawMessage:
@@ -271,8 +250,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "Изменить",
     withdrawResponseLabel: "Отозвать ответ",
     withdrawDialogCancelLabel: "Отмена",
-    confirmWithdrawMessage:
-      "Отозвать ответы на этот необязательный опрос? Ваши голоса по-прежнему будут учитываться, если выполнены остальные условия.",
     confirmRequiredWithdrawMessage:
       "Отозвать ответы на этот обязательный опрос? Ваши голоса будут исключены из новых расчётов по голосам, действительным на момент расчёта. Сохранённые результаты не удалятся.",
     failedToWithdrawMessage: "Не удалось отозвать ваш ответ на опрос.",
@@ -292,8 +269,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "编辑",
     withdrawResponseLabel: "撤回回答",
     withdrawDialogCancelLabel: "取消",
-    confirmWithdrawMessage:
-      "要撤回这份选填问卷的回答吗？只要符合其他条件，您的投票仍会计入结果。",
     confirmRequiredWithdrawMessage:
       "要撤回这份必填问卷的回答吗？以当前有效票数为依据的新计算将不再计入您的投票。已保存的结果不会被删除。",
     failedToWithdrawMessage: "无法撤回你的问卷回答。",
@@ -313,8 +288,6 @@ export const conversationSurveySummaryTranslations: Record<
     editAnswerLabel: "編輯",
     withdrawResponseLabel: "撤回回答",
     withdrawDialogCancelLabel: "取消",
-    confirmWithdrawMessage:
-      "要撤回這份選填問卷的回答嗎？只要符合其他條件，您的投票仍會計入結果。",
     confirmRequiredWithdrawMessage:
       "要撤回這份必填問卷的回答嗎？以目前有效票數為依據的新計算將不再計入您的投票。已儲存的結果不會被刪除。",
     failedToWithdrawMessage: "無法撤回你的問卷回答。",

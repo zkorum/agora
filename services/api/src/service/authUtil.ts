@@ -55,17 +55,11 @@ export async function isSiteModeratorAccount({
     db,
     userId,
 }: IsSiteModeratorParams): Promise<boolean> {
-    const userTableResponse = await db
+    const accounts = await getPrimaryDatabase(db)
         .select({ isSiteModerator: userTable.isSiteModerator })
         .from(userTable)
-        .where(eq(userTable.id, userId));
-    if (userTableResponse.length === 1) {
-        return userTableResponse[0].isSiteModerator;
-    } else {
-        throw httpErrors.internalServerError(
-            "User table returned more than 1 response while checking if a user is a site moderator",
-        );
-    }
+        .where(and(eq(userTable.id, userId), eq(userTable.isDeleted, false)));
+    return accounts.at(0)?.isSiteModerator ?? false;
 }
 
 interface IsSiteOrgAdminParams {

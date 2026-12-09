@@ -24,7 +24,14 @@
 {#snippet template(args: Args)}
   <FixtureState initial={() => gatheringFormat}>
     {#snippet children({ value, set }: FixtureStateView<Format>)}
-      <GatheringResponseFormatEditor {...args} fields={value} onsave={set} />
+      <GatheringResponseFormatEditor
+        {...args}
+        fields={value}
+        onsave={(format: Format) => {
+          set(format);
+          return true;
+        }}
+      />
       <output aria-label="Saved format">{JSON.stringify(value)}</output>
     {/snippet}
   </FixtureState>

@@ -18,16 +18,13 @@ export interface ConversationSurveyOnboardingTranslations {
   surveyUpdateTitle: string;
   surveyWithdrawnTitle: string;
   surveyInProgressTitle: string;
-  optionalSurveyTitle: string;
   requiredSurveyTitle: string;
   surveyUnavailableDescription: string;
   verifyAccountDescription: string;
   surveyCompleteDescription: string;
   surveyUpdateDescription: string;
   surveyWithdrawnDescription: string;
-  surveyInProgressAvailableDescription: string;
   surveyInProgressRequiredDescription: string;
-  surveyNotStartedAvailableDescription: string;
   surveyNotStartedRequiredDescription: string;
   backToConversationLabel: string;
   continueLabel: string;
@@ -61,7 +58,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "Update your survey",
     surveyWithdrawnTitle: "Resume your survey",
     surveyInProgressTitle: "Continue your survey",
-    optionalSurveyTitle: "Optional survey",
     requiredSurveyTitle: "Survey required",
     surveyUnavailableDescription:
       "This conversation does not currently have a survey.",
@@ -73,12 +69,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "This survey changed since your last saved answers.",
     surveyWithdrawnDescription:
       "You can reopen the survey and answer again at any time.",
-    surveyInProgressAvailableDescription:
-      "You can continue or review your saved answers.",
     surveyInProgressRequiredDescription:
       "Finish the survey to unlock participation in this conversation.",
-    surveyNotStartedAvailableDescription:
-      "This conversation has an optional survey you can open anytime.",
     surveyNotStartedRequiredDescription:
       "Complete the survey before you participate in this conversation.",
     backToConversationLabel: "Back to conversation",
@@ -108,7 +100,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "Ihre Umfrage aktualisieren",
     surveyWithdrawnTitle: "Ihre Umfrage fortsetzen",
     surveyInProgressTitle: "Ihre Umfrage fortführen",
-    optionalSurveyTitle: "Optionale Umfrage",
     requiredSurveyTitle: "Umfrage erforderlich",
     surveyUnavailableDescription: "Diese Diskussion hat derzeit keine Umfrage.",
     verifyAccountDescription:
@@ -119,12 +110,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "Diese Umfrage hat sich seit Ihren letzten gespeicherten Antworten geändert.",
     surveyWithdrawnDescription:
       "Sie können die Umfrage jederzeit wieder öffnen und erneut antworten.",
-    surveyInProgressAvailableDescription:
-      "Sie können fortfahren oder Ihre gespeicherten Antworten überprüfen.",
     surveyInProgressRequiredDescription:
       "Schließen Sie die Umfrage ab, um an dieser Diskussion teilnehmen zu können.",
-    surveyNotStartedAvailableDescription:
-      "Diese Diskussion hat eine optionale Umfrage, die Sie jederzeit öffnen können.",
     surveyNotStartedRequiredDescription:
       "Bitte schließen Sie die Umfrage ab, bevor Sie an dieser Diskussion teilnehmen.",
     backToConversationLabel: "Zurück zur Diskussion",
@@ -154,7 +141,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "अपना सर्वेक्षण अपडेट करें",
     surveyWithdrawnTitle: "अपना सर्वेक्षण फिर से शुरू करें",
     surveyInProgressTitle: "अपना सर्वेक्षण जारी रखें",
-    optionalSurveyTitle: "वैकल्पिक सर्वेक्षण",
     requiredSurveyTitle: "सर्वेक्षण आवश्यक है",
     surveyUnavailableDescription:
       "इस चर्चा में वर्तमान में कोई सर्वेक्षण नहीं है।",
@@ -165,12 +151,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "यह सर्वेक्षण आपके पिछले सहेजे गए उत्तरों से बदल गया है।",
     surveyWithdrawnDescription:
       "आप किसी भी समय सर्वेक्षण फिर से खोल सकते हैं और फिर से उत्तर दे सकते हैं।",
-    surveyInProgressAvailableDescription:
-      "आप जारी रख सकते हैं या अपने सहेजे गए उत्तरों की समीक्षा कर सकते हैं।",
     surveyInProgressRequiredDescription:
       "इस चर्चा में भाग लेने के लिए सर्वेक्षण पूरा करें।",
-    surveyNotStartedAvailableDescription:
-      "इस चर्चा में एक वैकल्पिक सर्वेक्षण है जिसे आप किसी भी समय खोल सकते हैं।",
     surveyNotStartedRequiredDescription:
       "इस चर्चा में भाग लेने से पहले सर्वेक्षण पूरा करें।",
     backToConversationLabel: "चर्चा पर वापस जाएं",
@@ -200,7 +182,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "حدّث استبيانك",
     surveyWithdrawnTitle: "استأنف استبيانك",
     surveyInProgressTitle: "واصل استبيانك",
-    optionalSurveyTitle: "استبيان اختياري",
     requiredSurveyTitle: "الاستبيان مطلوب",
     surveyUnavailableDescription: "لا يوجد حالياً استبيان لهذه المحادثة.",
     verifyAccountDescription:
@@ -209,12 +190,8 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateDescription: "تغير هذا الاستبيان منذ آخر إجابات محفوظة لك.",
     surveyWithdrawnDescription:
       "يمكنك إعادة فتح الاستبيان والإجابة مرة أخرى في أي وقت.",
-    surveyInProgressAvailableDescription:
-      "يمكنك متابعة إجاباتك المحفوظة أو مراجعتها.",
     surveyInProgressRequiredDescription:
       "أكمِل الاستبيان لفتح المشاركة في هذه المحادثة.",
-    surveyNotStartedAvailableDescription:
-      "تحتوي هذه المحادثة على استبيان اختياري يمكنك فتحه في أي وقت.",
     surveyNotStartedRequiredDescription:
       "أكمِل الاستبيان قبل أن تشارك في هذه المحادثة.",
     backToConversationLabel: "العودة إلى المحادثة",
@@ -244,7 +221,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "Actualice su encuesta",
     surveyWithdrawnTitle: "Reanude su encuesta",
     surveyInProgressTitle: "Continúe su encuesta",
-    optionalSurveyTitle: "Encuesta opcional",
     requiredSurveyTitle: "Encuesta obligatoria",
     surveyUnavailableDescription:
       "Esta conversación no tiene actualmente una encuesta.",
@@ -256,12 +232,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "Esta encuesta cambió desde sus últimas respuestas guardadas.",
     surveyWithdrawnDescription:
       "Puede reabrir la encuesta y volver a responder en cualquier momento.",
-    surveyInProgressAvailableDescription:
-      "Puede continuar o revisar sus respuestas guardadas.",
     surveyInProgressRequiredDescription:
       "Termine la encuesta para desbloquear la participación en esta conversación.",
-    surveyNotStartedAvailableDescription:
-      "Esta conversación tiene una encuesta opcional que puede abrir cuando quiera.",
     surveyNotStartedRequiredDescription:
       "Complete la encuesta antes de participar en esta conversación.",
     backToConversationLabel: "Volver a la conversación",
@@ -291,7 +263,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "نظرسنجی خود را به‌روزرسانی کنید",
     surveyWithdrawnTitle: "نظرسنجی خود را از سر بگیرید",
     surveyInProgressTitle: "نظرسنجی خود را ادامه دهید",
-    optionalSurveyTitle: "نظرسنجی اختیاری",
     requiredSurveyTitle: "نظرسنجی الزامی است",
     surveyUnavailableDescription: "این گفتگو در حال حاضر نظرسنجی ندارد.",
     verifyAccountDescription:
@@ -302,12 +273,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "این نظرسنجی از زمان آخرین پاسخ‌های ذخیره‌شده شما تغییر کرده است.",
     surveyWithdrawnDescription:
       "می‌توانید هر زمان نظرسنجی را دوباره باز کنید و پاسخ دهید.",
-    surveyInProgressAvailableDescription:
-      "می‌توانید پاسخ‌های ذخیره‌شده خود را ادامه دهید یا مرور کنید.",
     surveyInProgressRequiredDescription:
       "برای باز شدن امکان مشارکت در این گفتگو، نظرسنجی را تمام کنید.",
-    surveyNotStartedAvailableDescription:
-      "این گفتگو یک نظرسنجی اختیاری دارد که هر زمان بخواهید می‌توانید آن را باز کنید.",
     surveyNotStartedRequiredDescription:
       "پیش از مشارکت در این گفتگو، نظرسنجی را کامل کنید.",
     backToConversationLabel: "بازگشت به گفتگو",
@@ -337,7 +304,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "Mettez votre questionnaire à jour",
     surveyWithdrawnTitle: "Reprenez votre questionnaire",
     surveyInProgressTitle: "Continuez votre questionnaire",
-    optionalSurveyTitle: "Questionnaire facultatif",
     requiredSurveyTitle: "Questionnaire requis",
     surveyUnavailableDescription:
       "Cette conversation n'a actuellement pas de questionnaire.",
@@ -349,12 +315,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "Ce questionnaire a changé depuis vos dernières réponses enregistrées.",
     surveyWithdrawnDescription:
       "Vous pouvez rouvrir le questionnaire et répondre de nouveau à tout moment.",
-    surveyInProgressAvailableDescription:
-      "Vous pouvez continuer ou revoir vos réponses enregistrées.",
     surveyInProgressRequiredDescription:
       "Terminez le questionnaire pour débloquer la participation à cette conversation.",
-    surveyNotStartedAvailableDescription:
-      "Cette conversation comporte un questionnaire facultatif que vous pouvez ouvrir à tout moment.",
     surveyNotStartedRequiredDescription:
       "Terminez le questionnaire avant de participer à cette conversation.",
     backToConversationLabel: "Retour à la conversation",
@@ -384,7 +346,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "עדכנו את הסקר שלכם",
     surveyWithdrawnTitle: "חזרו לסקר שלכם",
     surveyInProgressTitle: "המשיכו את הסקר שלכם",
-    optionalSurveyTitle: "סקר אופציונלי",
     requiredSurveyTitle: "הסקר נדרש",
     surveyUnavailableDescription: "לשיחה הזו אין כרגע סקר.",
     verifyAccountDescription:
@@ -393,12 +354,8 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateDescription:
       "הסקר הזה השתנה מאז התשובות השמורות האחרונות שלכם.",
     surveyWithdrawnDescription: "אפשר לפתוח מחדש את הסקר ולענות שוב בכל זמן.",
-    surveyInProgressAvailableDescription:
-      "אפשר להמשיך או לעיין בתשובות השמורות שלכם.",
     surveyInProgressRequiredDescription:
       "סיימו את הסקר כדי לפתוח השתתפות בשיחה הזו.",
-    surveyNotStartedAvailableDescription:
-      "לשיחה הזו יש סקר אופציונלי שאפשר לפתוח בכל זמן.",
     surveyNotStartedRequiredDescription:
       "השלימו את הסקר לפני שתשתתפו בשיחה הזו.",
     backToConversationLabel: "חזרה לשיחה",
@@ -428,7 +385,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "アンケートを更新してください",
     surveyWithdrawnTitle: "アンケートを再開してください",
     surveyInProgressTitle: "アンケートを続けてください",
-    optionalSurveyTitle: "任意のアンケート",
     requiredSurveyTitle: "必須アンケート",
     surveyUnavailableDescription: "この会話には現在アンケートがありません。",
     verifyAccountDescription:
@@ -438,12 +394,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "このアンケートは、あなたの最後の保存済み回答以降に変更されました。",
     surveyWithdrawnDescription:
       "アンケートを再度開いて、いつでも回答し直せます。",
-    surveyInProgressAvailableDescription:
-      "保存した回答を続けたり見直したりできます。",
     surveyInProgressRequiredDescription:
       "この会話に参加するにはアンケートを完了してください。",
-    surveyNotStartedAvailableDescription:
-      "この会話には、いつでも開ける任意のアンケートがあります。",
     surveyNotStartedRequiredDescription:
       "この会話に参加する前にアンケートを完了してください。",
     backToConversationLabel: "会話に戻る",
@@ -473,7 +425,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "Сурамжылоону жаңыртыңыз",
     surveyWithdrawnTitle: "Сурамжылоону кайра улантыңыз",
     surveyInProgressTitle: "Сурамжылоону улантыңыз",
-    optionalSurveyTitle: "Ыктыярдуу сурамжылоо",
     requiredSurveyTitle: "Сурамжылоо милдеттүү",
     surveyUnavailableDescription: "Бул сүйлөшүүдө азырынча сурамжылоо жок.",
     verifyAccountDescription:
@@ -484,12 +435,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "Бул сурамжылоо акыркы сакталган жоопторуңуздан бери өзгөрдү.",
     surveyWithdrawnDescription:
       "Сурамжылоону кайра ачып, каалаган убакта дагы жооп бере аласыз.",
-    surveyInProgressAvailableDescription:
-      "Сакталган жоопторуңузду улантып же карап чыга аласыз.",
     surveyInProgressRequiredDescription:
       "Бул сүйлөшүүгө катышуу үчүн сурамжылоону бүтүрүңүз.",
-    surveyNotStartedAvailableDescription:
-      "Бул сүйлөшүүдө каалаган убакта ачууга боло турган ыктыярдуу сурамжылоо бар.",
     surveyNotStartedRequiredDescription:
       "Бул сүйлөшүүгө катышардан мурун сурамжылоону бүтүрүңүз.",
     backToConversationLabel: "Сүйлөшүүгө кайтуу",
@@ -519,7 +466,6 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "Обновите опрос",
     surveyWithdrawnTitle: "Возобновите опрос",
     surveyInProgressTitle: "Продолжите опрос",
-    optionalSurveyTitle: "Необязательный опрос",
     requiredSurveyTitle: "Опрос обязателен",
     surveyUnavailableDescription: "У этой беседы сейчас нет опроса.",
     verifyAccountDescription:
@@ -530,12 +476,8 @@ export const conversationSurveyOnboardingTranslations: Record<
       "Этот опрос изменился с момента ваших последних сохранённых ответов.",
     surveyWithdrawnDescription:
       "Вы можете снова открыть опрос и ответить заново в любое время.",
-    surveyInProgressAvailableDescription:
-      "Вы можете продолжить или просмотреть сохранённые ответы.",
     surveyInProgressRequiredDescription:
       "Завершите опрос, чтобы разблокировать участие в этой беседе.",
-    surveyNotStartedAvailableDescription:
-      "В этой беседе есть необязательный опрос, который можно открыть в любое время.",
     surveyNotStartedRequiredDescription:
       "Завершите опрос перед участием в этой беседе.",
     backToConversationLabel: "Вернуться к беседе",
@@ -565,18 +507,14 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "更新你的问卷",
     surveyWithdrawnTitle: "恢复你的问卷",
     surveyInProgressTitle: "继续你的问卷",
-    optionalSurveyTitle: "可选问卷",
     requiredSurveyTitle: "必须完成问卷",
     surveyUnavailableDescription: "这场对话当前没有问卷。",
     verifyAccountDescription: "打开问卷前，请先完成所需的登录或验证步骤。",
     surveyCompleteDescription: "你保存的回答对这场对话仍然有效。",
     surveyUpdateDescription: "此问卷在你上次保存回答之后已经发生变化。",
     surveyWithdrawnDescription: "你可以随时重新打开问卷并再次作答。",
-    surveyInProgressAvailableDescription: "你可以继续或查看已保存的回答。",
     surveyInProgressRequiredDescription:
       "完成问卷后才能解锁这场对话的参与资格。",
-    surveyNotStartedAvailableDescription:
-      "这场对话有一份你可以随时打开的可选问卷。",
     surveyNotStartedRequiredDescription: "请先完成问卷，再参与这场对话。",
     backToConversationLabel: "返回对话",
     continueLabel: "继续",
@@ -605,18 +543,14 @@ export const conversationSurveyOnboardingTranslations: Record<
     surveyUpdateTitle: "更新你的問卷",
     surveyWithdrawnTitle: "恢復你的問卷",
     surveyInProgressTitle: "繼續你的問卷",
-    optionalSurveyTitle: "可選問卷",
     requiredSurveyTitle: "必須完成問卷",
     surveyUnavailableDescription: "這場對話目前沒有問卷。",
     verifyAccountDescription: "開啟問卷前，請先完成所需的登入或驗證步驟。",
     surveyCompleteDescription: "你儲存的回答對這場對話仍然有效。",
     surveyUpdateDescription: "此問卷在你上次儲存回答之後已經發生變更。",
     surveyWithdrawnDescription: "你可以隨時重新開啟問卷並再次作答。",
-    surveyInProgressAvailableDescription: "你可以繼續或查看已儲存的回答。",
     surveyInProgressRequiredDescription:
       "完成問卷後才能解鎖這場對話的參與資格。",
-    surveyNotStartedAvailableDescription:
-      "這場對話有一份你可以隨時開啟的可選問卷。",
     surveyNotStartedRequiredDescription: "請先完成問卷，再參與這場對話。",
     backToConversationLabel: "返回對話",
     continueLabel: "繼續",

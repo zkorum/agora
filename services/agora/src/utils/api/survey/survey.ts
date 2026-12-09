@@ -175,11 +175,13 @@ export function useBackendSurveyApi() {
 
   async function withdrawSurveyResponse({
     conversationSlugId,
+    projectId,
     expectedForm,
     skipEmailUpdateConsent,
     isCurrent,
   }: {
     conversationSlugId: string;
+    projectId?: number | undefined;
     expectedForm: NonNullable<SurveyResponseWithdrawRequest["expectedForm"]>;
     skipEmailUpdateConsent: boolean;
     isCurrent: () => boolean;
@@ -194,6 +196,27 @@ export function useBackendSurveyApi() {
         expectedForm,
         skipEmailUpdateConsent,
       };
+      if (projectId !== undefined) {
+        const request = { projectId, activity: params };
+        const { url, options } =
+          await DefaultApiAxiosParamCreator().apiV1ProjectSurveyResponseWithdrawPost(
+            request
+          );
+        const encodedUcan = await buildEncodedUcan(url, options);
+        if (!isCurrent()) return { status: "cancelled" };
+        const response = await DefaultApiFactory(
+          undefined,
+          undefined,
+          api
+        ).apiV1ProjectSurveyResponseWithdrawPost(
+          request,
+          createRawAxiosRequestConfig({ encodedUcan })
+        );
+        return {
+          status: "success",
+          data: Dto.surveyResponseWithdrawResponse.parse(response.data),
+        };
+      }
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1SurveyResponseWithdrawPost(
           params

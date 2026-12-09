@@ -1,9 +1,6 @@
 import { type RemovableRef, useStorage } from "@vueuse/core";
 import { defineStore } from "pinia";
-import {
-  type SerializableConversationDraft,
-  zodSerializableConversationDraft,
-} from "src/composables/conversation/draft/conversationDraft.schema";
+import { zodSerializableConversationDraft } from "src/composables/conversation/draft/conversationDraft.schema";
 import type {
   ConversationDraft,
   ConversationImportType,
@@ -122,9 +119,7 @@ export const useNewPostDraftsStore = defineStore("newPostDrafts", () => {
     // Check seed opinions changes
     const hasSeedOpinionsChanges =
       JSON.stringify(current.seedOpinions) !==
-        JSON.stringify(emptyDraft.seedOpinions) ||
-      JSON.stringify(current.qvStatements) !==
-        JSON.stringify(emptyDraft.qvStatements);
+      JSON.stringify(emptyDraft.seedOpinions);
 
     // Check conversation type changes
     const hasConversationTypeChanges =

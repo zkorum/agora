@@ -13,7 +13,7 @@ function itemWithTranslationStatus(
       sourceVersion: "00000000-0000-4000-8000-000000000001",
       status: "available",
       mode: "original",
-      content: { title: "Title" },
+      content: { content: "Statement" },
       translationControl: {
         status,
         alternateMode: "translated",

@@ -26,7 +26,10 @@ import type { VoteBufferInput } from "./voteBufferTypes.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonComment } from "./common.js";
 import { isUserInSelectedOpinionGroup } from "./opinionGroupAnalysis.js";
-import { checkConversationParticipation } from "./participationGate.js";
+import {
+    checkConversationParticipation,
+    lockConversationForVoteAdmission,
+} from "./participationGate.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 
@@ -359,14 +362,15 @@ export async function castVoteForOpinionSlugId({
             | Extract<CastVoteResponse, { success: false }>
             | { success: true; participantId: string }
         > => {
-            const conversationRows = await tx
-                .select({
-                    conversationType: conversationTable.conversationType,
-                })
-                .from(conversationTable)
-                .where(eq(conversationTable.id, conversationId))
-                .for("share");
-            if (conversationRows.at(0)?.conversationType !== "polis")
+            const conversation = await lockConversationForVoteAdmission({
+                db: tx,
+                didWrite,
+                conversationSlugId,
+            });
+            if (
+                conversation?.conversationType !== "polis" ||
+                conversation.id !== conversationId
+            )
                 return { success: false, reason: "statement_changed" };
             const participationCheck = await checkConversationParticipation({
                 db: tx,
@@ -377,6 +381,11 @@ export async function castVoteForOpinionSlugId({
                 currentDisplayLanguage,
             });
             if (!participationCheck.success) return participationCheck;
+            if (
+                conversation.userId !== null &&
+                conversation.userId !== participationCheck.participantId
+            )
+                return { success: false, reason: "statement_changed" };
             const accounts = await tx
                 .select({
                     contributionRevision: userTable.contributionRevision,

@@ -270,7 +270,6 @@ export function normalizeSurveyConfig({
   }
 
   const candidateConfig = {
-    isOptional: surveyConfig.isOptional,
     questions: normalizedQuestions,
   } satisfies SurveyConfig;
 
@@ -513,7 +512,6 @@ export function areSurveyConfigsEqual({
   }
 
   return (
-    left.isOptional === right.isOptional &&
     areSurveyQuestionsEqual({
       left: left.questions,
       right: right.questions,

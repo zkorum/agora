@@ -102,7 +102,6 @@ export async function fetchFeedPage({
 }: FetchFeedPageProps): Promise<FetchFeedResponse> {
     const selection = await selectFeedCandidates({
         db,
-        viewerId,
         request,
         purpose: "page",
     });
@@ -122,7 +121,7 @@ export async function fetchFeedPage({
         limit: FEED_PAGE_SIZE,
         where: selectedFeedConversations({
             db,
-            viewerId,
+            polisAndBwsOnly: request.polisAndBwsOnly,
             conversationIds: candidates.map((row) => row.conversationId),
         }),
         enableCompactBody: true,
@@ -194,12 +193,12 @@ export async function fetchFeedPage({
 
 export async function fetchFeedHead({
     db,
-    viewerId,
     sortAlgorithm,
+    polisAndBwsOnly,
 }: {
     db: PostgresDatabase;
-    viewerId: string | undefined;
     sortAlgorithm: FeedSortAlgorithm;
+    polisAndBwsOnly?: boolean;
 }): Promise<FetchFeedHeadResponse> {
     const request: FetchFeedRequest =
         sortAlgorithm === "new"
@@ -207,8 +206,7 @@ export async function fetchFeedHead({
             : { sortAlgorithm: "following", cursor: null };
     const { rows } = await selectFeedCandidates({
         db,
-        viewerId,
-        request,
+        request: { ...request, polisAndBwsOnly },
         purpose: "head",
     });
     return { topConversationSlugIdList: rows.map((row) => row.slugId) };

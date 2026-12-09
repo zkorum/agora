@@ -2,6 +2,7 @@ import {
     currentOpinionSourceCondition,
     currentRankingItemSourceCondition,
 } from "@/shared-backend/opinionEligibility.js";
+import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import {
     and,
     asc,
@@ -39,8 +40,9 @@ import {
     rankingConversationStatsCheckpointTable,
     rankingConversationStatsItemTable,
     rankingConversationStatsSnapshotTable,
-    qvCalculationTable,
+    conversationAnalysisCloseTable,
     qvCalculationStateTable,
+    qvCalculationTable,
     qvInputItemTable,
     qvInputSnapshotTable,
     surveyQuestionContentTable,
@@ -92,6 +94,16 @@ import {
 } from "./translationLanguageSetting.js";
 import { getProjectLanguageSettings } from "./projectAccess.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
+import {
+    currentAnalysisCloseCondition,
+    readableAnalysisConversationCondition,
+} from "./closedAnalysisQueries.js";
+import {
+    qvInputItemMatchesSourceVersion,
+    currentQvCalculationCondition,
+    servedQvCalculation,
+    servedQvCalculationCondition,
+} from "./qvQueries.js";
 
 interface RequestContentTranslationParams {
     db: PostgresDatabase;
@@ -235,9 +247,7 @@ export interface RankingItemContentSource {
     itemSlugId: string;
     contentId: number;
     publicId: string;
-    title: string;
-    bodyHtml: string | null;
-    bodyPlainText: string | null;
+    content: string;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
     sourceRawLanguageCode: string | null;
     sourceLanguageProvider: LanguageDetectionProvider | null;
@@ -1063,9 +1073,7 @@ async function fetchRankingItemSource({
             itemSlugId: rankingItemTable.slugId,
             contentId: rankingItemContentTable.id,
             publicId: rankingItemContentTable.publicId,
-            title: rankingItemContentTable.title,
-            bodyHtml: rankingItemContentTable.body,
-            bodyPlainText: rankingItemContentTable.bodyPlainText,
+            content: rankingItemContentTable.content,
             sourceLanguageCode: rankingItemContentTable.sourceLanguageCode,
             sourceRawLanguageCode:
                 rankingItemContentTable.sourceRawLanguageCode,
@@ -1087,8 +1095,7 @@ async function fetchRankingItemSource({
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
+                readableAnalysisConversationCondition(db),
                 eq(rankingItemTable.slugId, itemSlugId),
                 currentRankingItemSourceCondition(),
                 eq(rankingItemContentTable.publicId, sourceVersion),
@@ -1099,20 +1106,22 @@ async function fetchRankingItemSource({
                     ),
                     exists(
                         db
-                            .select({ id: qvCalculationTable.id })
+                            .select({ id: servedQvCalculation.id })
                             .from(qvCalculationStateTable)
+                            .innerJoin(qvCalculationTable, currentQvCalculationCondition())
+                            .leftJoin(
+                                conversationAnalysisCloseTable,
+                                currentAnalysisCloseCondition(),
+                            )
                             .innerJoin(
-                                qvCalculationTable,
-                                eq(
-                                    qvCalculationTable.id,
-                                    qvCalculationStateTable.currentCalculationId,
-                                ),
+                                servedQvCalculation,
+                                servedQvCalculationCondition(),
                             )
                             .innerJoin(
                                 qvInputSnapshotTable,
                                 eq(
                                     qvInputSnapshotTable.id,
-                                    qvCalculationTable.inputSnapshotId,
+                                    servedQvCalculation.inputSnapshotId,
                                 ),
                             )
                             .innerJoin(
@@ -1128,11 +1137,6 @@ async function fetchRankingItemSource({
                                         qvCalculationStateTable.conversationId,
                                         conversationTable.id,
                                     ),
-                                    eq(
-                                        qvCalculationTable.conversationId,
-                                        conversationTable.id,
-                                    ),
-                                    eq(qvCalculationTable.status, "ready"),
                                     eq(conversationTable.isClosed, true),
                                     isNotNull(
                                         conversationTable.closedFinalizedAt,
@@ -1141,26 +1145,7 @@ async function fetchRankingItemSource({
                                         qvInputItemTable.itemSlugId,
                                         rankingItemTable.slugId,
                                     ),
-                                    eq(
-                                        qvInputItemTable.sourceVersion,
-                                        rankingItemContentTable.publicId,
-                                    ),
-                                    eq(
-                                        qvInputItemTable.title,
-                                        rankingItemContentTable.title,
-                                    ),
-                                    or(
-                                        eq(
-                                            qvInputItemTable.body,
-                                            rankingItemContentTable.body,
-                                        ),
-                                        and(
-                                            isNull(qvInputItemTable.body),
-                                            isNull(
-                                                rankingItemContentTable.body,
-                                            ),
-                                        ),
-                                    ),
+                                    qvInputItemMatchesSourceVersion(),
                                 ),
                             ),
                     ),
@@ -1225,7 +1210,8 @@ async function fetchRankingItemSource({
             ),
         )
         .limit(1);
-    return rows.at(0) ?? undefined;
+    const row = rows.at(0);
+    return row && { ...row, content: requireRankingItemDocument(row.content) };
 }
 
 async function hasConversationTranslation({
@@ -2254,55 +2240,30 @@ async function createEagerContentTranslationWorkForConversationSources({
             }
         }
 
-        for (const source of rankingItemSources) {
-            const shouldTranslateRankingItem = shouldTranslateContent({
-                sourceLanguageCode: source.sourceLanguageCode,
-                sourceRawLanguageCode: source.sourceRawLanguageCode,
-                targetLanguageCode,
-            });
-            const rankingItemTranslationExists = shouldTranslateRankingItem
-                ? checkExistingTranslations &&
-                  (await hasRankingItemTranslation({
-                      db,
-                      source,
-                      targetLanguageCode,
-                  }))
-                : false;
-            if (!shouldTranslateRankingItem || rankingItemTranslationExists) {
-                log.info(
-                    {
-                        conversationSlugId,
-                        conversationId: source.conversationId,
-                        sourceKind: "ranking_item",
-                        itemSlugId: source.itemSlugId,
-                        sourceContentId: source.contentId,
-                        targetLanguageCode,
-                        sourceLanguageCode: source.sourceLanguageCode,
-                        sourceRawLanguageCode: source.sourceRawLanguageCode,
-                        skipReason: shouldTranslateRankingItem
-                            ? "translation_exists"
-                            : "source_matches_target",
-                    },
-                    "[ContentTranslation] Skipped eager translation candidate",
-                );
-                continue;
-            }
-            const workId = await ensureEagerTranslationWork({
-                db,
-                input: {
+        // Creation and editing supply only newly inserted immutable item versions.
+        // The existing-conversation scheduling path supplies no ranking items.
+        const itemWork = rankingItemSources
+            .filter((source) =>
+                shouldTranslateContent({
+                    sourceLanguageCode: source.sourceLanguageCode,
+                    sourceRawLanguageCode: source.sourceRawLanguageCode,
+                    targetLanguageCode,
+                }),
+            )
+            .map(
+                (source): TranslationWorkInput => ({
                     conversationId: source.conversationId,
                     sourceKind: "ranking_item",
                     rankingItemContentId: source.contentId,
                     targetLanguageCode,
-                },
-                translationExists: false,
-                now,
-                log,
-            });
-            if (workId !== undefined) {
-                workIds.push(workId);
-            }
-        }
+                }),
+            );
+        for (const workId of await createEagerTranslationWorkBatch({
+            db,
+            inputs: itemWork,
+            now,
+        }))
+            workIds.push(workId);
     }
 
     return workIds;
@@ -2878,6 +2839,8 @@ async function buildRankingItemResponse({
 }> {
     const translationRows = await db
         .select({
+            translatedContent:
+                rankingItemContentTranslationTable.translatedContent,
             translatedTitle: rankingItemContentTranslationTable.translatedTitle,
             translatedBodyHtml:
                 rankingItemContentTranslationTable.translatedBodyHtml,
