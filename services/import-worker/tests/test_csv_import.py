@@ -7,21 +7,29 @@ from import_worker.csv_import import build_import_from_csv
     ("comments_csv", "expected_text", "pass_count"),
     [
         (
-            "moderated,comment-body\n1,2024-01-01,10,0,1,0,0,'=Hello\n"
+            "agrees,disagrees,moderated,comment-body\n1,2024-01-01,10,0,1,0,0,'=Hello\n"
             "2,2024-01-02,11,9,0,0,0,'Second\n",
             "'=Hello",
             None,
         ),
         (
-            "passes,votes,moderated,comment_text\n1,2024-01-01,10,0,1,0,2,3,0,'=Hello\n"
+            "agrees,disagrees,passes,votes,moderated,comment_text\n"
+            "1,2024-01-01,10,0,1,0,2,3,0,'=Hello\n"
             "2,2024-01-02,11,,0,0,0,0,0,'Second\n",
             "'=Hello",
             2,
         ),
         (
-            "passes,votes,moderated,comment_text,author-name\n"
+            "agrees,disagrees,passes,votes,moderated,comment_text,author-name\n"
             "1,2024-01-01,10,0,1,0,2,3,0,'=Hello,river\n"
             "2,2024-01-02,11,,0,0,0,0,0,''Second,\n",
+            "=Hello",
+            2,
+        ),
+        (
+            "author-name,agrees,disagrees,passes,votes,moderated,comment_text\n"
+            "1,2024-01-01,10,0,river,1,0,2,3,0,'=Hello\n"
+            "2,2024-01-02,11,,Seed statement,0,0,0,0,0,''Second\n",
             "=Hello",
             2,
         ),
@@ -45,12 +53,7 @@ def test_import_polis_and_agora_comments(
                     "conversation-description,Body\n",
                 ],
             ),
-            "commentsFile": "".join(
-                [
-                    "timestamp,datetime,comment-id,author-id,agrees,disagrees,",
-                    comments_csv,
-                ],
-            ),
+            "commentsFile": f"timestamp,datetime,comment-id,author-id,{comments_csv}",
             "votesFile": "".join(
                 [
                     "timestamp,datetime,comment-id,voter-id,vote\n",

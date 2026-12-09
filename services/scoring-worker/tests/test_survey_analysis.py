@@ -39,18 +39,7 @@ def test_withdrawn_survey_is_not_eligible_for_analysis() -> None:
     assert is_survey_gate_status_eligible_for_analysis(survey_gate_status="complete_valid")
 
 
-def test_optional_survey_is_eligible_regardless_of_status() -> None:
-    assert is_survey_gate_status_eligible_for_analysis(
-        survey_gate_status="withdrawn",
-        is_optional=True,
-    )
-    assert is_survey_gate_status_eligible_for_analysis(
-        survey_gate_status="needs_update",
-        is_optional=True,
-    )
-
-
-def test_optional_only_survey_is_analysis_eligible_without_response() -> None:
+def test_optional_only_survey_requires_a_response_even_if_skipped() -> None:
     question = SurveyQuestionAnalysisRecord(
         question_id=2,
         question_type="choice",
@@ -67,7 +56,16 @@ def test_optional_only_survey_is_analysis_eligible_without_response() -> None:
         withdrawn_at=None,
     )
 
-    assert status == "complete_valid"
+    assert status == "not_started"
+    assert (
+        derive_survey_gate_status_for_analysis(
+            has_survey=True,
+            questions=[question],
+            answers_by_question_id={2: SurveyStoredAnswerAnalysisRecord(1, None, ())},
+            withdrawn_at=None,
+        )
+        == "complete_valid"
+    )
 
 
 def test_required_rich_text_uses_graphemes_and_rejects_invisible_text() -> None:
@@ -117,6 +115,7 @@ def test_required_integer_question_uses_integer_constraints() -> None:
         },
         option_slug_ids=(),
     )
+
     def status_for(value: str) -> str:
         return derive_survey_gate_status_for_analysis(
             has_survey=True,

@@ -64,13 +64,11 @@ vi.mock("vue-router", () => ({
 vi.mock("src/utils/actions/definitions/content-actions", () => ({
   useContentActions: () => {
     const context: ContentActionContext = {
-      isOwner: false,
       isSiteModerator: false,
       isLoggedIn: true,
       isEmbeddedMode: false,
       targetType: "post",
       targetId: "conversation-one",
-      targetAuthor: "owner",
     };
     const dialogState = ref<{
       isVisible: boolean;
@@ -129,21 +127,13 @@ vi.mock("src/utils/ui/embedMode", () => ({
   useEmbedMode: () => ({ isEmbeddedMode: () => false }),
 }));
 
-vi.mock("src/utils/api/maxdiff/maxdiff", () => ({
-  useMaxDiffApi: () => ({ syncMaxDiff: vi.fn() }),
-}));
-
-vi.mock("src/utils/api/muteUser", () => ({
-  useBackendUserMuteApi: () => ({ muteUser: vi.fn() }),
+vi.mock("src/utils/api/comparison/comparison", () => ({
+  useComparisonApi: () => ({ syncComparisonSource: vi.fn() }),
 }));
 
 vi.mock("src/utils/api/post/useConversationMutations", () => ({
   useCloseConversationMutation: () => ({ mutate: vi.fn() }),
   useOpenConversationMutation: () => ({ mutate: vi.fn() }),
-}));
-
-vi.mock("src/utils/api/post/useFeedQuery", () => ({
-  useInvalidateFeedQuery: () => ({ invalidateFeed: vi.fn() }),
 }));
 
 vi.mock("src/utils/url/conversationUrl", () => ({
@@ -523,7 +513,6 @@ function mountMetadata(postSlugId = ref("conversation-one")): HTMLElement {
       h(PostMetadata, {
         authorVerified: false,
         posterUserName: "owner",
-        authorUsername: "owner",
         createdAt: new Date("2026-01-01T00:00:00Z"),
         isEdited: false,
         postSlugId: postSlugId.value,
@@ -540,6 +529,7 @@ function mountMetadata(postSlugId = ref("conversation-one")): HTMLElement {
         conversationCapabilities: {
           canEdit: false,
           canDelete: false,
+          canModerate: false, canClose: false, canReopen: false,
         },
         showIdentityCard: false,
       })

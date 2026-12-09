@@ -168,25 +168,29 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .pipe(z.string().min(16).array().nonempty()),
     VERIFICATOR_SVC_BASE_URL: z.url(),
     BASE_EVENT_ID: z.string().min(20).default("63957849393154643868"),
-    // Zupass public key for verifying event ticket PCDs
-    // This is the official Devcon Podbox pipeline public key
-    // Source: https://github.com/efdevcon/monorepo/blob/main/devcon-api/src/utils/zupass.ts
-    ZUPASS_PUBLIC_KEY: z
-        .string()
-        .default("YwahfUdUYehkGMaWh0+q3F8itx2h8mybjPmt8CmTJSs"),
     REACHER_BASE_URL: z.url().optional(),
     VOTE_NOTIF_MILESTONES: z
         .string()
         .default(
             "1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000",
         )
-        .transform((value) =>
-            value.split(",").map((item) => {
-                return parseInt(item.trim(), 10);
-            }),
+        .transform((value) => value.split(","))
+        .pipe(
+            z
+                .array(
+                    z
+                        .string()
+                        .trim()
+                        .regex(/^\d+$/)
+                        .transform(Number)
+                        .pipe(z.int32().positive()),
+                )
+                .nonempty(),
         )
-        .pipe(z.number().int().min(1).array().nonempty()),
-    // S3 configuration for conversation CSV exports
+        .transform((thresholds) =>
+            [...new Set(thresholds)].sort((a, b) => b - a),
+        ),
+    // Private storage for activity exports
     EXPORT_CONVOS_AWS_S3_REGION: z.string().optional(),
     EXPORT_CONVOS_AWS_S3_BUCKET_NAME: z.string().optional(),
     EXPORT_CONVOS_EXPIRY_DAYS: z.coerce
@@ -265,6 +269,14 @@ const baseConfigSchema = sharedConfigSchema.extend({
     IMPORT_ALLOWED_USERS: z.string().default(""), // Comma-separated user IDs allowed to import conversations when posting as user (empty = all users allowed)
     // AI seed suggestions on the "Add Seed Statements" page. Off by default.
     AI_SUGGESTIONS_ENABLED: environmentBoolean(false),
+    GATHERING_TO_POLIS_ENABLED: environmentBoolean(false),
+    GATHERING_TO_POLIS_PROVIDER: z
+        .enum(["bedrock", "simulated"])
+        .default("bedrock"),
+    GATHERING_TO_POLIS_CHECK_MODEL: z
+        .string()
+        .min(1)
+        .default("amazon.nova-micro-v1:0"),
     IS_AI_SUGGESTIONS_ORG_ONLY: environmentBoolean(false), // If true, only authors posting as an organization can use AI suggestions
     AI_SUGGESTIONS_ALLOWED_ORGS: z.string().default(""), // Comma-separated organization slugs (empty = all organizations)
     AI_SUGGESTIONS_ALLOWED_USERS: z.string().default(""), // Comma-separated user IDs allowed to use AI suggestions when posting as user (empty = all users allowed)
@@ -413,6 +425,19 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
         });
     }
 
+    if (
+        value.GATHERING_TO_POLIS_ENABLED &&
+        value.GATHERING_TO_POLIS_PROVIDER === "simulated" &&
+        value.NODE_ENV !== "development" &&
+        value.NODE_ENV !== "test"
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["GATHERING_TO_POLIS_PROVIDER"],
+            message:
+                "Simulated Mapping generation requires development or test mode",
+        });
+    }
     if (
         value.NODE_ENV === "production" &&
         value.AI_SUGGESTIONS_SOURCE !== "bedrock"

@@ -11,7 +11,6 @@ export interface SettingsTranslations {
   deleteAccount: string;
   deleteGuestAccount: string;
   profile: string;
-  contentPreference: string;
   emailUpdates: string;
   sessions: string;
   roadmap: string;
@@ -26,9 +25,8 @@ export interface SettingsTranslations {
   componentTesting: string;
   accountDeleted: string;
   accountDeletionFailed: string;
+  accountDeletionNeedsAdministrator: string;
   deleteAccountDialogTitle: string;
-  deleteAccountDialogMessage: string;
-  deleteGuestAccountDialogMessage: string;
   deleteAccountDialogPlaceholder: string;
   deleteAccountDialogError: string;
 }
@@ -48,7 +46,6 @@ export const settingsTranslations: Record<
     deleteAccount: "Delete Account",
     deleteGuestAccount: "Delete Guest Account",
     profile: "Profile",
-    contentPreference: "Content Preference",
     emailUpdates: "Email Updates",
     sessions: "Sessions",
     roadmap: "Product Roadmap",
@@ -62,17 +59,17 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "Admin - Premium entitlements",
     componentTesting: "🔧 Component Testing",
     accountDeleted: "Account deleted",
+    accountDeletionNeedsAdministrator:
+      "You’re the last organization Admin. Contact the administrator.",
     accountDeletionFailed: "Oops! Account deletion failed. Please try again",
     deleteAccountDialogTitle: "Delete Account",
-    deleteAccountDialogMessage:
-      "Your account will be permanently deleted immediately. This action cannot be undone. Data may remain in third-party backups and services for up to 30 days.\n\nTo confirm, type DELETE below:",
-    deleteGuestAccountDialogMessage:
-      "Your guest account will be permanently deleted immediately. This action cannot be undone. Data may remain in backups for up to 30 days.\n\nTo confirm, type DELETE below:",
     deleteAccountDialogPlaceholder: "Type DELETE to confirm",
     deleteAccountDialogError:
       "Account deletion request failed. Try again later.",
   },
   de: {
+    accountDeletionNeedsAdministrator:
+      "Sie sind der letzte Admin der Organisation. Wenden Sie sich an die Administration.",
     pageTitle: "Einstellungen",
     verificationStatus: "Verifizierungsstatus",
     idVerified: "ID verifiziert",
@@ -83,7 +80,6 @@ export const settingsTranslations: Record<
     deleteAccount: "Konto löschen",
     deleteGuestAccount: "Gastkonto löschen",
     profile: "Profil",
-    contentPreference: "Inhaltspräferenz",
     emailUpdates: "E-Mail-Benachrichtigungen",
     sessions: "Sitzungen",
     roadmap: "Produkt-Roadmap",
@@ -100,15 +96,13 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "Ups! Löschvorgang fehlgeschlagen. Bitte versuchen Sie es erneut",
     deleteAccountDialogTitle: "Konto löschen",
-    deleteAccountDialogMessage:
-      "Ihr Konto wird sofort dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden. Daten können bis zu 30 Tage in externen Backups und Diensten verbleiben.\n\nUm zu bestätigen, geben Sie unten DELETE ein:",
-    deleteGuestAccountDialogMessage:
-      "Ihr Gastkonto wird sofort dauerhaft gelöscht. Diese Aktion kann nicht rückgängig gemacht werden. Daten können bis zu 30 Tage in Backups verbleiben.\n\nUm zu bestätigen, geben Sie unten DELETE ein:",
     deleteAccountDialogPlaceholder: "Geben Sie DELETE ein, um zu bestätigen",
     deleteAccountDialogError:
       "Anfrage zur Kontolöschung fehlgeschlagen. Bitte versuchen Sie es später erneut.",
   },
   hi: {
+    accountDeletionNeedsAdministrator:
+      "आप संगठन के अंतिम व्यवस्थापक हैं। साइट व्यवस्थापक से संपर्क करें।",
     pageTitle: "सेटिंग्स",
     verificationStatus: "सत्यापन स्थिति",
     idVerified: "आईडी सत्यापित",
@@ -119,7 +113,6 @@ export const settingsTranslations: Record<
     deleteAccount: "खाता हटाएं",
     deleteGuestAccount: "अतिथि खाता हटाएं",
     profile: "प्रोफ़ाइल",
-    contentPreference: "सामग्री प्राथमिकता",
     emailUpdates: "ईमेल अपडेट",
     sessions: "सत्र",
     roadmap: "उत्पाद रोडमैप",
@@ -136,10 +129,6 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "क्षमा करें! खाता हटाने में विफल। कृपया पुनः प्रयास करें",
     deleteAccountDialogTitle: "खाता हटाएं",
-    deleteAccountDialogMessage:
-      "आपका खाता तुरंत स्थायी रूप से हटा दिया जाएगा। इस कार्रवाई को पूर्ववत नहीं किया जा सकता है। डेटा 30 दिनों तक तृतीय-पक्ष बैकअप और सेवाओं में रह सकता है।\n\nपुष्टि करने के लिए, नीचे DELETE टाइप करें:",
-    deleteGuestAccountDialogMessage:
-      "आपका अतिथि खाता तुरंत स्थायी रूप से हटा दिया जाएगा। इस कार्रवाई को पूर्ववत नहीं किया जा सकता है। डेटा 30 दिनों तक बैकअप में रह सकता है।\n\nपुष्टि करने के लिए, नीचे DELETE टाइप करें:",
     deleteAccountDialogPlaceholder: "पुष्टि करने के लिए DELETE टाइप करें",
     deleteAccountDialogError:
       "खाता हटाने का अनुरोध विफल रहा। बाद में पुनः प्रयास करें।",
@@ -155,7 +144,6 @@ export const settingsTranslations: Record<
     deleteAccount: "حذف الحساب",
     deleteGuestAccount: "حذف حساب الضيف",
     profile: "الملف الشخصي",
-    contentPreference: "تفضيلات المحتوى",
     emailUpdates: "تحديثات البريد الإلكتروني",
     sessions: "الجلسات",
     roadmap: "خارطة طريق المنتج",
@@ -169,12 +157,10 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "الإدارة - استحقاقات الاشتراك المميز",
     componentTesting: "🔧 اختبار المكونات",
     accountDeleted: "تم حذف الحساب",
+    accountDeletionNeedsAdministrator:
+      "أنت آخر مسؤول نشط في المؤسسة. تواصل مع الإدارة.",
     accountDeletionFailed: "عذراً! فشل حذف الحساب. يرجى المحاولة مرة أخرى",
     deleteAccountDialogTitle: "حذف الحساب",
-    deleteAccountDialogMessage:
-      "سيتم حذف حسابك نهائيًا على الفور. لا يمكن التراجع عن هذا الإجراء. قد تبقى البيانات في النسخ الاحتياطية والخدمات الخارجية لمدة تصل إلى 30 يومًا.\n\nللتأكيد، اكتب DELETE أدناه:",
-    deleteGuestAccountDialogMessage:
-      "سيتم حذف حساب الضيف الخاص بك نهائيًا على الفور. لا يمكن التراجع عن هذا الإجراء. قد تبقى البيانات في النسخ الاحتياطية لمدة تصل إلى 30 يومًا.\n\nللتأكيد، اكتب DELETE أدناه:",
     deleteAccountDialogPlaceholder: "اكتب DELETE للتأكيد",
     deleteAccountDialogError: "فشل طلب حذف الحساب. حاول مرة أخرى لاحقاً.",
   },
@@ -189,7 +175,6 @@ export const settingsTranslations: Record<
     deleteAccount: "Eliminar cuenta",
     deleteGuestAccount: "Eliminar cuenta de invitado",
     profile: "Perfil",
-    contentPreference: "Preferencia de contenido",
     emailUpdates: "Novedades por correo",
     sessions: "Sesiones",
     roadmap: "Roadmap del producto",
@@ -203,13 +188,11 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "Administración - Derechos premium",
     componentTesting: "🔧 Pruebas de componentes",
     accountDeleted: "Cuenta eliminada",
+    accountDeletionNeedsAdministrator:
+      "Eres el último administrador de la organización. Contacta con la administración.",
     accountDeletionFailed:
       "¡Ups! Error al eliminar la cuenta. Inténtelo de nuevo",
     deleteAccountDialogTitle: "Eliminar cuenta",
-    deleteAccountDialogMessage:
-      "Su cuenta se eliminará permanentemente de inmediato. Esta acción no se puede deshacer. Los datos pueden permanecer en copias de seguridad y servicios de terceros hasta 30 días.\n\nPara confirmar, escriba DELETE a continuación:",
-    deleteGuestAccountDialogMessage:
-      "Su cuenta de invitado se eliminará permanentemente de inmediato. Esta acción no se puede deshacer. Los datos pueden permanecer en copias de seguridad hasta 30 días.\n\nPara confirmar, escriba DELETE a continuación:",
     deleteAccountDialogPlaceholder: "Escriba DELETE para confirmar",
     deleteAccountDialogError:
       "Falló la solicitud de eliminación de cuenta. Intente de nuevo más tarde.",
@@ -225,7 +208,6 @@ export const settingsTranslations: Record<
     deleteAccount: "حذف حساب کاربری",
     deleteGuestAccount: "حذف حساب مهمان",
     profile: "پروفایل",
-    contentPreference: "تنظیمات محتوا",
     emailUpdates: "به‌روزرسانی‌های ایمیلی",
     sessions: "نشست‌ها",
     roadmap: "نقشه راه محصول",
@@ -239,13 +221,11 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "مدیریت - دسترسی‌های پریمیوم",
     componentTesting: "🔧 آزمایش کامپوننت‌ها",
     accountDeleted: "حساب کاربری حذف شد",
+    accountDeletionNeedsAdministrator:
+      "شما آخرین مدیر فعال سازمان هستید. با مدیریت تماس بگیرید.",
     accountDeletionFailed:
       "متأسفیم! حذف حساب ناموفق بود. لطفاً دوباره تلاش کنید",
     deleteAccountDialogTitle: "حذف حساب کاربری",
-    deleteAccountDialogMessage:
-      "حساب شما بلافاصله به‌طور دائمی حذف خواهد شد. این عمل قابل بازگشت نیست. داده‌ها ممکن است تا ۳۰ روز در پشتیبان‌های ثالث باقی بمانند.\n\nبرای تأیید، DELETE را در زیر تایپ کنید:",
-    deleteGuestAccountDialogMessage:
-      "حساب مهمان شما بلافاصله به‌طور دائمی حذف خواهد شد. این عمل قابل بازگشت نیست. داده‌ها ممکن است تا ۳۰ روز در پشتیبان‌ها باقی بمانند.\n\nبرای تأیید، DELETE را در زیر تایپ کنید:",
     deleteAccountDialogPlaceholder: "برای تأیید DELETE تایپ کنید",
     deleteAccountDialogError:
       "درخواست حذف حساب ناموفق بود. بعداً دوباره تلاش کنید.",
@@ -261,7 +241,6 @@ export const settingsTranslations: Record<
     deleteAccount: "מחיקת חשבון",
     deleteGuestAccount: "מחיקת חשבון אורח",
     profile: "פרופיל",
-    contentPreference: "העדפות תוכן",
     emailUpdates: "עדכונים באימייל",
     sessions: "הפעלות",
     roadmap: "מפת דרכים של המוצר",
@@ -275,12 +254,10 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "ניהול - הרשאות פרימיום",
     componentTesting: "🔧 בדיקת רכיבים",
     accountDeleted: "החשבון נמחק",
+    accountDeletionNeedsAdministrator:
+      "נותרת מנהל הארגון הפעיל היחיד. יש לפנות להנהלה.",
     accountDeletionFailed: "אופס! מחיקת החשבון נכשלה. אנא נסו שוב",
     deleteAccountDialogTitle: "מחיקת חשבון",
-    deleteAccountDialogMessage:
-      "החשבון שלכם יימחק לצמיתות באופן מיידי. לא ניתן לבטל פעולה זו. נתונים עשויים להישאר בגיבויים ושירותי צד שלישי עד 30 יום.\n\nלאישור, הקלידו DELETE למטה:",
-    deleteGuestAccountDialogMessage:
-      "חשבון האורח שלכם יימחק לצמיתות באופן מיידי. לא ניתן לבטל פעולה זו. נתונים עשויים להישאר בגיבויים עד 30 יום.\n\nלאישור, הקלידו DELETE למטה:",
     deleteAccountDialogPlaceholder: "הקלידו DELETE לאישור",
     deleteAccountDialogError: "בקשת מחיקת החשבון נכשלה. נסו שוב מאוחר יותר.",
   },
@@ -295,7 +272,6 @@ export const settingsTranslations: Record<
     deleteAccount: "Supprimer le compte",
     deleteGuestAccount: "Supprimer le compte invité",
     profile: "Profil",
-    contentPreference: "Préférence de contenu",
     emailUpdates: "Nouvelles par e-mail",
     sessions: "Sessions",
     roadmap: "Roadmap Produit",
@@ -309,13 +285,11 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "Administration - Droits premium",
     componentTesting: "🔧 Tests de composants",
     accountDeleted: "Compte supprimé",
+    accountDeletionNeedsAdministrator:
+      "Vous êtes le dernier Admin de l’organisation. Contactez l’administration.",
     accountDeletionFailed:
       "Oups ! Échec de la suppression du compte. Veuillez réessayer",
     deleteAccountDialogTitle: "Supprimer le compte",
-    deleteAccountDialogMessage:
-      "Votre compte sera définitivement supprimé immédiatement. Cette action ne peut pas être annulée. Les données peuvent rester dans les sauvegardes et services tiers jusqu'à 30 jours.\n\nPour confirmer, tapez DELETE ci-dessous:",
-    deleteGuestAccountDialogMessage:
-      "Votre compte invité sera définitivement supprimé immédiatement. Cette action ne peut pas être annulée. Les données peuvent rester dans les sauvegardes jusqu'à 30 jours.\n\nPour confirmer, tapez DELETE ci-dessous:",
     deleteAccountDialogPlaceholder: "Tapez DELETE pour confirmer",
     deleteAccountDialogError:
       "La demande de suppression du compte a échoué. Réessayez plus tard.",
@@ -331,7 +305,6 @@ export const settingsTranslations: Record<
     deleteAccount: "删除账户",
     deleteGuestAccount: "删除访客账户",
     profile: "个人资料",
-    contentPreference: "内容偏好",
     emailUpdates: "电子邮件更新",
     sessions: "会话",
     roadmap: "产品路线图",
@@ -345,12 +318,10 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "管理 - 高级权益",
     componentTesting: "🔧 组件测试",
     accountDeleted: "账户已删除",
+    accountDeletionNeedsAdministrator:
+      "你是该组织最后一位管理员。请联系平台管理员。",
     accountDeletionFailed: "哎呀！账户删除失败，请重试",
     deleteAccountDialogTitle: "删除账户",
-    deleteAccountDialogMessage:
-      "您的账户将立即被永久删除。此操作无法撤销。数据可能会在第三方备份和服务中保留最多30天。\n\n要确认，请在下方输入 DELETE:",
-    deleteGuestAccountDialogMessage:
-      "您的访客账户将立即被永久删除。此操作无法撤销。数据可能会在备份中保留最多30天。\n\n要确认，请在下方输入 DELETE:",
     deleteAccountDialogPlaceholder: "输入 DELETE 确认",
     deleteAccountDialogError: "账户删除请求失败。请稍后重试。",
   },
@@ -365,7 +336,6 @@ export const settingsTranslations: Record<
     deleteAccount: "刪除帳戶",
     deleteGuestAccount: "刪除訪客帳戶",
     profile: "個人資料",
-    contentPreference: "內容偏好",
     emailUpdates: "電子郵件更新",
     sessions: "工作階段",
     roadmap: "產品路線圖",
@@ -379,12 +349,10 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "管理 - 進階權益",
     componentTesting: "🔧 組件測試",
     accountDeleted: "帳戶已刪除",
+    accountDeletionNeedsAdministrator:
+      "你是該組織最後一位管理員。請聯絡平台管理員。",
     accountDeletionFailed: "哎呀！帳戶刪除失敗，請重試",
     deleteAccountDialogTitle: "刪除帳戶",
-    deleteAccountDialogMessage:
-      "您的帳戶將立即被永久刪除。此操作無法撤銷。數據可能會在第三方備份和服務中保留最多30天。\n\n要確認，請在下方輸入 DELETE:",
-    deleteGuestAccountDialogMessage:
-      "您的訪客帳戶將立即被永久刪除。此操作無法撤銷。數據可能會在備份中保留最多30天。\n\n要確認，請在下方輸入 DELETE:",
     deleteAccountDialogPlaceholder: "輸入 DELETE 確認",
     deleteAccountDialogError: "帳戶刪除請求失敗。請稍後重試。",
   },
@@ -399,7 +367,6 @@ export const settingsTranslations: Record<
     deleteAccount: "アカウントを削除",
     deleteGuestAccount: "ゲストアカウントを削除",
     profile: "プロフィール",
-    contentPreference: "コンテンツ設定",
     emailUpdates: "メール更新",
     sessions: "セッション",
     roadmap: "製品ロードマップ",
@@ -413,13 +380,11 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "管理 - プレミアム権限",
     componentTesting: "🔧 コンポーネントテスト",
     accountDeleted: "アカウントが削除されました",
+    accountDeletionNeedsAdministrator:
+      "あなたは組織の最後の管理者です。運営にお問い合わせください。",
     accountDeletionFailed:
       "おっと！アカウントの削除に失敗しました。もう一度お試しください",
     deleteAccountDialogTitle: "アカウントを削除",
-    deleteAccountDialogMessage:
-      "アカウントは即座に完全削除されます。この操作は取り消すことができません。データは最大30日間サードパーティのバックアップとサービスに残る場合があります。\n\n確認するには、以下にDELETEと入力してください:",
-    deleteGuestAccountDialogMessage:
-      "ゲストアカウントは即座に完全削除されます。この操作は取り消すことができません。データは最大30日間バックアップに残る場合があります。\n\n確認するには、以下にDELETEと入力してください:",
     deleteAccountDialogPlaceholder: "DELETE と入力して確認",
     deleteAccountDialogError:
       "アカウント削除リクエストが失敗しました。後でもう一度お試しください。",
@@ -435,7 +400,6 @@ export const settingsTranslations: Record<
     deleteAccount: "Каттоо эсебин жок кылуу",
     deleteGuestAccount: "Конок каттоо эсебин жок кылуу",
     profile: "Профиль",
-    contentPreference: "Мазмун тандоолору",
     emailUpdates: "Электрондук почта жаңыртуулары",
     sessions: "Сеанстар",
     roadmap: "Продукт жол картасы",
@@ -449,13 +413,11 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "Башкаруу — премиум укуктар",
     componentTesting: "🔧 Компоненттерди тестирлөө",
     accountDeleted: "Каттоо эсеби жок кылынды",
+    accountDeletionNeedsAdministrator:
+      "Сиз уюмдун акыркы активдүү администраторусуз. Администрацияга кайрылыңыз.",
     accountDeletionFailed:
       "Ой! Каттоо эсебин жок кылуу ишке ашкан жок. Кайра аракет кылыңыз",
     deleteAccountDialogTitle: "Каттоо эсебин жок кылуу",
-    deleteAccountDialogMessage:
-      "Каттоо эсебиңиз дароо биротоло жок кылынат. Бул аракетти кайтаруу мүмкүн эмес. Маалыматтар үчүнчү тараптын камдык көчүрмөлөрүндө 30 күнгө чейин сакталышы мүмкүн.\n\nАракетти ырастоо үчүн, төмөнгө DELETE деп жазыңыз:",
-    deleteGuestAccountDialogMessage:
-      "Конок каттоо эсебиңиз дароо биротоло жок кылынат. Бул аракетти кайтаруу мүмкүн эмес. Маалыматтар камдык көчүрмөлөрдө 30 күнгө чейин сакталышы мүмкүн.\n\nАракетти ырастоо үчүн, төмөнгө DELETE деп жазыңыз:",
     deleteAccountDialogPlaceholder: "Ырастоо үчүн DELETE жазыңыз",
     deleteAccountDialogError:
       "Каттоо эсебин жок кылуу сурамы ишке ашкан жок. Кийинчерээк кайра аракет кылыңыз.",
@@ -471,7 +433,6 @@ export const settingsTranslations: Record<
     deleteAccount: "Удалить аккаунт",
     deleteGuestAccount: "Удалить гостевой аккаунт",
     profile: "Профиль",
-    contentPreference: "Настройки контента",
     emailUpdates: "Обновления по электронной почте",
     sessions: "Сеансы",
     roadmap: "Дорожная карта продукта",
@@ -485,12 +446,10 @@ export const settingsTranslations: Record<
     moderatorPremiumEntitlements: "Администрирование — премиум-доступ",
     componentTesting: "🔧 Тестирование компонентов",
     accountDeleted: "Аккаунт удалён",
+    accountDeletionNeedsAdministrator:
+      "Вы последний активный администратор организации. Обратитесь к администрации.",
     accountDeletionFailed: "Ой! Не удалось удалить аккаунт. Попробуйте ещё раз",
     deleteAccountDialogTitle: "Удалить аккаунт",
-    deleteAccountDialogMessage:
-      "Ваш аккаунт будет немедленно удалён без возможности восстановления. Данные могут сохраняться в сторонних резервных копиях до 30 дней.\n\nДля подтверждения введите DELETE ниже:",
-    deleteGuestAccountDialogMessage:
-      "Ваш гостевой аккаунт будет немедленно удалён без возможности восстановления. Данные могут сохраняться в резервных копиях до 30 дней.\n\nДля подтверждения введите DELETE ниже:",
     deleteAccountDialogPlaceholder: "Введите DELETE для подтверждения",
     deleteAccountDialogError:
       "Запрос на удаление аккаунта не выполнен. Попробуйте позже.",

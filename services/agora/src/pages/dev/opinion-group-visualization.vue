@@ -358,7 +358,6 @@
             :is-loading="isDevAnalysisLoading"
             :conversation-slug-id="mockConversationSlugId"
             :conversation-title="t('devConversationTitle')"
-            author-username="dev"
             :conversation-type-config="{ conversationType: 'polis', votingPresentation: 'list' }"
             :has-survey="hasMockSurvey"
             :enable-route-navigation="false"
@@ -385,6 +384,7 @@
           :show-report-button="false"
           :is-live-analysis-paused="isLiveAnalysisPaused"
           :is-conversation-closed="mockSnapshotMetrics.isClosed"
+          :can-edit-conversation="false"
           :is-finalizing="false"
           :navigate-to-discover-tab="handleDevVoteMore"
           :conversation-scroll-context="conversationScrollContext"
@@ -649,7 +649,6 @@ type SurveyGateScenario =
   | "needsUpdate"
   | "inProgress"
   | "notStartedRequired"
-  | "notStartedOptional"
   | "noSurvey";
 
 const variantGroupCounts: VariantGroupCount[] = [2, 3, 4, 5, 6];
@@ -1040,7 +1039,6 @@ const surveyStatusOptions = [
   { label: "Needs update", value: "needsUpdate" },
   { label: "In progress", value: "inProgress" },
   { label: "Not started (required)", value: "notStartedRequired" },
-  { label: "Not started (optional)", value: "notStartedOptional" },
   { label: "No survey", value: "noSurvey" },
 ] satisfies Array<{ label: string; value: SurveyGateScenario }>;
 
@@ -2107,10 +2105,6 @@ const mockAnalysisData = computed<AnalysisData>(() => {
       hiddenOpinionCount: 0,
       isClosed: mockSnapshotMetrics.value.isClosed,
     },
-    emptyReason:
-      mockAnalysisViewState.value.resolvedBy === "unavailable_fixed_count"
-        ? `Agora could not form ${String(requestedAnalysisView.value)} meaningful groups for this checkpoint.`
-        : undefined,
     analysisViewState: mockAnalysisViewState.value,
     hasVotedOnAllAvailableOpinions: voteCompletionMode.value === "complete",
   };
@@ -2232,7 +2226,6 @@ const surveyStatusByScenario = {
   needsUpdate: "needs_update",
   inProgress: "in_progress",
   notStartedRequired: "not_started",
-  notStartedOptional: "not_started",
   noSurvey: "no_survey",
 } satisfies Record<SurveyGateScenario, SurveyGateStatus>;
 
@@ -2242,10 +2235,8 @@ const mockSurveyStatus = computed<SurveyGateStatus>(
 
 const mockSurveyGate = computed<SurveyGateSummary>(() => ({
   hasSurvey: hasMockSurvey.value,
-  isOptional: surveyGateScenario.value === "notStartedOptional",
   canParticipate:
-    surveyGateScenario.value === "completeValid" ||
-    surveyGateScenario.value === "notStartedOptional",
+    surveyGateScenario.value === "completeValid" || !hasMockSurvey.value,
   status: mockSurveyStatus.value,
 }));
 

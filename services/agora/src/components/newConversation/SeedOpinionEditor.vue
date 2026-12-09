@@ -4,6 +4,11 @@
       ref="editor"
       v-model="opinions"
       :existing-opinions="existingOpinions"
+      :validation-mode="
+        suggestionContext.conversationType === 'prioritizing'
+          ? 'ranking_item'
+          : 'opinion'
+      "
       :disabled="disabled"
     >
       <template #actions>

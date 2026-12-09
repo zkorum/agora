@@ -1,0 +1,120 @@
+<script lang="ts">
+  import * as m from "#lib/paraglide/messages.js";
+  import type { SurveyObservation } from "$logic/agora/survey-observations.js";
+  import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
+
+  let {
+    results,
+    scopeLabel,
+    compact = false,
+  }: {
+    results: readonly SurveyObservation[];
+    scopeLabel: string;
+    compact?: boolean;
+  } = $props();
+  const previewLimit = 3;
+  const omitsQuestions = $derived(compact && results.length > previewLimit);
+  const displayedResults = $derived(
+    omitsQuestions ? results.slice(0, previewLimit) : results,
+  );
+  let clipped = $state(false);
+  function observePreview(clip: HTMLElement) {
+    const measure = () => {
+      clipped = clip.scrollHeight - clip.clientHeight > 1;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(clip);
+    // At the cap the clip itself won't resize when rows rewrap or fonts load.
+    if (clip.firstElementChild) observer.observe(clip.firstElementChild);
+    measure();
+    return () => {
+      observer.disconnect();
+    };
+  }
+</script>
+
+{#snippet questions()}
+  <div
+    class="
+      grid min-w-0 gap-x-8 gap-y-7
+      @min-[44rem]/report:grid-cols-2
+    "
+  >
+    {#each displayedResults as result (result.id)}
+      <article class="min-w-0">
+        <h3 class="text-lg font-semibold wrap-anywhere">{result.title}</h3>
+        {#if result.kind === "available"}
+          <p class="mt-1 text-sm wrap-anywhere text-ink-base">
+            {m.polis_analysis_answers({
+              count: fmt(result.total),
+              group: scopeLabel,
+            })}
+          </p>
+          <dl class="mt-3 grid gap-3">
+            {#each result.answers as answer, i (`${i}:${answer.label}`)}
+              <div
+                class="
+                  grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3
+                  gap-y-1.5 text-base
+                "
+              >
+                <dt class="wrap-anywhere">{answer.label}</dt>
+                <dd class="contents"
+                  ><span class="font-medium whitespace-nowrap tabular-nums"
+                    >{fmt(answer.count)} · {fmt(answer.percent)}%</span
+                  ><span
+                    class="
+                      col-span-2 h-1.5 overflow-hidden rounded-full
+                      bg-sky-lighter
+                    "
+                    aria-hidden="true"
+                    ><span
+                      class="
+                        block h-full w-(--share) rounded-full bg-primary-base
+                      "
+                      style:--share={`${answer.percent}%`}
+                    ></span></span
+                  ></dd
+                >
+              </div>
+            {/each}
+          </dl>
+        {:else if result.kind === "suppressed"}
+          <p class="mt-2 text-base text-ink-base"
+            >{m.participant_activity_survey_suppressed()}</p
+          >
+        {:else}<p class="mt-2 text-base text-ink-base"
+            >{m.polis_analysis_no_observations()}</p
+          >{/if}
+      </article>
+    {/each}
+  </div>
+{/snippet}
+
+{#if results.length}
+  <div class="relative mt-4">
+    {#if compact}
+      <div
+        class="max-h-88 overflow-hidden"
+        {@attach omitsQuestions ? undefined : observePreview}
+      >
+        {@render questions()}
+      </div>
+      {#if omitsQuestions || clipped}
+        <div
+          aria-hidden="true"
+          data-survey-fade
+          class="
+            pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-b
+            from-transparent
+            to-(--app-shell-content-background,var(--sky-off-white))
+          "
+        ></div>
+      {/if}
+    {:else}
+      {@render questions()}
+    {/if}
+  </div>
+{:else}
+  <p class="text-base text-ink-base">{m.polis_analysis_no_survey()}</p>
+{/if}

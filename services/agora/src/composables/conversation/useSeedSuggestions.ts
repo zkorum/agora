@@ -189,7 +189,8 @@ export function useSeedSuggestions({
   const canAddSuggestion = computed(
     () =>
       !disabled.value &&
-      opinions.value.length < MAX_SEED_OPINIONS_PER_SUBMISSION
+      (context.value.conversationType === "prioritizing" ||
+        opinions.value.length < MAX_SEED_OPINIONS_PER_SUBMISSION)
   );
 
   async function generate(
@@ -205,6 +206,7 @@ export function useSeedSuggestions({
     generation.value = { status: "generating", controller };
     try {
       const draft = context.value;
+      if (draft.conversationType === "gathering") return { status: "skipped" };
       const identity = await resolveDraftPublicationIdentityAtBoundary({
         postAs: draft.postAs,
         getProfile: () => userStore.profileData,

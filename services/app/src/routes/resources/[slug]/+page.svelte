@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { getLocale } from "$lib/paraglide/runtime";
-  import { formatResourceDate } from "$logic/shared/resource-date";
+  import { getLocale } from "#lib/paraglide/runtime.js";
+  import { formatResourceDate } from "$logic/shared/resource-date.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
-  import type { PageData } from "./$types";
+  import type { PageData } from "./$types.js";
 
   let { data }: { data: PageData } = $props();
 </script>
 
 <article class="mx-auto max-w-3xl px-6 pb-20">
   <header class="mb-12">
-    <Text size="2xl" weight="bold" element="h1" class="mb-4">
+    <Text size="title-md" weight="bold" element="h1" class="mb-4">
       <GradientText>{data.post.title}</GradientText>
     </Text>
     <Text

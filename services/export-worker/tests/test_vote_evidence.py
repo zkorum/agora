@@ -14,8 +14,9 @@ from export_worker.tables import Capture
 
 
 @pytest.mark.parametrize("current_revision, linked", [(1, True), (2, True), (2, False)])
+@pytest.mark.parametrize("schema_version", [1, 2])
 def test_counted_revision_controls_both_votes_and_new_roster_members(
-    tmp_path, current_revision, linked, postgres_db
+    tmp_path, current_revision, linked, schema_version, postgres_db
 ):
     source = postgres_db
     models = [
@@ -33,7 +34,7 @@ def test_counted_revision_controls_both_votes_and_new_roster_members(
     now = datetime(2026, 1, 1)
     with source.begin() as conn:
         matrix = {
-            "schema_version": 1,
+            "schema_version": schema_version,
             "votes": [{"participant_index": 0, "opinion_index": 0, "vote": 1}],
         }
         conn.execute(
@@ -109,6 +110,7 @@ def test_counted_revision_controls_both_votes_and_new_roster_members(
         analysis_snapshot_id=1,
         survey_aggregate_snapshot_id=None,
         result_id=1,
+        input_mode=m.AnalysisInputMode.live,
         variants_enabled=False,
         outcome=m.AnalysisResultOutcomeEnum.success,
         report_participant_count=1,

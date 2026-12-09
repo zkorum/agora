@@ -9,24 +9,6 @@
     <meta charset="utf-8" />
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Plausible Analytics (production only) -->
-    <script>
-      if (
-        location.hostname === "agoracitizen.network" ||
-        location.hostname.endsWith(".agoracitizen.network")
-      ) {
-        const s = document.createElement("script");
-        s.defer = true;
-        s.dataset.domain = "agoracitizen.network";
-        s.src = "https://plausible.io/js/script.outbound-links.js";
-        document.head.appendChild(s);
-      }
-      window.plausible =
-        window.plausible ||
-        function () {
-          (window.plausible.q = window.plausible.q || []).push(arguments);
-        };
-    </script>
     <script>
       (function () {
         const SUPPORTED_LOCALES = "%locales%".split(",");
@@ -112,5 +94,24 @@
   </head>
   <body data-sveltekit-preload-data="hover">
     <div style="display: contents">%sveltekit.body%</div>
+    <!-- Match the SSR preview shell, not a URL suffix that could be a project slug. -->
+    <script>
+      if (
+        (location.hostname === "agoracitizen.network" ||
+          location.hostname.endsWith(".agoracitizen.network")) &&
+        !document.getElementById("activity-preview-root")
+      ) {
+        const s = document.createElement("script");
+        s.defer = true;
+        s.dataset.domain = "agoracitizen.network";
+        s.src = "https://plausible.io/js/script.outbound-links.js";
+        document.head.appendChild(s);
+      }
+      window.plausible =
+        window.plausible ||
+        function () {
+          (window.plausible.q = window.plausible.q || []).push(arguments);
+        };
+    </script>
   </body>
 </html>

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
     deriveSurveyGateStatusForAnalysis,
-    doesSurveyRequireCompletion,
     isSurveyGateStatusEligibleForAnalysis,
     shouldRecomputeAnalysisForSurveyConfigChange,
     shouldRecomputeAnalysisForSurveyTransition,
@@ -216,6 +215,28 @@ describe("deriveSurveyGateStatusForAnalysis", () => {
         ).toBe("not_started");
     });
 
+    it("keeps a mixed survey in progress until the optional question has a response", () => {
+        expect(
+            deriveSurveyGateStatusForAnalysis({
+                hasSurvey: true,
+                questions: [requiredChoiceQuestion, optionalChoiceQuestion],
+                answersByQuestionId: new Map([
+                    [
+                        requiredChoiceQuestion.questionId,
+                        {
+                            answeredQuestionSemanticVersion:
+                                requiredChoiceQuestion.currentSemanticVersion,
+                            textValueHtml: null,
+                            textValuePlainText: null,
+                            optionSlugIds: ["yes"],
+                        },
+                    ],
+                ]),
+                withdrawnAt: null,
+            }),
+        ).toBe("in_progress");
+    });
+
     it("treats optional-only surveys as complete once the optional question is passed", () => {
         expect(
             deriveSurveyGateStatusForAnalysis({
@@ -262,18 +283,6 @@ describe("deriveSurveyGateStatusForAnalysis", () => {
             }),
         ).toBe("complete_valid");
     });
-
-    it("ignores required question gating when the whole survey is optional", () => {
-        expect(
-            deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                isOptional: true,
-                questions: [requiredChoiceQuestion],
-                answersByQuestionId: new Map(),
-                withdrawnAt: null,
-            }),
-        ).toBe("not_started");
-    });
 });
 
 describe("analysis eligibility helpers", () => {
@@ -298,15 +307,6 @@ describe("analysis eligibility helpers", () => {
                 surveyGateStatus: "needs_update",
             }),
         ).toBe(false);
-    });
-
-    it("treats every optional survey status as analysis-eligible", () => {
-        expect(
-            isSurveyGateStatusEligibleForAnalysis({
-                surveyGateStatus: "not_started",
-                isOptional: true,
-            }),
-        ).toBe(true);
     });
 
     it("recomputes analysis when eligibility changes because a survey is withdrawn or invalidated", () => {
@@ -344,43 +344,28 @@ describe("analysis eligibility helpers", () => {
             shouldRecomputeAnalysisForSurveyConfigChange({
                 previousRequiresSurvey: false,
                 nextRequiresSurvey: true,
-                didRequiredQuestionSemanticChange: true,
+                didQuestionEligibilityChange: true,
             }),
         ).toBe(true);
         expect(
             shouldRecomputeAnalysisForSurveyConfigChange({
                 previousRequiresSurvey: true,
                 nextRequiresSurvey: false,
-                didRequiredQuestionSemanticChange: true,
+                didQuestionEligibilityChange: true,
             }),
         ).toBe(true);
         expect(
             shouldRecomputeAnalysisForSurveyConfigChange({
                 previousRequiresSurvey: false,
                 nextRequiresSurvey: false,
-                didRequiredQuestionSemanticChange: true,
+                didQuestionEligibilityChange: true,
             }),
         ).toBe(false);
         expect(
             shouldRecomputeAnalysisForSurveyConfigChange({
                 previousRequiresSurvey: true,
                 nextRequiresSurvey: true,
-                didRequiredQuestionSemanticChange: false,
-            }),
-        ).toBe(false);
-    });
-
-    it("distinguishes optional-only from required surveys", () => {
-        expect(doesSurveyRequireCompletion({ requiredQuestionCount: 0 })).toBe(
-            false,
-        );
-        expect(doesSurveyRequireCompletion({ requiredQuestionCount: 1 })).toBe(
-            true,
-        );
-        expect(
-            doesSurveyRequireCompletion({
-                isOptional: true,
-                requiredQuestionCount: 1,
+                didQuestionEligibilityChange: false,
             }),
         ).toBe(false);
     });

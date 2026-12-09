@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import messages from "../messages/en.json" with { type: "json" };
+
 import { locales } from "../src/lib/paraglide/runtime.js";
 
 for (const locale of locales) {
@@ -97,7 +99,7 @@ test("initial homepage visits use the saved language preference", async ({
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 });
 
-test("unprefixed English resource links override a saved French preference", async ({
+test("choosing English on an unprefixed resource replaces a saved French preference", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -108,15 +110,33 @@ test("unprefixed English resource links override a saved French preference", asy
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "AI Rules",
   );
+  await page
+    .getByRole("button", {
+      name: `${messages.language_label} English EN`,
+      exact: true,
+    })
+    .click();
+  const picker = page.getByRole("dialog", { name: messages.language_label });
+  await picker.getByRole("button", { name: "English", exact: true }).click();
+  await expect(picker).toBeHidden();
+  expect(
+    await page.evaluate(() => localStorage.getItem("displayLanguage")),
+  ).toBe("en");
 });
 
 test("language switching preserves the current resource, query and anchor", async ({
   page,
 }) => {
   await page.goto("/resources/ai-charter-workshop?source=review#details");
-  await page.getByRole("button", { name: "EN", exact: true }).click();
-  await expect(page.getByRole("option")).toHaveCount(locales.length);
-  await page.getByRole("option", { name: "Français", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: `${messages.language_label} English EN`,
+      exact: true,
+    })
+    .click();
+  const picker = page.getByRole("dialog", { name: messages.language_label });
+  await expect(picker.getByRole("button")).toHaveCount(locales.length);
+  await picker.getByRole("button", { name: "Français", exact: true }).click();
   await expect(page).toHaveURL(
     /\/fr\/resources\/ai-charter-workshop\?source=review#details$/,
   );

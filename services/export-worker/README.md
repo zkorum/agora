@@ -8,6 +8,11 @@ cannot see the checkpoint, the active request, or the current disclosure revisio
 A revoked or missing pin fails that generation; retries never switch to a newer
 checkpoint. Each worker processes one export at a time.
 
+For a finalized activity, the pin follows the report's served input mode and
+revision. That can be the original Closing result, a published Closing
+replacement, or a published Live result. A pending change of mode does not
+change the export until the report serves the new result.
+
 Open conversations without a complete checkpoint schedule analysis on demand.
 Closing requests wait for finalization without holding a worker lease. A finalized
 checkpoint from before this rollout cannot reconstruct private inputs and fails
@@ -63,3 +68,5 @@ Block public access and use SSE-S3. Under `exports/conversations/`, expire objec
 after `EXPORT_CONVOS_EXPIRY_DAYS` and abort incomplete multipart uploads after one day.
 
 Keep API read/delete access to `exports/conversations/native/*` until existing exports expire.
+On versioned buckets, configure noncurrent-version expiration as well. Leave retired
+objects to the bucket lifecycle; the API does not backfill their storage addresses.

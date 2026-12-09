@@ -15,11 +15,12 @@ import { useNavigationStore } from "src/stores/navigation";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
 import { useUserStore } from "src/stores/user";
 import { useCommonApi } from "src/utils/api/common";
-import { useMaxDiffApi } from "src/utils/api/maxdiff/maxdiff";
+import { useComparisonApi } from "src/utils/api/comparison/comparison";
 import { useBackendPostApi } from "src/utils/api/post/post";
 import { useInvalidateFeedQuery } from "src/utils/api/post/useFeedQuery";
 import { buildSurveyConfigForSave } from "src/utils/survey/config";
 import { useNotify } from "src/utils/ui/notify";
+import { isVueConversationType } from "src/utils/vueConversationType";
 import { useRouter } from "vue-router";
 import type { z } from "zod";
 
@@ -77,7 +78,6 @@ function buildBaseCreateConversationRequest({
     isIndexed: !conversationDraft.isPrivate,
     participationMode: conversationDraft.participationMode,
     seedOpinionList: conversationDraft.seedOpinions,
-    requiresEventTicket: conversationDraft.requiresEventTicket,
     conversationEmailUpdateEnabledOverride:
       conversationDraft.conversationEmailUpdateEnabledOverride,
   };
@@ -92,18 +92,22 @@ function buildCreateConversationRequest({
   surveyConfig: SurveyConfig | null;
   postAsOrganizationSlug: string | undefined;
 }): BuildCreateConversationRequestResult {
+  if (!isVueConversationType(conversationDraft)) return { success: false };
   const baseCreateRequest = buildBaseCreateConversationRequest({
     conversationDraft,
     postAsOrganizationSlug,
   });
 
-  if (conversationDraft.conversationType === "ranking") {
+  if (conversationDraft.conversationType === "prioritizing") {
     return {
       success: true,
       request: Dto.createNewConversationRequest.parse({
         ...baseCreateRequest,
         conversationType: conversationDraft.conversationType,
-        rankingMode: conversationDraft.rankingMode,
+        prioritizationType: "comparisons",
+        comparisonMethod: conversationDraft.comparisonMethod,
+        allowParticipantStatements:
+          conversationDraft.participantStatements.enabled,
         externalSourceConfig: conversationDraft.externalSourceConfig,
       } satisfies z.input<typeof Dto.createNewConversationRequest>),
     };
@@ -125,6 +129,8 @@ function buildCreateConversationRequest({
       ...baseCreateRequest,
       conversationType: conversationDraft.conversationType,
       votingPresentation: conversationDraft.votingPresentation,
+      allowParticipantStatements:
+        conversationDraft.participantStatements.enabled,
       aiLabelingEnabled: conversationDraft.aiLabelingEnabled,
       preferredOpinionGroupCount: conversationDraft.preferredOpinionGroupCount,
       surveyConfig: normalizedSurveyConfigResult.surveyConfig,
@@ -143,7 +149,7 @@ export function usePublishConversationDraft() {
   );
   const { handleAxiosErrorStatusCodes } = useCommonApi();
   const { createNewPost } = useBackendPostApi();
-  const { syncMaxDiff } = useMaxDiffApi();
+  const { syncComparisonSource } = useComparisonApi();
   const { invalidateFeedTab } = useInvalidateFeedQuery();
 
   async function publishConversationDraft({
@@ -213,10 +219,11 @@ export function usePublishConversationDraft() {
       }
 
       if (
-        conversationDraft.conversationType === "ranking" &&
+        conversationDraft.conversationType === "prioritizing" &&
+        conversationDraft.prioritizationType === "comparisons" &&
         conversationDraft.externalSourceConfig !== null
       ) {
-        await syncMaxDiff({
+        await syncComparisonSource({
           conversationSlugId: response.data.conversationSlugId,
         });
       }

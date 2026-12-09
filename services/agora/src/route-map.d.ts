@@ -147,7 +147,6 @@ declare module 'vue-router/auto-routes' {
       | '/conversation/[postSlugId].onboarding/verify/passport'
       | '/conversation/[postSlugId].onboarding/verify/phone'
       | '/conversation/[postSlugId].onboarding/verify/phone-code'
-      | '/conversation/[postSlugId].onboarding/verify/ticket'
     >,
     '/conversation/[postSlugId].onboarding/': RouteRecordInfo<
       '/conversation/[postSlugId].onboarding/',
@@ -189,7 +188,6 @@ declare module 'vue-router/auto-routes' {
       | '/conversation/[postSlugId].onboarding/verify/passport'
       | '/conversation/[postSlugId].onboarding/verify/phone'
       | '/conversation/[postSlugId].onboarding/verify/phone-code'
-      | '/conversation/[postSlugId].onboarding/verify/ticket'
     >,
     '/conversation/[postSlugId].onboarding/verify/email': RouteRecordInfo<
       '/conversation/[postSlugId].onboarding/verify/email',
@@ -236,13 +234,6 @@ declare module 'vue-router/auto-routes' {
     '/conversation/[postSlugId].onboarding/verify/phone-code': RouteRecordInfo<
       '/conversation/[postSlugId].onboarding/verify/phone-code',
       '/conversation/:postSlugId/onboarding/verify/phone-code',
-      { postSlugId: ParamValue<true> },
-      { postSlugId: ParamValue<false> },
-      | never
-    >,
-    '/conversation/[postSlugId].onboarding/verify/ticket': RouteRecordInfo<
-      '/conversation/[postSlugId].onboarding/verify/ticket',
-      '/conversation/:postSlugId/onboarding/verify/ticket',
       { postSlugId: ParamValue<true> },
       { postSlugId: ParamValue<false> },
       | never
@@ -609,6 +600,13 @@ declare module 'vue-router/auto-routes' {
       { projectSlug: ParamValue<false>, postSlugId: ParamValue<false> },
       | never
     >,
+    '/recover/': RouteRecordInfo<
+      '/recover/',
+      '/recover',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]': RouteRecordInfo<
       '/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]',
       '/reports/:reportType/:conversationSlugId/:opinionSlugId?',
@@ -640,13 +638,6 @@ declare module 'vue-router/auto-routes' {
     '/settings/account/administrator/project/': RouteRecordInfo<
       '/settings/account/administrator/project/',
       '/settings/account/administrator/project',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/settings/account/content-preference/': RouteRecordInfo<
-      '/settings/account/content-preference/',
-      '/settings/account/content-preference',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -908,7 +899,6 @@ declare module 'vue-router/auto-routes' {
         | '/conversation/[postSlugId].onboarding/verify/passport'
         | '/conversation/[postSlugId].onboarding/verify/phone'
         | '/conversation/[postSlugId].onboarding/verify/phone-code'
-        | '/conversation/[postSlugId].onboarding/verify/ticket'
       views:
         | 'default'
     }
@@ -946,7 +936,6 @@ declare module 'vue-router/auto-routes' {
         | '/conversation/[postSlugId].onboarding/verify/passport'
         | '/conversation/[postSlugId].onboarding/verify/phone'
         | '/conversation/[postSlugId].onboarding/verify/phone-code'
-        | '/conversation/[postSlugId].onboarding/verify/ticket'
       views:
         | 'default'
     }
@@ -989,12 +978,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/conversation/[postSlugId].onboarding/verify/phone-code.vue': {
       routes:
         | '/conversation/[postSlugId].onboarding/verify/phone-code'
-      views:
-        | never
-    }
-    'src/pages/conversation/[postSlugId].onboarding/verify/ticket.vue': {
-      routes:
-        | '/conversation/[postSlugId].onboarding/verify/ticket'
       views:
         | never
     }
@@ -1311,6 +1294,12 @@ declare module 'vue-router/auto-routes' {
       views:
         | never
     }
+    'src/pages/recover/index.vue': {
+      routes:
+        | '/recover/'
+      views:
+        | never
+    }
     'src/pages/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]].vue': {
       routes:
         | '/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]'
@@ -1338,12 +1327,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/settings/account/administrator/project/index.vue': {
       routes:
         | '/settings/account/administrator/project/'
-      views:
-        | never
-    }
-    'src/pages/settings/account/content-preference/index.vue': {
-      routes:
-        | '/settings/account/content-preference/'
       views:
         | never
     }

@@ -1,4 +1,5 @@
 import { toPythonEnumMember } from "./sync-schema-lib.js";
+import { organizationRolesWithCapability } from "../src/shared/organizationAccess.js";
 
 const STRING_LITERAL_PATTERN = /"((?:[^"\\]|\\.)*)"/g;
 
@@ -155,6 +156,10 @@ function generateLengthConstantsSection({
 const PYTHON_SHARED_SECTION_GENERATORS = [
     generateDisplayLanguageSection,
     generateLengthConstantsSection,
+    (): PythonSharedSection => ({
+        title: "Organization Roles",
+        body: `CONVERSATION_CREATE_ORGANIZATION_ROLES: tuple[str, ...] = (${organizationRolesWithCapability("conversation_create").map((role) => JSON.stringify(role)).join(", ")},)`,
+    }),
     ({ sharedTs }: SharedTypesSources): PythonSharedSection => ({
         title: "Import Lifecycle",
         body: `MAX_CONVERSATION_IMPORT_DURATION_MS: int = ${String(
@@ -176,9 +181,9 @@ export function generatePythonSharedTypes({
     const sections = PYTHON_SHARED_SECTION_GENERATORS.map((generateSection) =>
         generateSection(sources),
     );
-    const sourceList = sourcePaths.join(", ");
+    const sourceList = sourcePaths.map((path) => `#   ${path}`).join("\n");
     const sectionBody = sections
         .map((section) => `# ${section.title}\n${section.body}`)
         .join("\n\n");
-    return `# WARNING: GENERATED FROM ${sourceList}. DO NOT EDIT.\nfrom __future__ import annotations\n\nfrom .generated_models import DisplayLanguageCode\n\n${sectionBody}\n`;
+    return `# WARNING: GENERATED FILE. DO NOT EDIT.\n${sourceList}\nfrom __future__ import annotations\n\nfrom .generated_models import DisplayLanguageCode\n\n${sectionBody}\n`;
 }

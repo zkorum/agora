@@ -10,7 +10,6 @@ import {
     voteTable,
     voteContentTable,
     opinionTable,
-    opinionContentTable,
     conversationTable,
     opinionModerationTable,
     userTable,
@@ -18,7 +17,7 @@ import {
 import { getEligibleParticipantIdsForAnalysis } from "@/shared-backend/surveyAnalysis.js";
 import type { VotingOption } from "@/shared/types/zod.js";
 import { z } from "zod";
-import { log } from "@/app.js";
+import { config, log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
 import type { LogContext } from "@/shared-backend/logPrivacy.js";
 import { nowZeroMs } from "@/shared/util.js";
@@ -33,14 +32,18 @@ import { Script } from "@valkey/valkey-glide";
 import type { ValkeyRef } from "./valkeyRef.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
 import {
-    createVoteNotifications,
-    getNotificationRecipients,
+    createStatementVoteMilestoneNotifications,
+    type StatementVoteMilestone,
+    type VoteNotificationDelivery,
 } from "./notification.js";
 import { queueOpinionVoteCountsUpdatedEvent } from "./realtimeEventOutbox.js";
 import { createVoteBufferProgress } from "./voteBufferProgress.js";
 import { partitionVoteBatches } from "./voteBatches.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import { httpErrors } from "@fastify/sensible";
 import {
     getBufferedVoteKey,
@@ -159,10 +162,44 @@ return deleted
 // Types and Schemas
 // ============================================================================
 
-interface CounterDelta {
-    numAgrees: number;
-    numDisagrees: number;
-    numPasses: number;
+type VoteOptionCounts = Pick<
+    typeof opinionTable.$inferSelect,
+    "numAgrees" | "numDisagrees" | "numPasses"
+>;
+
+interface StatementVoteDelta extends VoteOptionCounts {
+    eligibleVoterDelta: number;
+    addedSeedVoterIds: Set<string>;
+}
+
+function getVoteNotificationProgress({
+    source,
+    eligibleVoterDelta,
+}: {
+    source: VoteOptionCounts & {
+        isSeed: boolean;
+        authorVoteContentId: number | null;
+        highWaterMark: number;
+    };
+    eligibleVoterDelta: number;
+}) {
+    const selfVote =
+        !source.isSeed && source.authorVoteContentId !== null ? 1 : 0;
+    const before =
+        source.numAgrees + source.numDisagrees + source.numPasses - selfVote;
+    const after = before + eligibleVoterDelta;
+    // Imported statements can already have votes before the first buffered vote.
+    const previousPeak = Math.max(source.highWaterMark, before);
+    return {
+        highWaterMark: Math.max(previousPeak, after),
+        milestone:
+            after > previousPeak
+                ? config.VOTE_NOTIF_MILESTONES.find(
+                      (threshold) =>
+                          threshold > previousPeak && threshold <= after,
+                  )
+                : undefined,
+    };
 }
 
 const enqueueResultSchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
@@ -174,7 +211,7 @@ export interface VoteBuffer {
     hasBlockingVotes: (params: {
         db: PostgresJsDatabase;
         opinionId: number;
-        authorId: string;
+        authorId: string | null;
         isSeed: boolean;
     }) => Promise<boolean>;
     flush: () => Promise<void>;
@@ -187,12 +224,8 @@ interface CreateVoteBufferParams {
     flushIntervalMs: number;
     valkeyBatchLimit: number;
     stallWarningMs?: number;
-    realtimeSSEManager?: RealtimeSSEManager;
+    realtimeSSEManager?: Pick<RealtimeSSEManager, "broadcastToUser">;
 }
-
-type VoteTransaction = Parameters<
-    Parameters<PostgresJsDatabase["transaction"]>[0]
->[0];
 
 // ============================================================================
 // Vote Buffer Implementation
@@ -312,8 +345,8 @@ export function createVoteBuffer({
     }: {
         existingVote: VotingOption | null;
         newVote: VotingOption | "cancel";
-    }): CounterDelta => {
-        const delta: CounterDelta = {
+    }): VoteOptionCounts => {
+        const delta: VoteOptionCounts = {
             numAgrees: 0,
             numDisagrees: 0,
             numPasses: 0,
@@ -448,6 +481,23 @@ export function createVoteBuffer({
                 : [];
         });
         if (pending.length === 0) return false;
+        const voters = await authoritativeDb
+            .select({
+                id: userTable.id,
+                contributionRevision: userTable.contributionRevision,
+            })
+            .from(userTable)
+            .where(
+                and(
+                    inArray(userTable.id, [
+                        ...new Set(pending.map((vote) => vote.userId)),
+                    ]),
+                    eq(userTable.isDeleted, false),
+                ),
+            );
+        const activeVoterIds = new Map(
+            voters.map((voter) => [voter.id, voter.contributionRevision]),
+        );
         const opinions = await authoritativeDb
             .select({
                 conversationId: opinionTable.conversationId,
@@ -459,7 +509,7 @@ export function createVoteBuffer({
                 conversationTable,
                 eq(conversationTable.id, opinionTable.conversationId),
             )
-            .innerJoin(userTable, eq(userTable.id, opinionTable.authorId))
+            .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
             .leftJoin(
                 opinionModerationTable,
                 and(
@@ -478,6 +528,7 @@ export function createVoteBuffer({
         if (opinion === undefined) return false;
         const candidates = pending.filter(
             (vote) =>
+                activeVoterIds.get(vote.userId) === vote.contributionRevision &&
                 vote.opinionContentId === opinion.contentId &&
                 vote.voteBufferEpoch === opinion.epoch,
         );
@@ -604,13 +655,6 @@ export function createVoteBuffer({
             "[VoteBuffer] Processing vote transactions",
         );
 
-        // Track genuinely new voters per opinion across all transaction batches.
-        // Only first-time voters (no prior vote on the opinion) trigger notifications.
-        // Vote changes (agree→disagree) are excluded.
-        const newVotersPerOpinion = new Map<
-            number,
-            { voterIds: Set<string>; conversationId: number }
-        >();
         const analysisSchedules: AnalysisSchedule[] = [];
 
         try {
@@ -648,12 +692,40 @@ export function createVoteBuffer({
                 });
                 if (currentVotes.length === 0) continue;
                 const persistVoteBatch = async (
-                    tx: VoteTransaction,
-                ): Promise<void> => {
+                    tx: PostgresTransaction,
+                ): Promise<VoteNotificationDelivery[]> => {
+                    // Match account deletion/merge lock order. The revision check
+                    // also rejects pre-deletion actions after successful recovery.
+                    const voters = await tx
+                        .select({
+                            id: userTable.id,
+                            contributionRevision:
+                                userTable.contributionRevision,
+                        })
+                        .from(userTable)
+                        .where(
+                            and(
+                                inArray(userTable.id, [
+                                    ...new Set(
+                                        currentVotes.map((vote) => vote.userId),
+                                    ),
+                                ]),
+                                eq(userTable.isDeleted, false),
+                            ),
+                        )
+                        .orderBy(userTable.id)
+                        .for("no key update");
+                    const activeVoterIds = new Map(
+                        voters.map((voter) => [
+                            voter.id,
+                            voter.contributionRevision,
+                        ]),
+                    );
                     progress.enterStage("lock_conversations");
                     const scopes = await tx
                         .select({
                             epoch: conversationTable.voteBufferEpoch,
+                            slugId: conversationTable.slugId,
                             drained: conversationTable.voteBufferDrained,
                             isClosed: conversationTable.isClosed,
                             finalized: conversationTable.closedFinalizedAt,
@@ -669,14 +741,33 @@ export function createVoteBuffer({
                         scope.finalized !== null ||
                         (scope.isClosed && scope.drained)
                     )
-                        return;
+                        return [];
                     const sources = await tx
                         .select({
                             id: opinionTable.id,
                             contentId: opinionTable.currentContentId,
+                            slugId: opinionTable.slugId,
+                            // Withdrawals can still target hidden statements; new votes require a current source.
+                            acceptsVotes: sql<boolean>`(${and(currentOpinionSourceCondition(), isNull(opinionModerationTable.id))}) IS TRUE`,
+                            authorId: opinionTable.authorId,
+                            isSeed: opinionTable.isSeed,
+                            numAgrees: opinionTable.numAgrees,
+                            numDisagrees: opinionTable.numDisagrees,
+                            numPasses: opinionTable.numPasses,
+                            authorVoteContentId: voteTable.currentContentId,
+                            highWaterMark:
+                                opinionTable.voteNotificationVoterHighWaterMark,
                         })
                         .from(opinionTable)
-                        .innerJoin(
+                        .leftJoin(
+                            voteTable,
+                            and(
+                                eq(opinionTable.isSeed, false),
+                                eq(voteTable.opinionId, opinionTable.id),
+                                eq(voteTable.authorId, opinionTable.authorId),
+                            ),
+                        )
+                        .leftJoin(
                             userTable,
                             eq(userTable.id, opinionTable.authorId),
                         )
@@ -696,27 +787,37 @@ export function createVoteBuffer({
                                     opinionTable.id,
                                     currentVotes.map((vote) => vote.opinionId),
                                 ),
-                                currentOpinionSourceCondition(),
-                                isNull(opinionModerationTable.id),
+                                eq(opinionTable.conversationId, conversationId),
                             ),
                         )
                         .for("share", { of: opinionTable });
-                    const sourceVersions = new Map(
-                        sources.map((source) => [source.id, source.contentId]),
+                    const sourcesById = new Map(
+                        sources.map((source) => [source.id, source]),
                     );
-                    const candidates = currentVotes.filter(
-                        (vote) =>
+                    const candidates = currentVotes.flatMap((vote) => {
+                        const source = sourcesById.get(vote.opinionId);
+                        if (
+                            source !== undefined &&
+                            activeVoterIds.get(vote.userId) ===
+                                vote.contributionRevision &&
                             vote.voteBufferEpoch === scope.epoch &&
                             (vote.vote === "cancel" ||
-                                sourceVersions.get(vote.opinionId) ===
-                                    vote.opinionContentId),
-                    );
+                                (source.acceptsVotes &&
+                                    source.contentId === vote.opinionContentId))
+                        ) {
+                            return [{ ...vote, source }];
+                        }
+                        return [];
+                    });
                     if (candidates.length === 0) {
                         progress.enterStage("commit_transaction");
-                        return;
+                        return [];
                     }
-                    const counterDeltas = new Map<number, CounterDelta>();
-                    const conversationIds = new Set<number>();
+                    type Candidate = (typeof candidates)[number];
+                    const counterDeltas = new Map<
+                        Candidate["source"],
+                        StatementVoteDelta
+                    >();
 
                     // OPTIMIZATION: Bulk check for existing votes (single query)
                     // IMPORTANT: Must happen BEFORE vote INSERTs to detect new participants correctly
@@ -786,12 +887,12 @@ export function createVoteBuffer({
                             previous.bufferSequence < vote.bufferSequence
                         );
                     });
-                    if (applicableVotes.length === 0) return;
+                    if (applicableVotes.length === 0) return [];
                     progress.enterStage("persist_votes");
                     // Step 1: Separate new votes from existing votes
-                    const newVotes: BufferedVote[] = [];
+                    const newVotes: Candidate[] = [];
                     const existingVotes: {
-                        vote: BufferedVote;
+                        vote: Candidate;
                         voteTableId: number;
                         existingVote: VotingOption | null;
                     }[] = [];
@@ -824,7 +925,7 @@ export function createVoteBuffer({
 
                     // Step 2: Bulk INSERT new vote_table rows with conflict handling
                     const successfullyInsertedVotes: {
-                        vote: BufferedVote;
+                        vote: Candidate;
                         voteTableId: number;
                     }[] = [];
 
@@ -883,7 +984,7 @@ export function createVoteBuffer({
 
                     // Step 3: Combine all vote processing data (existing + new)
                     interface VoteProcessingData {
-                        vote: BufferedVote;
+                        vote: Candidate;
                         voteTableId: number;
                         existingVote: VotingOption | null;
                     }
@@ -907,22 +1008,33 @@ export function createVoteBuffer({
                         });
 
                         // Accumulate deltas by opinion
-                        const currentDelta = counterDeltas.get(
-                            data.vote.opinionId,
-                        ) ?? {
+                        const { source } = data.vote;
+                        const currentDelta = counterDeltas.get(source) ?? {
                             numAgrees: 0,
                             numDisagrees: 0,
                             numPasses: 0,
+                            eligibleVoterDelta: 0,
+                            addedSeedVoterIds: new Set<string>(),
                         };
-                        counterDeltas.set(data.vote.opinionId, {
-                            numAgrees: currentDelta.numAgrees + delta.numAgrees,
-                            numDisagrees:
-                                currentDelta.numDisagrees + delta.numDisagrees,
-                            numPasses: currentDelta.numPasses + delta.numPasses,
-                        });
-
-                        // Track conversations for queue update
-                        conversationIds.add(data.vote.conversationId);
+                        const voterDelta =
+                            delta.numAgrees +
+                            delta.numDisagrees +
+                            delta.numPasses;
+                        if (
+                            source.isSeed ||
+                            source.authorId !== data.vote.userId
+                        ) {
+                            currentDelta.eligibleVoterDelta += voterDelta;
+                            if (source.isSeed && voterDelta > 0) {
+                                currentDelta.addedSeedVoterIds.add(
+                                    data.vote.userId,
+                                );
+                            }
+                        }
+                        currentDelta.numAgrees += delta.numAgrees;
+                        currentDelta.numDisagrees += delta.numDisagrees;
+                        currentDelta.numPasses += delta.numPasses;
+                        counterDeltas.set(source, currentDelta);
                     }
 
                     // Step 5: Bulk INSERT vote contents (for non-cancel votes)
@@ -958,67 +1070,100 @@ export function createVoteBuffer({
                     }
 
                     // Step 6: Bulk UPDATE vote_table.current_content_id using CASE WHEN
-                    if (voteProcessingData.length > 0) {
-                        // Build CASE WHEN statement for current_content_id
-                        const caseStatements: SQL[] = [];
-                        const sequenceStatements: SQL[] = [];
-                        const voteIds: number[] = [];
+                    if (voteProcessingData.length === 0) return [];
+                    // Build CASE WHEN statement for current_content_id
+                    const caseStatements: SQL[] = [];
+                    const sequenceStatements: SQL[] = [];
+                    const voteIds: number[] = [];
 
-                        for (let i = 0; i < voteProcessingData.length; i++) {
-                            const data = voteProcessingData[i];
-                            voteIds.push(data.voteTableId);
-                            sequenceStatements.push(
-                                sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN ${data.vote.bufferSequence}::bigint`,
+                    for (let i = 0; i < voteProcessingData.length; i++) {
+                        const data = voteProcessingData[i];
+                        voteIds.push(data.voteTableId);
+                        sequenceStatements.push(
+                            sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN ${data.vote.bufferSequence}::bigint`,
+                        );
+
+                        if (data.vote.vote === "cancel") {
+                            caseStatements.push(
+                                sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN NULL`,
                             );
-
-                            if (data.vote.vote === "cancel") {
+                        } else {
+                            const contentIndex = voteContentIndexMap.get(i);
+                            if (contentIndex !== undefined) {
+                                const contentId =
+                                    voteContentResults[contentIndex].id;
                                 caseStatements.push(
-                                    sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN NULL`,
+                                    sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN ${contentId}::int`,
                                 );
-                            } else {
-                                const contentIndex = voteContentIndexMap.get(i);
-                                if (contentIndex !== undefined) {
-                                    const contentId =
-                                        voteContentResults[contentIndex].id;
-                                    caseStatements.push(
-                                        sql`WHEN ${voteTable.id} = ${data.voteTableId} THEN ${contentId}::int`,
-                                    );
-                                }
                             }
                         }
+                    }
 
-                        // Only execute UPDATE if we have case statements
-                        if (caseStatements.length > 0 && voteIds.length > 0) {
-                            await tx
-                                .update(voteTable)
-                                .set({
-                                    currentContentId: sql`(CASE ${sql.join(caseStatements, sql` `)} END)::int`,
-                                    bufferEpoch: scope.epoch,
-                                    bufferSequence: sql`(CASE ${sql.join(sequenceStatements, sql` `)} END)::bigint`,
-                                })
-                                .where(inArray(voteTable.id, voteIds));
-                        }
+                    // Only execute UPDATE if we have case statements
+                    if (caseStatements.length > 0 && voteIds.length > 0) {
+                        await tx
+                            .update(voteTable)
+                            .set({
+                                currentContentId: sql`(CASE ${sql.join(caseStatements, sql` `)} END)::int`,
+                                withdrawnAt: sql`CASE WHEN (CASE ${sql.join(caseStatements, sql` `)} END)::int IS NULL THEN coalesce(${voteTable.withdrawnAt}, clock_timestamp()) ELSE NULL END`,
+                                bufferEpoch: scope.epoch,
+                                bufferSequence: sql`(CASE ${sql.join(sequenceStatements, sql` `)} END)::bigint`,
+                            })
+                            .where(inArray(voteTable.id, voteIds));
                     }
 
                     // Batch UPDATE opinion counters (one UPDATE per opinion)
                     let opinionsUpdated = 0;
-                    for (const [opinionId, delta] of counterDeltas.entries()) {
+                    const milestones: StatementVoteMilestone[] = [];
+                    for (const [source, delta] of counterDeltas) {
                         if (
                             delta.numAgrees === 0 &&
                             delta.numDisagrees === 0 &&
-                            delta.numPasses === 0
+                            delta.numPasses === 0 &&
+                            delta.eligibleVoterDelta === 0
                         ) {
                             continue; // No change
                         }
 
+                        const { highWaterMark, milestone } =
+                            getVoteNotificationProgress({
+                                source,
+                                eligibleVoterDelta: delta.eligibleVoterDelta,
+                            });
+                        if (
+                            milestone !== undefined &&
+                            source.contentId !== null
+                        ) {
+                            const target = {
+                                opinionId: source.id,
+                                opinionSlugId: source.slugId,
+                                contentId: source.contentId,
+                                numVotes: milestone,
+                            };
+                            if (source.isSeed) {
+                                milestones.push({
+                                    ...target,
+                                    isSeed: true,
+                                    addedVoterIds: delta.addedSeedVoterIds,
+                                });
+                            } else if (source.authorId !== null) {
+                                milestones.push({
+                                    ...target,
+                                    isSeed: false,
+                                    authorId: source.authorId,
+                                });
+                            }
+                        }
                         await tx
                             .update(opinionTable)
                             .set({
                                 numAgrees: sql`${opinionTable.numAgrees} + ${delta.numAgrees}`,
                                 numDisagrees: sql`${opinionTable.numDisagrees} + ${delta.numDisagrees}`,
                                 numPasses: sql`${opinionTable.numPasses} + ${delta.numPasses}`,
+                                voteNotificationVoterHighWaterMark:
+                                    highWaterMark,
                             })
-                            .where(eq(opinionTable.id, opinionId));
+                            .where(eq(opinionTable.id, source.id));
 
                         opinionsUpdated++;
                     }
@@ -1032,86 +1177,65 @@ export function createVoteBuffer({
                         "[VoteBuffer] Updated opinion counters",
                     );
 
-                    if (conversationIds.size > 0) {
-                        await tx
-                            .update(conversationTable)
-                            .set({ lastReactedAt: nowZeroMs() })
-                            .where(
-                                inArray(
-                                    conversationTable.id,
-                                    Array.from(conversationIds),
-                                ),
-                            );
+                    await tx
+                        .update(conversationTable)
+                        .set({ lastReactedAt: nowZeroMs() })
+                        .where(eq(conversationTable.id, conversationId));
 
-                        log.info(
-                            {
-                                event: "vote_buffer",
-                                count: conversationIds.size,
-                            } satisfies LogContext,
-                            "[VoteBuffer] Updated conversation activity",
-                        );
-                    }
-
-                    // Schedule opinion-group analysis once per affected conversation.
                     log.info(
                         {
                             event: "vote_buffer",
-                            count: conversationIds.size,
+                            conversationId,
+                        } satisfies LogContext,
+                        "[VoteBuffer] Updated conversation activity",
+                    );
+
+                    log.info(
+                        {
+                            event: "vote_buffer",
+                            conversationId,
                         } satisfies LogContext,
                         "[VoteBuffer] Scheduling analysis",
                     );
-                    for (const conversationId of conversationIds) {
-                        const analysisSchedule = await scheduleAnalysisUpdate({
-                            db: tx,
+                    const analysisSchedule = await scheduleAnalysisUpdate({
+                        db: tx,
+                        conversationId,
+                        log,
+                    });
+                    log.info(
+                        {
+                            event: "vote_buffer",
                             conversationId,
-                            log,
-                        });
-                        log.info(
-                            {
-                                event: "vote_buffer",
-                                conversationId,
-                                conversationSlugId:
-                                    analysisSchedule.conversationSlugId,
-                                dataGeneration: analysisSchedule.dataGeneration,
-                                specCount: analysisSchedule.scheduledSpecCount,
-                            } satisfies LogContext,
-                            "[VoteBuffer] Scheduled analysis",
-                        );
-                        analysisSchedules.push(analysisSchedule);
-                        await queueOpinionVoteCountsUpdatedEvent({
-                            db: tx,
                             conversationSlugId:
                                 analysisSchedule.conversationSlugId,
-                            opinionIds: [...counterDeltas.keys()],
+                            dataGeneration: analysisSchedule.dataGeneration,
+                            specCount: analysisSchedule.scheduledSpecCount,
+                        } satisfies LogContext,
+                        "[VoteBuffer] Scheduled analysis",
+                    );
+                    analysisSchedules.push(analysisSchedule);
+                    await queueOpinionVoteCountsUpdatedEvent({
+                        db: tx,
+                        conversationSlugId: analysisSchedule.conversationSlugId,
+                        opinionIds: Array.from(
+                            counterDeltas.keys(),
+                            (source) => source.id,
+                        ),
+                    });
+                    if (milestones.length > 0) progress.enterStage("notify");
+                    const deliveries =
+                        await createStatementVoteMilestoneNotifications({
+                            db: tx,
+                            conversationId,
+                            conversationSlugId: scope.slugId,
+                            milestones,
                         });
-                    }
-
-                    // Track genuinely new voters for notification purposes.
-                    // A voter is "new" only if they had no prior vote on this opinion
-                    // (existingVotesMap has no entry). Vote changes are excluded.
-                    for (const vote of applicableVotes) {
-                        if (vote.vote === "cancel") continue;
-                        const key = getVoteKey(vote);
-                        const existingVoteData = existingVotesMap.get(key);
-                        if (existingVoteData === undefined) {
-                            const existing = newVotersPerOpinion.get(
-                                vote.opinionId,
-                            );
-                            if (existing) {
-                                existing.voterIds.add(vote.userId);
-                            } else {
-                                newVotersPerOpinion.set(vote.opinionId, {
-                                    voterIds: new Set([vote.userId]),
-                                    conversationId: vote.conversationId,
-                                });
-                            }
-                        }
-                    }
                     progress.enterStage("commit_transaction");
+                    return deliveries;
                 };
-                await db.transaction(async (tx) => {
+                const deliveries = await db.transaction(async (tx) => {
                     try {
-                        await persistVoteBatch(tx);
+                        return await persistVoteBatch(tx);
                     } catch (error) {
                         // Capture the failed operation before the driver starts
                         // rollback, which is a separate asynchronous wait.
@@ -1131,6 +1255,26 @@ export function createVoteBuffer({
                     }
                 });
                 progress.completeStage();
+
+                for (const { userId, notification } of deliveries) {
+                    try {
+                        realtimeSSEManager?.broadcastToUser(
+                            userId,
+                            notification,
+                        );
+                    } catch (error) {
+                        // The inbox row is committed; a live connection failure must not stop the drain.
+                        logApiError({
+                            logger: log,
+                            level: "error",
+                            event: {
+                                event: "vote_buffer",
+                                voteBufferOperation: "notify",
+                            },
+                            error,
+                        });
+                    }
+                }
 
                 log.info(
                     {
@@ -1169,129 +1313,6 @@ export function createVoteBuffer({
                     schedule,
                     log,
                 });
-            }
-
-            // Create vote notifications AFTER all transactions committed
-            // Wrapped in try/catch to never fail the flush
-            progress.enterStage("notify");
-            try {
-                // Use newVotersPerOpinion (collected during transactions) instead
-                // of re-scanning the batch. This ensures only genuinely first-time
-                // voters trigger notifications — vote changes are excluded.
-                const votesPerOpinion = newVotersPerOpinion;
-
-                if (votesPerOpinion.size > 0) {
-                    // Batch query opinion metadata (authorId + isSeed)
-                    const opinionIds = Array.from(votesPerOpinion.keys());
-                    const opinionMetadata = await db
-                        .select({
-                            id: opinionTable.id,
-                            authorId: opinionTable.authorId,
-                            isSeed: opinionTable.isSeed,
-                            opinionSlugId: opinionTable.slugId,
-                            opinionContent: opinionContentTable.content,
-                            conversationSlugId: conversationTable.slugId,
-                        })
-                        .from(opinionTable)
-                        .innerJoin(
-                            opinionContentTable,
-                            eq(
-                                opinionContentTable.id,
-                                opinionTable.currentContentId,
-                            ),
-                        )
-                        .innerJoin(
-                            conversationTable,
-                            eq(
-                                conversationTable.id,
-                                opinionTable.conversationId,
-                            ),
-                        )
-                        .where(inArray(opinionTable.id, opinionIds));
-
-                    const opinionMetadataMap = new Map(
-                        opinionMetadata.map((o) => [o.id, o]),
-                    );
-
-                    for (const [
-                        opinionId,
-                        voteData,
-                    ] of votesPerOpinion.entries()) {
-                        const opinion = opinionMetadataMap.get(opinionId);
-                        if (!opinion) continue;
-
-                        const voterIdsArray = Array.from(voteData.voterIds);
-
-                        if (opinion.isSeed) {
-                            // Seed opinion: notify conversation owner + org members
-                            const { recipientUserIds } =
-                                await getNotificationRecipients({
-                                    db,
-                                    conversationId: voteData.conversationId,
-                                    excludeUserIds: voterIdsArray,
-                                });
-                            if (recipientUserIds.length > 0) {
-                                await createVoteNotifications({
-                                    db,
-                                    recipientUserIds,
-                                    opinionId,
-                                    conversationId: voteData.conversationId,
-                                    conversationSlugId:
-                                        opinion.conversationSlugId,
-                                    opinionSlugId: opinion.opinionSlugId,
-                                    opinionContent: opinion.opinionContent,
-                                    numVotes: voteData.voterIds.size,
-                                    isSeed: true,
-                                    realtimeSSEManager,
-                                });
-                            }
-                        } else {
-                            // Regular opinion: notify opinion author only
-                            const selfVoted = voteData.voterIds.has(
-                                opinion.authorId,
-                            );
-                            const externalVoteCount =
-                                voteData.voterIds.size - (selfVoted ? 1 : 0);
-                            if (externalVoteCount > 0) {
-                                await createVoteNotifications({
-                                    db,
-                                    recipientUserIds: [opinion.authorId],
-                                    opinionId,
-                                    conversationId: voteData.conversationId,
-                                    conversationSlugId:
-                                        opinion.conversationSlugId,
-                                    opinionSlugId: opinion.opinionSlugId,
-                                    opinionContent: opinion.opinionContent,
-                                    numVotes: externalVoteCount,
-                                    isSeed: false,
-                                    realtimeSSEManager,
-                                });
-                            }
-                        }
-                    }
-
-                    log.info(
-                        {
-                            event: "vote_buffer",
-                            opinionCount: votesPerOpinion.size,
-                        } satisfies LogContext,
-                        "[VoteBuffer] Created vote notifications",
-                    );
-                }
-                progress.completeStage();
-            } catch (notifError: unknown) {
-                logApiError({
-                    logger: log,
-                    level: "error",
-                    event: {
-                        event: "vote_buffer",
-                        voteBufferOperation: "notify",
-                        ...progress.context(),
-                    },
-                    error: notifError,
-                });
-            } finally {
-                progress.stop();
             }
 
             // At-least-once: Delete from Valkey only after successful processing

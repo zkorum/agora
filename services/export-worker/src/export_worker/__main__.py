@@ -28,6 +28,7 @@ from .jobs import (
     claim,
     failed,
     publish,
+    register_upload,
     renew,
     retry_after_redaction,
 )
@@ -60,7 +61,7 @@ def attempt_directory() -> Iterator[Path]:
 
 
 def process(
-    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str, region: str
 ) -> None:
     done, lost = Event(), Event()
 
@@ -100,6 +101,7 @@ def process(
                 metadata=metadata, format_suffix=format_suffix
             )
             key = f"exports/conversations/v2/{job.slug}/{job.token}/{path.name}"
+            register_upload(engine, job=job, key=key, bucket=bucket, region=region)
             s3.upload_file(
                 str(path),
                 bucket,
@@ -125,10 +127,10 @@ def process(
 
 
 def run_job(
-    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str
+    engine: Engine, *, replica: Engine | None, job: Job, s3: ObjectStore, bucket: str, region: str
 ) -> None:
     try:
-        process(engine, replica=replica, job=job, s3=s3, bucket=bucket)
+        process(engine, replica=replica, job=job, s3=s3, bucket=bucket, region=region)
     except Superseded:
         log.info("Export superseded")
     except DisclosureChanged:
@@ -168,9 +170,10 @@ def database_engine(connection_string: str, *, pool_size: int) -> Engine:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     bucket = os.environ["EXPORT_CONVOS_AWS_S3_BUCKET_NAME"]
+    region = os.environ["EXPORT_CONVOS_AWS_S3_REGION"]
     s3 = boto3.client(
         "s3",
-        region_name=os.environ["EXPORT_CONVOS_AWS_S3_REGION"],
+        region_name=region,
         config=Config(retries={"mode": "standard", "total_max_attempts": 4}),
     )
     if not isinstance(s3, ObjectStore):
@@ -200,7 +203,7 @@ def main() -> None:
                     continue
                 if job is not None:
                     delay = 1
-                    run_job(engine, replica=replica, job=job, s3=s3, bucket=bucket)
+                    run_job(engine, replica=replica, job=job, s3=s3, bucket=bucket, region=region)
                     continue
             except Exception as exc:
                 log.warning("Queue unavailable category=%s", type(exc).__name__)

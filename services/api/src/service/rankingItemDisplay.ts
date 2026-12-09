@@ -1,14 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
+import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import {
     contentTranslationWorkTable,
     rankingItemContentTranslationTable,
 } from "@/shared-backend/schema.js";
 import type { RankingItemDisplayedContent } from "@/shared/types/zod.js";
-import type {
-    SupportedDisplayLanguageCodes,
-    SupportedSpokenLanguageCodes,
-} from "@/shared/languages.js";
+import type { ContentDisplayPreferences } from "./displayContent.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import {
     buildLocalizedRankingItemContent,
@@ -17,11 +14,10 @@ import {
 } from "./contentTranslationContent.js";
 import { toRankingItemDisplayContent } from "./conversationContent.js";
 
-export interface RankingItemDisplayPreferences {
-    displayLanguage: SupportedDisplayLanguageCodes;
-    targetLanguage: SupportedDisplayLanguageCodes;
-    spokenLanguages: SupportedSpokenLanguageCodes[];
-    translationAllowed: boolean;
+export type RankingItemDisplayPreferences = ContentDisplayPreferences;
+
+export interface RankingItemDisplaySource extends RankingItemLocalizedContentSource {
+    permitsNewTranslation: boolean;
 }
 
 export async function buildRankingItemDisplayContentByContentId({
@@ -29,46 +25,72 @@ export async function buildRankingItemDisplayContentByContentId({
     sources,
     preferences,
 }: {
-    db: PostgresDatabase;
-    sources: RankingItemLocalizedContentSource[];
+    db: ReplicaDatabase;
+    sources: RankingItemDisplaySource[];
     preferences: RankingItemDisplayPreferences;
 }): Promise<Map<number, RankingItemDisplayedContent>> {
-    if (sources.length === 0) {
-        return new Map();
+    const displays = new Map<number, RankingItemDisplayedContent>();
+    // Bound IN lists for both completed translations and outstanding work.
+    const batchSize = 1000;
+    for (let offset = 0; offset < sources.length; offset += batchSize) {
+        await addDisplayBatch({
+            db,
+            sources: sources.slice(offset, offset + batchSize),
+            preferences,
+            displays,
+        });
     }
+    return displays;
+}
 
+async function addDisplayBatch({
+    db,
+    sources,
+    preferences,
+    displays,
+}: {
+    db: ReplicaDatabase;
+    sources: RankingItemDisplaySource[];
+    preferences: RankingItemDisplayPreferences;
+    displays: Map<number, RankingItemDisplayedContent>;
+}): Promise<void> {
     const sourcesByContentId = new Map(
         sources.map((source) => [source.contentId, source]),
     );
-    const translationRows = await db
-        .select({
-            rankingItemContentId:
-                rankingItemContentTranslationTable.rankingItemContentId,
-            translatedTitle: rankingItemContentTranslationTable.translatedTitle,
-            translatedBodyHtml:
-                rankingItemContentTranslationTable.translatedBodyHtml,
-            sourceLanguageCode:
-                rankingItemContentTranslationTable.sourceLanguageCode,
-            sourceRawLanguageCode:
-                rankingItemContentTranslationTable.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                rankingItemContentTranslationTable.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                rankingItemContentTranslationTable.sourceLanguageConfidence,
-        })
-        .from(rankingItemContentTranslationTable)
-        .where(
-            and(
-                inArray(
-                    rankingItemContentTranslationTable.rankingItemContentId,
-                    sources.map((source) => source.contentId),
-                ),
-                eq(
-                    rankingItemContentTranslationTable.displayLanguageCode,
-                    preferences.targetLanguage,
-                ),
-            ),
-        );
+    const translationRows = preferences.translationAllowed
+        ? await db
+              .select({
+                  rankingItemContentId:
+                      rankingItemContentTranslationTable.rankingItemContentId,
+                  translatedContent:
+                      rankingItemContentTranslationTable.translatedContent,
+                  translatedTitle:
+                      rankingItemContentTranslationTable.translatedTitle,
+                  translatedBodyHtml:
+                      rankingItemContentTranslationTable.translatedBodyHtml,
+                  sourceLanguageCode:
+                      rankingItemContentTranslationTable.sourceLanguageCode,
+                  sourceRawLanguageCode:
+                      rankingItemContentTranslationTable.sourceRawLanguageCode,
+                  sourceLanguageProvider:
+                      rankingItemContentTranslationTable.sourceLanguageProvider,
+                  sourceLanguageConfidence:
+                      rankingItemContentTranslationTable.sourceLanguageConfidence,
+              })
+              .from(rankingItemContentTranslationTable)
+              .where(
+                  and(
+                      inArray(
+                          rankingItemContentTranslationTable.rankingItemContentId,
+                          [...sourcesByContentId.keys()],
+                      ),
+                      eq(
+                          rankingItemContentTranslationTable.displayLanguageCode,
+                          preferences.targetLanguage,
+                      ),
+                  ),
+              )
+        : [];
 
     const translationsByContentId = new Map<
         number,
@@ -83,32 +105,46 @@ export async function buildRankingItemDisplayContentByContentId({
                 currentSourceLanguageCode: source.sourceLanguageCode,
             })
         ) {
-            translationsByContentId.set(translation.rankingItemContentId, translation);
+            translationsByContentId.set(
+                translation.rankingItemContentId,
+                translation,
+            );
         }
     }
 
-    const workRows = preferences.translationAllowed
-        ? await db
-              .select({
-                  rankingItemContentId:
-                      contentTranslationWorkTable.rankingItemContentId,
-                  status: contentTranslationWorkTable.status,
-              })
-              .from(contentTranslationWorkTable)
-              .where(
-                  and(
-                      eq(contentTranslationWorkTable.sourceKind, "ranking_item"),
-                      inArray(
+    const pendingContentIds = sources
+        .filter(
+            (source) =>
+                source.permitsNewTranslation &&
+                !translationsByContentId.has(source.contentId),
+        )
+        .map((source) => source.contentId);
+    const workRows =
+        preferences.translationAllowed && pendingContentIds.length > 0
+            ? await db
+                  .select({
+                      rankingItemContentId:
                           contentTranslationWorkTable.rankingItemContentId,
-                          sources.map((source) => source.contentId),
+                      status: contentTranslationWorkTable.status,
+                  })
+                  .from(contentTranslationWorkTable)
+                  .where(
+                      and(
+                          eq(
+                              contentTranslationWorkTable.sourceKind,
+                              "ranking_item",
+                          ),
+                          inArray(
+                              contentTranslationWorkTable.rankingItemContentId,
+                              pendingContentIds,
+                          ),
+                          eq(
+                              contentTranslationWorkTable.displayLanguageCode,
+                              preferences.targetLanguage,
+                          ),
                       ),
-                      eq(
-                          contentTranslationWorkTable.displayLanguageCode,
-                          preferences.targetLanguage,
-                      ),
-                  ),
-              )
-        : [];
+                  )
+            : [];
     const missingTranslationStatusByContentId = new Map(
         workRows.flatMap((row) =>
             row.rankingItemContentId === null
@@ -122,29 +158,33 @@ export async function buildRankingItemDisplayContentByContentId({
         ),
     );
 
-    const displayContentByContentId = new Map<number, RankingItemDisplayedContent>();
     for (const source of sources) {
         const translation = translationsByContentId.get(source.contentId);
+        const { permitsNewTranslation } = source;
         const { content } = buildLocalizedRankingItemContent({
             source,
             translation,
             targetLanguageCode: preferences.targetLanguage,
             missingTranslationStatus:
                 translation === undefined
-                    ? (missingTranslationStatusByContentId.get(source.contentId) ??
-                      "not_requested")
+                    ? (missingTranslationStatusByContentId.get(
+                          source.contentId,
+                      ) ?? "not_requested")
                     : "not_requested",
         });
-        displayContentByContentId.set(
+        const displayContent = toRankingItemDisplayContent({
+            content,
+            translationAllowed:
+                preferences.translationAllowed &&
+                (permitsNewTranslation || translation !== undefined),
+            displayLanguage: preferences.displayLanguage,
+            spokenLanguages: preferences.spokenLanguages,
+        });
+        displays.set(
             source.contentId,
-            toRankingItemDisplayContent({
-                content,
-                translationAllowed: preferences.translationAllowed,
-                displayLanguage: preferences.displayLanguage,
-                spokenLanguages: preferences.spokenLanguages,
-            }),
+            permitsNewTranslation
+                ? displayContent
+                : { ...displayContent, translationControl: null },
         );
     }
-
-    return displayContentByContentId;
 }

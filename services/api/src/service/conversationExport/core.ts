@@ -1,21 +1,6 @@
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import {
-    and,
-    desc,
-    eq,
-    exists,
-    gt,
-    inArray,
-    isNotNull,
-    isNull,
-    lte,
-    ne,
-    notExists,
-    or,
-    sql,
-} from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { config, log } from "@/app.js";
-import { logApiError } from "@/logging/privacy.js";
 import { httpErrors } from "@fastify/sensible";
 import {
     analysisSnapshotTable,
@@ -26,76 +11,21 @@ import {
     conversationExportRequestTable,
     conversationTable,
     conversationViewSnapshotTable,
-    conversationViewSnapshotCheckpointReasonTable,
     opinionModerationTable,
     opinionTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import { scheduleAnalysisUpdate } from "@/shared-backend/analysisScheduler.js";
-import { deleteFromS3 } from "../s3.js";
+import { selectAvailableConversation } from "./access.js";
 import type {
-    GetConversationExportHistoryResponse,
     RequestConversationExportRequest,
     RequestConversationExportResponse,
 } from "@/shared/types/dto.js";
 import { enqueueExportStartedNotification } from "./notifications.js";
 import { getConversationViewAccessLevelForConversation } from "@/service/conversationAccess.js";
 import { generateRandomSlugId } from "@/crypto.js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
-
-const MAX_EXPORTS_PER_CONVERSATION = 7;
-
-interface ConversationExportConversationRecord {
-    id: number;
-    projectId: number;
-    conversationType: typeof conversationTable.$inferSelect.conversationType;
-}
-
-async function findConversationRecord({
-    db,
-    conversationSlugId,
-}: {
-    db: PostgresDatabase;
-    conversationSlugId: string;
-}): Promise<ConversationExportConversationRecord | undefined> {
-    const conversations = await db
-        .select({
-            id: conversationTable.id,
-            projectId: conversationTable.projectId,
-            conversationType: conversationTable.conversationType,
-        })
-        .from(conversationTable)
-        .where(
-            and(
-                eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        )
-        .limit(1);
-    return conversations.at(0);
-}
-
-function isConversationExportSupported({
-    conversation,
-}: {
-    conversation: ConversationExportConversationRecord;
-}): boolean {
-    return conversation.conversationType !== "ranking";
-}
-
-function assertConversationExportSupported({
-    conversation,
-}: {
-    conversation: ConversationExportConversationRecord;
-}): void {
-    if (!isConversationExportSupported({ conversation })) {
-        throw httpErrors.badRequest(
-            "Conversation export is not supported for prioritization conversations",
-        );
-    }
-}
+import { getOpinionGroupAnalysisSelection } from "@/service/opinionGroupAnalysis.js";
 
 async function hasExportableOpinion({
     db,
@@ -107,7 +37,7 @@ async function hasExportableOpinion({
     const rows = await db
         .select({ id: opinionTable.id })
         .from(opinionTable)
-        .innerJoin(userTable, eq(userTable.id, opinionTable.authorId))
+        .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
         .leftJoin(
             opinionModerationTable,
             and(
@@ -128,38 +58,14 @@ async function hasExportableOpinion({
         .limit(1);
 
     if (rows.length !== 0) return true;
-    const checkpoints = await db
-        .select({
-            opinions: conversationViewSnapshotTable.opinionCount,
-            votes: conversationViewSnapshotTable.voteCount,
-        })
-        .from(conversationViewSnapshotTable)
-        .where(
-            and(
-                eq(
-                    conversationViewSnapshotTable.conversationId,
-                    conversationId,
-                ),
-                isNotNull(conversationViewSnapshotTable.activatedAt),
-                isNotNull(conversationViewSnapshotTable.analysisSnapshotId),
-            ),
-        )
-        .orderBy(
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
-        )
-        .limit(1);
-    return checkpoints.some(({ opinions, votes }) => opinions > 0 || votes > 0);
-}
-
-async function lockConversationForExport({
-    db,
-    conversationId,
-}: {
-    db: PostgresDatabase;
-    conversationId: number;
-}): Promise<void> {
-    await db.execute(sql`SELECT pg_advisory_xact_lock(${conversationId})`);
+    // A served checkpoint can retain counted columns after their statements
+    // are deleted, even when a newer, unserved Live view has no statements.
+    const report = await getOpinionGroupAnalysisSelection({
+        db,
+        conversationId,
+    });
+    const view = report.conversationViewSnapshot;
+    return view !== undefined && (view.opinionCount > 0 || view.voteCount > 0);
 }
 
 async function createGeneration({
@@ -174,13 +80,11 @@ async function createGeneration({
     options: RequestConversationExportRequest["options"];
 }): Promise<number> {
     const view = conversationViewSnapshotTable;
-    const checkpoint = conversationViewSnapshotCheckpointReasonTable;
     const [target] = await db
         .select({
             isClosed: conversationTable.isClosed,
             epoch: conversationTable.voteBufferEpoch,
             finalizedAt: conversationTable.closedFinalizedAt,
-            closingRevision: conversationTable.closingTargetRevision,
         })
         .from(conversationTable)
         .where(eq(conversationTable.id, conversationId))
@@ -196,59 +100,36 @@ async function createGeneration({
             ),
         )
         .for("share");
-    const closingMarker = exists(
-        db
-            .select({ id: checkpoint.id })
-            .from(checkpoint)
-            .where(
-                and(
-                    eq(checkpoint.conversationViewSnapshotId, view.id),
-                    eq(checkpoint.reason, "conversation_closed"),
-                ),
-            ),
-    );
-    const closingFilter =
-        target.isClosed &&
-        target.finalizedAt !== null &&
-        target.closingRevision !== null
-            ? and(
-                  eq(
-                      analysisSnapshotTable.dataGeneration,
-                      target.closingRevision,
-                  ),
-                  or(closingMarker, lte(view.activatedAt, target.finalizedAt)),
-              )
-            : undefined;
-    const checkpoints = waitingForClose
-        ? []
-        : await db
-              .select({
-                  id: view.id,
-                  captured: analysisSnapshotTable.exportInputsCaptured,
-                  hasMetadata: isNotNull(view.exportActivityMetadata).mapWith(
-                      Boolean,
-                  ),
-                  revokedAt: view.exportRevokedAt,
-              })
-              .from(view)
-              .innerJoin(
-                  analysisSnapshotTable,
-                  eq(analysisSnapshotTable.id, view.analysisSnapshotId),
-              )
-              .where(
-                  and(
-                      eq(view.conversationId, conversationId),
-                      isNotNull(view.activatedAt),
-                      closingFilter,
-                  ),
-              )
-              .orderBy(
-                  ...(target.isClosed ? [desc(closingMarker)] : []),
-                  desc(view.createdAt),
-                  desc(view.id),
-              )
-              .limit(1)
-              .for("key share", { of: view });
+    const report = waitingForClose
+        ? undefined
+        : await getOpinionGroupAnalysisSelection({ db, conversationId });
+    const reportViewId =
+        report?.conversationViewSnapshot?.conversationViewSnapshotId;
+    const checkpoints =
+        reportViewId === undefined
+            ? []
+            : await db
+                  .select({
+                      id: view.id,
+                      captured: analysisSnapshotTable.exportInputsCaptured,
+                      hasMetadata: isNotNull(
+                          view.exportActivityMetadata,
+                      ).mapWith(Boolean),
+                      revokedAt: view.exportRevokedAt,
+                  })
+                  .from(view)
+                  .innerJoin(
+                      analysisSnapshotTable,
+                      eq(analysisSnapshotTable.id, view.analysisSnapshotId),
+                  )
+                  .where(
+                      and(
+                          eq(view.conversationId, conversationId),
+                          eq(view.id, reportViewId),
+                      ),
+                  )
+                  .limit(1)
+                  .for("key share", { of: view });
     const snapshot = checkpoints.find(
         (latest) =>
             target.isClosed ||
@@ -286,6 +167,8 @@ async function createGeneration({
                 format: options.format,
                 includeVotes: options.includeVotes,
                 viewSnapshotId: snapshot?.id,
+                pinnedInputMode:
+                    report?.closedAnalysisSelection?.servedInputMode,
                 snapshotPinned:
                     snapshot !== undefined ||
                     (target.isClosed && !waitingForClose),
@@ -503,15 +386,16 @@ export async function requestConversationExport({
             if (scope.length === 0) {
                 return { success: false, reason: "conversation_not_found" };
             }
-            const conversation = await findConversationRecord({
+            const conversations = await selectAvailableConversation({
                 db: tx,
                 conversationSlugId,
             });
+            const conversation = conversations.at(0);
             if (conversation === undefined) {
                 return { success: false, reason: "conversation_not_found" };
             }
 
-            if (!isConversationExportSupported({ conversation })) {
+            if (conversation.conversationType !== "polis") {
                 return {
                     success: false,
                     reason: "unsupported_conversation_type",
@@ -647,251 +531,4 @@ export async function requestConversationExport({
             };
         },
     );
-}
-
-interface GetConversationExportHistoryParams {
-    db: PostgresDatabase;
-    conversationSlugId: string;
-    userId: string;
-}
-
-export async function getConversationExportHistory({
-    db,
-    conversationSlugId,
-    userId,
-}: GetConversationExportHistoryParams): Promise<GetConversationExportHistoryResponse> {
-    return await db.transaction(async (tx) => {
-        const conversation = await findConversationRecord({
-            db: tx,
-            conversationSlugId,
-        });
-        if (conversation === undefined) {
-            return [];
-        }
-
-        assertConversationExportSupported({ conversation });
-
-        return await tx
-            .select({
-                exportSlugId: conversationExportRequestTable.slugId,
-                status: conversationExportRequestTable.status,
-                createdAt: conversationExportRequestTable.createdAt,
-            })
-            .from(conversationExportRequestTable)
-            .innerJoin(
-                conversationExportGenerationTable,
-                and(
-                    eq(
-                        conversationExportGenerationTable.id,
-                        conversationExportRequestTable.generationId,
-                    ),
-                    isNotNull(conversationExportGenerationTable.format),
-                ),
-            )
-            .where(
-                and(
-                    eq(
-                        conversationExportRequestTable.conversationId,
-                        conversation.id,
-                    ),
-                    eq(conversationExportRequestTable.userId, userId),
-                    gt(conversationExportRequestTable.expiresAt, new Date()),
-                    isNull(conversationExportRequestTable.deletedAt),
-                ),
-            )
-            .orderBy(desc(conversationExportRequestTable.createdAt))
-            .limit(MAX_EXPORTS_PER_CONVERSATION);
-    });
-}
-
-interface DeleteConversationExportParams {
-    db: PostgresDatabase;
-    exportSlugId: string;
-}
-
-async function deleteUnreferencedArtifactsForGenerations({
-    db,
-    generationIds,
-}: {
-    db: PostgresDatabase;
-    generationIds: number[];
-}): Promise<void> {
-    if (
-        generationIds.length === 0 ||
-        !config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME
-    ) {
-        return;
-    }
-
-    // The requests may have been deleted in the immediately preceding transaction.
-    const primary = getPrimaryDatabase(db);
-    const activeReference = primary
-        .select({ id: conversationExportRequestTable.id })
-        .from(conversationExportRequestTable)
-        .where(
-            and(
-                eq(
-                    conversationExportRequestTable.generationId,
-                    conversationExportArtifactTable.generationId,
-                ),
-                isNull(conversationExportRequestTable.deletedAt),
-            ),
-        );
-    const uniqueGenerationIds = [...new Set(generationIds)];
-    const batchSize = 500;
-    for (
-        let offset = 0;
-        offset < uniqueGenerationIds.length;
-        offset += batchSize
-    ) {
-        const artifacts = await primary
-            .select({
-                id: conversationExportArtifactTable.id,
-                s3Key: conversationExportArtifactTable.s3Key,
-            })
-            .from(conversationExportArtifactTable)
-            .where(
-                and(
-                    inArray(
-                        conversationExportArtifactTable.generationId,
-                        uniqueGenerationIds.slice(offset, offset + batchSize),
-                    ),
-                    isNotNull(conversationExportArtifactTable.s3Key),
-                    notExists(activeReference),
-                ),
-            );
-
-        const deletedIds: number[] = [];
-        for (const artifact of artifacts) {
-            if (artifact.s3Key === null) {
-                continue;
-            }
-
-            try {
-                await deleteFromS3({
-                    s3Key: artifact.s3Key,
-                    bucketName: config.EXPORT_CONVOS_AWS_S3_BUCKET_NAME,
-                });
-                deletedIds.push(artifact.id);
-            } catch (error) {
-                logApiError({
-                    logger: log,
-                    level: "error",
-                    event: { event: "application_error" },
-                    error,
-                });
-            }
-        }
-
-        if (deletedIds.length === 0) continue;
-        await db
-            .update(conversationExportArtifactTable)
-            .set({ s3Key: null, fileSize: null, updatedAt: new Date() })
-            .where(inArray(conversationExportArtifactTable.id, deletedIds));
-    }
-}
-
-export async function deleteConversationExport({
-    db,
-    exportSlugId,
-}: DeleteConversationExportParams): Promise<void> {
-    const generationId = await db.transaction(async (tx) => {
-        const requests = await tx
-            .select({
-                id: conversationExportRequestTable.id,
-                generationId: conversationExportRequestTable.generationId,
-                status: conversationExportRequestTable.status,
-                deletedAt: conversationExportRequestTable.deletedAt,
-            })
-            .from(conversationExportRequestTable)
-            .where(eq(conversationExportRequestTable.slugId, exportSlugId))
-            .limit(1);
-
-        if (requests.length === 0) {
-            throw httpErrors.notFound("Export not found");
-        }
-
-        const request = requests[0];
-        if (request.deletedAt !== null) {
-            throw httpErrors.badRequest("Export already deleted");
-        }
-
-        if (request.status === "processing") {
-            throw httpErrors.badRequest(
-                "Cannot delete export while it is still processing",
-            );
-        }
-
-        await tx
-            .update(conversationExportRequestTable)
-            .set({ deletedAt: new Date(), updatedAt: new Date() })
-            .where(eq(conversationExportRequestTable.id, request.id));
-        return request.generationId;
-    });
-
-    await deleteUnreferencedArtifactsForGenerations({
-        db,
-        generationIds: [generationId],
-    });
-}
-
-interface DeleteAllConversationExportsParams {
-    db: PostgresDatabase;
-    conversationId: number;
-}
-
-export async function deleteAllConversationExports({
-    db,
-    conversationId,
-}: DeleteAllConversationExportsParams): Promise<number> {
-    const now = new Date();
-    const requests = await db.transaction(async (tx) => {
-        await lockConversationForExport({ db: tx, conversationId });
-        // Same lock order as publication: generation, then request. S3 runs after commit.
-        await tx
-            .update(conversationExportGenerationTable)
-            .set({
-                status: "failed",
-                failureReason: "processing_error",
-                failedAt: now,
-                leaseToken: null,
-                leaseExpiresAt: null,
-                updatedAt: now,
-            })
-            .where(
-                and(
-                    eq(
-                        conversationExportGenerationTable.conversationId,
-                        conversationId,
-                    ),
-                    inArray(conversationExportGenerationTable.status, [
-                        "collecting",
-                        "queued",
-                        "processing",
-                    ]),
-                ),
-            );
-        return await tx
-            .update(conversationExportRequestTable)
-            .set({ deletedAt: now, updatedAt: now })
-            .where(
-                and(
-                    eq(
-                        conversationExportRequestTable.conversationId,
-                        conversationId,
-                    ),
-                    isNull(conversationExportRequestTable.deletedAt),
-                ),
-            )
-            .returning({
-                generationId: conversationExportRequestTable.generationId,
-            });
-    });
-
-    await deleteUnreferencedArtifactsForGenerations({
-        db,
-        generationIds: requests.map((r) => r.generationId),
-    });
-
-    return requests.length;
 }

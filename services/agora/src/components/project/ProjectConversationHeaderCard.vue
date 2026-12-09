@@ -35,7 +35,6 @@
           <PostMetadata
             :author-verified="false"
             :poster-user-name="conversationData.metadata.authorUsername"
-            :author-username="conversationData.metadata.authorUsername"
             :created-at="new Date(conversationData.metadata.createdAt)"
             :is-edited="conversationData.metadata.isEdited"
             :post-slug-id="conversationData.metadata.conversationSlugId"
@@ -187,7 +186,7 @@ const breadcrumbIcon = computed(() =>
     : "mdi-chevron-right"
 );
 const conversationTypeLabel = computed(() =>
-  props.conversationData.metadata.conversationType === "ranking"
+  props.conversationData.metadata.conversationType === "prioritizing"
     ? t({ key: "voteType" })
     : t({ key: "conversationType" })
 );

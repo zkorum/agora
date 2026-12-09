@@ -10,7 +10,6 @@ import {
 
 function createChoiceSurveyConfig(): SurveyConfig {
   return {
-    isOptional: false,
     questions: [
       {
         questionType: "choice",

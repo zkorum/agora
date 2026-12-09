@@ -1,0 +1,89 @@
+<script lang="ts">
+  import * as m from "#lib/paraglide/messages.js";
+  import Button from "$ui/shared/button.svelte";
+  import Icon from "$ui/shared/icon.svelte";
+  import MobileNavDrawer from "$ui/shared/mobile-nav-drawer.svelte";
+
+  import type {
+    WorkspaceLoginTarget,
+    WorkspaceNavigationProps,
+  } from "./view-types.js";
+  import WorkspaceSidebar from "./workspace-sidebar.svelte";
+
+  let {
+    projectsExpanded = $bindable(true),
+    onsettings,
+    onlogin,
+    ...sidebarProps
+  }: WorkspaceNavigationProps & { projectsExpanded?: boolean } = $props();
+  let open = $state(false);
+  let trigger = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(null);
+  let afterClose: ((opener: HTMLElement) => void) | undefined;
+</script>
+
+<Button
+  size="icon"
+  variant="quiet"
+  aria-label={m.nav_open_menu()}
+  aria-expanded={open}
+  bind:ref={trigger}
+  onclick={() => (open = !open)}
+>
+  <Icon name="menu" />
+</Button>
+
+<MobileNavDrawer
+  bind:open
+  dir={sidebarProps.dir}
+  appearance="sidebar"
+  title={m.app_nav_workspace()}
+  closeLabel={m.mobile_nav_close()}
+  contentProps={{
+    onCloseAutoFocus(event: Event) {
+      if (trigger) {
+        event.preventDefault();
+        trigger.focus({ preventScroll: true });
+        if (afterClose) {
+          const action = afterClose;
+          afterClose = undefined;
+          action(trigger);
+        }
+      }
+    },
+  }}
+>
+  {#snippet navigation()}
+    <WorkspaceSidebar
+      {...sidebarProps}
+      accountActions={sidebarProps.accountActions && {
+        ...sidebarProps.accountActions,
+        rememberSettingsOpener() {
+          if (trigger)
+            sidebarProps.accountActions?.rememberSettingsOpener?.(trigger);
+        },
+      }}
+      bind:projectsExpanded
+      mobile
+      onsettings={() => {
+        afterClose = onsettings;
+        open = false;
+      }}
+      onlogin={onlogin &&
+        (({ opener }: WorkspaceLoginTarget) => {
+          const drawer = opener.closest('[role="dialog"]');
+          onlogin({
+            opener,
+            afterCheck(present) {
+              if (!open || !drawer?.isConnected || !trigger?.isConnected)
+                return;
+              afterClose = present;
+              open = false;
+            },
+          });
+        })}
+      collapsed={false}
+      ontoggle={() => undefined}
+      onfollow={() => (open = false)}
+    />
+  {/snippet}
+</MobileNavDrawer>

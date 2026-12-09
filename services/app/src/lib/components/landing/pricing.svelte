@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as m from "$lib/paraglide/messages.js";
+  import * as m from "#lib/paraglide/messages.js";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -33,7 +33,7 @@
           sm:p-6
         "
       >
-        <Text size="xl" weight="bold">
+        <Text size="title-sm" weight="bold">
           <GradientText>{m.pricing_lite_name()}</GradientText>
         </Text>
         <Text size="sm" leading="tight" class="mt-1">
@@ -72,7 +72,7 @@
           sm:p-6
         "
       >
-        <Text size="xl" weight="bold">
+        <Text size="title-sm" weight="bold">
           <GradientText>{m.pricing_pro_name()}</GradientText>
         </Text>
         <Text size="sm" leading="tight" class="mt-1">
@@ -122,7 +122,7 @@
           sm:p-6
         "
       >
-        <Text size="xl" weight="bold">
+        <Text size="title-sm" weight="bold">
           <GradientText>{m.pricing_consulting_name()}</GradientText>
         </Text>
         <Text size="sm" leading="tight" class="mt-1">

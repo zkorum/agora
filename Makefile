@@ -8,6 +8,7 @@ OPENAPI_GENERATOR_IMAGE := openapitools/openapi-generator-cli:v7.24.0
 LOAD_TEST_CONVERSATIONS := $(or $(CONVERSATION_SLUG_IDS),$(conversations))
 CONTENT_TRANSLATION_WORKER_DEV_SCENARIO ?= simulated-success
 CONVERSATION_EMAIL_UPDATE_WORKER_DEV_SCENARIO ?= simulated-success
+GATHERING_TO_POLIS_DEV_SCENARIO ?= success
 
 PYTHON_TYPECHECK_PATTERNS := \
 	services/shared-language/src/**/*.py \
@@ -21,9 +22,17 @@ PYTHON_TYPECHECK_PATTERNS := \
 	services/import-worker/tests/**/*.py \
 	services/scoring-worker/src/**/*.py \
 	services/scoring-worker/tests/**/*.py \
+	services/credit-voting-worker/src/**/*.py \
+	services/credit-voting-worker/tests/**/*.py \
 	services/*/pyproject.toml
 
-generate:
+.PHONY: generate generate-svelte generate-axios
+generate: generate-axios generate-svelte
+
+generate-svelte:
+	pnpm --dir services/app run generate:api
+
+generate-axios:
 	docker run --rm \
 		-v ${PWD}:/local $(OPENAPI_GENERATOR_IMAGE) generate \
 		-i /local/services/api/openapi-zkorum.json \
@@ -108,7 +117,15 @@ sync-python-models: sync-ts-backend
 		--service content-translation-worker \
 		--schema-ts ../shared-backend/src/schema.ts \
 		--sql "$$schema_sql" \
-		--output ../content-translation-worker/src/content_translation_worker/generated_models.py
+		--output ../content-translation-worker/src/content_translation_worker/generated_models.py; \
+	npx tsx scripts/sync-schema-cli.ts \
+		--service credit-voting-worker \
+		--schema-ts ../shared-backend/src/schema.ts \
+		--sql "$$schema_sql" \
+		--output ../credit-voting-worker/src/credit_voting_worker/generated_models.py; \
+	npx tsx scripts/sync-qv-rules-cli.ts \
+		--source ../shared/src/utils/qv.ts \
+		--output ../credit-voting-worker/src/credit_voting_worker/generated_rules.py
 
 sync-api-test-db-fixtures: sync-ts-backend
 	set -eu; \
@@ -121,6 +138,12 @@ sync-api-test-db-fixtures: sync-ts-backend
 		--sql "$$schema_sql" \
 		--config tests/fixtures/db/schema-fixtures.json \
 		--output-dir tests/fixtures/db
+
+dev-credit-voting-worker:
+	$(LOG_RUNNER) --service credit-voting-worker -- $(MAKE) dev-credit-voting-worker-raw
+
+dev-credit-voting-worker-raw:
+	cd services/credit-voting-worker && uv run python -m credit_voting_worker
 
 sync-python-shared-types:
 	cd services/api && npx tsx scripts/sync-python-shared-cli.ts \
@@ -166,6 +189,7 @@ typecheck-python:
 	cd services/content-translation-worker && uv run --extra dev basedpyright
 	cd services/import-worker && uv run --extra dev basedpyright
 	cd services/scoring-worker && uv run --extra dev basedpyright
+	cd services/credit-voting-worker && uv run --extra dev basedpyright
 
 dev-typecheck-python:
 	$(LOG_RUNNER) --service python-typecheck -- $(MAKE) dev-typecheck-python-raw
@@ -177,7 +201,8 @@ dev-generate:
 	$(LOG_RUNNER) --service openapi -- $(MAKE) dev-generate-raw
 
 dev-generate-raw:
-	watchman-make -p 'services/api/openapi-zkorum.json' -t generate
+	watchman-make -p 'services/api/openapi-zkorum.json' -t generate-axios \
+		-p 'services/api/openapi-zkorum.json' 'services/app/openapi-ts.config.ts' -t generate-svelte
 
 load-test-scenario1:
 ifeq ($(strip $(LOAD_TEST_CONVERSATIONS)),)
@@ -222,10 +247,19 @@ dev-api:
 dev-api-raw:
 	cd services/api && \
 		NODE_ENV=development \
+		GATHERING_TO_POLIS_ENABLED=true \
+		GATHERING_TO_POLIS_PROVIDER=simulated \
 		CONVERSATION_EMAIL_UPDATES_ENABLED=true \
 		CONVERSATION_EMAIL_UPDATES_KILL_SWITCH=false \
 		CONVERSATION_EMAIL_UPDATE_SNS_SIMULATOR_ENABLED=true \
 		pnpm start:dev
+
+dev-gathering-to-polis-worker:
+	$(LOG_RUNNER) --service gathering-to-polis-worker -- $(MAKE) dev-gathering-to-polis-worker-raw
+
+dev-gathering-to-polis-worker-raw:
+	cd services/api && NODE_ENV=development AGORA_DEV_MODE=true GATHERING_TO_POLIS_PROVIDER=simulated \
+		GATHERING_TO_POLIS_SCENARIO="$(or $(SCENARIO),$(GATHERING_TO_POLIS_DEV_SCENARIO))" pnpm dev:gathering-to-polis-worker
 
 dev-conversation-email-update-worker:
 	$(LOG_RUNNER) --service conversation-email-update-worker -- $(MAKE) dev-conversation-email-update-worker-scenario-raw SCENARIO="$(CONVERSATION_EMAIL_UPDATE_WORKER_DEV_SCENARIO)"

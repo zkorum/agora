@@ -10,16 +10,19 @@ import { validateHtmlStringCharacterCount } from "src/shared/richText";
 import { MAX_LENGTH_CONVERSATION_BODY } from "src/shared/shared";
 import type {
   ConversationMultilingualSetting,
+  ConversationStatementSettings,
   ConversationType,
   ConversationTypeConfig,
-  EventSlug,
   ExternalSourceConfig,
+  ParticipantStatements,
   ParticipationMode,
   PolisVotingPresentation,
   PreferredOpinionGroupCount,
   SurveyConfig,
 } from "src/shared/types/zod";
+import { zodConversationStatementSettings } from "src/shared/types/zod";
 import { projectConversationTypeConfig } from "src/shared/utils/conversationTypeConfig";
+import { changeConversationStatementSettings } from "src/shared/utils/participantStatements";
 import { isValidPolisUrl } from "src/shared/utils/polis";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
 import {
@@ -30,6 +33,7 @@ import {
   areConversationMultilingualSettingsEqual,
   cloneConversationMultilingualSetting,
 } from "src/utils/translation/conversationMultilingualSetting";
+import { isVueConversationType } from "src/utils/vueConversationType";
 import { computed, type ComputedRef, type Ref, ref, toRaw, watch } from "vue";
 
 import {
@@ -56,6 +60,7 @@ import { useConversationDraftTranslations } from "./useConversationDraft.i18n";
 export interface UseConversationDraftReturn {
   // State (always refs - single source of truth)
   title: Ref<string>;
+  participantStatements: Ref<ParticipantStatements>;
   content: Ref<string>;
   multilingualSetting: Ref<ConversationMultilingualSetting>;
   selectedProjectSlug: Ref<string | undefined>;
@@ -67,7 +72,6 @@ export interface UseConversationDraftReturn {
   votingPresentation: ComputedRef<PolisVotingPresentation>;
   isPrivate: Ref<boolean>;
   participationMode: Ref<ParticipationMode>;
-  requiresEventTicket: Ref<EventSlug | undefined>;
   aiLabelingEnabled: Ref<boolean>;
   preferredOpinionGroupCount: Ref<PreferredOpinionGroupCount>;
   postAs: Ref<PostAsSettings>;
@@ -129,6 +133,28 @@ export function useConversationDraft(
 
   // All state as refs (single source of truth)
   const title = ref(initialDraft.title);
+  const ownedStatementSettings = ref<ConversationStatementSettings>(
+    changeConversationStatementSettings({
+      current: initialDraft,
+      config: projectConversationTypeConfig(initialDraft),
+    })
+  );
+  const participantStatements = computed({
+    get: () => ownedStatementSettings.value.participantStatements,
+    set: (value: ParticipantStatements) => {
+      const current = ownedStatementSettings.value;
+      if (
+        value.supported &&
+        (current.conversationType === "polis" ||
+          (current.conversationType === "prioritizing" &&
+            current.prioritizationType === "comparisons"))
+      )
+        ownedStatementSettings.value = {
+          ...current,
+          participantStatements: { ...value },
+        };
+    },
+  });
   const content = ref(initialDraft.content);
   const multilingualSetting = ref<ConversationMultilingualSetting>(
     initialDraft.multilingualSetting
@@ -142,13 +168,14 @@ export function useConversationDraft(
   );
   const seedOpinions = ref<string[]>([...initialDraft.seedOpinions]);
   const aiSuggestionDraftId = ref(initialDraft.aiSuggestionDraftId);
-  const ownedConversationTypeConfig = ref<Readonly<ConversationTypeConfig>>(
-    projectConversationTypeConfig(initialDraft)
-  );
   const conversationTypeConfig = computed({
-    get: () => ownedConversationTypeConfig.value,
+    get: () => projectConversationTypeConfig(ownedStatementSettings.value),
     set: (value: Readonly<ConversationTypeConfig>) => {
-      ownedConversationTypeConfig.value = projectConversationTypeConfig(value);
+      if (!isVueConversationType(value)) return;
+      ownedStatementSettings.value = changeConversationStatementSettings({
+        current: ownedStatementSettings.value,
+        config: value,
+      });
     },
   });
   const conversationType = computed(
@@ -162,9 +189,6 @@ export function useConversationDraft(
   const isPrivate = ref(initialDraft.isPrivate);
   const participationMode = ref<ParticipationMode>(
     initialDraft.participationMode
-  );
-  const requiresEventTicket = ref<EventSlug | undefined>(
-    initialDraft.requiresEventTicket
   );
   const aiLabelingEnabled = ref(initialDraft.aiLabelingEnabled);
   const preferredOpinionGroupCount = ref<PreferredOpinionGroupCount>(
@@ -203,14 +227,13 @@ export function useConversationDraft(
       seedOpinions: [...seedOpinions.value],
       isPrivate: isPrivate.value,
       participationMode: participationMode.value,
-      requiresEventTicket: requiresEventTicket.value,
       aiLabelingEnabled: aiLabelingEnabled.value,
       preferredOpinionGroupCount: preferredOpinionGroupCount.value,
       postAs: { ...postAs.value },
       externalSourceConfig: externalSourceConfig.value,
       surveyConfig: surveyConfig.value,
       importSettings: { ...importSettings.value },
-      ...conversationTypeConfig.value,
+      ...ownedStatementSettings.value,
     }));
 
     // Single deep watcher syncs all changes to store
@@ -471,6 +494,8 @@ export function useConversationDraft(
     });
 
     return (
+      JSON.stringify(participantStatements.value) !==
+        JSON.stringify(emptyDraft.participantStatements) ||
       hasContentChanges ||
       hasMultilingualSettingChanges ||
       hasProjectSelectionChanges ||
@@ -509,10 +534,10 @@ export function useConversationDraft(
       emptyDraft.conversationEmailUpdateEnabledOverride;
     seedOpinions.value = [];
     conversationTypeConfig.value = projectConversationTypeConfig(emptyDraft);
+    participantStatements.value = emptyDraft.participantStatements;
     aiSuggestionDraftId.value = emptyDraft.aiSuggestionDraftId;
     isPrivate.value = emptyDraft.isPrivate;
     participationMode.value = emptyDraft.participationMode;
-    requiresEventTicket.value = emptyDraft.requiresEventTicket;
     aiLabelingEnabled.value = emptyDraft.aiLabelingEnabled;
     preferredOpinionGroupCount.value = emptyDraft.preferredOpinionGroupCount;
     postAs.value = { ...emptyDraft.postAs };
@@ -531,6 +556,11 @@ export function useConversationDraft(
    * Initializes draft from provided data (for edit page or restoration)
    */
   function initializeFromData(data: ConversationFormState): void {
+    if (!isVueConversationType(data.conversationTypeConfig)) return;
+    const settings = zodConversationStatementSettings.parse({
+      ...data.conversationTypeConfig,
+      participantStatements: data.participantStatements,
+    });
     title.value = data.title;
     content.value = data.content;
     multilingualSetting.value = cloneConversationMultilingualSetting(
@@ -540,10 +570,9 @@ export function useConversationDraft(
     inheritProjectLanguages.value = data.inheritProjectLanguages;
     isPrivate.value = data.isPrivate;
     participationMode.value = data.participationMode;
-    requiresEventTicket.value = data.requiresEventTicket;
     aiLabelingEnabled.value = data.aiLabelingEnabled;
     preferredOpinionGroupCount.value = data.preferredOpinionGroupCount;
-    conversationTypeConfig.value = data.conversationTypeConfig;
+    ownedStatementSettings.value = settings;
     surveyConfig.value = cloneSurveyConfig({
       surveyConfig: toRaw(data.surveyConfig),
     });
@@ -556,6 +585,7 @@ export function useConversationDraft(
    */
   function getDraftSnapshot(): ConversationFormState {
     return {
+      participantStatements: { ...participantStatements.value },
       title: title.value,
       content: content.value,
       multilingualSetting: cloneConversationMultilingualSetting(
@@ -565,7 +595,6 @@ export function useConversationDraft(
       inheritProjectLanguages: inheritProjectLanguages.value,
       isPrivate: isPrivate.value,
       participationMode: participationMode.value,
-      requiresEventTicket: requiresEventTicket.value,
       aiLabelingEnabled: aiLabelingEnabled.value,
       preferredOpinionGroupCount: preferredOpinionGroupCount.value,
       surveyConfig: cloneSurveyConfig({
@@ -597,6 +626,7 @@ export function useConversationDraft(
 
   return {
     // State
+    participantStatements,
     title,
     content,
     multilingualSetting,
@@ -609,7 +639,6 @@ export function useConversationDraft(
     votingPresentation,
     isPrivate,
     participationMode,
-    requiresEventTicket,
     aiLabelingEnabled,
     preferredOpinionGroupCount,
     postAs,

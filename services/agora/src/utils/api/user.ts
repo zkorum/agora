@@ -51,6 +51,7 @@ export function useBackendUserApi() {
     try {
       const params = Dto.fetchUserConversationsRequest.parse({
         lastConversationSlugId: lastPostSlugId,
+        polisAndBwsOnly: true,
       } satisfies z.input<typeof Dto.fetchUserConversationsRequest>);
 
       const { url, options } =

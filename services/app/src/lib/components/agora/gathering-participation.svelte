@@ -1,0 +1,371 @@
+<script lang="ts">
+  import { onDestroy, type Snippet, tick } from "svelte";
+
+  import type {
+    GatheringAnalysisResponse,
+    GatheringParticipantResponse,
+  } from "#lib/api/gathering-analysis.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import {
+    gatheringAnswerLimits,
+    type GatheringResponseFormat,
+    getGatheringResponseFields,
+  } from "$logic/agora/gathering-format.js";
+  import type { ParticipantDestination } from "$logic/agora/participant-paths.js";
+  import {
+    formatCharacterCount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
+  import ExpandableGatheringAnswers from "$ui/agora/expandable-gathering-answers.svelte";
+  import ParticipationSubmitFooter from "$ui/agora/participation-submit-footer.svelte";
+  import Button from "$ui/shared/button.svelte";
+  import Field from "$ui/shared/field.svelte";
+  import Panel from "$ui/shared/panel.svelte";
+  import Tabs from "$ui/shared/tabs.svelte";
+  import { dismissToast, showSuccessToast } from "$ui/shared/toast.js";
+
+  import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
+  import { MAX_GATHERING_TEXT_LENGTH } from "../../../../../shared/src/gatheringLimits.js";
+  import {
+    countUnicodeCodePoints,
+    isPostgresText,
+  } from "../../../../../shared/src/shared.js";
+  import GatheringAnalysisReport from "./gathering-analysis-report.svelte";
+  import ParticipantActionBar from "./participant-action-bar.svelte";
+  import type {
+    GatheringAnalysisSection,
+    ParticipantActivityTab,
+  } from "./view-types.js";
+
+  let {
+    format,
+    saved,
+    copied,
+    publicResponses,
+    allowNewResponses,
+    isAmendment,
+    open,
+    destination,
+    tab = $bindable("participate"),
+    section = $bindable("responses"),
+    allowParticipation,
+    onsave,
+    surveyActions,
+    hasConfiguredSurvey,
+  }: {
+    format: GatheringResponseFormat;
+    saved: GatheringParticipantResponse | undefined;
+    copied?: GatheringParticipantResponse;
+    /** Undefined for a private Gathering; an empty list is public but has no responses. */
+    publicResponses: readonly GatheringAnalysisResponse[] | undefined;
+    allowNewResponses: boolean;
+    isAmendment: boolean;
+    open: boolean;
+    destination?: ParticipantDestination;
+    tab?: ParticipantActivityTab;
+    section?: GatheringAnalysisSection;
+    allowParticipation: (trigger?: HTMLElement | null) => boolean;
+    onsave: (answers: GatheringParticipantResponse["answers"]) => void;
+    surveyActions?: Snippet<[string]>;
+    hasConfiguredSurvey: boolean;
+  } = $props();
+
+  const own = $derived(saved ?? copied);
+  const canWrite = $derived(open && (own !== undefined || allowNewResponses));
+  const visibleResponses = $derived(
+    publicResponses && own ? [...publicResponses, own] : publicResponses,
+  );
+  const tabs = $derived([
+    {
+      value: "participate",
+      icon: "gathering",
+      compactLabel: true,
+      label: m.authoring_response_preview(),
+    },
+    {
+      value: "analysis",
+      label: m.draft_preview_analysis(),
+      icon: "results",
+    },
+  ] as const);
+  let editing = $state(false);
+  const showingSaved = $derived(saved !== undefined && !editing);
+  const baseline = $derived<Record<string, string>>(
+    Object.fromEntries(
+      own?.answers.map(({ fieldId, value }) => [fieldId, value]) ?? [],
+    ),
+  );
+  let values = $derived(baseline);
+  const parser = $derived(createGatheringAnswerParser(format));
+  const fields = $derived(
+    format.map((field) => {
+      const value = values[field.fieldId] ?? "";
+      const count = countUnicodeCodePoints(value);
+      const error = !isPostgresText(value)
+        ? m.survey_text_invalid()
+        : count > field.characterLimit
+          ? m.survey_text_too_long({
+              limit: formatExactAmount(field.characterLimit),
+            })
+          : field.required && value.length > 0 && !value.trim()
+            ? m.gathering_format_required()
+            : undefined;
+      return { ...field, value, count, error };
+    }),
+  );
+  const totalCount = $derived(
+    fields.reduce((total, field) => total + field.count, 0),
+  );
+  const showResponseBudget = $derived(
+    format.reduce((sum, field) => sum + field.characterLimit, 0) >
+      MAX_GATHERING_TEXT_LENGTH,
+  );
+  const parsed = $derived.by(() => {
+    if (
+      fields.some(
+        (field) =>
+          field.error !== undefined || (field.required && !field.value),
+      ) ||
+      totalCount > MAX_GATHERING_TEXT_LENGTH
+    )
+      return undefined;
+    const answers = fields.map(({ fieldId, value }) => ({
+      fieldId,
+      value,
+    }));
+    if (!answers.some(({ value }) => value.trim())) return undefined;
+    try {
+      return parser(answers);
+    } catch {
+      return undefined;
+    }
+  });
+  const changed = $derived(
+    parsed?.some(({ fieldId, value }) => value !== (baseline[fieldId] ?? "")),
+  );
+  const formId = $props.id();
+  const toastId = `${formId}-submitted`;
+  onDestroy(() => {
+    dismissToast(toastId);
+  });
+  const editId = `${formId}-edit`;
+  let tabsRef = $state.raw<HTMLElement | null>(null);
+  let pinnedHeight = $state(0);
+  let footerHeight = $state(0);
+
+  async function focusTab(next: ParticipantActivityTab) {
+    tab = next;
+    await tick();
+    tabsRef
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.focus();
+  }
+
+  function browse() {
+    section = "responses";
+    return focusTab("analysis");
+  }
+
+  async function edit() {
+    editing = true;
+    await tick();
+    document
+      .getElementById(formId)
+      ?.querySelector<HTMLElement>("input, textarea")
+      ?.focus();
+  }
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (!canWrite || !parsed || !changed || showingSaved) return;
+    if (!allowParticipation(event.submitter)) return;
+    onsave(parsed);
+    editing = false;
+    showSuccessToast({
+      id: toastId,
+      message: m.participant_gather_submitted(),
+    });
+    await tick();
+    document.getElementById(editId)?.focus();
+  }
+</script>
+
+{#snippet ownAnswers(response: GatheringParticipantResponse)}
+  <ExpandableGatheringAnswers
+    fields={getGatheringResponseFields({
+      responseFormat: format,
+      answers: response.answers,
+    })}
+  />
+{/snippet}
+
+{#snippet me()}
+  {#if own}
+    {@render ownAnswers(own)}
+  {:else}
+    <p>{m.participant_gather_no_response()}</p>
+    <Button
+      size="control"
+      variant="neutral"
+      onclick={() => focusTab("participate")}
+    >
+      {m.authoring_response_preview()}
+    </Button>
+  {/if}
+{/snippet}
+
+<Tabs
+  bind:tabsRef
+  appearance="conversation"
+  value={tab}
+  {tabs}
+  label={m.project_detail_gathering()}
+  rootProps={{ dir: getTextDirection() }}
+  onValueChange={(next: typeof tab) => (tab = next)}
+>
+  {#snippet layout(list: Snippet, panels: Snippet)}
+    <ParticipantActionBar {list} bind:pinnedHeight {destination} />
+    {@render panels()}
+  {/snippet}
+  {#snippet panel(active)}
+    <div
+      style:--analysis-sticky-top={`${pinnedHeight}px`}
+      class="
+        grid min-w-0 gap-4
+        [&_:is(input,textarea,button)]:scroll-mt-[calc(var(--analysis-sticky-top)+0.5rem)]
+      "
+    >
+      {#if active === "analysis"}
+        <GatheringAnalysisReport
+          access={{
+            audience: "participant",
+            responses: visibleResponses,
+            me,
+            surveyActions,
+          }}
+          responseFormat={format}
+          {hasConfiguredSurvey}
+          bind:section
+          emptyDescription={m.gathering_moderation_no_participant_responses()}
+        />
+      {:else if own && (showingSaved || !open)}
+        <Panel>
+          {@render ownAnswers(own)}
+          <div class="mt-6 flex flex-wrap gap-3">
+            {#if canWrite}
+              <Button
+                id={editId}
+                variant="neutral"
+                size="control"
+                onclick={edit}>{m.authoring_edit_response()}</Button
+              >
+            {/if}
+            <Button variant="neutral" size="control" onclick={browse}
+              >{m.authoring_responses()}</Button
+            >
+          </div>
+        </Panel>
+      {:else if !canWrite}
+        <Panel
+          title={isAmendment && !own && open
+            ? m.participant_gather_no_own()
+            : undefined}
+        >
+          <p
+            >{!open
+              ? m.moderation_submissions_closed()
+              : isAmendment
+                ? m.participant_gather_no_own_help()
+                : m.gathering_moderation_submissions_off()}</p
+          >
+          <Button class="mt-5" variant="neutral" size="control" onclick={browse}
+            >{m.authoring_responses()}</Button
+          >
+        </Panel>
+      {:else}
+        <Panel
+          title={own ? m.participant_gather_amend() : undefined}
+          description={publicResponses === undefined
+            ? m.participant_gather_private()
+            : undefined}
+        >
+          <form
+            id={formId}
+            autocomplete="off"
+            class="
+              @container [--participation-footer-gutter:--spacing(4)]
+              md:[--participation-footer-gutter:var(--panel-padding,28px)]
+            "
+            onsubmit={submit}
+          >
+            <div
+              class="
+                grid grid-cols-1 gap-5 wrap-anywhere
+                [&_:is(input,textarea)]:scroll-mb-1.5
+                @min-[15rem]:[&_:is(input,textarea)]:scroll-mb-[calc(var(--footer-height)+6px)]
+              "
+              style:--footer-height={`${footerHeight}px`}
+            >
+              {#each fields as field (field.fieldId)}
+                {@const props = {
+                  required: field.required,
+                  "aria-describedby": showResponseBudget
+                    ? `${formId}-budget`
+                    : undefined,
+                }}
+                <Field
+                  label={field.label}
+                  multiline={field.characterLimit >
+                    gatheringAnswerLimits.short ||
+                    /[\r\n]/u.test(baseline[field.fieldId] ?? "")}
+                  inputProps={props}
+                  textareaProps={props}
+                  bind:value={
+                    () => values[field.fieldId] ?? "",
+                    (value: string) =>
+                      (values = {
+                        ...values,
+                        [field.fieldId]: value,
+                      })
+                  }
+                  error={field.error}
+                  hint={formatCharacterCount({
+                    count: field.count,
+                    limit: field.characterLimit,
+                  })}
+                />
+              {/each}
+              {#if showResponseBudget}
+                <p
+                  class="text-end text-sm text-ink-light"
+                  id={`${formId}-budget`}
+                >
+                  {m.authoring_response_preview()}:
+                  {totalCount > MAX_GATHERING_TEXT_LENGTH
+                    ? m.survey_text_too_long({
+                        limit: formatExactAmount(MAX_GATHERING_TEXT_LENGTH),
+                      })
+                    : formatCharacterCount({
+                        count: totalCount,
+                        limit: MAX_GATHERING_TEXT_LENGTH,
+                      })}
+                </p>
+              {/if}
+            </div>
+            <ParticipationSubmitFooter
+              bind:pinnedHeight={footerHeight}
+              action={{
+                kind: "submit",
+                label: own
+                  ? m.conversation_settings_save()
+                  : m.participant_gather_submit(),
+                disabled: !parsed || !changed,
+              }}
+            />
+          </form>
+        </Panel>
+      {/if}
+    </div>
+  {/snippet}
+</Tabs>

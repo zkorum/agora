@@ -160,7 +160,7 @@ const userIdentityText = computed<UserIdentityCardTranslations>(
 );
 
 const isRankingActivity = computed(
-  () => props.activity.conversationType === "ranking"
+  () => props.activity.conversationType === "prioritizing"
 );
 
 const activityTypeClass = computed(() =>

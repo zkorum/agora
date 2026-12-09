@@ -7,6 +7,7 @@
           <div class="titleString">{{ title }}</div>
 
           <AnalysisActionButton
+            v-if="showLearnMore"
             type="learnMore"
             @action-click="showInformationDialog = true"
           />
@@ -39,6 +40,7 @@ import {
 } from "./GroupConsensusSummary.i18n";
 
 const props = defineProps<{
+  showLearnMore: boolean;
   summary: string;
   title: string | undefined;
   summaryState: "available" | "pending";

@@ -10,13 +10,13 @@ import { uid } from "quasar";
 import { MAX_LENGTH_CONVERSATION_TITLE } from "src/shared/shared";
 import {
   zodConversationMultilingualSetting,
-  zodEventSlug,
   zodExternalSourceConfig,
   zodParticipationMode,
   zodPolisVotingPresentation,
   zodPreferredOpinionGroupCount,
   zodProjectSlug,
-  zodRankingMode,
+  zodRankingConversationTypeConfig,
+  zodSupportedParticipantStatements,
   zodSurveyConfig,
 } from "src/shared/types/zod";
 import { isValidPolisUrl } from "src/shared/utils/polis";
@@ -110,16 +110,13 @@ const zodConversationDraftBase = z.object({
   isPrivate: z.boolean(),
   participationMode: zodParticipationMode.default("account_required"),
 
-  // Event ticket verification
-  requiresEventTicket: zodEventSlug.optional(),
-
   // AI labeling
   aiLabelingEnabled: z.boolean().default(true),
 
   // Facilitator analysis preference
   preferredOpinionGroupCount: zodPreferredOpinionGroupCount.default(null),
 
-  // External source (GitHub integration for MaxDiff)
+  // External source (GitHub integration for comparisons).
   externalSourceConfig: zodExternalSourceConfig.nullable().default(null),
 
   // Survey configuration
@@ -139,11 +136,13 @@ export const zodSerializableConversationDraft = z.preprocess(
       return val;
     }
     const normalizedLegacyConversationType =
-      "conversationType" in val && val.conversationType === "maxdiff"
+      "conversationType" in val &&
+      (val.conversationType === "maxdiff" || val.conversationType === "ranking")
         ? {
             ...val,
-            conversationType: "ranking",
-            rankingMode: "bws",
+            conversationType: "prioritizing",
+            prioritizationType: "comparisons",
+            comparisonMethod: "rankingMode" in val ? val.rankingMode : "bws",
           }
         : val;
     if (
@@ -172,12 +171,21 @@ export const zodSerializableConversationDraft = z.preprocess(
   z.discriminatedUnion("conversationType", [
     zodConversationDraftBase.extend({
       conversationType: z.literal("polis"),
+      participantStatements: zodSupportedParticipantStatements.default({
+        supported: true,
+        enabled: true,
+      }),
       votingPresentation: zodPolisVotingPresentation.default("list"),
     }),
-    zodConversationDraftBase.extend({
-      conversationType: z.literal("ranking"),
-      rankingMode: zodRankingMode,
-    }),
+    zodConversationDraftBase
+      .extend(zodRankingConversationTypeConfig.shape)
+      .extend({
+        comparisonMethod: z.literal("bws"),
+        participantStatements: zodSupportedParticipantStatements.default({
+          supported: true,
+          enabled: false,
+        }),
+      }),
   ])
 );
 

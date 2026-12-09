@@ -16,7 +16,14 @@ import {
     resolveCountryPhoneAuth,
 } from "../src/service/phoneCountryPolicy.js";
 import type { PhoneAuth } from "../src/service/auth.js";
-import { parsePhoneNumberFromString } from "libphonenumber-js/max";
+import {
+    getCountryCallingCode,
+    parsePhoneNumberFromString,
+} from "libphonenumber-js/max";
+import {
+    authenticateRequestBody,
+    verifyOtpReqBody,
+} from "../src/shared/types/dto-auth.js";
 
 const policy = phoneCountryPolicySchema.parse({
     authenticationCountries: defaultPhoneAuthenticationCountries,
@@ -30,6 +37,38 @@ const enabled: PhoneAuth = {
 };
 
 describe("phone country policy", () => {
+    it("can request and verify a code for a Cyprus mobile number", () => {
+        const phone = {
+            phoneNumber: "+35796123456",
+            defaultCallingCode: "357",
+        };
+        expect(
+            authenticateRequestBody.safeParse({
+                ...phone,
+                isRequestingNewCode: false,
+            }).success,
+        ).toBe(true);
+        expect(
+            verifyOtpReqBody.safeParse({ ...phone, code: 123456 }).success,
+        ).toBe(true);
+    });
+
+    it("accepts calling-code hints for every advertised authentication country", () => {
+        for (const country of policy.authenticationCountries) {
+            const hint = getCountryCallingCode(country);
+            expect(
+                authenticateRequestBody.shape.defaultCallingCode.safeParse(hint)
+                    .success,
+                country,
+            ).toBe(true);
+            expect(
+                verifyOtpReqBody.shape.defaultCallingCode.safeParse(hint)
+                    .success,
+                country,
+            ).toBe(true);
+        }
+    });
+
     it.each([
         ["+33612345678", "enabled"],
         ["+355691234567", "enabled"],

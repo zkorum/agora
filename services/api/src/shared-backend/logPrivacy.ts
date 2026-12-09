@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { isAbsolute, relative, resolve } from "node:path";
 import type { LoggerOptions } from "pino";
 import { z } from "zod";
+import { gatheringToPolisGenerationFailures } from "@/shared/gatheringToPolisGeneration.js";
 
 export interface LogMessageTemplate {
     readonly parts: readonly [string, ...string[]];
@@ -156,10 +157,31 @@ const counter = z.number().nonnegative();
 const requestId = z.union([z.uuid(), z.string().regex(/^req-[a-z0-9]{1,32}$/)]);
 const uuid = z.uuid();
 const slug = z.string().regex(/^[A-Za-z0-9_-]{8}$/);
+const generationTotals = z.object({
+    attemptCount: counter,
+    calls: counter,
+    reservedTokens: counter.nullable(),
+    ageMs: counter,
+});
+const gatheringToPolisLogEvent = z.discriminatedUnion("outcome", [
+    z.object({
+        outcome: z.enum(["claimed", "reclaimed"]),
+        attemptCount: counter,
+        queueWaitMs: counter,
+    }),
+    generationTotals.extend({ outcome: z.literal("ready") }),
+    generationTotals.extend({
+        outcome: z.enum(["retry", "failed", "needs_refresh"]),
+        reason: z.enum(gatheringToPolisGenerationFailures),
+    }),
+    z.object({ outcome: z.literal("expired"), count: counter }),
+]);
+export type GatheringToPolisLogEvent = z.infer<typeof gatheringToPolisLogEvent>;
 
 // Every admitted string has a defined domain. Unknown fields and arbitrary text
 // are omitted instead of guessing whether their contents contain personal data.
 export const logContextSchema = z.object({
+    gatheringToPolis: gatheringToPolisLogEvent.optional(),
     reqId: requestId.optional(),
     requestId: requestId.optional(),
     userId: uuid.optional(),
@@ -234,8 +256,6 @@ export const logContextSchema = z.object({
             "analysis_schedule",
             "math_queue",
             "survey_scoring_queue_failed",
-            "event_ticket_verified",
-            "event_ticket_verification_failed",
             "log_sanitization_failed",
         ])
         .optional(),
@@ -248,7 +268,7 @@ export const logContextSchema = z.object({
             suggestionId: uuid.optional(),
             suggestionIds: z.array(uuid).max(3).optional(),
             confident: z.boolean().optional(),
-            conversationType: z.enum(["polis", "ranking"]).optional(),
+            conversationType: z.enum(["polis", "prioritizing"]).optional(),
             source: z.enum(["bedrock", "simulated"]).optional(),
             durationMs: counter.optional(),
             reason: z

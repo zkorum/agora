@@ -84,7 +84,6 @@ export function useFeedQuery({
     },
     { immediate: true }
   );
-
   const refreshes = new Map<string, Promise<void>>();
   async function refreshFeed(): Promise<void> {
     const key = queryKey.value;

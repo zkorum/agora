@@ -1,13 +1,15 @@
-# Post-Migration Scripts
+# Flyway migrations
 
-Scripts in this directory are **not** executed by `pnpm db:migrate`. This directory is outside the flyway mount path (`database/flyway/`), so flyway never sees these files. Note: flyway scans subdirectories recursively, so a subdirectory _inside_ `database/flyway/` would NOT be safe.
+`pnpm db:migrate` mounts this directory at `/flyway/sql`. Flyway executes
+versioned migrations in numeric order, including the fractional `V0120` phases.
+Keep required `.sql.conf` sidecars beside their scripts.
 
-## Naming convention
+See [the coordinated upgrade runbook](COORDINATED_UPGRADE.md) for the backfill sequence,
+session-lock requirement, and rollout gates. Deferred SQL belongs in
+[`../post_migration/`](../post_migration/), outside Flyway's recursive scan.
 
-Use sub-version numbers tied to the related migration series (e.g., `V0037.3` for a cleanup related to V0037).
-
-## Usage
-
-1. Write deferred migration scripts here using the standard `V####__name.sql` naming
-2. When ready to apply, move the file to `database/flyway/`
-3. Run `pnpm db:migrate`
+A database on released `V0118.2` upgrades in normal order. Sites still on
+`V0118.1` apply `V0118.2` before the branch migrations. A development
+database that already applied branch-only drafts has a different Flyway history:
+use a fresh disposable database, or reconcile that history separately before
+upgrading a database you need to keep.

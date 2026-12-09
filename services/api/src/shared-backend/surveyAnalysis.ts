@@ -203,18 +203,16 @@ function validateSurveyAnswerContentForAnalysis({
 
 export function deriveSurveyGateStatusForAnalysis({
     hasSurvey,
-    isOptional = false,
     questions,
     answersByQuestionId,
     withdrawnAt,
 }: {
     hasSurvey: boolean;
-    isOptional?: boolean;
     questions: SurveyQuestionAnalysisRecord[];
     answersByQuestionId: Map<number, SurveyStoredAnswerAnalysisRecord>;
     withdrawnAt: Date | null;
 }): SurveyGateStatus {
-    if (!hasSurvey) {
+    if (!hasSurvey || questions.length === 0) {
         return "no_survey";
     }
 
@@ -222,57 +220,16 @@ export function deriveSurveyGateStatusForAnalysis({
         return "withdrawn";
     }
 
-    const effectiveQuestions = isOptional
-        ? questions.map((question) => ({ ...question, isRequired: false }))
-        : questions;
-    const requiredQuestions = effectiveQuestions.filter(
-        (question) => question.isRequired,
-    );
-    if (requiredQuestions.length === 0) {
-        const completedQuestionCount = effectiveQuestions.filter((question) => {
-            return isSurveyQuestionCompletedForAnalysis({
-                question,
-                answer: answersByQuestionId.get(question.questionId),
-            });
-        }).length;
-
-        if (
-            completedQuestionCount === effectiveQuestions.length &&
-            effectiveQuestions.length > 0
-        ) {
-            return "complete_valid";
-        }
-
-        if (answersByQuestionId.size > 0) {
-            return "in_progress";
-        }
-
-        return "not_started";
-    }
-
-    let validRequiredAnswerCount = 0;
-    let staleRequiredQuestionCount = 0;
-    for (const question of requiredQuestions) {
-        const storedAnswer = answersByQuestionId.get(question.questionId);
-        if (storedAnswer === undefined) {
-            continue;
-        }
-
-        if (
-            validateSurveyAnswerForAnalysis({ question, answer: storedAnswer })
-        ) {
-            validRequiredAnswerCount += 1;
-        } else {
-            staleRequiredQuestionCount += 1;
+    let complete = true;
+    for (const question of questions) {
+        const answer = answersByQuestionId.get(question.questionId);
+        if (!isSurveyQuestionCompletedForAnalysis({ question, answer })) {
+            if (question.isRequired && answer !== undefined)
+                return "needs_update";
+            complete = false;
         }
     }
-
-    if (staleRequiredQuestionCount > 0) {
-        return "needs_update";
-    }
-    if (validRequiredAnswerCount === requiredQuestions.length) {
-        return "complete_valid";
-    }
+    if (complete) return "complete_valid";
     if (answersByQuestionId.size > 0) {
         return "in_progress";
     }
@@ -281,15 +238,9 @@ export function deriveSurveyGateStatusForAnalysis({
 
 export function isSurveyGateStatusEligibleForAnalysis({
     surveyGateStatus,
-    isOptional = false,
 }: {
     surveyGateStatus: SurveyGateStatus;
-    isOptional?: boolean;
 }): boolean {
-    if (isOptional) {
-        return true;
-    }
-
     return (
         surveyGateStatus === "no_survey" ||
         surveyGateStatus === "complete_valid"
@@ -299,20 +250,16 @@ export function isSurveyGateStatusEligibleForAnalysis({
 export function shouldRecomputeAnalysisForSurveyTransition({
     previousSurveyGateStatus,
     nextSurveyGateStatus,
-    isOptional = false,
 }: {
     previousSurveyGateStatus: SurveyGateStatus;
     nextSurveyGateStatus: SurveyGateStatus;
-    isOptional?: boolean;
 }): boolean {
     return (
         isSurveyGateStatusEligibleForAnalysis({
             surveyGateStatus: previousSurveyGateStatus,
-            isOptional,
         }) !==
         isSurveyGateStatusEligibleForAnalysis({
             surveyGateStatus: nextSurveyGateStatus,
-            isOptional,
         })
     );
 }
@@ -320,11 +267,11 @@ export function shouldRecomputeAnalysisForSurveyTransition({
 export function shouldRecomputeAnalysisForSurveyConfigChange({
     previousRequiresSurvey,
     nextRequiresSurvey,
-    didRequiredQuestionSemanticChange,
+    didQuestionEligibilityChange,
 }: {
     previousRequiresSurvey: boolean;
     nextRequiresSurvey: boolean;
-    didRequiredQuestionSemanticChange: boolean;
+    didQuestionEligibilityChange: boolean;
 }): boolean {
     if (previousRequiresSurvey !== nextRequiresSurvey) {
         return true;
@@ -332,21 +279,7 @@ export function shouldRecomputeAnalysisForSurveyConfigChange({
     if (!previousRequiresSurvey && !nextRequiresSurvey) {
         return false;
     }
-    return didRequiredQuestionSemanticChange;
-}
-
-export function doesSurveyRequireCompletion({
-    isOptional = false,
-    requiredQuestionCount,
-}: {
-    isOptional?: boolean;
-    requiredQuestionCount: number;
-}): boolean {
-    if (isOptional) {
-        return false;
-    }
-
-    return requiredQuestionCount > 0;
+    return didQuestionEligibilityChange;
 }
 
 /** Returns undefined when survey completion does not restrict participation. */
@@ -364,7 +297,6 @@ export async function getEligibleParticipantIdsForAnalysis({
     const surveyConfigRows = await db
         .select({
             id: surveyConfigTable.id,
-            isOptional: surveyConfigTable.isOptional,
         })
         .from(surveyConfigTable)
         .where(
@@ -377,9 +309,6 @@ export async function getEligibleParticipantIdsForAnalysis({
 
     const activeSurveyConfig = surveyConfigRows.at(0);
     if (activeSurveyConfig === undefined) {
-        return undefined;
-    }
-    if (activeSurveyConfig.isOptional) {
         return undefined;
     }
 
@@ -452,19 +381,8 @@ export async function getEligibleParticipantIdsForAnalysis({
         ),
         optionSlugIds: optionSlugIdsByQuestionId.get(question.questionId) ?? [],
     }));
-    if (
-        !doesSurveyRequireCompletion({
-            isOptional: activeSurveyConfig.isOptional,
-            requiredQuestionCount: questions.filter(
-                (question) => question.isRequired,
-            ).length,
-        })
-    ) {
-        return undefined;
-    }
+    if (questions.length === 0) return undefined;
 
-    // An absent filter means every candidate is eligible. Only load voters when
-    // required questions actually make participant-by-participant checks necessary.
     const candidateParticipantIds =
         typeof candidates === "function" ? await candidates() : candidates;
     if (candidateParticipantIds.length === 0) return new Set();
@@ -565,7 +483,6 @@ export async function getEligibleParticipantIdsForAnalysis({
     for (const response of responseRows) {
         const surveyGateStatus = deriveSurveyGateStatusForAnalysis({
             hasSurvey: true,
-            isOptional: activeSurveyConfig.isOptional,
             questions,
             answersByQuestionId:
                 answersByResponseId.get(response.responseId) ??
@@ -575,7 +492,6 @@ export async function getEligibleParticipantIdsForAnalysis({
         if (
             isSurveyGateStatusEligibleForAnalysis({
                 surveyGateStatus,
-                isOptional: activeSurveyConfig.isOptional,
             })
         ) {
             eligibleParticipantIds.add(response.participantId);

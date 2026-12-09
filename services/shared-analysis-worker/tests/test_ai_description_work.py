@@ -123,6 +123,7 @@ from agora_analysis_worker_shared.generated_models import (
     ConversationViewSnapshotCheckpointReasonEnum,
     ConversationViewSnapshotReasonEnum,
     DisplayLanguageCode,
+    ModerationReasonEnum,
     Opinion,
     OpinionContent,
     OpinionGroup,
@@ -141,6 +142,8 @@ from agora_analysis_worker_shared.generated_models import (
     OpinionGroupSelectionPolicyEnum,
     OpinionGroupSpec,
     OpinionGroupVariant,
+    OpinionModeration,
+    OpinionModerationAction,
     ParticipationMode,
     PolisConversationConfig,
     PolisVotingPresentation,
@@ -5251,10 +5254,31 @@ def test_recover_expired_persisted_analysis_work_keeps_resume_state() -> None:
 
 
 @pytest.mark.parametrize(
-    "source_state", ["visible", "deleted", "account_hidden", "deleted_in_flight"]
+    "source_state",
+    [
+        "visible",
+        "moved",
+        "hidden",
+        "hidden_in_flight",
+        "deleted",
+        "account_hidden",
+        "deleted_in_flight",
+    ],
 )
 def test_generation_requires_permitted_representatives_in_every_group(source_state: str) -> None:
     engine = _create_engine()
+
+    def moderate(session: Session, action: OpinionModerationAction) -> None:
+        session.add(
+            OpinionModeration(
+                opinion_id=2,
+                moderation_action=action,
+                moderation_reason=ModerationReasonEnum.other,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session, leased_lineage_work=True)
         session.execute(update(OpinionGroupLineage).values(system_description_id=None))
@@ -5327,11 +5351,21 @@ def test_generation_requires_permitted_representatives_in_every_group(source_sta
                     created_at=NOW,
                 )
             )
+        if source_state in {"moved", "hidden"}:
+            moderate(
+                session,
+                OpinionModerationAction.move
+                if source_state == "moved"
+                else OpinionModerationAction.hide,
+            )
         session.commit()
     calls: list[ConversationDescriptionInput] = []
 
     def generate(conversation: ConversationDescriptionInput) -> DescriptionGenerationResult:
         calls.append(conversation)
+        if source_state == "hidden_in_flight":
+            with Session(engine) as hiding, hiding.begin():
+                moderate(hiding, OpinionModerationAction.hide)
         if source_state == "deleted_in_flight":
             with Session(engine) as deleting:
                 deleting.execute(
@@ -5357,13 +5391,16 @@ def test_generation_requires_permitted_representatives_in_every_group(source_sta
         generate_descriptions=generate,
         translate_descriptions=None,
     )
-    assert len(calls) == (1 if source_state in {"visible", "deleted_in_flight"} else 0)
+    assert len(calls) == (
+        1 if source_state in {"visible", "moved", "deleted_in_flight", "hidden_in_flight"} else 0
+    )
     with Session(engine) as session:
         description_id = session.scalar(
             select(OpinionGroupLineage.system_description_id).where(OpinionGroupLineage.id == 301)
         )
-    assert (description_id is not None) == (source_state == "visible")
-    if source_state != "visible":
+    published = source_state in {"visible", "moved"}
+    assert (description_id is not None) == published
+    if not published:
         with Session(engine) as session:
             work = session.get(OpinionGroupLineageDescriptionWork, 201)
             assert work is not None and work.sources_blocked
@@ -5446,6 +5483,20 @@ def test_closing_accepts_only_current_complete_frames(lineage_scan_engine: Engin
         assert conversation.closed_finalized_at is None
         assert activatable_analysis_view_ids(session, view_ids=[21], conversation_ids=[10]) == []
         conversation.vote_buffer_drained = True
+        session.flush()
+        finalize_closed_analysis(session, conversation_ids=[10])
+        session.refresh(conversation)
+        assert conversation.closed_finalized_at is None
+        session.add(
+            AnalysisSnapshotResult(
+                id=32,
+                conversation_id=10,
+                analysis_snapshot_id=31,
+                opinion_group_spec_id=1,
+                outcome=AnalysisResultOutcomeEnum.success,
+                created_at=NOW,
+            )
+        )
         session.flush()
         finalize_closed_analysis(session, conversation_ids=[10])
         session.refresh(conversation)

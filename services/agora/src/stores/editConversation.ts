@@ -12,6 +12,10 @@ import type {
 } from "src/shared/types/dto";
 import type { ConversationProjectTarget } from "src/shared/types/zod";
 import { getConversationProjectTargetKey } from "src/shared/utils/conversationProject";
+import {
+  areConversationTypeConfigsEqual,
+  projectConversationTypeConfig,
+} from "src/shared/utils/conversationTypeConfig";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { computed, ref, watch } from "vue";
 
@@ -41,6 +45,7 @@ export interface EditConversationSession extends EditConversationDetails {
   postAs: PostAsSettings;
   newSeedOpinions: string[];
   existingSeedOpinions: ExistingSeedOpinionDraft[];
+  participantPolicyNeedsRefresh: boolean;
   isSaving: boolean;
 }
 
@@ -82,6 +87,7 @@ export function createEditConversationForm(
   original: EditableConversation
 ): ConversationFormState {
   return {
+    participantStatements: { ...original.participantStatements },
     title: original.conversationTitle,
     content: original.conversationBody ?? "",
     conversationTypeConfig: original.conversationTypeConfig,
@@ -92,7 +98,6 @@ export function createEditConversationForm(
       original.projectLanguageProject !== undefined,
     isPrivate: !original.isIndexed,
     participationMode: original.participationMode,
-    requiresEventTicket: original.requiresEventTicket,
     aiLabelingEnabled: original.aiLabelingEnabled,
     preferredOpinionGroupCount: original.preferredOpinionGroupCount,
     surveyConfig: original.surveyConfig ?? null,
@@ -111,6 +116,16 @@ export function buildEditConversationRequest(
   } = details;
   return {
     conversationSlugId: original.conversationSlugId,
+    participantStatementsChange:
+      original.participantStatements.supported &&
+      form.participantStatements.supported &&
+      original.participantStatements.enabled !==
+        form.participantStatements.enabled
+        ? {
+            expectedEnabled: original.participantStatements.enabled,
+            enabled: form.participantStatements.enabled,
+          }
+        : undefined,
     projectChange:
       getConversationProjectTargetKey(projectTarget) ===
       getConversationProjectTargetKey(original.projectTarget)
@@ -127,7 +142,6 @@ export function buildEditConversationRequest(
         : form.content,
     isIndexed: !form.isPrivate,
     participationMode: form.participationMode,
-    requiresEventTicket: form.requiresEventTicket,
     multilingualSetting: {
       dynamicTranslationEnabled:
         form.multilingualSetting.dynamicTranslationEnabled,
@@ -148,6 +162,12 @@ export function buildEditConversationRequest(
             preferredOpinionGroupCount: form.preferredOpinionGroupCount,
           }
         : form.conversationTypeConfig,
+    expectedConversationTypeConfig: areConversationTypeConfigsEqual({
+      left: original.conversationTypeConfig,
+      right: form.conversationTypeConfig,
+    })
+      ? undefined
+      : projectConversationTypeConfig(original.conversationTypeConfig),
     conversationEmailUpdateEnabledOverride:
       getConversationUpdatesOverrideUpdate({
         currentOverride: emailOverride,
@@ -186,12 +206,15 @@ export const useEditConversationStore = defineStore("editConversation", () => {
   function start(
     value: Omit<
       EditConversationSession,
-      "existingSeedOpinions" | "aiSuggestionDraftId"
+      | "existingSeedOpinions"
+      | "aiSuggestionDraftId"
+      | "participantPolicyNeedsRefresh"
     >
   ): void {
     session.value = {
       ...value,
       aiSuggestionDraftId: uid(),
+      participantPolicyNeedsRefresh: false,
       existingSeedOpinions: value.original.seedOpinions.map((opinion) => ({
         slugId: opinion.slugId,
         sourceVersion: opinion.sourceVersion,

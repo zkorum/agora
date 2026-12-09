@@ -29,7 +29,7 @@ interface ModeChangeConfig {
 }
 
 const props = defineProps<{
-  isMaxDiffAllowed: boolean;
+  isPrioritizingAllowed: boolean;
   isImportAllowed: boolean;
 }>();
 
@@ -63,7 +63,7 @@ const postTypeOptions = computed(() => {
     {
       title: t("newPrioritization"),
       description: t("newPrioritizationDescription"),
-      value: "maxdiff",
+      value: "prioritizing",
     },
     {
       title: t("importFromPolis"),
@@ -77,8 +77,8 @@ const postTypeOptions = computed(() => {
     },
   ];
   return options.filter((option) => {
-    if (option.value === "maxdiff") {
-      return props.isMaxDiffAllowed;
+    if (option.value === "prioritizing") {
+      return props.isPrioritizingAllowed;
     }
 
     if (option.value === "polis-url" || option.value === "csv-import") {
@@ -92,9 +92,8 @@ const postTypeOptions = computed(() => {
 const selectedValue = computed(() => {
   if (importSettings.value.importType === "polis-url") return "polis-url";
   if (importSettings.value.importType === "csv-import") return "csv-import";
-  return conversationTypeConfig.value.conversationType === "ranking" &&
-    conversationTypeConfig.value.rankingMode === "bws"
-    ? "maxdiff"
+  return conversationTypeConfig.value.conversationType === "prioritizing"
+    ? "prioritizing"
     : "regular";
 });
 
@@ -106,9 +105,13 @@ const configMap: Record<string, ModeChangeConfig> = {
       votingPresentation: "list",
     },
   },
-  maxdiff: {
+  prioritizing: {
     importType: null,
-    conversationTypeConfig: { conversationType: "ranking", rankingMode: "bws" },
+    conversationTypeConfig: {
+      conversationType: "prioritizing",
+      prioritizationType: "comparisons",
+      comparisonMethod: "bws",
+    },
   },
   "polis-url": {
     importType: "polis-url",
@@ -131,17 +134,9 @@ function handleOptionSelected(option: {
   description: string;
   value: string;
 }): void {
-  if (showDialog.value) {
-    showDialog.value = false;
-  }
-
-  const nextConfig = configMap[option.value] ?? {
-    importType: null,
-    conversationTypeConfig: {
-      conversationType: "polis",
-      votingPresentation: "list",
-    },
-  };
+  const nextConfig = configMap[option.value];
+  if (nextConfig === undefined) return;
+  showDialog.value = false;
   emit(
     "modeChangeRequested",
     option.value === "regular" &&

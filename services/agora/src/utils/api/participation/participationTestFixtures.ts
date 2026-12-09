@@ -19,10 +19,6 @@ const statuses = {
     status: "onboarding_required",
     nextStep: { kind: "identity", purpose: "login" },
   },
-  event_ticket_required: {
-    status: "onboarding_required",
-    nextStep: { kind: "ticket", eventSlug: "devconnect-2025" },
-  },
   survey_required: {
     status: "onboarding_required",
     nextStep: {
@@ -91,7 +87,6 @@ export const savedSurveyFixture: Extract<
   },
   surveyGate: {
     hasSurvey: true,
-    isOptional: false,
     canParticipate: true,
     status: "complete_valid",
   },

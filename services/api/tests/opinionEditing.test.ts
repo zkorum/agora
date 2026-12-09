@@ -19,6 +19,8 @@ import {
     conversationContentTable,
     conversationTable,
     conversationViewSnapshotTable,
+    notificationOpinionVoteTable,
+    notificationTable,
     opinionContentTable,
     opinionTable,
     opinionGroupSpecTable,
@@ -41,6 +43,7 @@ import {
 import { getOpinionManagementCapabilities } from "../src/service/opinionPermissions.js";
 import { editOpinion } from "../src/service/opinionEdit.js";
 import { deleteOpinionBySlugId } from "../src/service/comment.js";
+import { requireOpinionManagement } from "../src/service/organizationAuthorization.js";
 import {
     createVoteBuffer,
     CLEANUP_VOTES_SCRIPT,
@@ -48,6 +51,7 @@ import {
 } from "../src/service/voteBuffer.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { VALKEY_QUEUE_KEYS } from "../src/shared-backend/valkeyQueues.js";
+import type { VotingAction } from "../src/shared/types/zod.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { zodSSEEventDataByType } from "../src/shared/types/sse.js";
 import {
@@ -157,7 +161,7 @@ describe("statement editing and seed deletion", () => {
             password: "postgres",
             database: "agora_test",
         });
-        db = drizzle(client);
+        db = drizzle({ client });
         cacheContainer = await new GenericContainer("valkey/valkey:8-alpine")
             .withExposedPorts(6379)
             .start();
@@ -212,7 +216,11 @@ describe("statement editing and seed deletion", () => {
         const membership = first(
             await db
                 .insert(organizationMembershipTable)
-                .values({ organizationId: organization.id, userId: editorId })
+                .values({
+                    organizationId: organization.id,
+                    userId: editorId,
+                    role: "manager",
+                })
                 .returning(),
         );
         await db
@@ -368,6 +376,193 @@ describe("statement editing and seed deletion", () => {
         return { survey, question };
     }
 
+    function voteNotifications(opinionId: number) {
+        return db
+            .select({
+                userId: notificationTable.userId,
+                count: notificationOpinionVoteTable.numVotes,
+                isSeed: notificationOpinionVoteTable.isSeed,
+            })
+            .from(notificationOpinionVoteTable)
+            .innerJoin(
+                notificationTable,
+                eq(
+                    notificationTable.id,
+                    notificationOpinionVoteTable.notificationId,
+                ),
+            )
+            .where(eq(notificationOpinionVoteTable.opinionId, opinionId))
+            .orderBy(notificationTable.id);
+    }
+
+    it("notifies the author once per cumulative voter milestone across flushes", async () => {
+        const { opinion, content } = await statement();
+        const broadcast = vi.fn();
+        const options = {
+            db,
+            valkeyRef: { current: sharedValkey },
+            flushIntervalMs: 60_000,
+            valkeyBatchLimit: 100,
+            realtimeSSEManager: { broadcastToUser: broadcast },
+        };
+        const buffer = createVoteBuffer(options);
+        const otherInstance = createVoteBuffer(options);
+        const voters = Array.from({ length: 10 }, (_, index) => ({
+            id: randomUUID(),
+            username: `milestone-voter-${String(index)}`,
+        }));
+        await db.insert(userTable).values(voters);
+        const add = async ({
+            userId,
+            vote,
+        }: {
+            userId: string;
+            vote: VotingAction;
+        }) => {
+            await buffer.add({
+                vote: {
+                    userId,
+                    vote,
+                    opinionId: opinion.id,
+                    opinionContentId: content.id,
+                    conversationId,
+                    contributionRevision: 0,
+                    timestamp: new Date(),
+                },
+            });
+        };
+        try {
+            await add({ userId: authorId, vote: "agree" });
+            await buffer.flush();
+            expect(await voteNotifications(opinion.id)).toEqual([]);
+            for (const voter of voters.slice(0, 4)) {
+                await add({ userId: voter.id, vote: "pass" });
+                await buffer.flush();
+            }
+            await add({ userId: voters[4].id, vote: "pass" });
+            // A failed milestone insert must leave the fifth vote queued for retry.
+            await db.execute(
+                sql`ALTER TABLE notification_opinion_vote ADD CONSTRAINT fail_fifth CHECK (num_votes <> 5) NOT VALID`,
+            );
+            try {
+                await expect(buffer.flush()).rejects.toThrow();
+                expect(broadcast).toHaveBeenCalledTimes(1);
+            } finally {
+                await db.execute(
+                    sql`ALTER TABLE notification_opinion_vote DROP CONSTRAINT fail_fifth`,
+                );
+            }
+            await buffer.flush();
+            const firstTwo = [
+                { userId: authorId, count: 1, isSeed: false },
+                { userId: authorId, count: 5, isSeed: false },
+            ];
+            expect(await voteNotifications(opinion.id)).toEqual(firstTwo);
+            expect(broadcast).toHaveBeenLastCalledWith(
+                authorId,
+                expect.objectContaining({
+                    type: "opinion_vote",
+                    numVotes: 5,
+                    isSeed: false,
+                    routeTarget: {
+                        type: "opinion",
+                        conversationSlugId: "editconv",
+                        opinionSlugId: opinion.slugId,
+                    },
+                }),
+            );
+            for (const vote of ["disagree", "cancel", "agree"] as const) {
+                await add({ userId: voters[4].id, vote });
+                await buffer.flush();
+            }
+            expect(await voteNotifications(opinion.id)).toEqual(firstTwo);
+            for (const voter of voters.slice(5))
+                await add({ userId: voter.id, vote: "agree" });
+            await Promise.all([buffer.flush(), otherInstance.flush()]);
+            expect(await voteNotifications(opinion.id)).toEqual([
+                ...firstTwo,
+                { userId: authorId, count: 10, isSeed: false },
+            ]);
+        } finally {
+            await buffer.shutdown();
+            await otherInstance.shutdown();
+        }
+    });
+
+    it("records only the highest seed milestone and excludes members who cast the votes", async () => {
+        const { opinion, content } = await statement(true);
+        const secondSeed = await statement(true);
+        const buffer = createVoteBuffer({
+            db,
+            valkeyRef: { current: sharedValkey },
+            flushIntervalMs: 60_000,
+            valkeyBatchLimit: 100,
+        });
+        const members = await db
+            .select()
+            .from(organizationMembershipTable)
+            .where(eq(organizationMembershipTable.userId, editorId));
+        await db.insert(organizationMembershipTable).values([
+            {
+                organizationId: first(members).organizationId,
+                userId: authorId,
+                role: "manager",
+            },
+            {
+                organizationId: first(members).organizationId,
+                userId: voterId,
+                role: "manager",
+            },
+        ]);
+        await db
+            .update(userTable)
+            .set({ isDeleted: true, deletedAt: new Date() })
+            .where(eq(userTable.id, voterId));
+        const voters = Array.from({ length: 4 }, (_, index) => ({
+            id: randomUUID(),
+            username: `seed-voter-${String(index)}`,
+        }));
+        await db.insert(userTable).values(voters);
+        try {
+            for (const userId of [
+                editorId,
+                ...voters.map((voter) => voter.id),
+            ]) {
+                await buffer.add({
+                    vote: {
+                        userId,
+                        vote: "agree",
+                        opinionId: opinion.id,
+                        opinionContentId: content.id,
+                        conversationId,
+                        contributionRevision: 0,
+                        timestamp: new Date(),
+                    },
+                });
+            }
+            await buffer.add({
+                vote: {
+                    userId: authorId,
+                    vote: "pass",
+                    opinionId: secondSeed.opinion.id,
+                    opinionContentId: secondSeed.content.id,
+                    conversationId,
+                    contributionRevision: 0,
+                    timestamp: new Date(),
+                },
+            });
+            await buffer.flush();
+            expect(await voteNotifications(opinion.id)).toEqual([
+                { userId: authorId, count: 5, isSeed: true },
+            ]);
+            expect(await voteNotifications(secondSeed.opinion.id)).toEqual([
+                { userId: editorId, count: 1, isSeed: true },
+            ]);
+        } finally {
+            await buffer.shutdown();
+        }
+    });
+
     it("persists votes and live feedback without constructing an analysis frame", async () => {
         const { opinion, content } = await statement(true);
         const buffer = createVoteBuffer({
@@ -381,6 +576,7 @@ describe("statement editing and seed deletion", () => {
             await buffer.add({
                 vote: {
                     userId: voterId,
+                    contributionRevision: 0,
                     opinionId: opinion.id,
                     opinionContentId: content.id,
                     conversationId,
@@ -425,7 +621,7 @@ describe("statement editing and seed deletion", () => {
     });
 
     it.each(["no_survey", "optional_survey", "no_required_questions"])(
-        "does not load or enumerate voters for %s",
+        "applies survey eligibility for %s",
         async (mode) => {
             if (mode !== "no_survey") {
                 const { survey, question } = await requiredSurvey();
@@ -443,14 +639,18 @@ describe("statement editing and seed deletion", () => {
             const candidates = vi
                 .fn<() => Promise<readonly string[]>>()
                 .mockResolvedValue([voterId]);
-            expect(
-                await getEligibleParticipantIdsForAnalysis({
-                    db,
-                    conversationId,
-                    candidateParticipantIds: candidates,
-                }),
-            ).toBeUndefined();
-            expect(candidates).not.toHaveBeenCalled();
+            const eligible = await getEligibleParticipantIdsForAnalysis({
+                db,
+                conversationId,
+                candidateParticipantIds: candidates,
+            });
+            if (mode === "no_survey") {
+                expect(eligible).toBeUndefined();
+                expect(candidates).not.toHaveBeenCalled();
+            } else {
+                expect(eligible).toEqual(new Set());
+                expect(candidates).toHaveBeenCalledOnce();
+            }
         },
     );
 
@@ -580,7 +780,7 @@ describe("statement editing and seed deletion", () => {
         });
         await db
             .update(surveyConfigTable)
-            .set({ isOptional: true })
+            .set({ deletedAt: new Date() })
             .where(eq(surveyConfigTable.id, survey.id));
         expect(await emit()).toMatchObject({
             payload: {
@@ -603,7 +803,7 @@ describe("statement editing and seed deletion", () => {
         );
     });
 
-    it("scopes batched snapshot events to each conversation, including repeated snapshots", async () => {
+    async function secondConversation() {
         const original = first(await db.select().from(conversationTable));
         const config = first(
             await db
@@ -634,6 +834,68 @@ describe("statement editing and seed deletion", () => {
             .update(conversationTable)
             .set({ currentContentId: otherContent.id })
             .where(eq(conversationTable.id, otherConversation.id));
+        return { otherConversation, otherContent };
+    }
+
+    it("binds votes and withdrawals to the statement's conversation at flush time", async () => {
+        const { otherConversation } = await secondConversation();
+        const { opinion, content } = await statement();
+        const buffer = createVoteBuffer({
+            db,
+            valkeyRef: { current: sharedValkey },
+            flushIntervalMs: 60_000,
+            valkeyBatchLimit: 100,
+        });
+        const cast = async ({
+            scopeId,
+            vote,
+        }: {
+            scopeId: number;
+            vote: VotingAction;
+        }) => {
+            await buffer.add({
+                vote: {
+                    conversationId: scopeId,
+                    opinionId: opinion.id,
+                    opinionContentId: content.id,
+                    userId: voterId,
+                    contributionRevision: 0,
+                    timestamp: new Date(),
+                    vote,
+                },
+            });
+            await buffer.flush();
+        };
+        try {
+            await cast({ scopeId: otherConversation.id, vote: "agree" });
+            expect(await voteNotifications(opinion.id)).toEqual([]);
+            await cast({ scopeId: conversationId, vote: "agree" });
+            await cast({ scopeId: otherConversation.id, vote: "cancel" });
+            const agreeCount = async () =>
+                first(
+                    await db
+                        .select({ count: opinionTable.numAgrees })
+                        .from(opinionTable)
+                        .where(eq(opinionTable.id, opinion.id)),
+                ).count;
+            expect(await agreeCount()).toBe(1);
+            // Withdrawal remains possible in the right conversation after the statement is hidden.
+            await db
+                .update(opinionTable)
+                .set({ currentContentId: null, deletedAt: new Date() })
+                .where(eq(opinionTable.id, opinion.id));
+            await cast({ scopeId: conversationId, vote: "cancel" });
+            expect(await agreeCount()).toBe(0);
+            expect(await voteNotifications(opinion.id)).toEqual([
+                { userId: authorId, count: 1, isSeed: false },
+            ]);
+        } finally {
+            await buffer.shutdown();
+        }
+    });
+
+    it("scopes batched snapshot events to each conversation, including repeated snapshots", async () => {
+        const { otherConversation, otherContent } = await secondConversation();
         const own = await statement(true);
         const other = await statementForConversation({
             isSeed: true,
@@ -708,7 +970,7 @@ describe("statement editing and seed deletion", () => {
         }
     });
 
-    it("keeps a seed locked when its only voter deleted their account, preserving the original vote", async () => {
+    it("allows editing when the only voter is deleted, preserving their private original vote", async () => {
         const { opinion, content } = await statement(true);
         await vote({
             opinionId: opinion.id,
@@ -727,7 +989,7 @@ describe("statement editing and seed deletion", () => {
                     opinionSlugIds: [opinion.slugId],
                 })
             ).get(opinion.slugId)?.editing,
-        ).toEqual({ allowed: false, reason: "has_votes" });
+        ).toEqual({ allowed: true });
         expect(
             (
                 await fetchConversationSeedOpinions({
@@ -736,7 +998,7 @@ describe("statement editing and seed deletion", () => {
                     conversationType: "polis",
                 })
             ).at(0)?.editing,
-        ).toEqual({ allowed: false, reason: "has_votes" });
+        ).toEqual({ allowed: true });
         const votesBeforeEdit = await db.select().from(voteTable);
         expect(
             await save({
@@ -744,7 +1006,7 @@ describe("statement editing and seed deletion", () => {
                 sourceVersion: content.publicId,
                 userId: editorId,
             }),
-        ).toEqual({ success: false, reason: "has_votes" });
+        ).toMatchObject({ success: true });
         expect(await db.select().from(voteTable)).toEqual(votesBeforeEdit);
         expect(
             first(await db.select().from(voteContentTable)).opinionContentId,
@@ -763,6 +1025,7 @@ describe("statement editing and seed deletion", () => {
             await buffer.add({
                 vote: {
                     userId: voterId,
+                    contributionRevision: 0,
                     opinionId: opinion.id,
                     opinionContentId: content.id,
                     conversationId,
@@ -789,7 +1052,7 @@ describe("statement editing and seed deletion", () => {
             ).toBe(false);
             await db
                 .update(surveyConfigTable)
-                .set({ isOptional: true })
+                .set({ deletedAt: new Date() })
                 .where(eq(surveyConfigTable.id, survey.id));
             expect(
                 await buffer.hasBlockingVotes({
@@ -810,7 +1073,7 @@ describe("statement editing and seed deletion", () => {
                     authorId,
                     isSeed: true,
                 }),
-            ).toBe(true);
+            ).toBe(false);
         } finally {
             await buffer.shutdown();
         }
@@ -1067,13 +1330,13 @@ describe("statement editing and seed deletion", () => {
         );
         expect(revision.editedByUserId).toBe(editorId);
         const regular = await statement();
-        expect(
-            await save({
-                slugId: regular.opinion.slugId,
-                sourceVersion: regular.content.publicId,
+        await expect(
+            requireOpinionManagement({
+                db,
+                opinionSlugId: regular.opinion.slugId,
                 userId: editorId,
             }),
-        ).toEqual({ success: false, reason: "not_allowed" });
+        ).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it("blocks seed edits for any vote, including the creator's vote", async () => {
@@ -1148,6 +1411,12 @@ describe("statement editing and seed deletion", () => {
         ).toEqual({
             editing: { allowed: false, reason: "has_votes" },
             canDelete: true,
+            canModerate: true,
+        });
+        await requireOpinionManagement({
+            db,
+            opinionSlugId: opinion.slugId,
+            userId: editorId,
         });
         await deleteOpinionBySlugId({
             db,
@@ -1214,12 +1483,12 @@ describe("statement editing and seed deletion", () => {
     it("does not authorize seed deletion just because the user is its original author", async () => {
         const { opinion } = await statement(true);
         await expect(
-            deleteOpinionBySlugId({
+            requireOpinionManagement({
                 db,
                 opinionSlugId: opinion.slugId,
                 userId: authorId,
             }),
-        ).rejects.toThrow("Missing statement deletion permission");
+        ).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it("does not hold statement locks while a language provider is running", async () => {
@@ -1324,6 +1593,7 @@ describe("statement editing and seed deletion", () => {
             valkeyBatchLimit: 100,
         });
         const baseVote = {
+            contributionRevision: 0,
             opinionId: opinion.id,
             opinionContentId: content.id,
             conversationId,

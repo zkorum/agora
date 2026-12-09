@@ -15,7 +15,6 @@
     @edit-opinion="emit('editOpinion', $event)"
     @update:content-translation-mode="setTranslationMode"
     @deleted="emit('deleted', $event)"
-    @muted-comment="emit('mutedComment')"
   />
 </template>
 
@@ -48,7 +47,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   deleted: [opinionSlugId: string];
   editOpinion: [request: OpinionEditRequest];
-  mutedComment: [];
 }>();
 
 const { translationPreview, setTranslationMode } = useOpinionItemDisplayContent(

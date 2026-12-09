@@ -20,14 +20,11 @@
           "
           :comment-item="commentItem"
           :post-slug-id="postSlugId"
-          :conversation-author-username="conversationAuthorUsername"
-          :conversation-organization-name="conversationOrganizationName"
           :conversation-route-context="props.conversationRouteContext"
           :editable-opinion="commentItem"
           :editing-opinion-slug-id="editingOpinionSlugId"
           @edit-opinion="beginEditOpinion"
           @deleted="deletedComment()"
-          @muted-comment="mutedComment()"
         />
       </div>
 
@@ -124,7 +121,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   deleted: [opinionSlugId: string];
   editOpinion: [request: OpinionEditRequest];
-  mutedComment: [];
   "update:contentTranslationMode": [mode: ContentTranslationDisplayMode];
 }>();
 
@@ -149,10 +145,6 @@ const displayedOpinion = computed(() => {
 
 function deletedComment() {
   emit("deleted", props.commentItem.opinionSlugId);
-}
-
-function mutedComment() {
-  emit("mutedComment");
 }
 </script>
 

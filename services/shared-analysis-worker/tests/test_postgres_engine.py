@@ -111,10 +111,11 @@ def test_postgres_dsn_preserves_credentials_tls_and_explicit_tuning(scheme: str)
     engine = create_postgres_engine(
         f"{scheme}://user:postgres%3A%2F%2Fsecret@localhost/db"
         "?sslmode=verify-full&sslrootcert=%2Ftmp%2Fca.pem&connect_timeout=4"
-        "&options=-c%20statement_timeout%3D9000",
+        "&options=-c%20statement_timeout%3D9000&target_session_attrs=any",
         statement_timeout_seconds=30,
         idle_transaction_timeout_seconds=60,
         application_name="ai-retry-test",
+        require_writer=True,
     )
     try:
         assert engine.dialect.driver == "psycopg"
@@ -124,6 +125,7 @@ def test_postgres_dsn_preserves_credentials_tls_and_explicit_tuning(scheme: str)
         assert engine.url.query["connect_timeout"] == "4"
         assert engine.url.query["tcp_user_timeout"] == "30000"
         assert engine.url.query["application_name"] == "ai-retry-test"
+        assert engine.url.query["target_session_attrs"] == "read-write"
         assert engine.url.query["options"] == (
             "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000 "
             "-c statement_timeout=9000"

@@ -107,6 +107,7 @@ launch_worker_tab() {
 # kitty --session kitty_openapi_session.conf
 launch_tab "App" "make dev-app"
 launch_tab "API" "make dev-api"
+launch_tab "Gathering-to-Polis-Worker" "make dev-gathering-to-polis-worker"
 launch_tab "Email-Update-Worker" "make dev-conversation-email-update-worker"
 launch_worker_tab "math-updater" "Math-Updater" "dev-math-updater" "dev-math-updater-scenario"
 launch_worker_tab "ai-description-retry-worker" "AI-Description-Retry" "dev-ai-description-retry-worker" "dev-ai-description-retry-worker-scenario"

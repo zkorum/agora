@@ -1,24 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { type CommentEditAction, getCommentActions } from "./comments";
+import { getCommentActions } from "./comments";
 
-function actions(edit: CommentEditAction | undefined) {
+function actions(edit: (() => void) | undefined) {
   return getCommentActions({
     deleteCommentCallback: vi.fn(),
     reportCommentCallback: vi.fn(),
     openUserReportsCallback: vi.fn(),
-    muteUserCallback: vi.fn(),
     moderateCommentCallback: vi.fn(),
     shareOpinionCallback: vi.fn(),
     translations: {
       report: "Report",
-      muteUser: "Mute",
       delete: "Delete",
       moderate: "Moderate",
       userReports: "Reports",
       share: "Share",
     },
-    management: { edit, canDelete: true, editLabel: "Edit" },
+    management: {
+      edit,
+      canDelete: true,
+      canModerate: false,
+      editLabel: "Edit",
+    },
   });
 }
 
@@ -29,18 +32,10 @@ describe("statement edit actions", () => {
     );
   });
 
-  it("keeps a disabled edit action with its server-derived explanation", () => {
+  it("offers the supplied editor when editing is available", () => {
     const handler = vi.fn();
     expect(
-      actions({
-        disabled: true,
-        description: "Valid votes remain",
-        handler,
-      }).find((action) => action.id === "edit")
-    ).toMatchObject({
-      disabled: true,
-      description: "Valid votes remain",
-      handler,
-    });
+      actions(handler).find((action) => action.id === "edit")?.handler
+    ).toBe(handler);
   });
 });

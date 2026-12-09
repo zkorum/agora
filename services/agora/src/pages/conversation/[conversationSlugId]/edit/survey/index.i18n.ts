@@ -5,10 +5,7 @@ export interface EditSurveyTranslations {
   deleteButton: string;
   title: string;
   description: string;
-  optionalSurveyToggleLabel: string;
-  optionalSurveyToggleHint: string;
-  requiredSurveyToggleHint: string;
-  questionRequirementDisabledHint: string;
+  surveyParticipationHint: string;
   loadError: string;
   validationError: string;
   saveError: string;
@@ -61,13 +58,8 @@ const en: EditSurveyTranslations = {
   title: "Edit survey",
   description:
     "Configure the survey step shown before participants can vote on or create statements.",
-  optionalSurveyToggleLabel: "Allow participants to skip the survey",
-  optionalSurveyToggleHint:
-    "The survey step can be skipped. Participants can vote or create statements without answering the survey; their votes are always included in analysis, and required question settings are ignored.",
-  requiredSurveyToggleHint:
+  surveyParticipationHint:
     "When a survey exists, the survey step is required. Participants must pass through it before voting or creating statements, even if some or all questions are optional. Only votes from participants who complete this step are included in analysis.",
-  questionRequirementDisabledHint:
-    "This question is treated as optional because the survey step can be skipped.",
   loadError: "Failed to load survey settings.",
   validationError: "Please complete all survey questions before saving.",
   saveError: "Failed to save survey settings.",
@@ -129,14 +121,8 @@ export const editSurveyTranslations: Record<
     title: "Umfrage bearbeiten",
     description:
       "Konfigurieren Sie den Umfrageschritt, der angezeigt wird, bevor Teilnehmende über Aussagen abstimmen oder diese erstellen können.",
-    optionalSurveyToggleLabel:
-      "Teilnehmenden erlauben, die Umfrage zu überspringen",
-    optionalSurveyToggleHint:
-      "Der Umfrageabschnitt kann übersprungen werden. Teilnehmende können abstimmen oder Aussagen erstellen, ohne die Umfrage zu beantworten; ihre Stimmen werden immer in die Analyse einbezogen, und erforderliche Fragen werden ignoriert.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "Wenn eine Umfrage existiert, ist der Umfrageabschnitt erforderlich. Teilnehmende müssen ihn durchlaufen, bevor sie abstimmen oder Aussagen erstellen, auch wenn einige oder alle Fragen optional sind. Nur Stimmen von Teilnehmenden, die diesen Schritt abschließen, werden in die Analyse einbezogen.",
-    questionRequirementDisabledHint:
-      "Diese Frage wird als optional behandelt, da der Umfrageabschnitt übersprungen werden kann.",
     loadError: "Fehler beim Laden der Umfrageeinstellungen.",
     validationError:
       "Vervollständigen Sie vor dem Speichern alle Fragen der Umfrage.",
@@ -193,13 +179,8 @@ export const editSurveyTranslations: Record<
     title: "सर्वेक्षण संपादित करें",
     description:
       "प्रतिभागियों के वोट करने या कथन बनाने से पहले दिखाए जाने वाले सर्वेक्षण चरण को कॉन्फ़िगर करें।",
-    optionalSurveyToggleLabel: "प्रतिभागियों को सर्वेक्षण छोड़ने की अनुमति दें",
-    optionalSurveyToggleHint:
-      "सर्वेक्षण चरण छोड़ा जा सकता है। प्रतिभागी सर्वेक्षण का उत्तर दिए बिना वोट कर सकते हैं या कथन बना सकते हैं; उनके मत हमेशा विश्लेषण में शामिल होते हैं, और आवश्यक प्रश्न सेटिंग्स को अनदेखा किया जाता है।",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "जब कोई सर्वेक्षण मौजूद होता है, तो सर्वेक्षण चरण आवश्यक होता है। प्रतिभागी को वोट करने या कथन बनाने से पहले इससे गुजरना होगा, भले ही कुछ या सभी प्रश्न वैकल्पिक हों। केवल उन प्रतिभागियों के मत शामिल होते हैं जो इस चरण को पूरा करते हैं।",
-    questionRequirementDisabledHint:
-      "इस प्रश्न को वैकल्पिक माना जाता है क्योंकि सर्वेक्षण चरण छोड़ा जा सकता है।",
     loadError: "सर्वेक्षण सेटिंग्स लोड करने में विफल।",
     validationError:
       "सहेजने से पहले सर्वेक्षण के सभी सवाल तैयार कर लें।",
@@ -257,13 +238,8 @@ export const editSurveyTranslations: Record<
     title: "تعديل الاستبيان",
     description:
       "اضبط خطوة الاستبيان التي تظهر قبل أن يتمكن المشاركون من التصويت على العبارات أو إنشاء عبارات جديدة.",
-    optionalSurveyToggleLabel: "السماح للمشاركين بتخطي الاستبيان",
-    optionalSurveyToggleHint:
-      "يمكن تخطي خطوة الاستبيان. يمكن للمشاركين التصويت أو إنشاء عبارات دون الإجابة على الاستبيان؛ وتُحتسب أصواتهم دائمًا في التحليل، ويتم تجاهل إعدادات إلزامية الأسئلة.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "عند وجود استبيان، تكون خطوة الاستبيان مطلوبة. يجب على المشاركين المرور بها قبل التصويت أو إنشاء عبارات، حتى لو كانت بعض الأسئلة أو كلها اختيارية. تُدرج في التحليل فقط أصوات المشاركين الذين يكملون هذه الخطوة.",
-    questionRequirementDisabledHint:
-      "يُعامَل هذا السؤال كاختياري لأن خطوة الاستبيان يمكن تخطيها.",
     loadError: "فشل تحميل إعدادات الاستبيان.",
     validationError: "يرجى إكمال جميع أسئلة الاستبيان قبل الحفظ.",
     saveError: "فشل حفظ إعدادات الاستبيان.",
@@ -318,14 +294,8 @@ export const editSurveyTranslations: Record<
     title: "Editar encuesta",
     description:
       "Configure el paso de encuesta que aparece antes de que los participantes puedan votar sobre propuestas o crear nuevas.",
-    optionalSurveyToggleLabel:
-      "Permitir que los participantes omitan la encuesta",
-    optionalSurveyToggleHint:
-      "El paso de encuesta se puede omitir. Los participantes pueden votar o crear propuestas sin responder la encuesta; sus votos siempre se incluyen en el análisis, y se ignoran los ajustes de preguntas obligatorias.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "Cuando existe una encuesta, el paso de encuesta es obligatorio. Los participantes deben pasar por él antes de votar o crear propuestas, aunque algunas o todas las preguntas sean opcionales. Solo los votos de participantes que completan este paso se incluyen en el análisis.",
-    questionRequirementDisabledHint:
-      "Esta pregunta se trata como opcional porque el paso de encuesta se puede omitir.",
     loadError: "No se pudo cargar la configuración de la encuesta.",
     validationError:
       "Complete todas las preguntas de la encuesta antes de guardar.",
@@ -382,14 +352,8 @@ export const editSurveyTranslations: Record<
     title: "ویرایش نظرسنجی",
     description:
       "مرحله نظرسنجی را که پیش از رأی دادن شرکت‌کنندگان به گزاره‌ها یا ایجاد گزاره‌های جدید نمایش داده می‌شود تنظیم کنید.",
-    optionalSurveyToggleLabel:
-      "اجازه دادن به شرکت‌کنندگان برای رد کردن نظرسنجی",
-    optionalSurveyToggleHint:
-      "مرحله نظرسنجی را می‌توان رد کرد. شرکت‌کنندگان می‌توانند بدون پاسخ دادن به نظرسنجی رأی دهند یا گزاره ایجاد کنند؛ رأی‌های آن‌ها همیشه در تحلیل محاسبه می‌شود و تنظیمات الزامی پرسش‌ها نادیده گرفته می‌شود.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "وقتی نظرسنجی وجود دارد، مرحله نظرسنجی الزامی است. شرکت‌کنندگان باید پیش از رأی دادن یا ایجاد گزاره از آن عبور کنند، حتی اگر برخی یا همه پرسش‌ها اختیاری باشند. فقط رأی‌های شرکت‌کنندگانی که این مرحله را کامل می‌کنند در تحلیل وارد می‌شود.",
-    questionRequirementDisabledHint:
-      "این پرسش اختیاری در نظر گرفته می‌شود چون مرحله نظرسنجی را می‌توان رد کرد.",
     loadError: "بارگیری تنظیمات نظرسنجی انجام نشد.",
     validationError: "پیش از ذخیره، همه پرسش‌های نظرسنجی را کامل کنید.",
     saveError: "ذخیره تنظیمات نظرسنجی انجام نشد.",
@@ -444,14 +408,8 @@ export const editSurveyTranslations: Record<
     title: "Modifier le questionnaire",
     description:
       "Configurez l'étape de questionnaire affichée avant que les participants puissent voter sur des propositions ou en créer.",
-    optionalSurveyToggleLabel:
-      "Autoriser les participants à ignorer le questionnaire",
-    optionalSurveyToggleHint:
-      "L'étape de questionnaire peut être ignorée. Les participants peuvent voter ou créer des propositions sans répondre au questionnaire ; leurs votes sont toujours pris en compte dans l'analyse, et les réglages obligatoires des questions sont ignorés.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "Lorsqu'un questionnaire existe, l'étape de questionnaire est requise. Les participants doivent y passer avant de voter ou de créer des propositions, même si certaines questions ou toutes les questions sont facultatives. Seuls les votes des participants qui terminent cette étape sont pris en compte dans l'analyse.",
-    questionRequirementDisabledHint:
-      "Cette question est traitée comme facultative, car l'étape de questionnaire peut être ignorée.",
     loadError: "Impossible de charger les paramètres du questionnaire.",
     validationError:
       "Veuillez compléter toutes les questions du questionnaire avant d'enregistrer.",
@@ -508,13 +466,8 @@ export const editSurveyTranslations: Record<
     title: "עריכת סקר",
     description:
       "הגדירו את שלב הסקר שמוצג לפני שמשתתפים יכולים להצביע על הצהרות או ליצור חדשות.",
-    optionalSurveyToggleLabel: "לאפשר למשתתפים לדלג על הסקר",
-    optionalSurveyToggleHint:
-      "אפשר לדלג על שלב הסקר. המשתתפים יכולים להצביע או ליצור הצהרות בלי לענות על הסקר; ההצבעות שלהם תמיד נכללות בניתוח, והגדרות החובה של השאלות יזכו להתעלמות.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "כאשר קיים סקר, שלב הסקר נדרש. המשתתפים חייבים לעבור דרכו לפני הצבעה או יצירת הצהרות, גם אם חלק מהשאלות או כולן אופציונליות. רק הצבעות של משתתפים שמשלימים את השלב הזה נכללות בניתוח.",
-    questionRequirementDisabledHint:
-      "השאלה הזו נחשבת אופציונלית כי אפשר לדלג על שלב הסקר.",
     loadError: "טעינת הגדרות הסקר נכשלה.",
     validationError: "יש להשלים את כל שאלות הסקר לפני השמירה.",
     saveError: "שמירת הגדרות הסקר נכשלה.",
@@ -569,13 +522,8 @@ export const editSurveyTranslations: Record<
     title: "アンケートを編集",
     description:
       "参加者が意見に投票したり新しい意見を作成したりする前に表示されるアンケート手順を設定します。",
-    optionalSurveyToggleLabel: "参加者がアンケートをスキップできるようにする",
-    optionalSurveyToggleHint:
-      "アンケート手順はスキップできます。参加者はアンケートに回答せずに投票や意見の作成ができ、その投票は常に分析に含まれ、質問の必須設定は無視されます。",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "アンケートがある場合、アンケート手順は必須です。一部またはすべての質問が任意でも、参加者は投票や意見の作成の前にこの手順を通る必要があります。この手順を完了した参加者の投票のみが分析に含まれます。",
-    questionRequirementDisabledHint:
-      "アンケート手順をスキップできるため、この質問は任意として扱われます。",
     loadError: "アンケート設定を読み込めませんでした。",
     validationError: "保存前にアンケートの質問をすべて完成させてください。",
     saveError: "アンケート設定を保存できませんでした。",
@@ -631,14 +579,8 @@ export const editSurveyTranslations: Record<
     title: "Сурамжылоону түзөтүү",
     description:
       "Катышуучулар пикирлерге добуш берип же жаңы пикирлерди түзө алышынан мурун көрсөтүлүүчү сурамжылоо кадамын жөндөңүз.",
-    optionalSurveyToggleLabel:
-      "Катышуучуларга сурамжылоону өткөрүп жиберүүгө уруксат берүү",
-    optionalSurveyToggleHint:
-      "Сурамжылоо кадамын өткөрүп жиберүүгө болот. Катышуучулар сурамжылоого жооп бербей эле добуш берип же пикир түзө алышат; алардын добуштары ар дайым талдоого кирет, ал эми суроолордун милдеттүү жөндөөлөрү эске алынбайт.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "Сурамжылоо бар болсо, сурамжылоо кадамы милдеттүү. Айрым суроолор же бардык суроолор ыктыярдуу болсо да, катышуучулар добуш берүү же пикир түзүүдөн мурун бул кадамдан өтүшү керек. Бул кадамды аяктаган катышуучулардын добуштары гана талдоого кирет.",
-    questionRequirementDisabledHint:
-      "Сурамжылоо кадамын өткөрүп жиберүүгө болгондуктан, бул суроо ыктыярдуу деп эсептелет.",
     loadError: "Сурамжылоонун жөндөөлөрүн жүктөө ишке ашкан жок.",
     validationError:
       "Сактоодон мурун сурамжылоонун бардык суроолорун толтуруңуз.",
@@ -697,13 +639,8 @@ export const editSurveyTranslations: Record<
     title: "Редактировать опрос",
     description:
       "Настройте шаг опроса, который показывается перед тем, как участники смогут голосовать по высказываниям или создавать новые.",
-    optionalSurveyToggleLabel: "Разрешить участникам пропускать опрос",
-    optionalSurveyToggleHint:
-      "Шаг опроса можно пропустить. Участники могут голосовать или создавать высказывания без ответов на опрос; их голоса всегда включаются в анализ, а настройки обязательности вопросов игнорируются.",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "Если есть опрос, шаг опроса обязателен. Участники должны пройти его перед голосованием или созданием высказываний, даже если некоторые или все вопросы необязательные. В анализ включаются только голоса участников, которые завершили этот шаг.",
-    questionRequirementDisabledHint:
-      "Этот вопрос считается необязательным, потому что шаг опроса можно пропустить.",
     loadError: "Не удалось загрузить настройки опроса.",
     validationError: "Перед сохранением заполните все вопросы опроса.",
     saveError: "Не удалось сохранить настройки опроса.",
@@ -759,13 +696,8 @@ export const editSurveyTranslations: Record<
     deleteButton: "删除问卷",
     title: "编辑问卷",
     description: "配置参与者投票或创建意见前看到的问卷步骤。",
-    optionalSurveyToggleLabel: "允许参与者跳过问卷",
-    optionalSurveyToggleHint:
-      "问卷步骤可以跳过。参与者无需回答问卷即可投票或创建意见；他们的投票始终会计入分析，问题的必答设置会被忽略。",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "如果存在问卷，问卷步骤为必需。即使部分或全部问题都是可选的，参与者也必须先经过它，才能投票或创建意见。只有完成此步骤的参与者投票会计入分析。",
-    questionRequirementDisabledHint:
-      "由于问卷步骤可以跳过，此问题会被视为可选。",
     loadError: "无法加载问卷设置。",
     validationError: "保存前请完成所有问卷问题。",
     saveError: "无法保存问卷设置。",
@@ -817,13 +749,8 @@ export const editSurveyTranslations: Record<
     deleteButton: "刪除問卷",
     title: "編輯問卷",
     description: "設定參與者投票或創建意見前看到的問卷步驟。",
-    optionalSurveyToggleLabel: "允許參與者跳過問卷",
-    optionalSurveyToggleHint:
-      "問卷步驟可以跳過。參與者無需回答問卷即可投票或創建意見；他們的投票一律會計入分析，問題的必答設定會被忽略。",
-    requiredSurveyToggleHint:
+    surveyParticipationHint:
       "如果存在問卷，問卷步驟為必需。即使部分或全部問題都是可選的，參與者也必須先經過它，才能投票或創建意見。只有完成此步驟的參與者投票會計入分析。",
-    questionRequirementDisabledHint:
-      "由於問卷步驟可以跳過，此問題會被視為可選。",
     loadError: "無法載入問卷設定。",
     validationError: "儲存前請完成所有問卷問題。",
     saveError: "無法儲存問卷設定。",

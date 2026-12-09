@@ -27,11 +27,16 @@ export type ContentTranslationRequestMode =
   | "read_existing"
   | "queue_if_missing";
 
+export type VueContentTranslationSubject = Exclude<
+  ContentTranslationSubject,
+  { kind: "gathering_field" | "gathering_response" }
+>;
+
 export function getContentTranslationQueryKey({
   subject,
   targetLanguageCode,
 }: {
-  subject: ContentTranslationSubject;
+  subject: VueContentTranslationSubject;
   targetLanguageCode: SupportedDisplayLanguageCodes;
 }) {
   return ["contentTranslation", subject, targetLanguageCode] as const;
@@ -75,7 +80,7 @@ export function useContentTranslationQuery({
   enabled = true,
   refetchInterval = false,
 }: {
-  subject: MaybeRefOrGetter<ContentTranslationSubject>;
+  subject: MaybeRefOrGetter<VueContentTranslationSubject>;
   targetLanguageCode: MaybeRefOrGetter<SupportedDisplayLanguageCodes>;
   requestMode: MaybeRefOrGetter<ContentTranslationRequestMode>;
   enabled?: MaybeRefOrGetter<boolean>;

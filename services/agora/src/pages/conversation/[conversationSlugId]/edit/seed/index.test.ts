@@ -1,3 +1,4 @@
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
 import type * as QuasarModule from "quasar";
 import type { ConversationProjectSelectOption } from "src/components/newConversation/conversationProjectSelect";
@@ -61,7 +62,9 @@ vi.mock("src/utils/api/post/useConversationMutations", () => ({
   useUpdateConversationMutation: () => ({ mutateAsync: mocks.save }),
 }));
 vi.mock("src/utils/api/post/postEdit", () => ({
-  useBackendPostEditApi: () => ({ getConversationForEdit: mocks.getForEdit }),
+  useBackendPostEditApi: () => ({
+    getConversationForEdit: mocks.getForEdit,
+  }),
 }));
 vi.mock("src/utils/api/conversationUpdates/conversationEmailUpdates", () => ({
   useBackendConversationEmailUpdatesApi: () => ({
@@ -272,6 +275,7 @@ async function mountFlow({
   }
   const response = Dto.getConversationForEditResponse.parse({
     success: true,
+    participantStatements: { supported: true, enabled: true },
     conversationSlugId: "seedtest",
     conversationTitle: "Original title",
     conversationBody: "Original body",
@@ -324,6 +328,7 @@ async function mountFlow({
       {
         target: { kind: "project", projectSlug: "destination" },
         title: "Destination",
+        participationMode: "guest",
         organizationSlugs: ["owner"],
         premiumFeatures: [],
         defaultLanguageCode: "en",
@@ -340,6 +345,8 @@ async function mountFlow({
     ],
     isIndexed: true,
     participationMode: "account_required",
+    participationModeSettingsSource: "conversation_override",
+    projectParticipationMode: "guest",
     aiLabelingEnabled: true,
     preferredOpinionGroupCount: null,
     createdAt: new Date(),
@@ -350,9 +357,6 @@ async function mountFlow({
       canEditConversationContent: true,
       canEditSurvey: page === "survey",
       canDeleteSurvey: false,
-      canAddEventTicket: false,
-      canChangeEventTicket: false,
-      canRemoveEventTicket: true,
       canUseAnalysisVariantsPreference: false,
       canUseDynamicTranslation: false,
       restrictedPremiumFeatures: [],
@@ -377,6 +381,7 @@ async function mountFlow({
     store.start({
       original: response,
       form: {
+        participantStatements: response.participantStatements,
         conversationTypeConfig: response.conversationTypeConfig,
         title,
         content: "Original body",
@@ -443,9 +448,15 @@ async function mountFlow({
   document.body.append(container);
   const app = createApp(RouterView);
   app.use(pinia);
+  app.use(VueQueryPlugin, {
+    queryClient: new QueryClient({
+      defaultOptions: { queries: { gcTime: 0, retry: false } },
+    }),
+  });
   app.use(router);
   app.component("QIcon", () => null);
   app.component("QBtn", () => null);
+  app.component("QToggle", () => null);
   app.component("QSpinnerDots", () => null);
   apps.push(app);
   app.mount(container);
@@ -776,6 +787,7 @@ describe("edit conversation statement step", () => {
       session.original.projectLanguageProject = {
         projectSlug: "seed-project",
         projectTitle: "Source project",
+        participationMode: "guest",
         defaultLanguageCode: "en",
         languageSettings: {
           dynamicTranslationEnabled: false,
@@ -995,12 +1007,68 @@ describe("edit conversation statement step", () => {
   });
   it("clears the edit session and returns to the conversation after a successful save", async () => {
     const { router, store } = await mountFlow({ newSeeds: [] });
-    mocks.save.mockResolvedValueOnce({ success: true });
+    mocks.save.mockResolvedValueOnce({
+      success: true,
+      participantStatements: { supported: true, enabled: true },
+    });
     clickButton("Save");
     await vi.waitUntil(
       () => router.currentRoute.value.path === "/conversation/seedtest/"
     );
     expect(store.session).toBeUndefined();
+  });
+
+  it("sends the expected original policy only for an intentional toggle", async () => {
+    const { store } = await mountFlow({ newSeeds: [], detailsChanged: false });
+    const current = store.session;
+    if (current === undefined) throw new Error("Missing edit session");
+    current.form.participantStatements = { supported: true, enabled: false };
+    mocks.save.mockResolvedValueOnce({ success: false, reason: "not_author" });
+    await nextTick();
+    clickButton("Save");
+    await vi.waitUntil(() => mocks.save.mock.calls.length === 1);
+    expect(
+      mocks.save.mock.calls.at(0)?.at(0)?.participantStatementsChange
+    ).toEqual({ expectedEnabled: true, enabled: false });
+    expect(current.newSeedOpinions).toEqual([]);
+  });
+
+  it("reloads conflicting policy without discarding statement drafts", async () => {
+    const { store, container } = await mountFlow({
+      newSeeds: ["Keep my statement"],
+      detailsChanged: false,
+    });
+    const current = store.session;
+    if (current === undefined) throw new Error("Missing edit session");
+    current.form.participantStatements = { supported: true, enabled: false };
+    mocks.save.mockResolvedValueOnce({
+      success: false,
+      reason: "participant_statements_changed",
+    });
+    await nextTick();
+    clickButton("Save");
+    await vi.waitUntil(
+      () => container.textContent?.includes("Reload setting") === true
+    );
+    mocks.getForEdit.mockResolvedValueOnce({
+      ...current.original,
+      participantStatements: { supported: true, enabled: false },
+    });
+    clickButton("Reload setting");
+    await vi.waitUntil(
+      () =>
+        mocks.getForEdit.mock.calls.length > 0 &&
+        !container.textContent?.includes("Reload setting")
+    );
+    expect(current.newSeedOpinions).toEqual(["Keep my statement"]);
+    expect(current.form.participantStatements).toEqual({
+      supported: true,
+      enabled: false,
+    });
+    expect(current.original.participantStatements).toEqual({
+      supported: true,
+      enabled: false,
+    });
   });
 
   it("prompts before discarding unsaved edits outside the edit flow", async () => {

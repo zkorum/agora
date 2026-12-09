@@ -14,7 +14,6 @@ import {
     opinionModerationTable,
     opinionTable,
     polisConversationConfigTable,
-    userMutePreferenceTable,
     userTable,
     voteContentTable,
     voteTable,
@@ -56,7 +55,7 @@ describe("opinion paging and unanswered progress", () => {
             password: "postgres",
             max: 4,
         });
-        db = drizzle(sqlClient);
+        db = drizzle({ client: sqlClient });
         await sqlClient.unsafe(readDbFixtureSql("opinion-paging.sql"));
     }, 120_000);
 
@@ -67,7 +66,7 @@ describe("opinion paging and unanswered progress", () => {
 
     beforeEach(async () => {
         await sqlClient.unsafe(`
-            TRUNCATE TABLE "analysis_snapshot", "vote_content", "vote", "user_mute_preference", "opinion_moderation",
+            TRUNCATE TABLE "analysis_snapshot", "vote_content", "vote", "opinion_moderation",
                 "opinion_content", "opinion", "conversation_view_snapshot",
                 "conversation_content", "conversation", "polis_conversation_config", "user"
             RESTART IDENTITY;
@@ -230,6 +229,33 @@ describe("opinion paging and unanswered progress", () => {
         expect([...afterDeletion.items.keys()]).toEqual([]);
     });
 
+    it("checks the current moderator role when reading hidden statements", async () => {
+        await db.insert(opinionModerationTable).values({
+            opinionId: opinionIds.opinion3,
+            moderationAction: "hide",
+            moderationReason: "spam",
+        });
+        const read = () =>
+            fetchPage({
+                db,
+                cursor: null,
+                limit: 3,
+                filter: "hidden",
+                viewerId: readerId,
+            });
+        expect((await read()).items.size).toBe(0);
+        await db
+            .update(userTable)
+            .set({ isSiteModerator: true })
+            .where(eq(userTable.id, readerId));
+        expect([...(await read()).items.keys()]).toEqual(["opinion3"]);
+        await db
+            .update(userTable)
+            .set({ isDeleted: true })
+            .where(eq(userTable.id, readerId));
+        expect((await read()).items.size).toBe(0);
+    });
+
     it("requires authentication for My statements", async () => {
         await expect(
             fetchOpinionsByPostSlugId({
@@ -287,13 +313,11 @@ describe("opinion paging and unanswered progress", () => {
     });
 
     it("does not return hidden or deleted statement targets even to their author", async () => {
-        await db
-            .insert(opinionModerationTable)
-            .values({
-                opinionId: opinionIds.opinion2,
-                moderationAction: "hide",
-                moderationReason: "spam",
-            });
+        await db.insert(opinionModerationTable).values({
+            opinionId: opinionIds.opinion2,
+            moderationAction: "hide",
+            moderationReason: "spam",
+        });
         await db
             .update(opinionTable)
             .set({ currentContentId: null })
@@ -497,7 +521,7 @@ describe("opinion paging and unanswered progress", () => {
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
-    it("counts active votes, ignores cancelled votes, mutes, and accepted local exclusions", async () => {
+    it("counts unanswered opinions with local exclusions and ignores cancelled votes", async () => {
         expect(await remaining({ db, excludedOpinionSlugIds: [] })).toBe(3);
         const activeVote = await db
             .insert(voteTable)
@@ -536,14 +560,9 @@ describe("opinion paging and unanswered progress", () => {
                 excludedOpinionSlugIds: [],
             }),
         ).toBe(3);
-        await db.insert(userMutePreferenceTable).values({
-            sourceUserId: readerId,
-            targetUserId: otherAuthorId,
-        });
-        expect(await remaining({ db, excludedOpinionSlugIds: [] })).toBe(1);
         expect(
             await remaining({ db, excludedOpinionSlugIds: ["opinion3"] }),
-        ).toBe(0);
+        ).toBe(1);
         const next = await fetchOpinionsByPostSlugId({
             db,
             postSlugId: conversationSlugId,
@@ -566,7 +585,7 @@ describe("opinion paging and unanswered progress", () => {
             moderationAction: "hide",
             moderationReason: "spam",
         });
-        expect(await remaining({ db, excludedOpinionSlugIds: [] })).toBe(0);
+        expect(await remaining({ db, excludedOpinionSlugIds: [] })).toBe(1);
     });
 });
 
@@ -595,7 +614,7 @@ function fetchPage({
     db: PostgresJsDatabase;
     cursor: OpinionPageCursor | null;
     limit: number;
-    filter?: "new" | "my_statements";
+    filter?: "new" | "my_statements" | "hidden";
     viewerId?: string;
 }) {
     return fetchOpinionsByPostSlugId({

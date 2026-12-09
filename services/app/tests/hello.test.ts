@@ -1,20 +1,137 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test } from "@playwright/test";
+
+import messages from "../messages/en.json" with { type: "json" };
+import fr from "../messages/fr.json" with { type: "json" };
+
+test("the first keyboard link skips public navigation to the localized resources", async ({
+  page,
+}) => {
+  await page.goto("/fr/resources");
+  await expect(page).toHaveTitle(`${fr.nav_casestudies} · ${fr.brand_name}`);
+  const skip = page.getByRole("link", { name: fr.nav_skip_to_content });
+  await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  const main = page.getByRole("main");
+  await expect(main).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(main.getByRole("link").first()).toBeFocused();
+});
+
+test("a hidden mobile header is immediately visible when tabbing into it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    window.scrollTo({ top: 600, behavior: "instant" });
+  });
+  const header = page.getByRole("banner");
+  await expect(header).not.toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: messages.nav_skip_to_content }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(header.getByRole("link").first()).toBeFocused();
+  expect(
+    await header.evaluate((element) => element.getBoundingClientRect().top),
+  ).toBe(0);
+});
 
 test("landing page renders hero", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByText(
-      "Agora helps people overcome disagreement and find consensus",
-    ),
-  ).toBeVisible();
+  await expect(page.getByText(messages.hero_tagline)).toBeVisible();
 });
 
 test("hero calls to action link to landing sections", async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("link", { name: "Create a conversation" }).first(),
+    page.getByRole("link", { name: messages.hero_cta_primary }).first(),
   ).toHaveAttribute("href", "#facilitators");
   await expect(
-    page.getByRole("link", { name: "Explore conversations" }).first(),
+    page.getByRole("link", { name: messages.hero_cta_secondary }).first(),
   ).toHaveAttribute("href", "#citizens");
+});
+
+test("landing mobile drawer traps focus, restores it and closes at desktop width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.goto("/");
+  const trigger = page.getByRole("button", {
+    name: messages.nav_open_menu,
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", {
+    name: messages.mobile_nav_title,
+    exact: true,
+  });
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  const close = dialog.getByRole("button", {
+    name: messages.mobile_nav_close,
+    exact: true,
+  });
+  await close.focus();
+  await page.keyboard.press("Shift+Tab");
+  expect(
+    await dialog.evaluate((element) =>
+      element.contains(document.activeElement),
+    ),
+  ).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 874 });
+  await expect(dialog).not.toBeVisible();
+  await page.setViewportSize({ width: 402, height: 874 });
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await close.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+});
+
+test("the retired preview route is not an application page", async ({
+  request,
+}) => {
+  const response = await request.get("/dev/design-system");
+  expect(response.status()).toBe(404);
+});
+
+test("the empty app does not emit unused mock data", async () => {
+  for (const output of ["client", "server"]) {
+    const manifest: unknown = JSON.parse(
+      await readFile(
+        new URL(
+          `../.svelte-kit/output/${output}/.vite/manifest.json`,
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    if (typeof manifest !== "object" || manifest === null) {
+      throw new Error("Expected a Vite production manifest object");
+    }
+    expect(
+      Object.keys(manifest).filter((id) => id.includes("/lib/mock-data.")),
+    ).toEqual([]);
+    expect(
+      Object.keys(manifest).filter((id) => id.includes("/api/agora/mock/")),
+    ).toEqual([]);
+  }
+});
+
+test("missing resources retain their not-found status", async ({ request }) => {
+  const response = await request.get("/resources/not-a-real-resource");
+  expect(response.status()).toBe(404);
 });

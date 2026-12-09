@@ -13,13 +13,12 @@ import { useEmbedMode } from "src/utils/ui/embedMode";
 import { ref } from "vue";
 
 import { useActionHandlers } from "../core/handlers";
-import { createActionContext } from "../core/permissions";
 import type {
   ContentAction,
   ContentActionContext,
   ContentActionDialogState,
 } from "../core/types";
-import { type CommentEditAction, getAvailableCommentActions } from "./comments";
+import { getAvailableCommentActions } from "./comments";
 import { getAvailablePostActions } from "./posts";
 
 // Confirmation dialog state interface
@@ -36,9 +35,6 @@ import {
   type ActionsTranslations,
   actionsTranslations,
 } from "./content-actions.i18n";
-
-// Actions that require confirmation before execution
-const DESTRUCTIVE_ACTIONS = ["delete", "muteUser"];
 
 /**
  * Main composable for content actions management
@@ -74,50 +70,30 @@ export function useContentActions() {
    */
   const showCommentActions = ({
     targetId,
-    targetAuthor,
-    conversationAuthorUsername,
-    conversationOrganizationName,
     callbacks,
   }: {
     targetId: string;
-    targetAuthor: string;
-    conversationAuthorUsername: string;
-    conversationOrganizationName: string;
     callbacks: {
       deleteCommentCallback: () => void | Promise<void>;
       reportCommentCallback: () => void;
       openUserReportsCallback: () => void | Promise<void>;
-      muteUserCallback: () => void | Promise<void>;
       moderateCommentCallback: () => void | Promise<void>;
       shareOpinionCallback: () => void | Promise<void>;
-      edit: CommentEditAction | undefined;
+      edit: (() => void) | undefined;
       canDelete: boolean;
+      canModerate: boolean;
     };
   }): void => {
-    const currentUser = profileData.value.userName;
-    const isConversationOwner =
-      currentUser !== "" && currentUser === conversationAuthorUsername;
-    const isOrgMember =
-      conversationOrganizationName !== "" &&
-      profileData.value.organizationList.some(
-        (org) => org.name === conversationOrganizationName
-      );
-
-    const context = createActionContext({
+    const context: ContentActionContext = {
       targetType: "comment",
       targetId,
-      targetAuthor,
-      currentUser,
       isSiteModerator: profileData.value.isSiteModerator,
-      isConversationOwner,
-      isOrgMember,
       isLoggedIn: isLoggedIn.value,
       isEmbeddedMode: isEmbeddedMode(),
-    });
+    };
 
     const commentTranslations = {
       report: t("report"),
-      muteUser: t("muteUser"),
       delete: t("delete"),
       moderate: t("moderate"),
       userReports: t("userReports"),
@@ -131,6 +107,7 @@ export function useContentActions() {
       management: {
         edit: callbacks.edit,
         canDelete: callbacks.canDelete,
+        canModerate: callbacks.canModerate,
         editLabel: t("edit"),
       },
     });
@@ -147,17 +124,14 @@ export function useContentActions() {
    */
   const showPostActions = ({
     targetId,
-    targetAuthor,
     conversationCapabilities,
     callbacks,
   }: {
     targetId: string;
-    targetAuthor: string;
     conversationCapabilities: ConversationCapabilities;
     callbacks: {
       reportPostCallback: () => void;
       openUserReportsCallback: () => void | Promise<void>;
-      muteUserCallback: () => void | Promise<void>;
       moderatePostCallback: () => void | Promise<void>;
       moderationHistoryCallback: () => void | Promise<void>;
       copyEmbedLinkCallback: () => void | Promise<void>;
@@ -173,16 +147,13 @@ export function useContentActions() {
       conversationDeletedCallback: () => void | Promise<void>;
     };
   }): void => {
-    const currentUser = profileData.value.userName;
-    const context = createActionContext({
+    const context: ContentActionContext = {
       targetType: "post",
       targetId,
-      targetAuthor,
-      currentUser,
       isSiteModerator: profileData.value.isSiteModerator,
       isLoggedIn: isLoggedIn.value,
       isEmbeddedMode: isEmbeddedMode(),
-    });
+    };
 
     // Create delete callback for posts
     const deletePostCallback = async () => {
@@ -195,7 +166,6 @@ export function useContentActions() {
 
     const postTranslations = {
       report: t("report"),
-      muteUser: t("muteUser"),
       delete: t("delete"),
       edit: t("edit"),
       share: t("share"),
@@ -215,7 +185,6 @@ export function useContentActions() {
       conversationCapabilities,
       reportPostCallback: callbacks.reportPostCallback,
       openUserReportsCallback: callbacks.openUserReportsCallback,
-      muteUserCallback: callbacks.muteUserCallback,
       moderatePostCallback: callbacks.moderatePostCallback,
       moderationHistoryCallback: callbacks.moderationHistoryCallback,
       copyEmbedLinkCallback: callbacks.copyEmbedLinkCallback,
@@ -246,7 +215,7 @@ export function useContentActions() {
     if (!dialogState.value.context) return;
 
     // Check if this action requires confirmation
-    if (DESTRUCTIVE_ACTIONS.includes(action.id)) {
+    if (action.id === "delete") {
       showConfirmationDialog(action);
       return;
     }
@@ -261,30 +230,19 @@ export function useContentActions() {
   const showConfirmationDialog = (action: ContentAction): void => {
     const targetType = dialogState.value.context?.targetType;
 
-    let confirmMessage = t("confirmGenericAction");
-    let confirmText = t("confirm");
-
-    if (action.id === "delete") {
-      confirmMessage =
-        targetType === "post"
-          ? t("confirmDeletePost")
-          : t("confirmDeleteComment");
-      confirmText = t("delete");
-    } else if (action.id === "muteUser") {
-      confirmMessage = t("confirmMuteUser");
-      confirmText = t("muteUser");
-    }
-
     confirmationState.value = {
       isVisible: true,
-      message: confirmMessage,
+      message:
+        targetType === "post"
+          ? t("confirmDeletePost")
+          : t("confirmDeleteComment"),
       actions: {
         cancel: {
           label: t("cancel"),
           appearance: "secondary-outlined",
         },
         confirm: {
-          label: confirmText,
+          label: t("delete"),
           appearance: action.variant === "destructive" ? "danger" : "primary",
         },
       },

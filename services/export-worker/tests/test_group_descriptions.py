@@ -133,6 +133,7 @@ def test_group_results_respect_visible_variants_and_ai_label_setting(
         vote_count=20,
         input_id=1,
         computed_at=now,
+        input_mode=m.AnalysisInputMode.live,
         ai_labeling_enabled=ai_labeling_enabled,
     )
     with closing(Capture(tmp_path)) as spool, Session(postgres_db) as session:

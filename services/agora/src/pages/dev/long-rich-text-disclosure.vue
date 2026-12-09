@@ -103,7 +103,6 @@
               conversationPreview.metadata.conversationSlugId
             "
             :conversation-title="conversationPreview.payload.title"
-            :author-username="conversationPreview.metadata.authorUsername"
             :on-same-tab-click="noop"
             :conversation-type-config="conversationPreview.metadata"
             :enable-route-navigation="false"
@@ -295,6 +294,7 @@ function paragraphs({
 function createConversation({ body }: { body: string }): ExtendedConversation {
   return {
     metadata: {
+      participantStatements: { supported: true, enabled: true },
       conversationSlugId: "longtxt1",
       conversationViewSnapshotId: 1,
       createdAt: now,
@@ -349,6 +349,7 @@ function createConversation({ body }: { body: string }): ExtendedConversation {
       conversationCapabilities: {
         canEdit: false,
         canDelete: false,
+        canModerate: false, canClose: false, canReopen: false,
       },
     },
   };

@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { encode } from "html-entities";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { eq, and, sql, asc, isNotNull, isNull } from "drizzle-orm";
+import { queueComparisonItemsUpdatedEvent } from "../realtimeEventOutbox.js";
 import {
     conversationTable,
     rankingItemTable,
@@ -14,20 +16,25 @@ import {
 import { zodExternalSourceConfig } from "@/shared/types/zod.js";
 import {
     createRankingItem,
+    rankingItemVersionValues,
     markRankingScoringDirty,
-    normalizeProviderRankingItemContent,
+    type NormalizedRankingItemContent,
 } from "@/service/rankingItem.js";
 import {
     computeItemSnapshot,
     lockRankingScoringConfig,
-} from "@/service/maxdiff.js";
+} from "@/service/comparison.js";
 import { log } from "@/app.js";
 import { processUserGeneratedHtml } from "@/shared-app-api/html.js";
-import { htmlToCountedTextWithWarning } from "@/service/richText.js";
+import { removeNonDisplayControlCharacters } from "@/shared/shared.js";
+import {
+    mergePrioritizationItemContent,
+    requireRankingItemDocument,
+} from "@/shared/prioritizationItemContent.js";
+import { htmlToCountedTextWithWarning } from "../richText.js";
+import { resolveContentLanguageMetadata } from "../contentLanguageMetadata.js";
 import { marked } from "marked";
 import type { GitHubClient, GitHubIssue, SyncResult } from "./index.js";
-import { requireProjectCapability } from "@/service/projectAccess.js";
-import { contentLanguageMetadataUpdateValues } from "@/service/contentLanguageMetadata.js";
 
 async function getDeterministicProjectMemberUserId({
     db,
@@ -187,7 +194,7 @@ export async function handleIssueWebhook({
     const issue = payload.issue;
     const externalId = buildExternalId({ repo, issueNumber: issue.number });
 
-    // Find all MaxDiff ranking conversations that track this repo.
+    // Find all comparison conversations that track this repository.
     const conversations = await db
         .select({
             id: conversationTable.id,
@@ -207,8 +214,8 @@ export async function handleIssueWebhook({
         )
         .where(
             and(
-                eq(conversationTable.conversationType, "ranking"),
-                eq(rankingConversationConfigTable.rankingMode, "bws"),
+                eq(conversationTable.conversationType, "prioritizing"),
+                eq(conversationTable.prioritizationType, "comparisons"),
                 eq(conversationTable.isClosed, false),
             ),
         );
@@ -303,6 +310,30 @@ interface UpsertItemProps {
     valkey?: Valkey;
 }
 
+async function normalizeGitHubIssue(
+    issue: GitHubIssue,
+): Promise<NormalizedRankingItemContent> {
+    const title = encode(removeNonDisplayControlCharacters(issue.title.trim()));
+    const bodyHtml = convertMarkdownToHtml({ markdown: issue.body });
+    const document = mergePrioritizationItemContent({ title, bodyHtml });
+    const sourceLanguageMetadata = await resolveContentLanguageMetadata({
+        text: document.contentPlainText,
+        googleCloudCredentials: undefined,
+        useGoogleLanguageDetection: false,
+    });
+    const body =
+        bodyHtml === null
+            ? { bodyHtml: null, bodyPlainText: null }
+            : {
+                  bodyHtml,
+                  bodyPlainText: htmlToCountedTextWithWarning({
+                      html: bodyHtml,
+                      context: "provider ranking body",
+                  }),
+              };
+    return { title, document, ...body, sourceLanguageMetadata };
+}
+
 async function upsertItemFromGitHubIssue({
     db,
     conversationId,
@@ -324,6 +355,7 @@ async function upsertItemFromGitHubIssue({
         milestone: issue.milestone,
         issueNumber: issue.number,
     };
+    const normalizedContent = await normalizeGitHubIssue(issue);
 
     // Wrap the entire upsert in a transaction with an advisory lock to prevent
     // the TOCTOU race condition that previously caused duplicate items.
@@ -356,19 +388,13 @@ async function upsertItemFromGitHubIssue({
 
         if (existingRows.length === 0) {
             // Create new item + external source
-            const issueBodyHtml = convertMarkdownToHtml({
-                markdown: issue.body,
-            });
             const result = await createRankingItem({
-                db: tx,
                 tx,
                 conversationId,
                 conversationSlugId,
                 conversationContentId,
                 authorId,
-                title: issue.title,
-                bodyHtml: issueBodyHtml,
-                contentSource: "provider",
+                normalizedContent,
                 isSeed: false,
             });
 
@@ -408,6 +434,10 @@ async function upsertItemFromGitHubIssue({
             log.info(
                 `[GitHub] Created item ${result.slugId} from ${externalId} (${newLifecycle})`,
             );
+            await queueComparisonItemsUpdatedEvent({
+                db: tx,
+                conversationSlugId,
+            });
             return "created";
         } else {
             // Update existing item
@@ -427,15 +457,6 @@ async function upsertItemFromGitHubIssue({
 
             // Update content only when the normalized provider content changed.
             const now = new Date();
-            const issueBodyHtml = convertMarkdownToHtml({
-                markdown: issue.body,
-            });
-            const normalizedContent = await normalizeProviderRankingItemContent(
-                {
-                    title: issue.title,
-                    bodyHtml: issueBodyHtml,
-                },
-            );
 
             // Get current item state
             const currentItemRows = await tx
@@ -443,9 +464,7 @@ async function upsertItemFromGitHubIssue({
                     slugId: rankingItemTable.slugId,
                     lifecycleStatus: rankingItemTable.lifecycleStatus,
                     currentContentId: rankingItemTable.currentContentId,
-                    title: rankingItemContentTable.title,
-                    body: rankingItemContentTable.body,
-                    bodyPlainText: rankingItemContentTable.bodyPlainText,
+                    content: rankingItemContentTable.content,
                 })
                 .from(rankingItemTable)
                 .innerJoin(
@@ -459,14 +478,13 @@ async function upsertItemFromGitHubIssue({
 
             if (currentItemRows.length === 0) {
                 throw new Error(
-                    `[GitHub] Maxdiff item id=${String(itemId)} disappeared during update for externalId=${externalId}`,
+                    `[GitHub] Comparison item id=${String(itemId)} disappeared during update for externalId=${externalId}`,
                 );
             }
             const currentItem = currentItemRows[0];
             const contentChanged =
-                currentItem.title !== normalizedContent.title ||
-                currentItem.body !== normalizedContent.bodyHtml ||
-                currentItem.bodyPlainText !== normalizedContent.bodyPlainText;
+                requireRankingItemDocument(currentItem.content) !==
+                normalizedContent.document.content;
             let contentId = currentItem.currentContentId;
             if (contentChanged) {
                 const insertedContentRows = await tx
@@ -474,12 +492,7 @@ async function upsertItemFromGitHubIssue({
                     .values({
                         rankingItemId: itemId,
                         conversationContentId,
-                        title: normalizedContent.title,
-                        body: normalizedContent.bodyHtml,
-                        bodyPlainText: normalizedContent.bodyPlainText,
-                        ...contentLanguageMetadataUpdateValues(
-                            normalizedContent.sourceLanguageMetadata,
-                        ),
+                        ...rankingItemVersionValues(normalizedContent),
                         createdAt: now,
                     })
                     .returning({ id: rankingItemContentTable.id });
@@ -548,6 +561,10 @@ async function upsertItemFromGitHubIssue({
             log.info(
                 `[GitHub] Updated item from ${externalId} -> ${newLifecycle}`,
             );
+            await queueComparisonItemsUpdatedEvent({
+                db: tx,
+                conversationSlugId,
+            });
             return "updated";
         }
     });
@@ -628,6 +645,7 @@ async function deactivateItemByExternalId({
                 updatedAt: new Date(),
             })
             .where(eq(rankingItemTable.id, itemId));
+        await queueComparisonItemsUpdatedEvent({ db: tx, conversationSlugId });
         return true;
     });
     if (!changed) {
@@ -665,6 +683,7 @@ export async function syncGitHubIssues({
             externalSourceConfig:
                 rankingConversationConfigTable.externalSourceConfig,
             conversationType: conversationTable.conversationType,
+            prioritizationType: conversationTable.prioritizationType,
             rankingMode: rankingConversationConfigTable.rankingMode,
         })
         .from(conversationTable)
@@ -689,18 +708,11 @@ export async function syncGitHubIssues({
 
     const conversation = conversationRows[0];
 
-    await requireProjectCapability({
-        db,
-        userId: requestingUserId,
-        projectId: conversation.projectId,
-        capability: "conversation_edit",
-    });
-
     if (
-        conversation.conversationType !== "ranking" ||
-        conversation.rankingMode !== "bws"
+        conversation.conversationType !== "prioritizing" ||
+        conversation.prioritizationType !== "comparisons"
     ) {
-        throw new Error("Sync is only available for MaxDiff conversations");
+        throw new Error("Sync is only available for comparison conversations");
     }
 
     const parsed = zodExternalSourceConfig.safeParse(
@@ -877,9 +889,6 @@ const zodGitHubApiIssueList = z.array(
 
 // --- Helpers ---
 
-const MAX_TEXT_LENGTH = 1000;
-const MAX_HTML_LENGTH = 3000;
-
 export function convertMarkdownToHtml({
     markdown,
 }: {
@@ -888,38 +897,6 @@ export function convertMarkdownToHtml({
     if (markdown === null) return null;
     if (markdown.trim() === "") return null;
 
-    // Truncate source Markdown if text is too long (rough pre-check)
-    let source = markdown;
-    if (source.length > MAX_TEXT_LENGTH) {
-        source = source.slice(0, MAX_TEXT_LENGTH);
-    }
-
-    // Convert Markdown → HTML
-    const rawHtml = marked.parse(source, { async: false, gfm: true });
-
-    // Sanitize through existing pipeline (strips dangerous tags, linkifies URLs)
-    let html = processUserGeneratedHtml(rawHtml, true, "output");
-
-    // Verify text length after conversion
-    const textLength = htmlToCountedTextWithWarning({
-        html,
-        context: "GitHub ranking body truncation",
-    }).length;
-    if (textLength > MAX_TEXT_LENGTH) {
-        // Re-truncate source more aggressively and retry
-        const ratio = MAX_TEXT_LENGTH / textLength;
-        source = markdown.slice(0, Math.floor(source.length * ratio));
-        const retryHtml = marked.parse(source, {
-            async: false,
-            gfm: true,
-        });
-        html = processUserGeneratedHtml(retryHtml, true, "output");
-    }
-
-    // Final safety: ensure HTML fits in varchar(3000)
-    if (html.length > MAX_HTML_LENGTH) {
-        html = html.slice(0, MAX_HTML_LENGTH);
-    }
-
-    return html;
+    const rawHtml = marked.parse(markdown, { async: false, gfm: true });
+    return processUserGeneratedHtml(rawHtml, true, "output");
 }

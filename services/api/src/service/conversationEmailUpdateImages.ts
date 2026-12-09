@@ -1,32 +1,6 @@
 import type { EmailBranding } from "@/shared/branding/emailBranding.js";
-import { imagePathToUrl } from "@/utils/organizationLogic.js";
-
-function parseImageUrl(value: string | undefined): URL | undefined {
-    if (value === undefined) return undefined;
-    const url = URL.parse(value);
-    return url !== null &&
-        (url.protocol === "https:" || url.protocol === "http:") &&
-        url.username === "" &&
-        url.password === ""
-        ? url
-        : undefined;
-}
-
-export function resolveConversationEmailImage({
-    imagePath,
-    isFullImagePath,
-    baseImageServiceUrl,
-}: {
-    imagePath: string | null;
-    isFullImagePath: boolean;
-    baseImageServiceUrl: string;
-}): string | undefined {
-    // Stored branding supports public absolute URLs (including S3), as well as
-    // paths served by the image service, just like the project page.
-    return parseImageUrl(
-        imagePathToUrl({ imagePath, isFullImagePath, baseImageServiceUrl }),
-    )?.href;
-}
+import { parsePublicImageUrl } from "@/utils/organizationLogic.js";
+export { resolvePublicImageUrl as resolveConversationEmailImage } from "@/utils/organizationLogic.js";
 
 export function conversationEmailImageOrigins(
     branding: EmailBranding,
@@ -41,7 +15,7 @@ export function conversationEmailImageOrigins(
     return [
         ...new Set(
             images.flatMap((value) => {
-                const url = parseImageUrl(value);
+                const url = parsePublicImageUrl(value);
                 return url === undefined ? [] : [url.origin];
             }),
         ),

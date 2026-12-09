@@ -13,7 +13,6 @@ import type { ContentAction, ContentActionContext } from "../core/types";
  */
 interface PostActionTranslations {
   report: string;
-  muteUser: string;
   delete: string;
   edit: string;
   share: string;
@@ -35,7 +34,6 @@ export function getPostActions({
   conversationCapabilities,
   reportPostCallback,
   openUserReportsCallback,
-  muteUserCallback,
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
@@ -54,7 +52,6 @@ export function getPostActions({
   conversationCapabilities: ConversationCapabilities;
   reportPostCallback: () => void;
   openUserReportsCallback: () => void | Promise<void>;
-  muteUserCallback: () => void | Promise<void>;
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
@@ -89,7 +86,7 @@ export function getPostActions({
           icon: "mdi-play-circle",
           handler: openConversationCallback,
           isVisible: (context: ContentActionContext) =>
-            conversationCapabilities.canEdit && !context.isEmbeddedMode,
+            conversationCapabilities.canReopen && !context.isEmbeddedMode,
         }
       : {
           id: "closeConversation",
@@ -97,7 +94,7 @@ export function getPostActions({
           icon: "mdi-stop-circle",
           handler: closeConversationCallback,
           isVisible: (context: ContentActionContext) =>
-            conversationCapabilities.canEdit && !context.isEmbeddedMode,
+            conversationCapabilities.canClose && !context.isEmbeddedMode,
         }
   );
 
@@ -184,15 +181,6 @@ export function getPostActions({
       isVisible: () => true,
     },
     {
-      id: "muteUser",
-      label: translations.muteUser,
-      icon: "mdi-account-off",
-      variant: "warning",
-      handler: muteUserCallback,
-      isVisible: (context: ContentActionContext) =>
-        !context.isOwner && context.isLoggedIn && !context.isEmbeddedMode,
-    },
-    {
       id: "delete",
       label: translations.delete,
       icon: "mdi-delete",
@@ -214,7 +202,6 @@ export function getAvailablePostActions({
   conversationCapabilities,
   reportPostCallback,
   openUserReportsCallback,
-  muteUserCallback,
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
@@ -234,7 +221,6 @@ export function getAvailablePostActions({
   conversationCapabilities: ConversationCapabilities;
   reportPostCallback: () => void;
   openUserReportsCallback: () => void | Promise<void>;
-  muteUserCallback: () => void | Promise<void>;
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
@@ -254,7 +240,6 @@ export function getAvailablePostActions({
     conversationCapabilities,
     reportPostCallback,
     openUserReportsCallback,
-    muteUserCallback,
     moderatePostCallback,
     moderationHistoryCallback,
     copyEmbedLinkCallback,

@@ -50,7 +50,6 @@
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
 import { copyToClipboard } from "quasar";
-import { opinionEditingTranslations } from "src/components/post/comments/opinionEditing.i18n";
 import ReportContentDialog from "src/components/report/ReportContentDialog.vue";
 import ZKActionDialog from "src/components/ui-library/ZKActionDialog.vue";
 import ZKButton from "src/components/ui-library/ZKButton.vue";
@@ -63,7 +62,6 @@ import { useAuthenticationStore } from "src/stores/authentication";
 import type { ContentAction } from "src/utils/actions/core/types";
 import { useContentActions } from "src/utils/actions/definitions/content-actions";
 import { useDeleteCommentMutation } from "src/utils/api/comment/useCommentQueries";
-import { useBackendUserMuteApi } from "src/utils/api/muteUser";
 import {
   type ConversationRouteContext,
   getOpinionShareUrl,
@@ -81,8 +79,6 @@ import {
 const props = defineProps<{
   postSlugId: string;
   commentItem: OpinionItem;
-  conversationAuthorUsername: string;
-  conversationOrganizationName: string;
   conversationRouteContext: ConversationRouteContext;
   editableOpinion: DisplayedOpinionItem | undefined;
   editingOpinionSlugId: string | undefined;
@@ -90,7 +86,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   deleted: [];
-  mutedComment: [];
   editOpinion: [opinion: DisplayedOpinionItem];
 }>();
 
@@ -106,13 +101,11 @@ const showReportDialog = ref(false);
 
 const router = useRouter();
 
-const { muteUser } = useBackendUserMuteApi();
 const deleteCommentMutation = useDeleteCommentMutation();
 
 const { t } = useComponentI18n<CommentActionOptionsTranslations>(
   commentActionOptionsTranslations
 );
-const { t: editT } = useComponentI18n(opinionEditingTranslations);
 
 async function reportContentCallback() {
   if (isLoggedIn.value) {
@@ -148,7 +141,6 @@ function shareOpinionCallback() {
   shareActions.showShareActions({
     targetType: "comment",
     targetId: props.commentItem.opinionSlugId,
-    targetAuthor: props.commentItem.username,
     copyLinkCallback: async () => {
       await copyToClipboard(sharePostUrl);
       notify.showCopiedToClipboard();
@@ -157,11 +149,6 @@ function shareOpinionCallback() {
     shareUrl: sharePostUrl,
     shareTitle: t("agoraOpinion"),
   });
-}
-
-async function muteUserCallback() {
-  await muteUser(props.commentItem.username, "mute");
-  emit("mutedComment");
 }
 
 async function moderateCommentCallback() {
@@ -191,41 +178,24 @@ function deleteCommentCallback() {
 
 function optionButtonClicked() {
   const editableOpinion = props.editableOpinion;
-  const editing = editableOpinion?.management?.editing;
   const edit =
-    editableOpinion !== undefined &&
-    (editing?.allowed === true ||
-      editableOpinion.management?.canDelete === true)
-      ? {
-          disabled:
-            editing?.allowed !== true ||
-            props.editingOpinionSlugId !== undefined,
-          description:
-            editing?.allowed === false
-              ? editT(
-                  editing.reason === "has_votes" ? "hasVotes" : "unavailable"
-                )
-              : undefined,
-          handler: () => emit("editOpinion", editableOpinion),
-        }
+    editableOpinion?.management?.editing.allowed === true &&
+    props.editingOpinionSlugId === undefined
+      ? () => emit("editOpinion", editableOpinion)
       : undefined;
-  // Show comment actions using the new system
   commentActions.showCommentActions({
     targetId: props.commentItem.opinionSlugId,
-    targetAuthor: props.commentItem.username,
-    conversationAuthorUsername: props.conversationAuthorUsername,
-    conversationOrganizationName: props.conversationOrganizationName,
     callbacks: {
       deleteCommentCallback,
       reportCommentCallback: () => {
         void reportContentCallback();
       },
       openUserReportsCallback,
-      muteUserCallback,
       moderateCommentCallback,
       shareOpinionCallback,
       edit,
       canDelete: props.commentItem.management?.canDelete === true,
+      canModerate: props.commentItem.management?.canModerate === true,
     },
   });
 }

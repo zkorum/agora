@@ -25,7 +25,6 @@ import type {
 import { Dto } from "src/shared/types/dto";
 import type {
   ConversationMultilingualSetting,
-  EventSlug,
   FeedSortAlgorithm,
   ParticipationMode,
   PreferredOpinionGroupCount,
@@ -54,6 +53,8 @@ type FetchConversationBySlugIdResult = Omit<
   "status"
 >;
 
+import { isVueConversationType } from "src/utils/vueConversationType";
+
 export function useBackendPostApi() {
   const {
     buildEncodedUcan,
@@ -75,6 +76,13 @@ export function useBackendPostApi() {
         params: { importSlugId: data.importSlugId },
       });
       throw new Error("Conversation import is still processing");
+    }
+
+    if (!isVueConversationType(data.conversationData.metadata)) {
+      const message = t("conversationNotFound");
+      showNotifyMessage(message);
+      await router.replace({ name: "/" });
+      throw new Error(message);
     }
 
     return {
@@ -139,7 +147,10 @@ export function useBackendPostApi() {
     loadPersonalizedData: boolean;
     signal: AbortSignal;
   }): Promise<FetchFeedResponse> {
-    const params = Dto.fetchFeedRequest.parse(request);
+    const params = Dto.fetchFeedRequest.parse({
+      ...request,
+      polisAndBwsOnly: true,
+    });
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1ConversationFetchRecentPost(
         params
@@ -163,29 +174,21 @@ export function useBackendPostApi() {
 
   async function fetchFeedHead({
     sortAlgorithm,
-    loadPersonalizedData,
     signal,
   }: {
     sortAlgorithm: FeedSortAlgorithm;
-    loadPersonalizedData: boolean;
     signal: AbortSignal;
   }): Promise<FetchFeedHeadResponse> {
-    const params = Dto.fetchFeedHeadRequest.parse({ sortAlgorithm });
-    const { url, options } =
-      await DefaultApiAxiosParamCreator().apiV1ConversationFeedHeadPost(params);
-    const encodedUcan = loadPersonalizedData
-      ? await buildEncodedUcan(url, options)
-      : undefined;
+    const params = Dto.fetchFeedHeadRequest.parse({
+      sortAlgorithm,
+      polisAndBwsOnly: true,
+    });
     const response = await DefaultApiFactory(
       undefined,
       undefined,
       api
     ).apiV1ConversationFeedHeadPost(params, {
       signal,
-      headers:
-        encodedUcan === undefined
-          ? undefined
-          : buildAuthorizationHeader(encodedUcan),
     });
     return Dto.fetchFeedHeadResponse.parse(response.data);
   }
@@ -222,7 +225,6 @@ export function useBackendPostApi() {
     isIndexed: boolean;
     participationMode: ParticipationMode;
     multilingualSetting: ConversationMultilingualSetting;
-    requiresEventTicket?: EventSlug;
     aiLabelingEnabled: boolean;
     preferredOpinionGroupCount: PreferredOpinionGroupCount;
   }
@@ -241,7 +243,6 @@ export function useBackendPostApi() {
     isIndexed: boolean;
     participationMode: ParticipationMode;
     multilingualSetting: ConversationMultilingualSetting;
-    requiresEventTicket?: EventSlug;
     aiLabelingEnabled: boolean;
     preferredOpinionGroupCount: PreferredOpinionGroupCount;
   }
@@ -266,7 +267,6 @@ export function useBackendPostApi() {
       "multilingualSetting",
       JSON.stringify(params.multilingualSetting)
     );
-    formData.append("requiresEventTicket", params.requiresEventTicket || "");
     formData.append("aiLabelingEnabled", String(params.aiLabelingEnabled));
     formData.append(
       "preferredOpinionGroupCount",
@@ -310,7 +310,6 @@ export function useBackendPostApi() {
     isIndexed,
     participationMode,
     multilingualSetting,
-    requiresEventTicket,
     aiLabelingEnabled,
     preferredOpinionGroupCount,
   }: ImportConversationProps): Promise<ImportConversationApiResponse> {
@@ -323,7 +322,6 @@ export function useBackendPostApi() {
         isIndexed,
         participationMode,
         multilingualSetting,
-        requiresEventTicket,
         aiLabelingEnabled,
         preferredOpinionGroupCount,
       } satisfies z.input<typeof Dto.importConversationRequest>);

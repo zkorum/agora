@@ -106,7 +106,7 @@ const { isSurveyCreationAllowed, refreshSurveyCreationAccess } =
 const surveyEditorTexts = computed(() => ({
   title: t("pageTitle"),
   description: t("pageDescription"),
-  requiredSurveyToggleHint: t("requiredSurveyToggleHint"),
+  surveyParticipationHint: t("surveyParticipationHint"),
   noQuestionsTitle: t("noQuestionsTitle"),
   noQuestionsDescription: t("noQuestionsDescription"),
   questionTitle: ({ number }: { number: number }) =>

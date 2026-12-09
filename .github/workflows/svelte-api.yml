@@ -1,0 +1,44 @@
+name: Svelte API generation
+
+on:
+  pull_request:
+    paths: &inputs
+      - ".github/workflows/svelte-api.yml"
+      - ".nvmrc"
+      - "Makefile"
+      - "services/api/openapi-zkorum.json"
+      - "services/app/openapi-ts.config.ts"
+      - "services/app/package.json"
+      - "services/app/pnpm-*.yaml"
+      - "services/app/src/lib/api/generated/**"
+  push:
+    branches: [main]
+    paths: *inputs
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: services/app/package.json
+      - run: pnpm --dir services/app install --frozen-lockfile
+      - run: make generate-svelte
+      - name: Check generated SDK for drift (including new files)
+        run: |
+          changes=$(git status --porcelain --untracked-files=all -- services/app/src/lib/api/generated)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            echo "::error::Run make generate-svelte and include the generated files."
+            exit 1
+          fi
+      - name: Typecheck the generated contract
+        working-directory: services/app
+        run: pnpm exec tsc --ignoreConfig --noEmit --strict --skipLibCheck --target es2022 --module nodenext src/lib/api/generated/index.ts src/lib/api/generated/client.gen.ts

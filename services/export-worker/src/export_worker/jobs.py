@@ -13,17 +13,19 @@ from sqlalchemy.orm import Session
 
 from .generated_models import (
     ActivityExportFormat,
+    AnalysisInputMode,
     AnalysisSnapshot,
     Conversation,
     ConversationExportDisclosure,
+    ConversationExportObject,
     ConversationViewSnapshot,
-    ConversationViewSnapshotCheckpointReason,
     ExportFailureReasonEnum,
     ExportGenerationStatusEnum,
     Notification,
     NotificationExport,
     Organization,
     OrganizationMembership,
+    Project,
     RealtimeEventOutbox,
     User,
 )
@@ -40,11 +42,9 @@ from .generated_models import (
     ConversationExportRequestFile as RequestFile,
 )
 from .generated_models import (
-    OrganizationMembershipAllProjectCapability as Capability,
-)
-from .generated_models import (
     ProjectOrganizationOwnership as Ownership,
 )
+from .report_frame import served_frame
 
 LEASE = timedelta(minutes=2)
 MAX_ATTEMPTS = 3
@@ -85,6 +85,7 @@ class Job:
     attempt: int
     snapshot_id: int | None
     disclosure_revision: int
+    input_mode: AnalysisInputMode = AnalysisInputMode.live
 
 
 def active_request() -> ColumnElement[bool]:
@@ -95,7 +96,12 @@ def active_request() -> ColumnElement[bool]:
     )
 
 
-def latest_export_view(session: Session, *, conversation: Conversation) -> int | None:
+def latest_export_view(
+    session: Session, *, conversation: Conversation
+) -> tuple[int, AnalysisInputMode] | None:
+    frame = served_frame(session, conversation_id=conversation.id)
+    if frame is None:
+        return None
     view, analysis = ConversationViewSnapshot, AnalysisSnapshot
     query = (
         select(
@@ -105,24 +111,8 @@ def latest_export_view(session: Session, *, conversation: Conversation) -> int |
             view.export_revoked_at,
         )
         .join(analysis, analysis.id == view.analysis_snapshot_id)
-        .where(view.conversation_id == conversation.id, view.activated_at.is_not(None))
+        .where(view.id == frame.view_id)
     )
-    if conversation.is_closed:
-        if conversation.closed_finalized_at is None or conversation.closing_target_revision is None:
-            return None
-        checkpoint = ConversationViewSnapshotCheckpointReason
-        marker = (
-            select(checkpoint.id)
-            .where(
-                checkpoint.conversation_view_snapshot_id == view.id,
-                checkpoint.reason == "conversation_closed",
-            )
-            .exists()
-        )
-        query = query.where(
-            analysis.data_generation == conversation.closing_target_revision,
-            or_(marker, view.activated_at <= conversation.closed_finalized_at),
-        ).order_by(marker.desc())
     row = (
         session.execute(
             query.order_by(view.created_at.desc(), view.id.desc())
@@ -136,7 +126,7 @@ def latest_export_view(session: Session, *, conversation: Conversation) -> int |
         return None
     id_, captured, has_metadata, revoked_at = row
     return (
-        id_
+        (id_, frame.input_mode)
         if conversation.is_closed or revoked_at is not None or (captured and has_metadata)
         else None
     )
@@ -151,13 +141,20 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
         ):
             row = session.execute(
                 select(Generation, Request, Artifact, active_request().label("active"))
-                .join(Request, Request.generation_id == Generation.id)
+                .join(
+                    Request,
+                    and_(
+                        Request.generation_id == Generation.id,
+                        Request.conversation_id == Generation.conversation_id,
+                    ),
+                )
                 .join(RequestFile, RequestFile.request_id == Request.id)
                 .join(
                     Artifact,
                     and_(
                         Artifact.id == RequestFile.artifact_id,
                         Artifact.generation_id == Generation.id,
+                        Artifact.audience == RequestFile.audience,
                     ),
                 )
                 .where(
@@ -166,6 +163,7 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
                     Generation.status == literal(status.value, literal_execute=True),
                     due_at <= func.now(),
                     Artifact.file_type == "bundle",
+                    RequestFile.file_type == "bundle",
                 )
                 .order_by(due_at, Generation.id)
                 .limit(1)
@@ -188,7 +186,9 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
             if conversation is not None and (
                 waiting_epoch is None or waiting_epoch == conversation.vote_buffer_epoch
             ):
-                generation.view_snapshot_id = latest_export_view(session, conversation=conversation)
+                selected = latest_export_view(session, conversation=conversation)
+                if selected is not None:
+                    generation.view_snapshot_id, generation.pinned_input_mode = selected
                 if generation.view_snapshot_id is None and conversation.closed_finalized_at is None:
                     if conversation.is_closed:
                         generation.waiting_closing_epoch = conversation.vote_buffer_epoch
@@ -217,6 +217,7 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
             attempt=generation.attempts + 1,
             snapshot_id=generation.view_snapshot_id,
             disclosure_revision=revision,
+            input_mode=generation.pinned_input_mode,
         )
         if not active:
             session.execute(
@@ -265,7 +266,7 @@ def lease_matches(job: Job):
 
 def renew(engine: Engine, *, job: Job) -> bool:
     with engine.begin() as conn:
-        return (
+        renewed = (
             conn.scalar(
                 update(Generation)
                 .where(lease_matches(job))
@@ -277,34 +278,65 @@ def renew(engine: Engine, *, job: Job) -> bool:
             )
             is not None
         )
+        if renewed:
+            conn.execute(
+                update(ConversationExportObject)
+                .where(
+                    ConversationExportObject.id == job.token,
+                    ConversationExportObject.cleanup_requested_at.is_(None),
+                )
+                .values(upload_expires_at=func.clock_timestamp() + LEASE)
+            )
+        return renewed
+
+
+def register_upload(engine: Engine, *, job: Job, key: str, bucket: str, region: str) -> None:
+    with Session(engine) as session, session.begin():
+        if (
+            session.scalar(select(Generation.id).where(lease_matches(job)).with_for_update())
+            is None
+        ):
+            raise Superseded
+        session.execute(
+            insert(ConversationExportObject).values(
+                id=job.token,
+                artifact_id=job.artifact_id,
+                generation_attempt=job.attempt,
+                bucket_name=bucket,
+                region=region,
+                s3_key=key,
+                upload_expires_at=func.clock_timestamp() + LEASE,
+            )
+        )
 
 
 def require_access(session: Session, *, job: Job) -> None:
-    # Mirror getProjectCapabilitiesById(conversation_edit); do not expand a
+    # Mirror the API roles with conversation_view_restricted_survey; do not expand a
     # public job's scope if its requester acquires a capability after enqueue.
     editable = (
         select(Ownership.id)
         .join(Organization, Organization.id == Ownership.organization_id)
         .join(OrganizationMembership, OrganizationMembership.organization_id == Organization.id)
-        .join(Capability, Capability.organization_membership_id == OrganizationMembership.id)
         .where(
             Ownership.project_id == Conversation.project_id,
             Ownership.deleted_at.is_(None),
             Organization.deleted_at.is_(None),
             OrganizationMembership.user_id == job.requester,
             OrganizationMembership.deleted_at.is_(None),
-            Capability.deleted_at.is_(None),
-            Capability.capability == "conversation_edit",
+            OrganizationMembership.role.in_(["admin", "manager"]),
         )
     )
     allowed = (
         select(Conversation.id)
+        .join(Project, Project.id == Conversation.project_id)
         .join(User, User.id == job.requester)
         .where(
             Conversation.id == job.conversation_id,
             Conversation.current_content_id.is_not(None),
             Conversation.is_importing.is_(False),
-            Conversation.conversation_type != "ranking",
+            Conversation.conversation_type == "polis",
+            Conversation.deleted_at.is_(None),
+            Project.deleted_at.is_(None),
             ~User.is_deleted,
         )
     )
@@ -470,6 +502,21 @@ def publish(engine: Engine, *, job: Job, key: str, size: int, filename: str) -> 
             raise DisclosureChanged
         if (
             session.scalar(
+                update(ConversationExportObject)
+                .where(
+                    ConversationExportObject.id == job.token,
+                    ConversationExportObject.s3_key == key,
+                    ConversationExportObject.cleanup_requested_at.is_(None),
+                    ConversationExportObject.upload_expires_at > func.clock_timestamp(),
+                )
+                .values(upload_finished_at=func.clock_timestamp())
+                .returning(ConversationExportObject.id)
+            )
+            is None
+        ):
+            raise Superseded
+        if (
+            session.scalar(
                 update(Request)
                 .where(Request.id == job.request_id, active_request())
                 .values(status="completed", completed_notified_at=func.now(), updated_at=func.now())
@@ -499,7 +546,7 @@ def available_snapshot(job: Job):
         view.id == job.snapshot_id,
         view.conversation_id == job.conversation_id,
         view.export_revoked_at.is_(None),
-        view.activated_at.is_not(None),
+        or_(view.activated_at.is_not(None), view.close_replacement_generation.is_not(None)),
         view.analysis_snapshot_id.is_not(None),
     )
 

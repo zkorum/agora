@@ -96,6 +96,7 @@ def test_export_ranks_use_participation_and_flags_use_raw_scores(postgres_db, tm
         vote_count=300030,
         input_id=1,
         computed_at=now,
+        input_mode=m.AnalysisInputMode.live,
         ai_labeling_enabled=False,
     )
     with closing(Capture(tmp_path)) as spool, Session(postgres_db) as session:

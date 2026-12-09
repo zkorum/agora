@@ -11,8 +11,8 @@ export interface PostActionBarTranslations {
   moderatedParticipantsExplanation: string;
   surveyVotesExplanation: string;
   surveyParticipantsExplanation: string;
-  maxdiffVotesExplanation: string;
-  maxdiffParticipantsExplanation: string;
+  prioritizationVotesExplanation: string;
+  prioritizationParticipantsExplanation: string;
 }
 
 export const postActionBarTranslations: Record<
@@ -34,12 +34,16 @@ export const postActionBarTranslations: Record<
       "Votes from participants who have not completed the survey are excluded from analysis.",
     surveyParticipantsExplanation:
       "Participants who have not completed the survey are excluded from analysis.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "Votes on completed and canceled items are excluded from ranking.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "Participants who only voted on completed and canceled items are excluded from ranking.",
   },
   de: {
+    prioritizationVotesExplanation:
+      "Stimmen zu abgeschlossenen oder abgebrochenen Einträgen zählen nicht für die Rangfolge.",
+    prioritizationParticipantsExplanation:
+      "Wer nur zu abgeschlossenen oder abgebrochenen Einträgen abgestimmt hat, wird bei der Rangfolge nicht berücksichtigt.",
     share: "Teilen",
     copiedToClipboard: "Link in die Zwischenablage kopiert",
     totalVotes: "Gesamtstimmen",
@@ -54,12 +58,12 @@ export const postActionBarTranslations: Record<
       "Stimmen von Teilnehmenden, die die Umfrage nicht abgeschlossen haben, werden von der Analyse ausgeschlossen.",
     surveyParticipantsExplanation:
       "Teilnehmende, die die Umfrage nicht abgeschlossen haben, werden von der Analyse ausgeschlossen.",
-    maxdiffVotesExplanation:
-      "Stimmen zu abgeschlossenen und stornierten Punkten werden von der Rangfolge ausgeschlossen.",
-    maxdiffParticipantsExplanation:
-      "Teilnehmende, die nur an abgeschlossenen und stornierten Punkten teilgenommen haben, werden von der Rangfolge ausgeschlossen.",
   },
   hi: {
+    prioritizationVotesExplanation:
+      "पूरी या रद्द हो चुकी मदों के वोट रैंकिंग में शामिल नहीं होते।",
+    prioritizationParticipantsExplanation:
+      "जिन प्रतिभागियों ने केवल पूरी या रद्द हो चुकी मदों पर वोट दिए हैं, उन्हें रैंकिंग में शामिल नहीं किया जाता।",
     share: "साझा करें",
     copiedToClipboard: "लिंक क्लिपबोर्ड पर कॉपी किया गया",
     totalVotes: "कुल मत",
@@ -74,10 +78,6 @@ export const postActionBarTranslations: Record<
       "उन प्रतिभागियों के मत जो सर्वेक्षण पूरा नहीं कर पाए हैं, उन्हें विश्लेषण से बाहर रखा जाता है।",
     surveyParticipantsExplanation:
       "जिन प्रतिभागियों ने सर्वेक्षण पूरा नहीं किया है, उन्हें विश्लेषण से बाहर रखा जाता है।",
-    maxdiffVotesExplanation:
-      "पूर्ण और रद्द किए गए मदों पर मत रैंकिंग से बाहर रखे जाते हैं।",
-    maxdiffParticipantsExplanation:
-      "जिन प्रतिभागियों ने केवल पूर्ण और रद्द किए गए मदों पर मतदान किया है, उन्हें रैंकिंग से बाहर रखा जाता है।",
   },
   ar: {
     share: "مشاركة",
@@ -94,9 +94,9 @@ export const postActionBarTranslations: Record<
       "يتم استبعاد أصوات المشاركين الذين لم يكملوا الاستبيان من التحليل.",
     surveyParticipantsExplanation:
       "يتم استبعاد المشاركين الذين لم يكملوا الاستبيان من التحليل.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "يتم استبعاد الأصوات على العناصر المكتملة والملغاة من الترتيب.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "يتم استبعاد المشاركين الذين صوتوا فقط على العناصر المكتملة والملغاة من الترتيب.",
   },
   es: {
@@ -114,9 +114,9 @@ export const postActionBarTranslations: Record<
       "Los votos de participantes que no completaron la encuesta se excluyen del análisis.",
     surveyParticipantsExplanation:
       "Los participantes que no completaron la encuesta se excluyen del análisis.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "Los votos sobre elementos completados y cancelados se excluyen del ranking.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "Los participantes que solo votaron sobre elementos completados y cancelados se excluyen del ranking.",
   },
   fa: {
@@ -134,9 +134,9 @@ export const postActionBarTranslations: Record<
       "رأی‌های شرکت‌کنندگانی که نظرسنجی را کامل نکرده‌اند از تحلیل حذف شده‌اند.",
     surveyParticipantsExplanation:
       "شرکت‌کنندگانی که نظرسنجی را کامل نکرده‌اند از تحلیل حذف شده‌اند.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "رأی‌های مربوط به موارد تکمیل‌شده و لغوشده از رتبه‌بندی حذف شده‌اند.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "شرکت‌کنندگانی که فقط به موارد تکمیل‌شده و لغوشده رأی داده‌اند از رتبه‌بندی حذف شده‌اند.",
   },
   fr: {
@@ -154,9 +154,9 @@ export const postActionBarTranslations: Record<
       "Les votes des participants n'ayant pas terminé le questionnaire sont exclus de l'analyse.",
     surveyParticipantsExplanation:
       "Les participants n'ayant pas terminé le questionnaire sont exclus de l'analyse.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "Les votes sur les éléments terminés et annulés sont exclus du classement.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "Les participants n'ayant voté que sur des éléments terminés et annulés sont exclus du classement.",
   },
   "zh-Hans": {
@@ -170,8 +170,8 @@ export const postActionBarTranslations: Record<
     moderatedParticipantsExplanation: "仅对已审核意见投票的参与者不计入分析。",
     surveyVotesExplanation: "未完成问卷的参与者所投的票不计入分析。",
     surveyParticipantsExplanation: "未完成问卷的参与者不计入分析。",
-    maxdiffVotesExplanation: "对已完成和已取消项目的投票不计入排名。",
-    maxdiffParticipantsExplanation:
+    prioritizationVotesExplanation: "对已完成和已取消项目的投票不计入排名。",
+    prioritizationParticipantsExplanation:
       "仅对已完成和已取消项目投票的参与者不计入排名。",
   },
   "zh-Hant": {
@@ -185,8 +185,8 @@ export const postActionBarTranslations: Record<
     moderatedParticipantsExplanation: "僅對已審核意見投票的參與者不計入分析。",
     surveyVotesExplanation: "未完成問卷的參與者所投的票不計入分析。",
     surveyParticipantsExplanation: "未完成問卷的參與者不計入分析。",
-    maxdiffVotesExplanation: "對已完成和已取消項目的投票不計入排名。",
-    maxdiffParticipantsExplanation:
+    prioritizationVotesExplanation: "對已完成和已取消項目的投票不計入排名。",
+    prioritizationParticipantsExplanation:
       "僅對已完成和已取消項目投票的參與者不計入排名。",
   },
   he: {
@@ -204,9 +204,9 @@ export const postActionBarTranslations: Record<
       "הצבעות של משתתפים שלא השלימו את הסקר מוחרגות מהניתוח.",
     surveyParticipantsExplanation:
       "משתתפים שלא השלימו את הסקר מוחרגים מהניתוח.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "הצבעות על פריטים שהושלמו או בוטלו מוחרגות מהדירוג.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "משתתפים שהצביעו רק על פריטים שהושלמו או בוטלו מוחרגים מהדירוג.",
   },
   ja: {
@@ -224,9 +224,9 @@ export const postActionBarTranslations: Record<
       "アンケートを完了していない参加者の投票は分析から除外されます。",
     surveyParticipantsExplanation:
       "アンケートを完了していない参加者は分析から除外されます。",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "完了およびキャンセルされた項目への投票はランキングから除外されます。",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "完了およびキャンセルされた項目にのみ投票した参加者はランキングから除外されます。",
   },
   ky: {
@@ -244,9 +244,9 @@ export const postActionBarTranslations: Record<
       "Сурамжылоону бүтүрө элек катышуучулардын добуштары анализден чыгарылат.",
     surveyParticipantsExplanation:
       "Сурамжылоону бүтүрө элек катышуучулар анализден чыгарылат.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "Аяктаган жана жокко чыгарылган элементтерге берилген добуштар рейтингден чыгарылат.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "Аяктаган жана жокко чыгарылган элементтерге гана добуш берген катышуучулар рейтингден чыгарылат.",
   },
   ru: {
@@ -264,9 +264,9 @@ export const postActionBarTranslations: Record<
       "Голоса участников, не завершивших опрос, исключены из анализа.",
     surveyParticipantsExplanation:
       "Участники, не завершившие опрос, исключены из анализа.",
-    maxdiffVotesExplanation:
+    prioritizationVotesExplanation:
       "Голоса за завершённые и отменённые элементы исключены из рейтинга.",
-    maxdiffParticipantsExplanation:
+    prioritizationParticipantsExplanation:
       "Участники, голосовавшие только за завершённые и отменённые элементы, исключены из рейтинга.",
   },
 };

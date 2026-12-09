@@ -101,7 +101,6 @@ export const useHomeFeedStore = defineStore("homeFeed", () => {
       try {
         const response = await fetchFeedHead({
           sortAlgorithm,
-          loadPersonalizedData: viewerScope.value.userId !== undefined,
           signal: controller.signal,
         });
         if (
@@ -127,18 +126,6 @@ export const useHomeFeedStore = defineStore("homeFeed", () => {
     }
   }
 
-  function onPopularConversationUpdate(slugIds: string[]): void {
-    const tab = tabs.following;
-    if (tab.baseline === undefined) return;
-    const changed = headChanged({ baseline: tab.baseline, incoming: slugIds });
-    if (viewerScope.value.userId === undefined) {
-      // The public SSE head already answers the public viewer's update check.
-      tab.pending.value = changed;
-    } else if (changed || tab.pending.value) {
-      void hasNewPostCheck("following");
-    }
-  }
-
   return {
     currentHomeFeedTab,
     hasPendingNewTab: computed(() => tabs.new.pending.value),
@@ -147,6 +134,5 @@ export const useHomeFeedStore = defineStore("homeFeed", () => {
     initializeFeedHead,
     confirmFeedHead,
     hasNewPostCheck,
-    onPopularConversationUpdate,
   };
 });

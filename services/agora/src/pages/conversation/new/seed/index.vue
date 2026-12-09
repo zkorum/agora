@@ -31,6 +31,11 @@
         project-context-title-mode="original"
       />
 
+      <ParticipantStatementsSetting
+        v-model="participantStatements"
+        :disabled="isSubmitButtonLoading || isNavigatingAway"
+      />
+
       <!-- GitHub-linked: show read-only preview (items will sync from GitHub) -->
       <div
         v-if="conversationDraft.externalSourceConfig !== null"
@@ -77,12 +82,16 @@
       <!-- Manual: Add Seed Opinions Section -->
       <div v-else class="seed-opinions-section">
         <div class="section-title">
-          {{ isMaxDiffDraft ? t("addMaxDiffItems") : t("addSeedOpinions") }}
+          {{
+            isPrioritizingDraft
+              ? t("addPrioritizationItems")
+              : t("addSeedOpinions")
+          }}
         </div>
         <p class="section-description">
           {{
-            isMaxDiffDraft
-              ? t("maxDiffSeedDescription")
+            isPrioritizingDraft
+              ? t("prioritizationSeedDescription")
               : t("seedOpinionsDescription")
           }}
         </p>
@@ -127,6 +136,7 @@ import BackButton from "src/components/navigation/buttons/BackButton.vue";
 import DefaultMenuBar from "src/components/navigation/header/DefaultMenuBar.vue";
 import NewConversationLayout from "src/components/newConversation/NewConversationLayout.vue";
 import NewConversationRouteGuard from "src/components/newConversation/NewConversationRouteGuard.vue";
+import ParticipantStatementsSetting from "src/components/newConversation/ParticipantStatementsSetting.vue";
 import SeedOpinionEditor from "src/components/newConversation/SeedOpinionEditor.vue";
 import {
   type SeedOpinionsTranslations,
@@ -138,10 +148,9 @@ import { useCreateSurveyAccess } from "src/composables/conversation/useCreateSur
 import type { SeedOpinionCreateFailure } from "src/composables/conversation/usePublishConversationDraft";
 import { usePublishConversationDraft } from "src/composables/conversation/usePublishConversationDraft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import { validateRichTextInput } from "src/shared/richText";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
-import { useMaxDiffApi } from "src/utils/api/maxdiff/maxdiff";
+import { useComparisonApi } from "src/utils/api/comparison/comparison";
 import {
   isHistoryBackToPath,
   navigateBackOrReplace,
@@ -161,17 +170,20 @@ const router = useRouter();
 const { showNotifyMessage } = useNotify();
 
 // Use composable for validation and draft management (with syncToStore: true since we're in create flow)
-const { validateForReview, isDraftModified, resetDraft } = useConversationDraft(
-  { syncToStore: true }
-);
+const {
+  validateForReview,
+  isDraftModified,
+  resetDraft,
+  participantStatements,
+} = useConversationDraft({ syncToStore: true });
 const { conversationDraft } = storeToRefs(useNewPostDraftsStore());
-const isMaxDiffDraft = computed(
+const isPrioritizingDraft = computed(
   () =>
-    conversationDraft.value.conversationType === "ranking" &&
-    conversationDraft.value.rankingMode === "bws"
+    conversationDraft.value.conversationType === "prioritizing" &&
+    conversationDraft.value.prioritizationType === "comparisons"
 );
 
-const { previewGitHubIssues } = useMaxDiffApi();
+const { previewGitHubIssues } = useComparisonApi();
 const { publishConversationDraft } = usePublishConversationDraft();
 const showLoginDialog = ref(false);
 const isSubmitButtonLoading = ref(false);
@@ -272,19 +284,16 @@ function validateSeedOpinions(): boolean {
     return true;
   }
 
-  const validationResults = conversationDraft.value.seedOpinions.map((html) =>
-    validateRichTextInput({ htmlString: html, mode: "opinion" })
-  );
-  const visibleOpinionCount = validationResults.filter(
-    (result) => result.success || result.reason !== "plain_text_empty"
-  ).length;
-
-  if (isMaxDiffDraft.value && visibleOpinionCount < 2) {
-    showNotifyMessage(t("needMinimumForMaxDiff"));
+  if (seedEditor.value?.validate() !== true) return false;
+  if (
+    isPrioritizingDraft.value &&
+    conversationDraft.value.seedOpinions.length < 2
+  ) {
+    showNotifyMessage(t("needMinimumForPrioritization"));
     return false;
   }
 
-  return seedEditor.value?.validate() === true;
+  return true;
 }
 
 function showSeedOpinionFailure(failure: SeedOpinionCreateFailure): void {

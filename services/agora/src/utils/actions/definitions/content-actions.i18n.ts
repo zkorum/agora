@@ -2,7 +2,6 @@ import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 
 export interface ActionsTranslations {
   report: string;
-  muteUser: string;
   delete: string;
   edit: string;
   moderate: string;
@@ -16,11 +15,8 @@ export interface ActionsTranslations {
   openConversation: string;
   closeConversation: string;
   cancel: string;
-  confirm: string;
   confirmDeletePost: string;
   confirmDeleteComment: string;
-  confirmMuteUser: string;
-  confirmGenericAction: string;
 }
 
 export const actionsTranslations: Record<
@@ -29,7 +25,6 @@ export const actionsTranslations: Record<
 > = {
   en: {
     report: "Report",
-    muteUser: "Mute User",
     delete: "Delete",
     edit: "Edit",
     moderate: "Moderate",
@@ -43,16 +38,11 @@ export const actionsTranslations: Record<
     openConversation: "Open Conversation",
     closeConversation: "Close Conversation",
     cancel: "Cancel",
-    confirm: "Confirm",
     confirmDeletePost: "Are you sure you want to delete this conversation?",
     confirmDeleteComment: "Are you sure you want to delete this statement?",
-    confirmMuteUser:
-      "Are you sure you want to mute this user? You won't see their conversations and statements anymore.",
-    confirmGenericAction: "Are you sure you want to perform this action?",
   },
   de: {
     report: "Melden",
-    muteUser: "Benutzer stummschalten",
     delete: "Löschen",
     edit: "Bearbeiten",
     moderate: "Moderieren",
@@ -66,18 +56,12 @@ export const actionsTranslations: Record<
     openConversation: "Diskussion öffnen",
     closeConversation: "Diskussion schließen",
     cancel: "Abbrechen",
-    confirm: "Bestätigen",
     confirmDeletePost:
       "Sind Sie sicher, dass Sie diese Diskussion löschen möchten?",
     confirmDeleteComment: "Möchten Sie diese Aussage wirklich löschen?",
-    confirmMuteUser:
-      "Sind Sie sicher, dass Sie diesen Teilnehmenden stummschalten möchten? Sie werden seine Diskussionen und Aussagen nicht mehr sehen.",
-    confirmGenericAction:
-      "Sind Sie sicher, dass Sie diese Aktion durchführen möchten?",
   },
   hi: {
     report: "शिकायत करें",
-    muteUser: "उपयोगकर्ता को म्यूट करें",
     delete: "हटाएँ",
     edit: "संपादित करें",
     moderate: "मॉडरेट करें",
@@ -91,16 +75,11 @@ export const actionsTranslations: Record<
     openConversation: "चर्चा खोलें",
     closeConversation: "चर्चा बंद करें",
     cancel: "रद्द करें",
-    confirm: "पुष्टि करें",
     confirmDeletePost: "क्या आप इस चर्चा को हटाना चाहते हैं?",
     confirmDeleteComment: "क्या आप इस कथन को हटाना चाहते हैं?",
-    confirmMuteUser:
-      "क्या आप इस उपयोगकर्ता को म्यूट करना चाहते हैं? आप उनकी चर्चाएँ और कथन अब नहीं देखेंगे।",
-    confirmGenericAction: "क्या आप यह कार्रवाई करना चाहते हैं?",
   },
   ar: {
     report: "إبلاغ",
-    muteUser: "كتم المستخدم",
     delete: "حذف",
     edit: "تحرير",
     moderate: "إدارة المحتوى",
@@ -114,16 +93,11 @@ export const actionsTranslations: Record<
     openConversation: "فتح المحادثة",
     closeConversation: "إغلاق المحادثة",
     cancel: "إلغاء",
-    confirm: "تأكيد",
     confirmDeletePost: "هل أنت متأكد أنك تريد حذف هذه المحادثة؟",
     confirmDeleteComment: "هل أنت متأكد أنك تريد حذف هذا المقترح؟",
-    confirmMuteUser:
-      "هل أنت متأكد أنك تريد كتم هذا المستخدم؟ لن ترى محادثاته ومقترحاته بعد الآن.",
-    confirmGenericAction: "هل أنت متأكد أنك تريد تنفيذ هذا الإجراء؟",
   },
   es: {
     report: "Reportar",
-    muteUser: "Silenciar Usuario",
     delete: "Eliminar",
     edit: "Editar",
     moderate: "Moderar",
@@ -137,16 +111,12 @@ export const actionsTranslations: Record<
     openConversation: "Abrir conversación",
     closeConversation: "Cerrar conversación",
     cancel: "Cancelar",
-    confirm: "Confirmar",
     confirmDeletePost: "¿Está seguro de que desea eliminar esta conversación?",
-    confirmDeleteComment: "¿Está seguro de que desea eliminar esta proposición?",
-    confirmMuteUser:
-      "¿Está seguro de que desea silenciar a este usuario? Ya no verá sus conversaciones y proposiciones.",
-    confirmGenericAction: "¿Está seguro de que desea realizar esta acción?",
+    confirmDeleteComment:
+      "¿Está seguro de que desea eliminar esta proposición?",
   },
   fa: {
     report: "گزارش",
-    muteUser: "بی‌صدا کردن کاربر",
     delete: "حذف",
     edit: "ویرایش",
     moderate: "مدیریت محتوا",
@@ -160,16 +130,11 @@ export const actionsTranslations: Record<
     openConversation: "باز کردن گفتگو",
     closeConversation: "بستن گفتگو",
     cancel: "لغو",
-    confirm: "تأیید",
     confirmDeletePost: "آیا مطمئن هستید که می‌خواهید این گفتگو را حذف کنید؟",
     confirmDeleteComment: "آیا مطمئن هستید که می‌خواهید این گزاره را حذف کنید؟",
-    confirmMuteUser:
-      "آیا مطمئن هستید که می‌خواهید این کاربر را بی‌صدا کنید؟ دیگر گفتگوها و گزاره‌های او را نخواهید دید.",
-    confirmGenericAction: "آیا مطمئن هستید که می‌خواهید این عمل را انجام دهید؟",
   },
   he: {
     report: "דיווח",
-    muteUser: "השתקת משתמש",
     delete: "מחק",
     edit: "עריכה",
     moderate: "ניהול תוכן",
@@ -183,16 +148,11 @@ export const actionsTranslations: Record<
     openConversation: "פתיחת שיחה",
     closeConversation: "סגירת שיחה",
     cancel: "ביטול",
-    confirm: "אישור",
     confirmDeletePost: "האם ברצונכם למחוק שיחה זו?",
     confirmDeleteComment: "האם ברצונכם למחוק הצהרה זו?",
-    confirmMuteUser:
-      "האם ברצונכם להשתיק משתמש/ת זה/זו? לא תראו עוד את השיחות וההצהרות שלהם.",
-    confirmGenericAction: "האם ברצונכם לבצע פעולה זו?",
   },
   fr: {
     report: "Signaler",
-    muteUser: "Mettre en Sourdine",
     delete: "Supprimer",
     edit: "Modifier",
     moderate: "Modérer",
@@ -206,17 +166,13 @@ export const actionsTranslations: Record<
     openConversation: "Ouvrir la Conversation",
     closeConversation: "Fermer la Conversation",
     cancel: "Annuler",
-    confirm: "Confirmer",
     confirmDeletePost:
       "Êtes-vous sûr de vouloir supprimer cette conversation ?",
-    confirmDeleteComment: "Êtes-vous sûr de vouloir supprimer cette proposition ?",
-    confirmMuteUser:
-      "Êtes-vous sûr de vouloir mettre cet utilisateur en sourdine ? Vous ne verrez plus ses conversations et propositions.",
-    confirmGenericAction: "Êtes-vous sûr de vouloir effectuer cette action ?",
+    confirmDeleteComment:
+      "Êtes-vous sûr de vouloir supprimer cette proposition ?",
   },
   "zh-Hans": {
     report: "举报",
-    muteUser: "屏蔽用户",
     delete: "删除",
     edit: "编辑",
     moderate: "审核",
@@ -230,15 +186,11 @@ export const actionsTranslations: Record<
     openConversation: "打开对话",
     closeConversation: "关闭对话",
     cancel: "取消",
-    confirm: "确认",
     confirmDeletePost: "您确定要删除此对话吗？",
     confirmDeleteComment: "您确定要删除此意见吗？",
-    confirmMuteUser: "您确定要屏蔽此用户吗？您将不再看到他们的对话和意见。",
-    confirmGenericAction: "您确定要执行此操作吗？",
   },
   "zh-Hant": {
     report: "舉報",
-    muteUser: "屏蔽用戶",
     delete: "刪除",
     edit: "編輯",
     moderate: "審核",
@@ -252,15 +204,11 @@ export const actionsTranslations: Record<
     openConversation: "打開對話",
     closeConversation: "關閉對話",
     cancel: "取消",
-    confirm: "確認",
     confirmDeletePost: "您確定要刪除此對話嗎？",
     confirmDeleteComment: "您確定要刪除此意見嗎？",
-    confirmMuteUser: "您確定要屏蔽此用戶嗎？您將不再看到他們的對話和意見。",
-    confirmGenericAction: "您確定要執行此操作嗎？",
   },
   ja: {
     report: "報告",
-    muteUser: "ユーザーをミュート",
     delete: "削除",
     edit: "編集",
     moderate: "審査",
@@ -274,16 +222,11 @@ export const actionsTranslations: Record<
     openConversation: "会話を開く",
     closeConversation: "会話を閉じる",
     cancel: "キャンセル",
-    confirm: "確認",
     confirmDeletePost: "この会話を削除してもよろしいですか？",
     confirmDeleteComment: "この意見を削除してもよろしいですか？",
-    confirmMuteUser:
-      "このユーザーをミュートしてもよろしいですか？このユーザーの会話や意見は表示されなくなります。",
-    confirmGenericAction: "この操作を実行してもよろしいですか？",
   },
   ky: {
     report: "Кабарлоо",
-    muteUser: "Колдонуучуну тындыруу",
     delete: "Жок кылуу",
     edit: "Түзөтүү",
     moderate: "Модерациялоо",
@@ -297,16 +240,11 @@ export const actionsTranslations: Record<
     openConversation: "Талкууну ачуу",
     closeConversation: "Талкууну жабуу",
     cancel: "Жокко чыгаруу",
-    confirm: "Ырастоо",
     confirmDeletePost: "Бул талкууну жок кылганыңызга ишенесизби?",
     confirmDeleteComment: "Бул пикирди жок кылганыңызга ишенесизби?",
-    confirmMuteUser:
-      "Бул колдонуучуну тындырганыңызга ишенесизби? Анын талкууларын жана пикирлерин көрбөй каласыз.",
-    confirmGenericAction: "Бул аракетти аткарганыңызга ишенесизби?",
   },
   ru: {
     report: "Пожаловаться",
-    muteUser: "Заглушить пользователя",
     delete: "Удалить",
     edit: "Редактировать",
     moderate: "Модерировать",
@@ -320,11 +258,7 @@ export const actionsTranslations: Record<
     openConversation: "Открыть обсуждение",
     closeConversation: "Закрыть обсуждение",
     cancel: "Отмена",
-    confirm: "Подтвердить",
     confirmDeletePost: "Вы уверены, что хотите удалить это обсуждение?",
     confirmDeleteComment: "Вы уверены, что хотите удалить это высказывание?",
-    confirmMuteUser:
-      "Вы уверены, что хотите заглушить этого пользователя? Вы больше не будете видеть его обсуждения и высказывания.",
-    confirmGenericAction: "Вы уверены, что хотите выполнить это действие?",
   },
 };

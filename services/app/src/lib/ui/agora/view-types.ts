@@ -1,0 +1,299 @@
+import type { RadioGroup } from "bits-ui";
+import type { CountryCode } from "libphonenumber-js/min";
+import type { Snippet } from "svelte";
+
+import type { ContentAuthor } from "$logic/agora/content-author.js";
+import type { AnsweredGatheringField } from "$logic/agora/gathering-format.js";
+import type {
+  LinkedConversationSuggestion,
+  LinkedSourceAtPublish,
+} from "$logic/agora/linked-conversation.js";
+import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
+import type { WorkspaceProject } from "$logic/agora/project-creation.js";
+import type { SignInPhone } from "$logic/agora/sign-in-phone.js";
+import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js";
+import type { StatementIdentity } from "$logic/agora/statement-identity.js";
+import type { IconName } from "$ui/shared/view-types.js";
+
+export type ConversationMetric = "participants" | "votes" | "comparisons";
+export type CloseActionMenu = (afterClose?: () => void) => void;
+
+export interface ConversationMethodPanelProps<Value extends string> {
+  title: string;
+  description?: string;
+  actions?: Snippet;
+  items: readonly {
+    value: Value;
+    label: string;
+    description: string;
+    icon: IconName;
+    disabled?: boolean;
+  }[];
+  selected: NoInfer<Value> | undefined;
+  onselect: (value: NoInfer<Value>) => void;
+}
+
+export type ConversationViewKind = "gathering" | "polis" | "prioritizing";
+export type ConversationViewStatus = "draft" | "open" | "closed";
+export type OpinionVoteChoice = "disagree" | "pass" | "agree";
+
+export interface BwsSelection {
+  readonly best?: string;
+  readonly worst?: string;
+}
+
+export interface ParticipationCompletion {
+  title: string;
+  description: string;
+  action?: { label: string; onclick: () => void };
+}
+
+export type ParticipationFooterAction =
+  | { kind: "submit"; label: string; disabled: boolean }
+  | {
+      kind: "button";
+      label: string;
+      activate: ((trigger: HTMLElement) => void) | undefined;
+    }
+  | { kind: "complete"; completion: ParticipationCompletion };
+
+export type QvBallotMode<SubmitInput = HTMLElement> =
+  | {
+      kind: "editing";
+      onsubmit?: (input: SubmitInput) => void;
+    }
+  | {
+      kind: "saved";
+      onsubmit?: (input: SubmitInput) => void;
+      oncancel?: (trigger: HTMLElement) => void;
+      onwithdraw: (trigger: HTMLElement) => void;
+    }
+  | { kind: "closed"; onwithdraw?: (trigger: HTMLElement) => void }
+  | { kind: "submitted"; completion: ParticipationCompletion };
+
+export interface ProjectView {
+  id: string;
+  title: string;
+  description: string;
+  organization: string;
+  coverImageSrc?: string;
+  directoryVisibility?: WorkspaceProject["directoryVisibility"];
+  conversationCount: number;
+  participantCount?: number;
+}
+
+export interface ConversationView {
+  id: string;
+  title: string;
+  description: string;
+  kind: ConversationViewKind;
+  method?: PrioritizationMethod;
+  status: ConversationViewStatus;
+  contentCount: number;
+  voteCount: number;
+  participantCount: number;
+}
+
+export interface OpinionVoteBreakdown {
+  choice: OpinionVoteChoice;
+  label: string;
+  count: number;
+  percentage: number;
+}
+
+export interface OpinionReviewAction {
+  readonly kind: "moderate" | "undo";
+  readonly onopen: (opener: HTMLElement) => void;
+}
+
+export type ParticipantOpinionMenuItem =
+  | { kind: "copy"; link: string }
+  | { kind: "report" | "edit" | "delete"; open: (opener: HTMLElement) => void };
+
+export interface QvAllocationView {
+  id: string;
+  content: string;
+  text: string;
+  votes: number;
+  squarePercent: number;
+  fewerDisabled: boolean;
+  moreDisabled: boolean;
+}
+
+export type WorkspaceNavigationIcon = "folder" | "history" | "explore" | "bell";
+export type WorkspaceNavigationId =
+  "projects" | "history" | "explore" | "notifications";
+export type WorkspaceActive =
+  "home" | "organizations" | WorkspaceNavigationId | { projectSlug: string };
+export type WorkspaceDestination =
+  | { kind: "link"; href: string }
+  | { kind: "action"; onselect: () => void }
+  | { kind: "unavailable" };
+export interface AccountActions {
+  accountSettingsHref?: string;
+  rememberSettingsOpener?: (opener: HTMLElement) => void;
+  organizationsHref?: string;
+  logout?: () => void;
+}
+export interface WorkspaceUser {
+  userId: string;
+  username: string | undefined;
+  email?: string;
+  maskedPhone?: string;
+  spokenLanguages?: SpokenLanguagePreferences;
+  previewActions?: {
+    phoneCountries: readonly CountryCode[];
+    changeUsername: (username: string) => "saved" | "invalid" | "taken";
+    addEmail: (email: string) => boolean;
+    addPhone: (phone: SignInPhone) => boolean;
+  };
+  retryUsername?: () => void;
+}
+
+export interface WorkspaceNavigationItem {
+  id: WorkspaceNavigationId;
+  label: string;
+  badge?: string;
+  icon: WorkspaceNavigationIcon;
+  group: "facilitate" | "participate" | "updates";
+  destination: WorkspaceDestination;
+}
+
+export interface WorkspaceProjectLink {
+  projectSlug: string;
+  label: string;
+  href: string | undefined;
+}
+
+export interface WorkspaceLoginTarget {
+  opener: HTMLElement;
+  // The mobile drawer must release focus before presenting a dialog or toast.
+  afterCheck?: (present: (opener: HTMLElement) => void) => void;
+}
+
+export interface WorkspaceAccountControls {
+  account?: WorkspaceUser;
+  accountStatus?: Snippet<[compact: boolean]>;
+  accountActions?: AccountActions;
+  loadingLoginButton?: HTMLElement;
+  onlogin?: (target: WorkspaceLoginTarget) => void;
+}
+
+export interface WorkspaceNavigationProps extends WorkspaceAccountControls {
+  onsettings: (opener: HTMLElement) => void;
+  navigation: readonly WorkspaceNavigationItem[];
+  active: WorkspaceActive;
+  dir: "ltr" | "rtl";
+  projects?: readonly WorkspaceProjectLink[];
+  oncreateproject?: () => void;
+}
+
+export interface AppShellProps extends WorkspaceNavigationProps {
+  headerStart?: Snippet;
+  headerCenter?: Snippet;
+  header?: Snippet | { actions: Snippet; edits: Snippet };
+  contentRef?: HTMLElement | null;
+  children: Snippet;
+  participant?: boolean;
+  back?: {
+    href: string | undefined;
+    destination: string;
+    activity?: WorkspacePageIdentity["activity"];
+    label: string;
+    onclick?: (event: MouseEvent) => void;
+  };
+  compactPage?: WorkspacePageIdentity;
+}
+
+export interface WorkspacePageIdentity {
+  title: string;
+  activity?:
+    | { kind: Exclude<ConversationViewKind, "prioritizing">; method?: never }
+    | { kind: "prioritizing"; method?: PrioritizationMethod };
+}
+
+export interface WorkspaceSidebarProps extends WorkspaceNavigationProps {
+  collapsed: boolean;
+  projectsExpanded?: boolean;
+  mobile?: boolean;
+  ontoggle: () => void;
+  onfollow: () => void;
+}
+
+export interface ChoiceItem {
+  value: string;
+  content: string;
+  label: string;
+}
+
+export type ReadChoice = (input: {
+  value: string;
+  opener: HTMLElement;
+}) => void;
+
+export interface ChoiceGroupProps {
+  label: string;
+  items: readonly ChoiceItem[];
+  selected: string | undefined;
+  onselect: (value: string | undefined) => void;
+  onread?: ReadChoice;
+  detailsHeader?: Snippet<[id: string]>;
+  disabled?: boolean;
+  rootProps?: Omit<
+    RadioGroup.RootProps,
+    "children" | "value" | "disabled" | "onValueChange" | "ref"
+  >;
+  ref?: RadioGroup.RootProps["ref"];
+}
+
+export interface NotificationItemProps {
+  title: string;
+  href?: string;
+  leading: IconName | { username: string };
+  excerpt?: string;
+  detail?: string;
+  createdAt: string;
+  unread: boolean;
+}
+
+export interface ContentCardProps {
+  author: ContentAuthor;
+  fields: readonly AnsweredGatheringField[];
+  position: { current: number; total: number };
+  onread: (opener: HTMLElement) => void;
+}
+
+export interface OpinionVoteControlsProps {
+  label: string;
+  selected: OpinionVoteChoice | undefined;
+  onvote: ((choice: OpinionVoteChoice) => void) | undefined;
+  disabled?: boolean;
+}
+
+export interface OpinionCardProps extends Omit<
+  OpinionVoteControlsProps,
+  "label"
+> {
+  text: string;
+  identity: StatementIdentity;
+  edited?: boolean;
+  voteBreakdown?: readonly OpinionVoteBreakdown[];
+  visibilityNotice?: "pending" | "hidden";
+  actions?: Snippet;
+}
+
+interface CreditedSource extends Pick<
+  LinkedSourceAtPublish,
+  "title" | "description" | "conversationType"
+> {
+  href?: string;
+}
+
+export interface LinkedConversationPickerOpening {
+  option: LinkedConversationSuggestion;
+  opener: HTMLElement;
+}
+
+export interface LinkedConversationCreditView {
+  source: CreditedSource | undefined;
+}

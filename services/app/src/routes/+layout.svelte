@@ -1,23 +1,43 @@
 <script lang="ts">
-  import "@fontsource-variable/albert-sans";
   import "../app.css";
 
+  import * as m from "#lib/paraglide/messages.js";
+  import { locales, localizeHref } from "#lib/paraglide/runtime.js";
+  import { DEFAULT_OG_IMAGE } from "#lib/seo.js";
   import { page } from "$app/state";
   import Footer from "$components/landing/footer.svelte";
   import Header from "$components/landing/header.svelte";
-  import * as m from "$lib/paraglide/messages.js";
-  import { locales, localizeHref } from "$lib/paraglide/runtime";
-  import { DEFAULT_OG_IMAGE } from "$lib/seo";
 
-  let { children } = $props();
+  import type { LayoutProps } from "./$types.js";
+
+  let { children }: LayoutProps = $props();
 
   const seo = $derived(page.data.seo);
   const isResources = $derived(/\/resources(\/|$)/.test(page.url.pathname));
-  const title = $derived(seo?.title ?? m.meta_title());
+  const isAgora = $derived(page.route.id?.startsWith("/(agora)/") ?? false);
+  const isActivityPreview = $derived(page.route.id === "/activity-preview");
+  const title = $derived(
+    isActivityPreview
+      ? m.activity_preview_title()
+      : (seo?.title ?? m.meta_title()),
+  );
   const description = $derived(seo?.description ?? m.meta_description());
   const ogType = $derived(seo?.ogType ?? "website");
   const ogImage = $derived(seo?.ogImage ?? DEFAULT_OG_IMAGE);
   const ogImageType = $derived(seo?.ogImageType ?? "image/png");
+
+  function skipToContent(event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    const main = document.getElementById("main-content");
+    if (!main) return;
+    // Keep this a focus change, not a navigation (notably on gated routes).
+    event.preventDefault();
+    main.focus({ preventScroll: true });
+    // The workspace scrolls inside main; the public site scrolls the page.
+    main.scrollTo({ top: 0, behavior: "instant" });
+    main.scrollIntoView({ block: "start", behavior: "instant" });
+  }
 </script>
 
 <svelte:head>
@@ -75,15 +95,36 @@
   <link rel="alternate" hreflang="x-default" href={page.url.pathname} />
 </svelte:head>
 
-<div
-  class="
-    flex min-h-screen flex-col font-sans text-foreground
-    {isResources ? 'bg-[#fefeff]' : 'bg-background'}
-  "
->
-  <Header hideOnScroll={true} variant={isResources ? "resources" : "default"} />
-  <main class="flex-1 pt-24">
-    {@render children()}
-  </main>
-  <Footer showFunding={!isResources} />
-</div>
+{#if !isActivityPreview}
+  <a
+    href="#main-content"
+    onclick={skipToContent}
+    class="
+      sr-only
+      focus:not-sr-only focus:fixed focus:inset-s-3 focus:top-3 focus:z-60
+      focus:rounded-md focus:bg-sky-white focus:px-4 focus:py-2
+      focus:font-semibold focus:text-ink-dark focus:outline-2
+      focus:outline-primary-base
+    ">{m.nav_skip_to_content()}</a
+  >
+{/if}
+
+{#if isAgora || isActivityPreview}
+  {@render children()}
+{:else}
+  <div
+    class="
+      flex min-h-screen flex-col font-sans text-foreground
+      {isResources ? 'bg-resource-surface' : 'bg-background'}
+    "
+  >
+    <Header
+      hideOnScroll={true}
+      variant={isResources ? "resources" : "default"}
+    />
+    <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
+      {@render children()}
+    </main>
+    <Footer showFunding={!isResources} />
+  </div>
+{/if}

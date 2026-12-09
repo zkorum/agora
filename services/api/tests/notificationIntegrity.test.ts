@@ -55,7 +55,7 @@ describe("notification persistence invariants", () => {
             password: "postgres",
             max: 4,
         });
-        db = drizzle(client);
+        db = drizzle({ client });
         await client.unsafe(readDbFixtureSql("notification-integrity.sql"));
         await client.unsafe(
             readFileSync(
@@ -182,17 +182,21 @@ describe("notification persistence invariants", () => {
     });
 
     it("rolls back the producer's parent insert when a vote detail fails", async () => {
-        await createVoteNotifications({
-            db,
-            recipientUserIds: [userId],
-            opinionId: 1,
-            conversationId: 1,
-            conversationSlugId: "conv",
-            opinionSlugId: "opinion",
-            opinionContent: "hello",
-            numVotes: 0,
-            isSeed: false,
-        });
+        await expect(
+            db.transaction((tx) =>
+                createVoteNotifications({
+                    db: tx,
+                    recipientUserIds: [userId],
+                    opinionId: 1,
+                    conversationId: 1,
+                    conversationSlugId: "conv",
+                    opinionSlugId: "opinion",
+                    opinionContent: "hello",
+                    numVotes: 0,
+                    isSeed: false,
+                }),
+            ),
+        ).rejects.toThrow();
         expect(await db.select().from(notificationTable)).toHaveLength(0);
         expect(
             await db.select().from(notificationOpinionVoteTable),
@@ -200,17 +204,19 @@ describe("notification persistence invariants", () => {
     });
 
     it("persists producer vote fields from the same notification content", async () => {
-        await createVoteNotifications({
-            db,
-            recipientUserIds: [userId],
-            opinionId: 1,
-            conversationId: 1,
-            conversationSlugId: "conv",
-            opinionSlugId: "opinion",
-            opinionContent: "hello",
-            numVotes: 5,
-            isSeed: true,
-        });
+        await db.transaction((tx) =>
+            createVoteNotifications({
+                db: tx,
+                recipientUserIds: [userId],
+                opinionId: 1,
+                conversationId: 1,
+                conversationSlugId: "conv",
+                opinionSlugId: "opinion",
+                opinionContent: "hello",
+                numVotes: 5,
+                isSeed: true,
+            }),
+        );
         expect(await db.select().from(notificationTable)).toHaveLength(1);
         expect(
             await db

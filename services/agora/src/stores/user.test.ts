@@ -43,7 +43,6 @@ function createProfile(): GetUserProfileResponse {
     isSiteOrgAdmin: true,
     username: "account-a",
     organizationList: [],
-    verifiedEventTickets: [],
   };
 }
 
@@ -122,14 +121,26 @@ describe("user profile loading and account isolation", () => {
     expect(mocks.fetchUserComments).toHaveBeenCalledTimes(1);
   });
 
+  it("discards a late profile activity read after source invalidation without clearing account metadata", async () => {
+    const response = createDeferred<null>();
+    mocks.fetchUserComments.mockReturnValueOnce(response.promise);
+    const store = useUserStore();
+    const loading = store.loadUserProfile();
+    await vi.waitFor(() => expect(store.profileData.dataLoaded).toBe(true));
+    store.invalidateActivity({ refresh: false });
+    response.resolve(null);
+    await loading;
+    expect(store.profileData.commentsLoadFailed).toBe(false);
+    expect(store.profileData.userName).toBe("account-a");
+    expect(mocks.fetchUserComments).toHaveBeenCalledTimes(1);
+  });
+
   it("creates fresh defaults when clearing an account", () => {
     const userStore = useUserStore();
     const previous = userStore.profileData;
-    userStore.addVerifiedTicket("devconnect-2025");
 
     userStore.clearProfileData();
 
-    expect(userStore.profileData.verifiedEventTickets).toEqual([]);
     expect(userStore.profileData.userPostList).not.toBe(previous.userPostList);
     expect(userStore.profileData.userCommentList).not.toBe(
       previous.userCommentList

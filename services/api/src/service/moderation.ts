@@ -6,7 +6,7 @@ import {
 } from "@/shared-backend/schema.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { useCommonComment, useCommonPost } from "./common.js";
+import { useCommonPost } from "./common.js";
 import type {
     OpinionModerationAction,
     ConversationModerationAction,
@@ -14,11 +14,16 @@ import type {
     ConversationModerationProperties,
     ModerationReason,
 } from "@/shared/types/zod.js";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
 import { cancelPendingOpinionTranslationWorkForOpinion } from "@/shared-backend/contentTranslationWork.js";
+import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
+import { hasProjectCapability } from "./projectAccess.js";
+import { siteModeratorViewerCondition } from "./moderationVisibility.js";
+import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 
 interface ModerateByPostSlugIdProps {
     postSlugId: string;
@@ -85,7 +90,56 @@ interface ModerateByCommentSlugIdProps {
     moderationReason: ModerationReason;
     moderationExplanation: string;
     userId: string;
-    isSiteModerator: boolean;
+}
+
+async function requireOpinionModerationAccess({
+    db,
+    commentSlugId,
+    userId,
+    lock,
+}: {
+    db: PostgresJsDatabase;
+    commentSlugId: string;
+    userId: string;
+    lock: boolean;
+}) {
+    const query = db
+        .select({
+            conversationId: conversationTable.id,
+            projectId: conversationTable.projectId,
+            isSiteModerator: siteModeratorViewerCondition({ db, userId }),
+            opinionId: opinionTable.id,
+        })
+        .from(conversationTable)
+        .innerJoin(
+            opinionTable,
+            eq(opinionTable.conversationId, conversationTable.id),
+        )
+        .where(
+            and(
+                eq(opinionTable.slugId, commentSlugId),
+                isNotNull(opinionTable.currentContentId),
+                readableAnalysisConversationCondition(db),
+            ),
+        );
+    const scopes = await (lock
+        ? query.for("no key update", { of: conversationTable })
+        : query);
+    const scope = scopes.at(0);
+    if (scope === undefined) throw httpErrors.notFound("Statement not found");
+    if (
+        !scope.isSiteModerator &&
+        !(await hasProjectCapability({
+            db,
+            userId,
+            projectId: scope.projectId,
+            capability: "conversation_moderate",
+        }))
+    )
+        throw httpErrors.unauthorized(
+            "User is not authorized to moderate this conversation",
+        );
+    return scope;
 }
 
 export async function moderateByCommentSlugId({
@@ -95,16 +149,19 @@ export async function moderateByCommentSlugId({
     userId,
     moderationExplanation,
     moderationAction,
-    isSiteModerator,
 }: ModerateByCommentSlugIdProps) {
-    const { getOpinionMetadataFromOpinionSlugId } = useCommonComment();
-    const { opinionId, conversationId } =
-        await getOpinionMetadataFromOpinionSlugId({
-            db: db,
-            opinionSlugId: commentSlugId,
-        });
-
-    await db.transaction(async (tx) => {
+    await getPrimaryDatabase(db).transaction(async (tx) => {
+        const { opinionId, conversationId, isSiteModerator } =
+            await requireOpinionModerationAccess({
+                db: tx,
+                commentSlugId,
+                userId,
+                lock: true,
+            });
+        if (moderationAction === "hide" && !isSiteModerator)
+            throw httpErrors.forbidden(
+                "Only site moderators can hide opinions",
+            );
         const now = nowZeroMs();
         const moderationRows = await tx
             .select({
@@ -151,13 +208,17 @@ export async function moderateByCommentSlugId({
                 moderationReason: moderationReason,
                 moderationExplanation: moderationExplanation,
             });
+        }
 
-            // Reconcile counters (automatically enqueues math update)
-            // Moderation affects opinionCount, voteCount, and participantCount
+        if (existingModeration?.moderationAction !== moderationAction) {
+            // A cached statement or moderation-history entry can change
+            // visibility before either Closing or Live finishes recalculating.
+            await queueSourceInvalidationEvent(tx);
             await scheduleConversationAnalysisRefresh({
                 db: tx,
                 conversationId,
                 log,
+                moderationChanged: true,
             });
         }
 
@@ -224,6 +285,7 @@ export async function fetchModerationReportByPostSlugId({
 }
 
 interface FetchModerationReportByCommentSlugIdProps {
+    userId: string;
     commentSlugId: string;
     db: PostgresJsDatabase;
 }
@@ -231,8 +293,16 @@ interface FetchModerationReportByCommentSlugIdProps {
 export async function fetchModerationReportByCommentSlugId({
     db,
     commentSlugId,
+    userId,
 }: FetchModerationReportByCommentSlugIdProps): Promise<OpinionModerationProperties> {
-    const moderationTableResponse = await db
+    const primary = getPrimaryDatabase(db);
+    await requireOpinionModerationAccess({
+        db: primary,
+        commentSlugId,
+        userId,
+        lock: false,
+    });
+    const moderationTableResponse = await primary
         .select({
             moderationAction: opinionModerationTable.moderationAction,
             moderationReason: opinionModerationTable.moderationReason,
@@ -253,8 +323,11 @@ export async function fetchModerationReportByCommentSlugId({
             and(
                 eq(opinionTable.slugId, commentSlugId),
                 isNotNull(opinionTable.currentContentId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
+                readableAnalysisConversationCondition(primary),
+                or(
+                    eq(opinionModerationTable.moderationAction, "move"),
+                    siteModeratorViewerCondition({ db: primary, userId }),
+                ),
                 isNull(opinionModerationTable.deletedAt),
             ),
         );
@@ -312,27 +385,22 @@ export async function withdrawModerationReportByPostSlugId({
 interface WithdrawModerationReportByCommentSlugIdProps {
     commentSlugId: string;
     db: PostgresJsDatabase;
-    isSiteModerator: boolean;
+    userId: string;
 }
 
 export async function withdrawModerationReportByCommentSlugId({
     db,
     commentSlugId,
-    isSiteModerator,
+    userId,
 }: WithdrawModerationReportByCommentSlugIdProps) {
-    const { getCommentIdFromCommentSlugId } = useCommonComment();
-    const commentId = await getCommentIdFromCommentSlugId({
-        db: db,
-        commentSlugId: commentSlugId,
-    });
-
-    const { getOpinionMetadataFromOpinionSlugId } = useCommonComment();
-    const { conversationId } = await getOpinionMetadataFromOpinionSlugId({
-        db,
-        opinionSlugId: commentSlugId,
-    });
-
-    await db.transaction(async (tx) => {
+    await getPrimaryDatabase(db).transaction(async (tx) => {
+        const { opinionId, conversationId, isSiteModerator } =
+            await requireOpinionModerationAccess({
+                db: tx,
+                commentSlugId,
+                userId,
+                lock: true,
+            });
         const moderationRows = await tx
             .select({
                 id: opinionModerationTable.id,
@@ -341,7 +409,7 @@ export async function withdrawModerationReportByCommentSlugId({
             .from(opinionModerationTable)
             .where(
                 and(
-                    eq(opinionModerationTable.opinionId, commentId),
+                    eq(opinionModerationTable.opinionId, opinionId),
                     isNull(opinionModerationTable.deletedAt),
                 ),
             )
@@ -379,12 +447,14 @@ export async function withdrawModerationReportByCommentSlugId({
             );
         }
 
+        await queueSourceInvalidationEvent(tx);
         // Reconcile counters (automatically enqueues math update)
         // Removing moderation affects opinionCount, voteCount, and participantCount
         await scheduleConversationAnalysisRefresh({
             db: tx,
             conversationId,
             log,
+            moderationChanged: true,
         });
     });
 }

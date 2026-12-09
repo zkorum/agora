@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadTurnstile } from "./turnstile";
+import { loadTurnstile } from "src/shared/browser/turnstile";
 
 afterEach(() => {
   vi.unstubAllGlobals();

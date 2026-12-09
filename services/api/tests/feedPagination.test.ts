@@ -22,7 +22,6 @@ import {
     projectOrganizationOwnershipTable,
     projectTable,
     rankingConversationConfigTable,
-    userMutePreferenceTable,
     userTable,
 } from "../src/shared-backend/schema.js";
 import {
@@ -64,7 +63,8 @@ describe("server-owned feed pagination", () => {
             username: "postgres",
             password: "postgres",
         });
-        db = drizzle(client, {
+        db = drizzle({
+            client,
             logger: {
                 logQuery: (query) => {
                     queries.push(query);
@@ -82,7 +82,7 @@ describe("server-owned feed pagination", () => {
     beforeEach(async () => {
         await client.unsafe(`TRUNCATE "conversation", "conversation_content", "conversation_view_snapshot", "conversation_moderation",
             "polis_conversation_config", "ranking_conversation_config", "ranking_conversation_stats_snapshot",
-            "project", "project_organization_ownership", "organization", "user", "user_mute_preference" RESTART IDENTITY CASCADE`);
+            "project", "project_organization_ownership", "organization", "user" RESTART IDENTITY CASCADE`);
         await db.insert(userTable).values([
             { id: viewerId, username: "viewer" },
             { id: authorId, username: "author" },
@@ -136,7 +136,7 @@ describe("server-owned feed pagination", () => {
         slugId: string;
         projectId?: number;
         votes?: number;
-        type?: "polis" | "ranking";
+        type?: "polis" | "prioritizing";
         snapshot?: boolean;
         createdAt?: Date;
     }): Promise<number> {
@@ -162,7 +162,9 @@ describe("server-owned feed pagination", () => {
                 projectId,
                 conversationType: type,
                 polisConfigId: type === "polis" ? config.id : null,
-                rankingConfigId: type === "ranking" ? config.id : null,
+                rankingConfigId: type === "prioritizing" ? config.id : null,
+                prioritizationType:
+                    type === "prioritizing" ? "comparisons" : undefined,
                 createdAt: rowCreatedAt,
                 lastReactedAt: rowCreatedAt,
             })
@@ -383,28 +385,37 @@ describe("server-owned feed pagination", () => {
     });
 
     it.each(["new", "following"] as const)(
-        "applies visibility and mutes before limiting %s pages and head checks",
+        "applies visibility before limiting %s pages and head checks",
         async (sortAlgorithm) => {
             const request: FetchFeedRequest =
                 sortAlgorithm === "new"
                     ? { sortAlgorithm, cursor: null }
                     : { sortAlgorithm, cursor: null };
-            const mutedProject = await addProject({
-                slug: "muted",
+            const personalProject = await addProject({
+                slug: "personal",
                 personalUserId: authorId,
             });
             const deletedProject = await addProject({ slug: "deleted" });
+            const unlistedProject = await addProject({ slug: "link-only" });
             await db
                 .update(projectTable)
                 .set({ deletedAt: new Date() })
                 .where(eq(projectTable.id, deletedProject));
+            await db
+                .update(projectTable)
+                .set({ directoryVisibility: "unlisted" })
+                .where(eq(projectTable.id, unlistedProject));
             await addConversation({
-                slugId: "muted001",
-                projectId: mutedProject,
+                slugId: "listed01",
+                projectId: personalProject,
             });
             await addConversation({
                 slugId: "project1",
                 projectId: deletedProject,
+            });
+            await addConversation({
+                slugId: "unlist01",
+                projectId: unlistedProject,
             });
             await addConversation({ slugId: "nosnap01", snapshot: false });
             const hidden = await addConversation({ slugId: "hidden01" });
@@ -429,23 +440,20 @@ describe("server-owned feed pagination", () => {
                 moderationAction: "lock",
                 moderationReason: "spam",
             });
-            await db
-                .insert(userMutePreferenceTable)
-                .values({ sourceUserId: viewerId, targetUserId: authorId });
             const first = await page({
                 request,
                 viewer: viewerId,
             });
             expect(first.feedItemList).toHaveLength(FEED_PAGE_SIZE);
-            expect(slugs(first)).toEqual(
-                Array.from(
-                    { length: 20 },
+            expect(slugs(first)).toEqual([
+                "listed01",
+                ...Array.from(
+                    { length: FEED_PAGE_SIZE - 1 },
                     (_, index) => `feed${String(44 - index).padStart(4, "0")}`,
                 ),
-            );
+            ]);
             const head = await fetchFeedHead({
                 db,
-                viewerId,
                 sortAlgorithm,
             });
             expect(head.topConversationSlugIdList).toEqual(
@@ -454,7 +462,7 @@ describe("server-owned feed pagination", () => {
             const anonymous = await page({
                 request,
             });
-            expect(slugs(anonymous)).toContain("muted001");
+            expect(slugs(anonymous)).toEqual(slugs(first));
         },
     );
 
@@ -502,7 +510,6 @@ describe("server-owned feed pagination", () => {
             expect(slugs(await page({ request }))).not.toContain("owner001");
             const head = await fetchFeedHead({
                 db,
-                viewerId: undefined,
                 sortAlgorithm,
             });
             expect(head.topConversationSlugIdList).not.toContain("owner001");
@@ -532,7 +539,7 @@ describe("server-owned feed pagination", () => {
         const ranking = await addConversation({
             slugId: "ranking1",
             votes: 10_000,
-            type: "ranking",
+            type: "prioritizing",
         });
         await db
             .update(rankingConversationConfigTable)
@@ -552,7 +559,6 @@ describe("server-owned feed pagination", () => {
             .where(eq(conversationTable.id, ranking));
         const head = await fetchFeedHead({
             db,
-            viewerId: undefined,
             sortAlgorithm: "following",
         });
         expect(head.topConversationSlugIdList[0]).toBe("feed0044");
@@ -561,7 +567,6 @@ describe("server-owned feed pagination", () => {
     it("checks the head with one bounded metadata-only query", async () => {
         const head = await fetchFeedHead({
             db,
-            viewerId: undefined,
             sortAlgorithm: "following",
         });
         expect(head.topConversationSlugIdList).toHaveLength(10);

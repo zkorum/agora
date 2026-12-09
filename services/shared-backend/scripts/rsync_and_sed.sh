@@ -69,4 +69,9 @@ if [ -d "$SERVICES_DIR/load-testing" ]; then
     add_warning_headers "$LOAD_TEST_TARGET"
 fi
 
+DELETION_TARGET="$SERVICES_DIR/deletion-worker/src/shared-backend"
+mkdir -p "$DELETION_TARGET"
+rsync -a "$SHARED_BACKEND_DIR/src/schema.ts" "$DELETION_TARGET/"
+add_warning_headers "$DELETION_TARGET"
+
 echo "Shared-backend sync complete."

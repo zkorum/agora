@@ -2,152 +2,67 @@ import type { RankingItemDisplayedContent } from "src/shared/types/zod";
 import { describe, expect, it } from "vitest";
 
 import {
+  getRankingItemDisplayHtml,
   resolveRankingItemDisplayedContent,
-  resolveRankingItemDisplayText,
 } from "./rankingItemDisplayText";
 import type { RankingItemContentTranslationPreview } from "./useContentTranslationPreview";
 
-const translatedDisplayContent: RankingItemDisplayedContent = {
+const original = { content: "<p>Original</p><p>Description</p>" };
+const translated = { content: "<p>Traduit</p><p>Détails</p>" };
+const displayContent = {
   sourceVersion: "00000000-0000-4000-8000-000000000001",
   status: "available",
   mode: "translated",
-  content: {
-    title: "Translated title",
-    bodyHtml: "<p>Translated body</p>",
-  },
+  content: translated,
   translationControl: {
     status: "completed",
     sourceLanguageLabel: "English",
     alternateMode: "original",
     canRequestAlternate: true,
   },
-};
+} satisfies RankingItemDisplayedContent;
 
-const originalDisplayContent: RankingItemDisplayedContent = {
-  sourceVersion: "00000000-0000-4000-8000-000000000002",
-  status: "available",
+const preview = {
+  isAvailable: true,
+  isLoadingInitialTranslation: false,
   mode: "original",
-  content: {
-    title: "Original title",
-    bodyHtml: "<p>Original body</p>",
-  },
-  translationControl: {
-    status: "not_requested",
-    sourceLanguageLabel: "English",
-    alternateMode: "translated",
-    canRequestAlternate: true,
-  },
-};
+  sourceLanguageLabel: "English",
+  translationStatus: "completed",
+  originalContent: undefined,
+  translatedContent: translated,
+} satisfies RankingItemContentTranslationPreview;
 
-function preview(
-  values: Pick<
-    RankingItemContentTranslationPreview,
-    "mode" | "originalContent" | "translatedContent"
-  >
-): RankingItemContentTranslationPreview {
-  return {
-    isAvailable: true,
-    isLoadingInitialTranslation: false,
-    sourceLanguageLabel: "English",
-    translationStatus: "completed",
-    ...values,
-  };
-}
-
-describe("resolveRankingItemDisplayText", () => {
-  it("uses the fetched original variant when translated content was displayed initially", () => {
-    const result = resolveRankingItemDisplayText({
-      displayContent: translatedDisplayContent,
-      translationPreview: preview({
-        mode: "original",
-        originalContent: {
-          title: "Original title",
-          bodyHtml: "<p>Original body</p>",
-        },
-        translatedContent: {
-          title: "Translated title",
-          bodyHtml: "<p>Translated body</p>",
-        },
-      }),
-    });
-
-    expect(result).toEqual({
-      title: "Original title",
-      body: "<p>Original body</p>",
-    });
-  });
-
-  it("does not present translated content as original while the original loads", () => {
-    const result = resolveRankingItemDisplayText({
-      displayContent: translatedDisplayContent,
-      translationPreview: preview({
-        mode: "original",
-        originalContent: undefined,
-        translatedContent: {
-          title: "Translated title",
-          bodyHtml: "<p>Translated body</p>",
-        },
-      }),
-    });
-
-    expect(result).toEqual({ title: "", body: null });
-  });
-
-  it("keeps original content visible while a translation loads", () => {
-    const result = resolveRankingItemDisplayText({
-      displayContent: originalDisplayContent,
-      translationPreview: preview({
-        mode: "original",
-        originalContent: undefined,
-        translatedContent: undefined,
-      }),
-    });
-
-    expect(result).toEqual({
-      title: "Original title",
-      body: "<p>Original body</p>",
-    });
-  });
-});
-
-describe("resolveRankingItemDisplayedContent", () => {
-  it("materializes the locally selected original for downstream dialogs", () => {
+describe("ranking item display", () => {
+  it("carries the selected document and switch direction into downstream dialogs", () => {
     const result = resolveRankingItemDisplayedContent({
-      displayContent: translatedDisplayContent,
-      translationPreview: preview({
-        mode: "original",
-        originalContent: {
-          title: "Original title",
-          bodyHtml: "<p>Original body</p>",
-        },
-        translatedContent: {
-          title: "Translated title",
-          bodyHtml: "<p>Translated body</p>",
-        },
-      }),
+      displayContent,
+      translationPreview: { ...preview, originalContent: original },
     });
-
+    expect(getRankingItemDisplayHtml(result)).toBe(original.content);
     expect(result).toMatchObject({
-      status: "available",
       mode: "original",
-      content: {
-        title: "Original title",
-        bodyHtml: "<p>Original body</p>",
-      },
       translationControl: { alternateMode: "translated" },
     });
   });
 
-  it("does not expose stale content while the selected variant loads", () => {
+  it("does not present the translation as original while the original is loading", () => {
     const result = resolveRankingItemDisplayedContent({
-      displayContent: translatedDisplayContent,
-      translationPreview: preview({
-        mode: "original",
-        originalContent: undefined,
-        translatedContent: translatedDisplayContent.content,
-      }),
+      displayContent,
+      translationPreview: preview,
     });
-
     expect(result).toBeUndefined();
+    expect(getRankingItemDisplayHtml(result)).toBe("");
+  });
+
+  it("keeps an already displayed original visible while loading", () => {
+    const result = resolveRankingItemDisplayedContent({
+      displayContent: {
+        ...displayContent,
+        mode: "original",
+        content: original,
+      },
+      translationPreview: preview,
+    });
+    expect(getRankingItemDisplayHtml(result)).toBe(original.content);
   });
 });

@@ -1,4 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { withdrawProjectSurveyResponse } from "../src/service/participantProjectSurvey.js";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -18,6 +20,8 @@ import {
     conversationTable,
     polisConversationConfigTable,
     projectTable,
+    projectSurveyRevisionTable,
+    projectSurveyQuestionIdentityTable,
     rankingConversationConfigTable,
     opinionTable,
     opinionContentTable,
@@ -92,7 +96,8 @@ describe("optional choice text persistence", () => {
             username: "postgres",
             password: "postgres",
         });
-        db = drizzle(client, {
+        db = drizzle({
+            client,
             logger: {
                 logQuery: (query) => {
                     queries.push(query);
@@ -105,17 +110,19 @@ describe("optional choice text persistence", () => {
             "V0089.1__separate_ranking_scoring_invalidations.sql",
             "V0105__exclude_survey_annotations_from_scoring.sql",
         ]) {
-            await db.execute(
-                sql.raw(
-                    readFileSync(
-                        new URL(
-                            `../database/flyway/${migration}`,
-                            import.meta.url,
-                        ),
-                        "utf8",
-                    ),
-                ),
-            );
+            // The fixture uses current table names, not the pre-rename schema.
+            const scoringTriggers = readFileSync(
+                new URL(`../database/flyway/${migration}`, import.meta.url),
+                "utf8",
+            )
+                .replaceAll("maxdiff_result_id", "comparison_response_id")
+                .replaceAll("maxdiff_result", "comparison_response")
+                .replaceAll("maxdiff_comparison", "comparison_answer")
+                .replaceAll(
+                    "conversation.conversation_type = 'ranking'",
+                    "conversation.prioritization_type = 'comparisons'",
+                );
+            await db.execute(sql.raw(scoringTriggers));
         }
     }, 120_000);
 
@@ -177,6 +184,7 @@ describe("optional choice text persistence", () => {
             conversationId,
             conversationType: "polis",
             rankingMode: null,
+            participationMode: "account_required",
         });
     });
 
@@ -184,21 +192,20 @@ describe("optional choice text persistence", () => {
         questionCount = 1,
         allowsText = false,
         maxSelections = 1,
-        isOptional = false,
+        optionalQuestion = false,
     }: {
         questionCount?: number;
         allowsText?: boolean;
         maxSelections?: number;
-        isOptional?: boolean;
+        optionalQuestion?: boolean;
     } = {}) {
         const { setSurveyConfigForConversation } = await surveyModulePromise;
         const surveyConfig: SurveyConfig = {
-            isOptional,
             questions: Array.from({ length: questionCount }, (_, index) => ({
                 questionType: "choice",
                 choiceDisplay: "list",
                 questionText: `Question ${String(index + 1)}`,
-                isRequired: true,
+                isRequired: !optionalQuestion,
                 isPublicAggregateSuppressionEnabled: false,
                 displayOrder: index,
                 constraints: {
@@ -268,13 +275,268 @@ describe("optional choice text persistence", () => {
     }
 
     async function loadState() {
-        const { loadSurveyParticipantState } = await surveyModulePromise;
+        const { loadSurveyParticipantState, getActiveSurveyConfigRecord } =
+            await surveyModulePromise;
         return await loadSurveyParticipantState({
             db,
             conversationId,
             participantId,
+            activeSurveyConfig: await getActiveSurveyConfigRecord({
+                db,
+                conversationId,
+            }),
         });
     }
+
+    it("checks an unconfigured activity with one primary SELECT", async () => {
+        const { getSurveyParticipationStatus } = await surveyModulePromise;
+        const replica = vi.fn(() => db);
+        queries.length = 0;
+        const result = await getSurveyParticipationStatus({
+            db: withReplicas(db, [db], replica),
+            conversationSlugId,
+            participantId,
+        });
+        expect(result).toMatchObject({
+            surveyGate: { canParticipate: true, status: "no_survey" },
+            routeResolution: { kind: "none" },
+        });
+        expect(
+            queries.filter((query) => query.startsWith("select ")),
+        ).toHaveLength(1);
+        expect(replica).not.toHaveBeenCalled();
+    });
+
+    it("rejects a pending save if its owner retires while it waits", async () => {
+        await configure();
+        const { question, first } = await firstQuestion();
+        let pending: Promise<unknown> | undefined;
+        await db.transaction(async (tx) => {
+            await tx
+                .update(userTable)
+                .set({ isDeleted: true })
+                .where(eq(userTable.id, participantId));
+            queries.length = 0;
+            pending = expect(
+                save({
+                    questionSlugId: question.slugId,
+                    expectedQuestionSemanticVersion: 1,
+                    knownSurveyRevision: 1,
+                    answer: {
+                        questionType: "choice",
+                        optionSlugIds: [first.slugId],
+                    },
+                }),
+            ).rejects.toMatchObject({ statusCode: 401 });
+            await vi.waitFor(() =>
+                expect(
+                    queries.some(
+                        (query) =>
+                            query.includes('from "user"') &&
+                            query.includes("for no key update"),
+                    ),
+                ).toBe(true),
+            );
+        });
+        await pending;
+        expect(await db.select().from(surveyResponseTable)).toHaveLength(0);
+    });
+
+    it("resumes one project-first walkthrough and withdraws each scope independently", async () => {
+        const {
+            fetchSurveyForm,
+            getSurveyParticipationStatus,
+            withdrawSurveyResponse,
+        } = await surveyModulePromise;
+        const project = (
+            await db.select({ id: projectTable.id }).from(projectTable)
+        ).at(0);
+        if (!project) throw new Error("Missing project");
+        const questionId = randomUUID();
+        const options = ["Yes", "No"].map((label) => ({
+            id: randomUUID(),
+            label,
+        }));
+        await db.insert(projectSurveyRevisionTable).values({
+            projectId: project.id,
+            revision: 1,
+            definition: {
+                questions: [
+                    {
+                        id: questionId,
+                        prompt: "Project question",
+                        required: false,
+                        multiple: false,
+                        minSelections: 1,
+                        isPublicAggregateSuppressionEnabled: true,
+                        options,
+                    },
+                ],
+            },
+        });
+        await db
+            .insert(projectSurveyQuestionIdentityTable)
+            .values({ projectId: project.id, questionId });
+        const [otherPolis] = await db
+            .insert(polisConversationConfigTable)
+            .values({})
+            .returning({ id: polisConversationConfigTable.id });
+        if (!otherPolis) throw new Error("Missing second configuration");
+        const other = (
+            await db
+                .insert(conversationTable)
+                .values({
+                    projectId: project.id,
+                    slugId: "survey02",
+                    polisConfigId: otherPolis.id,
+                })
+                .returning({ id: conversationTable.id })
+        ).at(0);
+        if (!other) throw new Error("Missing second activity");
+        const otherStatus = () =>
+            getSurveyParticipationStatus({
+                db,
+                conversationId: other.id,
+                participantId,
+            });
+        const scopeStatus = () =>
+            getSurveyParticipationStatus({ db, conversationId, participantId });
+        await configure({ optionalQuestion: true });
+        const form = await fetchSurveyForm({
+            db,
+            conversationSlugId,
+            participantId,
+        });
+        expect(form.questions.map((q) => q.scope)).toEqual([
+            "project",
+            "activity",
+        ]);
+        const [first, second] = form.questions;
+        const selected = options.at(0);
+        if (!first || !second || !selected)
+            throw new Error("Missing survey fixture questions");
+        expect((await scopeStatus()).routeResolution).toEqual({
+            kind: "question",
+            questionSlugId: first.questionSlugId,
+        });
+        const submit = (
+            q: typeof first,
+            answer: SurveyAnswerSubmission | null,
+        ) =>
+            save({
+                questionSlugId: q.questionSlugId,
+                expectedQuestionSemanticVersion: q.currentSemanticVersion,
+                knownSurveyRevision: form.currentRevision,
+                answer,
+            });
+        const saved = Dto.surveyAnswerSaveResponse.parse(
+            await submit(first, {
+                questionType: "choice",
+                optionSlugIds: [selected.id],
+            }),
+        );
+        expect(saved).toMatchObject({
+            success: true,
+            justCompleted: false,
+            routeResolution: {
+                kind: "question",
+                questionSlugId: second.questionSlugId,
+            },
+        });
+        expect((await otherStatus()).surveyGate.canParticipate).toBe(true);
+        const stranger = randomUUID();
+        await db
+            .insert(userTable)
+            .values({ id: stranger, username: "other-surveyor" });
+        await withdrawProjectSurveyResponse({
+            db,
+            projectId: project.id,
+            userId: stranger,
+            now,
+        });
+        expect(
+            (
+                await getSurveyParticipationStatus({
+                    db,
+                    conversationId,
+                    participantId: stranger,
+                })
+            ).routeResolution,
+        ).toEqual({ kind: "question", questionSlugId: first.questionSlugId });
+        expect((await otherStatus()).surveyGate.canParticipate).toBe(true);
+        expect(await submit(second, null)).toMatchObject({
+            success: true,
+            justCompleted: true,
+            participationStatus: { status: "ready" },
+        });
+        const common = {
+            db,
+            conversationSlugId,
+            now,
+            skipEmailUpdateConsent: true,
+            getEmailUpdateOnboardingAction: async () => undefined,
+        };
+        const withdrawn = await withdrawSurveyResponse({
+            ...common,
+            didWrite: "did:test:survey",
+            userAgent: "Vitest",
+            currentDisplayLanguage: "en",
+        });
+        expect(withdrawn).toMatchObject({
+            success: true,
+            recovery: {
+                routeResolution: {
+                    kind: "question",
+                    questionSlugId: second.questionSlugId,
+                },
+            },
+        });
+        expect((await otherStatus()).surveyGate.canParticipate).toBe(true);
+        await submit(second, null);
+        await withdrawProjectSurveyResponse({
+            ...common,
+            userId: participantId,
+            projectId: project.id,
+        });
+        expect(
+            await fetchSurveyForm({ db, conversationSlugId, participantId }),
+        ).toMatchObject({
+            questions: [
+                { isPassed: false, isCurrentAnswerValid: false },
+                { isPassed: true },
+            ],
+        });
+        expect((await otherStatus()).surveyGate.canParticipate).toBe(false);
+        expect(await submit(first, null)).toMatchObject({
+            success: true,
+            justCompleted: true,
+            participationStatus: { status: "ready" },
+        });
+        expect((await otherStatus()).surveyGate.canParticipate).toBe(true);
+        const inActivity = await withdrawSurveyResponse({
+            ...common,
+            projectId: project.id,
+            expectedForm: {
+                surveyConfigId: form.surveyConfigId,
+                currentRevision: form.currentRevision,
+            },
+            didWrite: "did:test:survey",
+            userAgent: "Vitest",
+            currentDisplayLanguage: "en",
+        });
+        expect(
+            Dto.projectSurveyResponseWithdrawResponse.parse(inActivity),
+        ).toMatchObject({
+            success: true,
+            recovery: {
+                routeResolution: {
+                    kind: "question",
+                    questionSlugId: first.questionSlugId,
+                },
+            },
+        });
+        expect((await otherStatus()).surveyGate.canParticipate).toBe(false);
+    });
 
     async function editSurvey(
         transform: (config: SurveyConfig) => SurveyConfig | null,
@@ -307,14 +569,14 @@ describe("optional choice text persistence", () => {
 
     it.each([false, true])(
         "rejects a draft from older wording without invalidating optional saved answers (optional=%s)",
-        async (isOptional) => {
-            await configure({ isOptional });
+        async (optionalQuestion) => {
+            await configure({ optionalQuestion });
             const { question, first } = await firstQuestion();
             const answer: SurveyAnswerSubmission = {
                 questionType: "choice",
                 optionSlugIds: [first.slugId],
             };
-            if (isOptional)
+            if (optionalQuestion)
                 await save({ questionSlugId: question.slugId, answer });
             await editSurvey((config) => ({
                 ...config,
@@ -353,7 +615,7 @@ describe("optional choice text persistence", () => {
                 },
             });
             const state = await loadState();
-            if (isOptional) {
+            if (optionalQuestion) {
                 expect(
                     state.answersByQuestionId.get(question.id)
                         ?.answeredQuestionSemanticVersion,
@@ -665,6 +927,7 @@ describe("optional choice text persistence", () => {
                     conversationId,
                     conversationType: "polis",
                     rankingMode: null,
+                    participationMode: "account_required",
                 }),
         );
         let announceFirst = () => {};
@@ -829,7 +1092,8 @@ describe("optional choice text persistence", () => {
         await db
             .update(conversationTable)
             .set({
-                conversationType: "ranking",
+                conversationType: "prioritizing",
+                prioritizationType: "comparisons",
                 polisConfigId: null,
                 rankingConfigId: rankingConfig.id,
             })
@@ -838,8 +1102,10 @@ describe("optional choice text persistence", () => {
             success: true,
             participantId,
             conversationId,
-            conversationType: "ranking",
+            conversationType: "prioritizing",
+            prioritizationType: "comparisons",
             rankingMode: "bws",
+            participationMode: "account_required",
         });
         await configure({ allowsText: true });
         const { question, first, other } = await firstQuestion();
@@ -978,7 +1244,7 @@ describe("optional choice text persistence", () => {
                         sourceLanguageMetadata,
                     }),
             );
-            expect(effect.didRequiredQuestionSemanticChange).toBe(false);
+            expect(effect.didQuestionEligibilityChange).toBe(false);
             const edited = await loadState();
             expect(
                 deriveSurveyGate({ surveyState: edited, participantId }).status,
@@ -1384,20 +1650,26 @@ describe("optional choice text persistence", () => {
 
     it.each([false, true])(
         "returns writer-owned restart routing after withdrawal (optional=%s)",
-        async (isOptional) => {
+        async (optionalQuestion) => {
             const { withdrawSurveyResponse } = await surveyModulePromise;
-            await configure({ isOptional });
+            await configure({ optionalQuestion });
             const { question, first } = await firstQuestion();
-            await save({
+            const saved = await save({
                 questionSlugId: question.slugId,
                 answer: {
                     questionType: "choice",
                     optionSlugIds: [first.slugId],
                 },
             });
+            if (!saved.success)
+                throw new Error("Missing saved survey response");
             const selectReplica = vi.fn(() => db);
             const request = {
                 db: withReplicas(db, [db], selectReplica),
+                expectedForm: {
+                    surveyConfigId: saved.surveyConfigId,
+                    currentRevision: saved.currentRevision,
+                },
                 conversationSlugId,
                 didWrite: "did:test:survey",
                 userAgent: "Vitest",
@@ -1414,25 +1686,22 @@ describe("optional choice text persistence", () => {
                 Dto.surveyResponseWithdrawResponse.parse(result),
             ).toMatchObject({
                 success: true,
-                participationStatus: isOptional
-                    ? { status: "ready" }
-                    : {
-                          status: "onboarding_required",
-                          nextStep: {
-                              kind: "survey",
-                              routeResolution: {
-                                  kind: "question",
-                                  questionSlugId: question.slugId,
-                              },
-                          },
-                      },
+                participationStatus: {
+                    status: "onboarding_required",
+                    nextStep: {
+                        kind: "survey",
+                        routeResolution: {
+                            kind: "question",
+                            questionSlugId: question.slugId,
+                        },
+                    },
+                },
                 recovery: {
                     kind: "survey",
                     form: {
                         surveyGate: {
                             hasSurvey: true,
-                            isOptional,
-                            canParticipate: isOptional,
+                            canParticipate: false,
                             status: "not_started",
                         },
                     },
@@ -1450,6 +1719,39 @@ describe("optional choice text persistence", () => {
             expect(selectReplica).not.toHaveBeenCalled();
         },
     );
+
+    it("preserves the response when withdrawal was confirmed before a question became required", async () => {
+        const { withdrawSurveyResponse } = await surveyModulePromise;
+        await configure({ optionalQuestion: true });
+        const { question, first } = await firstQuestion();
+        const saved = await save({
+            questionSlugId: question.slugId,
+            answer: { questionType: "choice", optionSlugIds: [first.slugId] },
+        });
+        if (!saved.success) throw new Error("Missing saved survey response");
+        await editSurvey((config) => ({ ...config, questions: config.questions.map(q => ({...q, isRequired: true})) }));
+        await expect(
+            withdrawSurveyResponse({
+                db,
+                conversationSlugId,
+                didWrite: "did:test:survey",
+                userAgent: "Vitest",
+                now,
+                currentDisplayLanguage: "en",
+                skipEmailUpdateConsent: false,
+                getEmailUpdateOnboardingAction: async () => undefined,
+                expectedForm: {
+                    surveyConfigId: saved.surveyConfigId,
+                    currentRevision: saved.currentRevision,
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        const state = await loadState();
+        expect(state.response?.withdrawnAt).toBeNull();
+        expect(
+            state.answersByQuestionId.get(question.id)?.optionSlugIds,
+        ).toEqual([first.slugId]);
+    });
 
     it("returns eligibility from the existing answer transaction without a replica reread", async () => {
         const { saveSurveyAnswer } = await surveyModulePromise;
@@ -1608,7 +1910,6 @@ describe("optional choice text persistence", () => {
                 form: {
                     surveyGate: {
                         hasSurvey: true,
-                        isOptional: false,
                         canParticipate: false,
                         status: "not_started",
                     },

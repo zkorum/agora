@@ -1,0 +1,23 @@
+{
+    "name": "@zkorum/agora-deletion-worker",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "packageManager": "pnpm@12.4.1",
+    "scripts": {
+        "worker": "tsx src/surveyChoicesWorker.ts worker",
+        "run-once": "tsx src/surveyChoicesWorker.ts run-once",
+        "survey-choices": "tsx src/surveyChoicesOnce.ts",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "drizzle-orm": "1.0.0-rc.5",
+        "postgres": "^3.4.9",
+        "zod": "^4.3.6"
+    },
+    "devDependencies": {
+        "@types/node": "^25.5.2",
+        "tsx": "^4.21.0",
+        "typescript": "^5.9.3"
+    }
+}

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lire les fichiers CSV de votre consultation</title>
+<style>
+  body { max-width: 52rem; margin: auto; padding: 1.5rem; font: 1rem/1.5 system-ui, sans-serif; color: #172635; }
+  h1, h2 { line-height: 1.2; } h2 { margin-top: 2rem; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; vertical-align: top; border-bottom: 1px solid #ccd3d9; padding: .4rem; }
+  code { overflow-wrap: anywhere; }
+  @media print { tr, p { break-inside: avoid; } h2 { break-after: avoid; } }
+</style>
+<main>
+<h1>Lire les fichiers CSV de votre consultation</h1>
+<p><code>comments.csv</code> présente les propositions et leurs totaux de votes. Les cinq fichiers dont le nom commence par <code>survey_</code> décrivent le questionnaire de pré-consultation, s’il y en a un.</p>
+<ul>
+<li><strong>Qui a publié quoi ?</strong> Dans un même export, une réponse avec <code>participant-id = 7</code> et une proposition avec <code>author-id = 7</code> proviennent du même compte. Les votes individuels ne sont pas exportés : il n’y a pas de fichier <code>votes.csv</code>.</li>
+<li><strong>Comment lire un choix ?</strong> Retrouvez le texte de la question dans <code>survey_questions.csv</code> grâce à <code>question-id</code>, puis le libellé de l’option dans <code>survey_question_options.csv</code> grâce à <code>option-id</code>. Utilisez les fichiers du même export.</li>
+<li><strong>Que voit le public ?</strong> Il a accès aux propositions, aux questions, aux options et aux résultats publics du questionnaire. Les réponses individuelles et les résultats chiffrés sans masquage vous sont réservés en tant que propriétaire.</li>
+</ul>
+<p>Dans les colonnes oui/non : <strong>1 = oui</strong> et <strong>0 = non</strong>.</p>
+
+<h2><code>comments.csv</code> — les propositions</h2>
+<p>Une ligne par proposition exportée. Les propositions masquées sont exclues.</p>
+<table>
+<tr><th>Colonne</th><th>Signification</th></tr>
+<tr><td><code>comment-id</code> · <code>comment_text</code></td><td>Numéro de la proposition et texte publié.</td></tr>
+<tr><td><code>author-id</code> · <code>author-name</code></td><td>Numéro et pseudonyme de l’auteur. Pour une proposition initiale, le pseudonyme reste vide. Si le compte a été supprimé, les deux champs sont vides.</td></tr>
+<tr><td><code>timestamp</code> · <code>datetime</code></td><td>Même date de publication sous deux formes : nombre de secondes depuis le 1ᵉʳ janvier 1970, puis date et heure en clair (UTC).</td></tr>
+<tr><td><code>agrees</code> · <code>disagrees</code> · <code>passes</code></td><td>Nombre de votes « d’accord », « pas d’accord » et « je passe ».</td></tr>
+<tr><td><code>votes</code></td><td>Total des trois catégories de votes.</td></tr>
+<tr><td><code>moderated</code></td><td>−1 si la modération a déplacé la proposition ; 0 sinon.</td></tr>
+</table>
+
+<h2><code>survey_questions.csv</code> — les questions</h2>
+<p>Une ligne par question du questionnaire actuel.</p>
+<table>
+<tr><th>Colonne</th><th>Signification</th></tr>
+<tr><td><code>question-id</code> · <code>question-slug-id</code></td><td>Numéro utilisé dans les autres CSV et identifiant textuel de la question dans l’application.</td></tr>
+<tr><td><code>question-order</code> · <code>question-text</code></td><td>Position dans le questionnaire (à partir de 1) et libellé de la question.</td></tr>
+<tr><td><code>question-type</code></td><td><code>choice</code> : choix parmi des options ; <code>free_text</code> : réponse libre.</td></tr>
+<tr><td><code>is-required</code></td><td>La question est-elle obligatoire ?</td></tr>
+<tr><td><code>is-public-aggregate-suppression-enabled</code></td><td>Les résultats publics de cette question sont-ils masqués si trop peu de personnes choisissent une option ?</td></tr>
+<tr><td><code>question-semantic-version</code></td><td>Version actuelle de la question. La colonne <code>answer-semantic-version</code> indique la version à laquelle la personne a répondu.</td></tr>
+</table>
+
+<h2><code>survey_question_options.csv</code> — les options de réponse</h2>
+<p>Une ligne par option d’une question à choix.</p>
+<table>
+<tr><th>Colonne</th><th>Signification</th></tr>
+<tr><td><code>option-id</code> · <code>option-slug-id</code></td><td>Numéro utilisé dans les autres CSV et identifiant textuel de l’option dans l’application.</td></tr>
+<tr><td><code>question-id</code></td><td>Numéro de la question à laquelle appartient l’option.</td></tr>
+<tr><td><code>option-order</code> · <code>option-text</code></td><td>Position de l’option (à partir de 1) et libellé affiché.</td></tr>
+<tr><td><code>allows-text</code></td><td>Peut-on ajouter une précision écrite en choisissant cette option ?</td></tr>
+</table>
+
+<h2><code>survey_participant_responses.csv</code> — les réponses individuelles</h2>
+<p><strong>Réservé au propriétaire.</strong> Ce fichier contient les réponses au questionnaire des personnes dont au moins un vote sur une proposition de la consultation a été pris en compte.</p>
+<p>Une ligne par répondant et par question. Si une personne coche trois options, sa réponse occupe trois lignes. Si elle ne répond pas, les cellules de réponse restent vides. Pour compter les répondants, comptez les <code>participant-id</code> distincts.</p>
+<table>
+<tr><th>Colonne</th><th>Signification</th></tr>
+<tr><td><code>participant-id</code></td><td>Numéro du répondant ; correspond à <code>author-id</code> si ce compte a publié une proposition.</td></tr>
+<tr><td><code>response-status</code></td><td>État du questionnaire pour ce répondant : <code>not_started</code> (non commencé), <code>in_progress</code> (en cours), <code>needs_update</code> (à mettre à jour) ou <code>complete_valid</code> (complet et valide).</td></tr>
+<tr><td><code>is-currently-counted</code></td><td>Le questionnaire de cette personne est-il pris en compte ? Pour chaque question, seules les réponses valides entrent dans le calcul.</td></tr>
+<tr><td><code>created-at</code> · <code>updated-at</code> · <code>completed-at</code></td><td>Dates de création, de dernière modification et de fin du questionnaire pour cette personne (UTC). La date de fin peut être vide.</td></tr>
+<tr><td><code>question-id</code> · <code>answer-semantic-version</code></td><td>Numéro de la question et version à laquelle la personne a répondu.</td></tr>
+<tr><td><code>option-id</code></td><td>Numéro de l’option choisie ; vide pour une réponse libre ou si aucune option n’a été choisie.</td></tr>
+<tr><td><code>answer-text-plain</code> · <code>answer-text-html</code></td><td>Réponse libre ou précision ajoutée à une option. Pour un tableur, utilisez le texte brut (<code>answer-text-plain</code>). La version HTML conserve la mise en forme si elle existe.</td></tr>
+</table>
+
+<h2>Les résultats chiffrés du questionnaire</h2>
+<ul>
+<li><code>survey_public_aggregates.csv</code> : résultats publics. Pour les questions protégées, les chiffres sont masqués si un effectif est trop faible.</li>
+<li><code>survey_full_aggregates.csv</code> : mêmes résultats, sans masquage. Réservé au propriétaire.</li>
+</ul>
+<p>Les deux fichiers ont les mêmes colonnes : une ligne par option, pour l’ensemble des répondants ou pour un groupe d’opinion. Les questions à réponse libre n’y figurent pas.</p>
+<table>
+<tr><th>Colonne</th><th>Signification</th></tr>
+<tr><td><code>scope</code></td><td><code>overall</code> : ensemble des répondants ; <code>cluster</code> : un seul groupe d’opinion.</td></tr>
+<tr><td><code>cluster-id</code> · <code>cluster-label</code></td><td>Identifiant et nom du groupe d’opinion ; vides pour le résultat global.</td></tr>
+<tr><td><code>question-id</code> · <code>option-id</code></td><td>Numéros de la question et du choix concerné.</td></tr>
+<tr><td><code>count</code></td><td>Nombre de répondants ayant choisi cette option dans le groupe ou dans l’ensemble indiqué.</td></tr>
+<tr><td><code>percentage</code></td><td>Pourcentage de ces répondants parmi ceux dont la réponse à la question est valide et prise en compte, pour le même groupe ou ensemble. Si plusieurs options sont possibles, la somme des pourcentages peut dépasser 100 %.</td></tr>
+<tr><td><code>is-suppressed</code></td><td>Résultat masqué ? Si oui, le nombre et le pourcentage sont vides : cela ne signifie pas zéro.</td></tr>
+<tr><td><code>suppression-reason</code></td><td>Motif du masquage : <code>count_below_threshold</code> (effectif trop faible) ou <code>cluster_deductive_disclosure</code> (risque de déduire une réponse au sein d’un groupe). Vide si le résultat est visible.</td></tr>
+</table>
+</main>
+</html>
