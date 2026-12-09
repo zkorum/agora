@@ -130,6 +130,10 @@ The hash-pinned `V0121__20261208232956_retire_user_mute_preference.sql` drops on
 - Python models and constants are generated from shared sources. For a table used by the scoring worker, add `/** @service scoring-worker */` on the canonical schema table and run `make sync-python-artifacts`. Import the SQLAlchemy model from `scoring_worker.generated_models`. Never hand-write scoring-worker table definitions.
 
 ### Migration authoring
+The hash-pinned `V0123.2__remove_survey_free_text_data.sql` and V0124
+retire standalone survey text questions, write-ins, and the Topics feature.
+The retirement is scoped to these migrations and does not permit runtime purging.
+
 
 - For schema changes, edit only `services/shared-backend/src/schema.ts`, run `make sync-ts-backend`, and use the API's `pnpm db:*` commands to generate/apply migrations. Do not manually edit generated API/worker copies, Drizzle SQL files, or Flyway SQL files for normal schema changes.
 - If a migration command is interactive or destructive, such as dropping/regenerating migrations, ask the user to run it or explicitly approve it first.

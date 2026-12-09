@@ -15,8 +15,8 @@ change the export until the report serves the new result.
 
 Open conversations without a complete checkpoint schedule analysis on demand.
 Closing requests wait for finalization without holding a worker lease. A finalized
-checkpoint from before this rollout cannot reconstruct private inputs and fails
-with `snapshot_incomplete`. Existing downloadable files are unaffected.
+checkpoint from before the initial checkpoint rollout cannot reconstruct private
+inputs and fails with `snapshot_incomplete`.
 
 The matrix supplies the counted choices; source revisions supply timestamps while
 linked. If a linked vote is withdrawn or its source revision erased, an individual-vote
@@ -24,6 +24,11 @@ export of that input fails instead of publishing a partial matrix. Aggregate-onl
 exports still use the frozen totals. Survey rows are saved with their aggregate.
 Account unlinking, cleared answers and withdrawals are checked before publication. The worker scrubs
 superseded export-only links and answers once no active pin needs them.
+
+Export format version 2 removes the write-in column from **Survey answers**
+and `data/survey-answers.parquet`. The `answer` field holds the selected option
+label. See the [survey retirement rollout](../api/database/flyway/README.md#topics-and-survey-free-text-retirement)
+for how existing hosted owner files are handled.
 
 The XLSX **Opinion groups** sheet and `data/groups.parquet` contain one row per
 exported opinion group. They include the original English AI label and summary,

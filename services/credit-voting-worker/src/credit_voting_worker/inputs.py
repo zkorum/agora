@@ -201,8 +201,6 @@ def _activity_survey_eligible_accounts(
             SurveyResponse.participant_id,
             SurveyAnswer.survey_question_id,
             SurveyAnswer.answered_question_semantic_version,
-            SurveyAnswer.text_value_html,
-            SurveyAnswer.text_value_plain_text,
             Nullable(
                 func.array_agg(SurveyQuestionOption.slug_id).filter(
                     SurveyQuestionOption.id.is_not(None)
@@ -238,10 +236,8 @@ def _activity_survey_eligible_accounts(
             participant_id=participant_id,
             withdrawn=False,
             answers_by_question_id={
-                question_id: SurveyAnswerSnapshot(
-                    question_id, version, list(choices or ()), html, text
-                )
-                for _, question_id, version, html, text, choices in answers
+                question_id: SurveyAnswerSnapshot(question_id, version, list(choices or ()))
+                for _, question_id, version, choices in answers
             },
         )
         if is_survey_response_complete_valid(config=config, response=response):

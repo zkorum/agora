@@ -56,7 +56,6 @@ import {
     zodAnalysisView,
     zodOrganization,
     zodOrganizationSlug,
-    zodTopicObject,
     zodFeedSortAlgorithm,
     zodLinkType,
     zodPolisUrl,
@@ -2885,16 +2884,10 @@ export class Dto {
                 .optional(),
             currentRevision: z.number().int().positive(),
             questions: z.array(
-                z.discriminatedUnion("questionType", [
-                    zodSurveyQuestionFormItem.options[0].extend({
-                        displayContent:
-                            zodSurveyQuestionDisplayedContent.optional(),
-                    }),
-                    zodSurveyQuestionFormItem.options[1].extend({
-                        displayContent:
-                            zodSurveyQuestionDisplayedContent.optional(),
-                    }),
-                ]),
+                zodSurveyQuestionFormItem.extend({
+                    displayContent:
+                        zodSurveyQuestionDisplayedContent.optional(),
+                }),
             ),
             surveyGate: zodSurveyGateSummary,
         })
@@ -2902,14 +2895,9 @@ export class Dto {
     static surveyFormFetchResponse = z.discriminatedUnion("success", [
         Dto.surveyFormSnapshot.extend({
             questions: z.array(
-                z.discriminatedUnion("questionType", [
-                    zodSurveyQuestionFormItem.options[0].extend({
-                        displayContent: zodSurveyQuestionDisplayedContent,
-                    }),
-                    zodSurveyQuestionFormItem.options[1].extend({
-                        displayContent: zodSurveyQuestionDisplayedContent,
-                    }),
-                ]),
+                zodSurveyQuestionFormItem.extend({
+                    displayContent: zodSurveyQuestionDisplayedContent,
+                }),
             ),
         }),
         z
@@ -4178,27 +4166,6 @@ export class Dto {
             entitlementId: z.number().int().positive(),
         })
         .strict();
-    static getAllTopicsResponse = z
-        .object({
-            topicList: z.array(zodTopicObject),
-        })
-        .strict();
-    static getUserFollowedTopicCodesResponse = z
-        .object({
-            followedTopicCodeList: z.array(z.string()),
-        })
-        .strict();
-    static userFollowTopicCodeRequest = z
-        .object({
-            topicCode: z.string(),
-        })
-        .strict();
-    static userUnfollowTopicCodeRequest = z
-        .object({
-            topicCode: z.string(),
-        })
-        .strict();
-
     // this generates enum with openapigenerator without the verified state...
     // static verifyUserStatusAndAuthenticate200 = z.discriminatedUnion(
     //     "rarimoStatus",
@@ -6137,16 +6104,6 @@ export type FetchProjectConversationPageResponse = z.infer<
 >;
 export type CreateProjectFailureReason = z.infer<
     typeof zodCreateProjectFailureReason
->;
-export type GetAllTopicsResponse = z.infer<typeof Dto.getAllTopicsResponse>;
-export type GetUserFollowedTopicCodesResponse = z.infer<
-    typeof Dto.getUserFollowedTopicCodesResponse
->;
-export type UserFollowTopicCodeRequest = z.infer<
-    typeof Dto.userFollowTopicCodeRequest
->;
-export type UserUnfollowTopicCodeRequest = z.infer<
-    typeof Dto.userUnfollowTopicCodeRequest
 >;
 export type GetMathRequest = z.infer<typeof Dto.zodGetMathRequest>;
 export type GetLanguagePreferencesRequest = z.infer<

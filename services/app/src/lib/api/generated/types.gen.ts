@@ -2222,56 +2222,6 @@ export type PostApiV1ModerationOpinionGetResponses = {
 
 export type PostApiV1ModerationOpinionGetResponse = PostApiV1ModerationOpinionGetResponses[keyof PostApiV1ModerationOpinionGetResponses];
 
-export type PostApiV1TopicGetFollowedData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/topic/get-followed';
-};
-
-export type PostApiV1TopicGetFollowedResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        followedTopicCodeList: Array<string>;
-    };
-};
-
-export type PostApiV1TopicGetFollowedResponse = PostApiV1TopicGetFollowedResponses[keyof PostApiV1TopicGetFollowedResponses];
-
-export type PostApiV1TopicFollowData = {
-    body: {
-        topicCode: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/topic/follow';
-};
-
-export type PostApiV1TopicFollowResponses = {
-    /**
-     * Default Response
-     */
-    200: unknown;
-};
-
-export type PostApiV1TopicUnfollowData = {
-    body: {
-        topicCode: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/topic/unfollow';
-};
-
-export type PostApiV1TopicUnfollowResponses = {
-    /**
-     * Default Response
-     */
-    200: unknown;
-};
-
 export type PostApiV1UserProfileGetData = {
     body?: never;
     path?: never;
@@ -6940,40 +6890,20 @@ export type PostApiV1ConversationCreateData = {
                 isRequired: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    displayOrder: number;
-                    allowsText?: boolean;
-                    textChangeIsSemantic?: boolean;
-                }>;
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
                     minSelections: number;
                     maxSelections?: number;
                 };
-            } | {
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'free_text';
-                constraints: {
-                    type: 'free_text';
-                    inputMode?: 'rich_text';
-                    minPlainTextLength?: number;
-                    maxPlainTextLength: number;
-                    maxHtmlLength: number;
-                } | {
-                    type: 'free_text';
-                    inputMode: 'integer';
-                    minValue: number;
-                    maxValue?: number;
-                };
+                choiceDisplay: 'auto' | 'list' | 'dropdown';
+                isPublicAggregateSuppressionEnabled?: boolean;
+                options: Array<{
+                    optionSlugId?: string;
+                    optionText: string;
+                    displayOrder: number;
+                    textChangeIsSemantic?: boolean;
+                }>;
             }>;
         } | null;
     } | {
@@ -7029,40 +6959,20 @@ export type PostApiV1ConversationCreateData = {
                 isRequired: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    displayOrder: number;
-                    allowsText?: boolean;
-                    textChangeIsSemantic?: boolean;
-                }>;
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
                     minSelections: number;
                     maxSelections?: number;
                 };
-            } | {
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'free_text';
-                constraints: {
-                    type: 'free_text';
-                    inputMode?: 'rich_text';
-                    minPlainTextLength?: number;
-                    maxPlainTextLength: number;
-                    maxHtmlLength: number;
-                } | {
-                    type: 'free_text';
-                    inputMode: 'integer';
-                    minValue: number;
-                    maxValue?: number;
-                };
+                choiceDisplay: 'auto' | 'list' | 'dropdown';
+                isPublicAggregateSuppressionEnabled?: boolean;
+                options: Array<{
+                    optionSlugId?: string;
+                    optionText: string;
+                    displayOrder: number;
+                    textChangeIsSemantic?: boolean;
+                }>;
             }>;
         } | null;
     };
@@ -7849,40 +7759,20 @@ export type PostApiV1ConversationGetForEditResponses = {
                 isRequired: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    displayOrder: number;
-                    allowsText?: boolean;
-                    textChangeIsSemantic?: boolean;
-                }>;
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
                     minSelections: number;
                     maxSelections?: number;
                 };
-            } | {
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'free_text';
-                constraints: {
-                    type: 'free_text';
-                    inputMode: 'rich_text';
-                    minPlainTextLength?: number;
-                    maxPlainTextLength: number;
-                    maxHtmlLength: number;
-                } | {
-                    type: 'free_text';
-                    inputMode: 'integer';
-                    minValue: number;
-                    maxValue?: number;
-                };
+                choiceDisplay: 'auto' | 'list' | 'dropdown';
+                isPublicAggregateSuppressionEnabled: boolean;
+                options: Array<{
+                    optionSlugId?: string;
+                    optionText: string;
+                    displayOrder: number;
+                    textChangeIsSemantic?: boolean;
+                }>;
             }>;
         } | null;
         createdAt: string;
@@ -8003,40 +7893,20 @@ export type PostApiV1ConversationUpdateData = {
                 isRequired: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    displayOrder: number;
-                    allowsText?: boolean;
-                    textChangeIsSemantic?: boolean;
-                }>;
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
                     minSelections: number;
                     maxSelections?: number;
                 };
-            } | {
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'free_text';
-                constraints: {
-                    type: 'free_text';
-                    inputMode?: 'rich_text';
-                    minPlainTextLength?: number;
-                    maxPlainTextLength: number;
-                    maxHtmlLength: number;
-                } | {
-                    type: 'free_text';
-                    inputMode: 'integer';
-                    minValue: number;
-                    maxValue?: number;
-                };
+                choiceDisplay: 'auto' | 'list' | 'dropdown';
+                isPublicAggregateSuppressionEnabled?: boolean;
+                options: Array<{
+                    optionSlugId?: string;
+                    optionText: string;
+                    displayOrder: number;
+                    textChangeIsSemantic?: boolean;
+                }>;
             }>;
         } | null;
         newSeedOpinionList?: Array<string>;
@@ -8335,117 +8205,24 @@ export type PostApiV1SurveyFormFetchResponses = {
             isRequired: boolean;
             displayOrder: number;
             textChangeIsSemantic?: boolean;
-            choiceDisplay: 'auto' | 'list' | 'dropdown';
-            isPublicAggregateSuppressionEnabled: boolean;
-            options: Array<{
-                optionSlugId: string | string;
-                optionText: string;
-                displayOrder: number;
-                allowsText?: boolean;
-                textChangeIsSemantic?: boolean;
-            }>;
             questionType: 'choice';
             constraints: {
                 type: 'choice';
                 minSelections: number;
                 maxSelections?: number;
             };
+            choiceDisplay: 'auto' | 'list' | 'dropdown';
+            isPublicAggregateSuppressionEnabled: boolean;
+            options: Array<{
+                optionSlugId: string | string;
+                optionText: string;
+                displayOrder: number;
+                textChangeIsSemantic?: boolean;
+            }>;
             scope?: 'project' | 'activity';
             currentAnswer?: {
-                optionSlugIds: Array<string | string>;
-                optionTextValues?: {
-                    [key: string]: {
-                        textValueHtml: string;
-                    };
-                };
                 questionType: 'choice';
-            } | {
-                questionType: 'free_text';
-                textValueHtml: string;
-                textValuePlainText: string;
-            };
-            isPassed: boolean;
-            isMissingRequired: boolean;
-            isStale: boolean;
-            isCurrentAnswerValid: boolean;
-            currentSemanticVersion: number;
-            answeredQuestionSemanticVersion?: number;
-            displayContent: {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'original';
-                content: {
-                    questionText: string;
-                    options: Array<{
-                        optionSlugId: string | string;
-                        optionText: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'translated';
-                content: {
-                    questionText: string;
-                    options: Array<{
-                        optionSlugId: string;
-                        optionText: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'not_requested' | 'pending' | 'running' | 'failed';
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            };
-        } | {
-            questionSlugId: string | string;
-            questionText: string;
-            isRequired: boolean;
-            displayOrder: number;
-            textChangeIsSemantic?: boolean;
-            questionType: 'free_text';
-            constraints: {
-                type: 'free_text';
-                inputMode: 'rich_text';
-                minPlainTextLength?: number;
-                maxPlainTextLength: number;
-                maxHtmlLength: number;
-            } | {
-                type: 'free_text';
-                inputMode: 'integer';
-                minValue: number;
-                maxValue?: number;
-            };
-            scope?: 'project' | 'activity';
-            currentAnswer?: {
                 optionSlugIds: Array<string | string>;
-                optionTextValues?: {
-                    [key: string]: {
-                        textValueHtml: string;
-                    };
-                };
-                questionType: 'choice';
-            } | {
-                questionType: 'free_text';
-                textValueHtml: string;
-                textValuePlainText: string;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -8602,16 +8379,8 @@ export type PostApiV1SurveyAnswerSaveData = {
         expectedQuestionSemanticVersion: number;
         knownSurveyRevision: number;
         answer: {
-            optionSlugIds: Array<string | string>;
-            optionTextValues?: {
-                [key: string]: string | {
-                    textValueHtml: string;
-                };
-            };
             questionType: 'choice';
-        } | {
-            questionType: 'free_text';
-            textValueHtml: string;
+            optionSlugIds: Array<string | string>;
         } | null;
         skipEmailUpdateConsent?: boolean;
     };
@@ -8640,73 +8409,24 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             isRequired: boolean;
             displayOrder: number;
             textChangeIsSemantic?: boolean;
-            choiceDisplay: 'auto' | 'list' | 'dropdown';
-            isPublicAggregateSuppressionEnabled: boolean;
-            options: Array<{
-                optionSlugId: string | string;
-                optionText: string;
-                displayOrder: number;
-                allowsText?: boolean;
-                textChangeIsSemantic?: boolean;
-            }>;
             questionType: 'choice';
             constraints: {
                 type: 'choice';
                 minSelections: number;
                 maxSelections?: number;
             };
+            choiceDisplay: 'auto' | 'list' | 'dropdown';
+            isPublicAggregateSuppressionEnabled: boolean;
+            options: Array<{
+                optionSlugId: string | string;
+                optionText: string;
+                displayOrder: number;
+                textChangeIsSemantic?: boolean;
+            }>;
             scope?: 'project' | 'activity';
             currentAnswer?: {
-                optionSlugIds: Array<string | string>;
-                optionTextValues?: {
-                    [key: string]: {
-                        textValueHtml: string;
-                    };
-                };
                 questionType: 'choice';
-            } | {
-                questionType: 'free_text';
-                textValueHtml: string;
-                textValuePlainText: string;
-            };
-            isPassed: boolean;
-            isMissingRequired: boolean;
-            isStale: boolean;
-            isCurrentAnswerValid: boolean;
-            currentSemanticVersion: number;
-            answeredQuestionSemanticVersion?: number;
-        } | {
-            questionSlugId: string | string;
-            questionText: string;
-            isRequired: boolean;
-            displayOrder: number;
-            textChangeIsSemantic?: boolean;
-            questionType: 'free_text';
-            constraints: {
-                type: 'free_text';
-                inputMode: 'rich_text';
-                minPlainTextLength?: number;
-                maxPlainTextLength: number;
-                maxHtmlLength: number;
-            } | {
-                type: 'free_text';
-                inputMode: 'integer';
-                minValue: number;
-                maxValue?: number;
-            };
-            scope?: 'project' | 'activity';
-            currentAnswer?: {
                 optionSlugIds: Array<string | string>;
-                optionTextValues?: {
-                    [key: string]: {
-                        textValueHtml: string;
-                    };
-                };
-                questionType: 'choice';
-            } | {
-                questionType: 'free_text';
-                textValueHtml: string;
-                textValuePlainText: string;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -8739,117 +8459,24 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId: string | string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
-                        optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
                         questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
-                    };
-                    isPassed: boolean;
-                    isMissingRequired: boolean;
-                    isStale: boolean;
-                    isCurrentAnswerValid: boolean;
-                    currentSemanticVersion: number;
-                    answeredQuestionSemanticVersion?: number;
-                    displayContent?: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string | string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                } | {
-                    questionSlugId: string | string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
-                    scope?: 'project' | 'activity';
-                    currentAnswer?: {
                         optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
-                        questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -9049,117 +8676,24 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId: string | string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
-                        optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
                         questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
-                    };
-                    isPassed: boolean;
-                    isMissingRequired: boolean;
-                    isStale: boolean;
-                    isCurrentAnswerValid: boolean;
-                    currentSemanticVersion: number;
-                    answeredQuestionSemanticVersion?: number;
-                    displayContent?: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string | string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                } | {
-                    questionSlugId: string | string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
-                    scope?: 'project' | 'activity';
-                    currentAnswer?: {
                         optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
-                        questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -9315,117 +8849,24 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId: string | string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
-                        optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
                         questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
-                    };
-                    isPassed: boolean;
-                    isMissingRequired: boolean;
-                    isStale: boolean;
-                    isCurrentAnswerValid: boolean;
-                    currentSemanticVersion: number;
-                    answeredQuestionSemanticVersion?: number;
-                    displayContent?: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string | string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                } | {
-                    questionSlugId: string | string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
-                    scope?: 'project' | 'activity';
-                    currentAnswer?: {
                         optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
-                        questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -9615,117 +9056,24 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId: string | string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId: string | string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                     scope?: 'project' | 'activity';
                     currentAnswer?: {
-                        optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
                         questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
-                    };
-                    isPassed: boolean;
-                    isMissingRequired: boolean;
-                    isStale: boolean;
-                    isCurrentAnswerValid: boolean;
-                    currentSemanticVersion: number;
-                    answeredQuestionSemanticVersion?: number;
-                    displayContent?: {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'original';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string | string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'available';
-                        mode: 'translated';
-                        content: {
-                            questionText: string;
-                            options: Array<{
-                                optionSlugId: string;
-                                optionText: string;
-                            }>;
-                        };
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    } | {
-                        sourceVersion: string;
-                        status: 'not_requested' | 'pending' | 'running' | 'failed';
-                        translationControl: {
-                            status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                            sourceLanguageLabel?: string;
-                            alternateMode: 'original' | 'translated';
-                            canRequestAlternate: boolean;
-                        } | null;
-                    };
-                } | {
-                    questionSlugId: string | string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
-                    scope?: 'project' | 'activity';
-                    currentAnswer?: {
                         optionSlugIds: Array<string | string>;
-                        optionTextValues?: {
-                            [key: string]: {
-                                textValueHtml: string;
-                            };
-                        };
-                        questionType: 'choice';
-                    } | {
-                        questionType: 'free_text';
-                        textValueHtml: string;
-                        textValuePlainText: string;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -9853,40 +9201,20 @@ export type PostApiV1SurveyConfigUpdateData = {
                 isRequired: boolean;
                 displayOrder: number;
                 textChangeIsSemantic?: boolean;
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    displayOrder: number;
-                    allowsText?: boolean;
-                    textChangeIsSemantic?: boolean;
-                }>;
                 questionType: 'choice';
                 constraints: {
                     type: 'choice';
                     minSelections: number;
                     maxSelections?: number;
                 };
-            } | {
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'free_text';
-                constraints: {
-                    type: 'free_text';
-                    inputMode?: 'rich_text';
-                    minPlainTextLength?: number;
-                    maxPlainTextLength: number;
-                    maxHtmlLength: number;
-                } | {
-                    type: 'free_text';
-                    inputMode: 'integer';
-                    minValue: number;
-                    maxValue?: number;
-                };
+                choiceDisplay: 'auto' | 'list' | 'dropdown';
+                isPublicAggregateSuppressionEnabled?: boolean;
+                options: Array<{
+                    optionSlugId?: string;
+                    optionText: string;
+                    displayOrder: number;
+                    textChangeIsSemantic?: boolean;
+                }>;
             }>;
         };
     };
@@ -9961,7 +9289,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
             clusterId: string;
             clusterLabel: string;
             questionId: string | string;
-            questionType: 'choice' | 'free_text';
+            questionType: 'choice';
             question: string;
             optionId: string | string;
             option: string;
@@ -9977,7 +9305,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
             clusterId: string;
             clusterLabel: string;
             questionId: string | string;
-            questionType: 'choice' | 'free_text';
+            questionType: 'choice';
             question: string;
             optionId: string | string;
             option: string;
@@ -11646,7 +10974,7 @@ export type PostApiV1NotificationFetchResponses = {
                 exportSlugId: string;
             };
             conversationTitle: string;
-            failureReason?: 'processing_error' | 'timeout' | 'server_restart';
+            failureReason?: 'processing_error' | 'timeout' | 'server_restart' | 'snapshot_deleted' | 'snapshot_incomplete';
         } | {
             slugId: string;
             isRead: boolean;
@@ -11734,27 +11062,6 @@ export type GetApiV1RealtimeStreamResponses = {
      */
     200: unknown;
 };
-
-export type PostApiV1TopicGetAllTopicsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/topic/get-all-topics';
-};
-
-export type PostApiV1TopicGetAllTopicsResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        topicList: Array<{
-            code: string;
-            name: string;
-        }>;
-    };
-};
-
-export type PostApiV1TopicGetAllTopicsResponse = PostApiV1TopicGetAllTopicsResponses[keyof PostApiV1TopicGetAllTopicsResponses];
 
 export type PostApiV1UserLanguagePreferencesGetData = {
     body: {
@@ -12593,7 +11900,7 @@ export type PostApiV1ConversationExportStatusResponses = {
         status: 'failed';
         exportSlugId: string;
         conversationSlugId: string;
-        failureReason?: 'processing_error' | 'timeout' | 'server_restart';
+        failureReason?: 'processing_error' | 'timeout' | 'server_restart' | 'snapshot_deleted' | 'snapshot_incomplete';
         createdAt: string;
         expiresAt: string;
     } | {
@@ -12607,7 +11914,7 @@ export type PostApiV1ConversationExportStatusResponses = {
         status: 'expired';
         exportSlugId: string;
         conversationSlugId: string;
-        failureReason?: 'processing_error' | 'timeout' | 'server_restart';
+        failureReason?: 'processing_error' | 'timeout' | 'server_restart' | 'snapshot_deleted' | 'snapshot_incomplete';
         cancellationReason?: string;
         createdAt: string;
         expiresAt: string;
@@ -14017,40 +13324,20 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         } | {
@@ -14115,40 +13402,20 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         };
@@ -14282,40 +13549,20 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         } | {
@@ -14380,40 +13627,20 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         };
@@ -14700,40 +13927,20 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         } | {
@@ -14798,40 +14005,20 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         };
@@ -14961,40 +14148,20 @@ export type PostApiV1ConversationDraftGetResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         } | {
@@ -15059,40 +14226,20 @@ export type PostApiV1ConversationDraftGetResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         };
@@ -15205,40 +14352,20 @@ export type PostApiV1ConversationDraftSaveData = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled?: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode?: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled?: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         } | {
@@ -15303,40 +14430,20 @@ export type PostApiV1ConversationDraftSaveData = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled?: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode?: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled?: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         };
@@ -15450,40 +14557,20 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         } | {
@@ -15548,40 +14635,20 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     isRequired: boolean;
                     displayOrder: number;
                     textChangeIsSemantic?: boolean;
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        displayOrder: number;
-                        allowsText?: boolean;
-                        textChangeIsSemantic?: boolean;
-                    }>;
                     questionType: 'choice';
                     constraints: {
                         type: 'choice';
                         minSelections: number;
                         maxSelections?: number;
                     };
-                } | {
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'free_text';
-                    constraints: {
-                        type: 'free_text';
-                        inputMode: 'rich_text';
-                        minPlainTextLength?: number;
-                        maxPlainTextLength: number;
-                        maxHtmlLength: number;
-                    } | {
-                        type: 'free_text';
-                        inputMode: 'integer';
-                        minValue: number;
-                        maxValue?: number;
-                    };
+                    choiceDisplay: 'auto' | 'list' | 'dropdown';
+                    isPublicAggregateSuppressionEnabled: boolean;
+                    options: Array<{
+                        optionSlugId?: string;
+                        optionText: string;
+                        displayOrder: number;
+                        textChangeIsSemantic?: boolean;
+                    }>;
                 }>;
             } | null;
         };

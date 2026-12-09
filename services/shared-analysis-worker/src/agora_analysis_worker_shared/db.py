@@ -3703,8 +3703,6 @@ def persist_survey_aggregate_snapshots(
                 "question_content_id": None,
                 "option_content_id": None,
                 "option_selection_id": None,
-                "answer_text": None,
-                "other_text": None,
             }
             for question in config.questions:
                 answer = response.answers_by_question_id.get(question.id)
@@ -3719,7 +3717,7 @@ def persist_survey_aggregate_snapshots(
                     "answer_id": answer.answer_id,
                     "question_content_id": question.content_id,
                 }
-                if question.question_type.value == "choice" and answer.option_slug_ids:
+                if answer.option_slug_ids:
                     for option in question.options:
                         selection = answer.selections.get(option.slug_id)
                         if selection is not None:
@@ -3727,18 +3725,15 @@ def persist_survey_aggregate_snapshots(
                                 {
                                     **fields,
                                     "option_content_id": option.content_id,
-                                    "option_selection_id": selection[0],
-                                    "other_text": selection[1] if option.allows_text else None,
+                                    "option_selection_id": selection,
                                 }
                             )
-                else:
-                    text = answer.export_text()
-                    if text is not None or not question.is_required:
-                        answer_values.append({**fields, "answer_text": text})
+                elif not question.is_required:
+                    answer_values.append(fields)
             # Completion survives clearing the last answer, but not withdrawal of the response.
             if response.completed:
                 answer_values.append(base)
-    for chunk in _iter_chunks(answer_values, chunk_size=_max_rows_per_insert(column_count=9)):
+    for chunk in _iter_chunks(answer_values, chunk_size=_max_rows_per_insert(column_count=7)):
         session.execute(sqlalchemy_insert(SurveyExportAnswer).values(chunk))
 
     return aggregate_ids
@@ -3977,8 +3972,6 @@ def _fetch_survey_responses(
                 SurveyAnswer.survey_response_id,
                 SurveyAnswer.survey_question_id,
                 SurveyAnswer.answered_question_semantic_version,
-                SurveyAnswer.text_value_html,
-                SurveyAnswer.text_value_plain_text,
             ).where(
                 and_(
                     SurveyAnswer.survey_response_id.in_(response_ids_query),
@@ -3990,14 +3983,13 @@ def _fetch_survey_responses(
         option_slug_ids_by_answer_id: dict[int, list[str]] = {
             answer_id: [] for answer_id in answer_ids
         }
-        selections: dict[int, dict[str, tuple[int, str | None]]] = {}
+        selections: dict[int, dict[str, int]] = {}
         if answer_ids:
             option_rows = session.execute(
                 select(
                     SurveyAnswerOption.survey_answer_id,
                     SurveyQuestionOption.slug_id,
                     SurveyAnswerOption.id,
-                    SurveyAnswerOption.text_value_plain_text,
                 )
                 .join(
                     SurveyQuestionOption,
@@ -4016,10 +4008,7 @@ def _fetch_survey_responses(
                 option_slug_ids_by_answer_id.setdefault(row.survey_answer_id, []).append(
                     row.slug_id
                 )
-                selections.setdefault(row.survey_answer_id, {})[row.slug_id] = (
-                    row.id,
-                    row.text_value_plain_text,
-                )
+                selections.setdefault(row.survey_answer_id, {})[row.slug_id] = row.id
         for row in answer_rows:
             answers_by_response_id.setdefault(row.survey_response_id, {})[
                 row.survey_question_id
@@ -4027,8 +4016,6 @@ def _fetch_survey_responses(
                 question_id=row.survey_question_id,
                 answered_question_semantic_version=(row.answered_question_semantic_version),
                 option_slug_ids=option_slug_ids_by_answer_id.get(row.id, []),
-                text_value_html=row.text_value_html,
-                text_value_plain_text=row.text_value_plain_text,
                 answer_id=row.id,
                 selections=selections.get(row.id, {}),
             )

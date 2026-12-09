@@ -8,8 +8,6 @@ import {
     MAX_LENGTH_TITLE,
     MAX_LENGTH_CONVERSATION_TITLE,
     MAX_LENGTH_SURVEY_OPTION,
-    MAX_BYTES_SURVEY_OPTION_TEXT,
-    MAX_BYTES_SURVEY_OPTION_HTML,
     MAX_LENGTH_SURVEY_QUESTION,
     MIN_LENGTH_USERNAME,
     MAX_LENGTH_USERNAME,
@@ -30,7 +28,6 @@ import {
     ZodSupportedDisplayLanguageCodes,
 } from "../languages.js";
 import { projectOrganizationAttributionRoleValues } from "./project.js";
-import { isSurveyOptionTextWithinLimit } from "../surveyChoiceText.js";
 
 // Date objects are used internally; JSON uses ISO timestamps or epoch milliseconds.
 // Restrict coercion inputs so null/booleans cannot silently become valid dates.
@@ -744,13 +741,6 @@ export const zodRouteTarget = z.discriminatedUnion("type", [
     zodSettingsRouteTarget,
 ]);
 
-export const zodTopicObject = z
-    .object({
-        code: z.string(),
-        name: z.string(),
-    })
-    .strict();
-
 // WARNING: change this together with the below values!
 export const zodNotificationType = z.enum([
     "opinion_vote",
@@ -940,61 +930,17 @@ export const zodImportInfo = z.object({
 });
 export type ImportInfo = z.infer<typeof zodImportInfo>;
 
-export const zodSurveyQuestionType = z.enum(["choice", "free_text"]);
+export const zodSurveyQuestionType = z.literal("choice");
 
 export const zodSurveyChoiceDisplay = z.enum(["auto", "list", "dropdown"]);
 
-const zodSurveyQuestionChoiceConstraints = z
+export const zodSurveyQuestionConstraints = z
     .object({
         type: z.literal("choice"),
         minSelections: z.number().int().nonnegative().min(1),
         maxSelections: z.number().int().nonnegative().min(1).optional(),
     })
     .strict();
-
-const zodSurveyQuestionFreeTextRichTextConstraints = z
-    .object({
-        type: z.literal("free_text"),
-        inputMode: z.literal("rich_text").optional().default("rich_text"),
-        minPlainTextLength: z.number().int().nonnegative().optional(),
-        maxPlainTextLength: z.number().int().positive(),
-        maxHtmlLength: z.number().int().positive(),
-    })
-    .strict();
-
-const zodSurveyQuestionFreeTextRichTextConstraintsInput = z
-    .object({
-        type: z.literal("free_text"),
-        inputMode: z.literal("rich_text").optional().default("rich_text"),
-        minPlainTextLength: z
-            .number()
-            .int()
-            .nonnegative()
-            .max(MAX_LENGTH_BODY_HTML)
-            .optional(),
-        maxPlainTextLength: z
-            .number()
-            .int()
-            .positive()
-            .max(MAX_LENGTH_BODY_HTML),
-        maxHtmlLength: z.number().int().positive().max(MAX_LENGTH_BODY_HTML),
-    })
-    .strict();
-
-const zodSurveyQuestionFreeTextIntegerConstraints = z
-    .object({
-        type: z.literal("free_text"),
-        inputMode: z.literal("integer"),
-        minValue: z.number().int().min(1),
-        maxValue: z.number().int().min(1).optional(),
-    })
-    .strict();
-
-export const zodSurveyQuestionConstraints = z.union([
-    zodSurveyQuestionChoiceConstraints,
-    zodSurveyQuestionFreeTextRichTextConstraints,
-    zodSurveyQuestionFreeTextIntegerConstraints,
-]);
 
 // Activity slugs and project-scoped UUIDs share the same participant routes.
 export const zodParticipantSurveyQuestionId = z.union([
@@ -1007,7 +953,6 @@ export const zodSurveyQuestionOption = z
         optionSlugId: zodSlugId.optional(),
         optionText: z.string().min(1).max(MAX_LENGTH_SURVEY_OPTION),
         displayOrder: z.number().int().nonnegative(),
-        allowsText: z.boolean().optional(),
         textChangeIsSemantic: z.boolean().optional(),
     })
     .strict();
@@ -1053,96 +998,45 @@ export const zodSurveyQuestionResultDisplayContent = z
     })
     .strict();
 
-const zodSurveyQuestionBase = z
-    .object({
-        questionSlugId: zodSlugId.optional(),
-        questionText: z.string().min(1).max(MAX_LENGTH_SURVEY_QUESTION),
-        isRequired: z.boolean(),
-        displayOrder: z.number().int().nonnegative(),
-        textChangeIsSemantic: z.boolean().optional(),
-    })
-    .strict();
+const surveyQuestion = z.strictObject({
+    questionSlugId: zodSlugId.optional(),
+    questionText: z.string().min(1).max(MAX_LENGTH_SURVEY_QUESTION),
+    isRequired: z.boolean(),
+    displayOrder: z.number().int().nonnegative(),
+    textChangeIsSemantic: z.boolean().optional(),
+    questionType: zodSurveyQuestionType,
+    constraints: zodSurveyQuestionConstraints,
+    choiceDisplay: zodSurveyChoiceDisplay,
+    isPublicAggregateSuppressionEnabled: z.boolean().optional().default(false),
+    options: z.array(zodSurveyQuestionOption).min(2),
+});
 
-const zodSurveyChoiceQuestionBase = zodSurveyQuestionBase
-    .extend({
-        choiceDisplay: zodSurveyChoiceDisplay,
-        isPublicAggregateSuppressionEnabled: z
-            .boolean()
-            .optional()
-            .default(false),
-        options: z.array(zodSurveyQuestionOption).min(2),
-    })
-    .strict();
-
-const zodSurveyChoiceQuestionConfig = zodSurveyChoiceQuestionBase
-    .extend({
-        questionType: z.literal("choice"),
-        constraints: zodSurveyQuestionChoiceConstraints,
-    })
-    .strict();
-
-const zodSurveyFreeTextQuestionConfig = zodSurveyQuestionBase
-    .extend({
-        questionType: z.literal("free_text"),
-        constraints: z.union([
-            zodSurveyQuestionFreeTextRichTextConstraints,
-            zodSurveyQuestionFreeTextIntegerConstraints,
-        ]),
-    })
-    .strict();
-
-const zodSurveyFreeTextQuestionConfigInput = zodSurveyQuestionBase
-    .extend({
-        questionType: z.literal("free_text"),
-        constraints: z.union([
-            zodSurveyQuestionFreeTextRichTextConstraintsInput,
-            zodSurveyQuestionFreeTextIntegerConstraints,
-        ]),
-    })
-    .strict();
-
-export const zodSurveyQuestionConfig = z
-    .discriminatedUnion("questionType", [
-        zodSurveyChoiceQuestionConfig,
-        zodSurveyFreeTextQuestionConfig,
-    ])
-    .superRefine((value, ctx) => {
-        if (value.questionType !== value.constraints.type) {
+export const zodSurveyQuestionConfig = surveyQuestion.superRefine(
+    (value, ctx) => {
+        const optionSlugIds = value.options
+            .map((option) => option.optionSlugId)
+            .filter(
+                (optionSlugId): optionSlugId is string =>
+                    optionSlugId !== undefined,
+            );
+        if (new Set(optionSlugIds).size !== optionSlugIds.length) {
             ctx.addIssue({
                 code: "custom",
-                path: ["constraints", "type"],
+                path: ["options"],
             });
         }
 
-        if (value.questionType !== "free_text") {
-            const optionSlugIds = value.options
-                .map((option) => option.optionSlugId)
-                .filter(
-                    (optionSlugId): optionSlugId is string =>
-                        optionSlugId !== undefined,
-                );
-            if (new Set(optionSlugIds).size !== optionSlugIds.length) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["options"],
-                });
-            }
-
-            const optionDisplayOrders = value.options.map(
-                (option) => option.displayOrder,
-            );
-            if (
-                new Set(optionDisplayOrders).size !== optionDisplayOrders.length
-            ) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["options"],
-                });
-            }
+        const optionDisplayOrders = value.options.map(
+            (option) => option.displayOrder,
+        );
+        if (new Set(optionDisplayOrders).size !== optionDisplayOrders.length) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["options"],
+            });
         }
 
         if (
-            value.constraints.type === "choice" &&
             value.constraints.maxSelections !== undefined &&
             value.constraints.maxSelections < value.constraints.minSelections
         ) {
@@ -1152,48 +1046,24 @@ export const zodSurveyQuestionConfig = z
             });
         }
 
-        if (value.questionType === "choice") {
-            if (value.constraints.minSelections > value.options.length) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["constraints", "minSelections"],
-                });
-            }
-
-            if (
-                value.constraints.maxSelections !== undefined &&
-                value.constraints.maxSelections > value.options.length
-            ) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["constraints", "maxSelections"],
-                });
-            }
+        if (value.constraints.minSelections > value.options.length) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["constraints", "minSelections"],
+            });
         }
 
-        if (value.constraints.type === "free_text") {
-            if (value.constraints.inputMode === "integer") {
-                if (
-                    value.constraints.maxValue !== undefined &&
-                    value.constraints.maxValue < value.constraints.minValue
-                ) {
-                    ctx.addIssue({
-                        code: "custom",
-                        path: ["constraints", "maxValue"],
-                    });
-                }
-            } else if (
-                value.constraints.minPlainTextLength !== undefined &&
-                value.constraints.minPlainTextLength >
-                    value.constraints.maxPlainTextLength
-            ) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["constraints", "minPlainTextLength"],
-                });
-            }
+        if (
+            value.constraints.maxSelections !== undefined &&
+            value.constraints.maxSelections > value.options.length
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["constraints", "maxSelections"],
+            });
         }
-    });
+    },
+);
 
 export const zodSurveyConfig = z
     .object({
@@ -1228,19 +1098,7 @@ export const zodSurveyConfig = z
         }
     });
 
-const zodSurveyQuestionConfigInput = z
-    .discriminatedUnion("questionType", [
-        zodSurveyChoiceQuestionConfig,
-        zodSurveyFreeTextQuestionConfigInput,
-    ])
-    .refine((value) => zodSurveyQuestionConfig.safeParse(value).success);
-
-export const zodSurveyConfigInput = z
-    .object({
-        questions: z.array(zodSurveyQuestionConfigInput),
-    })
-    // Older clients and server-side drafts can carry the retired flag too.
-    .refine((value) => zodSurveyConfig.safeParse(value).success);
+export const zodSurveyConfigInput = zodSurveyConfig;
 
 export const zodSurveyGateStatus = z.enum([
     "no_survey",
@@ -1299,79 +1157,16 @@ export const zodSurveyCompletionCounts = z
     })
     .strict();
 
-const zodSurveyOptionText = z
-    .object({
-        textValueHtml: z.string().max(MAX_BYTES_SURVEY_OPTION_HTML),
-    })
-    .strict();
-
-const zodSurveyChoiceAnswer = z
-    .object({
-        optionSlugIds: z.array(participantOptionId),
-        optionTextValues: z
-            .record(
-                zodSlugId,
-                z
-                    .union([
-                        z.string().max(MAX_BYTES_SURVEY_OPTION_TEXT),
-                        zodSurveyOptionText,
-                    ])
-                    .refine(isSurveyOptionTextWithinLimit),
-            )
-            .optional(),
-    })
-    .strict()
-    .extend({ questionType: z.literal("choice") })
-    .strict()
-    .superRefine((answer, ctx) => {
-        const selectedOptionSlugIds = new Set(answer.optionSlugIds);
-        if (selectedOptionSlugIds.size !== answer.optionSlugIds.length) {
-            ctx.addIssue({
-                code: "custom",
-                path: ["optionSlugIds"],
-                message: "Choice selections must be unique",
-            });
-        }
-        for (const optionSlugId of Object.keys(answer.optionTextValues ?? {})) {
-            if (!selectedOptionSlugIds.has(optionSlugId)) {
-                ctx.addIssue({
-                    code: "custom",
-                    path: ["optionTextValues", optionSlugId],
-                    message: "Text must belong to a selected option",
-                });
-            }
-        }
-    });
-
-const zodSurveyFreeTextAnswerDraft = z
-    .object({
-        questionType: z.literal("free_text"),
-        textValueHtml: z.string().max(MAX_LENGTH_BODY_HTML),
-        textValuePlainText: z.string(),
-    })
-    .strict();
-
-export const zodSurveyAnswerDraft = z.discriminatedUnion("questionType", [
-    zodSurveyChoiceAnswer.safeExtend({
-        optionTextValues: z
-            .record(
-                zodSlugId,
-                zodSurveyOptionText.refine(isSurveyOptionTextWithinLimit),
-            )
-            .optional(),
-    }),
-    zodSurveyFreeTextAnswerDraft,
-]);
-
-export const zodSurveyAnswerSubmission = z.discriminatedUnion("questionType", [
-    zodSurveyChoiceAnswer,
-    z
-        .object({
-            questionType: z.literal("free_text"),
-            textValueHtml: z.string().max(MAX_LENGTH_BODY_HTML),
-        })
-        .strict(),
-]);
+export const zodSurveyAnswerSubmission = z.strictObject({
+    questionType: zodSurveyQuestionType,
+    optionSlugIds: z
+        .array(participantOptionId)
+        .refine(
+            (ids) => new Set(ids).size === ids.length,
+            "Choice selections must be unique",
+        ),
+});
+export const zodSurveyAnswerDraft = zodSurveyAnswerSubmission;
 
 const zodSurveyQuestionFormItemFields = {
     questionSlugId: zodParticipantSurveyQuestionId,
@@ -1385,23 +1180,18 @@ const zodSurveyQuestionFormItemFields = {
     answeredQuestionSemanticVersion: z.number().int().positive().optional(),
 } satisfies z.ZodRawShape;
 
-export const zodSurveyQuestionFormItem = z.discriminatedUnion("questionType", [
-    zodSurveyChoiceQuestionConfig
-        .extend({
-            ...zodSurveyQuestionFormItemFields,
-            options: z
-                .array(
-                    zodSurveyQuestionOption.extend({
-                        optionSlugId: participantOptionId,
-                    }),
-                )
-                .min(2),
-        })
-        .strict(),
-    zodSurveyFreeTextQuestionConfig
-        .extend(zodSurveyQuestionFormItemFields)
-        .strict(),
-]);
+export const zodSurveyQuestionFormItem = surveyQuestion
+    .extend({
+        ...zodSurveyQuestionFormItemFields,
+        options: z
+            .array(
+                zodSurveyQuestionOption.extend({
+                    optionSlugId: participantOptionId,
+                }),
+            )
+            .min(2),
+    })
+    .strict();
 
 export const zodSurveyRouteResolution = z.discriminatedUnion("kind", [
     z
@@ -2286,9 +2076,6 @@ export type SurveyQuestionConfig = z.infer<typeof zodSurveyQuestionConfig>;
 export type SurveyConfig = z.infer<typeof zodSurveyConfig>;
 export type SurveyAnswerDraft = z.infer<typeof zodSurveyAnswerDraft>;
 export type SurveyAnswerSubmission = z.infer<typeof zodSurveyAnswerSubmission>;
-export type SurveyAnswerClientSubmission =
-    | Extract<SurveyAnswerDraft, { questionType: "choice" }>
-    | Extract<SurveyAnswerSubmission, { questionType: "free_text" }>;
 export type SurveyGateStatus = z.infer<typeof zodSurveyGateStatus>;
 export type SurveyResultsAccessLevel = z.infer<
     typeof zodSurveyResultsAccessLevel
@@ -2357,7 +2144,6 @@ export type DeviceLoginStatusExtended = z.infer<
 export type DeviceIsKnownTrueLoginStatus = z.infer<
     typeof zodKnownDeviceLoginStatus
 >;
-export type ZodTopicObject = z.infer<typeof zodTopicObject>;
 export type FeedSortAlgorithm = z.infer<typeof zodFeedSortAlgorithm>;
 export type LanguagePreferences = z.infer<typeof zodLanguagePreferences>;
 export type LinkType = z.infer<typeof zodLinkType>;

@@ -38,7 +38,6 @@ import type {
 } from "../src/shared/types/zod.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { Dto } from "../src/shared/types/dto.js";
-import { MAX_BYTES_SURVEY_OPTION_HTML } from "../src/shared/shared.js";
 
 process.env.NODE_ENV = "test";
 process.env.CORS_ORIGIN_LIST = "http://localhost:9000";
@@ -71,7 +70,7 @@ const sourceLanguageMetadata = {
     sourceLanguageConfidence: null,
 };
 
-describe("optional choice text persistence", () => {
+describe("survey participation and persistence", () => {
     let container: StartedTestContainer;
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
@@ -104,11 +103,19 @@ describe("optional choice text persistence", () => {
                 },
             },
         });
-        await db.execute(sql.raw(readDbFixtureSql("survey-option-text.sql")));
+        await db.execute(sql.raw(readDbFixtureSql("survey-participation.sql")));
+        // Question/option IDs are global integers; their display orders are smallints.
+        await db.execute(
+            sql`ALTER TABLE survey_question ALTER COLUMN id RESTART WITH 40000`,
+        );
+        await db.execute(
+            sql`ALTER TABLE survey_question_option ALTER COLUMN id RESTART WITH 80000`,
+        );
         for (const migration of [
             "V0082.1__track_ranking_scoring_inputs.sql",
             "V0089.1__separate_ranking_scoring_invalidations.sql",
             "V0105__exclude_survey_annotations_from_scoring.sql",
+            "V0123.4__score_survey_selections_only.sql",
         ]) {
             // The fixture uses current table names, not the pre-rename schema.
             const scoringTriggers = readFileSync(
@@ -171,7 +178,7 @@ describe("optional choice text persistence", () => {
         conversationId = conversation.id;
         const [content] = await db
             .insert(conversationContentTable)
-            .values({ conversationId, title: "Survey text test" })
+            .values({ conversationId, title: "Survey participation test" })
             .returning();
         if (content === undefined) throw new Error("Missing fixture content");
         await db
@@ -190,12 +197,10 @@ describe("optional choice text persistence", () => {
 
     async function configure({
         questionCount = 1,
-        allowsText = false,
         maxSelections = 1,
         optionalQuestion = false,
     }: {
         questionCount?: number;
-        allowsText?: boolean;
         maxSelections?: number;
         optionalQuestion?: boolean;
     } = {}) {
@@ -214,8 +219,8 @@ describe("optional choice text persistence", () => {
                     maxSelections,
                 },
                 options: [
-                    { optionText: "Bicycle", displayOrder: 0, allowsText },
-                    { optionText: "Other", displayOrder: 1, allowsText },
+                    { optionText: "Bicycle", displayOrder: 0 },
+                    { optionText: "Other", displayOrder: 1 },
                 ],
             })),
         };
@@ -700,41 +705,6 @@ describe("optional choice text persistence", () => {
         });
     });
 
-    it("returns updated constraints instead of repeating validation errors after an annotation field is disabled", async () => {
-        await configure({ allowsText: true });
-        const { question, first } = await firstQuestion();
-        await editSurvey((config) => ({
-            ...config,
-            questions: config.questions.map((item) =>
-                item.questionType === "choice"
-                    ? {
-                          ...item,
-                          options: item.options.map((option) => ({
-                              ...option,
-                              allowsText: false,
-                          })),
-                      }
-                    : item,
-            ),
-        }));
-        const result = await save({
-            questionSlugId: question.slugId,
-            expectedQuestionSemanticVersion: 1,
-            knownSurveyRevision: 1,
-            answer: {
-                questionType: "choice",
-                optionSlugIds: [first.slugId],
-                optionTextValues: { [first.slugId]: "Old field draft" },
-            },
-        });
-        expect(result).toMatchObject({
-            success: false,
-            reason: "survey_changed",
-            recovery: { kind: "survey", form: { currentRevision: 2 } },
-        });
-        expect((await loadState()).response).toBeUndefined();
-    });
-
     it("returns the surviving question instead of a 404 when the cached question was removed", async () => {
         await configure({ questionCount: 2 });
         const { question, first } = await firstQuestion();
@@ -989,7 +959,7 @@ describe("optional choice text persistence", () => {
 
     it("serializes simultaneous first saves and derives completion without a second survey read", async () => {
         const { deriveSurveyGate } = await surveyModulePromise;
-        await configure({ questionCount: 2, allowsText: true });
+        await configure({ questionCount: 2 });
         const state = await loadState();
         const questions = state.activeSurveyConfig?.questions ?? [];
         expect(questions).toHaveLength(2);
@@ -1007,9 +977,6 @@ describe("optional choice text persistence", () => {
                     answer: {
                         questionType: "choice",
                         optionSlugIds: [option.slugId],
-                        optionTextValues: {
-                            [option.slugId]: question.questionText,
-                        },
                     },
                 });
             }),
@@ -1024,65 +991,13 @@ describe("optional choice text persistence", () => {
             deriveSurveyGate({ surveyState: completed, participantId }).status,
         ).toBe("complete_valid");
         for (const question of questions) {
-            const [option] = question.options;
-            if (option === undefined) throw new Error("Missing fixture option");
             expect(
-                completed.answersByQuestionId.get(question.id)
-                    ?.optionTextValues,
-            ).toEqual({
-                [option.slugId]: {
-                    textValueHtml: `<p>${question.questionText}</p>`,
-                },
-            });
+                completed.answersByQuestionId.get(question.id)?.optionSlugIds,
+            ).toEqual([question.options[0]?.slugId]);
         }
     });
 
-    it("keeps enabled text fields when a legacy config edit omits the new flag", async () => {
-        const {
-            getSurveyConfigForConversation,
-            setSurveyConfigForConversation,
-        } = await surveyModulePromise;
-        await configure({ allowsText: true });
-        const config = await getSurveyConfigForConversation({
-            db,
-            conversationId,
-        });
-        if (config === undefined) throw new Error("Missing fixture config");
-        const legacyConfig: SurveyConfig = {
-            ...config,
-            questions: config.questions.map((question) =>
-                question.questionType === "choice"
-                    ? {
-                          ...question,
-                          options: question.options.map((option) => ({
-                              optionSlugId: option.optionSlugId,
-                              optionText: `${option.optionText}!`,
-                              displayOrder: option.displayOrder,
-                          })),
-                      }
-                    : question,
-            ),
-        };
-        await db.transaction(
-            async (tx) =>
-                await setSurveyConfigForConversation({
-                    db: tx,
-                    conversationSlugId,
-                    conversationId,
-                    surveyConfig: legacyConfig,
-                    now,
-                    sourceLanguageMetadata,
-                }),
-        );
-        expect(
-            (await loadState()).activeSurveyConfig?.questions.every(
-                (question) =>
-                    question.options.every((option) => option.allowsText),
-            ),
-        ).toBe(true);
-    });
-
-    it("updates annotation text in place without invalidating ranking scores, while selection edits still invalidate them", async () => {
+    it("keeps scoring current for repeated selections and invalidates it when selections change", async () => {
         const [rankingConfig] = await db
             .insert(rankingConversationConfigTable)
             .values({ rankingMode: "bws" })
@@ -1107,12 +1022,11 @@ describe("optional choice text persistence", () => {
             rankingMode: "bws",
             participationMode: "account_required",
         });
-        await configure({ allowsText: true });
+        await configure();
         const { question, first, other } = await firstQuestion();
         const answer = {
             questionType: "choice",
             optionSlugIds: [other.slugId],
-            optionTextValues: { [other.slugId]: "Cargo bike" },
         } satisfies SurveyAnswerSubmission;
         await save({ questionSlugId: question.slugId, answer });
         const selectionsBefore = await db
@@ -1127,7 +1041,6 @@ describe("optional choice text persistence", () => {
             questionSlugId: question.slugId,
             answer: {
                 ...answer,
-                optionTextValues: { [other.slugId]: "Tricycle" },
             },
         });
         const [after] = await db
@@ -1145,7 +1058,6 @@ describe("optional choice text persistence", () => {
         expect(selectionsAfter.map((selection) => selection.id)).toEqual(
             selectionsBefore.map((selection) => selection.id),
         );
-        expect(selectionsAfter[0]?.textValuePlainText).toBe("Tricycle");
         await save({
             questionSlugId: question.slugId,
             answer: { questionType: "choice", optionSlugIds: [first.slugId] },
@@ -1159,567 +1071,6 @@ describe("optional choice text persistence", () => {
         );
     });
 
-    it("preserves the newest text across a concurrent legacy save", async () => {
-        await configure({ allowsText: true });
-        const { question, other } = await firstQuestion();
-        const answer = {
-            questionType: "choice",
-            optionSlugIds: [other.slugId],
-        } satisfies SurveyAnswerSubmission;
-        await save({
-            questionSlugId: question.slugId,
-            answer: {
-                ...answer,
-                optionTextValues: { [other.slugId]: "Old text" },
-            },
-        });
-        await Promise.all([
-            save({
-                questionSlugId: question.slugId,
-                answer: {
-                    ...answer,
-                    optionTextValues: { [other.slugId]: "Newest text" },
-                },
-            }),
-            save({ questionSlugId: question.slugId, answer }),
-        ]);
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toEqual({ [other.slugId]: { textValueHtml: "<p>Newest text</p>" } });
-    });
-
-    it.each([
-        { questionCount: 1, maxSelections: 1 },
-        { questionCount: 3, maxSelections: 1 },
-        { questionCount: 1, maxSelections: 2 },
-        { questionCount: 3, maxSelections: 2 },
-    ])(
-        "edits a published $questionCount-question survey with $maxSelections selections while preserving IDs, answers, and completion",
-        async ({ questionCount, maxSelections }) => {
-            const {
-                getSurveyConfigForConversation,
-                setSurveyConfigForConversation,
-                deriveSurveyGate,
-            } = await surveyModulePromise;
-            await configure({ questionCount, maxSelections });
-            const before = await loadState();
-            for (const question of before.activeSurveyConfig?.questions ?? []) {
-                const [option] = question.options;
-                if (option === undefined)
-                    throw new Error("Missing fixture option");
-                await save({
-                    questionSlugId: question.slugId,
-                    answer: {
-                        questionType: "choice",
-                        optionSlugIds:
-                            maxSelections === 1
-                                ? [option.slugId]
-                                : question.options.map(
-                                      (selectedOption) => selectedOption.slugId,
-                                  ),
-                    },
-                });
-            }
-            const completed = await loadState();
-            const config = await getSurveyConfigForConversation({
-                db,
-                conversationId,
-            });
-            if (config === undefined) throw new Error("Missing fixture survey");
-            for (const question of config.questions) {
-                if (question.questionType === "choice") {
-                    for (const option of question.options)
-                        option.allowsText = true;
-                }
-            }
-            const effect = await db.transaction(
-                async (tx) =>
-                    await setSurveyConfigForConversation({
-                        db: tx,
-                        conversationSlugId,
-                        conversationId,
-                        surveyConfig: config,
-                        now,
-                        sourceLanguageMetadata,
-                    }),
-            );
-            expect(effect.didQuestionEligibilityChange).toBe(false);
-            const edited = await loadState();
-            expect(
-                deriveSurveyGate({ surveyState: edited, participantId }).status,
-            ).toBe("complete_valid");
-            expect(edited.response?.completedAt).toEqual(
-                completed.response?.completedAt,
-            );
-            expect(edited.answersByQuestionId).toEqual(
-                completed.answersByQuestionId,
-            );
-            expect(
-                edited.activeSurveyConfig?.questions.map((question) => ({
-                    id: question.id,
-                    slugId: question.slugId,
-                    version: question.currentSemanticVersion,
-                    options: question.options.map((option) => ({
-                        id: option.id,
-                        slugId: option.slugId,
-                    })),
-                })),
-            ).toEqual(
-                before.activeSurveyConfig?.questions.map((question) => ({
-                    id: question.id,
-                    slugId: question.slugId,
-                    version: question.currentSemanticVersion,
-                    options: question.options.map((option) => ({
-                        id: option.id,
-                        slugId: option.slugId,
-                    })),
-                })),
-            );
-            expect(
-                edited.activeSurveyConfig?.questions.every((question) =>
-                    question.options.every((option) => option.allowsText),
-                ),
-            ).toBe(true);
-        },
-    );
-
-    it("round-trips separate multi-choice texts, text-only edits, legacy payloads, and explicit clearing", async () => {
-        await configure({ allowsText: true, maxSelections: 2 });
-        const { question, first, other } = await firstQuestion();
-        const optionSlugIds = [first.slugId, other.slugId];
-        await save({
-            questionSlugId: question.slugId,
-            answer: {
-                questionType: "choice",
-                optionSlugIds,
-                optionTextValues: {
-                    [first.slugId]: " Electric ",
-                    [other.slugId]: 'Cargo bike, "family"\n<literal text>',
-                },
-            },
-        });
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toEqual({
-            [first.slugId]: { textValueHtml: "<p>Electric</p>" },
-            [other.slugId]: {
-                textValueHtml:
-                    '<p>Cargo bike, "family"<br />&lt;literal text&gt;</p>',
-            },
-        });
-        await save({
-            questionSlugId: question.slugId,
-            answer: {
-                questionType: "choice",
-                optionSlugIds,
-                optionTextValues: {
-                    [first.slugId]: "Electric",
-                    [other.slugId]: "Tricycle",
-                },
-            },
-        });
-        await save({
-            questionSlugId: question.slugId,
-            answer: { questionType: "choice", optionSlugIds },
-        });
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toEqual({
-            [first.slugId]: { textValueHtml: "<p>Electric</p>" },
-            [other.slugId]: { textValueHtml: "<p>Tricycle</p>" },
-        });
-        const result = await save({
-            questionSlugId: question.slugId,
-            answer: {
-                questionType: "choice",
-                optionSlugIds,
-                optionTextValues: {},
-            },
-        });
-        expect(result).toMatchObject({
-            success: true,
-            surveyGate: { status: "complete_valid" },
-        });
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toBeUndefined();
-    });
-
-    it("sanitizes and round-trips formatted option answers with derived plain text", async () => {
-        await configure({ allowsText: true });
-        const { question, other } = await firstQuestion();
-        const answer = {
-            questionType: "choice",
-            optionSlugIds: [other.slugId],
-            optionTextValues: {
-                [other.slugId]: {
-                    textValueHtml:
-                        '<p onclick="alert(1)"><strong>Cargo\u202E bike</strong></p><script>alert(1)</script><p></p><p></p><ul><li><p>Family</p></li></ul>',
-                },
-            },
-        } satisfies SurveyAnswerSubmission;
-        await save({ questionSlugId: question.slugId, answer });
-        const html =
-            "<p><strong>Cargo bike</strong></p><p></p><ul><li><p>Family</p></li></ul>";
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toEqual({
-            [other.slugId]: { textValueHtml: html },
-        });
-        const [stored] = await db
-            .select()
-            .from(surveyAnswerOptionTable)
-            .where(isNull(surveyAnswerOptionTable.deletedAt));
-        expect(stored).toMatchObject({
-            textValueHtml: html,
-            textValuePlainText: "Cargo bike\n\n- Family",
-        });
-
-        // Formatting-only edits must be persisted even when the derived text is unchanged.
-        await save({
-            questionSlugId: question.slugId,
-            answer: {
-                ...answer,
-                optionTextValues: {
-                    [other.slugId]: {
-                        textValueHtml:
-                            "<p><em>Cargo bike</em></p><ul><li><p>Family</p></li></ul>",
-                    },
-                },
-            },
-        });
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toEqual({
-            [other.slugId]: {
-                textValueHtml:
-                    "<p><em>Cargo bike</em></p><ul><li><p>Family</p></li></ul>",
-            },
-        });
-        await save({
-            questionSlugId: question.slugId,
-            answer: {
-                ...answer,
-                optionTextValues: {
-                    [other.slugId]: { textValueHtml: "<p><br></p>" },
-                },
-            },
-        });
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toBeUndefined();
-        const [cleared] = await db
-            .select()
-            .from(surveyAnswerOptionTable)
-            .where(isNull(surveyAnswerOptionTable.deletedAt));
-        expect(cleared).toMatchObject({
-            textValueHtml: null,
-            textValuePlainText: null,
-        });
-    });
-
-    it.each([
-        {
-            plainText: '<literal> & "quotes"\r\nNext\rLast\nEnd',
-            html: '<p>&lt;literal&gt; &amp; "quotes"<br>Next<br>Last<br>End</p>',
-        },
-        {
-            plainText: "&" + "\u0301".repeat(8_191),
-            html: "<p>&amp;" + "\u0301".repeat(8_191) + "</p>",
-        },
-    ])(
-        "backfills legacy rows before enforcing paired content, preserving rich text and tombstones",
-        async ({ plainText, html }) => {
-            await configure({ allowsText: true, maxSelections: 2 });
-            const { question, first, other } = await firstQuestion();
-            await save({
-                questionSlugId: question.slugId,
-                answer: {
-                    questionType: "choice",
-                    optionSlugIds: [first.slugId, other.slugId],
-                    optionTextValues: {
-                        [first.slugId]: {
-                            textValueHtml:
-                                "<p><strong>Already formatted</strong></p>",
-                        },
-                        [other.slugId]: "Legacy text",
-                    },
-                },
-            });
-            // Recreate the expanded schema and legacy data, then run the actual migration files.
-            await db.execute(
-                sql`ALTER TABLE survey_answer_option DROP CONSTRAINT survey_answer_option_text_pair_check`,
-            );
-            try {
-                await db.execute(
-                    sql.raw(
-                        readFileSync(
-                            new URL(
-                                "../database/flyway/V0107__steep_skreet.sql",
-                                import.meta.url,
-                            ),
-                            "utf8",
-                        ),
-                    ),
-                );
-                await db
-                    .update(surveyAnswerOptionTable)
-                    .set({
-                        textValueHtml: null,
-                        textValuePlainText: plainText,
-                        deletedAt: now,
-                    })
-                    .where(
-                        eq(
-                            surveyAnswerOptionTable.surveyQuestionOptionId,
-                            other.id,
-                        ),
-                    );
-                await db.execute(
-                    sql.raw(
-                        readFileSync(
-                            new URL(
-                                "../database/flyway/V0107.0.1__petite_mesmero.sql",
-                                import.meta.url,
-                            ),
-                            "utf8",
-                        ),
-                    ),
-                );
-                await db.execute(
-                    sql.raw(
-                        readFileSync(
-                            new URL(
-                                "../database/flyway/V0107.1__backfill_survey_option_answer_html.sql",
-                                import.meta.url,
-                            ),
-                            "utf8",
-                        ),
-                    ),
-                );
-            } finally {
-                await db.execute(
-                    sql.raw(
-                        readFileSync(
-                            new URL(
-                                "../database/flyway/V0108__mature_next_avengers.sql",
-                                import.meta.url,
-                            ),
-                            "utf8",
-                        ),
-                    ),
-                );
-            }
-            const rows = await db.select().from(surveyAnswerOptionTable);
-            expect(
-                rows.find((row) => row.surveyQuestionOptionId === first.id),
-            ).toMatchObject({
-                textValueHtml: "<p><strong>Already formatted</strong></p>",
-                textValuePlainText: "Already formatted",
-                deletedAt: null,
-            });
-            expect(
-                rows.find((row) => row.surveyQuestionOptionId === other.id),
-            ).toMatchObject({
-                textValueHtml: html,
-                textValuePlainText: plainText,
-                deletedAt: now,
-            });
-        },
-    );
-
-    it("round-trips valid legacy Unicode whose escaped HTML exceeds the generic rich-text limit", async () => {
-        await configure({ allowsText: true });
-        const { question, other } = await firstQuestion();
-        const text = "&" + "\u0301".repeat(8_191);
-        await save({
-            questionSlugId: question.slugId,
-            answer: {
-                questionType: "choice",
-                optionSlugIds: [other.slugId],
-                optionTextValues: { [other.slugId]: text },
-            },
-        });
-        const state = await loadState();
-        expect(
-            state.answersByQuestionId.get(question.id)?.optionTextValues,
-        ).toEqual({
-            [other.slugId]: {
-                textValueHtml: "<p>&amp;" + "\u0301".repeat(8_191) + "</p>",
-            },
-        });
-        const { deriveSurveyGate } = await surveyModulePromise;
-        expect(
-            deriveSurveyGate({ surveyState: state, participantId }).status,
-        ).toBe("complete_valid");
-    });
-
-    it("rejects incomplete content pairs and oversized HTML in the database", async () => {
-        await configure({ allowsText: true });
-        const { question, other } = await firstQuestion();
-        await save({
-            questionSlugId: question.slugId,
-            answer: {
-                questionType: "choice",
-                optionSlugIds: [other.slugId],
-                optionTextValues: {
-                    [other.slugId]: { textValueHtml: "<p>Valid</p>" },
-                },
-            },
-        });
-        for (const invalidContent of [
-            { textValueHtml: null },
-            { textValuePlainText: null },
-            { textValueHtml: "é".repeat(MAX_BYTES_SURVEY_OPTION_HTML) },
-        ]) {
-            await expect(
-                db
-                    .update(surveyAnswerOptionTable)
-                    .set(invalidContent)
-                    .where(
-                        eq(
-                            surveyAnswerOptionTable.surveyQuestionOptionId,
-                            other.id,
-                        ),
-                    ),
-            ).rejects.toMatchObject({ cause: { code: "23514" } });
-        }
-    });
-
-    it("preserves collected text after disabling the field, but rejects new text on it", async () => {
-        const {
-            getSurveyConfigForConversation,
-            setSurveyConfigForConversation,
-            deriveSurveyGate,
-        } = await surveyModulePromise;
-        await configure({ allowsText: true });
-        const { question, other } = await firstQuestion();
-        const answer = {
-            questionType: "choice",
-            optionSlugIds: [other.slugId],
-            optionTextValues: { [other.slugId]: "Cargo bike" },
-        } satisfies SurveyAnswerSubmission;
-        await save({ questionSlugId: question.slugId, answer });
-        const config = await getSurveyConfigForConversation({
-            db,
-            conversationId,
-        });
-        if (config === undefined) throw new Error("Missing fixture config");
-        for (const item of config.questions) {
-            if (item.questionType === "choice")
-                for (const option of item.options) option.allowsText = false;
-        }
-        await db.transaction(
-            async (tx) =>
-                await setSurveyConfigForConversation({
-                    db: tx,
-                    conversationSlugId,
-                    conversationId,
-                    surveyConfig: config,
-                    now,
-                    sourceLanguageMetadata,
-                }),
-        );
-        await save({ questionSlugId: question.slugId, answer });
-        const state = await loadState();
-        expect(
-            deriveSurveyGate({ surveyState: state, participantId }).status,
-        ).toBe("complete_valid");
-        expect(
-            state.answersByQuestionId.get(question.id)?.optionTextValues?.[
-                other.slugId
-            ],
-        ).toEqual({ textValueHtml: "<p>Cargo bike</p>" });
-        await expect(
-            save({
-                questionSlugId: question.slugId,
-                answer: {
-                    ...answer,
-                    optionTextValues: { [other.slugId]: "New text" },
-                },
-            }),
-        ).rejects.toThrow("does not allow text");
-    });
-
-    it.each([false, true])(
-        "returns writer-owned restart routing after withdrawal (optional=%s)",
-        async (optionalQuestion) => {
-            const { withdrawSurveyResponse } = await surveyModulePromise;
-            await configure({ optionalQuestion });
-            const { question, first } = await firstQuestion();
-            const saved = await save({
-                questionSlugId: question.slugId,
-                answer: {
-                    questionType: "choice",
-                    optionSlugIds: [first.slugId],
-                },
-            });
-            if (!saved.success)
-                throw new Error("Missing saved survey response");
-            const selectReplica = vi.fn(() => db);
-            const request = {
-                db: withReplicas(db, [db], selectReplica),
-                expectedForm: {
-                    surveyConfigId: saved.surveyConfigId,
-                    currentRevision: saved.currentRevision,
-                },
-                conversationSlugId,
-                didWrite: "did:test:survey",
-                userAgent: "Vitest",
-                now,
-                currentDisplayLanguage: "en",
-                skipEmailUpdateConsent: false,
-                getEmailUpdateOnboardingAction: () =>
-                    Promise.resolve(undefined),
-            } satisfies Parameters<typeof withdrawSurveyResponse>[0];
-
-            const result = await withdrawSurveyResponse(request);
-
-            expect(
-                Dto.surveyResponseWithdrawResponse.parse(result),
-            ).toMatchObject({
-                success: true,
-                participationStatus: {
-                    status: "onboarding_required",
-                    nextStep: {
-                        kind: "survey",
-                        routeResolution: {
-                            kind: "question",
-                            questionSlugId: question.slugId,
-                        },
-                    },
-                },
-                recovery: {
-                    kind: "survey",
-                    form: {
-                        surveyGate: {
-                            hasSurvey: true,
-                            canParticipate: false,
-                            status: "not_started",
-                        },
-                    },
-                    routeResolution: {
-                        kind: "question",
-                        questionSlugId: question.slugId,
-                    },
-                },
-            });
-            expect(selectReplica).not.toHaveBeenCalled();
-            const state = await loadState();
-            expect(state.answersByQuestionId.size).toBe(0);
-            expect(state.response?.withdrawnAt).toEqual(now);
-            expect(await withdrawSurveyResponse(request)).toEqual(result);
-            expect(selectReplica).not.toHaveBeenCalled();
-        },
-    );
-
     it("preserves the response when withdrawal was confirmed before a question became required", async () => {
         const { withdrawSurveyResponse } = await surveyModulePromise;
         await configure({ optionalQuestion: true });
@@ -1729,7 +1080,13 @@ describe("optional choice text persistence", () => {
             answer: { questionType: "choice", optionSlugIds: [first.slugId] },
         });
         if (!saved.success) throw new Error("Missing saved survey response");
-        await editSurvey((config) => ({ ...config, questions: config.questions.map(q => ({...q, isRequired: true})) }));
+        await editSurvey((config) => ({
+            ...config,
+            questions: config.questions.map((q) => ({
+                ...q,
+                isRequired: true,
+            })),
+        }));
         await expect(
             withdrawSurveyResponse({
                 db,
@@ -1830,16 +1187,15 @@ describe("optional choice text persistence", () => {
         });
     });
 
-    it("withdraws retained answers and annotations even after the author removes the survey", async () => {
+    it("withdraws retained answers even after the author removes the survey", async () => {
         const { withdrawSurveyResponse } = await surveyModulePromise;
-        await configure({ allowsText: true });
+        await configure();
         const { question, first } = await firstQuestion();
         await save({
             questionSlugId: question.slugId,
             answer: {
                 questionType: "choice",
                 optionSlugIds: [first.slugId],
-                optionTextValues: { [first.slugId]: "Private annotation" },
             },
         });
         await editSurvey(() => null);
@@ -1924,16 +1280,15 @@ describe("optional choice text persistence", () => {
         expect(await db.select().from(surveyResponseTable)).toHaveLength(0);
     });
 
-    it("soft-deletes accompanying text on deselection and withdrawal", async () => {
+    it("soft-deletes choice selections on deselection and withdrawal", async () => {
         const { withdrawSurveyResponse } = await surveyModulePromise;
-        await configure({ allowsText: true });
+        await configure();
         const { question, first, other } = await firstQuestion();
         await save({
             questionSlugId: question.slugId,
             answer: {
                 questionType: "choice",
                 optionSlugIds: [other.slugId],
-                optionTextValues: { [other.slugId]: "Cargo bike" },
             },
         });
         await save({
@@ -1942,8 +1297,8 @@ describe("optional choice text persistence", () => {
         });
         expect(
             (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionTextValues,
-        ).toBeUndefined();
+                ?.optionSlugIds,
+        ).toEqual([first.slugId]);
         expect(
             await db
                 .select()
@@ -1983,48 +1338,15 @@ describe("optional choice text persistence", () => {
         ).toHaveLength(0);
     });
 
-    it("rejects unselected text and text over the limit without changing a saved answer", async () => {
-        await configure({ allowsText: true });
-        const { question, first, other } = await firstQuestion();
-        const answer = {
-            questionType: "choice",
-            optionSlugIds: [first.slugId],
-        } satisfies SurveyAnswerSubmission;
-        await save({ questionSlugId: question.slugId, answer });
-        await expect(
-            save({
-                questionSlugId: question.slugId,
-                answer: {
-                    ...answer,
-                    optionTextValues: { [other.slugId]: "Unselected" },
-                },
-            }),
-        ).rejects.toThrow("Invalid survey answer");
-        await expect(
-            save({
-                questionSlugId: question.slugId,
-                answer: {
-                    ...answer,
-                    optionTextValues: { [first.slugId]: "x".repeat(301) },
-                },
-            }),
-        ).rejects.toThrow("Invalid survey answer");
-        expect(
-            (await loadState()).answersByQuestionId.get(question.id)
-                ?.optionSlugIds,
-        ).toEqual([first.slugId]);
-    });
-
-    it("loads aggregate survey selections without reading individual option text", async () => {
+    it("loads selected options for counted survey participants", async () => {
         const { loadSurveyResultsContext } = await resultsModulePromise;
-        await configure({ allowsText: true });
+        await configure();
         const { question, other } = await firstQuestion();
         await save({
             questionSlugId: question.slugId,
             answer: {
                 questionType: "choice",
                 optionSlugIds: [other.slugId],
-                optionTextValues: { [other.slugId]: "Cargo bike" },
             },
         });
         const [conversation] = await db
@@ -2089,14 +1411,9 @@ describe("optional choice text persistence", () => {
         );
         expect(optionQueries).toHaveLength(1);
         expect(
-            optionQueries.every(
-                (query) => !query.includes('"text_value_plain_text"'),
-            ),
-        ).toBe(true);
-        expect(
             publicContext.participantStates[0]?.surveyState.answersByQuestionId.get(
                 question.id,
-            )?.optionTextValues,
-        ).toBeUndefined();
+            )?.optionSlugIds,
+        ).toEqual([other.slugId]);
     });
 });

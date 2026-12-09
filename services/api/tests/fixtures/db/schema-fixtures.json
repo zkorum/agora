@@ -47,7 +47,6 @@
         "device",
         "notification",
         "notification_opinion_vote",
-        "followed_topic",
         "user_spoken_languages",
         "user_display_language",
         "organization",
@@ -271,7 +270,7 @@
         "realtime_event_outbox_topic",
         "content_translation_work"
     ],
-    "survey-option-text": [
+    "survey-participation": [
         "conversation_participant",
         "project_survey_revision",
         "project_survey_question_identity",
@@ -455,7 +454,6 @@
         "event_ticket",
         "user_spoken_languages",
         "opinion",
-        "followed_topic",
         "organization_membership",
         "vote",
         "conversation",

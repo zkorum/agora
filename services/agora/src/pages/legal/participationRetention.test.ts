@@ -200,7 +200,7 @@ describe("concise multilingual privacy/retention documents", () => {
       "import",
       "outside the EEA",
       "standard contractual clauses",
-      "free-text",
+      "survey choices",
       "browser",
       "United States",
     ])

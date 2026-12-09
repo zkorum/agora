@@ -284,8 +284,6 @@ export async function loadSurveyResultsContext({
                     surveyQuestionId: surveyAnswerTable.surveyQuestionId,
                     answeredQuestionSemanticVersion:
                         surveyAnswerTable.answeredQuestionSemanticVersion,
-                    textValueHtml: surveyAnswerTable.textValueHtml,
-                    textValuePlainText: surveyAnswerTable.textValuePlainText,
                 })
                 .from(surveyAnswerTable)
                 .where(
@@ -306,7 +304,6 @@ export async function loadSurveyResultsContext({
             await loadSurveyAnswerOptionRows({
                 db,
                 answerIds: surveyAnswerIds,
-                includeText: false,
             }),
     });
 
@@ -324,12 +321,7 @@ export async function loadSurveyResultsContext({
             answerId: answer.answerId,
             answeredQuestionSemanticVersion:
                 answer.answeredQuestionSemanticVersion,
-            textValueHtml: answer.textValueHtml,
-            textValuePlainText: answer.textValuePlainText,
-            optionSlugIds:
-                optionsByAnswerId.get(answer.answerId)?.optionSlugIds ?? [],
-            optionTextValues: optionsByAnswerId.get(answer.answerId)
-                ?.optionTextValues,
+            optionSlugIds: optionsByAnswerId.get(answer.answerId) ?? [],
         });
         answersByResponseId.set(answer.surveyResponseId, answersByQuestionId);
     }
@@ -457,10 +449,6 @@ export function buildSurveyAggregateResultRows({
     let hasPublicAggregateSuppressionEnabled = false;
 
     for (const question of questions) {
-        if (question.questionType === "free_text") {
-            continue;
-        }
-
         const optionCounts = new Map(
             question.options.map((option) => [option.slugId, 0]),
         );

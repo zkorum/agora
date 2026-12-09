@@ -47,12 +47,7 @@ export function normalizeUserRichTextInput(
     >,
 ): NormalizeUserRichTextSuccess | RichTextValidationFailure;
 export function normalizeUserRichTextInput(
-    params: NormalizeUserRichTextInputParams<"survey">,
-): NormalizeUserRichTextSuccess | RichTextValidationFailure<"html_too_long">;
-export function normalizeUserRichTextInput(
-    params: NormalizeUserRichTextInputParams<
-        "conversation" | "survey" | "survey_option"
-    >,
+    params: NormalizeUserRichTextInputParams<"conversation">,
 ):
     | NormalizeUserRichTextSuccess
     | RichTextValidationFailure<RichTextSizeValidationFailureReason>;

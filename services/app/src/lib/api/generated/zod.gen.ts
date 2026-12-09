@@ -5643,13 +5643,6 @@ export const zPostApiV1ModerationOpinionGetResponse = z.union([
 /**
  * Default Response
  */
-export const zPostApiV1TopicGetFollowedResponse = z.object({
-    followedTopicCodeList: z.array(z.string())
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1UserProfileGetResponse = z.object({
     activePostCount: z.number().gte(0),
     createdAt: z.iso.datetime({ offset: true }),
@@ -16393,54 +16386,31 @@ export const zPostApiV1ConversationGetForEditResponse = z.union([
         preferredOpinionGroupCount: z.int().gte(2).lte(6).nullable(),
         postAsOrganizationSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
         surveyConfig: z.object({
-            questions: z.array(z.union([z.object({
-                    questionSlugId: z.string().max(10).optional(),
-                    questionText: z.string().min(1).max(500),
-                    isRequired: z.boolean(),
+            questions: z.array(z.object({
+                questionSlugId: z.string().max(10).optional(),
+                questionText: z.string().min(1).max(500),
+                isRequired: z.boolean(),
+                displayOrder: z.int().gte(0).lte(9007199254740991),
+                textChangeIsSemantic: z.boolean().optional(),
+                questionType: z.enum(['choice']),
+                constraints: z.object({
+                    type: z.enum(['choice']),
+                    minSelections: z.int().gte(1).lte(9007199254740991),
+                    maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                }),
+                choiceDisplay: z.enum([
+                    'auto',
+                    'list',
+                    'dropdown'
+                ]),
+                isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                options: z.array(z.object({
+                    optionSlugId: z.string().max(10).optional(),
+                    optionText: z.string().min(1).max(200),
                     displayOrder: z.int().gte(0).lte(9007199254740991),
-                    textChangeIsSemantic: z.boolean().optional(),
-                    choiceDisplay: z.enum([
-                        'auto',
-                        'list',
-                        'dropdown'
-                    ]),
-                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                    options: z.array(z.object({
-                        optionSlugId: z.string().max(10).optional(),
-                        optionText: z.string().min(1).max(200),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        allowsText: z.boolean().optional(),
-                        textChangeIsSemantic: z.boolean().optional()
-                    })).min(2),
-                    questionType: z.enum(['choice']),
-                    constraints: z.object({
-                        type: z.enum(['choice']),
-                        minSelections: z.int().gte(1).lte(9007199254740991),
-                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                    })
-                }), z.object({
-                    questionSlugId: z.string().max(10).optional(),
-                    questionText: z.string().min(1).max(500),
-                    isRequired: z.boolean(),
-                    displayOrder: z.int().gte(0).lte(9007199254740991),
-                    textChangeIsSemantic: z.boolean().optional(),
-                    questionType: z.enum(['free_text']),
-                    constraints: z.union([
-                        z.object({
-                            type: z.enum(['free_text']),
-                            inputMode: z.enum(['rich_text']).default('rich_text'),
-                            minPlainTextLength: z.int().gte(0).lte(9007199254740991).optional(),
-                            maxPlainTextLength: z.int().lte(9007199254740991),
-                            maxHtmlLength: z.int().lte(9007199254740991)
-                        }),
-                        z.object({
-                            type: z.enum(['free_text']),
-                            inputMode: z.enum(['integer']),
-                            minValue: z.int().gte(1).lte(9007199254740991),
-                            maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    ])
-                })]))
+                    textChangeIsSemantic: z.boolean().optional()
+                })).min(2)
+            }))
         }).nullish(),
         createdAt: z.iso.datetime({ offset: true }),
         updatedAt: z.iso.datetime({ offset: true }),
@@ -16907,253 +16877,122 @@ export const zPostApiV1SurveyFormFetchResponse = z.union([
             revision: z.int().lte(9007199254740991)
         }).optional(),
         currentRevision: z.int().lte(9007199254740991),
-        questions: z.array(z.union([z.object({
-                questionSlugId: z.union([
+        questions: z.array(z.object({
+            questionSlugId: z.union([
+                z.string().max(10),
+                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+            ]),
+            questionText: z.string().min(1).max(500),
+            isRequired: z.boolean(),
+            displayOrder: z.int().gte(0).lte(9007199254740991),
+            textChangeIsSemantic: z.boolean().optional(),
+            questionType: z.enum(['choice']),
+            constraints: z.object({
+                type: z.enum(['choice']),
+                minSelections: z.int().gte(1).lte(9007199254740991),
+                maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+            }),
+            choiceDisplay: z.enum([
+                'auto',
+                'list',
+                'dropdown'
+            ]),
+            isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+            options: z.array(z.object({
+                optionSlugId: z.union([
                     z.string().max(10),
-                    z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                 ]),
-                questionText: z.string().min(1).max(500),
-                isRequired: z.boolean(),
+                optionText: z.string().min(1).max(200),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
-                textChangeIsSemantic: z.boolean().optional(),
-                choiceDisplay: z.enum([
-                    'auto',
-                    'list',
-                    'dropdown'
-                ]),
-                isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                options: z.array(z.object({
-                    optionSlugId: z.union([
-                        z.string().max(10),
-                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    ]),
-                    optionText: z.string().min(1).max(200),
-                    displayOrder: z.int().gte(0).lte(9007199254740991),
-                    allowsText: z.boolean().optional(),
-                    textChangeIsSemantic: z.boolean().optional()
-                })).min(2),
+                textChangeIsSemantic: z.boolean().optional()
+            })).min(2),
+            scope: z.enum(['project', 'activity']).optional(),
+            currentAnswer: z.object({
                 questionType: z.enum(['choice']),
-                constraints: z.object({
-                    type: z.enum(['choice']),
-                    minSelections: z.int().gte(1).lte(9007199254740991),
-                    maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+            }).optional(),
+            isPassed: z.boolean(),
+            isMissingRequired: z.boolean(),
+            isStale: z.boolean(),
+            isCurrentAnswerValid: z.boolean(),
+            currentSemanticVersion: z.int().lte(9007199254740991),
+            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
+            displayContent: z.union([
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['original']),
+                    content: z.object({
+                        questionText: z.string().min(1).max(500),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            ]),
+                            optionText: z.string().min(1).max(200)
+                        }))
+                    }),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
                 }),
-                scope: z.enum(['project', 'activity']).optional(),
-                currentAnswer: z.union([
-                    z.object({
-                        optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                        optionTextValues: z.record(z.string(), z.object({
-                            textValueHtml: z.string().max(81927)
-                        })).optional(),
-                        questionType: z.enum(['choice'])
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['translated']),
+                    content: z.object({
+                        questionText: z.string(),
+                        options: z.array(z.object({
+                            optionSlugId: z.string().max(10),
+                            optionText: z.string()
+                        }))
                     }),
-                    z.object({
-                        questionType: z.enum(['free_text']),
-                        textValueHtml: z.string().max(3000),
-                        textValuePlainText: z.string()
-                    })
-                ]).optional(),
-                isPassed: z.boolean(),
-                isMissingRequired: z.boolean(),
-                isStale: z.boolean(),
-                isCurrentAnswerValid: z.boolean(),
-                currentSemanticVersion: z.int().lte(9007199254740991),
-                answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                displayContent: z.union([
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['original']),
-                        content: z.object({
-                            questionText: z.string().min(1).max(500),
-                            options: z.array(z.object({
-                                optionSlugId: z.union([
-                                    z.string().max(10),
-                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                ]),
-                                optionText: z.string().min(1).max(200)
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['translated']),
-                        content: z.object({
-                            questionText: z.string(),
-                            options: z.array(z.object({
-                                optionSlugId: z.string().max(10),
-                                optionText: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    translationControl: z.object({
                         status: z.enum([
                             'not_requested',
                             'pending',
                             'running',
-                            'failed'
+                            'failed',
+                            'completed'
                         ]),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    })
-                ])
-            }), z.object({
-                questionSlugId: z.union([
-                    z.string().max(10),
-                    z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                ]),
-                questionText: z.string().min(1).max(500),
-                isRequired: z.boolean(),
-                displayOrder: z.int().gte(0).lte(9007199254740991),
-                textChangeIsSemantic: z.boolean().optional(),
-                questionType: z.enum(['free_text']),
-                constraints: z.union([
-                    z.object({
-                        type: z.enum(['free_text']),
-                        inputMode: z.enum(['rich_text']).default('rich_text'),
-                        minPlainTextLength: z.int().gte(0).lte(9007199254740991).optional(),
-                        maxPlainTextLength: z.int().lte(9007199254740991),
-                        maxHtmlLength: z.int().lte(9007199254740991)
-                    }),
-                    z.object({
-                        type: z.enum(['free_text']),
-                        inputMode: z.enum(['integer']),
-                        minValue: z.int().gte(1).lte(9007199254740991),
-                        maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                    })
-                ]),
-                scope: z.enum(['project', 'activity']).optional(),
-                currentAnswer: z.union([
-                    z.object({
-                        optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                        optionTextValues: z.record(z.string(), z.object({
-                            textValueHtml: z.string().max(81927)
-                        })).optional(),
-                        questionType: z.enum(['choice'])
-                    }),
-                    z.object({
-                        questionType: z.enum(['free_text']),
-                        textValueHtml: z.string().max(3000),
-                        textValuePlainText: z.string()
-                    })
-                ]).optional(),
-                isPassed: z.boolean(),
-                isMissingRequired: z.boolean(),
-                isStale: z.boolean(),
-                isCurrentAnswerValid: z.boolean(),
-                currentSemanticVersion: z.int().lte(9007199254740991),
-                answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                displayContent: z.union([
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['original']),
-                        content: z.object({
-                            questionText: z.string().min(1).max(500),
-                            options: z.array(z.object({
-                                optionSlugId: z.union([
-                                    z.string().max(10),
-                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                ]),
-                                optionText: z.string().min(1).max(200)
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['translated']),
-                        content: z.object({
-                            questionText: z.string(),
-                            options: z.array(z.object({
-                                optionSlugId: z.string().max(10),
-                                optionText: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                }),
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed'
+                    ]),
+                    translationControl: z.object({
                         status: z.enum([
                             'not_requested',
                             'pending',
                             'running',
-                            'failed'
+                            'failed',
+                            'completed'
                         ]),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    })
-                ])
-            })])),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                })
+            ])
+        })),
         surveyGate: z.object({
             hasSurvey: z.boolean(),
             canParticipate: z.boolean(),
@@ -17284,108 +17123,48 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
         justCompleted: z.boolean(),
         surveyConfigId: z.int().gte(0).lte(9007199254740991),
         currentRevision: z.int().lte(9007199254740991),
-        savedQuestion: z.union([
-            z.object({
-                questionSlugId: z.union([
-                    z.string().max(10),
-                    z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                ]),
-                questionText: z.string().min(1).max(500),
-                isRequired: z.boolean(),
-                displayOrder: z.int().gte(0).lte(9007199254740991),
-                textChangeIsSemantic: z.boolean().optional(),
-                choiceDisplay: z.enum([
-                    'auto',
-                    'list',
-                    'dropdown'
-                ]),
-                isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                options: z.array(z.object({
-                    optionSlugId: z.union([
-                        z.string().max(10),
-                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    ]),
-                    optionText: z.string().min(1).max(200),
-                    displayOrder: z.int().gte(0).lte(9007199254740991),
-                    allowsText: z.boolean().optional(),
-                    textChangeIsSemantic: z.boolean().optional()
-                })).min(2),
-                questionType: z.enum(['choice']),
-                constraints: z.object({
-                    type: z.enum(['choice']),
-                    minSelections: z.int().gte(1).lte(9007199254740991),
-                    maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                }),
-                scope: z.enum(['project', 'activity']).optional(),
-                currentAnswer: z.union([
-                    z.object({
-                        optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                        optionTextValues: z.record(z.string(), z.object({
-                            textValueHtml: z.string().max(81927)
-                        })).optional(),
-                        questionType: z.enum(['choice'])
-                    }),
-                    z.object({
-                        questionType: z.enum(['free_text']),
-                        textValueHtml: z.string().max(3000),
-                        textValuePlainText: z.string()
-                    })
-                ]).optional(),
-                isPassed: z.boolean(),
-                isMissingRequired: z.boolean(),
-                isStale: z.boolean(),
-                isCurrentAnswerValid: z.boolean(),
-                currentSemanticVersion: z.int().lte(9007199254740991),
-                answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional()
+        savedQuestion: z.object({
+            questionSlugId: z.union([
+                z.string().max(10),
+                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+            ]),
+            questionText: z.string().min(1).max(500),
+            isRequired: z.boolean(),
+            displayOrder: z.int().gte(0).lte(9007199254740991),
+            textChangeIsSemantic: z.boolean().optional(),
+            questionType: z.enum(['choice']),
+            constraints: z.object({
+                type: z.enum(['choice']),
+                minSelections: z.int().gte(1).lte(9007199254740991),
+                maxSelections: z.int().gte(1).lte(9007199254740991).optional()
             }),
-            z.object({
-                questionSlugId: z.union([
+            choiceDisplay: z.enum([
+                'auto',
+                'list',
+                'dropdown'
+            ]),
+            isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+            options: z.array(z.object({
+                optionSlugId: z.union([
                     z.string().max(10),
-                    z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                 ]),
-                questionText: z.string().min(1).max(500),
-                isRequired: z.boolean(),
+                optionText: z.string().min(1).max(200),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
-                textChangeIsSemantic: z.boolean().optional(),
-                questionType: z.enum(['free_text']),
-                constraints: z.union([
-                    z.object({
-                        type: z.enum(['free_text']),
-                        inputMode: z.enum(['rich_text']).default('rich_text'),
-                        minPlainTextLength: z.int().gte(0).lte(9007199254740991).optional(),
-                        maxPlainTextLength: z.int().lte(9007199254740991),
-                        maxHtmlLength: z.int().lte(9007199254740991)
-                    }),
-                    z.object({
-                        type: z.enum(['free_text']),
-                        inputMode: z.enum(['integer']),
-                        minValue: z.int().gte(1).lte(9007199254740991),
-                        maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                    })
-                ]),
-                scope: z.enum(['project', 'activity']).optional(),
-                currentAnswer: z.union([
-                    z.object({
-                        optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                        optionTextValues: z.record(z.string(), z.object({
-                            textValueHtml: z.string().max(81927)
-                        })).optional(),
-                        questionType: z.enum(['choice'])
-                    }),
-                    z.object({
-                        questionType: z.enum(['free_text']),
-                        textValueHtml: z.string().max(3000),
-                        textValuePlainText: z.string()
-                    })
-                ]).optional(),
-                isPassed: z.boolean(),
-                isMissingRequired: z.boolean(),
-                isStale: z.boolean(),
-                isCurrentAnswerValid: z.boolean(),
-                currentSemanticVersion: z.int().lte(9007199254740991),
-                answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional()
-            })
-        ]),
+                textChangeIsSemantic: z.boolean().optional()
+            })).min(2),
+            scope: z.enum(['project', 'activity']).optional(),
+            currentAnswer: z.object({
+                questionType: z.enum(['choice']),
+                optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+            }).optional(),
+            isPassed: z.boolean(),
+            isMissingRequired: z.boolean(),
+            isStale: z.boolean(),
+            isCurrentAnswerValid: z.boolean(),
+            currentSemanticVersion: z.int().lte(9007199254740991),
+            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional()
+        }),
         routeResolution: z.union([
             z.object({
                 kind: z.enum(['none'])
@@ -17412,253 +17191,122 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                         revision: z.int().lte(9007199254740991)
                     }).optional(),
                     currentRevision: z.int().lte(9007199254740991),
-                    questions: z.array(z.union([z.object({
-                            questionSlugId: z.union([
+                    questions: z.array(z.object({
+                        questionSlugId: z.union([
+                            z.string().max(10),
+                            z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                        ]),
+                        questionText: z.string().min(1).max(500),
+                        isRequired: z.boolean(),
+                        displayOrder: z.int().gte(0).lte(9007199254740991),
+                        textChangeIsSemantic: z.boolean().optional(),
+                        questionType: z.enum(['choice']),
+                        constraints: z.object({
+                            type: z.enum(['choice']),
+                            minSelections: z.int().gte(1).lte(9007199254740991),
+                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                        }),
+                        choiceDisplay: z.enum([
+                            'auto',
+                            'list',
+                            'dropdown'
+                        ]),
+                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
                                 z.string().max(10),
-                                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                             ]),
-                            questionText: z.string().min(1).max(500),
-                            isRequired: z.boolean(),
+                            optionText: z.string().min(1).max(200),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
-                            textChangeIsSemantic: z.boolean().optional(),
-                            choiceDisplay: z.enum([
-                                'auto',
-                                'list',
-                                'dropdown'
-                            ]),
-                            isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                            options: z.array(z.object({
-                                optionSlugId: z.union([
-                                    z.string().max(10),
-                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                ]),
-                                optionText: z.string().min(1).max(200),
-                                displayOrder: z.int().gte(0).lte(9007199254740991),
-                                allowsText: z.boolean().optional(),
-                                textChangeIsSemantic: z.boolean().optional()
-                            })).min(2),
+                            textChangeIsSemantic: z.boolean().optional()
+                        })).min(2),
+                        scope: z.enum(['project', 'activity']).optional(),
+                        currentAnswer: z.object({
                             questionType: z.enum(['choice']),
-                            constraints: z.object({
-                                type: z.enum(['choice']),
-                                minSelections: z.int().gte(1).lte(9007199254740991),
-                                maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                            optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                        }).optional(),
+                        isPassed: z.boolean(),
+                        isMissingRequired: z.boolean(),
+                        isStale: z.boolean(),
+                        isCurrentAnswerValid: z.boolean(),
+                        currentSemanticVersion: z.int().lte(9007199254740991),
+                        answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
+                        displayContent: z.union([
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum(['available']),
+                                mode: z.enum(['original']),
+                                content: z.object({
+                                    questionText: z.string().min(1).max(500),
+                                    options: z.array(z.object({
+                                        optionSlugId: z.union([
+                                            z.string().max(10),
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                        ]),
+                                        optionText: z.string().min(1).max(200)
+                                    }))
+                                }),
+                                translationControl: z.object({
+                                    status: z.enum([
+                                        'not_requested',
+                                        'pending',
+                                        'running',
+                                        'failed',
+                                        'completed'
+                                    ]),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
                             }),
-                            scope: z.enum(['project', 'activity']).optional(),
-                            currentAnswer: z.union([
-                                z.object({
-                                    optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                    optionTextValues: z.record(z.string(), z.object({
-                                        textValueHtml: z.string().max(81927)
-                                    })).optional(),
-                                    questionType: z.enum(['choice'])
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum(['available']),
+                                mode: z.enum(['translated']),
+                                content: z.object({
+                                    questionText: z.string(),
+                                    options: z.array(z.object({
+                                        optionSlugId: z.string().max(10),
+                                        optionText: z.string()
+                                    }))
                                 }),
-                                z.object({
-                                    questionType: z.enum(['free_text']),
-                                    textValueHtml: z.string().max(3000),
-                                    textValuePlainText: z.string()
-                                })
-                            ]).optional(),
-                            isPassed: z.boolean(),
-                            isMissingRequired: z.boolean(),
-                            isStale: z.boolean(),
-                            isCurrentAnswerValid: z.boolean(),
-                            currentSemanticVersion: z.int().lte(9007199254740991),
-                            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        questionText: z.string().min(1).max(500),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.union([
-                                                z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                            ]),
-                                            optionText: z.string().min(1).max(200)
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        questionText: z.string(),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.string().max(10),
-                                            optionText: z.string()
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                translationControl: z.object({
                                     status: z.enum([
                                         'not_requested',
                                         'pending',
                                         'running',
-                                        'failed'
+                                        'failed',
+                                        'completed'
                                     ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]).optional()
-                        }), z.object({
-                            questionSlugId: z.union([
-                                z.string().max(10),
-                                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                            ]),
-                            questionText: z.string().min(1).max(500),
-                            isRequired: z.boolean(),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            textChangeIsSemantic: z.boolean().optional(),
-                            questionType: z.enum(['free_text']),
-                            constraints: z.union([
-                                z.object({
-                                    type: z.enum(['free_text']),
-                                    inputMode: z.enum(['rich_text']).default('rich_text'),
-                                    minPlainTextLength: z.int().gte(0).lte(9007199254740991).optional(),
-                                    maxPlainTextLength: z.int().lte(9007199254740991),
-                                    maxHtmlLength: z.int().lte(9007199254740991)
-                                }),
-                                z.object({
-                                    type: z.enum(['free_text']),
-                                    inputMode: z.enum(['integer']),
-                                    minValue: z.int().gte(1).lte(9007199254740991),
-                                    maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                                })
-                            ]),
-                            scope: z.enum(['project', 'activity']).optional(),
-                            currentAnswer: z.union([
-                                z.object({
-                                    optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                    optionTextValues: z.record(z.string(), z.object({
-                                        textValueHtml: z.string().max(81927)
-                                    })).optional(),
-                                    questionType: z.enum(['choice'])
-                                }),
-                                z.object({
-                                    questionType: z.enum(['free_text']),
-                                    textValueHtml: z.string().max(3000),
-                                    textValuePlainText: z.string()
-                                })
-                            ]).optional(),
-                            isPassed: z.boolean(),
-                            isMissingRequired: z.boolean(),
-                            isStale: z.boolean(),
-                            isCurrentAnswerValid: z.boolean(),
-                            currentSemanticVersion: z.int().lte(9007199254740991),
-                            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        questionText: z.string().min(1).max(500),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.union([
-                                                z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                            ]),
-                                            optionText: z.string().min(1).max(200)
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        questionText: z.string(),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.string().max(10),
-                                            optionText: z.string()
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
+                            }),
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum([
+                                    'not_requested',
+                                    'pending',
+                                    'running',
+                                    'failed'
+                                ]),
+                                translationControl: z.object({
                                     status: z.enum([
                                         'not_requested',
                                         'pending',
                                         'running',
-                                        'failed'
+                                        'failed',
+                                        'completed'
                                     ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]).optional()
-                        })])),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
+                            })
+                        ]).optional()
+                    })),
                     surveyGate: z.object({
                         hasSurvey: z.boolean(),
                         canParticipate: z.boolean(),
@@ -17897,253 +17545,122 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                         revision: z.int().lte(9007199254740991)
                     }).optional(),
                     currentRevision: z.int().lte(9007199254740991),
-                    questions: z.array(z.union([z.object({
-                            questionSlugId: z.union([
+                    questions: z.array(z.object({
+                        questionSlugId: z.union([
+                            z.string().max(10),
+                            z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                        ]),
+                        questionText: z.string().min(1).max(500),
+                        isRequired: z.boolean(),
+                        displayOrder: z.int().gte(0).lte(9007199254740991),
+                        textChangeIsSemantic: z.boolean().optional(),
+                        questionType: z.enum(['choice']),
+                        constraints: z.object({
+                            type: z.enum(['choice']),
+                            minSelections: z.int().gte(1).lte(9007199254740991),
+                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                        }),
+                        choiceDisplay: z.enum([
+                            'auto',
+                            'list',
+                            'dropdown'
+                        ]),
+                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
                                 z.string().max(10),
-                                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                             ]),
-                            questionText: z.string().min(1).max(500),
-                            isRequired: z.boolean(),
+                            optionText: z.string().min(1).max(200),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
-                            textChangeIsSemantic: z.boolean().optional(),
-                            choiceDisplay: z.enum([
-                                'auto',
-                                'list',
-                                'dropdown'
-                            ]),
-                            isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                            options: z.array(z.object({
-                                optionSlugId: z.union([
-                                    z.string().max(10),
-                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                ]),
-                                optionText: z.string().min(1).max(200),
-                                displayOrder: z.int().gte(0).lte(9007199254740991),
-                                allowsText: z.boolean().optional(),
-                                textChangeIsSemantic: z.boolean().optional()
-                            })).min(2),
+                            textChangeIsSemantic: z.boolean().optional()
+                        })).min(2),
+                        scope: z.enum(['project', 'activity']).optional(),
+                        currentAnswer: z.object({
                             questionType: z.enum(['choice']),
-                            constraints: z.object({
-                                type: z.enum(['choice']),
-                                minSelections: z.int().gte(1).lte(9007199254740991),
-                                maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                            optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                        }).optional(),
+                        isPassed: z.boolean(),
+                        isMissingRequired: z.boolean(),
+                        isStale: z.boolean(),
+                        isCurrentAnswerValid: z.boolean(),
+                        currentSemanticVersion: z.int().lte(9007199254740991),
+                        answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
+                        displayContent: z.union([
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum(['available']),
+                                mode: z.enum(['original']),
+                                content: z.object({
+                                    questionText: z.string().min(1).max(500),
+                                    options: z.array(z.object({
+                                        optionSlugId: z.union([
+                                            z.string().max(10),
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                        ]),
+                                        optionText: z.string().min(1).max(200)
+                                    }))
+                                }),
+                                translationControl: z.object({
+                                    status: z.enum([
+                                        'not_requested',
+                                        'pending',
+                                        'running',
+                                        'failed',
+                                        'completed'
+                                    ]),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
                             }),
-                            scope: z.enum(['project', 'activity']).optional(),
-                            currentAnswer: z.union([
-                                z.object({
-                                    optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                    optionTextValues: z.record(z.string(), z.object({
-                                        textValueHtml: z.string().max(81927)
-                                    })).optional(),
-                                    questionType: z.enum(['choice'])
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum(['available']),
+                                mode: z.enum(['translated']),
+                                content: z.object({
+                                    questionText: z.string(),
+                                    options: z.array(z.object({
+                                        optionSlugId: z.string().max(10),
+                                        optionText: z.string()
+                                    }))
                                 }),
-                                z.object({
-                                    questionType: z.enum(['free_text']),
-                                    textValueHtml: z.string().max(3000),
-                                    textValuePlainText: z.string()
-                                })
-                            ]).optional(),
-                            isPassed: z.boolean(),
-                            isMissingRequired: z.boolean(),
-                            isStale: z.boolean(),
-                            isCurrentAnswerValid: z.boolean(),
-                            currentSemanticVersion: z.int().lte(9007199254740991),
-                            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        questionText: z.string().min(1).max(500),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.union([
-                                                z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                            ]),
-                                            optionText: z.string().min(1).max(200)
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        questionText: z.string(),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.string().max(10),
-                                            optionText: z.string()
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                translationControl: z.object({
                                     status: z.enum([
                                         'not_requested',
                                         'pending',
                                         'running',
-                                        'failed'
+                                        'failed',
+                                        'completed'
                                     ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]).optional()
-                        }), z.object({
-                            questionSlugId: z.union([
-                                z.string().max(10),
-                                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                            ]),
-                            questionText: z.string().min(1).max(500),
-                            isRequired: z.boolean(),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            textChangeIsSemantic: z.boolean().optional(),
-                            questionType: z.enum(['free_text']),
-                            constraints: z.union([
-                                z.object({
-                                    type: z.enum(['free_text']),
-                                    inputMode: z.enum(['rich_text']).default('rich_text'),
-                                    minPlainTextLength: z.int().gte(0).lte(9007199254740991).optional(),
-                                    maxPlainTextLength: z.int().lte(9007199254740991),
-                                    maxHtmlLength: z.int().lte(9007199254740991)
-                                }),
-                                z.object({
-                                    type: z.enum(['free_text']),
-                                    inputMode: z.enum(['integer']),
-                                    minValue: z.int().gte(1).lte(9007199254740991),
-                                    maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                                })
-                            ]),
-                            scope: z.enum(['project', 'activity']).optional(),
-                            currentAnswer: z.union([
-                                z.object({
-                                    optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                    optionTextValues: z.record(z.string(), z.object({
-                                        textValueHtml: z.string().max(81927)
-                                    })).optional(),
-                                    questionType: z.enum(['choice'])
-                                }),
-                                z.object({
-                                    questionType: z.enum(['free_text']),
-                                    textValueHtml: z.string().max(3000),
-                                    textValuePlainText: z.string()
-                                })
-                            ]).optional(),
-                            isPassed: z.boolean(),
-                            isMissingRequired: z.boolean(),
-                            isStale: z.boolean(),
-                            isCurrentAnswerValid: z.boolean(),
-                            currentSemanticVersion: z.int().lte(9007199254740991),
-                            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        questionText: z.string().min(1).max(500),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.union([
-                                                z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                            ]),
-                                            optionText: z.string().min(1).max(200)
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        questionText: z.string(),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.string().max(10),
-                                            optionText: z.string()
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
+                            }),
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum([
+                                    'not_requested',
+                                    'pending',
+                                    'running',
+                                    'failed'
+                                ]),
+                                translationControl: z.object({
                                     status: z.enum([
                                         'not_requested',
                                         'pending',
                                         'running',
-                                        'failed'
+                                        'failed',
+                                        'completed'
                                     ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]).optional()
-                        })])),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
+                            })
+                        ]).optional()
+                    })),
                     surveyGate: z.object({
                         hasSurvey: z.boolean(),
                         canParticipate: z.boolean(),
@@ -18267,253 +17784,122 @@ export const zPostApiV1ProjectSurveyResponseWithdrawResponse = z.union([
                             revision: z.int().lte(9007199254740991)
                         }).optional(),
                         currentRevision: z.int().lte(9007199254740991),
-                        questions: z.array(z.union([z.object({
-                                questionSlugId: z.union([
+                        questions: z.array(z.object({
+                            questionSlugId: z.union([
+                                z.string().max(10),
+                                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            ]),
+                            questionText: z.string().min(1).max(500),
+                            isRequired: z.boolean(),
+                            displayOrder: z.int().gte(0).lte(9007199254740991),
+                            textChangeIsSemantic: z.boolean().optional(),
+                            questionType: z.enum(['choice']),
+                            constraints: z.object({
+                                type: z.enum(['choice']),
+                                minSelections: z.int().gte(1).lte(9007199254740991),
+                                maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                            }),
+                            choiceDisplay: z.enum([
+                                'auto',
+                                'list',
+                                'dropdown'
+                            ]),
+                            isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                            options: z.array(z.object({
+                                optionSlugId: z.union([
                                     z.string().max(10),
-                                    z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                                 ]),
-                                questionText: z.string().min(1).max(500),
-                                isRequired: z.boolean(),
+                                optionText: z.string().min(1).max(200),
                                 displayOrder: z.int().gte(0).lte(9007199254740991),
-                                textChangeIsSemantic: z.boolean().optional(),
-                                choiceDisplay: z.enum([
-                                    'auto',
-                                    'list',
-                                    'dropdown'
-                                ]),
-                                isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                                options: z.array(z.object({
-                                    optionSlugId: z.union([
-                                        z.string().max(10),
-                                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                    ]),
-                                    optionText: z.string().min(1).max(200),
-                                    displayOrder: z.int().gte(0).lte(9007199254740991),
-                                    allowsText: z.boolean().optional(),
-                                    textChangeIsSemantic: z.boolean().optional()
-                                })).min(2),
+                                textChangeIsSemantic: z.boolean().optional()
+                            })).min(2),
+                            scope: z.enum(['project', 'activity']).optional(),
+                            currentAnswer: z.object({
                                 questionType: z.enum(['choice']),
-                                constraints: z.object({
-                                    type: z.enum(['choice']),
-                                    minSelections: z.int().gte(1).lte(9007199254740991),
-                                    maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                                optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                            }).optional(),
+                            isPassed: z.boolean(),
+                            isMissingRequired: z.boolean(),
+                            isStale: z.boolean(),
+                            isCurrentAnswerValid: z.boolean(),
+                            currentSemanticVersion: z.int().lte(9007199254740991),
+                            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
+                            displayContent: z.union([
+                                z.object({
+                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    status: z.enum(['available']),
+                                    mode: z.enum(['original']),
+                                    content: z.object({
+                                        questionText: z.string().min(1).max(500),
+                                        options: z.array(z.object({
+                                            optionSlugId: z.union([
+                                                z.string().max(10),
+                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                            ]),
+                                            optionText: z.string().min(1).max(200)
+                                        }))
+                                    }),
+                                    translationControl: z.object({
+                                        status: z.enum([
+                                            'not_requested',
+                                            'pending',
+                                            'running',
+                                            'failed',
+                                            'completed'
+                                        ]),
+                                        sourceLanguageLabel: z.string().min(1).optional(),
+                                        alternateMode: z.enum(['original', 'translated']),
+                                        canRequestAlternate: z.boolean()
+                                    }).nullable()
                                 }),
-                                scope: z.enum(['project', 'activity']).optional(),
-                                currentAnswer: z.union([
-                                    z.object({
-                                        optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                        optionTextValues: z.record(z.string(), z.object({
-                                            textValueHtml: z.string().max(81927)
-                                        })).optional(),
-                                        questionType: z.enum(['choice'])
+                                z.object({
+                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    status: z.enum(['available']),
+                                    mode: z.enum(['translated']),
+                                    content: z.object({
+                                        questionText: z.string(),
+                                        options: z.array(z.object({
+                                            optionSlugId: z.string().max(10),
+                                            optionText: z.string()
+                                        }))
                                     }),
-                                    z.object({
-                                        questionType: z.enum(['free_text']),
-                                        textValueHtml: z.string().max(3000),
-                                        textValuePlainText: z.string()
-                                    })
-                                ]).optional(),
-                                isPassed: z.boolean(),
-                                isMissingRequired: z.boolean(),
-                                isStale: z.boolean(),
-                                isCurrentAnswerValid: z.boolean(),
-                                currentSemanticVersion: z.int().lte(9007199254740991),
-                                answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                                displayContent: z.union([
-                                    z.object({
-                                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                        status: z.enum(['available']),
-                                        mode: z.enum(['original']),
-                                        content: z.object({
-                                            questionText: z.string().min(1).max(500),
-                                            options: z.array(z.object({
-                                                optionSlugId: z.union([
-                                                    z.string().max(10),
-                                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                                ]),
-                                                optionText: z.string().min(1).max(200)
-                                            }))
-                                        }),
-                                        translationControl: z.object({
-                                            status: z.enum([
-                                                'not_requested',
-                                                'pending',
-                                                'running',
-                                                'failed',
-                                                'completed'
-                                            ]),
-                                            sourceLanguageLabel: z.string().min(1).optional(),
-                                            alternateMode: z.enum(['original', 'translated']),
-                                            canRequestAlternate: z.boolean()
-                                        }).nullable()
-                                    }),
-                                    z.object({
-                                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                        status: z.enum(['available']),
-                                        mode: z.enum(['translated']),
-                                        content: z.object({
-                                            questionText: z.string(),
-                                            options: z.array(z.object({
-                                                optionSlugId: z.string().max(10),
-                                                optionText: z.string()
-                                            }))
-                                        }),
-                                        translationControl: z.object({
-                                            status: z.enum([
-                                                'not_requested',
-                                                'pending',
-                                                'running',
-                                                'failed',
-                                                'completed'
-                                            ]),
-                                            sourceLanguageLabel: z.string().min(1).optional(),
-                                            alternateMode: z.enum(['original', 'translated']),
-                                            canRequestAlternate: z.boolean()
-                                        }).nullable()
-                                    }),
-                                    z.object({
-                                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    translationControl: z.object({
                                         status: z.enum([
                                             'not_requested',
                                             'pending',
                                             'running',
-                                            'failed'
+                                            'failed',
+                                            'completed'
                                         ]),
-                                        translationControl: z.object({
-                                            status: z.enum([
-                                                'not_requested',
-                                                'pending',
-                                                'running',
-                                                'failed',
-                                                'completed'
-                                            ]),
-                                            sourceLanguageLabel: z.string().min(1).optional(),
-                                            alternateMode: z.enum(['original', 'translated']),
-                                            canRequestAlternate: z.boolean()
-                                        }).nullable()
-                                    })
-                                ]).optional()
-                            }), z.object({
-                                questionSlugId: z.union([
-                                    z.string().max(10),
-                                    z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                ]),
-                                questionText: z.string().min(1).max(500),
-                                isRequired: z.boolean(),
-                                displayOrder: z.int().gte(0).lte(9007199254740991),
-                                textChangeIsSemantic: z.boolean().optional(),
-                                questionType: z.enum(['free_text']),
-                                constraints: z.union([
-                                    z.object({
-                                        type: z.enum(['free_text']),
-                                        inputMode: z.enum(['rich_text']).default('rich_text'),
-                                        minPlainTextLength: z.int().gte(0).lte(9007199254740991).optional(),
-                                        maxPlainTextLength: z.int().lte(9007199254740991),
-                                        maxHtmlLength: z.int().lte(9007199254740991)
-                                    }),
-                                    z.object({
-                                        type: z.enum(['free_text']),
-                                        inputMode: z.enum(['integer']),
-                                        minValue: z.int().gte(1).lte(9007199254740991),
-                                        maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                                    })
-                                ]),
-                                scope: z.enum(['project', 'activity']).optional(),
-                                currentAnswer: z.union([
-                                    z.object({
-                                        optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                        optionTextValues: z.record(z.string(), z.object({
-                                            textValueHtml: z.string().max(81927)
-                                        })).optional(),
-                                        questionType: z.enum(['choice'])
-                                    }),
-                                    z.object({
-                                        questionType: z.enum(['free_text']),
-                                        textValueHtml: z.string().max(3000),
-                                        textValuePlainText: z.string()
-                                    })
-                                ]).optional(),
-                                isPassed: z.boolean(),
-                                isMissingRequired: z.boolean(),
-                                isStale: z.boolean(),
-                                isCurrentAnswerValid: z.boolean(),
-                                currentSemanticVersion: z.int().lte(9007199254740991),
-                                answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                                displayContent: z.union([
-                                    z.object({
-                                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                        status: z.enum(['available']),
-                                        mode: z.enum(['original']),
-                                        content: z.object({
-                                            questionText: z.string().min(1).max(500),
-                                            options: z.array(z.object({
-                                                optionSlugId: z.union([
-                                                    z.string().max(10),
-                                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                                ]),
-                                                optionText: z.string().min(1).max(200)
-                                            }))
-                                        }),
-                                        translationControl: z.object({
-                                            status: z.enum([
-                                                'not_requested',
-                                                'pending',
-                                                'running',
-                                                'failed',
-                                                'completed'
-                                            ]),
-                                            sourceLanguageLabel: z.string().min(1).optional(),
-                                            alternateMode: z.enum(['original', 'translated']),
-                                            canRequestAlternate: z.boolean()
-                                        }).nullable()
-                                    }),
-                                    z.object({
-                                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                        status: z.enum(['available']),
-                                        mode: z.enum(['translated']),
-                                        content: z.object({
-                                            questionText: z.string(),
-                                            options: z.array(z.object({
-                                                optionSlugId: z.string().max(10),
-                                                optionText: z.string()
-                                            }))
-                                        }),
-                                        translationControl: z.object({
-                                            status: z.enum([
-                                                'not_requested',
-                                                'pending',
-                                                'running',
-                                                'failed',
-                                                'completed'
-                                            ]),
-                                            sourceLanguageLabel: z.string().min(1).optional(),
-                                            alternateMode: z.enum(['original', 'translated']),
-                                            canRequestAlternate: z.boolean()
-                                        }).nullable()
-                                    }),
-                                    z.object({
-                                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                        sourceLanguageLabel: z.string().min(1).optional(),
+                                        alternateMode: z.enum(['original', 'translated']),
+                                        canRequestAlternate: z.boolean()
+                                    }).nullable()
+                                }),
+                                z.object({
+                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    status: z.enum([
+                                        'not_requested',
+                                        'pending',
+                                        'running',
+                                        'failed'
+                                    ]),
+                                    translationControl: z.object({
                                         status: z.enum([
                                             'not_requested',
                                             'pending',
                                             'running',
-                                            'failed'
+                                            'failed',
+                                            'completed'
                                         ]),
-                                        translationControl: z.object({
-                                            status: z.enum([
-                                                'not_requested',
-                                                'pending',
-                                                'running',
-                                                'failed',
-                                                'completed'
-                                            ]),
-                                            sourceLanguageLabel: z.string().min(1).optional(),
-                                            alternateMode: z.enum(['original', 'translated']),
-                                            canRequestAlternate: z.boolean()
-                                        }).nullable()
-                                    })
-                                ]).optional()
-                            })])),
+                                        sourceLanguageLabel: z.string().min(1).optional(),
+                                        alternateMode: z.enum(['original', 'translated']),
+                                        canRequestAlternate: z.boolean()
+                                    }).nullable()
+                                })
+                            ]).optional()
+                        })),
                         surveyGate: z.object({
                             hasSurvey: z.boolean(),
                             canParticipate: z.boolean(),
@@ -18705,253 +18091,122 @@ export const zPostApiV1SurveyResponseWithdrawResponse = z.union([
                         revision: z.int().lte(9007199254740991)
                     }).optional(),
                     currentRevision: z.int().lte(9007199254740991),
-                    questions: z.array(z.union([z.object({
-                            questionSlugId: z.union([
+                    questions: z.array(z.object({
+                        questionSlugId: z.union([
+                            z.string().max(10),
+                            z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                        ]),
+                        questionText: z.string().min(1).max(500),
+                        isRequired: z.boolean(),
+                        displayOrder: z.int().gte(0).lte(9007199254740991),
+                        textChangeIsSemantic: z.boolean().optional(),
+                        questionType: z.enum(['choice']),
+                        constraints: z.object({
+                            type: z.enum(['choice']),
+                            minSelections: z.int().gte(1).lte(9007199254740991),
+                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                        }),
+                        choiceDisplay: z.enum([
+                            'auto',
+                            'list',
+                            'dropdown'
+                        ]),
+                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                        options: z.array(z.object({
+                            optionSlugId: z.union([
                                 z.string().max(10),
-                                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
                             ]),
-                            questionText: z.string().min(1).max(500),
-                            isRequired: z.boolean(),
+                            optionText: z.string().min(1).max(200),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
-                            textChangeIsSemantic: z.boolean().optional(),
-                            choiceDisplay: z.enum([
-                                'auto',
-                                'list',
-                                'dropdown'
-                            ]),
-                            isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                            options: z.array(z.object({
-                                optionSlugId: z.union([
-                                    z.string().max(10),
-                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                ]),
-                                optionText: z.string().min(1).max(200),
-                                displayOrder: z.int().gte(0).lte(9007199254740991),
-                                allowsText: z.boolean().optional(),
-                                textChangeIsSemantic: z.boolean().optional()
-                            })).min(2),
+                            textChangeIsSemantic: z.boolean().optional()
+                        })).min(2),
+                        scope: z.enum(['project', 'activity']).optional(),
+                        currentAnswer: z.object({
                             questionType: z.enum(['choice']),
-                            constraints: z.object({
-                                type: z.enum(['choice']),
-                                minSelections: z.int().gte(1).lte(9007199254740991),
-                                maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                            optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                        }).optional(),
+                        isPassed: z.boolean(),
+                        isMissingRequired: z.boolean(),
+                        isStale: z.boolean(),
+                        isCurrentAnswerValid: z.boolean(),
+                        currentSemanticVersion: z.int().lte(9007199254740991),
+                        answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
+                        displayContent: z.union([
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum(['available']),
+                                mode: z.enum(['original']),
+                                content: z.object({
+                                    questionText: z.string().min(1).max(500),
+                                    options: z.array(z.object({
+                                        optionSlugId: z.union([
+                                            z.string().max(10),
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                        ]),
+                                        optionText: z.string().min(1).max(200)
+                                    }))
+                                }),
+                                translationControl: z.object({
+                                    status: z.enum([
+                                        'not_requested',
+                                        'pending',
+                                        'running',
+                                        'failed',
+                                        'completed'
+                                    ]),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
                             }),
-                            scope: z.enum(['project', 'activity']).optional(),
-                            currentAnswer: z.union([
-                                z.object({
-                                    optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                    optionTextValues: z.record(z.string(), z.object({
-                                        textValueHtml: z.string().max(81927)
-                                    })).optional(),
-                                    questionType: z.enum(['choice'])
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum(['available']),
+                                mode: z.enum(['translated']),
+                                content: z.object({
+                                    questionText: z.string(),
+                                    options: z.array(z.object({
+                                        optionSlugId: z.string().max(10),
+                                        optionText: z.string()
+                                    }))
                                 }),
-                                z.object({
-                                    questionType: z.enum(['free_text']),
-                                    textValueHtml: z.string().max(3000),
-                                    textValuePlainText: z.string()
-                                })
-                            ]).optional(),
-                            isPassed: z.boolean(),
-                            isMissingRequired: z.boolean(),
-                            isStale: z.boolean(),
-                            isCurrentAnswerValid: z.boolean(),
-                            currentSemanticVersion: z.int().lte(9007199254740991),
-                            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        questionText: z.string().min(1).max(500),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.union([
-                                                z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                            ]),
-                                            optionText: z.string().min(1).max(200)
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        questionText: z.string(),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.string().max(10),
-                                            optionText: z.string()
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                translationControl: z.object({
                                     status: z.enum([
                                         'not_requested',
                                         'pending',
                                         'running',
-                                        'failed'
+                                        'failed',
+                                        'completed'
                                     ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]).optional()
-                        }), z.object({
-                            questionSlugId: z.union([
-                                z.string().max(10),
-                                z.string().regex(/^-?\d+:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                            ]),
-                            questionText: z.string().min(1).max(500),
-                            isRequired: z.boolean(),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            textChangeIsSemantic: z.boolean().optional(),
-                            questionType: z.enum(['free_text']),
-                            constraints: z.union([
-                                z.object({
-                                    type: z.enum(['free_text']),
-                                    inputMode: z.enum(['rich_text']).default('rich_text'),
-                                    minPlainTextLength: z.int().gte(0).lte(9007199254740991).optional(),
-                                    maxPlainTextLength: z.int().lte(9007199254740991),
-                                    maxHtmlLength: z.int().lte(9007199254740991)
-                                }),
-                                z.object({
-                                    type: z.enum(['free_text']),
-                                    inputMode: z.enum(['integer']),
-                                    minValue: z.int().gte(1).lte(9007199254740991),
-                                    maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                                })
-                            ]),
-                            scope: z.enum(['project', 'activity']).optional(),
-                            currentAnswer: z.union([
-                                z.object({
-                                    optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)])),
-                                    optionTextValues: z.record(z.string(), z.object({
-                                        textValueHtml: z.string().max(81927)
-                                    })).optional(),
-                                    questionType: z.enum(['choice'])
-                                }),
-                                z.object({
-                                    questionType: z.enum(['free_text']),
-                                    textValueHtml: z.string().max(3000),
-                                    textValuePlainText: z.string()
-                                })
-                            ]).optional(),
-                            isPassed: z.boolean(),
-                            isMissingRequired: z.boolean(),
-                            isStale: z.boolean(),
-                            isCurrentAnswerValid: z.boolean(),
-                            currentSemanticVersion: z.int().lte(9007199254740991),
-                            answeredQuestionSemanticVersion: z.int().lte(9007199254740991).optional(),
-                            displayContent: z.union([
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['original']),
-                                    content: z.object({
-                                        questionText: z.string().min(1).max(500),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.union([
-                                                z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                                            ]),
-                                            optionText: z.string().min(1).max(200)
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                    status: z.enum(['available']),
-                                    mode: z.enum(['translated']),
-                                    content: z.object({
-                                        questionText: z.string(),
-                                        options: z.array(z.object({
-                                            optionSlugId: z.string().max(10),
-                                            optionText: z.string()
-                                        }))
-                                    }),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                }),
-                                z.object({
-                                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
+                            }),
+                            z.object({
+                                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                status: z.enum([
+                                    'not_requested',
+                                    'pending',
+                                    'running',
+                                    'failed'
+                                ]),
+                                translationControl: z.object({
                                     status: z.enum([
                                         'not_requested',
                                         'pending',
                                         'running',
-                                        'failed'
+                                        'failed',
+                                        'completed'
                                     ]),
-                                    translationControl: z.object({
-                                        status: z.enum([
-                                            'not_requested',
-                                            'pending',
-                                            'running',
-                                            'failed',
-                                            'completed'
-                                        ]),
-                                        sourceLanguageLabel: z.string().min(1).optional(),
-                                        alternateMode: z.enum(['original', 'translated']),
-                                        canRequestAlternate: z.boolean()
-                                    }).nullable()
-                                })
-                            ]).optional()
-                        })])),
+                                    sourceLanguageLabel: z.string().min(1).optional(),
+                                    alternateMode: z.enum(['original', 'translated']),
+                                    canRequestAlternate: z.boolean()
+                                }).nullable()
+                            })
+                        ]).optional()
+                    })),
                     surveyGate: z.object({
                         hasSurvey: z.boolean(),
                         canParticipate: z.boolean(),
@@ -19118,7 +18373,7 @@ export const zPostApiV1SurveyResultsAggregatedResponse = z.object({
             z.string().max(10),
             z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
         ]),
-        questionType: z.enum(['choice', 'free_text']),
+        questionType: z.enum(['choice']),
         question: z.string(),
         optionId: z.union([
             z.string().max(10),
@@ -19140,7 +18395,7 @@ export const zPostApiV1SurveyResultsAggregatedResponse = z.object({
             z.string().max(10),
             z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
         ]),
-        questionType: z.enum(['choice', 'free_text']),
+        questionType: z.enum(['choice']),
         question: z.string(),
         optionId: z.union([
             z.string().max(10),
@@ -20432,7 +19687,9 @@ export const zPostApiV1NotificationFetchResponse = z.object({
             failureReason: z.enum([
                 'processing_error',
                 'timeout',
-                'server_restart'
+                'server_restart',
+                'snapshot_deleted',
+                'snapshot_incomplete'
             ]).optional()
         }),
         z.object({
@@ -20498,16 +19755,6 @@ export const zPostApiV1NotificationFetchResponse = z.object({
             type: z.enum(['settings'])
         }),
         isSticky: z.literal(true)
-    }))
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1TopicGetAllTopicsResponse = z.object({
-    topicList: z.array(z.object({
-        code: z.string(),
-        name: z.string()
     }))
 });
 
@@ -25618,7 +24865,9 @@ export const zPostApiV1ConversationExportStatusResponse = z.union([
         failureReason: z.enum([
             'processing_error',
             'timeout',
-            'server_restart'
+            'server_restart',
+            'snapshot_deleted',
+            'snapshot_incomplete'
         ]).optional(),
         createdAt: z.iso.datetime({ offset: true }),
         expiresAt: z.iso.datetime({ offset: true })
@@ -25638,7 +24887,9 @@ export const zPostApiV1ConversationExportStatusResponse = z.union([
         failureReason: z.enum([
             'processing_error',
             'timeout',
-            'server_restart'
+            'server_restart',
+            'snapshot_deleted',
+            'snapshot_incomplete'
         ]).optional(),
         cancellationReason: z.string().optional(),
         createdAt: z.iso.datetime({ offset: true }),
@@ -27036,54 +26287,31 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             aiLabelingEnabled: z.boolean().optional().default(true),
             preferredOpinionGroupCount: z.int().gte(2).lte(6).nullish().default(null),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         }),
         z.object({
@@ -27201,54 +26429,31 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 content: z.string()
             })).optional(),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         })
     ]),
@@ -27422,54 +26627,31 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             aiLabelingEnabled: z.boolean().optional().default(true),
             preferredOpinionGroupCount: z.int().gte(2).lte(6).nullish().default(null),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         }),
         z.object({
@@ -27587,54 +26769,31 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 content: z.string()
             })).optional(),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         })
     ]),
@@ -28019,54 +27178,31 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             aiLabelingEnabled: z.boolean().optional().default(true),
             preferredOpinionGroupCount: z.int().gte(2).lte(6).nullish().default(null),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         }),
         z.object({
@@ -28184,54 +27320,31 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 content: z.string()
             })).optional(),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         })
     ]),
@@ -28405,54 +27518,31 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             aiLabelingEnabled: z.boolean().optional().default(true),
             preferredOpinionGroupCount: z.int().gte(2).lte(6).nullish().default(null),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         }),
         z.object({
@@ -28570,54 +27660,31 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 content: z.string()
             })).optional(),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         })
     ]),
@@ -28791,54 +27858,31 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             aiLabelingEnabled: z.boolean().optional().default(true),
             preferredOpinionGroupCount: z.int().gte(2).lte(6).nullish().default(null),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         }),
         z.object({
@@ -28956,54 +28000,31 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 content: z.string()
             })).optional(),
             surveyConfig: z.object({
-                questions: z.array(z.union([z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
+                questions: z.array(z.object({
+                    questionSlugId: z.string().max(10).optional(),
+                    questionText: z.string().min(1).max(500),
+                    isRequired: z.boolean(),
+                    displayOrder: z.int().gte(0).lte(9007199254740991),
+                    textChangeIsSemantic: z.boolean().optional(),
+                    questionType: z.enum(['choice']),
+                    constraints: z.object({
+                        type: z.enum(['choice']),
+                        minSelections: z.int().gte(1).lte(9007199254740991),
+                        maxSelections: z.int().gte(1).lte(9007199254740991).optional()
+                    }),
+                    choiceDisplay: z.enum([
+                        'auto',
+                        'list',
+                        'dropdown'
+                    ]),
+                    isPublicAggregateSuppressionEnabled: z.boolean().default(false),
+                    options: z.array(z.object({
+                        optionSlugId: z.string().max(10).optional(),
+                        optionText: z.string().min(1).max(200),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        choiceDisplay: z.enum([
-                            'auto',
-                            'list',
-                            'dropdown'
-                        ]),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-                        options: z.array(z.object({
-                            optionSlugId: z.string().max(10).optional(),
-                            optionText: z.string().min(1).max(200),
-                            displayOrder: z.int().gte(0).lte(9007199254740991),
-                            allowsText: z.boolean().optional(),
-                            textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
-                        questionType: z.enum(['choice']),
-                        constraints: z.object({
-                            type: z.enum(['choice']),
-                            minSelections: z.int().gte(1).lte(9007199254740991),
-                            maxSelections: z.int().gte(1).lte(9007199254740991).optional()
-                        })
-                    }), z.object({
-                        questionSlugId: z.string().max(10).optional(),
-                        questionText: z.string().min(1).max(500),
-                        isRequired: z.boolean(),
-                        displayOrder: z.int().gte(0).lte(9007199254740991),
-                        textChangeIsSemantic: z.boolean().optional(),
-                        questionType: z.enum(['free_text']),
-                        constraints: z.union([
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['rich_text']).default('rich_text'),
-                                minPlainTextLength: z.int().gte(0).lte(3000).optional(),
-                                maxPlainTextLength: z.int().lte(3000),
-                                maxHtmlLength: z.int().lte(3000)
-                            }),
-                            z.object({
-                                type: z.enum(['free_text']),
-                                inputMode: z.enum(['integer']),
-                                minValue: z.int().gte(1).lte(9007199254740991),
-                                maxValue: z.int().gte(1).lte(9007199254740991).optional()
-                            })
-                        ])
-                    })]))
+                        textChangeIsSemantic: z.boolean().optional()
+                    })).min(2)
+                }))
             }).nullish()
         })
     ]),

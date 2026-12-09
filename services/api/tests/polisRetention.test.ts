@@ -454,12 +454,10 @@ describe("complete retained Polis evidence contracts", () => {
                                 {
                                     optionText: "Yes",
                                     displayOrder: 0,
-                                    allowsText: false,
                                 },
                                 {
                                     optionText: "No",
                                     displayOrder: 1,
-                                    allowsText: false,
                                 },
                             ],
                         },

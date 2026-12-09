@@ -139,7 +139,6 @@ describe("OTP destination throttling", () => {
                 "event_ticket",
                 "user_spoken_languages",
                 "opinion",
-                "followed_topic",
                 "organization_membership",
                 "vote",
                 "conversation",

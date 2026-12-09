@@ -7,10 +7,6 @@
       </div>
     </template>
     <template #content>
-      <p class="section-description">
-        {{ t("preferencesDialogDescription") }}
-      </p>
-
       <div class="button-container">
         <PrimeButton
           :label="t('openPreferencesDialogButton')"

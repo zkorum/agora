@@ -1,0 +1,515 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "18a406e9-5194-4218-84bb-849a211f854b",
+  "prevIds": [
+    "16882a80-df18-4076-a841-5ae2685c3a04"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_topic"
+      ],
+      "writes": [
+        "s|fk|public.conversation_topic.conversation_topic_topic_id_topic_id_fk",
+        "n|fk|public.conversation_topic.conversation_topic_topic_id_topic_id_fk",
+        "e|fk|public.conversation_topic.conversation_topic_topic_id_topic_id_fk",
+        "n|con|public.conversation_topic.conversation_topic_topic_id_topic_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_topic",
+        "n|sch|public",
+        "e|col|public.conversation_topic.topic_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "followed_topic"
+      ],
+      "writes": [
+        "s|fk|public.followed_topic.followed_topic_topic_id_topic_id_fk",
+        "n|fk|public.followed_topic.followed_topic_topic_id_topic_id_fk",
+        "e|fk|public.followed_topic.followed_topic_topic_id_topic_id_fk",
+        "n|con|public.followed_topic.followed_topic_topic_id_topic_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.followed_topic",
+        "n|sch|public",
+        "e|col|public.followed_topic.topic_id"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_topic"
+      ],
+      "writes": [
+        "s|tbl|public.conversation_topic",
+        "n|tbl|public.conversation_topic",
+        "e|tbl|public.conversation_topic",
+        "n|rel|public.conversation_topic",
+        "n|type|public.conversation_topic"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "followed_topic"
+      ],
+      "writes": [
+        "s|tbl|public.followed_topic",
+        "n|tbl|public.followed_topic",
+        "e|tbl|public.followed_topic",
+        "n|rel|public.followed_topic",
+        "n|type|public.followed_topic"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "topic"
+      ],
+      "writes": [
+        "s|tbl|public.topic",
+        "n|tbl|public.topic",
+        "e|tbl|public.topic",
+        "n|rel|public.topic",
+        "n|type|public.topic"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_answer_option"
+      ],
+      "writes": [
+        "s|ck|public.survey_answer_option.survey_answer_option_text_byte_length_check",
+        "n|ck|public.survey_answer_option.survey_answer_option_text_byte_length_check",
+        "e|ck|public.survey_answer_option.survey_answer_option_text_byte_length_check",
+        "n|con|public.survey_answer_option.survey_answer_option_text_byte_length_check"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer_option",
+        "n|sch|public",
+        "e|col|public.survey_answer_option.text_value_plain_text"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_answer_option"
+      ],
+      "writes": [
+        "s|ck|public.survey_answer_option.survey_answer_option_html_byte_length_check",
+        "n|ck|public.survey_answer_option.survey_answer_option_html_byte_length_check",
+        "e|ck|public.survey_answer_option.survey_answer_option_html_byte_length_check",
+        "n|con|public.survey_answer_option.survey_answer_option_html_byte_length_check"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer_option",
+        "n|sch|public",
+        "e|col|public.survey_answer_option.text_value_html"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_answer_option"
+      ],
+      "writes": [
+        "s|ck|public.survey_answer_option.survey_answer_option_text_pair_check",
+        "n|ck|public.survey_answer_option.survey_answer_option_text_pair_check",
+        "e|ck|public.survey_answer_option.survey_answer_option_text_pair_check",
+        "n|con|public.survey_answer_option.survey_answer_option_text_pair_check"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer_option",
+        "n|sch|public",
+        "e|col|public.survey_answer_option.text_value_html",
+        "e|col|public.survey_answer_option.text_value_plain_text"
+      ]
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "survey_question_type"
+      ],
+      "writes": [
+        "s|enum|public.survey_question_type",
+        "n|enum|public.survey_question_type",
+        "e|enum|public.survey_question_type",
+        "n|type|public.survey_question_type",
+        "s|colprop|public.survey_question.question_type.type",
+        "s|colprop|public.survey_question.question_type.default",
+        "s|colprop|public.survey_aggregate_question.question_type.type",
+        "s|colprop|public.survey_aggregate_question.question_type.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.survey_question",
+        "n|sch|public",
+        "n|col|public.survey_question.question_type",
+        "n|tbl|public.survey_aggregate_question",
+        "n|sch|public",
+        "n|col|public.survey_aggregate_question.question_type"
+      ],
+      "sqlHash": "3735268d8a1f45da"
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_answer",
+        "text_value_html"
+      ],
+      "writes": [
+        "s|col|public.survey_answer.text_value_html",
+        "n|col|public.survey_answer.text_value_html",
+        "e|col|public.survey_answer.text_value_html"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_answer",
+        "text_value_plain_text"
+      ],
+      "writes": [
+        "s|col|public.survey_answer.text_value_plain_text",
+        "n|col|public.survey_answer.text_value_plain_text",
+        "e|col|public.survey_answer.text_value_plain_text"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_answer_option",
+        "text_value_plain_text"
+      ],
+      "writes": [
+        "s|col|public.survey_answer_option.text_value_plain_text",
+        "n|col|public.survey_answer_option.text_value_plain_text",
+        "e|col|public.survey_answer_option.text_value_plain_text"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer_option",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_answer_option",
+        "text_value_html"
+      ],
+      "writes": [
+        "s|col|public.survey_answer_option.text_value_html",
+        "n|col|public.survey_answer_option.text_value_html",
+        "e|col|public.survey_answer_option.text_value_html"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer_option",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_question_option",
+        "allows_text"
+      ],
+      "writes": [
+        "s|col|public.survey_question_option.allows_text",
+        "n|col|public.survey_question_option.allows_text",
+        "e|col|public.survey_question_option.allows_text"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question_option",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_export_answer",
+        "answer_text"
+      ],
+      "writes": [
+        "s|col|public.survey_export_answer.answer_text",
+        "n|col|public.survey_export_answer.answer_text",
+        "e|col|public.survey_export_answer.answer_text"
+      ],
+      "reads": [
+        "n|tbl|public.survey_export_answer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_export_answer",
+        "other_text"
+      ],
+      "writes": [
+        "s|col|public.survey_export_answer.other_text",
+        "n|col|public.survey_export_answer.other_text",
+        "e|col|public.survey_export_answer.other_text"
+      ],
+      "reads": [
+        "n|tbl|public.survey_export_answer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_export_answer"
+      ],
+      "writes": [
+        "s|ck|public.survey_export_answer.survey_export_answer_scrubbed_check"
+      ],
+      "reads": [
+        "n|tbl|public.survey_export_answer",
+        "n|sch|public",
+        "n|col|public.survey_export_answer.response_id",
+        "n|col|public.survey_export_answer.answer_id",
+        "n|col|public.survey_export_answer.option_selection_id",
+        "e|col|public.survey_export_answer.response_id",
+        "e|col|public.survey_export_answer.answer_id",
+        "e|col|public.survey_export_answer.option_selection_id"
+      ],
+      "sqlHash": "a4817fb9659d8ce0"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"conversation_topic\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"followed_topic\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"topic\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_topic\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_topic\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_topic\",\"conversation_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_topic\",\"topic_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"followed_topic\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"followed_topic\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"followed_topic\",\"topic_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"followed_topic\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"topic\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"topic\",\"code\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"topic\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"topic\",\"description\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"topic\",\"score_weight\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"topic\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"survey_answer\",\"text_value_html\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"followed_topic\",\"deleted_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"survey_answer\",\"text_value_plain_text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"survey_answer_option\",\"text_value_plain_text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"survey_question_option\",\"allows_text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"survey_answer_option\",\"text_value_html\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"survey_export_answer\",\"answer_text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"survey_export_answer\",\"other_text\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"followed_topic_active_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"conversation_topic\",\"conversation_topic_conversation_id_conversation_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"conversation_topic\",\"conversation_topic_topic_id_topic_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"followed_topic\",\"followed_topic_user_id_user_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"followed_topic\",\"followed_topic_topic_id_topic_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"conversation_topic\",\"conversation_topic_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"followed_topic\",\"followed_topic_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"topic\",\"topic_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"conversation_topic\",\"conversation_topic_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"topic\",\"topic_code_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"topic\",\"topic_name_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"topic\",\"topic_description_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"survey_answer_option\",\"survey_answer_option_text_byte_length_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"survey_answer_option\",\"survey_answer_option_html_byte_length_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"survey_answer_option\",\"survey_answer_option_text_pair_check\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"survey_question_type\"]",
+      "set": {
+        "values": [
+          "choice"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"survey_export_answer\",\"survey_export_answer_scrubbed_check\"]",
+      "set": {
+        "value": "(((\"response_id\" is not null)) or ((((\"answer_id\" is null)) and ((\"option_selection_id\" is null)))))"
+      }
+    }
+  ]
+}

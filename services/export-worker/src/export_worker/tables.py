@@ -37,7 +37,6 @@ class ResourceAvailability(TypedDict):
 
 
 class ExportMetadata(ActivityMetadata):
-    formatVersion: int
     inputMode: str
     computedAt: str
     countedVoters: int
@@ -132,7 +131,7 @@ RESOURCES = {
     "survey-answers": resource(
         "Disclosable checkpoint responses from counted participants.",
         columns="answer_id:integer participant_id:integer question_id:string "
-        "option_id:string question:string answer:string other_text:string "
+        "option_id:string question:string answer:string "
         "skipped:boolean completion_recorded:boolean",
         key="answer_id",
     ),

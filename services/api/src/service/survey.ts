@@ -77,19 +77,8 @@ import {
 } from "@/shared-backend/surveyAnalysis.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
 import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
-import {
-    countPlainTextCharacters,
-    hasVisiblePlainText,
-    PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD,
-} from "@/shared/shared.js";
-import {
-    getSurveyOptionText,
-    isSurveyOptionPlainTextWithinLimit,
-    isSurveyOptionTextWithinLimit,
-    surveyOptionTextsEqual,
-    surveyOptionTextInputToHtml,
-    type SurveyOptionText,
-} from "@/shared/surveyChoiceText.js";
+import { PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD } from "@/shared/shared.js";
+import { isValidSurveySelection } from "@/shared/surveyChoice.js";
 import {
     groupSurveyAnswerOptionRows,
     loadSurveyAnswerOptionRows,
@@ -109,7 +98,6 @@ import {
     type SurveyQuestionConfig,
     type SurveyQuestionConstraints,
     type SurveyQuestionFormItem,
-    type SurveyQuestionOption,
     type SurveyQuestionType,
     type SurveyResultsAccessLevel,
 } from "@/shared/types/zod.js";
@@ -160,12 +148,6 @@ import {
 } from "./conversationLanguage.js";
 import { getConversationMultilingualSetting } from "./conversationMultilingual.js";
 import type { SurveyQuestionContentSource } from "./contentTranslation.js";
-import {
-    htmlToCountedTextWithWarning,
-    normalizeUserRichTextInput,
-    type NormalizedUserRichText,
-} from "./richText.js";
-
 interface ConversationAccessContext {
     conversationId: number;
     slugId: string;
@@ -542,7 +524,6 @@ export interface ActiveSurveyOptionRecord {
     currentContentId?: number | null;
     displayOrder: number;
     optionText: string;
-    allowsText: boolean;
     sourceLanguageCode?: string | null;
     sourceLanguageConfidence?: number | null;
 }
@@ -573,36 +554,7 @@ export interface ActiveSurveyConfigRecord {
 export interface StoredSurveyAnswer {
     answerId: number;
     answeredQuestionSemanticVersion: number;
-    textValueHtml: string | null;
-    textValuePlainText: string | null;
     optionSlugIds: string[];
-    optionTextValues?: Record<string, SurveyOptionText>;
-}
-
-function getStoredSurveyAnswerPlainText(
-    storedAnswer: StoredSurveyAnswer,
-): string {
-    return htmlToCountedTextWithWarning({
-        html: storedAnswer.textValueHtml ?? "",
-        context: "stored survey answer",
-    });
-}
-
-function isStoredSurveyAnswerPassed({
-    question,
-    storedAnswer,
-}: {
-    question: ActiveSurveyQuestionRecord;
-    storedAnswer: StoredSurveyAnswer;
-}): boolean {
-    if (question.isRequired) {
-        return false;
-    }
-
-    return (
-        storedAnswer.optionSlugIds.length === 0 &&
-        !hasVisiblePlainText(getStoredSurveyAnswerPlainText(storedAnswer))
-    );
 }
 
 export interface SurveyParticipantState {
@@ -632,8 +584,6 @@ async function loadSurveyAnswers({
             surveyQuestionId: surveyAnswerTable.surveyQuestionId,
             answeredQuestionSemanticVersion:
                 surveyAnswerTable.answeredQuestionSemanticVersion,
-            textValueHtml: surveyAnswerTable.textValueHtml,
-            textValuePlainText: surveyAnswerTable.textValuePlainText,
         })
         .from(surveyAnswerTable)
         .where(
@@ -646,7 +596,6 @@ async function loadSurveyAnswers({
         await loadSurveyAnswerOptionRows({
             db,
             answerIds: answerRows.map((answer) => answer.answerId),
-            includeText: true,
         }),
     );
     return new Map(
@@ -656,12 +605,7 @@ async function loadSurveyAnswers({
                 answerId: answer.answerId,
                 answeredQuestionSemanticVersion:
                     answer.answeredQuestionSemanticVersion,
-                textValueHtml: answer.textValueHtml,
-                textValuePlainText: answer.textValuePlainText,
-                optionSlugIds:
-                    optionsByAnswerId.get(answer.answerId)?.optionSlugIds ?? [],
-                optionTextValues: optionsByAnswerId.get(answer.answerId)
-                    ?.optionTextValues,
+                optionSlugIds: optionsByAnswerId.get(answer.answerId) ?? [],
             },
         ]),
     );
@@ -683,106 +627,22 @@ export function surveyQuestionToConfig({
 }: {
     question: ActiveSurveyQuestionRecord;
 }) {
-    const baseQuestion = {
+    return {
         questionSlugId: question.slugId,
         questionText: question.questionText,
         isRequired: question.isRequired,
         displayOrder: question.displayOrder,
-    };
-
-    switch (question.questionType) {
-        case "free_text":
-            if (question.constraints.type !== "free_text") {
-                throw httpErrors.internalServerError(
-                    "Survey free text question has invalid constraints",
-                );
-            }
-
-            return {
-                ...baseQuestion,
-                questionType: "free_text",
-                constraints: question.constraints,
-            } satisfies SurveyQuestionConfig;
-        case "choice":
-            if (question.constraints.type !== "choice") {
-                throw httpErrors.internalServerError(
-                    "Survey choice question has invalid constraints",
-                );
-            }
-
-            return {
-                ...baseQuestion,
-                questionType: "choice",
-                choiceDisplay: question.choiceDisplay,
-                isPublicAggregateSuppressionEnabled:
-                    question.isPublicAggregateSuppressionEnabled,
-                constraints: question.constraints,
-                options: question.options.map((option) => ({
-                    optionSlugId: option.slugId,
-                    optionText: option.optionText,
-                    displayOrder: option.displayOrder,
-                    allowsText: option.allowsText,
-                })),
-            } satisfies SurveyQuestionConfig;
-    }
-}
-
-function getSurveyQuestionConfigOptions({
-    question,
-}: {
-    question: SurveyQuestionConfig;
-}): readonly SurveyQuestionOption[] {
-    return question.questionType === "free_text" ? [] : question.options;
-}
-
-function storedSurveyAnswerToAnswerDraft({
-    question,
-    storedAnswer,
-}: {
-    question: ActiveSurveyQuestionRecord;
-    storedAnswer: StoredSurveyAnswer;
-}): SurveyAnswerDraft {
-    switch (question.questionType) {
-        case "free_text":
-            return {
-                questionType: question.questionType,
-                textValueHtml: storedAnswer.textValueHtml ?? "",
-                textValuePlainText:
-                    getStoredSurveyAnswerPlainText(storedAnswer),
-            };
-        case "choice":
-            return {
-                questionType: question.questionType,
-                optionSlugIds: storedAnswer.optionSlugIds,
-                ...(storedAnswer.optionTextValues === undefined
-                    ? {}
-                    : { optionTextValues: storedAnswer.optionTextValues }),
-            };
-    }
-}
-
-function validateIntegerSurveyTextAnswer({
-    textValueHtml,
-    minValue,
-    maxValue,
-}: {
-    textValueHtml: string;
-    minValue: number;
-    maxValue: number | undefined;
-}): boolean {
-    if (!/^\d+$/.test(textValueHtml)) {
-        return false;
-    }
-
-    const parsedValue = Number(textValueHtml);
-    if (!Number.isSafeInteger(parsedValue)) {
-        return false;
-    }
-
-    return (
-        parsedValue >= minValue &&
-        (maxValue === undefined || parsedValue <= maxValue)
-    );
+        questionType: question.questionType,
+        choiceDisplay: question.choiceDisplay,
+        isPublicAggregateSuppressionEnabled:
+            question.isPublicAggregateSuppressionEnabled,
+        constraints: question.constraints,
+        options: question.options.map((option) => ({
+            optionSlugId: option.slugId,
+            optionText: option.optionText,
+            displayOrder: option.displayOrder,
+        })),
+    } satisfies SurveyQuestionConfig;
 }
 
 export function validateSurveyAnswer({
@@ -790,219 +650,13 @@ export function validateSurveyAnswer({
     answer,
 }: {
     question: ActiveSurveyQuestionRecord;
-    answer:
-        | SurveyAnswerDraft
-        | Extract<SurveyAnswerSubmission, { questionType: "choice" }>;
-}): boolean {
-    if (question.questionType !== answer.questionType) {
-        return false;
-    }
-
-    switch (answer.questionType) {
-        case "free_text": {
-            if (question.constraints.type !== "free_text") {
-                return false;
-            }
-
-            if (question.constraints.inputMode === "integer") {
-                return validateIntegerSurveyTextAnswer({
-                    textValueHtml: answer.textValueHtml,
-                    minValue: question.constraints.minValue,
-                    maxValue: question.constraints.maxValue,
-                });
-            }
-
-            const { maxHtmlLength, maxPlainTextLength, minPlainTextLength } =
-                question.constraints;
-            if (answer.textValueHtml.length > maxHtmlLength) {
-                return false;
-            }
-
-            const characterCount = countPlainTextCharacters(
-                answer.textValuePlainText,
-            ).characterCount;
-            const effectiveMinLength = Math.max(minPlainTextLength ?? 0, 1);
-            return (
-                hasVisiblePlainText(answer.textValuePlainText) &&
-                characterCount >= effectiveMinLength &&
-                characterCount <= maxPlainTextLength
-            );
-        }
-        case "choice": {
-            if (question.constraints.type !== "choice") {
-                return false;
-            }
-
-            const currentOptionSlugIds = new Set(
-                question.options.map((option) => option.slugId),
-            );
-            const uniqueOptionSlugIds = new Set(answer.optionSlugIds);
-            if (uniqueOptionSlugIds.size !== answer.optionSlugIds.length) {
-                return false;
-            }
-
-            for (const optionSlugId of answer.optionSlugIds) {
-                if (!currentOptionSlugIds.has(optionSlugId)) {
-                    return false;
-                }
-            }
-
-            for (const [optionSlugId, textValue] of Object.entries(
-                answer.optionTextValues ?? {},
-            )) {
-                if (
-                    !uniqueOptionSlugIds.has(optionSlugId) ||
-                    !isSurveyOptionTextWithinLimit(textValue)
-                ) {
-                    return false;
-                }
-            }
-
-            const { minSelections, maxSelections } = question.constraints;
-            if (answer.optionSlugIds.length < minSelections) {
-                return false;
-            }
-            if (
-                maxSelections !== undefined &&
-                answer.optionSlugIds.length > maxSelections
-            ) {
-                return false;
-            }
-            return true;
-        }
-    }
-}
-
-type SurveyAnswerForStorage =
-    | Extract<SurveyAnswerDraft, { questionType: "free_text" }>
-    | {
-          questionType: "choice";
-          selectedOptions: readonly {
-              id: number;
-              slugId: string;
-              text: NormalizedUserRichText | undefined;
-          }[];
-      };
-
-function normalizeSurveyRichTextContent({
-    textValueHtml,
-    validationMode,
-}: {
-    textValueHtml: string;
-    validationMode: "survey" | "survey_option";
-}): NormalizedUserRichText {
-    try {
-        const normalizationResult = normalizeUserRichTextInput({
-            html: textValueHtml,
-            validationMode,
-        });
-        if (!normalizationResult.success) {
-            throw httpErrors.badRequest(normalizationResult.reason);
-        }
-        return normalizationResult.content;
-    } catch (error) {
-        if (error instanceof Error) {
-            throw httpErrors.badRequest(error.message);
-        }
-        throw httpErrors.badRequest("Error while sanitizing survey answer");
-    }
-}
-
-function normalizeSurveyAnswerForStorage({
-    question,
-    answer,
-    storedAnswer,
-}: {
-    question: ActiveSurveyQuestionRecord;
     answer: SurveyAnswerSubmission;
-    storedAnswer: StoredSurveyAnswer | undefined;
-}): SurveyAnswerForStorage {
-    if (answer.questionType !== "free_text") {
-        const submittedTextValues = answer.optionTextValues;
-        const selectedOptionSlugIds = new Set(answer.optionSlugIds);
-        if (submittedTextValues !== undefined) {
-            for (const optionSlugId of Object.keys(submittedTextValues)) {
-                if (!selectedOptionSlugIds.has(optionSlugId)) {
-                    throw httpErrors.badRequest(
-                        "Survey option text must belong to a selected option",
-                    );
-                }
-            }
-        }
-        return {
-            questionType: "choice",
-            selectedOptions: question.options
-                .filter((option) => selectedOptionSlugIds.has(option.slugId))
-                .map((option) => {
-                    const previousText = getSurveyOptionText({
-                        values: storedAnswer?.optionTextValues,
-                        optionSlugId: option.slugId,
-                    });
-                    // Omitted maps from older clients retain text; an explicit map replaces it.
-                    const input =
-                        submittedTextValues === undefined
-                            ? previousText
-                            : getSurveyOptionText({
-                                  values: submittedTextValues,
-                                  optionSlugId: option.slugId,
-                              });
-                    const content =
-                        input === undefined
-                            ? undefined
-                            : normalizeSurveyRichTextContent({
-                                  textValueHtml:
-                                      surveyOptionTextInputToHtml(input),
-                                  validationMode: "survey_option",
-                              });
-                    const text =
-                        content !== undefined &&
-                        hasVisiblePlainText(content.plainText)
-                            ? content
-                            : undefined;
-                    if (text !== undefined) {
-                        if (
-                            !isSurveyOptionPlainTextWithinLimit(text.plainText)
-                        ) {
-                            throw httpErrors.badRequest(
-                                "Invalid survey answer",
-                            );
-                        }
-                        if (
-                            !option.allowsText &&
-                            !surveyOptionTextsEqual({
-                                left: { textValueHtml: text.html },
-                                right: previousText,
-                            })
-                        ) {
-                            throw httpErrors.badRequest(
-                                "Survey option does not allow text input",
-                            );
-                        }
-                    }
-                    return { id: option.id, slugId: option.slugId, text };
-                }),
-        };
-    }
-
-    if (
-        question.constraints.type === "free_text" &&
-        question.constraints.inputMode === "integer"
-    ) {
-        return {
-            ...answer,
-            textValuePlainText: answer.textValueHtml,
-        };
-    }
-
-    const content = normalizeSurveyRichTextContent({
-        textValueHtml: answer.textValueHtml,
-        validationMode: "survey",
+}): boolean {
+    return isValidSurveySelection({
+        selected: answer.optionSlugIds,
+        available: question.options.map((option) => option.slugId),
+        ...question.constraints,
     });
-    return {
-        questionType: "free_text",
-        textValueHtml: content.html,
-        textValuePlainText: content.plainText,
-    };
 }
 
 function activityAnswerState({
@@ -1013,18 +667,14 @@ function activityAnswerState({
     storedAnswer: StoredSurveyAnswer | undefined;
 }) {
     const isPassed =
-        storedAnswer !== undefined &&
-        isStoredSurveyAnswerPassed({
-            question,
-            storedAnswer,
-        });
-    const candidateAnswer =
+        !question.isRequired && storedAnswer?.optionSlugIds.length === 0;
+    const candidateAnswer: SurveyAnswerDraft | undefined =
         storedAnswer === undefined || isPassed
             ? undefined
-            : storedSurveyAnswerToAnswerDraft({
-                  question,
-                  storedAnswer,
-              });
+            : {
+                  questionType: "choice",
+                  optionSlugIds: storedAnswer.optionSlugIds,
+              };
     const valid =
         candidateAnswer !== undefined &&
         validateSurveyAnswer({
@@ -1243,7 +893,6 @@ async function loadActivitySurveyQuestions({
                           surveyQuestionOptionTable.currentContentId,
                       displayOrder: surveyQuestionOptionTable.displayOrder,
                       optionText: surveyQuestionOptionContentTable.optionText,
-                      allowsText: surveyQuestionOptionTable.allowsText,
                       sourceLanguageCode:
                           surveyQuestionOptionContentTable.sourceLanguageCode,
                       sourceLanguageConfidence:
@@ -1278,7 +927,6 @@ async function loadActivitySurveyQuestions({
             currentContentId: option.currentContentId,
             displayOrder: option.displayOrder,
             optionText: option.optionText,
-            allowsText: option.allowsText,
             sourceLanguageCode: option.sourceLanguageCode,
             sourceLanguageConfidence: option.sourceLanguageConfidence,
         });
@@ -1434,18 +1082,13 @@ async function insertSurveyQuestion({
             surveyConfigId,
             conversationId,
             questionType: question.questionType,
-            choiceDisplay:
-                question.questionType === "free_text"
-                    ? "auto"
-                    : question.choiceDisplay,
+            choiceDisplay: question.choiceDisplay,
             currentContentId: null,
             currentSemanticVersion: 1,
             displayOrder: question.displayOrder,
             isRequired: question.isRequired,
             isPublicAggregateSuppressionEnabled:
-                question.questionType === "choice"
-                    ? question.isPublicAggregateSuppressionEnabled
-                    : false,
+                question.isPublicAggregateSuppressionEnabled,
             createdAt: now,
             updatedAt: now,
         })
@@ -1471,7 +1114,7 @@ async function insertSurveyQuestion({
         .set({ currentContentId: insertedContent[0].id })
         .where(eq(surveyQuestionTable.id, surveyQuestionId));
 
-    const options = getSurveyQuestionConfigOptions({ question });
+    const options = question.options;
     const optionSources: SurveyQuestionContentSource["options"] = [];
     for (const option of options) {
         const optionSlugId = option.optionSlugId ?? generateRandomSlugId();
@@ -1482,7 +1125,6 @@ async function insertSurveyQuestion({
                 surveyQuestionId,
                 currentContentId: null,
                 displayOrder: option.displayOrder,
-                allowsText: option.allowsText ?? false,
                 createdAt: now,
                 updatedAt: now,
             })
@@ -1538,16 +1180,6 @@ async function insertSurveyQuestion({
     };
 }
 
-function constraintsAreEqual({
-    left,
-    right,
-}: {
-    left: SurveyQuestionConstraints;
-    right: SurveyQuestionConstraints;
-}): boolean {
-    return JSON.stringify(left) === JSON.stringify(right);
-}
-
 async function replaceActivitySurvey({
     db,
     conversationId,
@@ -1571,11 +1203,11 @@ async function replaceActivitySurvey({
     );
     let didQuestionEligibilityChange = false;
 
-    // Temporarily move active rows away from their current display orders so
-    // reorders and inserts cannot collide with the partial unique indexes.
+    // Map each nonnegative smallint position to its own negative position
+    // while reordering. Global question and option IDs can exceed smallint.
     await db
         .update(surveyQuestionTable)
-        .set({ displayOrder: sql`-${surveyQuestionTable.id}` })
+        .set({ displayOrder: sql`-1 - ${surveyQuestionTable.displayOrder}` })
         .where(
             and(
                 eq(surveyQuestionTable.surveyConfigId, existingSurveyConfig.id),
@@ -1586,16 +1218,14 @@ async function replaceActivitySurvey({
         surveyConfig.questions.map((question) => question.questionSlugId),
     );
     const retainedQuestionIds = existingSurveyConfig.questions
-        .filter(
-            (question) =>
-                question.options.length > 0 &&
-                nextQuestionSlugIds.has(question.slugId),
-        )
+        .filter((question) => nextQuestionSlugIds.has(question.slugId))
         .map((question) => question.id);
     if (retainedQuestionIds.length > 0)
         await db
             .update(surveyQuestionOptionTable)
-            .set({ displayOrder: sql`-${surveyQuestionOptionTable.id}` })
+            .set({
+                displayOrder: sql`-1 - ${surveyQuestionOptionTable.displayOrder}`,
+            })
             .where(
                 and(
                     inArray(
@@ -1625,34 +1255,25 @@ async function replaceActivitySurvey({
         }
 
         if (
-            existingQuestion.questionType === "choice" &&
             existingQuestion.isPublicAggregateSuppressionEnabled &&
-            (question.questionType !== "choice" ||
-                !question.isPublicAggregateSuppressionEnabled)
+            !question.isPublicAggregateSuppressionEnabled
         ) {
             throw httpErrors.badRequest(
                 "Public aggregate suppression cannot be disabled after it was enabled",
             );
         }
 
-        let semanticChanged = false;
-        const constraintsChanged = !constraintsAreEqual({
-            left: existingQuestion.constraints,
-            right: question.constraints,
-        });
-        if (
-            existingQuestion.questionType !== question.questionType ||
-            constraintsChanged
-        ) {
-            semanticChanged = true;
-        }
-
+        const constraintsChanged =
+            existingQuestion.constraints.minSelections !==
+                question.constraints.minSelections ||
+            existingQuestion.constraints.maxSelections !==
+                question.constraints.maxSelections;
         const questionTextChanged =
             existingQuestion.questionText !== question.questionText;
-        const nextOptions = getSurveyQuestionConfigOptions({ question });
-        if (questionTextChanged && question.textChangeIsSemantic === true) {
-            semanticChanged = true;
-        }
+        const nextOptions = question.options;
+        let semanticChanged =
+            constraintsChanged ||
+            (questionTextChanged && question.textChangeIsSemantic === true);
 
         if (questionTextChanged || constraintsChanged) {
             const insertedContent = await db
@@ -1701,54 +1322,19 @@ async function replaceActivitySurvey({
         }
 
         for (const option of nextOptions) {
-            if (option.optionSlugId === undefined) {
-                semanticChanged = true;
-                const optionSlugId = generateRandomSlugId();
-                const insertedOption = await db
-                    .insert(surveyQuestionOptionTable)
-                    .values({
-                        slugId: optionSlugId,
-                        surveyQuestionId: existingQuestion.id,
-                        currentContentId: null,
-                        displayOrder: option.displayOrder,
-                        allowsText: option.allowsText ?? false,
-                        createdAt: now,
-                        updatedAt: now,
-                    })
-                    .returning({ id: surveyQuestionOptionTable.id });
-                const insertedOptionContent = await db
-                    .insert(surveyQuestionOptionContentTable)
-                    .values({
-                        surveyQuestionOptionId: insertedOption[0].id,
-                        optionText: option.optionText,
-                        ...contentLanguageMetadataUpdateValues(
-                            sourceLanguageMetadata,
-                        ),
-                        createdAt: now,
-                    })
-                    .returning({ id: surveyQuestionOptionContentTable.id });
-                await db
-                    .update(surveyQuestionOptionTable)
-                    .set({ currentContentId: insertedOptionContent[0].id })
-                    .where(
-                        eq(surveyQuestionOptionTable.id, insertedOption[0].id),
-                    );
-                continue;
-            }
-
-            const existingOption = existingOptionsBySlugId.get(
-                option.optionSlugId,
-            );
+            const existingOption =
+                option.optionSlugId === undefined
+                    ? undefined
+                    : existingOptionsBySlugId.get(option.optionSlugId);
             if (existingOption === undefined) {
                 semanticChanged = true;
                 const insertedOption = await db
                     .insert(surveyQuestionOptionTable)
                     .values({
-                        slugId: option.optionSlugId,
+                        slugId: option.optionSlugId ?? generateRandomSlugId(),
                         surveyQuestionId: existingQuestion.id,
                         currentContentId: null,
                         displayOrder: option.displayOrder,
-                        allowsText: option.allowsText ?? false,
                         createdAt: now,
                         updatedAt: now,
                     })
@@ -1773,8 +1359,6 @@ async function replaceActivitySurvey({
                 continue;
             }
 
-            const nextAllowsText =
-                option.allowsText ?? existingOption.allowsText;
             if (existingOption.optionText !== option.optionText) {
                 if (option.textChangeIsSemantic === true) {
                     semanticChanged = true;
@@ -1795,19 +1379,14 @@ async function replaceActivitySurvey({
                     .set({
                         currentContentId: insertedOptionContent[0].id,
                         displayOrder: option.displayOrder,
-                        allowsText: nextAllowsText,
                         updatedAt: now,
                     })
                     .where(eq(surveyQuestionOptionTable.id, existingOption.id));
-            } else if (
-                existingOption.displayOrder !== option.displayOrder ||
-                existingOption.allowsText !== nextAllowsText
-            ) {
+            } else if (existingOption.displayOrder !== option.displayOrder) {
                 await db
                     .update(surveyQuestionOptionTable)
                     .set({
                         displayOrder: option.displayOrder,
-                        allowsText: nextAllowsText,
                         updatedAt: now,
                     })
                     .where(eq(surveyQuestionOptionTable.id, existingOption.id));
@@ -1829,19 +1408,14 @@ async function replaceActivitySurvey({
             .update(surveyQuestionTable)
             .set({
                 questionType: question.questionType,
-                choiceDisplay:
-                    question.questionType === "free_text"
-                        ? "auto"
-                        : question.choiceDisplay,
+                choiceDisplay: question.choiceDisplay,
                 currentSemanticVersion: semanticChanged
                     ? existingQuestion.currentSemanticVersion + 1
                     : existingQuestion.currentSemanticVersion,
                 displayOrder: question.displayOrder,
                 isRequired: question.isRequired,
                 isPublicAggregateSuppressionEnabled:
-                    question.questionType === "choice"
-                        ? question.isPublicAggregateSuppressionEnabled
-                        : false,
+                    question.isPublicAggregateSuppressionEnabled,
                 updatedAt: now,
             })
             .where(eq(surveyQuestionTable.id, existingQuestion.id));
@@ -2444,12 +2018,10 @@ function getCurrentPublicSuppressionByQuestionId({
     activeSurveyConfig: ActiveSurveyConfigRecord;
 }): Map<string, boolean> {
     return new Map(
-        activeSurveyConfig.questions
-            .filter((question) => question.questionType === "choice")
-            .map((question) => [
-                question.slugId,
-                question.isPublicAggregateSuppressionEnabled,
-            ]),
+        activeSurveyConfig.questions.map((question) => [
+            question.slugId,
+            question.isPublicAggregateSuppressionEnabled,
+        ]),
     );
 }
 
@@ -2678,6 +2250,11 @@ export async function fetchSurveyAggregatedResults({
         currentPublicSuppressionByQuestionId: suppression,
     });
 
+    // Historical frames may still point at an empty snapshot from a retired
+    // text-only survey. A saved choice report still has aggregate rows.
+    if (!hasCurrentSurvey && aggregateRows.suppressedRows.length === 0)
+        return emptyResults;
+
     return {
         hasSurvey: true,
         accessLevel,
@@ -2734,13 +2311,12 @@ async function persistSurveyAnswer({
     surveyResponseId: number;
     question: ActiveSurveyQuestionRecord;
     previousAnswer: StoredSurveyAnswer | undefined;
-    answer: SurveyAnswerForStorage | null;
+    answer: SurveyAnswerSubmission | null;
     now: Date;
 }): Promise<StoredSurveyAnswer | undefined> {
-    const selectedOptions =
-        answer?.questionType === "choice" ? answer.selectedOptions : [];
-    const selectedSlugIds = new Set(
-        selectedOptions.map((option) => option.slugId),
+    const selectedSlugIds = new Set(answer?.optionSlugIds);
+    const selectedOptions = question.options.filter((option) =>
+        selectedSlugIds.has(option.slugId),
     );
     if (
         previousAnswer?.optionSlugIds.some(
@@ -2777,14 +2353,8 @@ async function persistSurveyAnswer({
         return undefined;
     }
 
-    const textValueHtml =
-        answer?.questionType === "free_text" ? answer.textValueHtml : null;
-    const textValuePlainText =
-        answer?.questionType === "free_text" ? answer.textValuePlainText : null;
     const currentValues = {
         answeredQuestionSemanticVersion: question.currentSemanticVersion,
-        textValueHtml,
-        textValuePlainText,
         updatedAt: now,
     };
     const savedAnswerRows = await db
@@ -2815,16 +2385,9 @@ async function persistSurveyAnswer({
         previousAnswer?.optionSlugIds ?? [],
     );
     const changedOptions = selectedOptions.filter(
-        (option) =>
-            !previousSelectedSlugIds.has(option.slugId) ||
-            option.text?.html !==
-                getSurveyOptionText({
-                    values: previousAnswer?.optionTextValues,
-                    optionSlugId: option.slugId,
-                })?.textValueHtml,
+        (option) => !previousSelectedSlugIds.has(option.slugId),
     );
     if (changedOptions.length > 0) {
-        const excluded = alias(surveyAnswerOptionTable, "excluded");
         await db
             .insert(surveyAnswerOptionTable)
             .values(
@@ -2832,40 +2395,14 @@ async function persistSurveyAnswer({
                     surveyAnswerId: savedAnswer.id,
                     surveyQuestionId: question.id,
                     surveyQuestionOptionId: option.id,
-                    textValueHtml: option.text?.html ?? null,
-                    textValuePlainText: option.text?.plainText ?? null,
                 })),
             )
-            .onConflictDoUpdate({
-                target: [
-                    surveyAnswerOptionTable.surveyAnswerId,
-                    surveyAnswerOptionTable.surveyQuestionOptionId,
-                ],
-                targetWhere: isNull(surveyAnswerOptionTable.deletedAt),
-                set: {
-                    textValueHtml: excluded.textValueHtml,
-                    textValuePlainText: excluded.textValuePlainText,
-                },
-            });
-    }
-    const optionTextEntries: (readonly [string, SurveyOptionText])[] = [];
-    for (const option of selectedOptions) {
-        if (option.text !== undefined)
-            optionTextEntries.push([
-                option.slugId,
-                { textValueHtml: option.text.html },
-            ]);
+            .onConflictDoNothing();
     }
     return {
         answerId: savedAnswer.id,
         answeredQuestionSemanticVersion: question.currentSemanticVersion,
-        textValueHtml,
-        textValuePlainText,
         optionSlugIds: selectedOptions.map((option) => option.slugId),
-        optionTextValues:
-            optionTextEntries.length === 0
-                ? undefined
-                : Object.fromEntries<SurveyOptionText>(optionTextEntries),
     };
 }
 
@@ -3094,46 +2631,13 @@ export async function saveSurveyAnswer({
             surveyState: loadedSurveyState,
             participantId,
         });
-        let normalizedAnswer: SurveyAnswerForStorage | null;
-        try {
+        if (answer !== null && !validateSurveyAnswer({ question, answer })) {
             if (
-                answer?.questionType === "choice" &&
-                !validateSurveyAnswer({ question, answer })
-            ) {
-                throw httpErrors.badRequest("Invalid survey answer payload");
-            }
-            normalizedAnswer =
-                answer === null
-                    ? null
-                    : normalizeSurveyAnswerForStorage({
-                          question,
-                          answer,
-                          storedAnswer:
-                              loadedSurveyState.answersByQuestionId.get(
-                                  question.id,
-                              ),
-                      });
-            if (
-                normalizedAnswer?.questionType === "free_text" &&
-                !validateSurveyAnswer({
-                    question,
-                    answer: normalizedAnswer,
-                })
-            ) {
-                throw httpErrors.badRequest("Invalid survey answer payload");
-            }
-        } catch (error) {
-            // A non-semantic config change can still disable an annotation field.
-            // Return its new constraints instead of trapping an old client on 400s.
-            if (
-                knownSurveyRevision !==
-                    walkthrough.formVersion.currentRevision &&
-                error instanceof httpErrors.HttpError &&
-                error.statusCode === 400
+                knownSurveyRevision !== walkthrough.formVersion.currentRevision
             ) {
                 return await recoverChangedSurvey();
             }
-            throw error;
+            throw httpErrors.badRequest("Invalid survey answer payload");
         }
 
         const responseRows = await tx
@@ -3273,7 +2777,7 @@ export async function saveSurveyAnswer({
             previousAnswer: loadedSurveyState.answersByQuestionId.get(
                 question.id,
             ),
-            answer: normalizedAnswer,
+            answer,
             now,
         });
         const nextAnswersByQuestionId = new Map(
@@ -3492,7 +2996,6 @@ export async function withdrawSurveyResponse({
             previousSurveyState.response.withdrawnAt === null &&
             activeSurveyConfig.questions.some(
                 (question) =>
-                    question.questionType === "choice" &&
                     (previousSurveyState.answersByQuestionId.get(question.id)
                         ?.optionSlugIds.length ?? 0) > 0,
             );
@@ -3724,16 +3227,4 @@ export async function deleteSurveyConfigByAuthor({
     return {
         surveyGate: surveyConfigDeleteResult.surveyGate,
     };
-}
-
-export function surveyAnswerToPlainText({
-    answer,
-}: {
-    answer: SurveyAnswerDraft;
-}): string | undefined {
-    if (answer.questionType !== "free_text") {
-        return undefined;
-    }
-
-    return answer.textValuePlainText;
 }

@@ -8,7 +8,6 @@ export interface ConversationSurveyQuestionTranslations {
   requiredLabel: string;
   optionalLabel: string;
   selectOptionLabel: string;
-  writeAnswerPlaceholder: string;
   previousLabel: string;
   finishLaterLabel: string;
   nextLabel: string;
@@ -21,7 +20,6 @@ export interface ConversationSurveyQuestionTranslations {
   chooseZeroOrOneOptionDescription: string;
   publicAggregateSuppressionNotice: string;
   writeAnswerDescription: string;
-  freeTextHelp: string;
   conversationClosedMessage: string;
   failedToSaveAnswerMessage: string;
   surveyChangedMessage: string;
@@ -39,7 +37,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "Required",
     optionalLabel: "Optional",
     selectOptionLabel: "Select an option",
-    writeAnswerPlaceholder: "Write your answer",
     previousLabel: "Previous",
     finishLaterLabel: "Finish later",
     nextLabel: "Next",
@@ -55,7 +52,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "Public results may hide very small groups to protect participants' privacy.",
     writeAnswerDescription: "Write your answer below.",
-    freeTextHelp: "{count} / {max} characters. Minimum {min} when answered.",
     conversationClosedMessage:
       "This conversation is no longer open for participation.",
     failedToSaveAnswerMessage: "Failed to save your answer.",
@@ -70,7 +66,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "Erforderlich",
     optionalLabel: "Optional",
     selectOptionLabel: "Option auswählen",
-    writeAnswerPlaceholder: "Ihre Antwort schreiben",
     previousLabel: "Zurück",
     finishLaterLabel: "Später beenden",
     nextLabel: "Weiter",
@@ -87,7 +82,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "Öffentliche Ergebnisse können sehr kleine Gruppen aus Datenschutzgründen ausblenden.",
     writeAnswerDescription: "Schreiben Sie Ihre Antwort unten.",
-    freeTextHelp: "{count} / {max} Zeichen. Mindestens {min} bei Beantwortung.",
     conversationClosedMessage:
       "Diese Diskussion ist nicht mehr für die Teilnehmenden offen.",
     failedToSaveAnswerMessage:
@@ -103,7 +97,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "आवश्यक",
     optionalLabel: "वैकल्पिक",
     selectOptionLabel: "एक विकल्प चुनें",
-    writeAnswerPlaceholder: "अपना उत्तर लिखें",
     previousLabel: "पिछला",
     finishLaterLabel: "बाद में समाप्त करें",
     nextLabel: "आगे बढ़ें",
@@ -119,7 +112,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "प्रतिभागियों की गोपनीयता की रक्षा के लिए सार्वजनिक परिणाम बहुत छोटे समूहों को छिपा सकते हैं।",
     writeAnswerDescription: "अपना उत्तर नीचे लिखें।",
-    freeTextHelp: "{count} / {max} अक्षर। उत्तर देने पर न्यूनतम {min}।",
     conversationClosedMessage: "यह चर्चा अब भागीदारी के लिए खुली नहीं है।",
     failedToSaveAnswerMessage: "आपका उत्तर सहेजने में विफल रहा।",
     surveyChangedMessage:
@@ -133,7 +125,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "مطلوب",
     optionalLabel: "اختياري",
     selectOptionLabel: "اختر خيارًا",
-    writeAnswerPlaceholder: "اكتب إجابتك",
     previousLabel: "السابق",
     finishLaterLabel: "أكمل لاحقًا",
     nextLabel: "التالي",
@@ -149,7 +140,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "قد تخفي النتائج العامة المجموعات الصغيرة جدًا لحماية خصوصية المشاركين.",
     writeAnswerDescription: "اكتب إجابتك أدناه.",
-    freeTextHelp: "{count} / {max} حرفًا. الحد الأدنى {min} عند الإجابة.",
     conversationClosedMessage: "لم تعد هذه المحادثة مفتوحة للمشاركة.",
     failedToSaveAnswerMessage: "فشل حفظ إجابتك.",
     surveyChangedMessage: "تم تغيير هذا الاستبيان. يرجى مراجعة السؤال المحدّث.",
@@ -162,7 +152,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "Obligatoria",
     optionalLabel: "Opcional",
     selectOptionLabel: "Seleccione una opción",
-    writeAnswerPlaceholder: "Escriba su respuesta",
     previousLabel: "Anterior",
     finishLaterLabel: "Terminar después",
     nextLabel: "Siguiente",
@@ -178,7 +167,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "Los resultados públicos pueden ocultar grupos muy pequeños para proteger la privacidad de los participantes.",
     writeAnswerDescription: "Escriba su respuesta abajo.",
-    freeTextHelp: "{count} / {max} caracteres. Mínimo {min} al responder.",
     conversationClosedMessage:
       "Esta conversación ya no está abierta para participar.",
     failedToSaveAnswerMessage: "No se pudo guardar su respuesta.",
@@ -193,7 +181,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "الزامی",
     optionalLabel: "اختیاری",
     selectOptionLabel: "یک گزینه انتخاب کنید",
-    writeAnswerPlaceholder: "پاسخ خود را بنویسید",
     previousLabel: "قبلی",
     finishLaterLabel: "بعداً ادامه می‌دهم",
     nextLabel: "بعدی",
@@ -209,7 +196,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "برای حفظ حریم خصوصی شرکت‌کنندگان، نتایج عمومی ممکن است گروه‌های بسیار کوچک را پنهان کند.",
     writeAnswerDescription: "پاسخ خود را در پایین بنویسید.",
-    freeTextHelp: "{count} / {max} نویسه. حداقل {min} هنگام پاسخ‌دادن.",
     conversationClosedMessage: "این گفتگو دیگر برای مشارکت باز نیست.",
     failedToSaveAnswerMessage: "ذخیره پاسخ شما انجام نشد.",
     surveyChangedMessage:
@@ -223,7 +209,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "Requis",
     optionalLabel: "Facultatif",
     selectOptionLabel: "Choisissez une option",
-    writeAnswerPlaceholder: "Écrivez votre réponse",
     previousLabel: "Précédent",
     finishLaterLabel: "Terminer plus tard",
     nextLabel: "Suivant",
@@ -239,7 +224,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "Les résultats publics peuvent masquer les très petits groupes pour protéger la vie privée des participants.",
     writeAnswerDescription: "Écrivez votre réponse ci-dessous.",
-    freeTextHelp: "{count} / {max} caractères. Minimum {min} si vous répondez.",
     conversationClosedMessage:
       "Cette conversation n'est plus ouverte à la participation.",
     failedToSaveAnswerMessage: "Impossible d'enregistrer votre réponse.",
@@ -254,7 +238,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "נדרש",
     optionalLabel: "אופציונלי",
     selectOptionLabel: "בחרו אפשרות",
-    writeAnswerPlaceholder: "כתבו את התשובה שלכם",
     previousLabel: "הקודם",
     finishLaterLabel: "לסיים אחר כך",
     nextLabel: "הבא",
@@ -270,7 +253,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "תוצאות ציבוריות עשויות להסתיר קבוצות קטנות מאוד כדי להגן על פרטיות המשתתפים.",
     writeAnswerDescription: "כתבו את התשובה שלכם למטה.",
-    freeTextHelp: "{count} / {max} תווים. מינימום {min} כשעונים.",
     conversationClosedMessage: "השיחה הזו כבר לא פתוחה להשתתפות.",
     failedToSaveAnswerMessage: "שמירת התשובה נכשלה.",
     surveyChangedMessage: "הסקר השתנה. בדקו את השאלה המעודכנת.",
@@ -283,7 +265,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "必須",
     optionalLabel: "任意",
     selectOptionLabel: "選択してください",
-    writeAnswerPlaceholder: "回答を入力してください",
     previousLabel: "前へ",
     finishLaterLabel: "あとで続ける",
     nextLabel: "次へ",
@@ -301,8 +282,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "参加者のプライバシーを守るため、公開結果では非常に小さなグループが非表示になる場合があります。",
     writeAnswerDescription: "下に回答を入力してください。",
-    freeTextHelp:
-      "{count} / {max} 文字。回答する場合の最小文字数は {min} です。",
     conversationClosedMessage: "この会話はもう参加受付中ではありません。",
     failedToSaveAnswerMessage: "回答を保存できませんでした。",
     surveyChangedMessage:
@@ -316,7 +295,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "Милдеттүү",
     optionalLabel: "Ыктыярдуу",
     selectOptionLabel: "Бир вариант тандаңыз",
-    writeAnswerPlaceholder: "Жообуңузду жазыңыз",
     previousLabel: "Мурунку",
     finishLaterLabel: "Кийин бүтүрөм",
     nextLabel: "Кийинки",
@@ -333,7 +311,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "Катышуучулардын купуялуулугун коргоо үчүн коомдук жыйынтыктар өтө чакан топторду жашырышы мүмкүн.",
     writeAnswerDescription: "Төмөндө жообуңузду жазыңыз.",
-    freeTextHelp: "{count} / {max} белги. Жооп берсеңиз, кеминде {min} керек.",
     conversationClosedMessage: "Бул сүйлөшүү мындан ары катышууга ачык эмес.",
     failedToSaveAnswerMessage: "Жообуңузду сактоо ишке ашкан жок.",
     surveyChangedMessage:
@@ -347,7 +324,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "Обязательный",
     optionalLabel: "Необязательный",
     selectOptionLabel: "Выберите вариант",
-    writeAnswerPlaceholder: "Напишите ваш ответ",
     previousLabel: "Назад",
     finishLaterLabel: "Закончить позже",
     nextLabel: "Далее",
@@ -363,7 +339,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "В публичных результатах очень маленькие группы могут скрываться для защиты приватности участников.",
     writeAnswerDescription: "Напишите ваш ответ ниже.",
-    freeTextHelp: "{count} / {max} символов. Минимум {min}, если отвечаете.",
     conversationClosedMessage: "Эта беседа больше не открыта для участия.",
     failedToSaveAnswerMessage: "Не удалось сохранить ваш ответ.",
     surveyChangedMessage: "Опрос изменился. Проверьте обновлённый вопрос.",
@@ -376,7 +351,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "必答",
     optionalLabel: "可选",
     selectOptionLabel: "请选择一个选项",
-    writeAnswerPlaceholder: "请输入你的回答",
     previousLabel: "上一题",
     finishLaterLabel: "稍后继续",
     nextLabel: "下一题",
@@ -391,7 +365,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "为保护参与者隐私，公开结果可能会隐藏非常小的群体。",
     writeAnswerDescription: "请在下方填写你的回答。",
-    freeTextHelp: "{count} / {max} 个字符。作答时最少需要 {min} 个字符。",
     conversationClosedMessage: "这场对话已不再开放参与。",
     failedToSaveAnswerMessage: "无法保存你的回答。",
     surveyChangedMessage: "问卷已更改。请查看更新后的问题。",
@@ -404,7 +377,6 @@ export const conversationSurveyQuestionTranslations: Record<
     requiredLabel: "必答",
     optionalLabel: "可選",
     selectOptionLabel: "請選擇一個選項",
-    writeAnswerPlaceholder: "請輸入你的回答",
     previousLabel: "上一題",
     finishLaterLabel: "稍後繼續",
     nextLabel: "下一題",
@@ -419,7 +391,6 @@ export const conversationSurveyQuestionTranslations: Record<
     publicAggregateSuppressionNotice:
       "為保護參與者隱私，公開結果可能會隱藏非常小的群體。",
     writeAnswerDescription: "請在下方填寫你的回答。",
-    freeTextHelp: "{count} / {max} 個字元。作答時最少需要 {min} 個字元。",
     conversationClosedMessage: "這場對話已不再開放參與。",
     failedToSaveAnswerMessage: "無法儲存你的回答。",
     surveyChangedMessage: "問卷已變更。請查看更新後的問題。",

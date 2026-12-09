@@ -691,20 +691,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/topic/[topicCode]': RouteRecordInfo<
-      '/topic/[topicCode]',
-      '/topic/:topicCode',
-      { topicCode: ParamValue<true> },
-      { topicCode: ParamValue<false> },
-      | never
-    >,
-    '/topics/': RouteRecordInfo<
-      '/topics/',
-      '/topics',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/user-profile': RouteRecordInfo<
       '/user-profile',
       '/user-profile',
@@ -1369,18 +1355,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/settings/verification-status/index.vue': {
       routes:
         | '/settings/verification-status/'
-      views:
-        | never
-    }
-    'src/pages/topic/[topicCode].vue': {
-      routes:
-        | '/topic/[topicCode]'
-      views:
-        | never
-    }
-    'src/pages/topics/index.vue': {
-      routes:
-        | '/topics/'
       views:
         | never
     }

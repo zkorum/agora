@@ -39,7 +39,7 @@
 <tr><th>Colonne</th><th>Signification</th></tr>
 <tr><td><code>question-id</code> · <code>question-slug-id</code></td><td>Numéro utilisé dans les autres CSV et identifiant textuel de la question dans l’application.</td></tr>
 <tr><td><code>question-order</code> · <code>question-text</code></td><td>Position dans le questionnaire (à partir de 1) et libellé de la question.</td></tr>
-<tr><td><code>question-type</code></td><td><code>choice</code> : choix parmi des options ; <code>free_text</code> : réponse libre.</td></tr>
+<tr><td><code>question-type</code></td><td><code>choice</code> : choix parmi des options.</td></tr>
 <tr><td><code>is-required</code></td><td>La question est-elle obligatoire ?</td></tr>
 <tr><td><code>is-public-aggregate-suppression-enabled</code></td><td>Les résultats publics de cette question sont-ils masqués si trop peu de personnes choisissent une option ?</td></tr>
 <tr><td><code>question-semantic-version</code></td><td>Version actuelle de la question. La colonne <code>answer-semantic-version</code> indique la version à laquelle la personne a répondu.</td></tr>
@@ -52,7 +52,6 @@
 <tr><td><code>option-id</code> · <code>option-slug-id</code></td><td>Numéro utilisé dans les autres CSV et identifiant textuel de l’option dans l’application.</td></tr>
 <tr><td><code>question-id</code></td><td>Numéro de la question à laquelle appartient l’option.</td></tr>
 <tr><td><code>option-order</code> · <code>option-text</code></td><td>Position de l’option (à partir de 1) et libellé affiché.</td></tr>
-<tr><td><code>allows-text</code></td><td>Peut-on ajouter une précision écrite en choisissant cette option ?</td></tr>
 </table>
 
 <h2><code>survey_participant_responses.csv</code> — les réponses individuelles</h2>
@@ -65,8 +64,7 @@
 <tr><td><code>is-currently-counted</code></td><td>Le questionnaire de cette personne est-il pris en compte ? Pour chaque question, seules les réponses valides entrent dans le calcul.</td></tr>
 <tr><td><code>created-at</code> · <code>updated-at</code> · <code>completed-at</code></td><td>Dates de création, de dernière modification et de fin du questionnaire pour cette personne (UTC). La date de fin peut être vide.</td></tr>
 <tr><td><code>question-id</code> · <code>answer-semantic-version</code></td><td>Numéro de la question et version à laquelle la personne a répondu.</td></tr>
-<tr><td><code>option-id</code></td><td>Numéro de l’option choisie ; vide pour une réponse libre ou si aucune option n’a été choisie.</td></tr>
-<tr><td><code>answer-text-plain</code> · <code>answer-text-html</code></td><td>Réponse libre ou précision ajoutée à une option. Pour un tableur, utilisez le texte brut (<code>answer-text-plain</code>). La version HTML conserve la mise en forme si elle existe.</td></tr>
+<tr><td><code>option-id</code></td><td>Numéro de l’option choisie ; vide si aucune option n’a été choisie.</td></tr>
 </table>
 
 <h2>Les résultats chiffrés du questionnaire</h2>
@@ -74,7 +72,7 @@
 <li><code>survey_public_aggregates.csv</code> : résultats publics. Pour les questions protégées, les chiffres sont masqués si un effectif est trop faible.</li>
 <li><code>survey_full_aggregates.csv</code> : mêmes résultats, sans masquage. Réservé au propriétaire.</li>
 </ul>
-<p>Les deux fichiers ont les mêmes colonnes : une ligne par option, pour l’ensemble des répondants ou pour un groupe d’opinion. Les questions à réponse libre n’y figurent pas.</p>
+<p>Les deux fichiers ont les mêmes colonnes : une ligne par option, pour l’ensemble des répondants ou pour un groupe d’opinion.</p>
 <table>
 <tr><th>Colonne</th><th>Signification</th></tr>
 <tr><td><code>scope</code></td><td><code>overall</code> : ensemble des répondants ; <code>cluster</code> : un seul groupe d’opinion.</td></tr>

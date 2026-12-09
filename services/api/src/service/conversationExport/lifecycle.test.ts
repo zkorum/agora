@@ -98,10 +98,18 @@ describe("export lifecycle with a stale replica", () => {
                     drizzleNodePostgres({ client: pool }),
                 );
                 await migration.apply();
+                // Install the historical hooks against their original columns,
+                // then replace the hooks as the production cutover does.
+                await pool.query(`
+                    ALTER TABLE survey_question_option ADD COLUMN allows_text boolean DEFAULT false;
+                    ALTER TABLE survey_answer ADD COLUMN text_value_html text, ADD COLUMN text_value_plain_text text;
+                    ALTER TABLE survey_answer_option ADD COLUMN text_value_plain_text text;
+                `);
                 for (const migration of [
                     "V0118.1__checkpoint_export_lifecycle.sql",
                     "V0118.2__export_ai_label_visibility.sql",
                     "V0120.9__retain_served_export_inputs.sql",
+                    "V0123.3__retire_survey_text_trigger_dependencies.sql",
                 ]) {
                     await pool.query(
                         await readFile(
@@ -113,6 +121,11 @@ describe("export lifecycle with a stale replica", () => {
                         ),
                     );
                 }
+                await pool.query(`
+                    ALTER TABLE survey_question_option DROP COLUMN allows_text;
+                    ALTER TABLE survey_answer DROP COLUMN text_value_html, DROP COLUMN text_value_plain_text;
+                    ALTER TABLE survey_answer_option DROP COLUMN text_value_plain_text;
+                `);
             } finally {
                 await pool.end();
             }

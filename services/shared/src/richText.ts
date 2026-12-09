@@ -14,11 +14,6 @@ import {
     validateRichTextInputWithPlainText,
 } from "./shared.js";
 
-type RichTextCharacterValidationMode = Exclude<
-    RichTextValidationMode,
-    "survey"
->;
-
 function normalizePlainText(value: string): string {
     return value
         .replace(/\n{3,}/g, "\n\n")
@@ -208,7 +203,7 @@ export function validateHtmlStringCharacterCountWithLimit({
 
 export function validateHtmlStringCharacterCount(
     htmlString: string,
-    mode: RichTextCharacterValidationMode,
+    mode: RichTextValidationMode,
 ): { isValid: boolean; characterCount: number } {
     const characterLimit = getRichTextCharacterLimit(mode);
     return validateHtmlStringCharacterCountWithLimit({

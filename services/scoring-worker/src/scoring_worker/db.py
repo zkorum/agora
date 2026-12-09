@@ -6,9 +6,7 @@ Column name typos are caught by basedpyright at static analysis time.
 
 from __future__ import annotations
 
-import html
 import logging
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -16,7 +14,6 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, Protocol, TypedDict, cast
 from uuid import uuid4
 
-import regex
 from sqlalchemy import and_, case, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -215,72 +212,7 @@ class SurveyQuestionAnalysisRecord:
 @dataclass(frozen=True)
 class SurveyStoredAnswerAnalysisRecord:
     answered_question_semantic_version: int
-    text_value_html: str | None
     option_slug_ids: tuple[str, ...]
-
-
-def _normalize_counted_text(value: str) -> str:
-    return re.sub(r"\n+", "\n", value).strip("\n")
-
-
-def _convert_html_to_counted_text(html_string: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        html_string,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
-    plain_text = re.sub(r"<[^>]*>", "", text_with_newlines)
-    plain_text = re.sub(r"<[^>]*$", "", plain_text)
-    return _normalize_counted_text(html.unescape(plain_text))
-
-
-def _convert_html_to_counted_text_fallback(html_string: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        html_string,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
-    plain_text = re.sub(r"<[^>]*>", "", text_with_newlines)
-    plain_text = re.sub(r"<[^>]*$", "", plain_text)
-    return _normalize_counted_text(plain_text)
-
-
-def _html_to_counted_text(html_string: str) -> str:
-    try:
-        return _convert_html_to_counted_text(html_string)
-    except Exception:
-        log.warning(
-            "HTML-to-text conversion failed; using best-effort text (HTML length: %d)",
-            len(html_string),
-            exc_info=True,
-        )
-        return _convert_html_to_counted_text_fallback(html_string)
-
-
-def _has_visible_plain_text(value: str) -> bool:
-    return bool(regex.sub(r"[\p{Cc}\p{Default_Ignorable_Code_Point}]", "", value).strip())
-
-
-def _count_graphemes(value: str) -> int:
-    return len(regex.findall(r"\X", value))
-
-
-def _utf16_length(value: str) -> int:
-    return len(value.encode("utf-16-le")) // 2
 
 
 def _validate_survey_answer_for_analysis(
@@ -288,45 +220,13 @@ def _validate_survey_answer_for_analysis(
     question: SurveyQuestionAnalysisRecord,
     answer: SurveyStoredAnswerAnalysisRecord,
 ) -> bool:
-    if not question.is_required and not answer.option_slug_ids and not answer.text_value_html:
+    if not question.is_required and not answer.option_slug_ids:
         return True
     if (
         question.is_required
         and answer.answered_question_semantic_version != question.current_semantic_version
     ):
         return False
-
-    if question.question_type == "free_text":
-        if question.constraints["type"] != "free_text":
-            return False
-        text_value_html = answer.text_value_html or ""
-        if question.constraints.get("inputMode") == "integer":
-            if re.fullmatch(r"[0-9]+", text_value_html) is None:
-                return False
-            # The API accepts leading zeroes, but only JavaScript-safe integers.
-            digits = text_value_html.lstrip("0") or "0"
-            if len(digits) > 16:
-                return False
-            parsed_value = int(digits)
-            if parsed_value > 9_007_199_254_740_991:
-                return False
-            min_value = int(question.constraints["minValue"])
-            max_value_raw = question.constraints.get("maxValue")
-            max_value = int(max_value_raw) if max_value_raw is not None else None
-            return parsed_value >= min_value and (max_value is None or parsed_value <= max_value)
-
-        if _utf16_length(text_value_html) > int(question.constraints["maxHtmlLength"]):
-            return False
-        plain_text = _html_to_counted_text(text_value_html)
-        if not _has_visible_plain_text(plain_text):
-            return False
-        plain_text_length = _count_graphemes(plain_text)
-        min_plain_text_length = max(int(question.constraints.get("minPlainTextLength", 0)), 1)
-        return (
-            min_plain_text_length
-            <= plain_text_length
-            <= int(question.constraints["maxPlainTextLength"])
-        )
 
     unique_option_slug_ids = set(answer.option_slug_ids)
     if len(unique_option_slug_ids) != len(answer.option_slug_ids):
@@ -476,9 +376,7 @@ def _fetch_survey_eligible_participants_batch(
             SurveyResponse.id,
             SurveyResponse.conversation_id,
             SurveyResponse.participant_id,
-        ).where(
-            or_(*candidate_filters), SurveyResponse.withdrawn_at.is_(None)
-        )
+        ).where(or_(*candidate_filters), SurveyResponse.withdrawn_at.is_(None))
     ).all()
     if not response_rows:
         return {conversation_id: set() for conversation_id in questions_by_conversation_id}
@@ -490,7 +388,6 @@ def _fetch_survey_eligible_participants_batch(
             SurveyAnswer.id,
             SurveyAnswer.survey_question_id,
             SurveyAnswer.answered_question_semantic_version,
-            SurveyAnswer.text_value_html,
         ).where(
             and_(
                 SurveyAnswer.survey_response_id.in_(response_ids),
@@ -531,7 +428,6 @@ def _fetch_survey_eligible_participants_batch(
         answers_by_response_id.setdefault(row.survey_response_id, {})[row.survey_question_id] = (
             SurveyStoredAnswerAnalysisRecord(
                 answered_question_semantic_version=row.answered_question_semantic_version,
-                text_value_html=row.text_value_html,
                 option_slug_ids=tuple(option_slug_ids_by_answer_id.get(row.id, [])),
             )
         )

@@ -8,6 +8,7 @@ from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
+from agora_analysis_worker_shared.generated_models import SurveyQuestionOptionContent
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -31,9 +32,11 @@ from credit_voting_worker.generated_models import (
     RealtimeEventOutbox,
     RealtimeEventOutboxTopic,
     SurveyAnswer,
+    SurveyAnswerOption,
     SurveyConfig,
     SurveyQuestion,
     SurveyQuestionContent,
+    SurveyQuestionOption,
     SurveyQuestionType,
     SurveyResponse,
     User,
@@ -414,7 +417,7 @@ def test_survey_is_revalidated_even_with_legacy_optional_flag(engine: Engine) ->
                 conversation_id=fixture.conversation_id,
                 survey_config_id=config.id,
                 slug_id=uuid4().hex[:8],
-                question_type=SurveyQuestionType.free_text,
+                question_type=SurveyQuestionType.choice,
                 display_order=0,
             )
             .returning(SurveyQuestion)
@@ -423,17 +426,36 @@ def test_survey_is_revalidated_even_with_legacy_optional_flag(engine: Engine) ->
             insert(SurveyQuestionContent)
             .values(
                 survey_question_id=question.id,
-                question_text="Age?",
+                question_text="Age group?",
                 constraints={
-                    "type": "free_text",
-                    "inputMode": "integer",
-                    "minValue": 18,
-                    "maxValue": 120,
+                    "type": "choice",
+                    "minSelections": 1,
+                    "maxSelections": 1,
                 },
             )
             .returning(SurveyQuestionContent)
         ).one()
         question.current_content_id = content.id
+        option = session.scalars(
+            insert(SurveyQuestionOption)
+            .values(
+                survey_question_id=question.id,
+                slug_id="option01",
+                display_order=0,
+                created_at=datetime.now(),
+                updated_at=datetime.now(),
+            )
+            .returning(SurveyQuestionOption)
+        ).one()
+        option.current_content_id = session.scalars(
+            insert(SurveyQuestionOptionContent)
+            .values(
+                survey_question_option_id=option.id,
+                option_text="18-34",
+                created_at=datetime.now(),
+            )
+            .returning(SurveyQuestionOptionContent.id)
+        ).one()
     initialize_missing_stats(engine=engine)
     refresh_next_stats(engine=engine)
     assert current_count(engine) == (0, 1)
@@ -444,14 +466,22 @@ def test_survey_is_revalidated_even_with_legacy_optional_flag(engine: Engine) ->
             .returning(SurveyResponse)
         ).one()
         question = session.scalars(select(SurveyQuestion)).one()
-        session.execute(
-            insert(SurveyAnswer).values(
+        answer_id = session.scalars(
+            insert(SurveyAnswer)
+            .values(
                 survey_response_id=response.id,
                 conversation_id=fixture.conversation_id,
                 survey_question_id=question.id,
                 answered_question_semantic_version=1,
-                text_value_html="30",
-                text_value_plain_text="30",
+            )
+            .returning(SurveyAnswer.id)
+        ).one()
+        option_id = session.scalars(select(SurveyQuestionOption.id)).one()
+        session.execute(
+            insert(SurveyAnswerOption).values(
+                survey_answer_id=answer_id,
+                survey_question_id=question.id,
+                survey_question_option_id=option_id,
             )
         )
         session.execute(insert(QvStatsRefresh).values(conversation_id=fixture.conversation_id))

@@ -315,82 +315,30 @@ function buildSurveyAnswer({
 }):
     | { success: true; answer: SurveyAnswerSubmission }
     | { success: false; error: string } {
-    switch (question.questionType) {
-        case "choice": {
-            const optionSlugIds = [...question.options]
-                .sort((a, b) => a.displayOrder - b.displayOrder)
-                .map((option) => option.optionSlugId);
-            const selectionCount = Math.max(
-                question.constraints.minSelections,
-                1,
-            );
-            if (optionSlugIds.length < selectionCount) {
-                return {
-                    success: false,
-                    error: "Survey choice question has too few options",
-                };
-            }
-
-            const startIndex = iterationIndex % optionSlugIds.length;
-            const selectedOptionSlugIds = Array.from(
-                { length: selectionCount },
-                (_, index) =>
-                    optionSlugIds[(startIndex + index) % optionSlugIds.length],
-            );
-            return {
-                success: true,
-                answer: {
-                    questionType: "choice",
-                    optionSlugIds: selectedOptionSlugIds,
-                },
-            };
-        }
-        case "free_text": {
-            if (question.constraints.inputMode === "integer") {
-                if (
-                    question.constraints.maxValue !== undefined &&
-                    question.constraints.maxValue <
-                        question.constraints.minValue
-                ) {
-                    return {
-                        success: false,
-                        error: "Survey integer question has invalid bounds",
-                    };
-                }
-
-                return {
-                    success: true,
-                    answer: {
-                        questionType: "free_text",
-                        textValueHtml: String(question.constraints.minValue),
-                    },
-                };
-            }
-
-            const minPlainTextLength = Math.max(
-                question.constraints.minPlainTextLength ?? 1,
-                1,
-            );
-            const maxAllowedLength = Math.min(
-                question.constraints.maxPlainTextLength,
-                question.constraints.maxHtmlLength,
-            );
-            if (maxAllowedLength < minPlainTextLength) {
-                return {
-                    success: false,
-                    error: "Survey free-text question has impossible length bounds",
-                };
-            }
-
-            return {
-                success: true,
-                answer: {
-                    questionType: "free_text",
-                    textValueHtml: "x".repeat(minPlainTextLength),
-                },
-            };
-        }
+    const optionSlugIds = [...question.options]
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .map((option) => option.optionSlugId);
+    const selectionCount = Math.max(question.constraints.minSelections, 1);
+    if (optionSlugIds.length < selectionCount) {
+        return {
+            success: false,
+            error: "Survey choice question has too few options",
+        };
     }
+
+    const startIndex = iterationIndex % optionSlugIds.length;
+    const selectedOptionSlugIds = Array.from(
+        { length: selectionCount },
+        (_, index) =>
+            optionSlugIds[(startIndex + index) % optionSlugIds.length],
+    );
+    return {
+        success: true,
+        answer: {
+            questionType: "choice",
+            optionSlugIds: selectedOptionSlugIds,
+        },
+    };
 }
 
 async function fillSurveyForConversation({

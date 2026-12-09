@@ -1,11 +1,12 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { z } from "zod";
+import { isValidSurveySelection } from "../shared/surveyChoice.js";
 import {
-    countPlainTextCharacters,
-    hasVisiblePlainText,
-} from "../shared/shared.js";
+    zodSurveyQuestionConstraints,
+    type SurveyQuestionConstraints,
+    type SurveyQuestionType,
+} from "../shared/types/zod.js";
 import {
     surveyAnswerOptionTable,
     surveyAnswerTable,
@@ -17,8 +18,6 @@ import {
     surveyResponseTable,
 } from "./schema.js";
 
-export type SurveyQuestionType = "choice" | "free_text";
-
 export type SurveyGateStatus =
     | "no_survey"
     | "not_started"
@@ -26,37 +25,6 @@ export type SurveyGateStatus =
     | "needs_update"
     | "complete_valid"
     | "withdrawn";
-
-const surveyQuestionConstraintsSchema = z.union([
-    z
-        .object({
-            type: z.literal("choice"),
-            minSelections: z.number().int().nonnegative().min(1),
-            maxSelections: z.number().int().nonnegative().min(1).optional(),
-        })
-        .strict(),
-    z
-        .object({
-            type: z.literal("free_text"),
-            inputMode: z.literal("rich_text").optional().default("rich_text"),
-            minPlainTextLength: z.number().int().nonnegative().optional(),
-            maxPlainTextLength: z.number().int().positive(),
-            maxHtmlLength: z.number().int().positive(),
-        })
-        .strict(),
-    z
-        .object({
-            type: z.literal("free_text"),
-            inputMode: z.literal("integer"),
-            minValue: z.number().int().min(1),
-            maxValue: z.number().int().min(1).optional(),
-        })
-        .strict(),
-]);
-
-export type SurveyQuestionConstraints = z.infer<
-    typeof surveyQuestionConstraintsSchema
->;
 
 export interface SurveyQuestionAnalysisRecord {
     questionId: number;
@@ -69,8 +37,6 @@ export interface SurveyQuestionAnalysisRecord {
 
 export interface SurveyStoredAnswerAnalysisRecord {
     answeredQuestionSemanticVersion: number;
-    textValueHtml: string | null;
-    textValuePlainText: string | null;
     optionSlugIds: string[];
 }
 
@@ -81,14 +47,7 @@ export function isSurveyAnswerPassedForAnalysis({
     question: SurveyQuestionAnalysisRecord;
     answer: SurveyStoredAnswerAnalysisRecord;
 }): boolean {
-    if (question.isRequired) {
-        return false;
-    }
-
-    return (
-        answer.optionSlugIds.length === 0 &&
-        !hasVisiblePlainText(answer.textValuePlainText ?? "")
-    );
+    return !question.isRequired && answer.optionSlugIds.length === 0;
 }
 
 export function isSurveyQuestionCompletedForAnalysis({
@@ -134,71 +93,11 @@ function validateSurveyAnswerContentForAnalysis({
     question: SurveyQuestionAnalysisRecord;
     answer: SurveyStoredAnswerAnalysisRecord;
 }): boolean {
-    switch (question.questionType) {
-        case "free_text": {
-            if (question.constraints.type !== "free_text") {
-                return false;
-            }
-
-            const textValueHtml = answer.textValueHtml ?? "";
-            if (question.constraints.inputMode === "integer") {
-                if (!/^\d+$/.test(textValueHtml)) {
-                    return false;
-                }
-
-                const parsedValue = Number(textValueHtml);
-                if (!Number.isSafeInteger(parsedValue)) {
-                    return false;
-                }
-
-                return (
-                    parsedValue >= question.constraints.minValue &&
-                    (question.constraints.maxValue === undefined ||
-                        parsedValue <= question.constraints.maxValue)
-                );
-            }
-
-            if (textValueHtml.length > question.constraints.maxHtmlLength) {
-                return false;
-            }
-
-            const plainText = answer.textValuePlainText ?? "";
-            const plainTextLength =
-                countPlainTextCharacters(plainText).characterCount;
-            const minPlainTextLength = Math.max(
-                question.constraints.minPlainTextLength ?? 0,
-                1,
-            );
-            return (
-                hasVisiblePlainText(plainText) &&
-                plainTextLength >= minPlainTextLength &&
-                plainTextLength <= question.constraints.maxPlainTextLength
-            );
-        }
-        case "choice": {
-            if (question.constraints.type !== "choice") {
-                return false;
-            }
-            const uniqueOptionSlugIds = new Set(answer.optionSlugIds);
-            if (uniqueOptionSlugIds.size !== answer.optionSlugIds.length) {
-                return false;
-            }
-            if (
-                answer.optionSlugIds.length < question.constraints.minSelections
-            ) {
-                return false;
-            }
-            if (
-                question.constraints.maxSelections !== undefined &&
-                answer.optionSlugIds.length > question.constraints.maxSelections
-            ) {
-                return false;
-            }
-            return answer.optionSlugIds.every((optionSlugId) =>
-                question.optionSlugIds.includes(optionSlugId),
-            );
-        }
-    }
+    return isValidSurveySelection({
+        selected: answer.optionSlugIds,
+        available: question.optionSlugIds,
+        ...question.constraints,
+    });
 }
 
 export function deriveSurveyGateStatusForAnalysis({
@@ -376,9 +275,7 @@ export async function getEligibleParticipantIdsForAnalysis({
         questionType: question.questionType,
         currentSemanticVersion: question.currentSemanticVersion,
         isRequired: question.isRequired,
-        constraints: surveyQuestionConstraintsSchema.parse(
-            question.constraints,
-        ),
+        constraints: zodSurveyQuestionConstraints.parse(question.constraints),
         optionSlugIds: optionSlugIdsByQuestionId.get(question.questionId) ?? [],
     }));
     if (questions.length === 0) return undefined;
@@ -415,8 +312,6 @@ export async function getEligibleParticipantIdsForAnalysis({
             questionId: surveyAnswerTable.surveyQuestionId,
             answeredQuestionSemanticVersion:
                 surveyAnswerTable.answeredQuestionSemanticVersion,
-            textValueHtml: surveyAnswerTable.textValueHtml,
-            textValuePlainText: surveyAnswerTable.textValuePlainText,
         })
         .from(surveyAnswerTable)
         .where(
@@ -472,8 +367,6 @@ export async function getEligibleParticipantIdsForAnalysis({
         answersByQuestionId.set(answer.questionId, {
             answeredQuestionSemanticVersion:
                 answer.answeredQuestionSemanticVersion,
-            textValueHtml: answer.textValueHtml,
-            textValuePlainText: answer.textValuePlainText,
             optionSlugIds: optionSlugIdsByAnswerId.get(answer.answerId) ?? [],
         });
         answersByResponseId.set(answer.responseId, answersByQuestionId);

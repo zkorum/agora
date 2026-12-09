@@ -3,7 +3,7 @@ import type { ConversationTypeConfig } from "src/shared/types/zod";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
 import { createEmptySurveyQuestion } from "src/utils/survey/config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { effectScope, watch } from "vue";
+import { effectScope, nextTick, watch } from "vue";
 
 import { zodSerializableConversationDraft } from "./conversationDraft.schema";
 import { createEmptyDraft } from "./conversationDraft.utils";
@@ -38,6 +38,48 @@ describe("conversation family state", () => {
     });
     expect(store.conversationDraft).not.toHaveProperty("requiresEventTicket");
   });
+
+  it.each([false, true])(
+    "keeps the draft and removes retired survey inputs (mixed=%s)",
+    async (mixed) => {
+      const choice = {
+        ...createEmptySurveyQuestion({ displayOrder: 1 }),
+        questionText: "Choose a route",
+        options: [
+          { optionText: "North", displayOrder: 0 },
+          { optionText: "South", displayOrder: 1 },
+        ],
+      };
+      const storedQuestions: unknown[] = [{ questionType: "free_text" }];
+      if (mixed) {
+        storedQuestions.push({
+          ...choice,
+          options: choice.options.map((option) => ({
+            ...option,
+            allowsText: true,
+          })),
+        });
+      }
+      localStorage.setItem(
+        "conversationDraft",
+        JSON.stringify({
+          ...createEmptyDraft(),
+          title: "Keep my draft",
+          surveyConfig: { questions: storedQuestions },
+        })
+      );
+      const { conversationDraft } = useNewPostDraftsStore();
+      expect(conversationDraft.title).toBe("Keep my draft");
+      const expected = mixed ? { questions: [choice] } : null;
+      expect(conversationDraft.surveyConfig).toEqual(expected);
+      await nextTick();
+      const saved: unknown = JSON.parse(
+        localStorage.getItem("conversationDraft") ?? "null"
+      );
+      expect(saved).toHaveProperty("title", "Keep my draft");
+      expect(saved).toHaveProperty("surveyConfig", expected);
+    }
+  );
 
   it("uses family defaults, preserves comparison choices, and keeps QV unsupported", () => {
     const draft = useConversationDraft({ syncToStore: false });

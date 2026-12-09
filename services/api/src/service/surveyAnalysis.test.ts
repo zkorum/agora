@@ -35,40 +35,10 @@ const optionalChoiceQuestion: SurveyQuestionAnalysisRecord = {
     optionSlugIds: ["a", "b"],
 };
 
-const requiredIntegerFreeTextQuestion: SurveyQuestionAnalysisRecord = {
-    questionId: 3,
-    questionType: "free_text",
-    currentSemanticVersion: 1,
-    isRequired: true,
-    constraints: {
-        type: "free_text",
-        inputMode: "integer",
-        minValue: 1,
-        maxValue: 120,
-    },
-    optionSlugIds: [],
-};
-
-const requiredRichTextQuestion: SurveyQuestionAnalysisRecord = {
-    questionId: 4,
-    questionType: "free_text",
-    currentSemanticVersion: 1,
-    isRequired: true,
-    constraints: {
-        type: "free_text",
-        inputMode: "rich_text",
-        maxPlainTextLength: 1,
-        maxHtmlLength: 100,
-    },
-    optionSlugIds: [],
-};
-
 describe("validateSurveyAnswerForAnalysis", () => {
     it("marks facilitator-invalidated answers as stale when semantic versions diverge", () => {
         const answer: SurveyStoredAnswerAnalysisRecord = {
             answeredQuestionSemanticVersion: 1,
-            textValueHtml: null,
-            textValuePlainText: null,
             optionSlugIds: ["yes"],
         };
 
@@ -76,86 +46,6 @@ describe("validateSurveyAnswerForAnalysis", () => {
             validateSurveyAnswerForAnalysis({
                 question: requiredChoiceQuestion,
                 answer,
-            }),
-        ).toBe(false);
-    });
-
-    it("accepts integer free-text answers only when they are in range", () => {
-        expect(
-            validateSurveyAnswerForAnalysis({
-                question: requiredIntegerFreeTextQuestion,
-                answer: {
-                    answeredQuestionSemanticVersion: 1,
-                    textValueHtml: "34",
-                    textValuePlainText: "34",
-                    optionSlugIds: [],
-                },
-            }),
-        ).toBe(true);
-
-        expect(
-            validateSurveyAnswerForAnalysis({
-                question: requiredIntegerFreeTextQuestion,
-                answer: {
-                    answeredQuestionSemanticVersion: 1,
-                    textValueHtml: "0",
-                    textValuePlainText: "0",
-                    optionSlugIds: [],
-                },
-            }),
-        ).toBe(false);
-
-        expect(
-            validateSurveyAnswerForAnalysis({
-                question: requiredIntegerFreeTextQuestion,
-                answer: {
-                    answeredQuestionSemanticVersion: 1,
-                    textValueHtml: "34.5",
-                    textValuePlainText: "34.5",
-                    optionSlugIds: [],
-                },
-            }),
-        ).toBe(false);
-    });
-
-    it("applies rich-text limits to grapheme clusters", () => {
-        expect(
-            validateSurveyAnswerForAnalysis({
-                question: requiredRichTextQuestion,
-                answer: {
-                    answeredQuestionSemanticVersion: 1,
-                    textValueHtml: "<p>👨‍👩‍👧‍👦</p>",
-                    textValuePlainText: "👨‍👩‍👧‍👦",
-                    optionSlugIds: [],
-                },
-            }),
-        ).toBe(true);
-    });
-
-    it("counts canonical plain-text list markers toward rich-text limits", () => {
-        expect(
-            validateSurveyAnswerForAnalysis({
-                question: requiredRichTextQuestion,
-                answer: {
-                    answeredQuestionSemanticVersion: 1,
-                    textValueHtml: "<ul><li><p>A</p></li></ul>",
-                    textValuePlainText: "- A",
-                    optionSlugIds: [],
-                },
-            }),
-        ).toBe(false);
-    });
-
-    it("rejects rich-text answers without visible text", () => {
-        expect(
-            validateSurveyAnswerForAnalysis({
-                question: requiredRichTextQuestion,
-                answer: {
-                    answeredQuestionSemanticVersion: 1,
-                    textValueHtml: "<p>\u200B</p>",
-                    textValuePlainText: "\u200B",
-                    optionSlugIds: [],
-                },
             }),
         ).toBe(false);
     });
@@ -172,8 +62,6 @@ describe("deriveSurveyGateStatusForAnalysis", () => {
                         requiredChoiceQuestion.questionId,
                         {
                             answeredQuestionSemanticVersion: 2,
-                            textValueHtml: null,
-                            textValuePlainText: null,
                             optionSlugIds: ["yes"],
                         },
                     ],
@@ -193,8 +81,6 @@ describe("deriveSurveyGateStatusForAnalysis", () => {
                         requiredChoiceQuestion.questionId,
                         {
                             answeredQuestionSemanticVersion: 1,
-                            textValueHtml: null,
-                            textValuePlainText: null,
                             optionSlugIds: ["yes"],
                         },
                     ],
@@ -226,8 +112,6 @@ describe("deriveSurveyGateStatusForAnalysis", () => {
                         {
                             answeredQuestionSemanticVersion:
                                 requiredChoiceQuestion.currentSemanticVersion,
-                            textValueHtml: null,
-                            textValuePlainText: null,
                             optionSlugIds: ["yes"],
                         },
                     ],
@@ -247,8 +131,6 @@ describe("deriveSurveyGateStatusForAnalysis", () => {
                         optionalChoiceQuestion.questionId,
                         {
                             answeredQuestionSemanticVersion: 1,
-                            textValueHtml: null,
-                            textValuePlainText: null,
                             optionSlugIds: [],
                         },
                     ],
@@ -273,8 +155,6 @@ describe("deriveSurveyGateStatusForAnalysis", () => {
                         optionalChoiceQuestion.questionId,
                         {
                             answeredQuestionSemanticVersion: 1,
-                            textValueHtml: null,
-                            textValuePlainText: null,
                             optionSlugIds: ["a"],
                         },
                     ],

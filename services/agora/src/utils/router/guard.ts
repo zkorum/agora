@@ -107,8 +107,6 @@ export function useRouterGuard() {
       "/settings/languages/",
       "/settings/languages/display-language/",
       "/settings/languages/spoken-languages/",
-      "/topic/[topicCode]",
-      "/topics/",
     ] satisfies ReadonlyArray<RouteName>;
 
     if (

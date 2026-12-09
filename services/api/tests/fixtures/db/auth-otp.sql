@@ -219,14 +219,6 @@ CREATE TABLE "event_ticket" (
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL
 );
 
-CREATE TABLE "followed_topic" (
-	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "followed_topic_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
-	"user_id" uuid NOT NULL,
-	"topic_id" integer NOT NULL,
-	"created_at" timestamp(0) DEFAULT now() NOT NULL,
-	"deleted_at" timestamp(0)
-);
-
 CREATE TABLE "gathering_response_content" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "gathering_response_content_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL UNIQUE,
@@ -732,8 +724,6 @@ CREATE INDEX "user_event_idx" ON "event_ticket" ("user_id","event_slug");
 CREATE UNIQUE INDEX "event_ticket_nullifier_event_active_unique" ON "event_ticket" ("nullifier","event_slug") WHERE "is_deleted" = false;
 
 CREATE INDEX "nullifier_idx" ON "event_ticket" ("nullifier");
-
-CREATE UNIQUE INDEX "followed_topic_active_unique" ON "followed_topic" ("user_id","topic_id") WHERE ("deleted_at" is null);
 
 CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE "is_seed" = false;
 

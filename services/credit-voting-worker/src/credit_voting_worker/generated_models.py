@@ -219,7 +219,6 @@ class RankingItemLifecycleStatus(StrEnum):
 
 class SurveyQuestionType(StrEnum):
     choice = "choice"
-    free_text = "free_text"
 
 
 class SurveyChoiceDisplay(StrEnum):
@@ -864,8 +863,6 @@ class SurveyAnswerOption(Base):
     survey_answer_id: Mapped[int] = mapped_column(Integer)
     survey_question_id: Mapped[int] = mapped_column(Integer)
     survey_question_option_id: Mapped[int] = mapped_column(Integer)
-    text_value_html: Mapped[str | None] = mapped_column(Text, nullable=True)
-    text_value_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
@@ -877,8 +874,6 @@ class SurveyAnswer(Base):
     conversation_id: Mapped[int] = mapped_column(Integer)
     survey_question_id: Mapped[int] = mapped_column(Integer)
     answered_question_semantic_version: Mapped[int] = mapped_column(Integer)
-    text_value_html: Mapped[str | None] = mapped_column(Text, nullable=True)
-    text_value_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
@@ -964,7 +959,6 @@ class SurveyQuestionOption(Base):
     survey_question_id: Mapped[int] = mapped_column(Integer)
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer)
-    allows_text: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
 

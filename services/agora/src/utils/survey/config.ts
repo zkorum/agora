@@ -49,23 +49,7 @@ export function shouldWarnAboutLargeSurveyOptionSet({
   return choiceDisplay === "list" && optionCount > warningThreshold;
 }
 
-export function createRichTextSurveyQuestionConstraints(): Extract<
-  SurveyQuestionConstraints,
-  { type: "free_text"; inputMode: "rich_text" }
-> {
-  return {
-    type: "free_text",
-    inputMode: "rich_text",
-    minPlainTextLength: 0,
-    maxPlainTextLength: 300,
-    maxHtmlLength: 3000,
-  };
-}
-
-export function createChoiceSurveyQuestionConstraints(): Extract<
-  SurveyQuestionConstraints,
-  { type: "choice" }
-> {
+export function createChoiceSurveyQuestionConstraints(): SurveyQuestionConstraints {
   return {
     type: "choice",
     minSelections: 1,
@@ -81,7 +65,7 @@ export function normalizeChoiceSurveyQuestionConstraints({
   minSelections: number;
   maxSelections: number | undefined;
   optionCount: number;
-}): Extract<SurveyQuestionConstraints, { type: "choice" }> {
+}): SurveyQuestionConstraints {
   const maxSelectableOptions = Math.max(optionCount, 1);
   const normalizedMinSelections = Math.min(
     Math.max(minSelections, 1),
@@ -109,38 +93,7 @@ export function isSingleSelectionChoiceQuestion({
     "questionType" | "constraints"
   >;
 }): boolean {
-  return (
-    question.questionType === "choice" &&
-    question.constraints.type === "choice" &&
-    question.constraints.maxSelections === 1
-  );
-}
-
-export function createIntegerSurveyQuestionConstraints(): Extract<
-  SurveyQuestionConstraints,
-  { type: "free_text"; inputMode: "integer" }
-> {
-  return {
-    type: "free_text",
-    inputMode: "integer",
-    minValue: 1,
-    maxValue: 120,
-  };
-}
-
-export function isIntegerFreeTextQuestion({
-  question,
-}: {
-  question: Pick<
-    SurveyQuestionConfig | SurveyQuestionFormItem,
-    "questionType" | "constraints"
-  >;
-}): boolean {
-  return (
-    question.questionType === "free_text" &&
-    question.constraints.type === "free_text" &&
-    question.constraints.inputMode === "integer"
-  );
+  return question.constraints.maxSelections === 1;
 }
 
 export function createEmptySurveyOption({
@@ -196,40 +149,6 @@ export function normalizeSurveyConfig({
         textChangeIsSemantic: question.textChangeIsSemantic,
       };
 
-      if (question.questionType === "free_text") {
-        const richTextConstraints =
-          question.constraints.type === "free_text" &&
-          question.constraints.inputMode !== "integer"
-            ? question.constraints
-            : undefined;
-        const freeTextQuestion = {
-          ...questionBase,
-          questionType: "free_text",
-          constraints:
-            question.constraints.type === "free_text" &&
-            question.constraints.inputMode === "integer"
-              ? {
-                  type: "free_text",
-                  inputMode: "integer",
-                  minValue: question.constraints.minValue,
-                  maxValue: question.constraints.maxValue,
-                }
-              : {
-                  type: "free_text",
-                  inputMode: "rich_text",
-                  minPlainTextLength: richTextConstraints?.minPlainTextLength,
-                  maxPlainTextLength:
-                    richTextConstraints?.maxPlainTextLength ?? 300,
-                  maxHtmlLength: richTextConstraints?.maxHtmlLength ?? 3000,
-                },
-        } satisfies Extract<
-          SurveyQuestionConfig,
-          { questionType: "free_text" }
-        >;
-
-        return freeTextQuestion;
-      }
-
       const baseOptions = question.options.map((option, optionIndex) => ({
         ...option,
         optionText: option.optionText.slice(0, MAX_LENGTH_SURVEY_OPTION),
@@ -259,7 +178,7 @@ export function normalizeSurveyConfig({
           optionCount: options.length,
         }),
         options,
-      } satisfies Extract<SurveyQuestionConfig, { questionType: "choice" }>;
+      } satisfies SurveyQuestionConfig;
 
       return choiceQuestion;
     }
@@ -328,9 +247,8 @@ export function buildSurveyConfigForSave({
 
   const hasInvalidChoiceOptions = surveyConfig.questions.some((question) => {
     return (
-      question.questionType === "choice" &&
-      (question.options.length < 2 ||
-        question.options.some((option) => option.optionText.trim() === ""))
+      question.options.length < 2 ||
+      question.options.some((option) => option.optionText.trim() === "")
     );
   });
 
@@ -379,84 +297,10 @@ function areSurveyQuestionOptionsEqual({
     return (
       option.optionSlugId === otherOption.optionSlugId &&
       option.optionText === otherOption.optionText &&
-      (option.allowsText === true) === (otherOption.allowsText === true) &&
       option.displayOrder === otherOption.displayOrder &&
       option.textChangeIsSemantic === otherOption.textChangeIsSemantic
     );
   });
-}
-
-function getSurveyQuestionOptions({
-  question,
-}: {
-  question: SurveyQuestionConfig;
-}): readonly SurveyQuestionOption[] {
-  return question.questionType === "free_text" ? [] : question.options;
-}
-
-function areSurveyQuestionChoiceDisplaysEqual({
-  left,
-  right,
-}: {
-  left: SurveyQuestionConfig;
-  right: SurveyQuestionConfig;
-}): boolean {
-  if (left.questionType === "free_text" || right.questionType === "free_text") {
-    return true;
-  }
-
-  return left.choiceDisplay === right.choiceDisplay;
-}
-
-function areSurveyQuestionPublicAggregateSuppressionSettingsEqual({
-  left,
-  right,
-}: {
-  left: SurveyQuestionConfig;
-  right: SurveyQuestionConfig;
-}): boolean {
-  if (left.questionType === "free_text" || right.questionType === "free_text") {
-    return true;
-  }
-
-  return (
-    left.isPublicAggregateSuppressionEnabled ===
-    right.isPublicAggregateSuppressionEnabled
-  );
-}
-
-function areSurveyQuestionConstraintsEqual({
-  left,
-  right,
-}: {
-  left: SurveyQuestionConstraints;
-  right: SurveyQuestionConstraints;
-}): boolean {
-  if (left.type !== right.type) {
-    return false;
-  }
-
-  switch (left.type) {
-    case "choice":
-      return (
-        right.type === "choice" &&
-        left.minSelections === right.minSelections &&
-        left.maxSelections === right.maxSelections
-      );
-    case "free_text":
-      return (
-        right.type === "free_text" &&
-        left.inputMode === right.inputMode &&
-        (left.inputMode === "integer"
-          ? right.inputMode === "integer" &&
-            left.minValue === right.minValue &&
-            left.maxValue === right.maxValue
-          : right.inputMode !== "integer" &&
-            left.minPlainTextLength === right.minPlainTextLength &&
-            left.maxPlainTextLength === right.maxPlainTextLength &&
-            left.maxHtmlLength === right.maxHtmlLength)
-      );
-  }
 }
 
 function areSurveyQuestionsEqual({
@@ -475,26 +319,20 @@ function areSurveyQuestionsEqual({
 
     return (
       question.questionSlugId === otherQuestion.questionSlugId &&
-      question.questionType === otherQuestion.questionType &&
       question.questionText === otherQuestion.questionText &&
       question.isRequired === otherQuestion.isRequired &&
       question.displayOrder === otherQuestion.displayOrder &&
       question.textChangeIsSemantic === otherQuestion.textChangeIsSemantic &&
-      areSurveyQuestionChoiceDisplaysEqual({
-        left: question,
-        right: otherQuestion,
-      }) &&
-      areSurveyQuestionPublicAggregateSuppressionSettingsEqual({
-        left: question,
-        right: otherQuestion,
-      }) &&
-      areSurveyQuestionConstraintsEqual({
-        left: question.constraints,
-        right: otherQuestion.constraints,
-      }) &&
+      question.choiceDisplay === otherQuestion.choiceDisplay &&
+      question.isPublicAggregateSuppressionEnabled ===
+        otherQuestion.isPublicAggregateSuppressionEnabled &&
+      question.constraints.minSelections ===
+        otherQuestion.constraints.minSelections &&
+      question.constraints.maxSelections ===
+        otherQuestion.constraints.maxSelections &&
       areSurveyQuestionOptionsEqual({
-        left: getSurveyQuestionOptions({ question }),
-        right: getSurveyQuestionOptions({ question: otherQuestion }),
+        left: question.options,
+        right: otherQuestion.options,
       })
     );
   });
@@ -511,12 +349,10 @@ export function areSurveyConfigsEqual({
     return left === right;
   }
 
-  return (
-    areSurveyQuestionsEqual({
-      left: left.questions,
-      right: right.questions,
-    })
-  );
+  return areSurveyQuestionsEqual({
+    left: left.questions,
+    right: right.questions,
+  });
 }
 
 export interface SurveyConfigChangeSummary {
@@ -595,30 +431,22 @@ export function summarizeSurveyConfigChanges({
     }
 
     const didQuestionChange =
-      previousQuestion.questionType !== nextQuestion.questionType ||
-      !areSurveyQuestionChoiceDisplaysEqual({
-        left: previousQuestion,
-        right: nextQuestion,
-      }) ||
+      previousQuestion.choiceDisplay !== nextQuestion.choiceDisplay ||
       previousQuestion.questionText !== nextQuestion.questionText ||
       previousQuestion.isRequired !== nextQuestion.isRequired ||
-      !areSurveyQuestionPublicAggregateSuppressionSettingsEqual({
-        left: previousQuestion,
-        right: nextQuestion,
-      }) ||
-      !areSurveyQuestionConstraintsEqual({
-        left: previousQuestion.constraints,
-        right: nextQuestion.constraints,
-      });
+      previousQuestion.isPublicAggregateSuppressionEnabled !==
+        nextQuestion.isPublicAggregateSuppressionEnabled ||
+      previousQuestion.constraints.minSelections !==
+        nextQuestion.constraints.minSelections ||
+      previousQuestion.constraints.maxSelections !==
+        nextQuestion.constraints.maxSelections;
 
     if (didQuestionChange) {
       updatedQuestionCount += 1;
     }
 
-    const previousOptions = getSurveyQuestionOptions({
-      question: previousQuestion,
-    });
-    const nextOptions = getSurveyQuestionOptions({ question: nextQuestion });
+    const previousOptions = previousQuestion.options;
+    const nextOptions = nextQuestion.options;
 
     const previousOptionsByKey = new Map(
       previousOptions.map((option, index) => {
@@ -647,8 +475,6 @@ export function summarizeSurveyConfigChanges({
 
       if (
         previousOption.optionText !== nextOption.optionText ||
-        (previousOption.allowsText === true) !==
-          (nextOption.allowsText === true) ||
         previousOption.textChangeIsSemantic !== nextOption.textChangeIsSemantic
       ) {
         updatedOptionCount += 1;

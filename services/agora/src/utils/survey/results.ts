@@ -48,10 +48,6 @@ export function doesSurveyQuestionSourceMatch({
   ) {
     return false;
   }
-  if (question.questionType === "free_text") {
-    return true;
-  }
-
   const sourceOptionsById = new Map(
     sourceContent.options.map((option) => [
       option.optionSlugId,
@@ -107,7 +103,11 @@ export function canViewFullSurveyResults({
   );
 }
 
-function getSurveyAggregateRowKey({ row }: { row: SurveyAggregateRow }): string {
+function getSurveyAggregateRowKey({
+  row,
+}: {
+  row: SurveyAggregateRow;
+}): string {
   return [row.scope, row.clusterId, row.questionId, row.optionId].join("|");
 }
 

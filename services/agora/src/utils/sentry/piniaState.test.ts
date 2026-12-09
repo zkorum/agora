@@ -67,10 +67,6 @@ function privateState(): Record<string, unknown> {
       notificationList: [{ message: "private notification" }],
       numNewNotifications: 1,
     },
-    topic: {
-      fullTopicList: [{ code: "public-topic" }],
-      followedTopicCodeSet: new Set(["private-followed-topic"]),
-    },
     conversationOnboarding: {
       conversationSlugId: "private-conversation",
       returnTarget: "/conversation/private-conversation",

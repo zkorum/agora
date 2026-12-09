@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-import re
 from collections import Counter
 from dataclasses import dataclass, field
-from html.parser import HTMLParser
-from typing import TYPE_CHECKING, override
-
-import regex
+from typing import TYPE_CHECKING
 
 from agora_analysis_worker_shared.generated_models import (
     SurveyAggregateScopeEnum,
@@ -21,26 +17,6 @@ if TYPE_CHECKING:
 PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD = 5
 
 
-class _LegacyAnswerText(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.parts: list[str] = []
-
-    @override
-    def handle_data(self, data: str) -> None:
-        self.parts.append(data)
-
-    @override
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "br":
-            self.parts.append("\n")
-
-    @override
-    def handle_endtag(self, tag: str) -> None:
-        if tag in {"p", "div", "li"}:
-            self.parts.append("\n")
-
-
 @dataclass(frozen=True)
 class SurveyOptionSnapshot:
     id: int
@@ -48,7 +24,6 @@ class SurveyOptionSnapshot:
     display_order: int
     option_text: str
     content_id: int | None = None
-    allows_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -79,19 +54,8 @@ class SurveyAnswerSnapshot:
     question_id: int
     answered_question_semantic_version: int
     option_slug_ids: list[str]
-    text_value_html: str | None
-    text_value_plain_text: str | None
     answer_id: int | None = None
-    selections: dict[str, tuple[int, str | None]] = field(default_factory=dict)
-
-    def export_text(self) -> str | None:
-        text = self.text_value_plain_text
-        if text is None and self.text_value_html:
-            parser = _LegacyAnswerText()
-            parser.feed(self.text_value_html)
-            parser.close()
-            text = "".join(parser.parts).strip()
-        return text if text and text.strip() else None
+    selections: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -182,11 +146,6 @@ def prepare_survey_choice_answers[ParticipantKey](
     participant_key_for: Callable[[UUID], ParticipantKey | None],
 ) -> list[SurveyChoiceAnswer[ParticipantKey]]:
     """Apply capture-time eligibility, then retain only choices under the selected key."""
-    questions = [
-        question
-        for question in config.questions
-        if question.question_type == SurveyQuestionType.choice
-    ]
     answers: list[SurveyChoiceAnswer[ParticipantKey]] = []
     for response in responses:
         participant_key = participant_key_for(response.participant_id)
@@ -194,7 +153,7 @@ def prepare_survey_choice_answers[ParticipantKey](
             continue
         if not is_survey_response_complete_valid(config=config, response=response):
             continue
-        for question in questions:
+        for question in config.questions:
             answer = response.answers_by_question_id.get(question.id)
             if answer is not None and _is_valid_choice_answer(question=question, answer=answer):
                 answers.append(
@@ -209,7 +168,7 @@ def prepare_survey_choice_answers[ParticipantKey](
 
 def _choice_questions(questions: Sequence[SurveyQuestionSnapshot]) -> list[SurveyQuestionSnapshot]:
     return sorted(
-        (question for question in questions if question.question_type == SurveyQuestionType.choice),
+        questions,
         key=lambda question: (question.display_order, question.slug_id),
     )
 
@@ -411,68 +370,11 @@ def _is_question_completed(
     answer = response.answers_by_question_id.get(question.id)
     if answer is None:
         return False
-    if not question.is_required and not answer.option_slug_ids and not answer.text_value_html:
+    if not question.is_required and not answer.option_slug_ids:
         return True  # An explicitly saved blank optional response.
-    if question.question_type == SurveyQuestionType.choice:
-        return _is_valid_choice_answer(
-            question=question, answer=answer, require_current_version=question.is_required
-        )
-    return _is_valid_free_text_answer(question=question, answer=answer)
-
-
-def _is_valid_free_text_answer(
-    *,
-    question: SurveyQuestionSnapshot,
-    answer: SurveyAnswerSnapshot,
-) -> bool:
-    if (
-        question.is_required
-        and answer.answered_question_semantic_version != question.current_semantic_version
-    ):
-        return False
-    constraints = question.constraints
-    if constraints.get("type") != "free_text":
-        return False
-    text_value_html = answer.text_value_html or ""
-    if constraints.get("inputMode") == "integer":
-        if re.fullmatch(r"[0-9]+", text_value_html) is None:
-            return False
-        # Match the API's safe-integer range, including legacy leading zeroes,
-        # before converting a potentially long stored string.
-        digits = text_value_html.lstrip("0") or "0"
-        if len(digits) > 16:
-            return False
-        parsed_value = int(digits)
-        if parsed_value > 9_007_199_254_740_991:
-            return False
-        min_value = _optional_int(constraints.get("minValue"))
-        max_value = _optional_int(constraints.get("maxValue"))
-        return (
-            min_value is not None
-            and parsed_value >= min_value
-            and (max_value is None or parsed_value <= max_value)
-        )
-
-    max_html_length = _optional_int(constraints.get("maxHtmlLength"))
-    max_plain_text_length = _optional_int(constraints.get("maxPlainTextLength"))
-    if max_html_length is None or max_plain_text_length is None:
-        return False
-    if len(text_value_html.encode("utf-16-le")) // 2 > max_html_length:
-        return False
-    plain_text = answer.text_value_plain_text or ""
-    visible_text = regex.sub(
-        r"[\p{Cc}\p{Default_Ignorable_Code_Point}]",
-        "",
-        plain_text,
-    ).strip()
-    if not visible_text:
-        return False
-    min_plain_text_length = max(
-        _optional_int(constraints.get("minPlainTextLength")) or 0,
-        1,
+    return _is_valid_choice_answer(
+        question=question, answer=answer, require_current_version=question.is_required
     )
-    plain_text_length = len(regex.findall(r"\X", plain_text))
-    return min_plain_text_length <= plain_text_length <= max_plain_text_length
 
 
 def _is_valid_choice_answer(
@@ -481,8 +383,6 @@ def _is_valid_choice_answer(
     answer: SurveyAnswerSnapshot,
     require_current_version: bool = True,
 ) -> bool:
-    if question.question_type != SurveyQuestionType.choice:
-        return False
     if (
         require_current_version
         and answer.answered_question_semantic_version != question.current_semantic_version

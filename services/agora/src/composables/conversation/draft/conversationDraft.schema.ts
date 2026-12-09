@@ -120,7 +120,37 @@ const zodConversationDraftBase = z.object({
   externalSourceConfig: zodExternalSourceConfig.nullable().default(null),
 
   // Survey configuration
-  surveyConfig: zodSurveyConfig.nullable().default(null),
+  // A retired question must not invalidate the entire locally saved draft.
+  surveyConfig: z.preprocess((value) => {
+    const stored = z
+      .object({ questions: z.array(z.unknown()) })
+      .passthrough()
+      .safeParse(value);
+    if (!stored.success) return value;
+    const questions = stored.data.questions.flatMap((question) => {
+      if (typeof question !== "object" || question === null) return [question];
+      if ("questionType" in question && question.questionType === "free_text")
+        return [];
+      if (!("options" in question) || !Array.isArray(question.options))
+        return [question];
+      return [
+        {
+          ...question,
+          options: question.options.map((option: unknown) => {
+            if (
+              typeof option !== "object" ||
+              option === null ||
+              !("allowsText" in option)
+            )
+              return option;
+            const { allowsText: _retired, ...choice } = option;
+            return choice;
+          }),
+        },
+      ];
+    });
+    return questions.length === 0 ? null : { ...stored.data, questions };
+  }, zodSurveyConfig.nullable().default(null)),
 
   // Import settings
   importSettings: zodConversationImportSettings,

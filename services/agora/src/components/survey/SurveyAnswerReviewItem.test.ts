@@ -81,12 +81,10 @@ function choiceQuestion({
     options: originalContent.options.map((option, displayOrder) => ({
       ...option,
       displayOrder,
-      allowsText: option.optionSlugId === "other",
     })),
     currentAnswer: {
       questionType: "choice",
       optionSlugIds: ["farming", "other"],
-      optionTextValues: { other: { textValueHtml: "<p>Mon métier</p>" } },
     },
     isPassed: false,
     isMissingRequired: false,
@@ -226,7 +224,7 @@ describe("survey answer review translations", () => {
 
       await vi.waitFor(() => {
         expect(container.textContent).toContain("Your occupation?");
-        expect(container.textContent).toContain("Farming, Other — Mon métier");
+        expect(container.textContent).toContain("Farming, Other");
         expect(container.textContent).not.toContain("Translating...");
       });
     }
@@ -235,21 +233,21 @@ describe("survey answer review translations", () => {
   it("localizes questions and selected options and toggles them together", async () => {
     const { container, onEdit } = mountReview(choiceQuestion());
     expect(container.textContent).toContain("Your occupation?");
-    expect(container.textContent).toContain("Farming, Other — Mon métier");
+    expect(container.textContent).toContain("Farming, Other");
     expect(api.requestContentTranslation).not.toHaveBeenCalled();
 
     getButton({ container, label: "Show original (French)" }).click();
     await vi.waitFor(() => {
       expect(container.textContent).toContain("Votre activité ?");
       expect(container.textContent).toContain(
-        "Agriculture, Autre — Mon métier"
+        "Agriculture, Autre"
       );
     });
 
     getButton({ container, label: "Show translation" }).click();
     await vi.waitFor(() => {
       expect(container.textContent).toContain("Your occupation?");
-      expect(container.textContent).toContain("Farming, Other — Mon métier");
+      expect(container.textContent).toContain("Farming, Other");
     });
 
     getButton({ container, label: "Edit" }).click();
@@ -263,7 +261,7 @@ describe("survey answer review translations", () => {
 
     await vi.waitFor(() => {
       expect(container.textContent).toContain("Your occupation?");
-      expect(container.textContent).toContain("Farming, Other — Mon métier");
+      expect(container.textContent).toContain("Farming, Other");
     });
     expect(api.requestContentTranslation).toHaveBeenCalledWith({
       subject: {
@@ -282,40 +280,8 @@ describe("survey answer review translations", () => {
       displayContent: undefined,
     });
     expect(container.textContent).toContain("Votre activité ?");
-    expect(container.textContent).toContain("Agriculture, Autre — Mon métier");
+    expect(container.textContent).toContain("Agriculture, Autre");
     expect(container.querySelector(".content-translation-control")).toBeNull();
-    expect(api.requestContentTranslation).not.toHaveBeenCalled();
-  });
-
-  it("preserves free-text answers as escaped text without requesting a translation", () => {
-    const answerText = 'Mon métier <img src=x onerror="alert(1)">';
-    const { container } = mountReview({
-      questionSlugId: "question2",
-      questionType: "free_text",
-      questionText: "Votre activité ?",
-      displayOrder: 0,
-      isRequired: false,
-      constraints: {
-        type: "free_text",
-        inputMode: "rich_text",
-        maxPlainTextLength: 1000,
-        maxHtmlLength: 2000,
-      },
-      currentAnswer: {
-        questionType: "free_text",
-        textValueHtml: '<p>Mon métier &lt;img src=x onerror="alert(1)"&gt;</p>',
-        textValuePlainText: `\n ${answerText} \n`,
-      },
-      isPassed: false,
-      isMissingRequired: false,
-      isStale: false,
-      isCurrentAnswerValid: true,
-      currentSemanticVersion: 1,
-    });
-    expect(
-      container.querySelector(".survey-question-item__answer")?.textContent
-    ).toBe(answerText);
-    expect(container.querySelector("img")).toBeNull();
     expect(api.requestContentTranslation).not.toHaveBeenCalled();
   });
 
@@ -393,6 +359,6 @@ describe("survey answer review translations", () => {
 
     expect(container.textContent).toContain("Nouvelle question ?");
     expect(container.textContent).not.toContain("Your occupation?");
-    expect(container.textContent).toContain("Agriculture, Autre — Mon métier");
+    expect(container.textContent).toContain("Agriculture, Autre");
   });
 });

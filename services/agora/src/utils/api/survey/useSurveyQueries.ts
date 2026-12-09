@@ -24,7 +24,6 @@ import {
   getSurveyStatusQueryKey,
 } from "src/utils/query/conversationQueryKeys";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
-import { buildSurveyAnswerSubmission } from "src/utils/survey/answer";
 import { useNotify } from "src/utils/ui/notify";
 import { computed, type MaybeRefOrGetter, toValue, watch } from "vue";
 
@@ -303,10 +302,6 @@ export function useSurveyAnswerSaveMutation({
       const response = await saveSurveyAnswer({
         ...answer,
         conversationSlugId: context.conversationSlugId,
-        answer:
-          answer.answer === null
-            ? null
-            : buildSurveyAnswerSubmission(answer.answer),
         skipEmailUpdateConsent: onboarding.hasSkippedEmailUpdateConsent(
           context.conversationSlugId
         ),

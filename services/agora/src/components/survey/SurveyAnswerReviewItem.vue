@@ -39,10 +39,6 @@
 <script setup lang="ts">
 import ContentTranslationControl from "src/components/translation/ContentTranslationControl.vue";
 import type { SupportedSpokenLanguageCodes } from "src/shared/languages";
-import {
-  getSurveyOptionText,
-  surveyOptionTextToPlainText,
-} from "src/shared/surveyChoiceText";
 import type { SurveyFormSnapshot } from "src/shared/types/dto";
 import { useSurveyQuestionDisplayContent } from "src/utils/translation/useSurveyQuestionDisplayContent";
 import { computed } from "vue";
@@ -61,13 +57,10 @@ const emit = defineEmits<{
 
 const originalContent = computed(() => ({
   questionText: props.question.questionText,
-  options:
-    props.question.questionType === "choice"
-      ? props.question.options.map((option) => ({
-          optionSlugId: option.optionSlugId,
-          optionText: option.optionText,
-        }))
-      : [],
+  options: props.question.options.map((option) => ({
+    optionSlugId: option.optionSlugId,
+    optionText: option.optionText,
+  })),
 }));
 const { displayedContent, translationPreview, translationMode } =
   useSurveyQuestionDisplayContent({
@@ -85,18 +78,6 @@ const answerPreview = computed(() => {
     return undefined;
   }
 
-  if (currentAnswer.questionType === "free_text") {
-    const plainText = currentAnswer.textValuePlainText
-      .replace(/\s+/g, " ")
-      .trim();
-
-    return plainText.length > 0 ? plainText : undefined;
-  }
-
-  if (props.question.questionType !== "choice") {
-    return undefined;
-  }
-
   const optionTextBySlugId = new Map(
     displayedContent.value.options.map((option) => [
       option.optionSlugId,
@@ -108,17 +89,7 @@ const answerPreview = computed(() => {
     const optionText = optionTextBySlugId.get(optionSlugId);
     if (optionText === undefined) continue;
 
-    const optionAnswer = getSurveyOptionText({
-      values: currentAnswer.optionTextValues,
-      optionSlugId,
-    });
-    const textValue =
-      optionAnswer === undefined
-        ? ""
-        : surveyOptionTextToPlainText(optionAnswer);
-    selectedOptionTexts.push(
-      textValue.length === 0 ? optionText : `${optionText} — ${textValue}`
-    );
+    selectedOptionTexts.push(optionText);
   }
 
   return selectedOptionTexts.length > 0

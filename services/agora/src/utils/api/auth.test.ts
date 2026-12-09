@@ -21,9 +21,6 @@ vi.mock("src/stores/language", () => ({
 vi.mock("src/stores/notification", () => ({
   useNotificationStore: () => ({ refreshNotificationData: vi.fn() }),
 }));
-vi.mock("src/stores/topic", () => ({
-  useTopicStore: () => ({ loadTopicsData: vi.fn() }),
-}));
 vi.mock("src/stores/user", () => ({
   useUserStore: () => ({
     loadUserProfileMetadata: mocks.loadUserProfileMetadata,

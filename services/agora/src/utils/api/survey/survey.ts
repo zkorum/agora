@@ -19,7 +19,7 @@ import {
 } from "src/shared/types/dto";
 import type {
   AnalysisView,
-  SurveyAnswerClientSubmission,
+  SurveyAnswerSubmission,
   SurveyConfig,
 } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
@@ -132,7 +132,7 @@ export function useBackendSurveyApi() {
     questionSlugId: string;
     expectedQuestionSemanticVersion: number;
     knownSurveyRevision: number;
-    answer: SurveyAnswerClientSubmission | null;
+    answer: SurveyAnswerSubmission | null;
     skipEmailUpdateConsent: boolean;
     isCurrent: () => boolean;
   }): Promise<

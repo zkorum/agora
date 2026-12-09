@@ -165,7 +165,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
     beforeEach(async () => {
         await valkey.flushall();
         await client.unsafe(
-            'TRUNCATE conversation_analysis_close, polis_analysis_close, conversation, "user", opinion, opinion_content, opinion_moderation, conversation_content, polis_conversation_config, conversation_participant, vote, vote_content, analysis_spec, opinion_group_spec, analysis_input_baseline, analysis_input_snapshot, analysis_snapshot, analysis_snapshot_result, conversation_view_snapshot, conversation_view_snapshot_checkpoint_reason, realtime_event_outbox, realtime_event_outbox_topic, notification, followed_topic, user_spoken_languages, user_display_language, organization_membership, survey_response, comparison_response, phone, email, zk_passport, event_ticket, device RESTART IDENTITY CASCADE',
+            'TRUNCATE conversation_analysis_close, polis_analysis_close, conversation, "user", opinion, opinion_content, opinion_moderation, conversation_content, polis_conversation_config, conversation_participant, vote, vote_content, analysis_spec, opinion_group_spec, analysis_input_baseline, analysis_input_snapshot, analysis_snapshot, analysis_snapshot_result, conversation_view_snapshot, conversation_view_snapshot_checkpoint_reason, realtime_event_outbox, realtime_event_outbox_topic, notification, user_spoken_languages, user_display_language, organization_membership, survey_response, comparison_response, phone, email, zk_passport, event_ticket, device RESTART IDENTITY CASCADE',
         );
         const userId = randomUUID();
         await db
@@ -637,16 +637,6 @@ describe("vote ownership, live eligibility and closing publication", () => {
         "moves preference roots, preserves tombstones, and expires inherited sessions (display conflict=%s)",
         async (displayConflict) => {
             const pair = await createMergePair();
-            await db.insert(schema.followedTopicTable).values([
-                { userId: pair.guestUserId, topicId: 1 },
-                { userId: pair.guestUserId, topicId: 2 },
-                {
-                    userId: pair.guestUserId,
-                    topicId: 3,
-                    deletedAt: vote.timestamp,
-                },
-                { userId: pair.verifiedUserId, topicId: 2 },
-            ]);
             await db.insert(schema.userSpokenLanguagesTable).values([
                 { userId: pair.guestUserId, languageCode: "en" },
                 { userId: pair.guestUserId, languageCode: "fr" },
@@ -686,18 +676,6 @@ describe("vote ownership, live eligibility and closing publication", () => {
                         now: vote.timestamp,
                     }),
             );
-            expect(
-                await db
-                    .select({ topicId: schema.followedTopicTable.topicId })
-                    .from(schema.followedTopicTable)
-                    .where(
-                        eq(
-                            schema.followedTopicTable.userId,
-                            pair.verifiedUserId,
-                        ),
-                    )
-                    .orderBy(schema.followedTopicTable.topicId),
-            ).toEqual([{ topicId: 1 }, { topicId: 2 }]);
             expect(
                 await db
                     .select({

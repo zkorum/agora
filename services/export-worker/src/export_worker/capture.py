@@ -724,8 +724,7 @@ def capture_individual_answers(
             question.slug_id,
             option.slug_id,
             q.question_text,
-            func.coalesce(opt.option_text, row.answer_text),
-            case((option.allows_text, row.other_text)),
+            opt.option_text,
             row.completed,
         )
         .select_from(row)
@@ -743,7 +742,7 @@ def capture_individual_answers(
         .order_by(row.response_id, row.answer_id.is_(None), row.id)
     )
     previous_user = None
-    for user, qid, oid, label, value, other, completed in session.execute(
+    for user, qid, oid, label, value, completed in session.execute(
         query.execution_options(yield_per=1024)
     ).tuples():
         if user not in roster.ids or (qid is None and previous_user == user):
@@ -757,7 +756,6 @@ def capture_individual_answers(
             oid,
             label,
             value,
-            other,
             None if qid is None else value is None,
             completed,
         )
@@ -911,7 +909,6 @@ def capture(engine: Engine, *, replica: Engine | None, job: Job, out: Capture) -
             checkpoint_votes(session, out=out, frame=frame, statement_ids=ids)
     return {
         **activity,
-        "formatVersion": 1,
         "inputMode": "Closing inputs"
         if frame.input_mode == m.AnalysisInputMode.closing
         else "Live inputs",

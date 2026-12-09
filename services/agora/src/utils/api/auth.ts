@@ -14,7 +14,6 @@ import {
 } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";
 import { useNotificationStore } from "src/stores/notification";
-import { useTopicStore } from "src/stores/topic";
 import { useUserStore } from "src/stores/user";
 import { useRoute, useRouter } from "vue-router";
 
@@ -54,7 +53,6 @@ export function useBackendAuthApi() {
   const authStore = useAuthenticationStore();
 
   const { loadUserProfileMetadata } = useUserStore();
-  const { loadTopicsData } = useTopicStore();
   const { refreshNotificationData } = useNotificationStore();
   const { loadLanguagePreferencesFromBackend } = useLanguageStore();
 
@@ -135,7 +133,6 @@ export function useBackendAuthApi() {
       try {
         await Promise.all([
           runNotificationRefreshInBackground(refreshNotificationData),
-          loadTopicsData(),
           loadLanguagePreferencesFromBackend(),
         ]);
       } catch (error) {

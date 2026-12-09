@@ -31,7 +31,7 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
                 slug_id="question",
                 survey_config_id=1,
                 conversation_id=1,
-                question_type="free_text",
+                question_type="choice",
                 choice_display="auto",
                 is_required=False,
                 current_content_id=2,
@@ -40,7 +40,26 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
                 updated_at=now,
             )
         )
+        conn.execute(
+            insert(m.SurveyQuestionOption).values(
+                id=1,
+                survey_question_id=1,
+                slug_id="option01",
+                current_content_id=2,
+                display_order=0,
+                created_at=now,
+                updated_at=now,
+            )
+        )
         for revision in (1, 2):
+            conn.execute(
+                insert(m.SurveyQuestionOptionContent).values(
+                    id=revision,
+                    survey_question_option_id=1,
+                    option_text=f"Answer v{revision}",
+                    created_at=now,
+                )
+            )
             conn.execute(
                 insert(m.SurveyQuestionContent).values(
                     id=revision,
@@ -73,7 +92,8 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
                         question_content_id=snapshot,
                         response_id=index,
                         answer_id=index,
-                        answer_text=f"Answer v{snapshot}",
+                        option_content_id=snapshot,
+                        option_selection_id=index,
                         completed=True,
                     )
                 )
@@ -92,7 +112,7 @@ def test_frozen_answers_only_disclose_counted_nonwithdrawn_people(postgres_db, t
         conn.execute(
             update(m.SurveyExportAnswer)
             .where(m.SurveyExportAnswer.answer_id == 1)
-            .values(response_id=None, answer_id=None, answer_text=None)
+            .values(response_id=None, answer_id=None, option_selection_id=None)
         )
     cleared = tmp_path / "cleared"
     cleared.mkdir()

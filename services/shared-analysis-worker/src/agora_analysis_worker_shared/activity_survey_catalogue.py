@@ -95,7 +95,6 @@ def fetch_active_survey_configs(
                 SurveyQuestionOption.survey_question_id,
                 SurveyQuestionOption.slug_id,
                 SurveyQuestionOptionContent.id.label("content_id"),
-                SurveyQuestionOption.allows_text,
                 SurveyQuestionOption.display_order,
                 SurveyQuestionOptionContent.option_text,
             )
@@ -123,7 +122,6 @@ def fetch_active_survey_configs(
                     display_order=row.display_order,
                     option_text=row.option_text,
                     content_id=row.content_id,
-                    allows_text=row.allows_text,
                 )
             )
 

@@ -7,7 +7,10 @@
           <img src="/images/icons/agora-text.svg" class="logoStyle2" />
         </div>
 
-        <div v-if="isGuestOrLoggedIn && profileData.dataLoaded" class="usernameBar">
+        <div
+          v-if="isGuestOrLoggedIn && profileData.dataLoaded"
+          class="usernameBar"
+        >
           <UserAvatar
             :key="profileData.userName"
             :user-identity="profileData.userName"
@@ -30,9 +33,9 @@
             <ZKHoverEffect enable-hover border-radius="15px">
               <div
                 class="settingItemStyle"
-                  :class="{
-                    activeRoute: matchesCurrentRoute(menuItem.matchRouteList),
-                  }"
+                :class="{
+                  activeRoute: matchesCurrentRoute(menuItem.matchRouteList),
+                }"
               >
                 <div class="iconItem">
                   <ZKStyledIcon
@@ -115,7 +118,9 @@ interface NavigationMenuItem {
 const navigationMenuItems = ref<NavigationMenuItem[]>([]);
 initializeMenu();
 
-function matchesCurrentRoute(routeList: readonly (keyof RouteNamedMap)[]): boolean {
+function matchesCurrentRoute(
+  routeList: readonly (keyof RouteNamedMap)[]
+): boolean {
   return (
     typeof route.name === "string" &&
     routeList.some((routeName) => routeName === route.name)
@@ -148,13 +153,6 @@ function initializeMenu(): void {
         svgStringFilled: navigationIcons.home.filled,
       },
       {
-        name: t("explore"),
-        route: "/topics/",
-        matchRouteList: ["/topics/"],
-        svgStringStandard: navigationIcons.explore.standard,
-        svgStringFilled: navigationIcons.explore.filled,
-      },
-      {
         name: t("dings"),
         route: "/notification/",
         matchRouteList: ["/notification/"],
@@ -173,7 +171,10 @@ function initializeMenu(): void {
     {
       name: t("profile"),
       route: "/user-profile/conversations/",
-      matchRouteList: ["/user-profile/conversations/", "/user-profile/opinions/"],
+      matchRouteList: [
+        "/user-profile/conversations/",
+        "/user-profile/opinions/",
+      ],
       svgStringStandard: navigationIcons.profile.standard,
       svgStringFilled: navigationIcons.profile.filled,
     },

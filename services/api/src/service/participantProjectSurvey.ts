@@ -23,6 +23,7 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import type { ProjectSurveyQuestion } from "@/shared/projectSurvey.js";
+import { isValidSurveySelection } from "@/shared/surveyChoice.js";
 import type {
     SurveyQuestionFormItem,
     SurveyAnswerSubmission,
@@ -154,20 +155,19 @@ export async function loadParticipantProjectSurvey({
     };
 }
 
-function validSelection(
-    question: ProjectSurveyQuestion,
-    selected: readonly string[],
-): boolean {
-    const maximum = question.multiple
-        ? (question.maxSelections ?? question.options.length)
-        : 1;
-    if (selected.length < question.minSelections || selected.length > maximum)
-        return false;
-    const options = new Set(question.options.map((o) => o.id));
-    return (
-        new Set(selected).size === selected.length &&
-        selected.every((id) => options.has(id))
-    );
+function validSelection({
+    question,
+    selected,
+}: {
+    question: ProjectSurveyQuestion;
+    selected: readonly string[];
+}): boolean {
+    return isValidSurveySelection({
+        selected,
+        available: question.options.map((option) => option.id),
+        minSelections: question.minSelections,
+        maxSelections: question.multiple ? question.maxSelections : 1,
+    });
 }
 
 function projectAnswerState({
@@ -181,7 +181,8 @@ function projectAnswerState({
         !q.required &&
         answer.selectedOptionIds.length === 0;
     const valid =
-        answer !== undefined && validSelection(q, answer.selectedOptionIds);
+        answer !== undefined &&
+        validSelection({ question: q, selected: answer.selectedOptionIds });
     const isStale =
         answer !== undefined &&
         (answer.semanticVersion !== version || (!isPassed && !valid));
@@ -228,7 +229,6 @@ function projectQuestionFormItem(
             optionSlugId: option.id,
             optionText: option.label,
             displayOrder,
-            allowsText: false,
         })),
     };
 }
@@ -251,9 +251,7 @@ export async function saveParticipantProjectAnswer({
     const q = question.definition;
     if (
         answer !== null &&
-        (answer.questionType !== "choice" ||
-            Object.keys(answer.optionTextValues ?? {}).length > 0 ||
-            !validSelection(q, answer.optionSlugIds))
+        !validSelection({ question: q, selected: answer.optionSlugIds })
     )
         throw httpErrors.badRequest("Invalid project survey selection");
     if (answer === null && q.required && question.answer === undefined)

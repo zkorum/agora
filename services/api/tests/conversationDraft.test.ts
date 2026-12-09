@@ -736,7 +736,6 @@ describe("project conversation drafts", () => {
                                 {
                                     optionText: "West",
                                     displayOrder: 1,
-                                    allowsText: true,
                                 },
                             ],
                         },
@@ -798,7 +797,7 @@ describe("project conversation drafts", () => {
         ]);
         expect(question.options).toMatchObject([
             { optionText: "East" },
-            { optionText: "West", allowsText: true },
+            { optionText: "West" },
         ]);
         const sourceSurvey = await getSurveyConfigForConversation({
             db,

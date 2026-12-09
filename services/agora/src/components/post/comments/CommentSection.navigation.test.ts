@@ -95,9 +95,6 @@ vi.mock("src/stores/onboarding/email", () => ({
 vi.mock("src/stores/onboarding/phone", () => ({
   phoneVerificationStore: () => ({ reset: vi.fn() }),
 }));
-vi.mock("src/stores/topic", () => ({
-  useTopicStore: () => ({ clearTopicsData: vi.fn() }),
-}));
 vi.mock("src/utils/crypto/ucan/operation", () => ({
   deleteDid: () => Promise.resolve(),
   deleteDidIfCurrent: vi.fn(),

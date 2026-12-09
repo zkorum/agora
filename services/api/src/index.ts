@@ -350,12 +350,6 @@ import type {
 } from "./shared/types/zod.js";
 import type { DeviceLoginStatusInternal } from "./service/authUtil.js";
 import {
-    getAllTopics,
-    getUserFollowedTopics,
-    userFollowTopicByCode,
-    userUnfollowTopicByCode,
-} from "./service/topic.js";
-import {
     getLanguagePreferences,
     updateLanguagePreferences,
 } from "./service/language.js";
@@ -1079,9 +1073,6 @@ const SURVEY_DISPLAY_CONTENT_CONCURRENCY = 5;
 function getSurveyQuestionConfigContent(
     question: SurveyConfig["questions"][number],
 ): SurveyQuestionContentVariant | undefined {
-    if (question.questionType === "free_text") {
-        return { questionText: question.questionText, options: [] };
-    }
     const options = question.options.flatMap((option) =>
         option.optionSlugId === undefined
             ? []
@@ -3022,75 +3013,6 @@ server.after(() => {
                 db: db,
                 userId: deviceStatus.userId,
                 commentSlugId: request.body.opinionSlugId,
-            });
-        },
-    });
-
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
-        url: `/api/${apiVersion}/topic/get-followed`,
-        schema: {
-            response: {
-                200: Dto.getUserFollowedTopicCodesResponse,
-            },
-        },
-        handler: async (request) => {
-            const { deviceStatus } = await verifyUcanAndKnownDeviceStatus(
-                db,
-                request,
-                {
-                    expectedKnownDeviceStatus: { isGuestOrLoggedIn: true },
-                },
-            );
-            return await getUserFollowedTopics({
-                db: db,
-                userId: deviceStatus.userId,
-            });
-        },
-    });
-
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
-        url: `/api/${apiVersion}/topic/follow`,
-        schema: {
-            body: Dto.userFollowTopicCodeRequest,
-        },
-        handler: async (request) => {
-            const { deviceStatus } = await verifyUcanAndKnownDeviceStatus(
-                db,
-                request,
-                {
-                    expectedKnownDeviceStatus: { isGuestOrLoggedIn: true },
-                },
-            );
-
-            await userFollowTopicByCode({
-                db: db,
-                topicCode: request.body.topicCode,
-                userId: deviceStatus.userId,
-            });
-        },
-    });
-
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
-        url: `/api/${apiVersion}/topic/unfollow`,
-        schema: {
-            body: Dto.userUnfollowTopicCodeRequest,
-        },
-        handler: async (request) => {
-            const { deviceStatus } = await verifyUcanAndKnownDeviceStatus(
-                db,
-                request,
-                {
-                    expectedKnownDeviceStatus: { isGuestOrLoggedIn: true },
-                },
-            );
-
-            await userUnfollowTopicByCode({
-                db: db,
-                topicCode: request.body.topicCode,
-                userId: deviceStatus.userId,
             });
         },
     });
@@ -5513,8 +5435,7 @@ server.after(() => {
             for (const question of surveyForm.questions) {
                 if (
                     question.scope === "project" &&
-                    surveyForm.projectSourceVersion &&
-                    question.questionType === "choice"
+                    surveyForm.projectSourceVersion
                 ) {
                     responseQuestions.push({
                         ...question,
@@ -7235,21 +7156,6 @@ server.after(() => {
                     );
                 }
             }
-        },
-    });
-
-    server.withTypeProvider<ZodTypeProvider>().route({
-        method: "POST",
-        url: `/api/${apiVersion}/topic/get-all-topics`,
-        schema: {
-            response: {
-                200: Dto.getAllTopicsResponse,
-            },
-        },
-        handler: async () => {
-            return await getAllTopics({
-                db: db,
-            });
         },
     });
 

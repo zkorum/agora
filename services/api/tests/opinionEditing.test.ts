@@ -39,6 +39,9 @@ import {
     surveyQuestionContentTable,
     surveyResponseTable,
     surveyAnswerTable,
+    surveyAnswerOptionTable,
+    surveyQuestionOptionTable,
+    surveyQuestionOptionContentTable,
 } from "../src/shared-backend/schema.js";
 import { getOpinionManagementCapabilities } from "../src/service/opinionPermissions.js";
 import { editOpinion } from "../src/service/opinionEdit.js";
@@ -190,7 +193,7 @@ describe("statement editing and seed deletion", () => {
         blockingVotes.mockReset().mockResolvedValue(false);
         vi.mocked(createEagerContentTranslationWorkForOpinion).mockClear();
         await db.execute(
-            sql`TRUNCATE TABLE "user", project, organization, conversation, conversation_content, conversation_view_snapshot, opinion, opinion_content, conversation_participant, vote, vote_content, analysis_snapshot_opinion, organization_membership, organization_membership_all_project_capability, project_organization_ownership, realtime_event_outbox, survey_config, survey_question, survey_question_content, survey_response, survey_answer CASCADE`,
+            sql`TRUNCATE TABLE "user", project, organization, conversation, conversation_content, conversation_view_snapshot, opinion, opinion_content, conversation_participant, vote, vote_content, analysis_snapshot_opinion, organization_membership, organization_membership_all_project_capability, project_organization_ownership, realtime_event_outbox, survey_config, survey_question, survey_question_content, survey_question_option, survey_question_option_content, survey_response, survey_answer CASCADE`,
         );
         await db.insert(userTable).values([
             {
@@ -349,7 +352,7 @@ describe("statement editing and seed deletion", () => {
                     slugId: "required",
                     surveyConfigId: survey.id,
                     conversationId,
-                    questionType: "free_text",
+                    questionType: "choice",
                     displayOrder: 0,
                     isRequired: true,
                 })
@@ -362,9 +365,9 @@ describe("statement editing and seed deletion", () => {
                     surveyQuestionId: question.id,
                     questionText: "Required answer",
                     constraints: {
-                        type: "free_text",
-                        maxPlainTextLength: 100,
-                        maxHtmlLength: 200,
+                        type: "choice",
+                        minSelections: 1,
+                        maxSelections: 1,
                     },
                 })
                 .returning(),
@@ -373,7 +376,30 @@ describe("statement editing and seed deletion", () => {
             .update(surveyQuestionTable)
             .set({ currentContentId: content.id })
             .where(eq(surveyQuestionTable.id, question.id));
-        return { survey, question };
+        const option = first(
+            await db
+                .insert(surveyQuestionOptionTable)
+                .values({
+                    surveyQuestionId: question.id,
+                    slugId: "yesopt01",
+                    displayOrder: 0,
+                })
+                .returning(),
+        );
+        const optionContent = first(
+            await db
+                .insert(surveyQuestionOptionContentTable)
+                .values({
+                    surveyQuestionOptionId: option.id,
+                    optionText: "Yes",
+                })
+                .returning(),
+        );
+        await db
+            .update(surveyQuestionOptionTable)
+            .set({ currentContentId: optionContent.id })
+            .where(eq(surveyQuestionOptionTable.id, option.id));
+        return { survey, question, option };
     }
 
     function voteNotifications(opinionId: number) {
@@ -678,20 +704,28 @@ describe("statement editing and seed deletion", () => {
             .update(opinionTable)
             .set({ numAgrees: 1, numPasses: 2 })
             .where(eq(opinionTable.id, opinion.id));
-        const { survey, question } = await requiredSurvey();
+        const { survey, question, option } = await requiredSurvey();
         const response = first(
             await db
                 .insert(surveyResponseTable)
                 .values({ participantId: authorId, conversationId })
                 .returning(),
         );
-        await db.insert(surveyAnswerTable).values({
-            surveyResponseId: response.id,
-            conversationId,
+        const savedAnswer = first(
+            await db
+                .insert(surveyAnswerTable)
+                .values({
+                    surveyResponseId: response.id,
+                    conversationId,
+                    surveyQuestionId: question.id,
+                    answeredQuestionSemanticVersion: 1,
+                })
+                .returning(),
+        );
+        await db.insert(surveyAnswerOptionTable).values({
+            surveyAnswerId: savedAnswer.id,
             surveyQuestionId: question.id,
-            answeredQuestionSemanticVersion: 1,
-            textValueHtml: "Complete",
-            textValuePlainText: "Complete",
+            surveyQuestionOptionId: option.id,
         });
         const emit = async () => {
             await queueOpinionVoteCountsUpdatedEvent({

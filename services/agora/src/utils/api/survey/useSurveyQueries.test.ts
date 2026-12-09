@@ -687,7 +687,6 @@ describe("survey lookahead and writer recovery", () => {
     const canonical = {
       questionType: "choice",
       optionSlugIds: ["bicycle"],
-      optionTextValues: { bicycle: { textValueHtml: "<p>Bike</p>" } },
     } satisfies NonNullable<
       SurveyFormData["questions"][number]["currentAnswer"]
     >;
@@ -704,7 +703,7 @@ describe("survey lookahead and writer recovery", () => {
       knownSurveyRevision: 1,
       answer: {
         ...canonical,
-        optionTextValues: { bicycle: { textValueHtml: "<p>  Bike  </p>" } },
+        optionSlugIds: ["other"],
       },
     });
     expect(

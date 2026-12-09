@@ -100,6 +100,14 @@ const approvedRetirementHashes = new Map([
         "services/api/database/flyway/V0121__20261208232956_retire_user_mute_preference.sql",
         "3945853ec4deaa87ff6346e69cfed9337c1aebb2fa065a3b24e55749c970e0b8",
     ],
+    [
+        "services/api/database/flyway/V0123.2__remove_survey_free_text_data.sql",
+        "346b11788e537a68e443cb9a9cc7d2e36dc5e3956880f46e4c903130e945f9da",
+    ],
+    [
+        "services/api/database/flyway/V0124__20261209173739_lumpy_pretty_boy.sql",
+        "26ab3b76b239f01b88519ad9fa6fc3fdafc858a418cc81138d76596580b481cd",
+    ],
 ]);
 
 export function getApprovedRetirementFinding(

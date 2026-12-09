@@ -76,8 +76,6 @@ import {
     MAX_BYTES_RICH_TEXT_HTML,
     MAX_LENGTH_SURVEY_QUESTION,
     MAX_LENGTH_SURVEY_OPTION,
-    MAX_BYTES_SURVEY_OPTION_TEXT,
-    MAX_BYTES_SURVEY_OPTION_HTML,
     MAX_LENGTH_NAME_CREATOR,
     MAX_LENGTH_DESCRIPTION_CREATOR,
     MAX_LENGTH_USERNAME,
@@ -929,7 +927,6 @@ export const conversationEmailUpdateReportReasonEnum = pgEnum(
 
 export const surveyQuestionTypeEnum = pgEnum("survey_question_type", [
     "choice",
-    "free_text",
 ]);
 
 export const surveyChoiceDisplayEnum = pgEnum("survey_choice_display", [
@@ -1272,67 +1269,6 @@ export const organizationMembershipTable = pgTable(
         index("organization_membership_active_admin_idx")
             .on(t.organizationId, t.userId)
             .where(sqlAnd(isNull(t.deletedAt), eq(t.role, "admin"))),
-    ],
-);
-
-export const conversationTopicTable = pgTable(
-    "conversation_topic",
-    {
-        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        conversationId: integer("conversation_id")
-            .references(() => conversationTable.id)
-            .notNull(),
-        topicId: integer("topic_id")
-            .references(() => topicTable.id)
-            .notNull(),
-        createdAt: timestamp("created_at", {
-            mode: "date",
-            precision: 0,
-        })
-            .defaultNow()
-            .notNull(),
-    },
-    (t) => [
-        unique("conversation_topic_unique").on(t.conversationId, t.topicId),
-    ],
-);
-
-export const topicTable = pgTable("topic", {
-    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-    code: text("code").unique().notNull(),
-    name: text("name").unique().notNull(),
-    description: text("description").unique().notNull(),
-    score_weight: integer("score_weight").notNull(),
-    createdAt: timestamp("created_at", {
-        mode: "date",
-        precision: 0,
-    })
-        .defaultNow()
-        .notNull(),
-});
-
-export const followedTopicTable = pgTable(
-    "followed_topic",
-    {
-        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        userId: uuid("user_id")
-            .references(() => userTable.id)
-            .notNull(),
-        topicId: integer("topic_id")
-            .references(() => topicTable.id)
-            .notNull(),
-        createdAt: timestamp("created_at", {
-            mode: "date",
-            precision: 0,
-        })
-            .defaultNow()
-            .notNull(),
-        deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
-    },
-    (t) => [
-        uniqueIndex("followed_topic_active_unique")
-            .on(t.userId, t.topicId)
-            .where(isNull(t.deletedAt)),
     ],
 );
 
@@ -4426,7 +4362,6 @@ export const surveyQuestionOptionTable = pgTable(
             .references((): AnyPgColumn => surveyQuestionOptionContentTable.id)
             .unique(),
         displayOrder: smallint("display_order").notNull(),
-        allowsText: boolean("allows_text").notNull().default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -4600,8 +4535,6 @@ export const surveyAnswerTable = pgTable(
         answeredQuestionSemanticVersion: integer(
             "answered_question_semantic_version",
         ).notNull(),
-        textValueHtml: text("text_value_html"),
-        textValuePlainText: text("text_value_plain_text"),
         deletedAt: timestamp("deleted_at", {
             mode: "date",
             precision: 0,
@@ -4659,26 +4592,12 @@ export const surveyAnswerOptionTable = pgTable(
         surveyQuestionOptionId: integer("survey_question_option_id")
             .notNull()
             .references(() => surveyQuestionOptionTable.id),
-        textValueHtml: text("text_value_html"),
-        textValuePlainText: text("text_value_plain_text"),
         deletedAt: timestamp("deleted_at", {
             mode: "date",
             precision: 0,
         }),
     },
     (table) => [
-        check(
-            "survey_answer_option_text_byte_length_check",
-            sql`octet_length(${table.textValuePlainText}) <= ${sql.raw(String(MAX_BYTES_SURVEY_OPTION_TEXT))}`,
-        ),
-        check(
-            "survey_answer_option_html_byte_length_check",
-            sql`octet_length(${table.textValueHtml}) <= ${sql.raw(String(MAX_BYTES_SURVEY_OPTION_HTML))}`,
-        ),
-        check(
-            "survey_answer_option_text_pair_check",
-            sql`(${table.textValueHtml} IS NULL) = (${table.textValuePlainText} IS NULL)`,
-        ),
         uniqueIndex("survey_answer_option_answer_option_active_uidx")
             .on(table.surveyAnswerId, table.surveyQuestionOptionId)
             .where(sql`${table.deletedAt} IS NULL`),
@@ -7131,8 +7050,6 @@ export const surveyExportAnswerTable = pgTable(
             () => surveyAnswerOptionTable.id,
             { onDelete: "cascade" },
         ),
-        answerText: text("answer_text"),
-        otherText: text("other_text"),
         completed: boolean("completed").notNull(),
     },
     (t) => [
@@ -7157,7 +7074,10 @@ export const surveyExportAnswerTable = pgTable(
             .where(isNotNull(t.optionContentId)),
         check(
             "survey_export_answer_scrubbed_check",
-            sql`${t.responseId} IS NOT NULL OR (${t.answerId} IS NULL AND ${t.optionSelectionId} IS NULL AND ${t.answerText} IS NULL AND ${t.otherText} IS NULL)`,
+            sqlOr(
+                isNotNull(t.responseId),
+                sqlAnd(isNull(t.answerId), isNull(t.optionSelectionId)),
+            ),
         ),
     ],
 );

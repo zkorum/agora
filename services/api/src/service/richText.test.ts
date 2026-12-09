@@ -260,37 +260,6 @@ describe("rich-text normalization", () => {
         });
     });
 
-    it("leaves survey character limits to the question configuration", () => {
-        const text = "a".repeat(1_001);
-        expect(
-            normalizeUserRichTextInput({
-                html: `<p>${text}</p>`,
-                validationMode: "survey",
-            }),
-        ).toEqual({
-            success: true,
-            content: {
-                html: `<p>${text}</p>`,
-                plainText: text,
-            },
-        });
-    });
-
-    it("allows grapheme-valid survey drafts across the DTO boundary", () => {
-        const text = "😀".repeat(1_000);
-        expect(
-            zodSurveyAnswerDraft.parse({
-                questionType: "free_text",
-                textValueHtml: `<p>${text}</p>`,
-                textValuePlainText: text,
-            }),
-        ).toEqual({
-            questionType: "free_text",
-            textValueHtml: `<p>${text}</p>`,
-            textValuePlainText: text,
-        });
-    });
-
     it("preserves bare URLs without persisting generated links", () => {
         const html =
             "<p>Compare http://Tournesol.org with <strong>http://Tournesol.app</strong></p>";
@@ -411,7 +380,7 @@ describe("rich-text normalization", () => {
         ).toBe("");
     });
 
-    it("accepts legacy survey limits for reads but rejects them for new input", () => {
+    it("rejects retired survey questions on both reads and writes", () => {
         const legacyConfig = {
             questions: [
                 {
@@ -429,24 +398,28 @@ describe("rich-text normalization", () => {
             ],
         };
 
-        expect(zodSurveyConfig.parse(legacyConfig).questions).toHaveLength(1);
-        expect(() => zodSurveyConfigInput.parse(legacyConfig)).toThrow();
+        expect(zodSurveyConfig.safeParse(legacyConfig).success).toBe(false);
+        expect(zodSurveyConfigInput.safeParse(legacyConfig).success).toBe(false);
     });
 
     it("reads a saved draft with the retired survey flag without changing its questions", () => {
         const surveyConfig = {
             questions: [
                 {
-                    questionType: "free_text",
-                    questionText: "Why?",
+                    questionType: "choice",
+                    questionText: "Which route?",
+                    choiceDisplay: "auto",
                     displayOrder: 0,
                     isRequired: true,
                     constraints: {
-                        type: "free_text",
-                        inputMode: "rich_text",
-                        maxPlainTextLength: 100,
-                        maxHtmlLength: 1000,
+                        type: "choice",
+                        minSelections: 1,
+                        maxSelections: 1,
                     },
+                    options: [
+                        { optionText: "North", displayOrder: 0 },
+                        { optionText: "South", displayOrder: 1 },
+                    ],
                 },
             ],
         };

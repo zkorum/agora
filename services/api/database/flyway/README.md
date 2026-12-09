@@ -13,3 +13,26 @@ A database on released `V0118.2` upgrades in normal order. Sites still on
 database that already applied branch-only drafts has a different Flyway history:
 use a fresh disposable database, or reconcile that history separately before
 upgrading a database you need to keep.
+
+## Topics and survey free-text retirement
+
+Drain the API and workers that use activity surveys (analysis, scoring, credit
+voting, translation, exports, and deletion) before applying V0123.2–V0124.
+Deploy the updated workers and API together, and publish the matching frontend
+build. The migration is irreversible: take and verify a recovery backup before
+the cutover, and do not serve restored data until the retirement has been reapplied.
+
+Mixed activity surveys retain their choice questions, option IDs, selections,
+and order. Text-only activity surveys stop gating participation. The most
+recent configuration ID still versions the combined participant form; frozen
+choice reports and rankings also retain the identifiers they need. Project surveys
+already accepted only choices. Drafts lose retired questions and write-in
+settings without losing their other content.
+
+The migration revokes hosted owner exports for activities with survey history
+and queues them for removal. A previously exported write-in may already have
+been cleared from the database, so the cleanup cannot identify individual
+affected files from current answers. Owners can request a new choice-only
+export. Verify that export object cleanup drains after restart. Previously
+issued download links can work until expiry or object removal; downloaded
+files cannot be recalled.

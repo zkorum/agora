@@ -5,12 +5,7 @@
     @update:model-value="handleDialogClose"
   >
     <ZKBottomDialogContainer>
-      <div v-if="step === 'language'">
-        <SpokenLanguageStep @next="step = 'topics'" />
-      </div>
-      <div v-else-if="step === 'topics'">
-        <TopicSelectionStep @close="handleClose" @back="step = 'language'" />
-      </div>
+      <SpokenLanguageStep @close="closePreferencesDialog" />
     </ZKBottomDialogContainer>
   </q-dialog>
 </template>
@@ -18,24 +13,15 @@
 <script setup lang="ts">
 import { storeToRefs } from "pinia";
 import SpokenLanguageStep from "src/components/onboarding/steps/SpokenLanguageStep.vue";
-import TopicSelectionStep from "src/components/onboarding/steps/TopicSelectionStep.vue";
 import ZKBottomDialogContainer from "src/components/ui-library/ZKBottomDialogContainer.vue";
 import { useOnboardingPreferencesStore } from "src/stores/onboarding/preferences";
-import { ref } from "vue";
 
 const { showPreferencesDialog } = storeToRefs(useOnboardingPreferencesStore());
 const { closePreferencesDialog } = useOnboardingPreferencesStore();
 
-const step = ref<"language" | "topics">("language");
-
-const handleClose = (): void => {
-  step.value = "language";
-  closePreferencesDialog();
-};
-
 const handleDialogClose = (value: boolean): void => {
   if (!value) {
-    handleClose();
+    closePreferencesDialog();
   }
 };
 </script>

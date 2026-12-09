@@ -29,7 +29,7 @@ CREATE TYPE "spoken_language_code" AS ENUM('af', 'ak', 'am', 'ar', 'as', 'ay', '
 
 CREATE TYPE "survey_choice_display" AS ENUM('auto', 'list', 'dropdown');
 
-CREATE TYPE "survey_question_type" AS ENUM('choice', 'free_text');
+CREATE TYPE "survey_question_type" AS ENUM('choice');
 
 CREATE TYPE "vote_enum_all" AS ENUM('agree', 'disagree', 'pass');
 
@@ -401,12 +401,7 @@ CREATE TABLE "survey_answer_option" (
 	"survey_answer_id" integer NOT NULL,
 	"survey_question_id" integer NOT NULL,
 	"survey_question_option_id" integer NOT NULL,
-	"text_value_html" text,
-	"text_value_plain_text" text,
-	"deleted_at" timestamp(0),
-	CONSTRAINT "survey_answer_option_text_byte_length_check" CHECK (octet_length("text_value_plain_text") <= 16384),
-	CONSTRAINT "survey_answer_option_html_byte_length_check" CHECK (octet_length("text_value_html") <= 81927),
-	CONSTRAINT "survey_answer_option_text_pair_check" CHECK (("text_value_html" IS NULL) = ("text_value_plain_text" IS NULL))
+	"deleted_at" timestamp(0)
 );
 
 CREATE TABLE "survey_answer" (
@@ -415,8 +410,6 @@ CREATE TABLE "survey_answer" (
 	"conversation_id" integer NOT NULL,
 	"survey_question_id" integer NOT NULL,
 	"answered_question_semantic_version" integer NOT NULL,
-	"text_value_html" text,
-	"text_value_plain_text" text,
 	"deleted_at" timestamp(0),
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
@@ -467,7 +460,6 @@ CREATE TABLE "survey_question_option" (
 	"survey_question_id" integer NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"display_order" smallint NOT NULL,
-	"allows_text" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "survey_question_option_id_question_unique" UNIQUE("id","survey_question_id")

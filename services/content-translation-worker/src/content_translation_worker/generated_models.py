@@ -286,7 +286,6 @@ class RankingItemLifecycleStatus(StrEnum):
 
 class SurveyQuestionType(StrEnum):
     choice = "choice"
-    free_text = "free_text"
 
 
 class SurveyChoiceDisplay(StrEnum):
@@ -1386,7 +1385,6 @@ class SurveyQuestionOption(Base):
     survey_question_id: Mapped[int] = mapped_column(Integer)
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     display_order: Mapped[int] = mapped_column(Integer)
-    allows_text: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
 

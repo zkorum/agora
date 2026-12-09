@@ -236,6 +236,7 @@ def ranking_db() -> Generator[Engine]:
                 "V0082.1__track_ranking_scoring_inputs.sql",
                 "V0089.1__separate_ranking_scoring_invalidations.sql",
                 "V0105__exclude_survey_annotations_from_scoring.sql",
+                "V0123.4__score_survey_selections_only.sql",
                 "V0111.1__backfill_conversation_participants.sql",
             ]:
                 source = (migrations / name).read_text()

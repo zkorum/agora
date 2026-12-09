@@ -381,39 +381,6 @@ def test_withdrawal_removes_last_eligible_voter_without_deleting_votes(engine: E
         assert session.scalar(select(func.count()).select_from(Vote)) == 6
 
 
-@pytest.mark.parametrize("plain_text", ["- A", None])
-def test_rich_text_eligibility_uses_canonical_plain_text(
-    engine: Engine, plain_text: str | None
-) -> None:
-    constraints = {
-        "type": "free_text",
-        "inputMode": "rich_text",
-        "maxPlainTextLength": 1,
-        "maxHtmlLength": 1000,
-    }
-    with Session(engine) as session:
-        session.execute(update(SurveyQuestion).values(question_type=SurveyQuestionType.free_text))
-        session.execute(update(SurveyQuestionContent).values(constraints=constraints))
-        session.execute(
-            update(SurveyAnswer)
-            .where(SurveyAnswer.id == 1)
-            .values(text_value_html="<ul><li><p>A</p></li></ul>", text_value_plain_text=plain_text)
-        )
-        session.commit()
-    assert fetch_vote_input_rows_batch(engine, conversation_ids=[1])[1] == []
-    with Session(engine) as session:
-        session.execute(
-            update(SurveyQuestionContent).values(
-                constraints={**constraints, "maxPlainTextLength": 3}
-            )
-        )
-        session.commit()
-    expected = [UUID(int=1)] if plain_text is not None else []
-    assert [
-        row.user_id for row in fetch_vote_input_rows_batch(engine, conversation_ids=[1])[1]
-    ] == (expected)
-
-
 @pytest.mark.parametrize("removed_record", ["selected_option", "answer_option"])
 def test_removed_options_cannot_keep_a_required_survey_eligible(
     engine: Engine, removed_record: str

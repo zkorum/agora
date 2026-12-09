@@ -15,11 +15,6 @@ export const MAX_LENGTH_CONVERSATION_EMAIL_UPDATE = 10_000;
 export const MAX_BYTES_CONVERSATION_EMAIL_UPDATE_HTML = 16_384;
 export const MAX_LENGTH_SURVEY_QUESTION = 500;
 export const MAX_LENGTH_SURVEY_OPTION = 200;
-export const MAX_LENGTH_SURVEY_OPTION_TEXT = 300;
-export const MAX_BYTES_SURVEY_OPTION_TEXT = 16_384;
-// Any legacy DB value must fit after escaping: '&' expands to '&amp;', plus <p></p>.
-export const MAX_BYTES_SURVEY_OPTION_HTML =
-    MAX_BYTES_SURVEY_OPTION_TEXT * 5 + 7;
 export const PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD = 5;
 export const MAX_LENGTH_NAME_CREATOR = 65;
 export const MAX_LENGTH_DESCRIPTION_CREATOR = 280;
@@ -52,9 +47,7 @@ export type RichTextValidationMode =
     | "conversation"
     | "conversation_email_update"
     | "opinion"
-    | "ranking_item"
-    | "survey"
-    | "survey_option";
+    | "ranking_item";
 export const richTextSizeValidationFailureReasons = [
     "plain_text_too_long",
     "html_too_long",
@@ -164,21 +157,13 @@ const richTextValidationLimits = {
         characterLimit: MAX_LENGTH_OPINION,
         htmlByteLimit: MAX_BYTES_RICH_TEXT_HTML,
     },
-    survey: {
-        characterLimit: undefined,
-        htmlByteLimit: MAX_BYTES_RICH_TEXT_HTML,
-    },
-    survey_option: {
-        characterLimit: MAX_LENGTH_SURVEY_OPTION_TEXT,
-        htmlByteLimit: MAX_BYTES_SURVEY_OPTION_HTML,
-    },
 } satisfies Record<
     RichTextValidationMode,
-    { characterLimit: number | undefined; htmlByteLimit: number }
+    { characterLimit: number; htmlByteLimit: number }
 >;
 
 export function getRichTextCharacterLimit(
-    mode: Exclude<RichTextValidationMode, "survey">,
+    mode: RichTextValidationMode,
 ): number {
     return richTextValidationLimits[mode].characterLimit;
 }
@@ -239,10 +224,7 @@ export function validateRichTextInputWithPlainText({
         mode === "conversation_email_update"
             ? Math.max(characterCount, countUnicodeCodePoints(plainText))
             : characterCount;
-    if (
-        characterLimit !== undefined &&
-        constrainedCharacterCount > characterLimit
-    ) {
+    if (constrainedCharacterCount > characterLimit) {
         return {
             success: false,
             reason: "plain_text_too_long",

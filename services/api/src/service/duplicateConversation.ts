@@ -132,15 +132,12 @@ function duplicateSurvey(
     if (!survey) return undefined;
     return {
         questions: survey.questions.map(
-            ({ questionSlugId: _id, ...question }) => {
-                if (question.questionType !== "choice") return question;
-                return {
-                    ...question,
-                    options: question.options.map(
-                        ({ optionSlugId: _id, ...option }) => option,
-                    ),
-                };
-            },
+            ({ questionSlugId: _id, ...question }) => ({
+                ...question,
+                options: question.options.map(
+                    ({ optionSlugId: _id, ...option }) => option,
+                ),
+            }),
         ),
     };
 }

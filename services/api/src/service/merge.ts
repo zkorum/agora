@@ -2,7 +2,6 @@ import {
     deviceTable,
     retiredDeviceKeyTable,
     emailTable,
-    followedTopicTable,
     notificationTable,
     opinionTable,
     organizationMembershipTable,
@@ -181,35 +180,6 @@ export async function mergeGuestIntoVerifiedUser({
         .where(eq(notificationTable.userId, guestUserId));
 
     // Move nonconflicting preference roots; never reactivate deleted preferences.
-    const destinationTopic = alias(
-        followedTopicTable,
-        "merge_destination_topic",
-    );
-    await db
-        .update(followedTopicTable)
-        .set({ userId: verifiedUserId })
-        .where(
-            and(
-                eq(followedTopicTable.userId, guestUserId),
-                isNull(followedTopicTable.deletedAt),
-                notExists(
-                    db
-                        .select({ id: destinationTopic.id })
-                        .from(destinationTopic)
-                        .where(
-                            and(
-                                eq(destinationTopic.userId, verifiedUserId),
-                                eq(
-                                    destinationTopic.topicId,
-                                    followedTopicTable.topicId,
-                                ),
-                                isNull(destinationTopic.deletedAt),
-                            ),
-                        ),
-                ),
-            ),
-        );
-
     const destinationLanguage = alias(
         userSpokenLanguagesTable,
         "merge_destination_language",

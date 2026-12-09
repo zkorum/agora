@@ -2191,8 +2191,8 @@ export const ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf1Ini
 export type ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf1InitialModeEnum = typeof ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf1InitialModeEnum[keyof typeof ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf1InitialModeEnum];
 
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf1Variants {
-    'original': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContent;
-    'translated'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1Content;
+    'original': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContent;
+    'translated'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1Content;
 }
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf2 {
     'kind': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf2KindEnum;
@@ -2214,11 +2214,11 @@ export const ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf2Ini
 export type ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf2InitialModeEnum = typeof ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf2InitialModeEnum[keyof typeof ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf2InitialModeEnum];
 
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOf2Variants {
-    'original'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContent;
-    'translated': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1Content;
+    'original'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContent;
+    'translated': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1Content;
 }
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariants {
-    'original': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContent;
+    'original': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContent;
 }
 export interface ApiV1ContentTranslationRequestPost200ResponseAnyOf5 {
     'success': boolean;
@@ -3386,128 +3386,48 @@ export type ApiV1ConversationCreatePostRequestOneOf1VotingPresentationEnum = typ
 export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfig {
     'questions': Array<ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInner>;
 }
-/**
- * @type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInner
- */
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInner = ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf | ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1;
-
-export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf {
+export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInner {
     'questionSlugId'?: string;
     'questionText': string;
     'isRequired': boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
-    'choiceDisplay': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfChoiceDisplayEnum;
+    'questionType': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerQuestionTypeEnum;
+    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraints;
+    'choiceDisplay': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerChoiceDisplayEnum;
     'isPublicAggregateSuppressionEnabled'?: boolean;
-    'options': Array<ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfOptionsInner>;
-    'questionType': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum;
-    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraints;
+    'options': Array<ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOptionsInner>;
 }
 
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfChoiceDisplayEnum = {
+export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerQuestionTypeEnum = {
+    Choice: 'choice',
+} as const;
+
+export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerQuestionTypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerQuestionTypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerQuestionTypeEnum];
+export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerChoiceDisplayEnum = {
     Auto: 'auto',
     List: 'list',
     Dropdown: 'dropdown',
 } as const;
 
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfChoiceDisplayEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfChoiceDisplayEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfChoiceDisplayEnum];
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum = {
-    Choice: 'choice',
-} as const;
+export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerChoiceDisplayEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerChoiceDisplayEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerChoiceDisplayEnum];
 
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum];
-
-export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1 {
-    'questionSlugId'?: string;
-    'questionText': string;
-    'isRequired': boolean;
-    'displayOrder': number;
-    'textChangeIsSemantic'?: boolean;
-    'questionType': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1QuestionTypeEnum;
-    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1Constraints;
-}
-
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1QuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1QuestionTypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1QuestionTypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1QuestionTypeEnum];
-
-export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1Constraints {
-    'type': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum;
-    'inputMode': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum;
-    'minPlainTextLength'?: number;
-    'maxPlainTextLength': number;
-    'maxHtmlLength': number;
-    'minValue': number;
-    'maxValue'?: number;
-}
-
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum];
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum = {
-    Integer: 'integer',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum];
-
-export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf {
-    'type': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum;
-    'inputMode'?: ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum;
-    'minPlainTextLength'?: number;
-    'maxPlainTextLength': number;
-    'maxHtmlLength': number;
-}
-
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum];
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum = {
-    RichText: 'rich_text',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum];
-
-export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1 {
-    'type': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1TypeEnum;
-    'inputMode': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1InputModeEnum;
-    'minValue': number;
-    'maxValue'?: number;
-}
-
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1TypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1TypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1TypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1TypeEnum];
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1InputModeEnum = {
-    Integer: 'integer',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1InputModeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1InputModeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf1InputModeEnum];
-
-export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraints {
-    'type': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum;
+export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraints {
+    'type': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraintsTypeEnum;
     'minSelections': number;
     'maxSelections'?: number;
 }
 
-export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum = {
+export const ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraintsTypeEnum = {
     Choice: 'choice',
 } as const;
 
-export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum];
+export type ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraintsTypeEnum = typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraintsTypeEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraintsTypeEnum];
 
-export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfOptionsInner {
+export interface ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOptionsInner {
     'optionSlugId'?: string;
     'optionText': string;
     'displayOrder': number;
-    'allowsText'?: boolean;
     'textChangeIsSemantic'?: boolean;
 }
 /**
@@ -3797,7 +3717,7 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1 {
     'allowParticipantStatements'?: boolean;
     'aiLabelingEnabled'?: boolean;
     'preferredOpinionGroupCount'?: number | null;
-    'surveyConfig'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfig | null;
+    'surveyConfig'?: ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfig | null;
 }
 
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1LanguageSettingsSourceEnum = {
@@ -3831,70 +3751,6 @@ export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1VotingPrese
 } as const;
 
 export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1VotingPresentationEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1VotingPresentationEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1VotingPresentationEnum];
-
-export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfig {
-    'questions': Array<ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInner>;
-}
-/**
- * @type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInner
- */
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInner = ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOf | ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf;
-
-export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOf {
-    'questionSlugId'?: string;
-    'questionText': string;
-    'isRequired': boolean;
-    'displayOrder': number;
-    'textChangeIsSemantic'?: boolean;
-    'questionType': ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum;
-    'constraints': ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraints;
-}
-
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfQuestionTypeEnum];
-
-export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraints {
-    'type': ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum;
-    'inputMode': ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsInputModeEnum;
-    'minPlainTextLength'?: number;
-    'maxPlainTextLength': number;
-    'maxHtmlLength': number;
-    'minValue': number;
-    'maxValue'?: number;
-}
-
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsTypeEnum];
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsInputModeEnum = {
-    Integer: 'integer',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsInputModeEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsInputModeEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsInputModeEnum];
-
-export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOf {
-    'type': ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfTypeEnum;
-    'inputMode': ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfInputModeEnum;
-    'minPlainTextLength'?: number;
-    'maxPlainTextLength': number;
-    'maxHtmlLength': number;
-}
-
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfTypeEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfTypeEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfTypeEnum];
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfInputModeEnum = {
-    RichText: 'rich_text',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfInputModeEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfInputModeEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfigQuestionsInnerOneOfConstraintsAnyOfInputModeEnum];
 
 /**
  * @type ApiV1ConversationDraftCreatePost200ResponseContentOneOf2
@@ -4012,7 +3868,7 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2 
     'creditPricing'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2CreditPricingEnum;
     'allowOpposition'?: boolean;
     'seedStatements'?: Array<ApiV1PrioritizationQvLoadPost200ResponseItemsInnerDisplayContentAnyOfContent>;
-    'surveyConfig'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1SurveyConfig | null;
+    'surveyConfig'?: ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfig | null;
 }
 
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2LanguageSettingsSourceEnum = {
@@ -8014,92 +7870,31 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOfSeedOpinionsInne
 export interface ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfig {
     'questions': Array<ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInner>;
 }
-/**
- * @type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInner
- */
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInner = ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf | ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1;
-
-export interface ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf {
+export interface ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInner {
     'questionSlugId'?: string;
     'questionText': string;
     'isRequired': boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
-    'choiceDisplay': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfChoiceDisplayEnum;
+    'questionType': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerQuestionTypeEnum;
+    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraints;
+    'choiceDisplay': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerChoiceDisplayEnum;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfOptionsInner>;
-    'questionType': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfQuestionTypeEnum;
-    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraints;
+    'options': Array<ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOptionsInner>;
 }
 
-export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfChoiceDisplayEnum = {
+export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerQuestionTypeEnum = {
+    Choice: 'choice',
+} as const;
+
+export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerQuestionTypeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerQuestionTypeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerQuestionTypeEnum];
+export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerChoiceDisplayEnum = {
     Auto: 'auto',
     List: 'list',
     Dropdown: 'dropdown',
 } as const;
 
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfChoiceDisplayEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfChoiceDisplayEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfChoiceDisplayEnum];
-export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfQuestionTypeEnum = {
-    Choice: 'choice',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfQuestionTypeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfQuestionTypeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOfQuestionTypeEnum];
-
-export interface ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1 {
-    'questionSlugId'?: string;
-    'questionText': string;
-    'isRequired': boolean;
-    'displayOrder': number;
-    'textChangeIsSemantic'?: boolean;
-    'questionType': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1QuestionTypeEnum;
-    'constraints': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1Constraints;
-}
-
-export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1QuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1QuestionTypeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1QuestionTypeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1QuestionTypeEnum];
-
-export interface ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1Constraints {
-    'type': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum;
-    'inputMode': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum;
-    'minPlainTextLength'?: number;
-    'maxPlainTextLength': number;
-    'maxHtmlLength': number;
-    'minValue': number;
-    'maxValue'?: number;
-}
-
-export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsTypeEnum];
-export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum = {
-    Integer: 'integer',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsInputModeEnum];
-
-export interface ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOf {
-    'type': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum;
-    'inputMode': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum;
-    'minPlainTextLength'?: number;
-    'maxPlainTextLength': number;
-    'maxHtmlLength': number;
-}
-
-export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfTypeEnum];
-export const ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum = {
-    RichText: 'rich_text',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1ConstraintsAnyOfInputModeEnum];
+export type ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerChoiceDisplayEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerChoiceDisplayEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerChoiceDisplayEnum];
 
 /**
  * @type ApiV1ConversationGetPost200Response
@@ -11953,157 +11748,86 @@ export interface ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfForm {
     'questions': Array<ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInner>;
     'surveyGate': ApiV1ConversationFetchRecentPost200ResponseOneOfFeedItemListInnerConversationDataInteractionSurveyGate;
 }
-/**
- * @type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInner
- */
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInner = ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf | ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1;
-
-export interface ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf {
+export interface ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInner {
     'questionSlugId': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
     'questionText': string;
     'isRequired': boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
-    'choiceDisplay': ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfChoiceDisplayEnum;
+    'questionType': ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerQuestionTypeEnum;
+    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraints;
+    'choiceDisplay': ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerChoiceDisplayEnum;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInner>;
-    'questionType': ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfQuestionTypeEnum;
-    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraints;
-    'scope'?: ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfScopeEnum;
-    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer;
+    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInner>;
+    'scope'?: ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerScopeEnum;
+    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswer;
     'isPassed': boolean;
     'isMissingRequired': boolean;
     'isStale': boolean;
     'isCurrentAnswerValid': boolean;
     'currentSemanticVersion': number;
     'answeredQuestionSemanticVersion'?: number;
-    'displayContent'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContent;
+    'displayContent'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent;
 }
 
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfChoiceDisplayEnum = {
+export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerQuestionTypeEnum = {
+    Choice: 'choice',
+} as const;
+
+export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerQuestionTypeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerQuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerQuestionTypeEnum];
+export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerChoiceDisplayEnum = {
     Auto: 'auto',
     List: 'list',
     Dropdown: 'dropdown',
 } as const;
 
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfChoiceDisplayEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfChoiceDisplayEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfChoiceDisplayEnum];
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfQuestionTypeEnum = {
+export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerChoiceDisplayEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerChoiceDisplayEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerChoiceDisplayEnum];
+export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerScopeEnum = {
+    Project: 'project',
+    Activity: 'activity',
+} as const;
+
+export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerScopeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerScopeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerScopeEnum];
+
+export interface ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestion {
+    'questionSlugId': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
+    'questionText': string;
+    'isRequired': boolean;
+    'displayOrder': number;
+    'textChangeIsSemantic'?: boolean;
+    'questionType': ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionQuestionTypeEnum;
+    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraints;
+    'choiceDisplay': ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionChoiceDisplayEnum;
+    'isPublicAggregateSuppressionEnabled': boolean;
+    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInner>;
+    'scope'?: ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionScopeEnum;
+    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswer;
+    'isPassed': boolean;
+    'isMissingRequired': boolean;
+    'isStale': boolean;
+    'isCurrentAnswerValid': boolean;
+    'currentSemanticVersion': number;
+    'answeredQuestionSemanticVersion'?: number;
+}
+
+export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionQuestionTypeEnum = {
     Choice: 'choice',
 } as const;
 
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfQuestionTypeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfQuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfQuestionTypeEnum];
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfScopeEnum = {
-    Project: 'project',
-    Activity: 'activity',
-} as const;
-
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfScopeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfScopeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOfScopeEnum];
-
-export interface ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1 {
-    'questionSlugId': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
-    'questionText': string;
-    'isRequired': boolean;
-    'displayOrder': number;
-    'textChangeIsSemantic'?: boolean;
-    'questionType': ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1QuestionTypeEnum;
-    'constraints': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1Constraints;
-    'scope'?: ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1ScopeEnum;
-    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer;
-    'isPassed': boolean;
-    'isMissingRequired': boolean;
-    'isStale': boolean;
-    'isCurrentAnswerValid': boolean;
-    'currentSemanticVersion': number;
-    'answeredQuestionSemanticVersion'?: number;
-    'displayContent'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContent;
-}
-
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1QuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1QuestionTypeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1QuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1QuestionTypeEnum];
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1ScopeEnum = {
-    Project: 'project',
-    Activity: 'activity',
-} as const;
-
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1ScopeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1ScopeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfRecoveryOneOfFormQuestionsInnerOneOf1ScopeEnum];
-
-/**
- * @type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestion
- */
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestion = ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf | ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1;
-
-export interface ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf {
-    'questionSlugId': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
-    'questionText': string;
-    'isRequired': boolean;
-    'displayOrder': number;
-    'textChangeIsSemantic'?: boolean;
-    'choiceDisplay': ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfChoiceDisplayEnum;
-    'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInner>;
-    'questionType': ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfQuestionTypeEnum;
-    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraints;
-    'scope'?: ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfScopeEnum;
-    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer;
-    'isPassed': boolean;
-    'isMissingRequired': boolean;
-    'isStale': boolean;
-    'isCurrentAnswerValid': boolean;
-    'currentSemanticVersion': number;
-    'answeredQuestionSemanticVersion'?: number;
-}
-
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfChoiceDisplayEnum = {
+export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionQuestionTypeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionQuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionQuestionTypeEnum];
+export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionChoiceDisplayEnum = {
     Auto: 'auto',
     List: 'list',
     Dropdown: 'dropdown',
 } as const;
 
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfChoiceDisplayEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfChoiceDisplayEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfChoiceDisplayEnum];
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfQuestionTypeEnum = {
-    Choice: 'choice',
-} as const;
-
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfQuestionTypeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfQuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfQuestionTypeEnum];
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfScopeEnum = {
+export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionChoiceDisplayEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionChoiceDisplayEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionChoiceDisplayEnum];
+export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionScopeEnum = {
     Project: 'project',
     Activity: 'activity',
 } as const;
 
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfScopeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfScopeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOfScopeEnum];
-
-export interface ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1 {
-    'questionSlugId': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
-    'questionText': string;
-    'isRequired': boolean;
-    'displayOrder': number;
-    'textChangeIsSemantic'?: boolean;
-    'questionType': ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1QuestionTypeEnum;
-    'constraints': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1Constraints;
-    'scope'?: ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1ScopeEnum;
-    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer;
-    'isPassed': boolean;
-    'isMissingRequired': boolean;
-    'isStale': boolean;
-    'isCurrentAnswerValid': boolean;
-    'currentSemanticVersion': number;
-    'answeredQuestionSemanticVersion'?: number;
-}
-
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1QuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1QuestionTypeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1QuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1QuestionTypeEnum];
-export const ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1ScopeEnum = {
-    Project: 'project',
-    Activity: 'activity',
-} as const;
-
-export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1ScopeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1ScopeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionOneOf1ScopeEnum];
+export type ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionScopeEnum = typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionScopeEnum[keyof typeof ApiV1SurveyAnswerSavePost200ResponseOneOfSavedQuestionScopeEnum];
 
 export interface ApiV1SurveyAnswerSavePostRequest {
     'conversationSlugId': string;
@@ -12113,37 +11837,17 @@ export interface ApiV1SurveyAnswerSavePostRequest {
     'answer': ApiV1SurveyAnswerSavePostRequestAnswer | null;
     'skipEmailUpdateConsent'?: boolean;
 }
-/**
- * @type ApiV1SurveyAnswerSavePostRequestAnswer
- */
-export type ApiV1SurveyAnswerSavePostRequestAnswer = ApiV1SurveyAnswerSavePostRequestAnswerOneOf | ApiV1SurveyAnswerSavePostRequestAnswerOneOf1;
-
-export interface ApiV1SurveyAnswerSavePostRequestAnswerOneOf {
-    'optionSlugIds': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInnerOptionSlugId>;
-    'optionTextValues'?: { [key: string]: ApiV1SurveyAnswerSavePostRequestAnswerOneOfOptionTextValuesValue; };
-    'questionType': ApiV1SurveyAnswerSavePostRequestAnswerOneOfQuestionTypeEnum;
+export interface ApiV1SurveyAnswerSavePostRequestAnswer {
+    'questionType': ApiV1SurveyAnswerSavePostRequestAnswerQuestionTypeEnum;
+    'optionSlugIds': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInnerOptionSlugId>;
 }
 
-export const ApiV1SurveyAnswerSavePostRequestAnswerOneOfQuestionTypeEnum = {
+export const ApiV1SurveyAnswerSavePostRequestAnswerQuestionTypeEnum = {
     Choice: 'choice',
 } as const;
 
-export type ApiV1SurveyAnswerSavePostRequestAnswerOneOfQuestionTypeEnum = typeof ApiV1SurveyAnswerSavePostRequestAnswerOneOfQuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePostRequestAnswerOneOfQuestionTypeEnum];
+export type ApiV1SurveyAnswerSavePostRequestAnswerQuestionTypeEnum = typeof ApiV1SurveyAnswerSavePostRequestAnswerQuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePostRequestAnswerQuestionTypeEnum];
 
-export interface ApiV1SurveyAnswerSavePostRequestAnswerOneOf1 {
-    'questionType': ApiV1SurveyAnswerSavePostRequestAnswerOneOf1QuestionTypeEnum;
-    'textValueHtml': string;
-}
-
-export const ApiV1SurveyAnswerSavePostRequestAnswerOneOf1QuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1SurveyAnswerSavePostRequestAnswerOneOf1QuestionTypeEnum = typeof ApiV1SurveyAnswerSavePostRequestAnswerOneOf1QuestionTypeEnum[keyof typeof ApiV1SurveyAnswerSavePostRequestAnswerOneOf1QuestionTypeEnum];
-
-export interface ApiV1SurveyAnswerSavePostRequestAnswerOneOfOptionTextValuesValue {
-    'textValueHtml': string;
-}
 export interface ApiV1SurveyCompletionCountsPost200Response {
     'hasSurvey': boolean;
     'counts': ApiV1SurveyCompletionCountsPost200ResponseCounts;
@@ -12198,199 +11902,141 @@ export interface ApiV1SurveyFormFetchPost200ResponseOneOfProjectSurvey {
     'projectId': number;
     'revision': number;
 }
-/**
- * @type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInner
- */
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInner = ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf | ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1;
-
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInner {
     'questionSlugId': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
     'questionText': string;
     'isRequired': boolean;
     'displayOrder': number;
     'textChangeIsSemantic'?: boolean;
-    'choiceDisplay': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfChoiceDisplayEnum;
+    'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerQuestionTypeEnum;
+    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerConstraints;
+    'choiceDisplay': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerChoiceDisplayEnum;
     'isPublicAggregateSuppressionEnabled': boolean;
-    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInner>;
-    'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfQuestionTypeEnum;
-    'constraints': ApiV1ConversationCreatePostRequestOneOf1SurveyConfigQuestionsInnerOneOfConstraints;
-    'scope'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfScopeEnum;
-    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer;
+    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInner>;
+    'scope'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum;
+    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswer;
     'isPassed': boolean;
     'isMissingRequired': boolean;
     'isStale': boolean;
     'isCurrentAnswerValid': boolean;
     'currentSemanticVersion': number;
     'answeredQuestionSemanticVersion'?: number;
-    'displayContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContent;
+    'displayContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent;
 }
 
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfChoiceDisplayEnum = {
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerQuestionTypeEnum = {
+    Choice: 'choice',
+} as const;
+
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerQuestionTypeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerQuestionTypeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerQuestionTypeEnum];
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerChoiceDisplayEnum = {
     Auto: 'auto',
     List: 'list',
     Dropdown: 'dropdown',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfChoiceDisplayEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfChoiceDisplayEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfChoiceDisplayEnum];
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfQuestionTypeEnum = {
-    Choice: 'choice',
-} as const;
-
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfQuestionTypeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfQuestionTypeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfQuestionTypeEnum];
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfScopeEnum = {
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerChoiceDisplayEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerChoiceDisplayEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerChoiceDisplayEnum];
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum = {
     Project: 'project',
     Activity: 'activity',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfScopeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfScopeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfScopeEnum];
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum];
 
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1 {
-    'questionSlugId': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolutionOneOf1QuestionSlugId;
-    'questionText': string;
-    'isRequired': boolean;
-    'displayOrder': number;
-    'textChangeIsSemantic'?: boolean;
-    'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1QuestionTypeEnum;
-    'constraints': ApiV1ConversationGetForEditPost200ResponseOneOfSurveyConfigQuestionsInnerOneOf1Constraints;
-    'scope'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1ScopeEnum;
-    'currentAnswer'?: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer;
-    'isPassed': boolean;
-    'isMissingRequired': boolean;
-    'isStale': boolean;
-    'isCurrentAnswerValid': boolean;
-    'currentSemanticVersion': number;
-    'answeredQuestionSemanticVersion'?: number;
-    'displayContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContent;
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswer {
+    'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswerQuestionTypeEnum;
+    'optionSlugIds': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInnerOptionSlugId>;
 }
 
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1QuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1QuestionTypeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1QuestionTypeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1QuestionTypeEnum];
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1ScopeEnum = {
-    Project: 'project',
-    Activity: 'activity',
-} as const;
-
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1ScopeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1ScopeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOf1ScopeEnum];
-
-/**
- * @type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer
- */
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswer = ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf | ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf1;
-
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf {
-    'optionSlugIds': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInnerOptionSlugId>;
-    'optionTextValues'?: { [key: string]: ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOfOptionTextValuesValue; };
-    'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOfQuestionTypeEnum;
-}
-
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOfQuestionTypeEnum = {
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswerQuestionTypeEnum = {
     Choice: 'choice',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOfQuestionTypeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOfQuestionTypeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOfQuestionTypeEnum];
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswerQuestionTypeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswerQuestionTypeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerCurrentAnswerQuestionTypeEnum];
 
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf1 {
-    'questionType': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf1QuestionTypeEnum;
-    'textValueHtml': string;
-    'textValuePlainText': string;
-}
-
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf1QuestionTypeEnum = {
-    FreeText: 'free_text',
-} as const;
-
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf1QuestionTypeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf1QuestionTypeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOf1QuestionTypeEnum];
-
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfCurrentAnswerOneOfOptionTextValuesValue {
-    'textValueHtml': string;
-}
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContent {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent {
     'sourceVersion': string;
-    'status': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentStatusEnum;
-    'mode': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentModeEnum;
-    'content': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1Content;
+    'status': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentStatusEnum;
+    'mode': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentModeEnum;
+    'content': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1Content;
     'translationControl': ApiV1ConversationFetchRecentPost200ResponseOneOfFeedItemListInnerDisplayContentAnyOfTranslationControl | null;
 }
 
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentStatusEnum = {
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentStatusEnum = {
     NotRequested: 'not_requested',
     Pending: 'pending',
     Running: 'running',
     Failed: 'failed',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentStatusEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentStatusEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentStatusEnum];
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentModeEnum = {
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentStatusEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentStatusEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentStatusEnum];
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentModeEnum = {
     Translated: 'translated',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentModeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentModeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentModeEnum];
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentModeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentModeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentModeEnum];
 
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf {
     'sourceVersion': string;
-    'status': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfStatusEnum;
-    'mode': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfModeEnum;
-    'content': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContent;
+    'status': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfStatusEnum;
+    'mode': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfModeEnum;
+    'content': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContent;
     'translationControl': ApiV1ConversationFetchRecentPost200ResponseOneOfFeedItemListInnerDisplayContentAnyOfTranslationControl | null;
 }
 
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfStatusEnum = {
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfStatusEnum = {
     Available: 'available',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfStatusEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfStatusEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfStatusEnum];
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfModeEnum = {
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfStatusEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfStatusEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfStatusEnum];
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfModeEnum = {
     Original: 'original',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfModeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfModeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfModeEnum];
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfModeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfModeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfModeEnum];
 
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1 {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1 {
     'sourceVersion': string;
-    'status': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1StatusEnum;
-    'mode': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1ModeEnum;
-    'content': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1Content;
+    'status': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1StatusEnum;
+    'mode': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1ModeEnum;
+    'content': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1Content;
     'translationControl': ApiV1ConversationFetchRecentPost200ResponseOneOfFeedItemListInnerDisplayContentAnyOfTranslationControl | null;
 }
 
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1StatusEnum = {
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1StatusEnum = {
     Available: 'available',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1StatusEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1StatusEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1StatusEnum];
-export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1ModeEnum = {
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1StatusEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1StatusEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1StatusEnum];
+export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1ModeEnum = {
     Translated: 'translated',
 } as const;
 
-export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1ModeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1ModeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1ModeEnum];
+export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1ModeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1ModeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1ModeEnum];
 
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1Content {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1Content {
     'questionText': string;
-    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1ContentOptionsInner>;
+    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1ContentOptionsInner>;
 }
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOf1ContentOptionsInner {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOf1ContentOptionsInner {
     'optionSlugId': string;
     'optionText': string;
 }
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContent {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContent {
     'questionText': string;
-    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContentOptionsInner>;
+    'options': Array<ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContentOptionsInner>;
 }
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContentOptionsInner {
-    'optionSlugId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInnerOptionSlugId;
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContentOptionsInner {
+    'optionSlugId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInnerOptionSlugId;
     'optionText': string;
 }
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInner {
-    'optionSlugId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInnerOptionSlugId;
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInner {
+    'optionSlugId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInnerOptionSlugId;
     'optionText': string;
     'displayOrder': number;
-    'allowsText'?: boolean;
     'textChangeIsSemantic'?: boolean;
 }
-export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInnerOptionSlugId {
+export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInnerOptionSlugId {
 }
 export interface ApiV1SurveyResultsAggregatedPost200Response {
     'hasSurvey': boolean;
@@ -12411,8 +12057,8 @@ export type ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum = typeof 
 
 export interface ApiV1SurveyResultsAggregatedPost200ResponseQuestionDisplayContentsInner {
     'questionSlugId': string;
-    'sourceContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContentAnyOfContent;
-    'displayContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfDisplayContent;
+    'sourceContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContentAnyOfContent;
+    'displayContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent;
 }
 /**
  * @type ApiV1SurveyResultsAggregatedPost200ResponseSource
@@ -12448,10 +12094,10 @@ export interface ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInner 
     'surveyScope'?: ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum;
     'clusterId': string;
     'clusterLabel': string;
-    'questionId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInnerOptionSlugId;
+    'questionId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInnerOptionSlugId;
     'questionType': ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum;
     'question': string;
-    'optionId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOneOfOptionsInnerOptionSlugId;
+    'optionId': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerOptionsInnerOptionSlugId;
     'option': string;
     'count'?: number;
     'percentage'?: number;
@@ -12474,7 +12120,6 @@ export const ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurve
 export type ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum];
 export const ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum = {
     Choice: 'choice',
-    FreeText: 'free_text',
 } as const;
 
 export type ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum];
@@ -12506,19 +12151,6 @@ export type ApiV1SurveyResultsAggregatedPostRequestAnalysisViewEnum = typeof Api
 export interface ApiV1SurveyStatusCheckPost200Response {
     'surveyGate': ApiV1ConversationFetchRecentPost200ResponseOneOfFeedItemListInnerConversationDataInteractionSurveyGate;
     'routeResolution': ApiV1VoteCastPost200ResponseOneOf1OneOfParticipationStatusOneOfNextStepOneOf2RouteResolution;
-}
-export interface ApiV1TopicFollowPostRequest {
-    'topicCode': string;
-}
-export interface ApiV1TopicGetAllTopicsPost200Response {
-    'topicList': Array<ApiV1TopicGetAllTopicsPost200ResponseTopicListInner>;
-}
-export interface ApiV1TopicGetAllTopicsPost200ResponseTopicListInner {
-    'code': string;
-    'name': string;
-}
-export interface ApiV1TopicGetFollowedPost200Response {
-    'followedTopicCodeList': Array<string>;
 }
 export interface ApiV1UserConversationFetchPostRequest {
     'polisAndBwsOnly'?: boolean;
@@ -20040,146 +19672,6 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicFollowPost: async (apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1TopicFollowPostRequest' is not null or undefined
-            assertParamExists('apiV1TopicFollowPost', 'apiV1TopicFollowPostRequest', apiV1TopicFollowPostRequest)
-            const localVarPath = `/api/v1/topic/follow`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication BearerAuth required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1TopicFollowPostRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicGetAllTopicsPost: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/api/v1/topic/get-all-topics`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication BearerAuth required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicGetFollowedPost: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            const localVarPath = `/api/v1/topic/get-followed`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication BearerAuth required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicUnfollowPost: async (apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1TopicFollowPostRequest' is not null or undefined
-            assertParamExists('apiV1TopicUnfollowPost', 'apiV1TopicFollowPostRequest', apiV1TopicFollowPostRequest)
-            const localVarPath = `/api/v1/topic/unfollow`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication BearerAuth required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1TopicFollowPostRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
          * @param {ApiV1UserConversationFetchPostRequest} apiV1UserConversationFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -22917,52 +22409,6 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1TopicFollowPost(apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1TopicFollowPost(apiV1TopicFollowPostRequest, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1TopicFollowPost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1TopicGetAllTopicsPost(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1TopicGetAllTopicsPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1TopicGetAllTopicsPost(options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1TopicGetAllTopicsPost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1TopicGetFollowedPost(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1TopicGetFollowedPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1TopicGetFollowedPost(options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1TopicGetFollowedPost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
-         * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1TopicUnfollowPost(apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1TopicUnfollowPost(apiV1TopicFollowPostRequest, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1TopicUnfollowPost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
          * @param {ApiV1UserConversationFetchPostRequest} apiV1UserConversationFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -24781,40 +24227,6 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1SurveyStatusCheckPost(apiV1ModerationConversationWithdrawPostRequest: ApiV1ModerationConversationWithdrawPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1SurveyStatusCheckPost200Response> {
             return localVarFp.apiV1SurveyStatusCheckPost(apiV1ModerationConversationWithdrawPostRequest, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicFollowPost(apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.apiV1TopicFollowPost(apiV1TopicFollowPostRequest, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicGetAllTopicsPost(options?: RawAxiosRequestConfig): AxiosPromise<ApiV1TopicGetAllTopicsPost200Response> {
-            return localVarFp.apiV1TopicGetAllTopicsPost(options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicGetFollowedPost(options?: RawAxiosRequestConfig): AxiosPromise<ApiV1TopicGetFollowedPost200Response> {
-            return localVarFp.apiV1TopicGetFollowedPost(options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1TopicUnfollowPost(apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.apiV1TopicUnfollowPost(apiV1TopicFollowPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -26771,44 +26183,6 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1SurveyStatusCheckPost(apiV1ModerationConversationWithdrawPostRequest: ApiV1ModerationConversationWithdrawPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1SurveyStatusCheckPost(apiV1ModerationConversationWithdrawPostRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1TopicFollowPost(apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1TopicFollowPost(apiV1TopicFollowPostRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1TopicGetAllTopicsPost(options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1TopicGetAllTopicsPost(options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1TopicGetFollowedPost(options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1TopicGetFollowedPost(options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @param {ApiV1TopicFollowPostRequest} apiV1TopicFollowPostRequest 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1TopicUnfollowPost(apiV1TopicFollowPostRequest: ApiV1TopicFollowPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1TopicUnfollowPost(apiV1TopicFollowPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

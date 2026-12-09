@@ -51,7 +51,7 @@ CREATE TYPE "spoken_language_code" AS ENUM('af', 'ak', 'am', 'ar', 'as', 'ay', '
 
 CREATE TYPE "survey_choice_display" AS ENUM('auto', 'list', 'dropdown');
 
-CREATE TYPE "survey_question_type" AS ENUM('choice', 'free_text');
+CREATE TYPE "survey_question_type" AS ENUM('choice');
 
 CREATE TABLE "conversation_content" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_content_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
@@ -601,7 +601,6 @@ CREATE TABLE "survey_question_option" (
 	"survey_question_id" integer NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"display_order" smallint NOT NULL,
-	"allows_text" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "survey_question_option_id_question_unique" UNIQUE("id","survey_question_id")

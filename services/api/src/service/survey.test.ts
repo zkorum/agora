@@ -28,7 +28,7 @@ function createSurveyDbStub() {
     return { db, transactionMock: vi.spyOn(db, "transaction") };
 }
 
-function createFreeTextQuestion({
+function createChoiceQuestion({
     id,
     slugId,
     isRequired,
@@ -42,20 +42,18 @@ function createFreeTextQuestion({
     return {
         id,
         slugId,
-        questionType: "free_text",
+        questionType: "choice",
         choiceDisplay: "auto",
         currentSemanticVersion: 1,
         displayOrder,
         isRequired,
         isPublicAggregateSuppressionEnabled: false,
         questionText: slugId,
-        constraints: {
-            type: "free_text",
-            inputMode: "rich_text",
-            maxPlainTextLength: 100,
-            maxHtmlLength: 1_000,
-        },
-        options: [],
+        constraints: { type: "choice", minSelections: 1, maxSelections: 1 },
+        options: [
+            {id: 1, slugId: "yes", displayOrder: 0, optionText: "Yes"},
+            {id: 2, slugId: "no", displayOrder: 1, optionText: "No"},
+        ],
     };
 }
 
@@ -67,8 +65,6 @@ function createPassedAnswer({
     return {
         answerId: question.id * 100,
         answeredQuestionSemanticVersion: question.currentSemanticVersion,
-        textValueHtml: null,
-        textValuePlainText: null,
         optionSlugIds: [],
     };
 }
@@ -94,7 +90,7 @@ function createSurveyState({
 describe("survey eligibility and participant routing", () => {
     it("requires an explicit response even when every question is optional", async () => {
         const { deriveSurveyGate } = await surveyModulePromise;
-        const optionalQuestion = createFreeTextQuestion({
+        const optionalQuestion = createChoiceQuestion({
             id: 1,
             slugId: "optional-question",
             isRequired: false,
@@ -114,13 +110,13 @@ describe("survey eligibility and participant routing", () => {
 
     it("routes to the first untouched optional question before later required questions", async () => {
         const { deriveWalkthroughStatus } = await surveyModulePromise;
-        const optionalQuestion = createFreeTextQuestion({
+        const optionalQuestion = createChoiceQuestion({
             id: 1,
             slugId: "optional-first",
             isRequired: false,
             displayOrder: 0,
         });
-        const requiredQuestion = createFreeTextQuestion({
+        const requiredQuestion = createChoiceQuestion({
             id: 2,
             slugId: "required-second",
             isRequired: true,
@@ -142,13 +138,13 @@ describe("survey eligibility and participant routing", () => {
 
     it("routes to the required question once the earlier optional question is passed", async () => {
         const { deriveWalkthroughStatus } = await surveyModulePromise;
-        const optionalQuestion = createFreeTextQuestion({
+        const optionalQuestion = createChoiceQuestion({
             id: 1,
             slugId: "optional-first",
             isRequired: false,
             displayOrder: 0,
         });
-        const requiredQuestion = createFreeTextQuestion({
+        const requiredQuestion = createChoiceQuestion({
             id: 2,
             slugId: "required-second",
             isRequired: true,
@@ -179,7 +175,7 @@ describe("deriveSurveyQuestionFormItem", () => {
     it("does not require updates for optional answers after semantic changes", async () => {
         const { deriveSurveyQuestionFormItem } = await surveyModulePromise;
         const optionalQuestion = {
-            ...createFreeTextQuestion({
+            ...createChoiceQuestion({
                 id: 1,
                 slugId: "optional-question",
                 isRequired: false,
@@ -193,51 +189,21 @@ describe("deriveSurveyQuestionFormItem", () => {
             storedAnswer: {
                 answerId: 10,
                 answeredQuestionSemanticVersion: 1,
-                textValueHtml: "Saved answer",
-                textValuePlainText: "Saved answer",
-                optionSlugIds: [],
+                optionSlugIds: ["yes"],
             },
         });
 
         expect(formItem.isStale).toBe(false);
         expect(formItem.isCurrentAnswerValid).toBe(true);
         expect(formItem.currentAnswer).toEqual({
-            questionType: "free_text",
-            textValueHtml: "Saved answer",
-            textValuePlainText: "Saved answer",
-        });
-    });
-
-    it("derives legacy answer plain text from canonical HTML", async () => {
-        const { deriveSurveyQuestionFormItem } = await surveyModulePromise;
-        const question = createFreeTextQuestion({
-            id: 1,
-            slugId: "legacy-question",
-            isRequired: true,
-            displayOrder: 0,
-        });
-
-        const formItem = deriveSurveyQuestionFormItem({
-            question,
-            storedAnswer: {
-                answerId: 10,
-                answeredQuestionSemanticVersion: 1,
-                textValueHtml: "<p>Canonical</p>",
-                textValuePlainText: "Mismatched legacy text",
-                optionSlugIds: [],
-            },
-        });
-
-        expect(formItem.currentAnswer).toEqual({
-            questionType: "free_text",
-            textValueHtml: "<p>Canonical</p>",
-            textValuePlainText: "Canonical",
+            questionType: "choice",
+            optionSlugIds: ["yes"],
         });
     });
 
     it("keeps unanswered required questions required", async () => {
         const { deriveSurveyQuestionFormItem } = await surveyModulePromise;
-        const requiredQuestion = createFreeTextQuestion({
+        const requiredQuestion = createChoiceQuestion({
             id: 1,
             slugId: "required-question",
             isRequired: true,
@@ -340,123 +306,5 @@ describe("withdrawSurveyResponse", () => {
             skipClosedCheck: true,
         });
         expect(transactionMock).not.toHaveBeenCalled();
-    });
-});
-
-describe("validateSurveyAnswer", () => {
-    it("accepts integer free-text answers only when they are whole numbers in range", async () => {
-        const { validateSurveyAnswer } = await surveyModulePromise;
-
-        const question = {
-            id: 1,
-            slugId: "question1",
-            questionType: "free_text" as const,
-            choiceDisplay: "auto" as const,
-            currentContentId: 10,
-            currentSemanticVersion: 1,
-            displayOrder: 0,
-            isRequired: true,
-            isPublicAggregateSuppressionEnabled: false,
-            questionText: "What is your age?",
-            constraints: {
-                type: "free_text" as const,
-                inputMode: "integer" as const,
-                minValue: 1,
-                maxValue: 120,
-            },
-            sourceLanguageCode: "en",
-            sourceLanguageConfidence: 0.99,
-            options: [],
-        };
-
-        expect(
-            validateSurveyAnswer({
-                question,
-                answer: {
-                    questionType: "free_text",
-                    textValueHtml: "34",
-                    textValuePlainText: "34",
-                },
-            }),
-        ).toBe(true);
-
-        expect(
-            validateSurveyAnswer({
-                question,
-                answer: {
-                    questionType: "free_text",
-                    textValueHtml: "34.5",
-                    textValuePlainText: "34.5",
-                },
-            }),
-        ).toBe(false);
-
-        expect(
-            validateSurveyAnswer({
-                question,
-                answer: {
-                    questionType: "free_text",
-                    textValueHtml: "0",
-                    textValuePlainText: "0",
-                },
-            }),
-        ).toBe(false);
-    });
-
-    it("applies rich-text length limits to grapheme clusters", async () => {
-        const { validateSurveyAnswer } = await surveyModulePromise;
-        const question = {
-            id: 1,
-            slugId: "question1",
-            questionType: "free_text" as const,
-            choiceDisplay: "auto" as const,
-            currentContentId: 10,
-            currentSemanticVersion: 1,
-            displayOrder: 0,
-            isRequired: true,
-            isPublicAggregateSuppressionEnabled: false,
-            questionText: "Describe your household",
-            constraints: {
-                type: "free_text" as const,
-                inputMode: "rich_text" as const,
-                maxPlainTextLength: 1,
-                maxHtmlLength: 100,
-            },
-            sourceLanguageCode: "en",
-            sourceLanguageConfidence: 0.99,
-            options: [],
-        };
-
-        expect(
-            validateSurveyAnswer({
-                question,
-                answer: {
-                    questionType: "free_text",
-                    textValueHtml: "<p>👨‍👩‍👧‍👦</p>",
-                    textValuePlainText: "👨‍👩‍👧‍👦",
-                },
-            }),
-        ).toBe(true);
-    });
-
-    it("rejects rich-text answers without visible text", async () => {
-        const { validateSurveyAnswer } = await surveyModulePromise;
-        const question = createFreeTextQuestion({
-            id: 1,
-            slugId: "required-question",
-            isRequired: true,
-            displayOrder: 0,
-        });
-
-        expect(
-            validateSurveyAnswer({
-                question,
-                answer: {
-                    questionType: "free_text",
-                    textValueHtml: "<p>\u200B</p>",
-                    textValuePlainText: "\u200B",
-                },
-            }),
-        ).toBe(false);
     });
 });
