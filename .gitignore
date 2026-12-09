@@ -20,6 +20,7 @@ services/python-bridge/
 
 # User-facing documentation: allowlist published guides.
 /doc/*
+!/doc/README.md
 !/doc/embed.md
 
 # local
