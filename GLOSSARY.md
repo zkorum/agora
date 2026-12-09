@@ -631,7 +631,7 @@ each selected source and all the sources together. It describes the ballots in
 that ranking, not participation in the survey or Mapping as a whole.
 
 - Code: `coverage` on a calculated Plural ranking; `PluralCoverage` is its public TypeScript type. The worker’s `PluralCoverage` is the internal calculation summary.
-- UI: Group coverage (EN). See [coverage notes](doc/quadratic-voting-implementation.md#what-a-coverage-warning-means) for disclosure rules.
+- UI: Group coverage (EN). See the [credit-voting worker guide](services/credit-voting-worker/README.md) for disclosure rules.
 
 ### score (comparisons)
 

@@ -120,8 +120,6 @@ node scripts/stage_coordinated_migration.mjs --write
   classification, storage/restore-journal checks, new-worker rollout and replica
   routing remain separately gated.
 
-Detailed [intent and sequencing](../../../../doc/coordinated-backfill-order.md).
-
 On PostgreSQL 16, Flyway 11.20.3 validated both a fresh installation and a
 populated upgrade from released V0118.2. The upgrade applied the 12 branch
 migrations in order; a second `migrate` had no work. Toggling group labeling

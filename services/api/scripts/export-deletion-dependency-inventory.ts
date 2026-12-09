@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { getTableName, is, SQL } from "drizzle-orm";
 import { getTableConfig, PgDialect, PgTable } from "drizzle-orm/pg-core";
@@ -54,15 +54,17 @@ const inventory = tables
     })
     .sort((first, second) => first.table.localeCompare(second.table));
 
+const outputDirectory = new URL("../../../.local/", import.meta.url);
+await mkdir(outputDirectory, { recursive: true });
 await writeFile(
-    new URL("../../../doc/deletion-dependency-inventory.json", import.meta.url),
+    new URL("deletion-dependency-inventory.json", outputDirectory),
     `${JSON.stringify(
         {
             generatedBy:
                 "services/api/scripts/export-deletion-dependency-inventory.ts",
             schemaSource:
                 "services/shared-backend/src/schema.ts (sync before generating)",
-            note: "Structural inventory only. Semantic copies and lifecycle ownership are reviewed separately in doc/deletion-dependency-contracts.md.",
+            note: "Structural inventory only. Semantic copies and lifecycle ownership require separate review.",
             tables: inventory,
         },
         undefined,

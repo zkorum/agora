@@ -20,6 +20,12 @@ The Vue app calls Fastify through the generated OpenAPI client. The API and work
 
 Read the relevant service README for setup and implementation details. For external library or repository research, check the gitignored `external/<repo>/` under the repository root before fetching from GitHub or searching the web.
 
+## Documentation
+
+Reserve `doc/` for user-facing guides, such as `doc/embed.md`. Add new
+published guides to the `.gitignore` allowlist. Keep agent plans, audits, and
+handoff notes in local, gitignored `AGENTS_<TOPIC>.md` files at the repository root.
+
 ## Domain language and glossary
 
 Read [`GLOSSARY.md`](GLOSSARY.md) before introducing or changing domain terminology.
