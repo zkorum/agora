@@ -267,21 +267,6 @@ describe("architecture", () => {
       "layer",
     ],
     [
-      "src/lib/components/agora/probe.ts",
-      'import "#lib/api/agora/mock/projects.js";',
-      "layer",
-    ],
-    [
-      "src/lib/state/agora/probe.ts",
-      'import "#lib/api/agora/mock/projects.js";',
-      "layer",
-    ],
-    [
-      "src/routes/+page.ts",
-      'import "#lib/api/agora/mock/projects.js";',
-      "layer",
-    ],
-    [
       "src/lib/components/landing/probe.ts",
       'import "$ui/agora/view-types.js";',
       "feature",

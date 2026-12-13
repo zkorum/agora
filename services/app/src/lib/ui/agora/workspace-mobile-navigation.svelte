@@ -12,10 +12,14 @@
 
   let {
     projectsExpanded = $bindable(true),
+    desktopToggle,
     onsettings,
     onlogin,
     ...sidebarProps
-  }: WorkspaceNavigationProps & { projectsExpanded?: boolean } = $props();
+  }: WorkspaceNavigationProps & {
+    projectsExpanded?: boolean;
+    desktopToggle: HTMLElement | null;
+  } = $props();
   let open = $state(false);
   let trigger = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(null);
   let afterClose: ((opener: HTMLElement) => void) | undefined;
@@ -40,13 +44,15 @@
   closeLabel={m.mobile_nav_close()}
   contentProps={{
     onCloseAutoFocus(event: Event) {
-      if (trigger) {
+      // The drawer also closes when its mobile opener becomes display:none.
+      const opener = trigger?.getClientRects().length ? trigger : desktopToggle;
+      if (opener) {
         event.preventDefault();
-        trigger.focus({ preventScroll: true });
+        opener.focus({ preventScroll: true });
         if (afterClose) {
           const action = afterClose;
           afterClose = undefined;
-          action(trigger);
+          action(opener);
         }
       }
     },
@@ -64,6 +70,11 @@
       }}
       bind:projectsExpanded
       mobile
+      oncreateproject={sidebarProps.oncreateproject &&
+        (() => {
+          afterClose = sidebarProps.oncreateproject;
+          open = false;
+        })}
       onsettings={() => {
         afterClose = onsettings;
         open = false;

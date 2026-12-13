@@ -2,6 +2,39 @@ import { expect, test } from "@playwright/test";
 
 import messages from "../messages/en.json" with { type: "json" };
 import { parse, verify } from "@ucans/ucans";
+import { provisionExistingDevice } from "./scenarios/existing-device.js";
+
+test("workspace discovery stays anonymous across reloads and restores an existing guest key", async ({
+  page,
+}) => {
+  const session = "**/api/v1/auth/session";
+  await page.route(session, async (route) => {
+    const header = await route.request().headerValue("authorization");
+    await route.fulfill({
+      json: header
+        ? { kind: "guest", userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9" }
+        : { kind: "visitor" },
+    });
+  });
+  async function sessionHeader(navigate: () => Promise<unknown>) {
+    const response = page.waitForResponse(session);
+    await navigate();
+    return await (await response).request().headerValue("authorization");
+  }
+  const openHistory = () => page.goto("/history");
+  expect(await sessionHeader(openHistory)).toBeNull();
+  expect(await sessionHeader(() => page.reload())).toBeNull();
+  const explicitCheck = page.waitForRequest(
+    "**/api/v1/auth/check-login-status",
+  );
+  await provisionExistingDevice(page);
+  const existing = await (await explicitCheck).headerValue("authorization");
+  const restored = await sessionHeader(openHistory);
+  if (!existing || !restored) throw new Error("Expected signed requests");
+  expect(parse(restored.slice(7)).payload.iss).toBe(
+    parse(existing.slice(7)).payload.iss,
+  );
+});
 
 test("concurrent tabs and a reload keep the device identity but sign each request anew", async ({
   context,
@@ -76,22 +109,9 @@ test("a tab with an open sign-in cannot send a code under another tab's replacem
   context,
 }) => {
   const sent: string[] = [];
-  await context.route("**/api/v1/auth/check-login-status", (route) =>
-    route.fulfill({
-      json: {
-        loggedInStatus: {
-          isKnown: true,
-          isRegistered: true,
-          isLoggedIn: false,
-          userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
-          credentials: {
-            email: "retired@example.org",
-            phone: null,
-            rarimo: null,
-          },
-        },
-      },
-    }),
+  await provisionExistingDevice(page);
+  await context.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({ json: { kind: "signed-out" } }),
   );
   await context.route("**/api/v1/auth/email/authenticate", async (route) => {
     sent.push(route.request().postData() ?? "");

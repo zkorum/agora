@@ -5,6 +5,7 @@
     formatExactTime,
     formatRelativeTime,
   } from "$logic/shared/relative-time.js";
+  import Button from "$ui/shared/button.svelte";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Icon from "$ui/shared/icon.svelte";
@@ -16,6 +17,7 @@
   let {
     title,
     href,
+    dialog,
     leading,
     excerpt,
     detail,
@@ -52,8 +54,26 @@
         ></span>
         <span class="sr-only">{m.notification_unread()}</span>
       {/if}
-      {#if href}<CollectionPrimaryLink {href}>{title}</CollectionPrimaryLink
-        >{:else}{title}{/if}
+      {#if href}
+        <CollectionPrimaryLink {href}>{title}</CollectionPrimaryLink>
+      {:else if dialog}
+        <Button
+          variant="unstyled"
+          data-notification-row={dialog.row}
+          aria-haspopup="dialog"
+          onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
+            dialog.open(event.currentTarget);
+          }}
+          class="
+            cursor-pointer rounded-sm text-start font-semibold wrap-anywhere
+            after:absolute after:inset-0
+            hover:underline
+            focus-visible:outline-2 focus-visible:outline-primary-base
+          ">{title}</Button
+        >
+      {:else}
+        {title}
+      {/if}
     </h2>
     {#if excerpt}
       <ExpandableText class="text-sm text-ink-dark" text={excerpt} lines={3} />

@@ -1,7 +1,5 @@
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
     organizationTable,
@@ -11,44 +9,26 @@ import {
 } from "../src/shared-backend/schema.js";
 import { getOrCreateDefaultProjectForOrganization } from "../src/service/projectAccess.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 const NOW = new Date("2026-08-26T12:00:00.000Z");
 
 describe("default project provisioning", () => {
-    let container: StartedTestContainer;
-    let sqlClient: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
     let organizationId: number;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        sqlClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 8,
-        });
-        db = drizzle({ client: sqlClient });
+        const { client } = await pg.start({ max: 8 });
+        db = drizzle({ client });
         await db.execute(
             sql.raw(readDbFixtureSql("default-project-provisioning.sql")),
         );
     }, 120_000);
 
-    afterAll(async () => {
-        await sqlClient?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await db.delete(projectOrganizationOwnershipTable);

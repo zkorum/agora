@@ -27,7 +27,8 @@ conversation. The follow-up owns its copies and retains credit to the source.
 ### duplicate
 
 Start an independent, same-type conversation draft from the settings and
-organizer seed content of a draft or published conversation.
+organizer seed content of a draft or published conversation. Content adopted
+as a seed from a linked conversation is copied without its source relationship.
 
 - UI: Duplicate (EN).
 
@@ -38,6 +39,13 @@ analysis of voting patterns.
 
 - Other code names: `mapping`.
 - UI: Mapping (EN).
+
+### votingPresentation
+
+How a Mapping conversation presents statements for voting: `list` or
+`one_at_a_time`. This is independent of the order in which statements appear.
+
+- UI: List view (also All at once in Setup) / One at a time (EN).
 
 ### gathering
 
@@ -84,6 +92,16 @@ another entity type or necessarily AI-generated content.
 
 - UI: seed statement (EN); Seed on moderation cards.
 
+### draftSeedSlugId
+
+The immutable identifier of a seed statement in a saved Mapping draft. The
+published opinion created from it has a separate `opinionSlugId`.
+
+### draftSeedItemSlugId
+
+The immutable identifier of an organizer seed item in a saved Prioritizing
+draft. The published item has its own identity.
+
 ### seedItem
 
 An organizer-supplied prioritization item used as seed content, rather than
@@ -107,6 +125,38 @@ does not itself publish an opinion/item, and this is not a generic name for
 participant content awaiting moderation.
 
 - UI: AI suggestions (EN); suggestion within this AI-authoring context.
+
+### preModeration
+
+Facilitator review of a participant's proposed contribution before it is
+published. It is distinct from moderation of content already published.
+
+- UI setting: Approval before publication (EN).
+
+### contributionSubmission
+
+A proposed contribution or revision sent for pre-moderation. It does not
+represent a ballot, vote or survey answer.
+
+### opinionSubmission
+
+A Mapping submission proposing a new opinion or a revision to a published one.
+
+### prioritizationItemSubmission
+
+A submission proposing a new prioritization item or a revision to a published
+one in an activity that accepts participant items.
+
+### gatheringResponseSubmission
+
+A submission proposing a complete Gathering response or a revision to a
+published response.
+
+### submissionStatus
+
+The state of a contribution submission: `pending`, `approved`, `rejected` or
+`withdrawn`. Moderation History shows rejected submissions alongside moved
+contributions, but only the latter were published for participation.
 
 ## Prioritization, comparison methods and rankings
 
@@ -405,10 +455,18 @@ An [organization](#organization) automatically provisioned for a user, with that
 user as its initial Admin. It has its own organization ID even when its display
 name matches the user’s username.
 
+### organizationHandle
+
+The organization's unique public address in Svelte. Its spelling is the URL
+segment, including underscores. It is separate from the display name, an
+account's username, and the legacy organization slug used by Vue.
+
 ### project
 
 A grouping of related conversations administered through owning organizations.
-Internal default projects can also back the “No project” publishing option.
+Every Svelte activity belongs to a project, including activities in an
+auto-provisioned project. Vue's legacy “No project” option uses those same
+project records.
 
 - UI: project (EN).
 
@@ -429,6 +487,12 @@ application management permissions.
 
 - UI: Project Owners, Sponsors and Partners (EN). The public `project_owner`
   attribution role is distinct from administrative ownership.
+
+### projectOwnershipInvitation
+
+An offer from a project's owning organization to another Agora organization
+to become a co-owner of the same project. Accepting it grants ownership to the
+organization, not membership to the person acting on its behalf.
 
 ### projectContact
 
@@ -486,6 +550,11 @@ member of one organization or a site moderator.
 An unpublished creation draft, distinct from an existing conversation and from
 unsaved edits to a participant's response.
 
+### draftSlugId
+
+The stable private address of a conversation draft. It is distinct from the
+published conversation's `conversationSlugId`.
+
 ### published conversation
 
 A conversation created for access through its participation flow. Publication
@@ -503,23 +572,48 @@ conversation has been closed.
 
 ### directoryVisibility
 
-Whether an organization or project is listed or unlisted in public directory
-surfaces. Unlisted is not a universal promise of either link access or private
-access across resource types.
+Whether an organization or project is `listed` or `unlisted` in public
+directories. An unlisted project stays accessible through its
+[invitation link](#projectslugid).
 
-- Project UI: Listed in Explore (EN); Publish is the action that lists a project.
+- UI: Listed in Explore (EN, project); Référencé dans Explorer (FR).
+  “Publish project” lists the project, distinct from publishing a conversation.
+
+### projectSlugId
+
+The permanent random identifier used for a project's invitation link. It is
+separate from the internal `projectId` and the public project slug. Anyone
+with the invitation link can open the participant project overview.
+
+### projectManagementSlugId
+
+The stable identifier for a project's private management address. It carries no
+participant invitation or management permission.
+
+### publicSlug (project)
+
+The facilitator-chosen address of a listed project. A project can change its
+public slug without changing its identity or its permanent invitation link.
 
 ### isIndexed
 
-Whether a conversation is eligible for indexed public discovery. Turning it off
-does not make the content confidential, change participation requirements, or
-determine its project's `directoryVisibility`.
+A conversation's saved preference for public discovery, distinct from its
+project's `directoryVisibility` and its own `participationMode`.
 
-- Project discovery rule: an unlisted project cannot have listed conversations.
-  A listed project may contain unlisted conversations.
-- Current UI: Link available by invitation (EN, participant project page);
-  Public / Private (EN, conversation visibility selector). “Private” here means
-  unindexed, not access restricted.
+- Other code names: `isPrivate` (inverse in legacy Vue creation and edit forms).
+- UI: Show this activity in discovery (EN, Activity Settings); Public / Private
+  (EN, legacy Vue). “Private” means unindexed, not access restricted.
+
+### effectiveConversationIndexing
+
+Whether a published conversation is discoverable through its project. This
+requires both a listed project and `isIndexed` set to true; unlisting the
+project does not change the saved preference.
+
+- Other code names: `isIndexed` (participant project card DTO, effective value);
+  `invitationOnly` (inverse on the Svelte card).
+- UI: Link available by invitation (EN, participant project page); Lien
+  disponible sur invitation (FR).
 
 ### opinionModeration
 
@@ -587,6 +681,8 @@ currently eligible inputs.
 - UI: Closing inputs / Live inputs (EN).
 - **Requested mode** is the facilitator's choice; **served mode** is the mode
   that produced the result currently shown.
+- A Mapping's **default for future closes** is captured when the activity
+  closes. It is separate from the mode a particular close requests or serves.
 
 ### participantIndex (retained analysis inputs)
 
@@ -760,6 +856,10 @@ nor determines whether the original or a translation is ultimately shown.
 Whether a content block shows its original or translated version. This is
 separate from language selection; understood source languages and translation
 availability influence the initial mode.
+
+For project content, `original` display mode can show a manual localization,
+a separately authored language variant. The authored original is the base
+text that a facilitator opens for editing.
 
 ### multilingualSetting
 

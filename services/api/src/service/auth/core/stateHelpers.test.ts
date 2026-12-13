@@ -123,20 +123,8 @@ describe("verified credential authentication", () => {
                 credentialOwner:
                     credentialOwnerId === undefined
                         ? undefined
-                        : { userId: credentialOwnerId, isDeleted: false },
+                        : { userId: credentialOwnerId },
             }),
         ).toEqual(expected);
     });
-
-    it.each(Object.values(devices))(
-        "never treats a reserved deleted identity as a normal login or merge ($isKnown/$isRegistered)",
-        (deviceStatus) => {
-            expect(
-                determineAuthType({
-                    deviceStatus,
-                    credentialOwner: { userId: "pending", isDeleted: true },
-                }),
-            ).toEqual({ type: "restore_deleted", userId: "pending" });
-        },
-    );
 });

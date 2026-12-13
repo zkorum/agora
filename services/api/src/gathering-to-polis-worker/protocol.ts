@@ -97,19 +97,30 @@ export type GenerationProvider = (turn: ModelTurn) => Promise<unknown>;
 // Includes serialized labels and escaping. The adapter also bounds the full
 // message history, including rereads, and reserves model output separately.
 export const inputBudgetBytes = 48_000;
+
+// Use the same packing boundary for streamed inputs, writer groups and
+// their incremental cost estimate. A large singleton can still fit the
+// provider's full serialized-turn limit.
+export function createBatchSizer() {
+    let bytes = 2;
+    return (item: unknown) => {
+        const size = Buffer.byteLength(JSON.stringify(item)) + 1;
+        const startsGroup = bytes === 2 || bytes + size > inputBudgetBytes;
+        bytes = (startsGroup ? 2 : bytes) + size;
+        return startsGroup;
+    };
+}
+
 export function groupsWithinBudget<T>(items: T[]) {
     const groups: T[][] = [];
     let group: T[] = [];
-    let bytes = 2;
+    const startsGroup = createBatchSizer();
     for (const item of items) {
-        const size = Buffer.byteLength(JSON.stringify(item)) + 1;
-        if (group.length && bytes + size > inputBudgetBytes) {
+        if (startsGroup(item) && group.length) {
             groups.push(group);
             group = [];
-            bytes = 2;
         }
         group.push(item);
-        bytes += size;
     }
     if (group.length) groups.push(group);
     return groups;

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import { readObservation } from "$logic/agora/observation.js";
   import type {
@@ -18,6 +20,7 @@
   import VoteLegend from "./vote-legend.svelte";
   let {
     participant,
+    readOpinion,
     snapshot,
     opinionsById,
     candidate,
@@ -27,9 +30,10 @@
     onviewsurvey,
   }: {
     participant: boolean;
-    snapshot: PolisAnalysisSnapshot;
+    readOpinion?: Snippet<[PolisOpinion, Snippet<[string]>]>;
+    snapshot: Pick<PolisAnalysisSnapshot, "participantCount">;
     opinionsById: ReadonlyMap<string, PolisOpinion>;
-    candidate: PolisGroupCandidate | undefined;
+    candidate: Pick<PolisGroupCandidate, "groups" | "myGroupId"> | undefined;
     mode: "summary" | "me" | "groups";
     selected: string | undefined;
     onselect: (id: string) => void;
@@ -128,6 +132,7 @@
       {#each stance.opinions as opinion (opinion.id)}
         <OpinionResult
           {participant}
+          {readOpinion}
           {opinion}
           {groups}
           total={snapshot.participantCount}
@@ -196,6 +201,7 @@
           {#each representatives as opinion (opinion.id)}
             <OpinionResult
               {participant}
+              {readOpinion}
               {opinion}
               {groups}
               total={snapshot.participantCount}

@@ -33,7 +33,11 @@ import { createRankingItems, nativeRankingItemContent } from "./rankingItem.js";
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import { lockRankingScoringConfig } from "./comparison.js";
 import type { RankingItemContentSource } from "./contentTranslation.js";
-import { rankingSeedHasVotes } from "./seedOpinionEditability.js";
+import {
+    mappingSeedSourceCondition,
+    rankingSeedHasVotes,
+    type MappingSeedScope,
+} from "./seedOpinionEditability.js";
 import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import { queueComparisonItemsUpdatedEvent } from "./realtimeEventOutbox.js";
 const LANGUAGE_DETECTION_BATCH_SIZE = 5;
@@ -82,7 +86,7 @@ export async function appendConversationSeedOpinions({
     now,
 }: {
     db: PostgresTransaction;
-    opinions: readonly NormalizedUserRichText[];
+    opinions: readonly (NormalizedUserRichText & { itemSlugId?: string })[];
     conversation: {
         id: number;
         slugId: string;
@@ -109,6 +113,7 @@ export async function appendConversationSeedOpinions({
     // Bound provider concurrency and resolve languages before the sequential persistence loop.
     // Prepared content is reused by both persisters instead of sanitizing/detecting it again.
     const prepared: (NormalizedUserRichText & {
+        itemSlugId?: string;
         sourceLanguageMetadata: ContentLanguageMetadata;
     })[] = [];
     for (
@@ -139,6 +144,7 @@ export async function appendConversationSeedOpinions({
             authorId: userId,
             isSeed: true,
             items: prepared.map((content) => ({
+                slugId: content.itemSlugId,
                 normalizedContent: nativeRankingItemContent({
                     document: {
                         content: content.html,
@@ -215,11 +221,13 @@ export async function fetchConversationSeedOpinions({
     conversationId,
     conversationType,
     externalSourceManaged = false,
+    mappingSeedScope = "legacy_edit",
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
     conversationType: ConversationType;
     externalSourceManaged?: boolean;
+    mappingSeedScope?: MappingSeedScope;
 }): Promise<EditableSeedOpinion[]> {
     if (conversationType === "gathering") return [];
     if (conversationType === "prioritizing") {
@@ -299,7 +307,7 @@ export async function fetchConversationSeedOpinions({
                 eq(opinionTable.conversationId, conversationId),
                 eq(opinionTable.isSeed, true),
                 isNotNull(opinionTable.currentContentId),
-                eq(userTable.isDeleted, false),
+                mappingSeedSourceCondition(mappingSeedScope),
             ),
         )
         .orderBy(asc(opinionTable.id));

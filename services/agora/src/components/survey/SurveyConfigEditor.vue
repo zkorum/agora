@@ -273,7 +273,7 @@
         </div>
       </div>
 
-      <div v-if="showActions" class="survey-config-editor__actions">
+      <div class="survey-config-editor__actions">
         <q-btn
           flat
           no-caps
@@ -441,7 +441,6 @@ interface Props {
   texts: SurveyConfigEditorTexts;
   displayLanguage: string;
   bodyCard?: boolean;
-  showActions?: boolean;
   showValidationErrors?: boolean;
   originalSurveyConfig?: SurveyConfig | null;
   readOnly?: boolean;
@@ -449,7 +448,6 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   bodyCard: false,
-  showActions: true,
   showValidationErrors: false,
   originalSurveyConfig: null,
   readOnly: false,

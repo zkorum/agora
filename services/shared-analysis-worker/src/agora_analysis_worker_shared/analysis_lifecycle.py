@@ -281,6 +281,7 @@ def finalize_closed_analysis(session: Session, *, conversation_ids: list[int]) -
             Conversation.id,
             Conversation.closing_target_revision,
             Conversation.vote_buffer_epoch,
+            Conversation.closing_analysis_uses_live_inputs,
             PolisConversationConfig.analysis_data_generation,
         )
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
@@ -369,3 +370,11 @@ def finalize_closed_analysis(session: Session, *, conversation_ids: list[int]) -
             for spec_id, view_id in view_by_spec.items()
         )
         session.flush()
+        if state.closing_analysis_uses_live_inputs:
+            # Seal the Closing checkpoint before selecting the complete live frame.
+            close.selected_input_mode = AnalysisInputMode.live
+            close.served_input_mode = AnalysisInputMode.live
+            close.requested_result_revision = state.analysis_data_generation
+            close.served_result_revision = state.analysis_data_generation
+            close.selection_revision = 1
+            session.flush()

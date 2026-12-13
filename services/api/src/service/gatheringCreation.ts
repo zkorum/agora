@@ -205,7 +205,8 @@ export async function prepareGatheringCreation({
         if (!access.canEdit)
             throw httpErrors.forbidden("Source Gathering management required");
         if (
-            input.gatheringMode === "amend" &&
+            (input.gatheringMode === "amend" ||
+                source.communityResultsVisibility !== null) &&
             source.config.responseVisibility === "facilitators" &&
             input.responseVisibility === "everyone"
         ) {

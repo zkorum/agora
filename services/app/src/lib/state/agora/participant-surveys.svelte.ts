@@ -76,8 +76,7 @@ function retainsDraft({
   );
 }
 
-/** Private to one workspace/account. Neither drafts nor submitted options
- * enter browser storage, the URL, the shared preview or the API. */
+/** Practice survey answers and drafts live only in this Preview. */
 export function createParticipantSurveys() {
   const entries = new SvelteMap<string, Stage>();
   let visit = $state.raw<

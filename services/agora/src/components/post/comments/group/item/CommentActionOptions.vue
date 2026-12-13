@@ -120,17 +120,6 @@ async function reportContentCallback() {
   }
 }
 
-async function openUserReportsCallback() {
-  await router.push({
-    name: "/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]",
-    params: {
-      reportType: "opinion",
-      opinionSlugId: props.commentItem.opinionSlugId,
-      conversationSlugId: props.postSlugId,
-    },
-  });
-}
-
 function shareOpinionCallback() {
   const sharePostUrl = getOpinionShareUrl({
     conversationSlugId: props.postSlugId,
@@ -190,7 +179,6 @@ function optionButtonClicked() {
       reportCommentCallback: () => {
         void reportContentCallback();
       },
-      openUserReportsCallback,
       moderateCommentCallback,
       shareOpinionCallback,
       edit,

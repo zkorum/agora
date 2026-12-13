@@ -8,10 +8,7 @@
   import { surveyObservations } from "$logic/agora/survey-observations.js";
   import SurveyQuestionResults from "$ui/agora/survey-question-results.svelte";
 
-  import ContextContent from "./context-content.svelte";
-  import { groupFilter } from "./group-filter.js";
-  import OpinionGroupCaption from "./opinion-group-caption.svelte";
-  import OpinionGroupMapAndCaption from "./opinion-group-map-and-caption.svelte";
+  import SurveyGroupSelector from "./survey-group-selector.svelte";
 
   let {
     snapshot,
@@ -26,15 +23,7 @@
     visibility: SurveyVisibility;
     onselect: (id: string | undefined) => void;
   } = $props();
-  const groups = $derived(candidate?.groups ?? []);
-  const group = $derived(groups.find((g) => g.id === selected));
-  const filter = $derived(
-    groupFilter({
-      groups,
-      selected: group?.id,
-      all: m.polis_analysis_all_groups(),
-    }),
-  );
+  const group = $derived(candidate?.groups.find((g) => g.id === selected));
   const results = $derived(
     surveyObservations({ survey: snapshot.survey, group, visibility }),
   );
@@ -47,38 +36,15 @@
   />
 {/snippet}
 
-{#if results.length && groups.length}
-  <p class="text-base text-ink-base">{m.polis_analysis_survey_help()}</p>
-  <OpinionGroupMapAndCaption
-    {groups}
-    total={snapshot.participantCount}
-    selected={group?.id}
-    myGroupId={candidate?.myGroupId}
-    allowAll
-    label={m.polis_analysis_survey_map()}
+{#if results.length && candidate?.groups.length}
+  <SurveyGroupSelector
+    {candidate}
+    participantCount={snapshot.participantCount}
+    {group}
     {onselect}
   >
-    {#if group}
-      <OpinionGroupCaption {group} total={snapshot.participantCount} />
-    {:else}
-      <div class="min-w-0 space-y-2">
-        <h3 class="text-lg font-semibold">{m.polis_analysis_all_groups()}</h3>
-        <p class="max-w-prose text-base wrap-anywhere text-ink-base"
-          >{m.polis_analysis_survey_all_description()}</p
-        >
-      </div>
-    {/if}
-  </OpinionGroupMapAndCaption>
-  <ContextContent
-    items={filter.options}
-    selected={filter.value}
-    label={m.polis_analysis_survey_filter()}
-    onchange={(v: string) => {
-      onselect(filter.idFor(v));
-    }}
-  >
     {@render questions()}
-  </ContextContent>
+  </SurveyGroupSelector>
 {:else}
   {@render questions()}
 {/if}

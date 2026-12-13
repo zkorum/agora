@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { type Snippet, tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
 
   import Button from "./button.svelte";
   import ContextualHelpButton from "./contextual-help-button.svelte";
   import Dialog from "./dialog.svelte";
+  import { getDialogHelp } from "./dialog-help.js";
   import type { DialogProps } from "./view-types.js";
 
   let {
@@ -25,25 +26,74 @@
     showMobileTriggerLabel?: boolean;
     contextual?: boolean;
     presentation?:
-      { kind: "standard" | "index" } | { kind: "preview"; back: Snippet };
+      | { kind: "standard" | "index" }
+      | { kind: "preview"; back: Snippet; onback: () => void };
   } = $props();
+  const showHelp = getDialogHelp();
   const dialogId = $props.id();
   let trigger = $state.raw<HTMLElement | null>(null);
   let contentRef = $state.raw<HTMLElement | null>(null);
   const triggerProps = $derived({
     disabled,
-    "aria-haspopup": "dialog" as const,
+    "aria-haspopup": showHelp ? undefined : ("dialog" as const),
     "aria-expanded": open,
     "aria-controls": open ? dialogId : undefined,
     onclick: () => (open = true),
   });
+
+  async function restoreTrigger() {
+    await tick();
+    if (trigger?.isConnected && !disabled)
+      trigger.focus({ preventScroll: true });
+  }
+
+  function registerPage() {
+    if (!showHelp || !open) return;
+    const hide = showHelp({
+      id: dialogId,
+      get title() {
+        return title;
+      },
+      get description() {
+        return description;
+      },
+      body,
+      get back() {
+        return presentation.kind === "preview" ? presentation.back : undefined;
+      },
+      get footer() {
+        return presentation.kind === "standard" ? done : undefined;
+      },
+      dismiss() {
+        if (presentation.kind === "preview") presentation.onback();
+        else open = false;
+      },
+    });
+    return () => {
+      hide();
+      void restoreTrigger();
+    };
+  }
+  $effect(registerPage);
 </script>
+
+{#snippet body()}
+  {#if contextual}
+    <div
+      class="grid min-w-0 gap-3 text-base/relaxed wrap-anywhere text-ink-base"
+    >
+      {@render children()}
+    </div>
+  {:else}
+    {@render children()}
+  {/if}
+{/snippet}
 
 {#snippet done()}
   <Button
     variant="solid"
     size="control"
-    class="min-h-11"
+    class="min-h-11 max-w-full min-w-0 wrap-anywhere whitespace-normal"
     onclick={() => (open = false)}
   >
     {m.help_dialog_done()}
@@ -82,44 +132,34 @@
     >
   </Button>
 {/if}
-<Dialog
-  variant={presentation.kind === "preview" ? "preview" : "help"}
-  wide={!contextual && presentation.kind === "standard"}
-  backAction={presentation.kind === "preview" ? presentation.back : undefined}
-  footer={presentation.kind === "standard" ? done : undefined}
-  {title}
-  {description}
-  {dir}
-  footerInset="action"
-  bind:open
-  closeLabel={m.workspace_dialog_close()}
-  contentProps={{
-    id: dialogId,
-    onCloseAutoFocus: (event: Event) => {
-      if (trigger?.isConnected && !disabled) {
+{#if !showHelp}
+  <Dialog
+    variant={presentation.kind === "preview" ? "preview" : "help"}
+    wide={!contextual && presentation.kind === "standard"}
+    backAction={presentation.kind === "preview" ? presentation.back : undefined}
+    footer={presentation.kind === "standard" ? done : undefined}
+    {title}
+    {description}
+    {dir}
+    footerInset="action"
+    bind:open
+    closeLabel={m.workspace_dialog_close()}
+    contentProps={{
+      id: dialogId,
+      onCloseAutoFocus: (event: Event) => {
+        if (trigger?.isConnected && !disabled) {
+          event.preventDefault();
+          trigger.focus({ preventScroll: true });
+        }
+      },
+      onOpenAutoFocus: (event: Event) => {
+        if (!contentRef) return;
         event.preventDefault();
-        trigger.focus({ preventScroll: true });
-      }
-    },
-    onOpenAutoFocus: (event: Event) => {
-      if (!contentRef) return;
-      event.preventDefault();
-      contentRef.focus({ preventScroll: true });
-    },
-  }}
-  bind:contentRef
->
-  {#if open}
-    {#if contextual}
-      <div
-        class="
-          grid min-w-0 gap-3 text-base/relaxed wrap-anywhere text-ink-base
-        "
-      >
-        {@render children()}
-      </div>
-    {:else}
-      {@render children()}
-    {/if}
-  {/if}
-</Dialog>
+        contentRef.focus({ preventScroll: true });
+      },
+    }}
+    bind:contentRef
+  >
+    {#if open}{@render body()}{/if}
+  </Dialog>
+{/if}

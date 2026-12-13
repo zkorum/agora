@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+
+  import { createPracticeConversationExports } from "#lib/api/agora/practice/conversation-exports.js";
   import * as m from "#lib/paraglide/messages.js";
   import { createParticipantOnboarding } from "$state/agora/participant-onboarding.js";
 
   import ActivityPreviewGathering from "./activity-preview-gathering.svelte";
   import type { ActivityPreviewInput } from "./activity-preview-input.js";
   import ActivityPreviewVoting from "./activity-preview-voting.svelte";
+  import ConversationExportDialog from "./conversation-export-dialog.svelte";
   import { createParticipantActionTrigger } from "./participant-action-trigger.js";
   import ParticipantActivityLayout from "./participant-activity-layout.svelte";
   import ParticipantReportSurveyActions from "./participant-report-survey-actions.svelte";
@@ -21,13 +25,15 @@
     description,
     activity,
     participationMode,
+    preModerationEnabled,
     activitySurvey,
+    activitySurveyDisplays,
     activityEmailUpdates,
     closed,
     dir,
   }: ActivityPreviewInput = $props();
   const id = $props.id();
-  const onboarding = createParticipantOnboarding({ accountStatus: "visitor" });
+  const onboarding = createParticipantOnboarding();
   const flow = $derived(
     onboarding.surveys({
       project: { projectSlug: project.projectSlug, survey: project.survey },
@@ -70,6 +76,15 @@
     },
   };
   const actionTrigger = createParticipantActionTrigger();
+  const previewCache = new QueryClient();
+  const practiceExports = $derived(
+    activity.kind !== "gathering" && activity.participation.kind === "polis"
+      ? createPracticeConversationExports({
+          conversationId: id,
+          hasOpinions: activity.statements.length > 0,
+        })
+      : undefined,
+  );
   function allowParticipation(
     trigger?: HTMLElement | null,
     resume?: () => void,
@@ -101,7 +116,6 @@
   {description}
   status={closed ? "closed" : "open"}
   activity={activity.participation}
-  creditsSource="preview"
   capture={(event: MouseEvent) => {
     actionTrigger.capture(onboardingRequired ? event : undefined);
   }}
@@ -109,9 +123,12 @@
   {#if activity.kind === "gathering"}
     <section aria-label={m.app_nav_participate()} class="min-w-0">
       <ActivityPreviewGathering
+        {preModerationEnabled}
         participation={activity.participation}
         format={activity.format}
         publicResponses={activity.publicResponses}
+        collectionRestriction={activity.collectionRestriction}
+        surveyReport={activity.surveyReport}
         {closed}
         {allowParticipation}
         {hasConfiguredSurvey}
@@ -120,7 +137,10 @@
     </section>
   {:else}
     <ActivityPreviewVoting
+      {preModerationEnabled}
+      publishedAnalysis={activity.publishedAnalysis}
       rankingOptions={activity.rankingOptions}
+      showQvCreditBalance={activity.showQvCreditBalance}
       participation={activity.participation}
       {participationMode}
       statements={activity.statements}
@@ -133,16 +153,28 @@
       {activitySurvey}
       surveyActions={showSurveyActions ? surveyActions : undefined}
       {onboardingRequired}
-    />
+    >
+      {#snippet exportAction()}
+        {#if practiceExports}
+          <QueryClientProvider client={previewCache}>
+            <ConversationExportDialog
+              source={practiceExports}
+              activityTitle={title}
+            />
+          </QueryClientProvider>
+        {/if}
+      {/snippet}
+    </ActivityPreviewVoting>
   {/if}
   <ParticipantSurvey
+    {activitySurveyDisplays}
     bind:this={surveyDialog}
     {flow}
     {dir}
     {navigation}
     activityOpen={!closed}
     {step}
-    onverified={onboarding.confirmMockVerification}
+    onverified={onboarding.confirmVerification}
     focusAfterFinish={() =>
       document
         .getElementById(`${id}-survey-actions`)

@@ -13,8 +13,12 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
+    conversationLinkTable,
     conversationParticipantTable,
     conversationTable,
+    projectTable,
+    projectContentTable,
+    qvLiveStatsTable,
     qvConfigTable,
     deviceTable,
     qvAllocationTable,
@@ -33,6 +37,10 @@ import {
     checkConversationParticipationWithDeviceStatus,
 } from "./participationGate.js";
 import { withQvItemSetForResponseSave } from "./qvParticipation.js";
+import {
+    activeProjectContent,
+    publishedConversation,
+} from "./participantConversationAccess.js";
 import {
     buildQvAllocationItemsQuery,
     buildQvCommandReceiptQuery,
@@ -145,13 +153,24 @@ async function lockConversation({
         .select({
             id: conversationTable.id,
             configId: conversationTable.creditVotingConfigId,
+            visibility: conversationTable.communityResultsVisibility,
             contentId: conversationTable.currentContentId,
             isClosed: conversationTable.isClosed,
             prioritizationType: conversationTable.prioritizationType,
         })
         .from(conversationTable)
-        .where(eq(conversationTable.slugId, conversationSlugId))
-        .for("share");
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(projectContentTable, activeProjectContent)
+        .where(
+            and(
+                eq(conversationTable.slugId, conversationSlugId),
+                publishedConversation,
+            ),
+        )
+        .for("share", { of: [conversationTable, projectTable] });
     const row = rows.at(0);
     if (row?.contentId == null)
         throw httpErrors.notFound("Conversation not found");
@@ -194,13 +213,15 @@ export async function loadQvSession({
     didWrite,
     now,
     displayPreferences,
+    ballot,
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
     didWrite: string | undefined;
     now: Date;
     displayPreferences: RankingItemDisplayPreferences;
-}): Promise<z.infer<typeof Dto.qvLoadResponse>> {
+    ballot?: z.infer<typeof Dto.qvBallotReadRequest>;
+}): Promise<z.infer<typeof Dto.qvBallotReadResponse>> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         const identity =
             didWrite === undefined
@@ -217,8 +238,16 @@ export async function loadQvSession({
                 : identity?.userId;
         const conversation = await lockConversation({ tx, conversationSlugId });
         const configs = await tx
-            .select()
+            .select({
+                statementSetRevision: qvConfigTable.statementSetRevision,
+                allowOpposition: qvConfigTable.allowOpposition,
+                linkedSourceType: conversationLinkTable.sourceTypeAtPublish,
+            })
             .from(qvConfigTable)
+            .leftJoin(
+                conversationLinkTable,
+                eq(conversationLinkTable.targetConversationId, conversation.id),
+            )
             .where(eq(qvConfigTable.id, conversation.configId));
         const config = configs.at(0);
         if (config === undefined)
@@ -233,6 +262,36 @@ export async function loadQvSession({
                           conversationId: conversation.id,
                       })
                   ).at(0);
+        // Check the command on the owner's root, even after a later replacement.
+        const receipt =
+            response && ballot?.commandId
+                ? (
+                      await buildQvCommandReceiptQuery({
+                          db: tx,
+                          responseId: response.id,
+                          commandId: ballot.commandId,
+                      })
+                  ).at(0)
+                : undefined;
+        const stats =
+            ballot &&
+            !conversation.isClosed &&
+            conversation.visibility !== "facilitators_only"
+                ? (
+                      await tx
+                          .select({
+                              count: qvLiveStatsTable.participantCount,
+                              refreshedAt: qvLiveStatsTable.refreshedAt,
+                          })
+                          .from(qvLiveStatsTable)
+                          .where(
+                              eq(
+                                  qvLiveStatsTable.conversationId,
+                                  conversation.id,
+                              ),
+                          )
+                  ).at(0)
+                : undefined;
         // The lifecycle lock makes revision, exact item versions and private baseline one coherent snapshot.
         const sources = await buildQvItemSourcesQuery({
             db: tx,
@@ -251,6 +310,9 @@ export async function loadQvSession({
             });
         return {
             viewerId: userId,
+            linkedGathering: config.linkedSourceType === "gathering",
+            ...(receipt && { confirmedRevision: receipt.resultRevision }),
+            ...(stats?.refreshedAt && { participantCount: stats.count }),
             statementSetRevision: config.statementSetRevision,
             allowOpposition: config.allowOpposition,
             isClosed: conversation.isClosed,
@@ -275,10 +337,12 @@ async function lockResponse({
     tx,
     userId,
     conversationId,
+    action,
 }: {
     tx: PostgresTransaction;
     userId: string;
     conversationId: number;
+    action: PreparedCommand["action"];
 }) {
     const existing = (
         await tx
@@ -307,6 +371,7 @@ async function lockResponse({
             throw httpErrors.conflict("Response unavailable");
         return existing;
     }
+    if (action === "withdraw") reject("response_conflict");
     await tx
         .insert(conversationParticipantTable)
         .values({ userId, conversationId })
@@ -386,7 +451,12 @@ async function persistCommand({
     now: Date;
     requireReceipt: boolean;
 }): Promise<SavedResponse> {
-    const response = await lockResponse({ tx, userId, conversationId });
+    const response = await lockResponse({
+        tx,
+        userId,
+        conversationId,
+        action: command.action,
+    });
     const hash = requestHash(command);
     const previousCommands = await buildQvCommandReceiptQuery({
         db: tx,
@@ -403,6 +473,8 @@ async function persistCommand({
         });
     }
     if (requireReceipt) reject("identity_conflict");
+    if (command.action === "withdraw" && response.currentVersionId === null)
+        reject("response_conflict");
     if (response.revision !== command.request.expectedResponseRevision)
         reject("response_conflict");
     let versionId: string | null = null;
@@ -519,10 +591,14 @@ export async function clearClosedQvBallot({
     tx,
     userId,
     conversationId,
+    request,
+    now,
 }: {
     tx: PostgresTransaction;
     userId: string;
     conversationId: number;
+    request: z.infer<typeof Dto.closedVoteWithdrawalRequest>;
+    now: Date;
 }): Promise<boolean> {
     const responses = await buildQvOwnerResponseQuery({
         db: tx,
@@ -530,6 +606,41 @@ export async function clearClosedQvBallot({
         conversationId,
     }).for("update", { of: qvResponseTable });
     const response = responses.at(0);
+    const command = request.qvCommand;
+    if (command) {
+        if (!response) throw httpErrors.conflict("Ballot unavailable");
+        const hash = createHash("sha256")
+            .update(
+                JSON.stringify({
+                    action: "withdraw_closed",
+                    closeEpoch: request.closeEpoch,
+                    expectedResponseRevision: command.expectedResponseRevision,
+                }),
+            )
+            .digest("hex");
+        const previous = (
+            await buildQvCommandReceiptQuery({
+                db: tx,
+                responseId: response.id,
+                commandId: command.commandId,
+            })
+        ).at(0);
+        if (previous?.requestHash === hash) return false;
+        if (
+            previous ||
+            !response.versionId ||
+            response.revision !== command.expectedResponseRevision
+        )
+            throw httpErrors.conflict("Ballot changed");
+        await tx.insert(qvResponseCommandTable).values({
+            responseId: response.id,
+            commandId: command.commandId,
+            requestHash: hash,
+            resultRevision: response.revision + 1,
+            resultVersionId: null,
+            createdAt: now,
+        });
+    }
     if (response?.versionId == null) return false;
     await setQvResponseVersion({
         tx,
@@ -573,6 +684,8 @@ async function mutateQvResponse({
                 });
                 // Only unknown devices need an initial admission to register a
                 // guest. Known viewers run admission once, under lifecycle locks.
+                if (!observedIdentity.isKnown && command.action === "withdraw")
+                    reject("identity_conflict");
                 const initial = observedIdentity.isKnown
                     ? undefined
                     : await checkConversationParticipation(admissionContext);
@@ -610,14 +723,22 @@ async function mutateQvResponse({
                     tx,
                     conversationSlugId: command.request.conversationSlugId,
                 });
-                const allowed =
-                    await checkConversationParticipationWithDeviceStatus({
-                        ...admissionContext,
-                        deviceStatus: identity,
-                    });
-                if (!allowed.success) throw new RejectedCommand(allowed);
-                const { participantId: admittedUserId } = allowed;
-                if (admittedUserId !== userId) reject("identity_conflict");
+                if (
+                    command.action === "withdraw" &&
+                    identity.isRegistered &&
+                    !identity.isLoggedIn
+                )
+                    reject("identity_conflict");
+                if (command.action === "save" || conversation.isClosed) {
+                    const allowed =
+                        await checkConversationParticipationWithDeviceStatus({
+                            ...admissionContext,
+                            deviceStatus: identity,
+                        });
+                    if (!allowed.success) throw new RejectedCommand(allowed);
+                    const { participantId: admittedUserId } = allowed;
+                    if (admittedUserId !== userId) reject("identity_conflict");
+                }
                 const persist = (preparedCommand: PreparedCommand) =>
                     persistCommand({
                         tx,

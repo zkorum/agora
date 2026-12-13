@@ -17,19 +17,13 @@ import { computed, ref } from "vue";
 const groupKeys: PolisKey[] = ["0", "1", "2", "3", "4", "5"];
 type RedactionAction =
   SSEEventDataByType["opinion_redacted"]["opinions"][number]["action"];
-type RedactionState = Exclude<RedactionAction, "restore_account">;
 
 export const useOpinionRedactionStore = defineStore("opinionRedaction", () => {
-  const actions = ref(new Map<string, RedactionState>());
+  const actions = ref(new Map<string, RedactionAction>());
   const revision = ref(0);
   const resyncRevision = ref(0);
 
   function requireResync(): void {
-    // The caller discards cached frames before an authoritative refetch. A lost
-    // recovery event must not let reversible account hiding override that data.
-    actions.value = new Map(
-      [...actions.value].filter(([, action]) => action === "redact")
-    );
     revision.value += 1;
     resyncRevision.value += 1;
   }
@@ -40,9 +34,7 @@ export const useOpinionRedactionStore = defineStore("opinionRedaction", () => {
     const next = new Map(actions.value);
     for (const opinion of opinions) {
       if (next.get(opinion.opinionSlugId) === "redact") continue;
-      if (opinion.action === "restore_account") {
-        next.delete(opinion.opinionSlugId);
-      } else if (
+      if (
         opinion.action !== "unlink_author" ||
         next.get(opinion.opinionSlugId) !== "hide_account"
       ) {

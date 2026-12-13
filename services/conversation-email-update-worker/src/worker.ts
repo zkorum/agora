@@ -1,4 +1,5 @@
 import type { BaseLogger } from "pino";
+import { reviewedEmailOrigin } from "@/shared-backend/email/linkOrigin.js";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { setTimeout } from "node:timers/promises";
 import type { ConversationEmailWorkerConfig } from "./config.js";
@@ -76,6 +77,7 @@ export function parseConversationEmailUpdateWorkWake(
 }
 
 interface CreateConversationEmailUpdateWorkerParams {
+    history?: import("@/shared-backend/valkey.js").Valkey;
     db: PostgresDatabase;
     provider: ConversationEmailProvider | undefined;
     config: ConversationEmailWorkerConfig;
@@ -172,6 +174,7 @@ export function resolveStoredEmailRenderer({
     // Keep this dispatcher explicit when adding templates; accepted deliveries retain their version.
     switch (templateVersion) {
         case null:
+        case "vue-email-v1":
         case EMAIL_TEMPLATE_VERSION:
             return {
                 kind: "ready",
@@ -222,6 +225,7 @@ export async function runWithConcurrency<T>({
 }
 
 export function createConversationEmailUpdateWorker({
+    history,
     db,
     provider,
     config,
@@ -334,7 +338,22 @@ export function createConversationEmailUpdateWorker({
             kind: "test",
             siteBaseUrl: config.siteBaseUrl,
         });
-        const renderer = resolveStoredEmailRenderer(work);
+        const origin = reviewedEmailOrigin({
+            sites: {
+                siteBaseUrl: config.siteBaseUrl,
+                managementSiteBaseUrl: config.managementSiteBaseUrl,
+                previousSiteBaseUrl: config.previousSiteBaseUrl,
+            },
+            urls: conversations.map(({ url }) => url),
+            projectUrl: work.branding?.projectUrl,
+        });
+        const renderer = origin
+            ? resolveStoredEmailRenderer(work)
+            : ({
+                  kind: "permanent_rejected",
+                  code: "InvalidLinkSnapshot",
+                  details: "Stored email links do not match a configured site",
+              } satisfies ProviderFailure);
         if (renderer.kind !== "ready") {
             if (
                 await markTestAttempting({
@@ -422,9 +441,12 @@ export function createConversationEmailUpdateWorker({
             return;
         }
         const authorized = await authorizeRecipientSend({
+            history,
             db,
             claimed,
             siteBaseUrl: config.siteBaseUrl,
+            managementSiteBaseUrl: config.managementSiteBaseUrl,
+            previousSiteBaseUrl: config.previousSiteBaseUrl,
             leaseSeconds: config.leaseSeconds,
         });
         if (authorized === undefined) return;
@@ -451,7 +473,9 @@ export function createConversationEmailUpdateWorker({
             bodyHtml: authorized.bodyHtml,
             bodyPlainText: authorized.bodyPlainText,
             branding: renderer.branding,
-            conversations: authorized.conversations,
+            conversations: authorized.conversations.filter(
+                (item) => item.includeLink !== false,
+            ),
             language: authorized.language,
             ...(authorized.kind === "participant"
                 ? { variant: "participant", actions: authorized.actions }

@@ -47,7 +47,6 @@ import { storeToRefs } from "pinia";
 import ManagementNavigation from "src/components/administrator/ManagementNavigation.vue";
 import { StandardMenuBar } from "src/components/navigation/header/variants";
 import ListSection from "src/components/ui-library/ListSection.vue";
-import { accountRecoveryTranslations } from "src/components/verification/AccountRecovery.i18n";
 import { usePageLayout } from "src/composables/layout/usePageLayout";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { useFeaturedBannerVisibility } from "src/composables/useFeaturedBannerVisibility";
@@ -55,9 +54,8 @@ import { useAuthenticationStore } from "src/stores/authentication";
 import { useLoginIntentionStore } from "src/stores/loginIntention";
 import { onboardingFlowStore } from "src/stores/onboarding/flow";
 import { useBackendAccountApi } from "src/utils/api/account";
-import { useBackendAuthApi } from "src/utils/api/auth";
 import { useManagementAccess } from "src/utils/api/useManagementAccess";
-import { preserveGuestRecoveryKey } from "src/utils/auth/guestRecoveryKey";
+import { resetLocalAuthStateIfDidMatches } from "src/utils/auth/localAuthState";
 import { usePhoneAuthAvailability } from "src/utils/auth/phoneAuthMode";
 import { useAuthSetup } from "src/utils/auth/setup";
 import type { SettingsInterface } from "src/utils/component/settings/settings";
@@ -71,6 +69,7 @@ import { useNotify } from "src/utils/ui/notify";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
+import { accountDeletionTranslations } from "./accountDeletion.i18n";
 import { type SettingsTranslations, settingsTranslations } from "./index.i18n";
 
 const { isActive } = usePageLayout({
@@ -88,12 +87,11 @@ const { deleteUserAccount } = useBackendAccountApi();
 const { showNotifyMessage } = useNotify();
 const { logoutRequested } = useAuthSetup();
 const { t } = useComponentI18n<SettingsTranslations>(settingsTranslations);
-const { t: tRecovery } = useComponentI18n(accountRecoveryTranslations);
+const { t: tDeletion } = useComponentI18n(accountDeletionTranslations);
 const { t: tSecurity } = useComponentI18n<SecurityAddEmailTranslations>(
   securityAddEmailTranslations
 );
 
-const { updateAuthState } = useBackendAuthApi();
 
 const router = useRouter();
 const { setActiveUserIntention } = useLoginIntentionStore();
@@ -275,7 +273,7 @@ const developmentSettings: SettingsInterface[] = [
 const deleteAccountSettings = computed<SettingsInterface[]>(() => [
   {
     type: "navigation",
-    label: tRecovery("manageContent"),
+    label: tDeletion("manageContent"),
     to: "/user-profile/opinions/",
     style: "none",
   },
@@ -288,29 +286,36 @@ const deleteAccountSettings = computed<SettingsInterface[]>(() => [
 ]);
 
 function processDeleteAccount() {
-  const message = isLoggedIn.value
-    ? tRecovery("deleteMessage")
-    : tRecovery("guestDeleteMessage");
-
+  const owner = authStore.userId;
   showDeleteAccountDialog({
     title: t("deleteAccountDialogTitle"),
-    message: `${message} ${tRecovery("historicalContentNotice")}`,
+    message: `${t("deleteAccountFinal")} ${tDeletion("historicalContentNotice")}`,
     placeholder: t("deleteAccountDialogPlaceholder"),
     errorMessage: t("deleteAccountDialogError"),
     callbackSuccess: () => {
       void (async () => {
         try {
-          if (!isLoggedIn.value) await preserveGuestRecoveryKey();
+          if (!owner || owner !== authStore.userId) return;
           const result = await deleteUserAccount();
+          if (owner !== authStore.userId) return;
           if (!result.success) {
             showNotifyMessage(t("accountDeletionNeedsAdministrator"));
             return;
           }
-          await updateAuthState({ partialLoginStatus: { isKnown: false } });
+          const cleared = await resetLocalAuthStateIfDidMatches({
+            didWrite: result.didWrite,
+            shouldClearLanguagePreferences: true,
+            loginStatusOnDeletionFailure: {
+              isKnown: false,
+              isRegistered: false,
+              isLoggedIn: false,
+              credentials: { email: null, phone: null, rarimo: null },
+            },
+          });
+          if (!cleared) return;
           showNotifyMessage(t("accountDeleted"));
           await router.push({ name: "/welcome/" });
-        } catch (e) {
-          console.error("Failed to delete user account", e);
+        } catch {
           showNotifyMessage(t("accountDeletionFailed"));
         }
       })();

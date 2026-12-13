@@ -6,17 +6,8 @@ const userId = "baa564e1-14d9-4b1a-9a75-b95db2ced16b";
 const number = "+12025550123";
 
 async function mockSignedOutSession(page: Page) {
-  await page.route("**/api/v1/auth/check-login-status", (route) =>
-    route.fulfill({
-      json: {
-        loggedInStatus: {
-          isKnown: false,
-          isRegistered: false,
-          isLoggedIn: false,
-          credentials: { email: null, phone: null, rarimo: null },
-        },
-      },
-    }),
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({ json: { kind: "visitor" } }),
   );
 }
 
@@ -34,7 +25,8 @@ async function mockPhoneSecurityCheck(page: Page) {
           }
           window.turnstile = {
             render(_, options) {
-              if (options.action !== "phone_sms") throw Error("Unexpected action");
+              if (options.action !== "phone_sms" || options.sitekey !== "test-site-key" ||
+                  options.appearance !== "interaction-only") throw Error("Expected Managed phone sign-in");
               const id = String(++sequence);
               widgets.set(id, options.callback);
               issue(options.callback);
@@ -179,6 +171,7 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
   const sent: unknown[] = [];
   const tokens: (string | null)[] = [];
   let verified = false;
+  const projectManagementSlugId = "signupProject123456789";
   await mockPhoneSecurityCheck(page);
   await page.route("**/api/v1/**", async (route) => {
     const req = route.request();
@@ -196,23 +189,9 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
         });
         return;
       }
-      case "/api/v1/auth/check-login-status": {
+      case "/api/v1/auth/session": {
         await route.fulfill({
-          json: {
-            loggedInStatus: {
-              isKnown: verified,
-              isRegistered: verified,
-              isLoggedIn: verified,
-              ...(verified && { userId }),
-              credentials: {
-                email: null,
-                phone: verified
-                  ? { lastTwoDigits: 23, countryCallingCode: "1" }
-                  : null,
-                rarimo: null,
-              },
-            },
-          },
+          json: verified ? { kind: "signed-in", userId } : { kind: "visitor" },
         });
         return;
       }
@@ -229,8 +208,9 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
         });
         return;
       }
-      case "/api/v1/auth/phone/verify-otp": {
+      case "/api/v1/auth/signup/verify": {
         expect(req.postDataJSON()).toMatchObject({
+          method: "phone",
           phoneNumber: number,
           defaultCallingCode: "1",
           code: 1234,
@@ -241,6 +221,17 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
         });
         return;
       }
+      case "/api/v1/auth/signup/outcome":
+      case "/api/v1/auth/signup/username/confirm":
+        await route.fulfill({
+          json: {
+            kind: "signup",
+            userId,
+            projectManagementSlugId,
+            usernameConfirmed: new URL(req.url()).pathname.endsWith("/confirm"),
+          },
+        });
+        return;
       case "/api/v1/user/profile/get": {
         await route.fulfill({
           json: {
@@ -330,6 +321,7 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
     .getByRole("textbox", { name: messages.auth_code_label })
     .fill("001234");
   await submit.click();
+  await expect(page).toHaveURL(`/manage/project/${projectManagementSlugId}`);
   await expect(dialog).toHaveAccessibleName(messages.auth_username_title);
   await expect(
     dialog.getByRole("textbox", { name: messages.settings_username }),
@@ -347,17 +339,10 @@ test("sidebar login opens on email without waiting for phone availability", asyn
   let policyRequests = 0;
   await page.route("**/api/v1/auth/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/check-login-status")) {
+    if (path.endsWith("/auth/session")) {
       await sessionReady.promise;
       await route.fulfill({
-        json: {
-          loggedInStatus: {
-            isKnown: false,
-            isRegistered: false,
-            isLoggedIn: false,
-            credentials: { email: null, phone: null, rarimo: null },
-          },
-        },
+        json: { kind: "visitor" },
       });
     } else if (path.endsWith("/phone/policy")) {
       policyRequests++;
@@ -380,15 +365,15 @@ test("sidebar login opens on email without waiting for phone availability", asyn
   const sidebar = page.getByRole("complementary", {
     name: messages.app_nav_workspace,
   });
-  const login = sidebar.getByRole("button", {
-    name: messages.app_account_login,
+  const account = sidebar.getByRole("button", {
+    name: messages.app_account_menu,
     exact: true,
   });
   const dialog = page.getByRole("dialog");
   try {
-    await expect(login).toBeEnabled();
-    await expect(login).not.toHaveAttribute("aria-busy", "true");
-    await login.click();
+    await expect(account).toBeEnabled();
+    await expect(account).not.toHaveAttribute("aria-busy", "true");
+    await account.click();
     await expect(dialog).toHaveCount(0);
     expect(policyRequests).toBe(0);
   } finally {

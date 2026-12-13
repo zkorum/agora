@@ -6,7 +6,6 @@ import { useLanguageStore } from "src/stores/language";
 import type { MaybeRefOrGetter } from "vue";
 import { computed, toValue } from "vue";
 
-import { useBackendAuthApi } from "../auth";
 import {
   type ContentTranslationResponse,
   type ConversationContentFetchResponse,
@@ -19,8 +18,8 @@ import {
   getConversationDisplayContentQueryKey,
 } from "./conversationContentQuery";
 import {
+  getDisplayedContentStaleTime,
   getProjectContentQueryKey,
-  getProjectContentStaleTime,
 } from "./projectContentQuery";
 
 export type ContentTranslationRequestMode =
@@ -87,7 +86,6 @@ export function useContentTranslationQuery({
   refetchInterval?: MaybeRefOrGetter<number | false>;
 }) {
   const { requestContentTranslation } = useBackendContentTranslationApi();
-  const { ensureParticipationAuthState } = useBackendAuthApi();
 
   return useQuery<ContentTranslationResponse>({
     queryKey: computed(() =>
@@ -96,16 +94,15 @@ export function useContentTranslationQuery({
         targetLanguageCode: toValue(targetLanguageCode),
       })
     ),
-    queryFn: async () => {
-      const response = await requestContentTranslation({
-        subject: toValue(subject),
-        targetLanguageCode: toValue(targetLanguageCode),
-        requestMode: toValue(requestMode),
-      });
-      if (response.success) {
-        await ensureParticipationAuthState();
-      }
-      return response;
+    queryFn: async ({ signal }) => {
+      return await requestContentTranslation(
+        {
+          subject: toValue(subject),
+          targetLanguageCode: toValue(targetLanguageCode),
+          requestMode: toValue(requestMode),
+        },
+        signal
+      );
     },
     enabled: computed(() => toValue(enabled)),
     refetchInterval: computed(() => toValue(refetchInterval)),
@@ -129,7 +126,6 @@ export function useConversationContentQuery({
   refetchInterval?: MaybeRefOrGetter<number | false>;
 }) {
   const { fetchConversationContent } = useBackendContentTranslationApi();
-  const { ensureParticipationAuthState } = useBackendAuthApi();
   const { displayLanguage, spokenLanguages } = storeToRefs(useLanguageStore());
 
   return useQuery<ConversationContentFetchResponse>({
@@ -142,19 +138,24 @@ export function useConversationContentQuery({
         spokenLanguages: spokenLanguages.value,
       })
     ),
-    queryFn: async () => {
-      const response = await fetchConversationContent({
-        conversationSlugId: toValue(conversationSlugId),
-        sourceVersion: toValue(sourceVersion) ?? "",
-        mode: toValue(mode),
-        requestMode: toValue(requestMode),
-      });
-      await ensureParticipationAuthState();
-      return response;
+    queryFn: async ({ signal }) => {
+      return await fetchConversationContent(
+        {
+          conversationSlugId: toValue(conversationSlugId),
+          sourceVersion: toValue(sourceVersion) ?? "",
+          mode: toValue(mode),
+          requestMode: toValue(requestMode),
+        },
+        signal
+      );
     },
     enabled: computed(
       () => toValue(enabled) && toValue(sourceVersion) !== undefined
     ),
+    // A read after a cancelled challenge can confirm there is no work.
+    // A later explicit request must reach Fastify even on a warm cache.
+    staleTime: (query) =>
+      getDisplayedContentStaleTime(query.state.data?.status),
     refetchInterval: computed(() => toValue(refetchInterval)),
     retry: false,
   });
@@ -176,7 +177,6 @@ export function useProjectContentQuery({
   enabled?: MaybeRefOrGetter<boolean>;
 }) {
   const { fetchProjectContent } = useBackendContentTranslationApi();
-  const { ensureParticipationAuthState } = useBackendAuthApi();
   const { displayLanguage, spokenLanguages } = storeToRefs(useLanguageStore());
 
   return useQuery<ProjectContentFetchResponse>({
@@ -190,21 +190,23 @@ export function useProjectContentQuery({
         spokenLanguages: spokenLanguages.value,
       })
     ),
-    queryFn: async () => {
-      const response = await fetchProjectContent({
-        projectSlug: toValue(projectSlug),
-        conversationSlugId: toValue(conversationSlugId),
-        sourceVersion: toValue(sourceVersion) ?? "",
-        mode: toValue(mode),
-        requestMode: toValue(requestMode),
-      });
-      await ensureParticipationAuthState();
-      return response;
+    queryFn: async ({ signal }) => {
+      return await fetchProjectContent(
+        {
+          projectSlug: toValue(projectSlug),
+          conversationSlugId: toValue(conversationSlugId),
+          sourceVersion: toValue(sourceVersion) ?? "",
+          mode: toValue(mode),
+          requestMode: toValue(requestMode),
+        },
+        signal
+      );
     },
     enabled: computed(
       () => toValue(enabled) && toValue(sourceVersion) !== undefined
     ),
-    staleTime: (query) => getProjectContentStaleTime(query.state.data?.status),
+    staleTime: (query) =>
+      getDisplayedContentStaleTime(query.state.data?.status),
     retry: false,
   });
 }

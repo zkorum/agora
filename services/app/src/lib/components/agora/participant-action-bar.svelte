@@ -3,7 +3,11 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import type { ParticipantDestination } from "$logic/agora/participant-paths.js";
+  import { page } from "$app/state";
+  import {
+    isEmbedRoute,
+    participantConversationHref,
+  } from "$logic/agora/participant-paths.js";
   import {
     formatAmount,
     formatExactAmount,
@@ -11,6 +15,7 @@
   import ConversationAction from "$ui/agora/conversation-action.svelte";
   import CountExclusions from "$ui/agora/count-exclusions.svelte";
   import { observePinnedHeight } from "$ui/agora/observe-pinned-height.js";
+  import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Metrics from "$ui/shared/metrics.svelte";
@@ -24,16 +29,25 @@
 
   let {
     list,
-    destination,
     counts,
+    conversationSlugId,
+    sticky = true,
     pinnedHeight = $bindable(0),
   }: {
     list: Snippet;
-    destination: ParticipantDestination | undefined;
     counts?: ParticipantCounts;
+    conversationSlugId?: string;
+    sticky?: boolean;
     pinnedHeight?: number;
   } = $props();
   const id = $props.id();
+  const externalActivity = $derived(
+    isEmbedRoute(page.route.id) && page.params.conversationSlugId
+      ? participantConversationHref({
+          conversationSlugId: page.params.conversationSlugId,
+        })
+      : undefined,
+  );
   const items = $derived(counts ? participantCountItems(counts) : []);
   let action = $state<ParticipantCountItem["metric"]>();
   const selected = $derived(items.find((item) => item.metric === action));
@@ -45,17 +59,28 @@
 
 <div
   {id}
-  {@attach observePinning}
+  data-participant-action-bar
+  {@attach sticky && observePinning}
   class={[
     `
-      @container/action-bar mb-6 flex flex-wrap items-center justify-between
-      gap-x-2 border-b border-sky-light bg-sky-off-white
+      @container/action-bar mb-6 flex min-w-0 flex-wrap items-center
+      justify-between gap-x-2 border-b border-sky-light bg-sky-off-white
     `,
     pinnedHeight > 0 && "sticky top-0 z-20",
   ]}
 >
-  {@render list()}
-  <div class="ms-auto flex items-center gap-2">
+  {#if externalActivity}
+    <Button
+      variant="neutral"
+      size="control"
+      href={`${externalActivity}?tab=analysis`}
+      target="_blank"
+      rel="noopener noreferrer">{m.draft_preview_analysis()} ↗</Button
+    >
+  {:else}
+    {@render list()}
+  {/if}
+  <div class="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2">
     {#each items as item (item.metric)}
       <ConversationAction
         label={item.value === undefined
@@ -64,17 +89,24 @@
         onclick={() => (action = item.metric)}
       >
         <Icon
-          name={item.metric === "participants" ? "participants" : "vote"}
+          name={item.metric === "participants"
+            ? "participants"
+            : item.metric === "responses"
+              ? "message"
+              : "vote"}
           size={16}
         />
         <bdi>{item.value === undefined ? "—" : formatAmount(item.value)}</bdi>
       </ConversationAction>
     {/each}
-    <ParticipantShareControl {destination} />
+    {#if conversationSlugId && !externalActivity}
+      <ParticipantShareControl {conversationSlugId} />
+    {/if}
   </div>
 </div>
 
-{#if counts}
+<!-- Let the focus scope close even when the entire report is withdrawn. -->
+{#if counts ?? action}
   <Dialog
     bind:open={
       () => selected !== undefined,
@@ -94,7 +126,9 @@
         action = undefined;
         const tab = document
           .getElementById(id)
-          ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+          ?.querySelector<HTMLElement>(
+            '[role="tab"][aria-selected="true"], [aria-current="page"], a[target="_blank"]',
+          );
         if (!tab) return;
         event.preventDefault();
         tab.focus({ preventScroll: true });

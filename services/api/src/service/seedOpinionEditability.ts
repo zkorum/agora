@@ -16,6 +16,16 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import { getEligibleParticipantIdsForAnalysis } from "@/shared-backend/surveyAnalysis.js";
+import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
+
+export type MappingSeedScope = "legacy_edit" | "published_setup";
+
+export function mappingSeedSourceCondition(scope: MappingSeedScope) {
+    // Published organizer seeds belong to the activity even after author detachment.
+    return scope === "published_setup"
+        ? currentOpinionSourceCondition()
+        : eq(userTable.isDeleted, false);
+}
 
 export async function rankingSeedHasVotes({
     db,

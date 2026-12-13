@@ -28,7 +28,7 @@
     collapsed: boolean;
     projects: readonly WorkspaceProjectLink[];
     onfollow: () => void;
-    oncreateproject: (() => void) | undefined;
+    oncreateproject: ((opener: HTMLElement) => void) | undefined;
     expanded: boolean;
     onExpandedChange: (open: boolean) => void;
   } = $props();
@@ -135,7 +135,7 @@
           aria-label={m.app_nav_projects()}
         >
           <ul class="m-0 list-none p-0">
-            {#each projects as project (project.projectSlug)}
+            {#each projects as project (project.value)}
               <li>
                 <Button
                   variant="unstyled"
@@ -144,7 +144,7 @@
                   disabled={project.href === undefined}
                   title={project.label}
                   aria-current={typeof active === "object" &&
-                  active.projectSlug === project.projectSlug
+                  active.projectHref === project.href
                     ? "page"
                     : undefined}
                   onclick={onfollow}>{project.label}</Button
@@ -161,8 +161,8 @@
           "mx-1 flex w-[calc(100%-8px)] shrink-0 items-center gap-2",
         ]}
         disabled={oncreateproject === undefined}
-        onclick={() => {
-          oncreateproject?.();
+        onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+          oncreateproject?.(event.currentTarget);
           onfollow();
         }}
       >

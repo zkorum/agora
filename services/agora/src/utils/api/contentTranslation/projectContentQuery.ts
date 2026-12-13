@@ -1,14 +1,14 @@
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 import type { ProjectDisplayedContent } from "src/shared/types/zod";
 
-const SETTLED_PROJECT_CONTENT_STALE_TIME_MS = 5 * 60 * 1000;
+const SETTLED_CONTENT_STALE_TIME_MS = 5 * 60 * 1000;
 
-export function getProjectContentStaleTime(
+export function getDisplayedContentStaleTime(
   status: ProjectDisplayedContent["status"] | undefined
 ): number {
-  return status === "pending" || status === "running"
-    ? 0
-    : SETTLED_PROJECT_CONTENT_STALE_TIME_MS;
+  return status === "available" || status === "failed"
+    ? SETTLED_CONTENT_STALE_TIME_MS
+    : 0;
 }
 
 export function getProjectContentQueryKey({

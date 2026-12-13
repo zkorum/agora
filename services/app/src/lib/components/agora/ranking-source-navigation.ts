@@ -1,11 +1,9 @@
 import { z } from "zod";
 
-import { localizeHref } from "#lib/paraglide/runtime.js";
-import { resolve } from "$app/paths";
 import type { RankingSource } from "$logic/agora/plural-voting.js";
+import { surveyQuestionSlugIdSchema } from "$logic/agora/project-survey.js";
 
 import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
-import { projectConversationHref } from "./project-conversation-navigation.js";
 
 type QuestionPin = Pick<
   Exclude<RankingSource, { kind: "mapping" }>,
@@ -21,47 +19,45 @@ export type ResolveRankingSource = (
 export function pinnedQuestion({
   survey,
   pin,
+  questionSlugIds,
 }: {
   survey: ProjectSurvey | undefined;
   pin: QuestionPin | undefined;
+  questionSlugIds?: Readonly<Record<string, string>>;
 }) {
   return (
     pin &&
     survey?.questions.find(
       (q) =>
-        q.id === pin.questionId &&
+        (q.id === pin.questionId ||
+          questionSlugIds?.[q.id] === pin.questionId) &&
         !q.multiple &&
         (q.semanticVersion ?? 1) === pin.version,
     )
   );
 }
 const pinSchema = z.object({
-  questionId: z.uuid().toLowerCase(),
+  questionId: surveyQuestionSlugIdSchema,
   version: z.coerce.number().int().positive(),
 });
-export function surveyQuestionBookmark(url: {
-  searchParams: Pick<URLSearchParams, "get">;
+// An invalid or expired pin still opens Settings to explain why it can't
+// focus a question. Only surveyQuestionBookmark can supply a usable pin.
+export function hasSurveyQuestionBookmark(url: {
+  searchParams: Pick<URLSearchParams, "has">;
 }) {
-  return pinSchema.safeParse({
-    questionId: url.searchParams.get("surveyQuestion"),
-    version: url.searchParams.get("surveyVersion"),
-  }).data;
+  return (
+    url.searchParams.has("surveyQuestion") ||
+    url.searchParams.has("surveyVersion")
+  );
 }
-export function facilitatorQuestionHref({
-  projectSlug,
-  conversationId,
-  source,
-}: {
-  projectSlug: string;
-  conversationId: string;
-  source: Exclude<RankingSource, { kind: "mapping" }>;
+export function surveyQuestionBookmark(url: {
+  searchParams: Pick<URLSearchParams, "getAll">;
 }) {
-  const params = new URLSearchParams({
-    surveyQuestion: source.questionId,
-    surveyVersion: String(source.version),
-  });
-  if (source.kind === "projectSurvey")
-    return `${localizeHref(resolve("/(agora)/project/[projectSlug]", { projectSlug }))}?${params}#project-survey`;
-  params.set("tab", "analysis");
-  return `${projectConversationHref({ projectSlug, id: source.kind === "linkedMappingSurvey" ? source.conversationId : conversationId })}?${params}`;
+  const questions = url.searchParams.getAll("surveyQuestion");
+  const versions = url.searchParams.getAll("surveyVersion");
+  if (questions.length !== 1 || versions.length !== 1) return;
+  return pinSchema.safeParse({
+    questionId: questions[0],
+    version: versions[0],
+  }).data;
 }

@@ -1,9 +1,9 @@
-import { and, eq, gt, inArray, isNull, isNotNull, lte, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, isNotNull, or } from "drizzle-orm";
+import { notAutoProvisioned } from "./organizationProvisioning.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     organizationMembershipTable,
     organizationTable,
-    premiumFeatureEntitlementTable,
     projectContactTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
@@ -12,12 +12,9 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import type { GetConversationForEditResponse } from "@/shared/types/dto.js";
-import type {
-    ConversationProjectTarget,
-    PremiumFeature,
-} from "@/shared/types/zod.js";
+import type { ConversationProjectTarget } from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import { zodPremiumFeature } from "@/shared/types/zod.js";
+import { legacyPremiumFeatures } from "./legacyFeatureAccess.js";
 import {
     getOrCreateDefaultProjectForOrganization,
     getOrCreatePersonalOrganization,
@@ -38,7 +35,7 @@ type ProjectOption = Extract<
 function createUnprovisionedPersonalOption(): ProjectOption {
     return {
         target: { kind: "no_project", organizationSlug: undefined },
-        premiumFeatures: [],
+        premiumFeatures: legacyPremiumFeatures(),
         emailUpdates: {
             canConfigure: false,
             hasParticipantContactEmail: false,
@@ -81,7 +78,7 @@ async function getDestinationOrganizations({
             and(
                 eq(organizationMembershipTable.userId, userId),
                 or(
-                    isNull(organizationTable.autoProvisionedForUserId),
+                    notAutoProvisioned(),
                     eq(organizationTable.autoProvisionedForUserId, userId),
                 ),
                 isNull(organizationTable.deletedAt),
@@ -119,32 +116,7 @@ export async function getConversationProjectOptions({
     const organizationIds = [...organizations.keys()];
     if (organizationIds.length === 0)
         return [createUnprovisionedPersonalOption()];
-    const now = new Date();
-    const [entitlements, defaults, projects] = await Promise.all([
-        db
-            .select({
-                organizationId: premiumFeatureEntitlementTable.organizationId,
-                feature: premiumFeatureEntitlementTable.feature,
-            })
-            .from(premiumFeatureEntitlementTable)
-            .where(
-                and(
-                    inArray(
-                        premiumFeatureEntitlementTable.organizationId,
-                        organizationIds,
-                    ),
-                    isNull(premiumFeatureEntitlementTable.revokedAt),
-                    inArray(
-                        premiumFeatureEntitlementTable.feature,
-                        zodPremiumFeature.options,
-                    ),
-                    lte(premiumFeatureEntitlementTable.startsAt, now),
-                    or(
-                        isNull(premiumFeatureEntitlementTable.expiresAt),
-                        gt(premiumFeatureEntitlementTable.expiresAt, now),
-                    ),
-                ),
-            ),
+    const [defaults, projects] = await Promise.all([
         db
             .select({
                 organizationId: projectTable.autoProvisionedForOrganizationId,
@@ -237,14 +209,6 @@ export async function getConversationProjectOptions({
                 ),
             ),
     ]);
-    const featuresByOrganization = new Map<number, Set<PremiumFeature>>();
-    for (const row of entitlements) {
-        const features =
-            featuresByOrganization.get(row.organizationId) ??
-            new Set<PremiumFeature>();
-        features.add(zodPremiumFeature.parse(row.feature));
-        featuresByOrganization.set(row.organizationId, features);
-    }
     const defaultsByOrganization = new Map(
         defaults.map((row) => [row.organizationId, row]),
     );
@@ -253,8 +217,6 @@ export async function getConversationProjectOptions({
         {
             project: (typeof projects)[number];
             capabilities: Set<AllProjectCapability>;
-            premiumFeatures: Set<PremiumFeature>;
-            canConfigureEmailUpdates: boolean;
             organizationSlugs: Set<string>;
         }
     >();
@@ -264,20 +226,11 @@ export async function getConversationProjectOptions({
         const entry = projectsById.get(project.id) ?? {
             project,
             capabilities: new Set<AllProjectCapability>(),
-            premiumFeatures: new Set<PremiumFeature>(),
-            canConfigureEmailUpdates: false,
             organizationSlugs: new Set<string>(),
         };
         entry.organizationSlugs.add(owner.slug);
         for (const capability of owner.capabilities)
             entry.capabilities.add(capability);
-        for (const feature of featuresByOrganization.get(owner.id) ?? [])
-            entry.premiumFeatures.add(feature);
-        entry.canConfigureEmailUpdates ||=
-            owner.capabilities.has("conversation_email_update") &&
-            featuresByOrganization
-                .get(owner.id)
-                ?.has("conversation_email_update") === true;
         projectsById.set(project.id, entry);
     }
     const destinations = [...projectsById.values()].filter(
@@ -335,20 +288,11 @@ export async function getConversationProjectOptions({
                         ? organization.slug
                         : undefined,
             },
-            premiumFeatures: [
-                ...(scopeProject?.premiumFeatures ??
-                    featuresByOrganization.get(organization.id) ??
-                    []),
-            ],
+            premiumFeatures: legacyPremiumFeatures(),
             emailUpdates: {
-                canConfigure:
-                    scopeProject?.canConfigureEmailUpdates ??
-                    (organization.capabilities.has(
-                        "conversation_email_update",
-                    ) &&
-                        featuresByOrganization
-                            .get(organization.id)
-                            ?.has("conversation_email_update") === true),
+                canConfigure: (scopeProject ?? organization).capabilities.has(
+                    "conversation_email_update",
+                ),
                 hasParticipantContactEmail: scope?.email != null,
                 scopeDefaultEnabled: scope?.enabled ?? false,
             },
@@ -361,18 +305,13 @@ export async function getConversationProjectOptions({
     ) {
         options.unshift(createUnprovisionedPersonalOption());
     }
-    for (const {
-        project,
-        canConfigureEmailUpdates,
-        premiumFeatures,
-        organizationSlugs,
-    } of destinations) {
+    for (const { project, capabilities, organizationSlugs } of destinations) {
         options.push({
             target: { kind: "project", projectSlug: project.slug },
             title: project.title,
             participationMode: project.participationMode,
             organizationSlugs: [...organizationSlugs],
-            premiumFeatures: [...premiumFeatures],
+            premiumFeatures: legacyPremiumFeatures(),
             defaultLanguageCode:
                 sourceLanguageToDisplayLanguage({
                     sourceLanguageCode: project.sourceLanguageCode,
@@ -382,7 +321,7 @@ export async function getConversationProjectOptions({
                 targetLanguageCodes: languagesByProject.get(project.id) ?? [],
             },
             emailUpdates: {
-                canConfigure: canConfigureEmailUpdates,
+                canConfigure: capabilities.has("conversation_email_update"),
                 hasParticipantContactEmail: project.email !== null,
                 scopeDefaultEnabled: project.enabled,
             },

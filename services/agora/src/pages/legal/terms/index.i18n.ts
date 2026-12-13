@@ -83,7 +83,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Device-based guest participation where permitted. Access and recovery depend on retaining the original device keys.",
+                    text: "Device-based guest participation where permitted. Continued access depends on retaining the original device keys.",
                   },
                 ],
               },
@@ -325,7 +325,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "This licence does not override applicable data-protection or erasure rights or expand access to private participation. Accepted account deletion hides personal statements and makes participation ineligible for new live calculations. Necessary recovery data remain private during the 15-day recovery period. We keep saved results' individual numerical inputs (Polis matrices, BWS/pairwise choices and QV allocations) indefinitely for voting analysis and recalculation, removing account links during permanent cleanup. This is not a history of every save or QV calculation. Ordinary deletion does not recalculate saved numbers; separate corrections or re-analysis may change them. Historical AI descriptions are not automatically rewritten by ordinary deletion; applicable erasure rights remain. Existing-export downloads expire at most 30 days after generation; new exports use current deletion state. Unlinking does not guarantee anonymity.",
+                text: "This licence does not override applicable data-protection or erasure rights or expand access to private participation. Accepted account deletion hides personal statements and makes participation ineligible for new live calculations. We keep saved results' individual numerical inputs (Polis matrices, BWS/pairwise choices and QV allocations) indefinitely for voting analysis and recalculation, removing account links during permanent cleanup. This is not a history of every save or QV calculation. Ordinary deletion does not recalculate saved numbers; separate corrections or re-analysis may change them. Historical AI descriptions are not automatically rewritten by ordinary deletion; applicable erasure rights remain. Existing-export downloads expire at most 30 days after generation; new exports use current deletion state. Unlinking does not guarantee anonymity.",
               },
             ],
           },
@@ -457,7 +457,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "You may request deletion of your Account and discontinue use of the Services at any time. Once your deletion request is accepted, ordinary account access stops and the 15-day recovery window starts. A refused request does not close your account or start that window. You may explicitly cancel an accepted ordinary account-deletion request during that window; permanent erasure and retained records follow the Privacy Policy.",
+                text: "You may request deletion of your Account and discontinue use of the Services at any time. Once accepted, account deletion is final. A refused request does not close your Account. Permanent erasure and retained records follow the Privacy Policy.",
               },
             ],
           },
@@ -494,21 +494,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Use the available authenticated account-deletion control or contact legal@zkorum.com for assistance. If organization responsibilities prevent account deletion through those controls, contact us. We verify ownership using supported credentials or device-key proof as appropriate to the account type; this does not imply a requirement to send us a passport image or an indefinite collection of signed proofs.",
+                    text: "Use the authenticated account-deletion control or contact legal@zkorum.com for assistance. If you are the last active admin of an organization, hand over administration or delete the organization separately first. We verify ownership using a method appropriate to your account. This does not require sending us a passport image or keeping signed proofs indefinitely.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "Accepted deletion disables ordinary access, revokes sessions and hides personal statements. Open results may refresh asynchronously; retained numerical results and existing exports follow the Privacy Policy. Necessary recovery data remain private. Recovery requires explicit cancellation and verified ownership, strictly before the stored 15-day deadline and before irreversible purge starts. Guests need their original device keys; lost keys can prevent recovery. Successful recovery creates a fresh session, not renewed access through previously revoked sessions.",
+                    text: "Accepted deletion ends account access, revokes sessions, ends organization memberships and hides personal statements from Live views. It does not delete organizations, projects, activities or their credits and logos. Open results may refresh asynchronously; retained numerical results and existing exports follow the Privacy Policy.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "Recovery ends at the 15-day deadline and private account data become eligible for permanent cleanup without undue delay. Cleanup delays do not extend recovery or restart applicable legal deadlines. Retained inputs, restricted records and backups follow the Privacy Policy. A later registration cannot reclaim detached participation.",
+                    text: "We can begin permanent cleanup of private account data immediately and complete it within 15 days of acceptance. You can register again immediately with the same eligible credential after verification, but the new Account does not regain your former memberships or participation. Retained inputs, restricted records and backups follow the Privacy Policy.",
                   },
                 ],
               },
@@ -530,15 +530,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "Individual content:", kind: "strong" },
                   {
-                    text: " Authorized content deletion hides affected text, versions, translations and attribution immediately, including in retained checkpoints, without the account's recovery window. Account deletion hides personal statements from live views but may retain permitted historical text without public account attribution. Manage content separately before deleting your account if you want that text removed too; applicable erasure requests do not require manually deleting every contribution. Withdrawal controls follow the activity's open/closed rules and do not rewrite retained results. After permanent unlinking, account controls cannot retrieve, change or withdraw detached numerical records.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  { text: "Recovery scope:", kind: "strong" },
-                  {
-                    text: " Account recovery can restore permitted text, translations, attribution and current eligibility of statements hidden solely by account deletion, including in our checkpoints. It does not restore independently deleted content/projects/documents, withdrawn votes, irreversible guest merges, intervening moderation or separately erased outputs, or duplicate retained votes. Guests must retain the original device keys to prove ownership. Recovery is unavailable after the exact deadline or once irreversible purge has begun.",
+                    text: " Authorized content deletion hides affected text, versions, translations and attribution immediately, including in retained checkpoints. Account deletion hides personal statements from live views but may retain permitted historical text without public account attribution. Manage content separately before deleting your account if you want that text removed too; applicable erasure requests do not require manually deleting every contribution. Withdrawal controls follow the activity's open/closed rules and do not rewrite retained results. After permanent unlinking, account controls cannot retrieve, change or withdraw detached numerical records.",
                   },
                 ],
               },
@@ -546,7 +538,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "Organizations and projects:", kind: "strong" },
                   {
-                    text: " Delete actions require the relevant permissions and are not reversible archives. Project deletion removes contained conversations, documents and exclusively owned retained numerical inputs and reports under the applicable cleanup rules. Before an organization is deleted, any remaining solely owned projects must be transferred to another surviving owner. Co-owned projects remain with their surviving owners, with the deleted organization's relationships removed. Separately authorized deletion of a project is handled as that project's own deletion, not an account-recovery action.",
+                    text: " Delete actions require the relevant permissions and are not reversible archives. Project deletion removes contained conversations, documents and exclusively owned retained numerical inputs and reports under the applicable cleanup rules. Before an organization is deleted, any remaining solely owned projects must be transferred to another surviving owner. Co-owned projects remain with their surviving owners, with the deleted organization's relationships removed. Project deletion is a separate action from account deletion.",
                   },
                 ],
               },
@@ -556,7 +548,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Applicable personal-data requests follow the Privacy Policy's general rights provisions without requiring the product recovery period. Limited records may remain after deletion for the purposes described in the Privacy Policy:",
+                text: "Applicable personal-data requests follow the Privacy Policy's general rights provisions and do not require waiting for scheduled cleanup. Limited records may remain after deletion for the purposes described in the Privacy Policy:",
               },
             ],
           },
@@ -884,7 +876,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Gerätebasierte Gastteilnahme, sofern zulässig. Zugang und Wiederherstellung hängen vom Beibehalten der ursprünglichen Geräte-Schlüssel ab.",
+                    text: "Gerätebasierte Gastteilnahme, sofern zulässig. Damit Sie weiterhin Zugriff haben, müssen Sie die ursprünglichen Geräteschlüssel behalten.",
                   },
                 ],
               },
@@ -1128,7 +1120,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Diese Lizenz setzt geltende Datenschutz- und Löschungsrechte nicht außer Kraft und erweitert den Zugriff auf private Teilnahmedaten nicht. Eine angenommene Kontolöschung blendet persönliche Aussagen aus und schließt die Teilnahme von neuen Live-Berechnungen aus. Erforderliche Wiederherstellungsdaten bleiben während der 15-Tage-Frist privat. Individuelle numerische Eingaben gespeicherter Ergebnisse (Polis-Matrizen, BWS- und Paarentscheidungen, QV-Punkteverteilungen) bewahren wir für Abstimmungsanalysen und Neuberechnungen unbefristet auf und entfernen Kontoverknüpfungen bei der endgültigen Bereinigung. Das ist kein Verlauf jeder Speicherung oder QV-Berechnung. Gewöhnliche Löschungen berechnen gespeicherte Zahlen nicht neu; gesonderte Berichtigungen oder erneute Analysen können sie ändern. Historische KI-Beschreibungen werden bei gewöhnlicher Löschung nicht automatisch umgeschrieben; geltende Löschungsrechte bleiben bestehen. Downloads bestehender Exporte laufen spätestens 30 Tage nach Erstellung ab; neue Exporte berücksichtigen den aktuellen Löschstand. Entkopplung garantiert keine Anonymität.",
+                text: "Diese Lizenz setzt geltende Datenschutz- und Löschungsrechte nicht außer Kraft und erweitert den Zugriff auf private Teilnahmedaten nicht. Eine angenommene Kontolöschung blendet persönliche Aussagen aus und schließt die Teilnahme von neuen Live-Berechnungen aus. Individuelle numerische Eingaben gespeicherter Ergebnisse (Polis-Matrizen, BWS- und Paarentscheidungen, QV-Punkteverteilungen) bewahren wir für Abstimmungsanalysen und Neuberechnungen unbefristet auf und entfernen Kontoverknüpfungen bei der endgültigen Bereinigung. Das ist kein Verlauf jeder Speicherung oder QV-Berechnung. Gewöhnliche Löschungen berechnen gespeicherte Zahlen nicht neu; gesonderte Berichtigungen oder erneute Analysen können sie ändern. Historische KI-Beschreibungen werden bei gewöhnlicher Löschung nicht automatisch umgeschrieben; geltende Löschungsrechte bleiben bestehen. Downloads bestehender Exporte laufen spätestens 30 Tage nach Erstellung ab; neue Exporte berücksichtigen den aktuellen Löschstand. Entkopplung garantiert keine Anonymität.",
               },
             ],
           },
@@ -1264,7 +1256,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Sie können jederzeit die Löschung Ihres Kontos beantragen und die Nutzung der Dienste einstellen. Mit Annahme Ihres Antrags endet der gewöhnliche Kontozugriff und die 15-tägige Wiederherstellungsfrist beginnt. Eine Ablehnung schließt Ihr Konto nicht und setzt die Frist nicht in Gang. Innerhalb der Frist können Sie einen angenommenen gewöhnlichen Löschungsantrag ausdrücklich widerrufen; für die endgültige Löschung und aufbewahrte Daten gilt die Datenschutzerklärung.",
+                text: "Sie können jederzeit die Löschung Ihres Kontos beantragen und die Nutzung der Dienste einstellen. Sobald Ihr Antrag angenommen wurde, kann die Kontolöschung nicht mehr rückgängig gemacht werden. Wird Ihr Antrag abgelehnt, bleibt Ihr Konto aktiv. Für die endgültige Löschung und die aufbewahrten Daten gilt die Datenschutzerklärung.",
               },
             ],
           },
@@ -1303,21 +1295,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Nutzen Sie nach der Anmeldung die verfügbare Kontolöschfunktion oder wenden Sie sich an legal@zkorum.com. Falls Aufgaben in einer Organisation die Löschung über diese Funktion verhindern, kontaktieren Sie uns. Je nach Kontoart prüfen wir die Inhaberschaft mit unterstützten Nachweisen oder Geräteschlüsseln. Das bedeutet nicht, dass Sie uns ein Passbild senden müssen oder dass wir signierte Nachweise unbefristet sammeln.",
+                    text: "Nutzen Sie nach der Anmeldung die Kontolöschfunktion oder wenden Sie sich an legal@zkorum.com, wenn Sie Hilfe benötigen. Sind Sie der letzte aktive Admin einer Organisation, müssen Sie zuerst die Verwaltung übergeben oder die Organisation gesondert löschen. Wir prüfen die Kontoinhaberschaft mit einem für Ihr Konto geeigneten Verfahren. Dazu müssen Sie uns kein Bild Ihres Reisepasses senden, und signierte Nachweise müssen nicht unbefristet aufbewahrt werden.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "Mit Annahme der Löschung endet der gewöhnliche Zugriff, Sitzungen werden widerrufen und persönliche Aussagen ausgeblendet. Offene Ergebnisse können zeitversetzt aktualisiert werden; für aufbewahrte Zahlen und bestehende Exporte gilt die Datenschutzerklärung. Erforderliche Wiederherstellungsdaten bleiben privat. Vor Ablauf der hinterlegten 15-Tage-Frist und vor Beginn der unwiderruflichen Bereinigung müssen Sie die Löschung ausdrücklich widerrufen und die Inhaberschaft nachweisen. Gäste benötigen ihre ursprünglichen Geräteschlüssel; ihr Verlust kann die Wiederherstellung verhindern. Bei erfolgreicher Wiederherstellung entsteht eine neue Sitzung. Widerrufene Sitzungen werden nicht reaktiviert.",
+                    text: "Mit Annahme des Löschungsantrags endet der Zugriff auf das Konto, Sitzungen werden widerrufen, Mitgliedschaften in Organisationen enden und persönliche Aussagen werden in Live-Ansichten ausgeblendet. Organisationen, Projekte und Aktivitäten bleiben ebenso erhalten wie die zugehörigen Nennungen und Logos. Offene Ergebnisse können zeitversetzt aktualisiert werden; für aufbewahrte numerische Ergebnisse und bestehende Exporte gilt die Datenschutzerklärung.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "Mit Ablauf der 15-Tage-Frist endet die Möglichkeit zur Wiederherstellung. Private Kontodaten können dann ohne unangemessene Verzögerung endgültig bereinigt werden. Verzögerungen verlängern die Wiederherstellungsfrist nicht und setzen gesetzliche Fristen nicht neu in Gang. Für aufbewahrte Eingaben, zugangsbeschränkte Unterlagen und Sicherungen gilt die Datenschutzerklärung. Eine spätere Registrierung kann entkoppelte Teilnahme nicht wieder beanspruchen.",
+                    text: "Wir können private Kontodaten sofort endgültig löschen und schließen die Löschung innerhalb von 15 Tagen nach Annahme des Antrags ab. Nach der üblichen Verifizierung können Sie sich sofort mit denselben zulässigen Zugangsdaten erneut registrieren. Ihre bisherigen Mitgliedschaften und Ihre bisherige Teilnahme werden dem neuen Konto nicht zugeordnet. Für aufbewahrte Eingaben, zugangsbeschränkte Unterlagen und Sicherungen gilt die Datenschutzerklärung.",
                   },
                 ],
               },
@@ -1339,15 +1331,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "Individueller Inhalt:", kind: "strong" },
                   {
-                    text: " Eine berechtigte Inhaltslöschung blendet betroffenen Text, Versionen, Übersetzungen und Zuordnung sofort aus, auch in gespeicherten Zwischenständen und ohne die Wiederherstellungsfrist des Kontos. Eine Kontolöschung blendet persönliche Aussagen in Live-Ansichten aus, kann aber zulässige historische Texte ohne öffentliche Kontozuordnung erhalten. Wenn Sie auch diesen Text entfernen möchten, verwalten Sie die Inhalte vor der Kontolöschung gesondert. Für berechtigte Löschungsanträge müssen Sie nicht jeden Beitrag selbst löschen. Rücknahmen richten sich nach den Regeln für offene oder geschlossene Aktivitäten und verändern keine aufbewahrten Ergebnisse. Nach dauerhafter Entkopplung können getrennte numerische Datensätze über das Konto weder abgerufen noch geändert oder zurückgezogen werden.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  { text: "Wiederherumfang:", kind: "strong" },
-                  {
-                    text: " Die Kontowiederherstellung kann erlaubten Text, Übersetzungen, Zuschreibungen und die aktuelle Berechtigung von Aussagen wiederherstellen, die nur durch Kontolöschung ausgeblendet wurden, einschließlich in unseren Analyseständen. Sie stellt nicht unabhängig gelöschte Inhalte/Projekte/Dokumente, zurückgezogene Stimmen, irreversible Gast-Zusammenführungen, einzugreifende Moderation oder separat gelöschte Ergebnisse oder doppelte beibehaltene Stimmen wieder her. Teilnehmende müssen die ursprünglichen Geräteschlüssel zur Eigentumsnachweisführung behalten. Die Wiederherstellung ist nach Ablauf der genauen Frist oder sobald eine irreversible Bereinigung begonnen hat, nicht verfügbar.",
+                    text: " Eine berechtigte Inhaltslöschung blendet betroffenen Text, Versionen, Übersetzungen und Zuordnung sofort aus, auch in gespeicherten Zwischenständen. Eine Kontolöschung blendet persönliche Aussagen in Live-Ansichten aus, kann aber zulässige historische Texte ohne öffentliche Kontozuordnung erhalten. Wenn Sie auch diesen Text entfernen möchten, verwalten Sie die Inhalte vor der Kontolöschung gesondert. Für berechtigte Löschungsanträge müssen Sie nicht jeden Beitrag selbst löschen. Rücknahmen richten sich nach den Regeln für offene oder geschlossene Aktivitäten und verändern keine aufbewahrten Ergebnisse. Nach dauerhafter Entkopplung können getrennte numerische Datensätze über das Konto weder abgerufen noch geändert oder zurückgezogen werden.",
                   },
                 ],
               },
@@ -1355,7 +1339,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "Organisationen und Projekte:", kind: "strong" },
                   {
-                    text: " Löschungen erfordern die jeweiligen Berechtigungen und sind kein umkehrbares Archivieren. Bei Projektlöschung werden enthaltene Diskussionen, Dokumente und ausschließlich dem Projekt gehörende aufbewahrte numerische Eingaben und Berichte nach den geltenden Bereinigungsregeln entfernt. Vor der Löschung einer Organisation müssen verbleibende Projekte im Alleineigentum an einen anderen, fortbestehenden Eigentümer übertragen werden. Gemeinsam gehaltene Projekte bleiben bei den übrigen Eigentümern; die Verbindungen zur gelöschten Organisation werden entfernt. Eine gesondert autorisierte Projektlöschung gilt als Löschung des Projekts selbst, nicht als Kontowiederherstellung.",
+                    text: " Löschungen erfordern die jeweiligen Berechtigungen und sind kein umkehrbares Archivieren. Bei Projektlöschung werden enthaltene Diskussionen, Dokumente und ausschließlich dem Projekt gehörende aufbewahrte numerische Eingaben und Berichte nach den geltenden Bereinigungsregeln entfernt. Vor der Löschung einer Organisation müssen verbleibende Projekte im Alleineigentum an einen anderen, fortbestehenden Eigentümer übertragen werden. Gemeinsam gehaltene Projekte bleiben bei den übrigen Eigentümern; die Verbindungen zur gelöschten Organisation werden entfernt. Projektlöschung und Kontolöschung sind getrennte Vorgänge.",
                   },
                 ],
               },
@@ -1365,7 +1349,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Für einschlägige Anträge zu personenbezogenen Daten gelten die allgemeinen Bestimmungen zu Ihren Rechten in der Datenschutzerklärung, ohne dass die Wiederherstellungsfrist des Produkts abgewartet werden muss. Begrenzte Unterlagen können nach einer Löschung für die dort beschriebenen Zwecke erhalten bleiben:",
+                text: "Für einschlägige Anträge zu personenbezogenen Daten gelten die allgemeinen Bestimmungen zu Ihren Rechten in der Datenschutzerklärung. Sie müssen die vorgesehene Bereinigung dafür nicht abwarten. Begrenzte Unterlagen können nach einer Löschung für die dort beschriebenen Zwecke erhalten bleiben:",
               },
             ],
           },
@@ -1699,7 +1683,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "अनुमत होने पर डिवाइस-आधारित अतिथि भागीदारी। पहुँच और रिकवरी मूल डिवाइस कुंजियों को बनाए रखने पर निर्भर करती है।",
+                    text: "जहाँ अनुमति हो, अतिथि अपने डिवाइस के ज़रिए भाग ले सकते हैं। खाते तक पहुँच बनाए रखने के लिए डिवाइस की मूल कुंजियाँ सँभालकर रखना ज़रूरी है।",
                   },
                 ],
               },
@@ -1941,7 +1925,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "यह लाइसेंस लागू डेटा-सुरक्षा या विलोपन अधिकारों को निष्प्रभावी नहीं करता और निजी भागीदारी तक पहुँच नहीं बढ़ाता। खाता हटाने का अनुरोध स्वीकार होने पर निजी कथन छिप जाते हैं और भागीदारी नई लाइव गणनाओं से बाहर हो जाती है। बहाली के आवश्यक डेटा 15 दिन की अवधि में निजी रहते हैं। मतदान विश्लेषण और पुनर्गणना के लिए हम सहेजे परिणामों के व्यक्तिगत संख्यात्मक इनपुट (Polis मैट्रिक्स, BWS या जोड़ी में चयन और QV में अंकों का बँटवारा) अनिश्चित काल तक रखते हैं और स्थायी सफ़ाई के समय खाते से संबंध हटाते हैं। यह हर बार सहेजने या हर QV गणना का इतिहास नहीं है। सामान्य विलोपन से सहेजे आँकड़ों की पुनर्गणना नहीं होती; अलग सुधार या पुनर्विश्लेषण उन्हें बदल सकते हैं। सामान्य विलोपन पर पुराने एआई विवरण स्वतः नहीं लिखे जाते; लागू विलोपन अधिकार बने रहते हैं। मौजूदा निर्यात के डाउनलोड बनाने के अधिकतम 30 दिन बाद समाप्त होते हैं; नए निर्यात मौजूदा विलोपन स्थिति पर आधारित होते हैं। संबंध हटने से गुमनामी की गारंटी नहीं होती।",
+                text: "यह लाइसेंस लागू डेटा-सुरक्षा या विलोपन अधिकारों को निष्प्रभावी नहीं करता और निजी भागीदारी तक पहुँच नहीं बढ़ाता। खाता हटाने का अनुरोध स्वीकार होने पर निजी कथन छिप जाते हैं और भागीदारी नई लाइव गणनाओं से बाहर हो जाती है। मतदान विश्लेषण और पुनर्गणना के लिए हम सहेजे परिणामों के व्यक्तिगत संख्यात्मक इनपुट (Polis मैट्रिक्स, BWS या जोड़ी में चयन और QV में अंकों का बँटवारा) अनिश्चित काल तक रखते हैं और स्थायी सफ़ाई के समय खाते से संबंध हटाते हैं। यह हर बार सहेजने या हर QV गणना का इतिहास नहीं है। सामान्य विलोपन से सहेजे आँकड़ों की पुनर्गणना नहीं होती; अलग सुधार या पुनर्विश्लेषण उन्हें बदल सकते हैं। सामान्य विलोपन पर पुराने एआई विवरण स्वतः नहीं लिखे जाते; लागू विलोपन अधिकार बने रहते हैं। मौजूदा निर्यात के डाउनलोड बनाने के अधिकतम 30 दिन बाद समाप्त होते हैं; नए निर्यात मौजूदा विलोपन स्थिति पर आधारित होते हैं। संबंध हटने से गुमनामी की गारंटी नहीं होती।",
               },
             ],
           },
@@ -2079,7 +2063,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "आप कभी भी अपना खाता हटाने का अनुरोध करके सेवाओं का उपयोग बंद कर सकते हैं। अनुरोध स्वीकार होने पर सामान्य पहुँच बंद होती है और 15 दिन की बहाली अवधि शुरू होती है। अनुरोध अस्वीकार होने पर न खाता बंद होता है, न यह अवधि शुरू होती है। इस अवधि में आप स्वीकार किए गए सामान्य विलोपन अनुरोध को स्पष्ट रूप से रद्द कर सकते हैं; स्थायी विलोपन और रखे गए रिकॉर्ड पर गोपनीयता नीति लागू होती है।",
+                text: "आप किसी भी समय अपना खाता हटाने का अनुरोध कर सकते हैं और सेवाओं का उपयोग बंद कर सकते हैं। अनुरोध स्वीकार होने पर खाता हटाने की कार्रवाई वापस नहीं ली जा सकती। अनुरोध अस्वीकार होने पर आपका खाता बंद नहीं होता। स्थायी विलोपन और रखे गए रिकॉर्ड पर गोपनीयता नीति लागू होती है।",
               },
             ],
           },
@@ -2116,21 +2100,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "प्रमाणीकृत खाता-विलोपन विकल्प का उपयोग करें या सहायता के लिए legal@zkorum.com पर लिखें। अगर संगठन की ज़िम्मेदारियाँ इन विकल्पों से खाता हटाने में बाधा हैं तो हमसे संपर्क करें। खाते के प्रकार के अनुसार हम समर्थित पहचान प्रमाण या डिवाइस कुंजी के प्रमाण से स्वामित्व सत्यापित करते हैं। इसका अर्थ यह नहीं कि आपको पासपोर्ट की छवि भेजनी होगी या हम हस्ताक्षरित प्रमाण अनिश्चित काल तक एकत्र करेंगे।",
+                    text: "अपनी पहचान सत्यापित करके खाता हटाने का विकल्प इस्तेमाल करें या सहायता के लिए legal@zkorum.com पर लिखें। अगर आप किसी संगठन के आखिरी सक्रिय प्रशासक हैं, तो अपना खाता हटाने से पहले प्रशासन की ज़िम्मेदारी किसी और को सौंपें या संगठन को अलग से हटाएँ। हम आपके खाते के प्रकार के अनुरूप उसके स्वामित्व की जाँच करते हैं। इसके लिए हमें अपने पासपोर्ट की तस्वीर भेजने या हस्ताक्षरित प्रमाण अनिश्चित काल तक रखने की ज़रूरत नहीं है।",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "विलोपन स्वीकार होने पर सामान्य पहुँच बंद होती है, सत्र रद्द होते हैं और निजी कथन छिप जाते हैं। खुले परिणाम अलग से अपडेट हो सकते हैं; रखे गए संख्यात्मक परिणाम और मौजूदा निर्यात गोपनीयता नीति के अधीन हैं। बहाली के आवश्यक डेटा निजी रहते हैं। बहाली के लिए दर्ज 15 दिन की समय-सीमा समाप्त होने और अपरिवर्तनीय सफ़ाई शुरू होने से पहले स्पष्ट रद्दीकरण और स्वामित्व का सत्यापन ज़रूरी है। अतिथियों को अपने डिवाइस की मूल कुंजियाँ चाहिए; खो जाने पर बहाली संभव नहीं रह सकती। सफल बहाली से नया सत्र बनता है, पहले रद्द सत्रों से पहुँच बहाल नहीं होती।",
+                    text: "खाता हटाने का अनुरोध स्वीकार होने पर खाते तक पहुँच बंद हो जाती है, सत्र रद्द हो जाते हैं, संगठनों की सदस्यता समाप्त हो जाती है और निजी कथन लाइव दृश्यों से छिप जाते हैं। इससे संगठन, परियोजनाएँ, गतिविधियाँ या उनसे जुड़े श्रेय और लोगो नहीं हटते। खुले परिणाम अलग से अपडेट हो सकते हैं; रखे गए संख्यात्मक परिणाम और मौजूदा निर्यात गोपनीयता नीति के अधीन हैं।",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "15 दिन की समय-सीमा समाप्त होने पर बहाली बंद होती है और निजी खाता डेटा बिना अनुचित देरी के स्थायी सफ़ाई के योग्य हो जाता है। सफ़ाई में देरी से बहाली की अवधि नहीं बढ़ती और न लागू क़ानूनी समय-सीमाएँ फिर शुरू होती हैं। रखे गए इनपुट, प्रतिबंधित रिकॉर्ड और बैकअप गोपनीयता नीति के अधीन हैं। बाद के पंजीकरण से अलग की गई भागीदारी वापस नहीं मिल सकती।",
+                    text: "अनुरोध स्वीकार होते ही हम खाते का निजी डेटा स्थायी रूप से मिटाना शुरू कर सकते हैं और यह काम स्वीकृति के 15 दिनों के भीतर पूरा करते हैं। आप सत्यापन के बाद उसी पात्र पहचान प्रमाण से तुरंत फिर से पंजीकरण कर सकते हैं, लेकिन नए खाते में आपकी पिछली सदस्यताएँ या भागीदारी वापस नहीं मिलतीं। रखे गए इनपुट, प्रतिबंधित रिकॉर्ड और बैकअप गोपनीयता नीति के अधीन हैं।",
                   },
                 ],
               },
@@ -2152,15 +2136,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "व्यक्तिगत सामग्री:", kind: "strong" },
                   {
-                    text: " अधिकृत सामग्री विलोपन से संबंधित पाठ, संस्करण, अनुवाद और लेखक की पहचान तुरंत छिप जाते हैं, सहेजे गए चरणों में भी। खाते की बहाली अवधि इस पर लागू नहीं होती। खाता हटाने से लाइव दृश्यों में निजी कथन छिपते हैं, लेकिन अनुमत पुराना पाठ खाते से सार्वजनिक संबद्धता के बिना रह सकता है। अगर वह पाठ भी हटाना है तो खाता हटाने से पहले अलग से सामग्री प्रबंधित करें। लागू विलोपन अनुरोध के लिए हर योगदान स्वयं हटाना ज़रूरी नहीं है। वापसी के विकल्प गतिविधि के खुले या बंद होने के नियमों का पालन करते हैं और सुरक्षित परिणाम नहीं बदलते। स्थायी रूप से संबंध हटने के बाद खाते के विकल्पों से अलग संख्यात्मक रिकॉर्ड न प्राप्त किए जा सकते हैं, न बदले या वापस लिए जा सकते हैं।",
-                  },
-                ],
-              },
-              {
-                content: [
-                  { text: "पुनर्प्राप्ति का दायरा:", kind: "strong" },
-                  {
-                    text: " खाता पुनर्प्राप्ति अनुमत पाठ, अनुवाद, श्रेय और कथनों की वर्तमान पात्रता को बहाल कर सकती है जो केवल खाता हटाने से छिपे हैं, जिसमें हमारे चेकपॉइंट भी शामिल हैं। यह स्वतंत्र रूप से हटाए गए सामग्री/परियोजनाओं/दस्तावेज़ों, वापस लिए गए मतों, अपरिवर्तनीय अतिथि विलयों, मध्यवर्ती मॉडरेशन या अलग से मिटाए गए आउटपुट, या डुप्लिकेट बरकरार मतों को बहाल नहीं करता है। स्वामित्व साबित करने के लिए अतिथियों को मूल डिवाइस कुंजियाँ रखनी होंगी। सटीक समय सीमा के बाद या एक बार अपरिवर्तनीय शुद्धिकरण शुरू होने के बाद पुनर्प्राप्ति उपलब्ध नहीं है।",
+                    text: " अधिकृत सामग्री विलोपन से संबंधित पाठ, संस्करण, अनुवाद और लेखक की पहचान तुरंत छिप जाते हैं, सहेजे गए चरणों में भी। खाता हटाने से लाइव दृश्यों में निजी कथन छिपते हैं, लेकिन अनुमत पुराना पाठ खाते से सार्वजनिक संबद्धता के बिना रह सकता है। अगर वह पाठ भी हटाना है तो खाता हटाने से पहले अलग से सामग्री प्रबंधित करें। लागू विलोपन अनुरोध के लिए हर योगदान स्वयं हटाना ज़रूरी नहीं है। वापसी के विकल्प गतिविधि के खुले या बंद होने के नियमों का पालन करते हैं और सुरक्षित परिणाम नहीं बदलते। स्थायी रूप से संबंध हटने के बाद खाते के विकल्पों से अलग संख्यात्मक रिकॉर्ड न प्राप्त किए जा सकते हैं, न बदले या वापस लिए जा सकते हैं।",
                   },
                 ],
               },
@@ -2168,7 +2144,7 @@ export const termsOfServiceContent: Record<
                 content: [
                   { text: "संगठन और परियोजनाएँ:", kind: "strong" },
                   {
-                    text: " विलोपन के लिए संबंधित अनुमतियाँ ज़रूरी हैं और यह वापस लिया जा सकने वाला संग्रहण नहीं है। परियोजना हटाने पर उसकी चर्चाएँ, दस्तावेज़ और केवल उसके स्वामित्व वाले सुरक्षित संख्यात्मक इनपुट व रिपोर्ट लागू सफ़ाई नियमों के अनुसार हटते हैं। संगठन हटाने से पहले केवल उसके स्वामित्व वाली बची परियोजनाएँ किसी अन्य बने रहने वाले स्वामी को हस्तांतरित करनी होंगी। साझा परियोजनाएँ शेष स्वामियों के पास रहती हैं और हटाए गए संगठन से संबंध समाप्त हो जाते हैं। अलग से अधिकृत परियोजना विलोपन उस परियोजना का अपना विलोपन है, खाते की बहाली की कार्रवाई नहीं।",
+                    text: " विलोपन के लिए संबंधित अनुमतियाँ ज़रूरी हैं और यह वापस लिया जा सकने वाला संग्रहण नहीं है। परियोजना हटाने पर उसकी चर्चाएँ, दस्तावेज़ और केवल उसके स्वामित्व वाले सुरक्षित संख्यात्मक इनपुट व रिपोर्ट लागू सफ़ाई नियमों के अनुसार हटते हैं। संगठन हटाने से पहले केवल उसके स्वामित्व वाली बची परियोजनाएँ किसी अन्य बने रहने वाले स्वामी को हस्तांतरित करनी होंगी। साझा परियोजनाएँ शेष स्वामियों के पास रहती हैं और हटाए गए संगठन से संबंध समाप्त हो जाते हैं। परियोजना हटाना और खाता हटाना अलग-अलग कार्रवाइयाँ हैं।",
                   },
                 ],
               },
@@ -2178,7 +2154,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "निजी डेटा से जुड़े लागू अनुरोधों पर गोपनीयता नीति के सामान्य अधिकार प्रावधान लागू होते हैं; उत्पाद की बहाली अवधि का इंतज़ार ज़रूरी नहीं है। विलोपन के बाद उसमें बताए गए उद्देश्यों के लिए सीमित रिकॉर्ड बने रह सकते हैं:",
+                text: "निजी डेटा से जुड़े लागू अनुरोधों पर गोपनीयता नीति में बताए गए अधिकारों के सामान्य प्रावधान लागू होते हैं। ऐसे अनुरोध करने के लिए तय सफ़ाई का इंतज़ार करना ज़रूरी नहीं है। विलोपन के बाद उसमें बताए गए उद्देश्यों के लिए सीमित रिकॉर्ड बने रह सकते हैं:",
               },
             ],
           },
@@ -2508,7 +2484,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "مشاركة الضيف القائمة على الجهاز حيثما تكون مسموحة. ويعتمد الوصول والاسترداد على الاحتفاظ بمفاتيح الجهاز الأصلية.",
+                    text: "مشاركة الضيف القائمة على الجهاز حيثما تكون مسموحة. ويعتمد استمرار الوصول على الاحتفاظ بمفاتيح الجهاز الأصلية.",
                   },
                 ],
               },
@@ -2766,7 +2742,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "لا يتجاوز هذا الترخيص حقوق حماية البيانات أو المحو المنطبقة، ولا يوسّع الوصول إلى المشاركة الخاصة. ويؤدي قبول حذف الحساب إلى إخفاء المقترحات الشخصية واستبعاد المشاركة من الحسابات المباشرة الجديدة. وتبقى بيانات الاسترداد الضرورية خاصة خلال مهلة الاسترداد البالغة 15 يومًا. ونحتفظ بالمدخلات الرقمية الفردية للنتائج المحفوظة (مصفوفات Polis وخيارات BWS/pairwise وتوزيعات QV) إلى أجل غير مسمى لتحليل التصويت وإعادة الحساب، مع إزالة روابط الحساب أثناء التنظيف النهائي. وليس هذا سجلًا لكل عملية حفظ أو حساب QV. ولا يعيد الحذف المعتاد حساب الأرقام المحفوظة؛ وقد تغيّرها تصحيحات أو إعادة تحليل منفصلة. ولا يعيد الحذف المعتاد كتابة أوصاف الذكاء الاصطناعي التاريخية تلقائيًا؛ وتظل حقوق المحو المنطبقة سارية. وتنتهي صلاحية تنزيل الملفات المصدّرة القائمة خلال 30 يومًا على الأكثر من إنشائها؛ وتعتمد الصادرات الجديدة حالة الحذف الحالية. ولا يضمن فك الارتباط إخفاء الهوية.",
+                text: "لا يتجاوز هذا الترخيص حقوق حماية البيانات أو المحو المنطبقة، ولا يوسّع الوصول إلى المشاركة الخاصة. ويؤدي قبول حذف الحساب إلى إخفاء المقترحات الشخصية واستبعاد المشاركة من الحسابات المباشرة الجديدة. ونحتفظ بالمدخلات الرقمية الفردية للنتائج المحفوظة (مصفوفات Polis وخيارات BWS/pairwise وتوزيعات QV) إلى أجل غير مسمى لتحليل التصويت وإعادة الحساب، مع إزالة روابط الحساب أثناء التنظيف النهائي. وليس هذا سجلًا لكل عملية حفظ أو حساب QV. ولا يعيد الحذف المعتاد حساب الأرقام المحفوظة؛ وقد تغيّرها تصحيحات أو إعادة تحليل منفصلة. ولا يعيد الحذف المعتاد كتابة أوصاف الذكاء الاصطناعي التاريخية تلقائيًا؛ وتظل حقوق المحو المنطبقة سارية. وتنتهي صلاحية تنزيل الملفات المصدّرة القائمة خلال 30 يومًا على الأكثر من إنشائها؛ وتعتمد الصادرات الجديدة حالة الحذف الحالية. ولا يضمن فك الارتباط إخفاء الهوية.",
               },
             ],
           },
@@ -2916,7 +2892,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "يجوز لك طلب حذف حسابك والتوقف عن استخدام الخدمات في أي وقت. وعند قبول طلب الحذف، يتوقف الوصول المعتاد إلى الحساب وتبدأ مهلة الاسترداد البالغة 15 يومًا. ولا يغلق الطلب المرفوض حسابك ولا يبدأ تلك المهلة. ويمكنك إلغاء طلب حذف الحساب المعتاد المقبول صراحة خلال تلك المهلة؛ ويخضع المحو النهائي والسجلات المحتفظ بها لسياسة الخصوصية.",
+                text: "يجوز لك طلب حذف حسابك والتوقف عن استخدام الخدمات في أي وقت. وعند قبول طلب الحذف، يصبح حذف الحساب نهائيًا. ولا يغلق الطلب المرفوض حسابك. ويخضع المحو النهائي والسجلات المحتفظ بها لسياسة الخصوصية.",
               },
             ],
           },
@@ -2991,21 +2967,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "استخدم أداة حذف الحساب المتاحة بعد المصادقة، أو تواصل مع legal@zkorum.com للمساعدة. وإذا حالت مسؤولياتك في منظمة دون حذف الحساب عبر تلك الأدوات، فتواصل معنا. ونتحقق من الملكية باستخدام بيانات اعتماد مدعومة أو إثبات بمفتاح الجهاز بحسب نوع الحساب؛ ولا يعني ذلك اشتراط إرسال صورة جواز سفر إلينا أو جمع إثباتات موقّعة إلى أجل غير مسمى.",
+                    text: "استخدم أداة حذف الحساب بعد المصادقة، أو تواصل مع legal@zkorum.com للمساعدة. وإذا كنت آخر مسؤول نشط في منظمة، فانقل مسؤولية إدارتها إلى شخص آخر أو احذف المنظمة بإجراء منفصل أولًا. ونتحقق من الملكية بطريقة تناسب حسابك. ولا يتطلب ذلك إرسال صورة جواز سفر إلينا أو الاحتفاظ بإثباتات موقّعة إلى أجل غير مسمى.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "يعطّل الحذف المقبول الوصول المعتاد، ويلغي الجلسات ويخفي المقترحات الشخصية. وقد تتحدّث النتائج المفتوحة بصورة غير متزامنة؛ وتخضع النتائج الرقمية المحتفظ بها والصادرات القائمة لسياسة الخصوصية. وتبقى بيانات الاسترداد الضرورية خاصة. ويتطلب الاسترداد إلغاءً صريحًا والتحقق من الملكية، حصرًا قبل الموعد النهائي المخزّن البالغ 15 يومًا وقبل بدء المحو غير القابل للعكس. ويحتاج الضيوف إلى مفاتيح أجهزتهم الأصلية؛ وقد يمنع فقدانها الاسترداد. وينشئ الاسترداد الناجح جلسة جديدة، لا وصولًا متجددًا عبر الجلسات الملغاة سابقًا.",
+                    text: "يُنهي قبول الحذف إمكانية الوصول إلى الحساب، ويلغي الجلسات، وينهي العضويات في المنظمات، ويخفي المقترحات الشخصية من العروض الحالية. ولا يحذف المنظمات أو المشاريع أو الأنشطة، ولا يزيل أسماء الجهات المذكورة فيها أو شعاراتها. وقد تتحدّث النتائج المفتوحة بصورة غير متزامنة؛ وتخضع النتائج الرقمية المحتفظ بها والصادرات القائمة لسياسة الخصوصية.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "ينتهي الاسترداد عند انقضاء مهلة 15 يومًا، وتصبح بيانات الحساب الخاصة مؤهلة للتنظيف النهائي دون تأخير غير مبرر. ولا تمدّد تأخيرات التنظيف الاسترداد ولا تعيد بدء المهل القانونية المنطبقة. وتخضع المدخلات المحتفظ بها والسجلات المقيّدة والنسخ الاحتياطية لسياسة الخصوصية. ولا يمكن لتسجيل لاحق استعادة المشاركة المفصولة عن الحساب.",
+                    text: "يمكننا البدء بحذف بيانات الحساب الخاصة نهائيًا فور قبول الطلب، ونُتمّ الحذف خلال 15 يومًا من القبول. ويمكنك التسجيل من جديد فورًا باستخدام بيانات الاعتماد المؤهلة نفسها بعد التحقق منها، لكن الحساب الجديد لا يستعيد عضوياتك أو مشاركتك السابقة. وتخضع المدخلات المحتفظ بها والسجلات المقيّدة والنسخ الاحتياطية لسياسة الخصوصية.",
                   },
                 ],
               },
@@ -3030,18 +3006,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " يخفي حذف المحتوى المصرّح به النص ونسخه وترجماته ونسبته إلى صاحبه فورًا، بما في ذلك في نقاط التحقق المحفوظة، دون مهلة استرداد الحساب. يخفي حذف الحساب المقترحات الشخصية من العروض الحالية، لكنه قد يحتفظ بالنص التاريخي المسموح دون نسبته علنًا إلى الحساب. أدِر المحتوى منفصلًا قبل حذف الحساب إذا أردت إزالة ذلك النص أيضًا؛ ولا تتطلب طلبات المحو المنطبقة حذف كل مساهمة يدويًا. وتتبع أدوات سحب المشاركة قواعد النشاط المفتوح أو المغلق، ولا تعيد كتابة النتائج المحتفظ بها. وبعد فك الارتباط نهائيًا، لا تستطيع أدوات الحساب استرجاع السجلات الرقمية المفصولة أو تغييرها أو سحبها.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "نطاق الاسترداد:",
-                    kind: "strong",
-                  },
-                  {
-                    text: " يمكن لاسترداد الحساب استعادة النص والترجمات وبيانات النسبة والأهلية الحالية المسموح بها للمقترحات التي أُخفيت بسبب حذف الحساب وحده، بما في ذلك في نقاط الحفظ لدينا. ولا يستعيد المحتوى أو المشاريع أو المستندات المحذوفة بصورة مستقلة، أو الأصوات المسحوبة، أو عمليات دمج الضيوف غير القابلة للعكس، أو قرارات الإشراف المتخذة في الفترة الفاصلة، أو المخرجات الممحوة بصورة منفصلة، ولا يكرّر الأصوات المحتفظ بها. ويجب على الضيوف الاحتفاظ بمفاتيح الجهاز الأصلية لإثبات الملكية. ولا يتاح الاسترداد بعد الموعد النهائي الدقيق أو بمجرد بدء المحو غير القابل للعكس.",
+                    text: " يخفي حذف المحتوى المصرّح به النص ونسخه وترجماته ونسبته إلى صاحبه فورًا، بما في ذلك في نقاط التحقق المحفوظة. يخفي حذف الحساب المقترحات الشخصية من العروض الحالية، لكنه قد يحتفظ بالنص التاريخي المسموح دون نسبته علنًا إلى الحساب. أدِر المحتوى منفصلًا قبل حذف الحساب إذا أردت إزالة ذلك النص أيضًا؛ ولا تتطلب طلبات المحو المنطبقة حذف كل مساهمة يدويًا. وتتبع أدوات سحب المشاركة قواعد النشاط المفتوح أو المغلق، ولا تعيد كتابة النتائج المحتفظ بها. وبعد فك الارتباط نهائيًا، لا تستطيع أدوات الحساب استرجاع السجلات الرقمية المفصولة أو تغييرها أو سحبها.",
                   },
                 ],
               },
@@ -3052,7 +3017,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " تتطلب إجراءات الحذف الصلاحيات ذات الصلة، وليست أرشفة قابلة للعكس. ويزيل حذف المشروع ما يحتويه من محادثات ومستندات ومدخلات رقمية محتفظ بها وتقارير يملكها حصريًا، وفق قواعد التنظيف المنطبقة. وقبل حذف منظمة، يجب نقل أي مشاريع متبقية مملوكة لها وحدها إلى مالك آخر يستمر وجوده. وتبقى المشاريع المشتركة مع مالكيها المتبقين، مع إزالة علاقات المنظمة المحذوفة. ويُعالج الحذف المصرّح به بصورة منفصلة لمشروع بوصفه حذفًا لذلك المشروع ذاته، لا إجراءً لاسترداد الحساب.",
+                    text: " تتطلب إجراءات الحذف الصلاحيات ذات الصلة، وليست أرشفة قابلة للعكس. ويزيل حذف المشروع ما يحتويه من محادثات ومستندات ومدخلات رقمية محتفظ بها وتقارير يملكها حصريًا، وفق قواعد التنظيف المنطبقة. وقبل حذف منظمة، يجب نقل أي مشاريع متبقية مملوكة لها وحدها إلى مالك آخر يستمر وجوده. وتبقى المشاريع المشتركة مع مالكيها المتبقين، مع إزالة علاقات المنظمة المحذوفة. وحذف المشروع إجراء منفصل عن حذف الحساب.",
                   },
                 ],
               },
@@ -3062,7 +3027,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "تخضع طلبات البيانات الشخصية المنطبقة لأحكام الحقوق العامة في سياسة الخصوصية دون اشتراط مهلة الاسترداد الخاصة بالمنتج. وقد تبقى سجلات محدودة بعد الحذف للأغراض الموضّحة في سياسة الخصوصية:",
+                text: "تخضع طلبات البيانات الشخصية المنطبقة لأحكام الحقوق العامة في سياسة الخصوصية ولا تتطلب انتظار التنظيف المقرّر. وقد تبقى سجلات محدودة بعد الحذف للأغراض الموضّحة في سياسة الخصوصية:",
               },
             ],
           },
@@ -3406,7 +3371,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Participación como invitado basada en el dispositivo cuando esté permitida. El acceso y la recuperación dependen de que conserve las claves originales del dispositivo.",
+                    text: "Participación como invitado basada en el dispositivo cuando esté permitida. Para mantener el acceso, debe conservar las claves originales del dispositivo.",
                   },
                 ],
               },
@@ -3664,7 +3629,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Esta licencia no prevalece sobre los derechos aplicables de protección de datos o supresión ni amplía el acceso a la participación privada. La eliminación aceptada de la cuenta oculta las proposiciones personales y excluye la participación de nuevos cálculos en vivo. Los datos necesarios para la recuperación permanecen privados durante el plazo de 15 días. Conservamos indefinidamente los datos numéricos individuales de entrada de los resultados guardados (matrices Polis, elecciones BWS/pairwise y asignaciones QV) para analizar las votaciones y recalcular los resultados, eliminando los vínculos con la cuenta durante la limpieza permanente. Esto no constituye un historial de cada guardado ni de cada cálculo QV. La eliminación ordinaria no recalcula las cifras guardadas; las correcciones o los nuevos análisis independientes pueden modificarlas. La eliminación ordinaria no reescribe automáticamente las descripciones históricas de IA; los derechos de supresión aplicables siguen vigentes. Las descargas de exportaciones existentes caducan como máximo 30 días después de su generación; las nuevas exportaciones utilizan el estado de eliminación actual. La desvinculación no garantiza el anonimato.",
+                text: "Esta licencia no prevalece sobre los derechos aplicables de protección de datos o supresión ni amplía el acceso a la participación privada. La eliminación aceptada de la cuenta oculta las proposiciones personales y excluye la participación de nuevos cálculos en vivo. Conservamos indefinidamente los datos numéricos individuales de entrada de los resultados guardados (matrices Polis, elecciones BWS/pairwise y asignaciones QV) para analizar las votaciones y recalcular los resultados, eliminando los vínculos con la cuenta durante la limpieza permanente. Esto no constituye un historial de cada guardado ni de cada cálculo QV. La eliminación ordinaria no recalcula las cifras guardadas; las correcciones o los nuevos análisis independientes pueden modificarlas. La eliminación ordinaria no reescribe automáticamente las descripciones históricas de IA; los derechos de supresión aplicables siguen vigentes. Las descargas de exportaciones existentes caducan como máximo 30 días después de su generación; las nuevas exportaciones utilizan el estado de eliminación actual. La desvinculación no garantiza el anonimato.",
               },
             ],
           },
@@ -3814,7 +3779,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Puede solicitar la eliminación de su Cuenta y dejar de utilizar los Servicios en cualquier momento. Cuando se acepta su solicitud de eliminación, cesa el acceso ordinario a la cuenta y comienza el plazo de recuperación de 15 días. Una solicitud rechazada no cierra la cuenta ni inicia ese plazo. Durante dicho plazo puede cancelar explícitamente una solicitud ordinaria de eliminación de cuenta aceptada; la supresión permanente y los registros conservados se rigen por la Política de privacidad.",
+                text: "Puede solicitar la eliminación de su Cuenta y dejar de utilizar los Servicios en cualquier momento. Una vez aceptada la solicitud, la eliminación de la Cuenta es definitiva. Una solicitud rechazada no cierra su Cuenta. La supresión permanente y los registros conservados se rigen por la Política de privacidad.",
               },
             ],
           },
@@ -3889,21 +3854,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Utilice el control autenticado de eliminación de cuenta disponible o contacte con legal@zkorum.com para obtener ayuda. Si sus responsabilidades en una organización impiden eliminar la cuenta mediante esos controles, contacte con nosotros. Verificamos la titularidad mediante credenciales admitidas o una prueba basada en las claves del dispositivo, según el tipo de cuenta; esto no implica la obligación de enviarnos una imagen de su pasaporte ni una colección indefinida de pruebas firmadas.",
+                    text: "Utilice el control de eliminación de cuenta que requiere autenticación o contacte con legal@zkorum.com para obtener ayuda. Si es la única persona que sigue activa como administradora de una organización, transfiera la administración o elimine primero la organización por separado. Verificamos la titularidad mediante un método adecuado para su Cuenta. Esto no exige que nos envíe una imagen de su pasaporte ni que conserve pruebas firmadas indefinidamente.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "La eliminación aceptada deshabilita el acceso ordinario, revoca las sesiones y oculta las proposiciones personales. Los resultados abiertos pueden actualizarse de forma asíncrona; los resultados numéricos conservados y las exportaciones existentes se rigen por la Política de privacidad. Los datos necesarios para la recuperación permanecen privados. La recuperación exige cancelar explícitamente la eliminación y verificar la titularidad, estrictamente antes del vencimiento almacenado de 15 días y antes del inicio de la supresión irreversible. Los invitados necesitan las claves originales de su dispositivo; perderlas puede impedir la recuperación. Una recuperación satisfactoria crea una nueva sesión, no restablece el acceso mediante sesiones ya revocadas.",
+                    text: "Al aceptarse la eliminación, cesa el acceso a la Cuenta, se revocan las sesiones, deja de formar parte de las organizaciones a las que pertenecía y se ocultan las proposiciones personales en las vistas actuales. No se eliminan las organizaciones, los proyectos, las actividades ni sus créditos y logotipos. Los resultados abiertos pueden actualizarse de forma asíncrona; los resultados numéricos conservados y las exportaciones existentes se rigen por la Política de privacidad.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "La recuperación finaliza al vencer el plazo de 15 días y los datos privados de la cuenta pueden someterse a limpieza permanente sin dilación indebida. Los retrasos en la limpieza no amplían la recuperación ni reinician los plazos legales aplicables. Los datos de entrada conservados, los registros restringidos y las copias de seguridad se rigen por la Política de privacidad. Un registro posterior no puede reclamar la participación desvinculada.",
+                    text: "Podemos comenzar a borrar definitivamente los datos privados de la cuenta de inmediato y completamos el borrado en un plazo máximo de 15 días desde la aceptación de la solicitud. Puede volver a registrarse de inmediato con la misma credencial admitida, una vez verificada, pero la nueva Cuenta no restablece su pertenencia anterior a organizaciones ni su participación previa. Los datos de entrada conservados, los registros restringidos y las copias de seguridad se rigen por la Política de privacidad.",
                   },
                 ],
               },
@@ -3928,18 +3893,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " La eliminación autorizada de contenido oculta inmediatamente el texto, sus versiones, traducciones y atribución, también en los puntos de control conservados, sin el plazo de recuperación de la cuenta. Eliminar la cuenta oculta las proposiciones personales en las vistas actuales, pero puede conservar el texto histórico permitido sin atribución pública a la cuenta. Gestione el contenido por separado antes de eliminar la cuenta si también desea retirar ese texto; las solicitudes de supresión aplicables no requieren eliminar manualmente cada contribución. Los controles de retirada siguen las reglas de apertura o cierre de la actividad y no reescriben los resultados conservados. Tras la desvinculación permanente, los controles de cuenta no pueden recuperar, modificar ni retirar los registros numéricos desvinculados.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "Alcance de la recuperación:",
-                    kind: "strong",
-                  },
-                  {
-                    text: " La recuperación de la cuenta puede restablecer, cuando esté permitido, el texto, las traducciones, la atribución y la aptitud actual para su inclusión de las proposiciones ocultadas únicamente por eliminar la cuenta, incluso en nuestros puntos de control. No restablece contenido, proyectos o documentos eliminados de forma independiente, votos retirados, fusiones irreversibles de invitados, medidas de moderación posteriores ni resultados suprimidos por separado, ni duplica los votos conservados. Los invitados deben conservar las claves originales del dispositivo para acreditar la titularidad. La recuperación no está disponible una vez cumplido el plazo exacto o iniciada la supresión irreversible.",
+                    text: " La eliminación autorizada de contenido oculta inmediatamente el texto, sus versiones, traducciones y atribución, también en los puntos de control conservados. Eliminar la cuenta oculta las proposiciones personales en las vistas actuales, pero puede conservar el texto histórico permitido sin atribución pública a la cuenta. Gestione el contenido por separado antes de eliminar la cuenta si también desea retirar ese texto; las solicitudes de supresión aplicables no requieren eliminar manualmente cada contribución. Los controles de retirada siguen las reglas de apertura o cierre de la actividad y no reescriben los resultados conservados. Tras la desvinculación permanente, los controles de cuenta no pueden recuperar, modificar ni retirar los registros numéricos desvinculados.",
                   },
                 ],
               },
@@ -3950,7 +3904,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Las acciones de eliminación requieren los permisos pertinentes y no constituyen un archivado reversible. Eliminar un proyecto elimina las conversaciones y los documentos que contiene y los datos numéricos de entrada conservados y los informes de su propiedad exclusiva, conforme a las reglas de limpieza aplicables. Antes de eliminar una organización, los proyectos restantes de su propiedad exclusiva deben transferirse a otro propietario que siga existiendo. Los proyectos compartidos permanecen con sus otros propietarios y se retiran las relaciones de la organización eliminada. La eliminación de un proyecto autorizada por separado se gestiona como la eliminación de ese proyecto, no como una acción de recuperación de cuenta.",
+                    text: " Las acciones de eliminación requieren los permisos pertinentes y no constituyen un archivado reversible. Eliminar un proyecto elimina las conversaciones y los documentos que contiene y los datos numéricos de entrada conservados y los informes de su propiedad exclusiva, conforme a las reglas de limpieza aplicables. Antes de eliminar una organización, los proyectos restantes de su propiedad exclusiva deben transferirse a otro propietario que siga existiendo. Los proyectos compartidos permanecen con sus otros propietarios y se retiran las relaciones de la organización eliminada. Eliminar un proyecto y eliminar una cuenta son acciones distintas.",
                   },
                 ],
               },
@@ -3960,7 +3914,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Las solicitudes aplicables sobre datos personales se rigen por las disposiciones generales sobre derechos de la Política de privacidad, sin exigir el plazo de recuperación del producto. Tras la eliminación pueden permanecer registros limitados para las finalidades descritas en la Política de privacidad:",
+                text: "Las solicitudes aplicables sobre datos personales se rigen por las disposiciones generales sobre derechos de la Política de privacidad y no exigen esperar a la limpieza programada. Tras la eliminación pueden permanecer registros limitados para las finalidades descritas en la Política de privacidad:",
               },
             ],
           },
@@ -4304,7 +4258,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "مشارکت مهمان مبتنی بر دستگاه، در صورت مجاز بودن. دسترسی و بازیابی به نگهداری کلیدهای اصلی دستگاه بستگی دارد.",
+                    text: "مشارکت مهمان مبتنی بر دستگاه، در صورت مجاز بودن. ادامهٔ دسترسی به نگهداری کلیدهای اصلی دستگاه بستگی دارد.",
                   },
                 ],
               },
@@ -4562,7 +4516,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "این مجوز بر حقوق قابل اعمال حفاظت از داده‌ها یا محو آن‌ها مقدم نیست و دسترسی به مشارکت خصوصی را گسترش نمی‌دهد. پذیرش حذف حساب، گزاره‌های شخصی را پنهان و مشارکت را از محاسبات زندهٔ جدید خارج می‌کند. داده‌های ضروری بازیابی در مهلت 15 روزه خصوصی می‌مانند. ورودی‌های عددی فردی نتایج ذخیره‌شده (ماتریس‌های Polis، انتخاب‌های BWS/pairwise و تخصیص‌های QV) را برای تحلیل رأی‌دهی و محاسبهٔ مجدد به‌مدت نامحدود نگه می‌داریم و در پاک‌سازی دائمی پیوند حساب را قطع می‌کنیم. این سابقهٔ همهٔ ذخیره‌ها یا محاسبات QV نیست. حذف عادی اعداد ذخیره‌شده را دوباره محاسبه نمی‌کند؛ اصلاحات جداگانه یا تحلیل مجدد ممکن است آن‌ها را تغییر دهند. حذف عادی توصیف‌های تاریخی هوش مصنوعی را خودکار بازنویسی نمی‌کند؛ حقوق قابل اعمال محو پابرجاست. مهلت دانلود خروجی‌های موجود حداکثر 30 روز پس از تولید پایان می‌یابد؛ خروجی‌های جدید وضعیت فعلی حذف را لحاظ می‌کنند. قطع پیوند، ناشناس بودن را تضمین نمی‌کند.",
+                text: "این مجوز بر حقوق قابل اعمال حفاظت از داده‌ها یا محو آن‌ها مقدم نیست و دسترسی به مشارکت خصوصی را گسترش نمی‌دهد. پذیرش حذف حساب، گزاره‌های شخصی را پنهان و مشارکت را از محاسبات زندهٔ جدید خارج می‌کند. ورودی‌های عددی فردی نتایج ذخیره‌شده (ماتریس‌های Polis، انتخاب‌های BWS/pairwise و تخصیص‌های QV) را برای تحلیل رأی‌دهی و محاسبهٔ مجدد به‌مدت نامحدود نگه می‌داریم و در پاک‌سازی دائمی پیوند حساب را قطع می‌کنیم. این سابقهٔ همهٔ ذخیره‌ها یا محاسبات QV نیست. حذف عادی اعداد ذخیره‌شده را دوباره محاسبه نمی‌کند؛ اصلاحات جداگانه یا تحلیل مجدد ممکن است آن‌ها را تغییر دهند. حذف عادی توصیف‌های تاریخی هوش مصنوعی را خودکار بازنویسی نمی‌کند؛ حقوق قابل اعمال محو پابرجاست. مهلت دانلود خروجی‌های موجود حداکثر 30 روز پس از تولید پایان می‌یابد؛ خروجی‌های جدید وضعیت فعلی حذف را لحاظ می‌کنند. قطع پیوند، ناشناس بودن را تضمین نمی‌کند.",
               },
             ],
           },
@@ -4712,7 +4666,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "هر زمان می‌توانید حذف حساب خود را درخواست و استفاده از خدمات را متوقف کنید. با پذیرش درخواست حذف، دسترسی عادی به حساب متوقف و مهلت بازیابی 15 روزه آغاز می‌شود. درخواست ردشده حساب شما را نمی‌بندد و این مهلت را آغاز نمی‌کند. در این مدت می‌توانید درخواست پذیرفته‌شدهٔ حذف عادی حساب را صریحاً لغو کنید؛ محو دائمی و سوابق نگهداری‌شده تابع سیاست حریم خصوصی‌اند.",
+                text: "هر زمان می‌توانید حذف حساب خود را درخواست و استفاده از خدمات را متوقف کنید. پس از پذیرش درخواست، حذف حساب قطعی است. رد درخواست باعث بسته شدن حساب شما نمی‌شود. محو دائمی و سوابق نگهداری‌شده تابع سیاست حریم خصوصی‌اند.",
               },
             ],
           },
@@ -4787,21 +4741,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "از ابزار موجود حذف حساب پس از احراز هویت استفاده کنید یا برای کمک با legal@zkorum.com تماس بگیرید. اگر مسئولیت‌های سازمانی مانع حذف حساب از طریق این ابزارها هستند، با ما تماس بگیرید. مالکیت را بسته به نوع حساب با اعتبارنامه‌های پشتیبانی‌شده یا اثبات کلید دستگاه تأیید می‌کنیم؛ این به معنای الزام به ارسال تصویر گذرنامه یا گردآوری نامحدود اثبات‌های امضاشده نیست.",
+                    text: "پس از احراز هویت از ابزار حذف حساب استفاده کنید یا برای دریافت کمک با legal@zkorum.com تماس بگیرید. اگر آخرین مدیر فعال یک سازمان هستید، ابتدا مدیریت را واگذار کنید یا سازمان را جداگانه حذف کنید. مالکیت حساب را به روشی متناسب با حسابتان تأیید می‌کنیم. برای این کار لازم نیست تصویر گذرنامه‌تان را برای ما بفرستید یا مدارک امضاشده را به‌مدت نامحدود نگه دارید.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "پذیرش حذف، دسترسی عادی را غیرفعال، نشست‌ها را لغو و گزاره‌های شخصی را پنهان می‌کند. نتایج باز ممکن است به‌صورت ناهمگام به‌روز شوند؛ نتایج عددی نگهداری‌شده و خروجی‌های موجود تابع سیاست حریم خصوصی‌اند. داده‌های ضروری بازیابی خصوصی می‌مانند. بازیابی مستلزم لغو صریح درخواست و تأیید مالکیت، حتماً پیش از مهلت 15 روزهٔ ثبت‌شده و پیش از آغاز پاک‌سازی برگشت‌ناپذیر است. مهمانان به کلیدهای اصلی دستگاه خود نیاز دارند؛ گم شدن کلیدها ممکن است مانع بازیابی شود. بازیابی موفق نشست تازه‌ای ایجاد می‌کند، نه دسترسی دوباره از طریق نشست‌های لغوشدهٔ قبلی.",
+                    text: "با پذیرش درخواست حذف، دسترسی به حساب و عضویت‌ها در سازمان‌ها پایان می‌یابند، نشست‌ها لغو می‌شوند و گزاره‌های شخصی از نمایش‌های جاری پنهان می‌شوند. سازمان‌ها، پروژه‌ها، فعالیت‌ها و انتساب‌ها و نشان‌های آن‌ها حذف نمی‌شوند. نتایج باز ممکن است به‌صورت ناهمگام به‌روز شوند؛ نتایج عددی نگهداری‌شده و خروجی‌های موجود تابع سیاست حریم خصوصی‌اند.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "بازیابی در پایان مهلت 15 روزه تمام می‌شود و داده‌های خصوصی حساب مشمول پاک‌سازی دائمی بدون تأخیر ناروا می‌شوند. تأخیر پاک‌سازی، بازیابی را تمدید یا مهلت‌های قانونی قابل اعمال را از نو آغاز نمی‌کند. ورودی‌های نگهداری‌شده، سوابق با دسترسی محدود و پشتیبان‌ها تابع سیاست حریم خصوصی‌اند. ثبت‌نام بعدی نمی‌تواند مشارکت جداشده را دوباره به خود نسبت دهد.",
+                    text: "می‌توانیم حذف دائمی داده‌های خصوصی حساب را بلافاصله آغاز کنیم و آن را حداکثر ظرف 15 روز از پذیرش درخواست به پایان می‌رسانیم. پس از تأیید، می‌توانید بلافاصله با همان اعتبارنامه، در صورت واجد شرایط بودن، دوباره ثبت‌نام کنید؛ عضویت‌ها و مشارکت پیشین شما به حساب تازه منتقل نمی‌شوند. ورودی‌های نگهداری‌شده، سوابق با دسترسی محدود و پشتیبان‌ها تابع سیاست حریم خصوصی‌اند.",
                   },
                 ],
               },
@@ -4826,18 +4780,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " حذف مجاز محتوا، متن، نسخه‌ها، ترجمه‌ها و انتساب را فوراً، از جمله در نقاط ثبت وضعیت نگهداری‌شده، بدون مهلت بازیابی حساب پنهان می‌کند. حذف حساب گزاره‌های شخصی را از نمایش‌های جاری پنهان می‌کند، اما ممکن است متن تاریخی مجاز را بدون انتساب عمومی به حساب نگه دارد. اگر حذف آن متن را نیز می‌خواهید، پیش از حذف حساب محتوا را جداگانه مدیریت کنید؛ درخواست‌های قابل اعمال محو، نیازمند حذف دستی تک‌تک مشارکت‌ها نیستند. ابزارهای پس‌گرفتن مشارکت تابع قواعد باز/بسته بودن فعالیت‌اند و نتایج نگهداری‌شده را بازنویسی نمی‌کنند. پس از قطع دائمی پیوند، ابزارهای حساب نمی‌توانند سوابق عددی جداشده را بازیابی، تغییر یا پس بگیرند.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "دامنهٔ بازیابی:",
-                    kind: "strong",
-                  },
-                  {
-                    text: " بازیابی حساب می‌تواند متن، ترجمه‌ها، انتساب و صلاحیت فعلی مجازِ گزاره‌هایی را که فقط به‌دلیل حذف حساب پنهان شده‌اند، از جمله در نقاط ثبت وضعیت ما، برگرداند. محتوا/پروژه‌ها/اسناد مستقلاً حذف‌شده، رأی‌های پس‌گرفته‌شده، ادغام‌های برگشت‌ناپذیر مهمان، اقدامات نظارتی میانی یا خروجی‌های جداگانه محوشده را برنمی‌گرداند و رأی‌های نگهداری‌شده را دوبرابر نمی‌کند. مهمانان برای اثبات مالکیت باید کلیدهای اصلی دستگاه را نگه دارند. پس از مهلت دقیق یا آغاز پاک‌سازی برگشت‌ناپذیر، بازیابی ممکن نیست.",
+                    text: " حذف مجاز محتوا، متن، نسخه‌ها، ترجمه‌ها و انتساب را فوراً، از جمله در نقاط ثبت وضعیت نگهداری‌شده پنهان می‌کند. حذف حساب گزاره‌های شخصی را از نمایش‌های جاری پنهان می‌کند، اما ممکن است متن تاریخی مجاز را بدون انتساب عمومی به حساب نگه دارد. اگر حذف آن متن را نیز می‌خواهید، پیش از حذف حساب محتوا را جداگانه مدیریت کنید؛ درخواست‌های قابل اعمال محو، نیازمند حذف دستی تک‌تک مشارکت‌ها نیستند. ابزارهای پس‌گرفتن مشارکت تابع قواعد باز/بسته بودن فعالیت‌اند و نتایج نگهداری‌شده را بازنویسی نمی‌کنند. پس از قطع دائمی پیوند، ابزارهای حساب نمی‌توانند سوابق عددی جداشده را بازیابی، تغییر یا پس بگیرند.",
                   },
                 ],
               },
@@ -4848,7 +4791,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " عملیات حذف به مجوزهای مربوط نیاز دارند و بایگانی برگشت‌پذیر نیستند. حذف پروژه، گفت‌وگوها، اسناد و ورودی‌های عددی و گزارش‌های نگهداری‌شدهٔ تحت مالکیت انحصاری آن را طبق قواعد پاک‌سازی قابل اعمال حذف می‌کند. پیش از حذف سازمان، پروژه‌های باقی‌ماندهٔ تحت مالکیت انحصاری آن باید به مالک دیگری که باقی می‌ماند منتقل شوند. پروژه‌های مشترک نزد مالکان باقی‌مانده می‌مانند و ارتباط سازمان حذف‌شده با آن‌ها قطع می‌شود. حذفِ جداگانه و مجازِ پروژه به‌عنوان حذف خود آن پروژه رسیدگی می‌شود، نه اقدام بازیابی حساب.",
+                    text: " عملیات حذف به مجوزهای مربوط نیاز دارند و بایگانی برگشت‌پذیر نیستند. حذف پروژه، گفت‌وگوها، اسناد و ورودی‌های عددی و گزارش‌های نگهداری‌شدهٔ تحت مالکیت انحصاری آن را طبق قواعد پاک‌سازی قابل اعمال حذف می‌کند. پیش از حذف سازمان، پروژه‌های باقی‌ماندهٔ تحت مالکیت انحصاری آن باید به مالک دیگری که باقی می‌ماند منتقل شوند. پروژه‌های مشترک نزد مالکان باقی‌مانده می‌مانند و ارتباط سازمان حذف‌شده با آن‌ها قطع می‌شود. حذف پروژه اقدامی جدا از حذف حساب است.",
                   },
                 ],
               },
@@ -4858,7 +4801,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "درخواست‌های قابل اعمال داده‌های شخصی تابع مقررات عمومی حقوق در سیاست حریم خصوصی‌اند و نیازمند مهلت بازیابی محصول نیستند. سوابق محدودی ممکن است پس از حذف، برای اهداف شرح‌داده‌شده در سیاست حریم خصوصی باقی بمانند:",
+                text: "درخواست‌های مشمول قوانین مربوط به داده‌های شخصی تابع مقررات عمومی حقوق در سیاست حریم خصوصی‌اند. برای طرح این درخواست‌ها لازم نیست تا پاک‌سازی برنامه‌ریزی‌شده صبر کنید. سوابق محدودی ممکن است پس از حذف، برای اهداف شرح‌داده‌شده در سیاست حریم خصوصی باقی بمانند:",
               },
             ],
           },
@@ -5203,7 +5146,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "La participation en tant qu’invité au moyen d’un compte lié à l’appareil, lorsqu’elle est autorisée. L’accès et la récupération dépendent de la conservation des clés d’origine de l’appareil.",
+                    text: "La participation en tant qu’invité au moyen d’un compte lié à l’appareil, lorsqu’elle est autorisée. Pour conserver l’accès, vous devez garder les clés d’origine de l’appareil.",
                   },
                 ],
               },
@@ -5461,7 +5404,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Cette licence ne prime pas sur les droits applicables en matière de protection des données ou d’effacement et n’élargit pas l’accès aux participations privées. La suppression acceptée du compte masque les propositions personnelles et exclut la participation des nouveaux calculs des résultats courants. Les données nécessaires à la récupération restent privées pendant le délai de récupération de 15 jours. Nous conservons indéfiniment les données numériques individuelles ayant servi aux résultats enregistrés (matrices Polis, choix BWS/pairwise et allocations QV) pour l’analyse des votes et leur recalcul, en supprimant les liens avec le compte lors du nettoyage définitif. Il ne s’agit pas d’un historique de chaque enregistrement ou calcul QV. La suppression ordinaire ne recalcule pas les chiffres enregistrés ; des corrections ou une nouvelle analyse distinctes peuvent les modifier. Les descriptions historiques produites par IA ne sont pas automatiquement réécrites lors d’une suppression ordinaire ; les droits d’effacement applicables demeurent. Le téléchargement des exports existants expire au plus tard 30 jours après leur génération ; les nouveaux exports tiennent compte de l’état actuel des suppressions. La suppression des liens ne garantit pas l’anonymat.",
+                text: "Cette licence ne prime pas sur les droits applicables en matière de protection des données ou d’effacement et n’élargit pas l’accès aux participations privées. La suppression acceptée du compte masque les propositions personnelles et exclut la participation des nouveaux calculs des résultats courants. Nous conservons indéfiniment les données numériques individuelles ayant servi aux résultats enregistrés (matrices Polis, choix BWS/pairwise et allocations QV) pour l’analyse des votes et leur recalcul, en supprimant les liens avec le compte lors du nettoyage définitif. Il ne s’agit pas d’un historique de chaque enregistrement ou calcul QV. La suppression ordinaire ne recalcule pas les chiffres enregistrés ; des corrections ou une nouvelle analyse distinctes peuvent les modifier. Les descriptions historiques produites par IA ne sont pas automatiquement réécrites lors d’une suppression ordinaire ; les droits d’effacement applicables demeurent. Le téléchargement des exports existants expire au plus tard 30 jours après leur génération ; les nouveaux exports tiennent compte de l’état actuel des suppressions. La suppression des liens ne garantit pas l’anonymat.",
               },
             ],
           },
@@ -5611,7 +5554,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Vous pouvez demander la suppression de votre Compte et cesser d’utiliser les Services à tout moment. Dès l’acceptation de votre demande, l’accès ordinaire au compte cesse et le délai de récupération de 15 jours commence. Une demande refusée ne clôture pas votre compte et ne déclenche pas ce délai. Vous pouvez annuler explicitement une demande ordinaire de suppression de compte acceptée pendant ce délai ; l’effacement définitif et les données conservées suivent la Politique de confidentialité.",
+                text: "Vous pouvez demander la suppression de votre Compte et cesser d’utiliser les Services à tout moment. Dès l’acceptation de votre demande, la suppression du Compte est définitive. Une demande refusée ne clôture pas votre Compte. L’effacement définitif et la conservation des données sont régis par la Politique de confidentialité.",
               },
             ],
           },
@@ -5686,21 +5629,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Utilisez la commande disponible de suppression de compte après authentification ou contactez legal@zkorum.com pour obtenir de l’aide. Si vos responsabilités au sein d’une organisation empêchent la suppression par ces commandes, contactez-nous. Nous vérifions la titularité au moyen de données d’authentification prises en charge ou d’une preuve de possession des clés de l’appareil, selon le type de compte ; cela n’implique pas que vous deviez nous envoyer une image de passeport ni que nous conservions indéfiniment un ensemble de preuves signées.",
+                    text: "Utilisez la commande de suppression de compte après authentification ou contactez legal@zkorum.com pour obtenir de l’aide. Si vous êtes le dernier administrateur actif d’une organisation, transmettez le rôle d’administrateur ou supprimez l’organisation séparément au préalable. Nous vérifions la titularité du compte par une méthode adaptée à votre compte. Cette vérification n’exige ni de nous envoyer une image de votre passeport ni de conserver des preuves signées indéfiniment.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "La suppression acceptée désactive l’accès ordinaire, révoque les sessions et masque les propositions personnelles. Les résultats des activités ouvertes peuvent être actualisés de manière asynchrone ; les résultats numériques conservés et les exports existants suivent la Politique de confidentialité. Les données nécessaires à la récupération restent privées. La récupération exige une annulation explicite et la vérification de la titularité, strictement avant l’échéance enregistrée des 15 jours et avant le début de la purge irréversible. Les invités ont besoin des clés d’origine de leur appareil ; leur perte peut empêcher la récupération. Une récupération réussie crée une nouvelle session, sans rétablir l’accès par les sessions précédemment révoquées.",
+                    text: "Dès son acceptation, la suppression met fin à l’accès au compte et à vos adhésions aux organisations, révoque les sessions et masque les propositions personnelles dans les vues courantes. Elle ne supprime ni les organisations, ni les projets, ni les activités, ni leurs crédits ou logos. Les résultats des activités ouvertes peuvent être actualisés de manière asynchrone ; la Politique de confidentialité régit les résultats numériques conservés et les exports existants.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "La récupération prend fin à l’échéance des 15 jours, et les données privées du compte deviennent admissibles au nettoyage définitif dans les meilleurs délais. Les retards de nettoyage ne prolongent pas la récupération et ne font pas repartir les délais légaux applicables. Les données d’entrée conservées, les enregistrements à accès restreint et les sauvegardes suivent la Politique de confidentialité. Une inscription ultérieure ne permet pas de récupérer les participations dissociées.",
+                    text: "Nous pouvons commencer immédiatement à effacer définitivement les données privées du compte et terminons cet effacement dans les 15 jours suivant l’acceptation de la demande. Après vérification, vous pouvez vous réinscrire immédiatement avec le même moyen d’authentification, s’il est accepté. Le nouveau Compte ne rétablit ni vos anciennes adhésions ni vos participations passées. La Politique de confidentialité régit les données d’entrée conservées, les enregistrements à accès restreint et les sauvegardes.",
                   },
                 ],
               },
@@ -5725,18 +5668,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " La suppression autorisée d’un contenu masque immédiatement le texte, ses versions, ses traductions et son attribution, y compris dans les points de contrôle conservés, sans le délai de récupération du compte. La suppression du compte masque les propositions personnelles dans les vues courantes, mais peut conserver le texte historique autorisé sans attribution publique au compte. Gérez vos contenus séparément avant de supprimer votre compte si vous souhaitez aussi retirer ce texte ; les demandes d’effacement applicables n’exigent pas de supprimer manuellement chaque contribution. Les commandes de retrait suivent les règles d’ouverture et de clôture de l’activité et ne réécrivent pas les résultats conservés. Après la suppression définitive des liens, les commandes du compte ne permettent plus de retrouver, modifier ou retirer les données numériques dissociées.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "Portée de la récupération :",
-                    kind: "strong",
-                  },
-                  {
-                    text: " La récupération du compte peut rétablir le texte autorisé, les traductions, l’attribution et l’admissibilité actuelle des propositions masquées du seul fait de la suppression du compte, y compris dans nos instantanés. Elle ne rétablit pas les contenus, projets ou documents supprimés indépendamment, les votes retirés, les fusions irréversibles de comptes invités, les décisions de modération intervenues entre-temps ni les résultats effacés séparément, et ne duplique pas les votes conservés. Les invités doivent conserver les clés d’origine de l’appareil pour prouver la titularité du compte. La récupération n’est plus disponible à partir de l’échéance exacte ou dès que la purge irréversible a commencé.",
+                    text: " La suppression autorisée d’un contenu masque immédiatement le texte, ses versions, ses traductions et son attribution, y compris dans les points de contrôle conservés. La suppression du compte masque les propositions personnelles dans les vues courantes, mais peut conserver le texte historique autorisé sans attribution publique au compte. Gérez vos contenus séparément avant de supprimer votre compte si vous souhaitez aussi retirer ce texte ; les demandes d’effacement applicables n’exigent pas de supprimer manuellement chaque contribution. Les commandes de retrait suivent les règles d’ouverture et de clôture de l’activité et ne réécrivent pas les résultats conservés. Après la suppression définitive des liens, les commandes du compte ne permettent plus de retrouver, modifier ou retirer les données numériques dissociées.",
                   },
                 ],
               },
@@ -5747,7 +5679,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Les actions de suppression nécessitent les autorisations pertinentes et ne constituent pas un archivage réversible. La suppression d’un projet supprime les conversations et documents qu’il contient ainsi que les données numériques d’entrée conservées et les rapports dont il est l’unique propriétaire, selon les règles de nettoyage applicables. Avant la suppression d’une organisation, tout projet subsistant dont elle est l’unique propriétaire doit être transféré à un autre propriétaire subsistant. Les projets détenus en commun restent avec leurs propriétaires subsistants, et les relations de l’organisation supprimée sont retirées. La suppression d’un projet autorisée séparément est traitée comme la suppression propre à ce projet, et non comme une action de récupération de compte.",
+                    text: " Les actions de suppression nécessitent les autorisations pertinentes et ne constituent pas un archivage réversible. La suppression d’un projet supprime les conversations et documents qu’il contient ainsi que les données numériques d’entrée conservées et les rapports dont il est l’unique propriétaire, selon les règles de nettoyage applicables. Avant la suppression d’une organisation, tout projet subsistant dont elle est l’unique propriétaire doit être transféré à un autre propriétaire subsistant. Les projets détenus en commun restent avec leurs propriétaires subsistants, et les relations de l’organisation supprimée sont retirées. La suppression d’un projet est distincte de la suppression du compte.",
                   },
                 ],
               },
@@ -5757,7 +5689,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Les demandes applicables relatives aux données personnelles suivent les dispositions générales de la Politique de confidentialité concernant vos droits, sans imposer le délai de récupération du produit. Certains enregistrements limités peuvent subsister après la suppression pour les finalités décrites dans la Politique de confidentialité :",
+                text: "Les demandes applicables relatives aux données personnelles suivent les dispositions générales de la Politique de confidentialité concernant vos droits et n’exigent pas d’attendre le nettoyage prévu. Certains enregistrements limités peuvent subsister après la suppression pour les finalités décrites dans la Politique de confidentialité :",
               },
             ],
           },
@@ -6101,7 +6033,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "השתתפות אורח המבוססת על מכשיר, כאשר היא מותרת. הגישה והשחזור תלויים בשמירת המפתחות המקוריים של המכשיר.",
+                    text: "השתתפות אורח המבוססת על מכשיר, כאשר היא מותרת. כדי להמשיך לגשת לחשבון האורח, יש לשמור את המפתחות המקוריים של המכשיר.",
                   },
                 ],
               },
@@ -6359,7 +6291,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "רישיון זה אינו גובר על זכויות להגנת נתונים או למחיקה לפי דין ואינו מרחיב גישה להשתתפות פרטית. בקשת מחיקת חשבון שאושרה מסתירה הצהרות אישיות ומוציאה השתתפות מקלט לחישובים חיים חדשים. נתוני השחזור הנחוצים נשארים פרטיים בתקופת השחזור בת 15 הימים. אנו שומרים ללא הגבלת זמן את הקלט המספרי האישי ששימש לתוצאות שנשמרו (מטריצות Polis, בחירות BWS/pairwise והקצאות QV), לצורך ניתוח הצבעות וחישוב מחדש, ומסירים קישורים לחשבון בניקוי הסופי. אין זו היסטוריה של כל שמירה או חישוב QV. מחיקה רגילה אינה מחשבת מחדש מספרים שנשמרו; תיקונים נפרדים או ניתוח חוזר עשויים לשנותם. תיאורי AI היסטוריים אינם נכתבים מחדש אוטומטית בעקבות מחיקה רגילה; זכויות המחיקה לפי דין נשמרות. הורדת ייצואים קיימים פוקעת לכל המאוחר 30 ימים לאחר יצירתם; ייצואים חדשים משקפים את מצב המחיקה הנוכחי. ניתוק קישורים אינו מבטיח אנונימיות.",
+                text: "רישיון זה אינו גובר על זכויות להגנת נתונים או למחיקה לפי דין ואינו מרחיב גישה להשתתפות פרטית. בקשת מחיקת חשבון שאושרה מסתירה הצהרות אישיות ומוציאה השתתפות מקלט לחישובים חיים חדשים. אנו שומרים ללא הגבלת זמן את הקלט המספרי האישי ששימש לתוצאות שנשמרו (מטריצות Polis, בחירות BWS/pairwise והקצאות QV), לצורך ניתוח הצבעות וחישוב מחדש, ומסירים קישורים לחשבון בניקוי הסופי. אין זו היסטוריה של כל שמירה או חישוב QV. מחיקה רגילה אינה מחשבת מחדש מספרים שנשמרו; תיקונים נפרדים או ניתוח חוזר עשויים לשנותם. תיאורי AI היסטוריים אינם נכתבים מחדש אוטומטית בעקבות מחיקה רגילה; זכויות המחיקה לפי דין נשמרות. הורדת ייצואים קיימים פוקעת לכל המאוחר 30 ימים לאחר יצירתם; ייצואים חדשים משקפים את מצב המחיקה הנוכחי. ניתוק קישורים אינו מבטיח אנונימיות.",
               },
             ],
           },
@@ -6509,7 +6441,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "תוכלו לבקש את מחיקת חשבונכם ולהפסיק להשתמש בשירותים בכל עת. עם אישור בקשת המחיקה, הגישה הרגילה לחשבון נפסקת ומתחיל חלון שחזור בן 15 ימים. בקשה שנדחתה אינה סוגרת את החשבון ואינה מתחילה חלון זה. במהלך החלון תוכלו לבטל במפורש בקשה רגילה למחיקת חשבון שאושרה; מחיקה לצמיתות ורשומות שנשמרו כפופות למדיניות הפרטיות.",
+                text: "תוכלו לבקש את מחיקת חשבונכם ולהפסיק להשתמש בשירותים בכל עת. עם אישור הבקשה, מחיקת החשבון היא סופית. בקשה שנדחתה אינה סוגרת את החשבון. המחיקה לצמיתות ושמירת הרשומות כפופות למדיניות הפרטיות.",
               },
             ],
           },
@@ -6584,21 +6516,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "השתמשו בבקרה הזמינה למחיקת חשבון לאחר אימות, או פנו ל־legal@zkorum.com לסיוע. אם אחריותכם בארגון מונעת מחיקה באמצעות הבקרות, פנו אלינו. אנו מאמתים בעלות באמצעות אמצעי אימות נתמכים או הוכחה במפתח מכשיר, לפי סוג החשבון; אין בכך דרישה לשלוח לנו תמונת דרכון או לאסוף הוכחות חתומות ללא הגבלת זמן.",
+                    text: "השתמשו באפשרות למחיקת החשבון לאחר אימות, או פנו ל־legal@zkorum.com לקבלת סיוע. אם אתם מנהלים פעילים בארגון ואין בו מנהל פעיל נוסף, העבירו תחילה את ניהולו לאחרים או מחקו אותו בפעולה נפרדת. אנו מאמתים את בעלותכם על החשבון בשיטה המתאימה לו. לשם כך אין צורך לשלוח לנו תמונת דרכון או לשמור הוכחות חתומות ללא הגבלת זמן.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "מחיקה שאושרה משביתה גישה רגילה, מבטלת מושבים ומסתירה הצהרות אישיות. תוצאות פתוחות עשויות להתעדכן באופן אסינכרוני; תוצאות מספריות שנשמרו וייצואים קיימים כפופים למדיניות הפרטיות. נתוני השחזור הנחוצים נשארים פרטיים. שחזור מחייב ביטול מפורש ואימות בעלות, אך ורק לפני המועד השמור במערכת בתום 15 הימים ולפני תחילת מחיקה בלתי הפיכה. אורחים זקוקים למפתחות המכשיר המקוריים; אובדנם עלול למנוע שחזור. שחזור מוצלח יוצר מושב חדש ואינו מחזיר גישה באמצעות מושבים שבוטלו.",
+                    text: "עם אישור המחיקה, הגישה לחשבון נפסקת, המושבים מבוטלים, החברות בארגונים מסתיימת והצהרות אישיות מוסתרות מהתצוגות העדכניות. המחיקה אינה מוחקת ארגונים, מיזמים ופעילויות, או את הקרדיטים והלוגואים שלהם. תוצאות פתוחות עשויות להתעדכן באופן אסינכרוני; תוצאות מספריות שנשמרו וייצואים קיימים כפופים למדיניות הפרטיות.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "השחזור מסתיים במועד האחרון בתום 15 הימים, ונתוני החשבון הפרטיים נעשים מיועדים לניקוי סופי ללא דיחוי בלתי מוצדק. עיכוב בניקוי אינו מאריך את השחזור או מתחיל מחדש מועדים חוקיים החלים. קלט שנשמר, רשומות מוגבלות וגיבויים כפופים למדיניות הפרטיות. הרשמה מאוחרת יותר אינה מאפשרת להשיב השתתפות שקישורה נותק.",
+                    text: "אנו יכולים להתחיל מיד במחיקה לצמיתות של נתוני החשבון הפרטיים ומשלימים אותה בתוך 15 ימים מאישור הבקשה. תוכלו להירשם מחדש מיד באמצעות אותו אמצעי אימות, אם הוא מתאים להרשמה ולאחר השלמת האימות, אך החשבון החדש לא ישיב לכם את החברות הקודמת בארגונים או את ההשתתפות הקודמת שלכם. קלט שנשמר, רשומות מוגבלות וגיבויים כפופים למדיניות הפרטיות.",
                   },
                 ],
               },
@@ -6623,18 +6555,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " מחיקת תוכן מורשית מסתירה מיד את הטקסט, הגרסאות, התרגומים והייחוס, גם בנקודות ביקורת שנשמרו, ללא חלון שחזור החשבון. מחיקת חשבון מסתירה הצהרות אישיות מהתצוגות העדכניות, אך עשויה לשמור טקסט היסטורי מותר ללא ייחוס פומבי לחשבון. נהלו את התוכן בנפרד לפני מחיקת החשבון אם ברצונכם להסיר גם טקסט זה; בקשות מחיקה לפי דין אינן מחייבות מחיקה ידנית של כל תרומה. בקרות ביטול השתתפות כפופות לכללי פעילות פתוחה או סגורה ואינן משנות תוצאות שנשמרו. לאחר ניתוק סופי, בקרות החשבון אינן מאפשרות לאחזר, לשנות או לבטל רשומות מספריות שקישורן נותק.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "היקף השחזור:",
-                    kind: "strong",
-                  },
-                  {
-                    text: " שחזור חשבון יכול להשיב טקסט מותר, תרגומים, ייחוס וזכאות נוכחית של הצהרות שהוסתרו אך ורק עקב מחיקת החשבון, לרבות בנקודות הביקורת שלנו. הוא אינו משחזר תוכן, מיזמים או מסמכים שנמחקו בנפרד, הצבעות שבוטלו, מיזוגי אורח בלתי הפיכים, פעולות פיקוח על תוכן שנעשו בינתיים או פלטים שנמחקו בנפרד, ואינו משכפל הצבעות שנשמרו. אורחים חייבים לשמור את המפתחות המקוריים של המכשיר כדי להוכיח בעלות. שחזור אינו זמין לאחר המועד האחרון המדויק או לאחר שהחלה מחיקה בלתי הפיכה.",
+                    text: " מחיקת תוכן מורשית מסתירה מיד את הטקסט, הגרסאות, התרגומים והייחוס, גם בנקודות ביקורת שנשמרו. מחיקת חשבון מסתירה הצהרות אישיות מהתצוגות העדכניות, אך עשויה לשמור טקסט היסטורי מותר ללא ייחוס פומבי לחשבון. נהלו את התוכן בנפרד לפני מחיקת החשבון אם ברצונכם להסיר גם טקסט זה; בקשות מחיקה לפי דין אינן מחייבות מחיקה ידנית של כל תרומה. בקרות ביטול השתתפות כפופות לכללי פעילות פתוחה או סגורה ואינן משנות תוצאות שנשמרו. לאחר ניתוק סופי, בקרות החשבון אינן מאפשרות לאחזר, לשנות או לבטל רשומות מספריות שקישורן נותק.",
                   },
                 ],
               },
@@ -6645,7 +6566,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " פעולות מחיקה מחייבות הרשאות מתאימות ואינן העברה הפיכה לארכיון. מחיקת מיזם מסירה את השיחות והמסמכים שבתוכו ואת הקלט המספרי שנשמר והדוחות שבבעלותו הבלעדית, לפי כללי הניקוי החלים. לפני מחיקת ארגון יש להעביר כל מיזם שנותר בבעלותו הבלעדית לבעלים אחר שיישאר קיים. מיזמים בבעלות משותפת נשארים בידי הבעלים הנותרים, והקשרים של הארגון שנמחק מוסרים. מחיקת מיזם בהרשאה נפרדת מטופלת כמחיקת אותו מיזם, ולא כפעולת שחזור חשבון.",
+                    text: " פעולות מחיקה מחייבות הרשאות מתאימות ואינן העברה הפיכה לארכיון. מחיקת מיזם מסירה את השיחות והמסמכים שבתוכו ואת הקלט המספרי שנשמר והדוחות שבבעלותו הבלעדית, לפי כללי הניקוי החלים. לפני מחיקת ארגון יש להעביר כל מיזם שנותר בבעלותו הבלעדית לבעלים אחר שיישאר קיים. מיזמים בבעלות משותפת נשארים בידי הבעלים הנותרים, והקשרים של הארגון שנמחק מוסרים. מחיקת מיזם ומחיקת חשבון הן פעולות נפרדות.",
                   },
                 ],
               },
@@ -6655,7 +6576,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "בקשות לפי דין בעניין נתונים אישיים מטופלות לפי הוראות הזכויות הכלליות שבמדיניות הפרטיות, ללא חובה להמתין לתקופת השחזור של המוצר. רשומות מוגבלות עשויות להישאר לאחר מחיקה למטרות המתוארות במדיניות הפרטיות:",
+                text: "בקשות לפי דין בעניין נתונים אישיים מטופלות בהתאם להוראות הכלליות בדבר זכויות במדיניות הפרטיות, ואין צורך להמתין לניקוי המתוכנן. רשומות מוגבלות עשויות להישאר לאחר מחיקה למטרות המתוארות במדיניות הפרטיות:",
               },
             ],
           },
@@ -6999,7 +6920,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "許可されている場合の端末ベースのゲスト参加。アクセスおよび復旧には、元の端末鍵を保持していることが必要です。",
+                    text: "許可されている場合の端末ベースのゲスト参加。引き続きアクセスするには、元の端末鍵を保持している必要があります。",
                   },
                 ],
               },
@@ -7257,7 +7178,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "この使用許諾は、適用されるデータ保護・消去の権利に優先せず、非公開の参加情報へのアクセスを広げるものでもありません。アカウント削除が受理されると、個人の意見文は非表示となり、参加情報は新たな稼働中の計算の対象外になります。必要な復旧用データは15日間の復旧期間中、非公開で保持します。保存済み結果の個別の数値入力（Polis行列、BWS・pairwise（一対比較）の選択、QVの配分）は、投票の分析と再計算のため無期限に保持し、恒久的な消去処理の際にアカウントとの関連付けを除去します。これは、すべての保存やQV計算の履歴ではありません。通常の削除では保存済みの数値を再計算しませんが、別途の訂正や再分析により変わる場合があります。過去のAI説明は通常の削除では自動的に書き換えられず、適用される消去の権利は引き続き有効です。既存エクスポートのダウンロードは生成後最長30日で期限切れとなり、新しいエクスポートには現在の削除状態を反映します。関連付けの解除は匿名性を保証しません。",
+                text: "この使用許諾は、適用されるデータ保護・消去の権利に優先せず、非公開の参加情報へのアクセスを広げるものでもありません。アカウント削除が受理されると、個人の意見文は非表示となり、参加情報は新たな稼働中の計算の対象外になります。保存済み結果の個別の数値入力（Polis行列、BWS・pairwise（一対比較）の選択、QVの配分）は、投票の分析と再計算のため無期限に保持し、恒久的な消去処理の際にアカウントとの関連付けを除去します。これは、すべての保存やQV計算の履歴ではありません。通常の削除では保存済みの数値を再計算しませんが、別途の訂正や再分析により変わる場合があります。過去のAI説明は通常の削除では自動的に書き換えられず、適用される消去の権利は引き続き有効です。既存エクスポートのダウンロードは生成後最長30日で期限切れとなり、新しいエクスポートには現在の削除状態を反映します。関連付けの解除は匿名性を保証しません。",
               },
             ],
           },
@@ -7407,7 +7328,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "利用者はいつでもアカウントの削除を要求し、本サービスの利用を中止できます。削除要求が受理されると、通常のアカウントアクセスが停止し、15日間の復旧期間が始まります。拒否された要求では、アカウントは閉鎖されず、この期間も始まりません。受理された通常のアカウント削除要求は、この期間中に明示的に取り消すことができます。恒久的な消去と保持される記録は、プライバシーポリシーに従います。",
+                text: "利用者はいつでもアカウントの削除を要求し、本サービスの利用を中止できます。削除要求が受理されると、アカウントの削除は取り消せません。削除要求が拒否された場合、アカウントは引き続き有効です。恒久的な消去と保持される記録は、プライバシーポリシーに従います。",
               },
             ],
           },
@@ -7482,21 +7403,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "利用可能な認証済みのアカウント削除機能を使用するか、legal@zkorum.comまで支援をお求めください。組織に対する責務により、この機能から削除できない場合は当社にご連絡ください。当社はアカウントの種類に応じて、対応する資格情報または端末鍵による証明で所有者を確認します。これは、パスポート画像の送信や署名付き証明の無期限の収集を求めるものではありません。",
+                    text: "認証が必要なアカウント削除機能を使用してください。サポートが必要な場合は、legal@zkorum.comまでご連絡ください。利用者が組織で現在有効な唯一の管理者である場合は、先に他の人に管理権限を引き継ぐか、別途その組織を削除してください。当社は、アカウントに応じた方法で所有者を確認します。この確認のために、当社へパスポートの画像を送信したり、署名付きの証明を無期限に保管したりする必要はありません。",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "削除が受理されると、通常のアクセスが無効になり、セッションが失効し、個人の意見文が非表示になります。進行中の結果は非同期で更新される場合があり、保持される数値結果と既存のエクスポートはプライバシーポリシーに従います。必要な復旧用データは非公開で保持します。復旧には、保存された15日間の期限より厳密に前、かつ不可逆な消去が始まる前に、明示的な取消しと所有者確認が必要です。ゲストには元の端末鍵が必要で、紛失すると復旧できない場合があります。復旧が成功すると新しいセッションが作成され、失効したセッションからのアクセスは復活しません。",
+                    text: "削除が受理されると、アカウントへのアクセスができなくなり、セッションが失効し、組織への所属が終了します。個人の意見文は現在の表示から非表示になります。組織、プロジェクト、アクティビティとそれらのクレジットやロゴは削除されません。進行中の結果は非同期で更新される場合があり、保持される数値結果と既存のエクスポートはプライバシーポリシーに従います。",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "15日間の期限で復旧は終了し、非公開のアカウントデータは、不当な遅滞なく恒久的な消去処理を行う対象となります。処理の遅延により復旧期間が延長されたり、適用される法定期限が再び起算されたりすることはありません。保持される入力、アクセス制限付きの記録およびバックアップはプライバシーポリシーに従います。後から登録しても、関連付けを解除した参加情報を取り戻すことはできません。",
+                    text: "削除要求の受理直後から非公開のアカウントデータの恒久的な消去を開始でき、受理から15日以内に完了します。確認手続を経れば、利用要件を満たす同じ資格情報ですぐに再登録できますが、新しいアカウントに以前の組織への所属や参加情報は引き継がれません。保持される入力、アクセス制限付きの記録およびバックアップはプライバシーポリシーに従います。",
                   },
                 ],
               },
@@ -7521,18 +7442,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 権限に基づくコンテンツ削除では、保持されたチェックポイントを含め、本文、各版、翻訳、投稿者表示を直ちに非表示にし、アカウントの復旧期間は適用しません。アカウント削除では個人の意見文は現在の表示から非表示になりますが、許可される過去の本文はアカウントの公開表示なしで残る場合があります。その本文も削除したい場合は、アカウント削除前にコンテンツを別途管理してください。適用される消去請求に、すべての投稿の手動削除は必要ありません。撤回機能は活動の進行中・終了後のルールに従い、保持済みの結果を書き換えません。恒久的な関連付け解除後は、アカウント操作機能で切り離された数値記録を取得、変更または撤回することはできません。",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "復旧の範囲：",
-                    kind: "strong",
-                  },
-                  {
-                    text: " アカウントの復旧では、アカウントの削除だけを理由として非表示になった意見文について、当社のチェックポイントを含め、許可される本文、翻訳、投稿者表示、および現在の分析対象としての資格を復元できる場合があります。別途削除されたコンテンツ・プロジェクト・文書、撤回された投票、取り消せないゲストの統合、その間に行われたモデレーション、または別途消去された出力を復元したり、保持された投票を重複させたりすることはありません。ゲストは、アカウント所有者であることを証明するため、元の端末鍵を保持していなければなりません。正確な期限到来後、または取り消せない消去が始まった後は、復旧できません。",
+                    text: " 権限に基づくコンテンツ削除では、保持されたチェックポイントを含め、本文、各版、翻訳、投稿者表示を直ちに非表示にします。アカウント削除では個人の意見文は現在の表示から非表示になりますが、許可される過去の本文はアカウントの公開表示なしで残る場合があります。その本文も削除したい場合は、アカウント削除前にコンテンツを別途管理してください。適用される消去請求に、すべての投稿の手動削除は必要ありません。撤回機能は活動の進行中・終了後のルールに従い、保持済みの結果を書き換えません。恒久的な関連付け解除後は、アカウント操作機能で切り離された数値記録を取得、変更または撤回することはできません。",
                   },
                 ],
               },
@@ -7543,7 +7453,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 削除には関係する権限が必要で、元に戻せるアーカイブではありません。プロジェクトの削除では、適用される消去処理ルールに従って、含まれる対話、文書、そのプロジェクトが単独で所有する保持済みの数値入力と報告書を削除します。組織の削除前に、残っている単独所有のプロジェクトを、存続する別の所有者へ移転しなければなりません。共同所有のプロジェクトは他の所有者の下に残り、削除された組織との関係を除去します。別途権限に基づいて行われるプロジェクト削除は、そのプロジェクト自体の削除であり、アカウントの復旧操作とは別に扱います。",
+                    text: " 削除には関係する権限が必要で、元に戻せるアーカイブではありません。プロジェクトの削除では、適用される消去処理ルールに従って、含まれる対話、文書、そのプロジェクトが単独で所有する保持済みの数値入力と報告書を削除します。組織の削除前に、残っている単独所有のプロジェクトを、存続する別の所有者へ移転しなければなりません。共同所有のプロジェクトは他の所有者の下に残り、削除された組織との関係を除去します。プロジェクトの削除とアカウントの削除は別の操作です。",
                   },
                 ],
               },
@@ -7553,7 +7463,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "適用される個人データに関する要求は、製品上の復旧期間を必要とせず、プライバシーポリシーの一般的な権利の規定に従います。同ポリシーに記載する目的のため、限定された記録が削除後も残る場合があります：",
+                text: "個人データに関する法令上の要求には、プライバシーポリシーの一般的な権利に関する規定が適用されます。要求を行うにあたり、予定されている消去処理を待つ必要はありません。同ポリシーに記載する目的のため、限定された記録が削除後も残る場合があります：",
               },
             ],
           },
@@ -7898,7 +7808,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Уруксат берилген жерде түзмөккө негизделген конок катышуусу. Кирүү жана калыбына келтирүү баштапкы түзмөк ачкычтарын сактап калууга байланыштуу.",
+                    text: "Уруксат берилген жерде түзмөккө негизделген конок катышуусу. Кийин да кире алуу үчүн түзмөктүн баштапкы ачкычтарын сактап коюу керек.",
                   },
                 ],
               },
@@ -8156,7 +8066,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Бул лицензия колдонулуучу маалыматтарды коргоо же өчүрүү укуктарынан жогору турбайт жана купуя катышууга жеткиликтүүлүктү кеңейтпейт. Аккаунтту өчүрүү өтүнүчү кабыл алынганда жеке билдирүүлөр жашырылып, катышуу жаңы учурдагы эсептөөлөргө киргизилбейт. Зарыл калыбына келтирүү маалыматтары 15 күндүк калыбына келтирүү мөөнөтүндө купуя сакталат. Сакталган жыйынтыктардын жеке сандык киргизүүлөрүн (Polis матрицалары, BWS/pairwise тандоолору жана QV бөлүштүрүүлөрү) добуш берүүнү талдоо жана кайра эсептөө үчүн мөөнөтсүз сактайбыз; биротоло тазалоодо аккаунт менен байланыштар алынат. Бул ар бир сактоонун же QV эсептөөсүнүн тарыхы эмес. Кадимки өчүрүү сакталган сандарды кайра эсептебейт; өзүнчө оңдоолор же кайра талдоо аларды өзгөртүшү мүмкүн. Кадимки өчүрүү тарыхый AI сүрөттөмөлөрүн автоматтык түрдө кайра жазбайт; колдонулуучу өчүрүү укуктары сакталат. Учурдагы экспортторду жүктөө мүмкүнчүлүгү түзүлгөндөн кийин эң көп 30 күндө аяктайт; жаңы экспорттор өчүрүүнүн учурдагы абалын колдонот. Байланышты алып салуу анонимдүүлүктү кепилдебейт.",
+                text: "Бул лицензия колдонулуучу маалыматтарды коргоо же өчүрүү укуктарынан жогору турбайт жана купуя катышууга жеткиликтүүлүктү кеңейтпейт. Аккаунтту өчүрүү өтүнүчү кабыл алынганда жеке билдирүүлөр жашырылып, катышуу жаңы учурдагы эсептөөлөргө киргизилбейт. Сакталган жыйынтыктардын жеке сандык киргизүүлөрүн (Polis матрицалары, BWS/pairwise тандоолору жана QV бөлүштүрүүлөрү) добуш берүүнү талдоо жана кайра эсептөө үчүн мөөнөтсүз сактайбыз; биротоло тазалоодо аккаунт менен байланыштар алынат. Бул ар бир сактоонун же QV эсептөөсүнүн тарыхы эмес. Кадимки өчүрүү сакталган сандарды кайра эсептебейт; өзүнчө оңдоолор же кайра талдоо аларды өзгөртүшү мүмкүн. Кадимки өчүрүү тарыхый AI сүрөттөмөлөрүн автоматтык түрдө кайра жазбайт; колдонулуучу өчүрүү укуктары сакталат. Учурдагы экспортторду жүктөө мүмкүнчүлүгү түзүлгөндөн кийин эң көп 30 күндө аяктайт; жаңы экспорттор өчүрүүнүн учурдагы абалын колдонот. Байланышты алып салуу анонимдүүлүктү кепилдебейт.",
               },
             ],
           },
@@ -8306,7 +8216,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Аккаунтуңузду өчүрүүнү каалаган убакта сурап, Кызматтарды пайдаланууну токтото аласыз. Өчүрүү өтүнүчүңүз кабыл алынганда аккаунтка кадимки кирүү токтоп, 15 күндүк калыбына келтирүү мөөнөтү башталат. Четке кагылган өтүнүч аккаунтту жаппайт жана бул мөөнөттү баштабайт. Ушул мөөнөттө кабыл алынган кадимки аккаунтту өчүрүү өтүнүчүн ачык түрдө жокко чыгара аласыз; биротоло өчүрүүгө жана сакталган жазууларга Купуялык саясаты колдонулат.",
+                text: "Аккаунтуңузду өчүрүүнү каалаган убакта сурап, Кызматтарды пайдаланууну токтото аласыз. Өчүрүү өтүнүчүңүз кабыл алынгандан кийин аккаунтту өчүрүүнү артка кайтаруу мүмкүн эмес. Өтүнүч четке кагылса, аккаунтуңуз жабылбайт. Биротоло өчүрүүгө жана сакталган жазууларга Купуялык саясаты колдонулат.",
               },
             ],
           },
@@ -8381,21 +8291,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Аутентификациядан кийин жеткиликтүү болгон аккаунтту өчүрүү каражатын колдонуңуз же жардам үчүн legal@zkorum.com дарегине кайрылыңыз. Уюмдагы милдеттериңиз бул каражаттар аркылуу аккаунтту өчүрүүгө жол бербесе, биз менен байланышыңыз. Аккаунттун түрүнө ылайык, колдоого алынган ырастоочу маалыматтар же түзмөк ачкычынын далили аркылуу ээликти текшеребиз; бул паспорттун сүрөтүн жөнөтүү же кол коюлган далилдерди мөөнөтсүз чогултуу талабы бар дегенди билдирбейт.",
+                    text: "Аккаунтуңузга кирип, аны өчүрүү каражатын колдонуңуз же жардам алуу үчүн legal@zkorum.com дарегине кайрылыңыз. Эгер уюмдун акыркы активдүү администратору болсоңуз, адегенде башкаруу укугун башка адамга өткөрүңүз же уюмду өзүнчө өчүрүңүз. Аккаунт сизге таандык экенин аккаунтуңузга ылайык келген ыкма менен текшеребиз. Бул үчүн бизге паспорттун сүрөтүн жөнөтүү же кол коюлган далилдерди мөөнөтсүз сактоо талап кылынбайт.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "Кабыл алынган өчүрүү кадимки кирүүнү токтотуп, сеанстарды жокко чыгарат жана жеке билдирүүлөрдү жашырат. Ачык жыйынтыктар асинхрондуу жаңырышы мүмкүн; сакталган сандык жыйынтыктарга жана учурдагы экспортторго Купуялык саясаты колдонулат. Зарыл калыбына келтирүү маалыматтары купуя сакталат. Калыбына келтирүү үчүн өчүрүүнү ачык түрдө жокко чыгаруу жана ээликти текшерүү сакталган 15 күндүк акыркы мөөнөт бүтө электе жана кайтарылгыс тазалоо баштала электе талап кылынат. Конокторго баштапкы түзмөк ачкычтары керек; аларды жоготуу калыбына келтирүүгө тоскоол болушу мүмкүн. Ийгиликтүү калыбына келтирүү мурда жокко чыгарылган сеанстарды жандандырбастан, жаңы сеанс түзөт.",
+                    text: "Өчүрүү өтүнүчү кабыл алынганда аккаунтка кирүү токтотулат, сеанстар жокко чыгарылат, уюмдарга мүчөлүгүңүз токтотулат жана жеке билдирүүлөр учурдагы көрүнүштөрдөн жашырылат. Уюмдар, долбоорлор, иш-чаралар жана аларда көрсөтүлгөн уюмдар менен логотиптер өчүрүлбөйт. Ачык жыйынтыктар асинхрондуу жаңырышы мүмкүн; сакталган сандык жыйынтыктарга жана учурдагы экспортторго Купуялык саясаты колдонулат.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "15 күндүк акыркы мөөнөттө калыбына келтирүү аяктап, купуя аккаунт маалыматтары негизсиз кечиктирбестен биротоло тазалоого жарамдуу болот. Тазалоонун кечигиши калыбына келтирүү мөөнөтүн узартпайт жана колдонулуучу мыйзамдык мөөнөттөрдү кайра баштабайт. Сакталган киргизүүлөргө, чектелген жазууларга жана камдык көчүрмөлөргө Купуялык саясаты колдонулат. Кийин кайра катталуу ажыратылган катышууну кайра өзүнө байланыштыра албайт.",
+                    text: "Өтүнүч кабыл алынары менен аккаунттун купуя маалыматтарын биротоло өчүрө баштай алабыз жана өчүрүүнү өтүнүч кабыл алынгандан тартып 15 күндүн ичинде аяктайбыз. Каттоого жарактуу ошол эле ырастоочу маалымат менен текшерүүдөн өтүп, дароо кайра каттала аласыз. Мурунку мүчөлүгүңүз жана катышууңуз жаңы аккаунтка өтпөйт. Сакталган киргизүүлөргө, чектелген жазууларга жана камдык көчүрмөлөргө Купуялык саясаты колдонулат.",
                   },
                 ],
               },
@@ -8420,18 +8330,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Уруксат берилген мазмунду өчүрүү текстти, версияларды, котормолорду жана авторлук маалыматты, анын ичинде сакталган көзөмөлдүк кесиндилерде дароо жашырат; аккаунттун калыбына келтирүү мөөнөтү колдонулбайт. Аккаунтту өчүрүү жеке билдирүүлөрдү учурдагы көрүнүштөрдөн жашырат, бирок уруксат берилген тарыхый текстти аккаунтка ачык шилтемесиз сакташы мүмкүн. Ал текстти да алып салгыңыз келсе, аккаунтту өчүрүүдөн мурун мазмунду өзүнчө башкарыңыз; колдонулуучу өчүрүү өтүнүчтөрү ар бир салымды кол менен өчүрүүнү талап кылбайт. Катышууну кайтарып алуу каражаттарына аракеттин ачык/жабык эрежелери колдонулат жана алар сакталган жыйынтыктарды кайра жазбайт. Байланыш биротоло алынгандан кийин аккаунттун башкаруу каражаттары ажыратылган сандык жазууларды алууга, өзгөртүүгө же кайтарып алууга мүмкүндүк бербейт.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "Калыбына келтирүүнүн көлөмү:",
-                    kind: "strong",
-                  },
-                  {
-                    text: " Аккаунтту калыбына келтирүү аккаунттун өчүрүлүшүнөн гана улам жашырылган билдирүүлөрдүн уруксат берилген текстин, котормолорун, авторлук маалыматын жана учурдагы жарамдуулугун, анын ичинде көзөмөлдүк кесиндилерибизде калыбына келтире алат. Ал өзүнчө өчүрүлгөн мазмунду/долбоорлорду/документтерди, кайтарылып алынган добуштарды, кайтарылгыс конок бириктирүүлөрүн, ортодогу модерациянын чечимдерин же өзүнчө өчүрүлгөн натыйжаларды калыбына келтирбейт жана сакталган добуштарды кайталап кошпойт. Коноктор ээликти далилдөө үчүн баштапкы түзмөк ачкычтарын сактап калууга тийиш. Так акыркы мөөнөттөн кийин же кайтарылгыс тазалоо башталгандан кийин калыбына келтирүү жеткиликсиз.",
+                    text: " Уруксат берилген мазмунду өчүрүү текстти, версияларды, котормолорду жана авторлук маалыматты, анын ичинде сакталган көзөмөлдүк кесиндилерде дароо жашырат. Аккаунтту өчүрүү жеке билдирүүлөрдү учурдагы көрүнүштөрдөн жашырат, бирок уруксат берилген тарыхый текстти аккаунтка ачык шилтемесиз сакташы мүмкүн. Ал текстти да алып салгыңыз келсе, аккаунтту өчүрүүдөн мурун мазмунду өзүнчө башкарыңыз; колдонулуучу өчүрүү өтүнүчтөрү ар бир салымды кол менен өчүрүүнү талап кылбайт. Катышууну кайтарып алуу каражаттарына аракеттин ачык/жабык эрежелери колдонулат жана алар сакталган жыйынтыктарды кайра жазбайт. Байланыш биротоло алынгандан кийин аккаунттун башкаруу каражаттары ажыратылган сандык жазууларды алууга, өзгөртүүгө же кайтарып алууга мүмкүндүк бербейт.",
                   },
                 ],
               },
@@ -8442,7 +8341,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Өчүрүү аракеттери тиешелүү уруксаттарды талап кылат жана кайтарылуучу архивдер эмес. Долбоорду өчүрүү колдонулуучу тазалоо эрежелерине ылайык анын ичиндеги талкууларды, документтерди, өзүнө гана таандык сакталган сандык киргизүүлөрдү жана отчетторду алып салат. Уюм өчүрүлгөнгө чейин калган, жалгыз өзүнө таандык бардык долбоорлор башка, сакталып калган ээсине өткөрүлүшү керек. Биргелешип ээлик кылынган долбоорлор башка ээлеринде калат, ал эми өчүрүлгөн уюмдун байланыштары алынат. Долбоорду өзүнчө уруксат берилген өчүрүү аккаунтту калыбына келтирүү аракети эмес, ошол долбоордун өзүнүн өчүрүлүшү катары каралат.",
+                    text: " Өчүрүү аракеттери тиешелүү уруксаттарды талап кылат жана кайтарылуучу архивдер эмес. Долбоорду өчүрүү колдонулуучу тазалоо эрежелерине ылайык анын ичиндеги талкууларды, документтерди, өзүнө гана таандык сакталган сандык киргизүүлөрдү жана отчетторду алып салат. Уюм өчүрүлгөнгө чейин калган, жалгыз өзүнө таандык бардык долбоорлор башка, сакталып калган ээсине өткөрүлүшү керек. Биргелешип ээлик кылынган долбоорлор башка ээлеринде калат, ал эми өчүрүлгөн уюмдун байланыштары алынат. Долбоорду өчүрүү жана аккаунтту өчүрүү — өзүнчө аракеттер.",
                   },
                 ],
               },
@@ -8452,7 +8351,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Жеке маалымат боюнча колдонулуучу өтүнүчтөр продукттун калыбына келтирүү мөөнөтүн күтүүнү талап кылбастан, Купуялык саясатынын жалпы укуктар жөнүндө жоболоруна ылайык каралат. Купуялык саясатында сүрөттөлгөн максаттар үчүн өчүрүүдөн кийин чектелген жазуулар калышы мүмкүн:",
+                text: "Жеке маалыматтарга байланыштуу тиешелүү өтүнүчтөр Купуялык саясатынын укуктар боюнча жалпы жоболоруна ылайык каралат. Мындай өтүнүчтөр үчүн пландалган тазалоону күтүүнүн кереги жок. Купуялык саясатында сүрөттөлгөн максаттар үчүн өчүрүүдөн кийин чектелген жазуулар калышы мүмкүн:",
               },
             ],
           },
@@ -8797,7 +8696,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Гостевое участие с привязкой к устройству, если оно разрешено. Доступ и восстановление зависят от сохранности исходных ключей устройства.",
+                    text: "Гостевое участие с привязкой к устройству, если оно разрешено. Для дальнейшего доступа нужны исходные ключи устройства.",
                   },
                 ],
               },
@@ -9055,7 +8954,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Эта лицензия не отменяет применимые права на защиту и удаление данных и не расширяет доступ к непубличному участию. Принятый запрос на удаление учётной записи скрывает личные утверждения и исключает участие из новых текущих расчётов. Необходимые данные восстановления хранятся непублично в течение 15-дневного срока восстановления. Мы бессрочно храним индивидуальные числовые входные данные сохранённых результатов (матрицы Polis, выборы BWS/pairwise и распределения QV) для анализа голосования и пересчёта, удаляя связи с учётной записью при окончательной очистке. Это не история каждого сохранения или расчёта QV. Обычное удаление не пересчитывает сохранённые показатели; отдельные исправления или повторный анализ могут их изменить. Исторические описания ИИ не переписываются автоматически при обычном удалении; применимые права на удаление сохраняются. Скачивание существующего экспорта прекращается не позднее чем через 30 дней после создания; новый экспорт учитывает текущее состояние удаления. Удаление связей не гарантирует анонимность.",
+                text: "Эта лицензия не отменяет применимые права на защиту и удаление данных и не расширяет доступ к непубличному участию. Принятый запрос на удаление учётной записи скрывает личные утверждения и исключает участие из новых текущих расчётов. Мы бессрочно храним индивидуальные числовые входные данные сохранённых результатов (матрицы Polis, выборы BWS/pairwise и распределения QV) для анализа голосования и пересчёта, удаляя связи с учётной записью при окончательной очистке. Это не история каждого сохранения или расчёта QV. Обычное удаление не пересчитывает сохранённые показатели; отдельные исправления или повторный анализ могут их изменить. Исторические описания ИИ не переписываются автоматически при обычном удалении; применимые права на удаление сохраняются. Скачивание существующего экспорта прекращается не позднее чем через 30 дней после создания; новый экспорт учитывает текущее состояние удаления. Удаление связей не гарантирует анонимность.",
               },
             ],
           },
@@ -9205,7 +9104,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Вы можете в любое время запросить удаление своей Учётной записи и прекратить использование Сервисов. После принятия запроса обычный доступ прекращается и начинается 15-дневный срок восстановления. Отклонённый запрос не закрывает учётную запись и не запускает этот срок. В течение этого срока вы можете явно отменить принятый обычный запрос на удаление учётной записи; окончательное удаление данных и сохраняемые записи регулируются Политикой конфиденциальности.",
+                text: "Вы можете в любое время запросить удаление своей Учётной записи и прекратить использование Сервисов. После принятия запроса удаление Учётной записи нельзя отменить. Если мы отклоним запрос, ваша Учётная запись останется действующей. Политика конфиденциальности определяет, как мы окончательно удаляем данные и какие записи сохраняем.",
               },
             ],
           },
@@ -9280,21 +9179,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "Воспользуйтесь доступным средством удаления учётной записи после аутентификации или обратитесь за помощью по адресу legal@zkorum.com. Если обязанности в организации мешают удалению через эти средства, свяжитесь с нами. Мы проверяем владение с помощью поддерживаемых учётных данных или доказательства владения ключом устройства в соответствии с типом учётной записи; это не означает, что требуется присылать изображение паспорта или бессрочно собирать подписанные доказательства.",
+                    text: "После аутентификации воспользуйтесь средством удаления учётной записи или обратитесь за помощью по адресу legal@zkorum.com. Если вы последний действующий администратор организации, сначала передайте полномочия администратора или отдельно удалите организацию. Мы проверяем, что учётная запись принадлежит вам, способом, подходящим для вашей учётной записи. Для этого вам не нужно присылать нам изображение паспорта или бессрочно хранить подписанные доказательства.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "Принятый запрос на удаление отключает обычный доступ, отзывает сеансы и скрывает личные утверждения. Открытые результаты могут обновляться асинхронно; сохранённые числовые результаты и существующий экспорт регулируются Политикой конфиденциальности. Необходимые данные восстановления остаются непубличными. Для восстановления нужны явная отмена удаления и подтверждение владения строго до сохранённого 15-дневного предельного срока и до начала необратимой очистки. Гостям нужны исходные ключи устройства; их потеря может сделать восстановление невозможным. Успешное восстановление создаёт новый сеанс, а не возобновляет доступ через ранее отозванные сеансы.",
+                    text: "Когда мы принимаем запрос на удаление, мы прекращаем доступ к учётной записи, отзываем сеансы, прекращаем ваше членство в организациях и скрываем личные утверждения из текущих представлений. Мы не удаляем при этом организации, проекты, активности, указанные в них публичные сведения о причастных организациях или их логотипы. Открытые результаты могут обновляться асинхронно; сохранённые числовые результаты и существующий экспорт регулируются Политикой конфиденциальности.",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "Восстановление прекращается по истечении 15-дневного срока, и непубличные данные учётной записи подлежат окончательной очистке без неоправданной задержки. Задержки очистки не продлевают восстановление и не запускают применимые законные сроки заново. Сохранённые входные данные, записи с ограниченным доступом и резервные копии регулируются Политикой конфиденциальности. Более поздняя регистрация не позволяет вернуть отвязанное участие.",
+                    text: "Мы можем начать окончательное удаление непубличных данных учётной записи сразу и завершаем его в течение 15 дней с момента принятия запроса. Вы можете сразу зарегистрироваться снова с теми же учётными данными, если они подходят для регистрации и пройдут проверку. Ваше прежнее членство в организациях не восстановится, а ваше прежнее участие не будет связано с новой Учётной записью. Сохранённые входные данные, записи с ограниченным доступом и резервные копии регулируются Политикой конфиденциальности.",
                   },
                 ],
               },
@@ -9319,18 +9218,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Разрешённое удаление контента немедленно скрывает текст, версии, переводы и авторство, в том числе в сохранённых контрольных точках, без срока восстановления учётной записи. Удаление учётной записи скрывает личные утверждения из текущих представлений, но может сохранять допустимый исторический текст без публичной привязки к учётной записи. Если вы хотите удалить и этот текст, управляйте контентом отдельно до удаления учётной записи; применимые запросы на удаление данных не требуют вручную удалять каждый вклад. Средства отзыва участия подчиняются правилам открытых и закрытых активностей и не переписывают сохранённые результаты. После окончательного удаления связей средства управления учётной записью не позволяют получать, изменять или отзывать отвязанные числовые записи.",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "Пределы восстановления:",
-                    kind: "strong",
-                  },
-                  {
-                    text: " Восстановление учётной записи может в допустимых случаях вернуть текст, переводы, указание авторства и допуск к текущему анализу утверждений, скрытых исключительно из-за удаления учётной записи, в том числе в наших контрольных снимках. Оно не восстанавливает независимо удалённые контент, проекты или документы, отозванные голоса, необратимые объединения гостевых учётных записей, принятые за это время решения модерации или отдельно удалённые результаты и не дублирует сохранённые голоса. Гости должны сохранять исходные ключи устройства, чтобы подтвердить принадлежность учётной записи. Восстановление недоступно после точного предельного срока или после начала необратимой очистки.",
+                    text: " Разрешённое удаление контента немедленно скрывает текст, версии, переводы и авторство, в том числе в сохранённых контрольных точках. Удаление учётной записи скрывает личные утверждения из текущих представлений, но может сохранять допустимый исторический текст без публичной привязки к учётной записи. Если вы хотите удалить и этот текст, управляйте контентом отдельно до удаления учётной записи; применимые запросы на удаление данных не требуют вручную удалять каждый вклад. Средства отзыва участия подчиняются правилам открытых и закрытых активностей и не переписывают сохранённые результаты. После окончательного удаления связей средства управления учётной записью не позволяют получать, изменять или отзывать отвязанные числовые записи.",
                   },
                 ],
               },
@@ -9341,7 +9229,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " Действия по удалению требуют соответствующих полномочий и не являются обратимым архивированием. Удаление проекта удаляет содержащиеся в нём обсуждения, документы и принадлежащие исключительно ему сохранённые числовые входные данные и отчёты по применимым правилам очистки. До удаления организации оставшиеся проекты, принадлежащие только ей, нужно передать другому сохраняющемуся владельцу. Совместные проекты остаются у сохранившихся владельцев, а связи удалённой организации удаляются. Отдельное разрешённое удаление проекта рассматривается как удаление самого проекта, а не как действие по восстановлению учётной записи.",
+                    text: " Действия по удалению требуют соответствующих полномочий и не являются обратимым архивированием. Удаление проекта удаляет содержащиеся в нём обсуждения, документы и принадлежащие исключительно ему сохранённые числовые входные данные и отчёты по применимым правилам очистки. До удаления организации оставшиеся проекты, принадлежащие только ей, нужно передать другому сохраняющемуся владельцу. Совместные проекты остаются у сохранившихся владельцев, а связи удалённой организации удаляются. Удаление проекта и удаление учётной записи — отдельные действия.",
                   },
                 ],
               },
@@ -9351,7 +9239,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "Применимые запросы о персональных данных регулируются общими положениями о правах из Политики конфиденциальности без необходимости ждать предусмотренный продуктом срок восстановления. После удаления могут сохраняться ограниченные записи для целей, описанных в Политике конфиденциальности:",
+                text: "К запросам в отношении персональных данных применяются общие положения Политики конфиденциальности о ваших правах. Чтобы подать запрос, не нужно ждать плановой очистки. После удаления могут сохраняться ограниченные записи для целей, описанных в Политике конфиденциальности:",
               },
             ],
           },
@@ -9695,7 +9583,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "在允许的情况下，基于设备以访客身份参与。访问和恢复取决于原始设备密钥是否仍然保留。",
+                    text: "在允许的情况下，基于设备以访客身份参与。如需继续访问，必须保留原始设备密钥。",
                   },
                 ],
               },
@@ -9953,7 +9841,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "本许可不凌驾于适用的数据保护或删除权之上，也不扩大对私密参与信息的访问范围。账户删除请求获接受后，个人陈述会被隐藏，相关参与记录不再纳入新的实时计算。必要的恢复数据会在15天恢复期内以私密方式保留。我们无限期保留已保存结果的个人数值输入（Polis 矩阵、BWS/pairwise 选择和 QV 分配），用于投票分析和重新计算，并在永久清理时移除账户关联。这并非每次保存或 QV 计算的完整历史。常规删除不会重新计算已保存的数值；另行更正或重新分析可能使其改变。常规删除不会自动改写历史AI描述；适用的删除权仍然有效。现有导出文件的下载最迟在生成后30天到期；新导出文件按当前删除状态生成。解除关联不保证匿名性。",
+                text: "本许可不凌驾于适用的数据保护或删除权之上，也不扩大对私密参与信息的访问范围。账户删除请求获接受后，个人陈述会被隐藏，相关参与记录不再纳入新的实时计算。我们无限期保留已保存结果的个人数值输入（Polis 矩阵、BWS/pairwise 选择和 QV 分配），用于投票分析和重新计算，并在永久清理时移除账户关联。这并非每次保存或 QV 计算的完整历史。常规删除不会重新计算已保存的数值；另行更正或重新分析可能使其改变。常规删除不会自动改写历史AI描述；适用的删除权仍然有效。现有导出文件的下载最迟在生成后30天到期；新导出文件按当前删除状态生成。解除关联不保证匿名性。",
               },
             ],
           },
@@ -10103,7 +9991,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "您可以随时请求删除账户并停止使用服务。删除请求获接受后，常规账户访问停止，15天恢复期开始。请求被拒绝不会关闭账户，也不会启动恢复期。您可以在该期限内明确取消已获接受的常规账户删除请求；永久删除和保留记录遵循隐私政策。",
+                text: "您可以随时请求删除账户并停止使用服务。删除请求一经接受，账户删除即不可撤销。请求被拒绝不会关闭您的账户。永久删除及记录保留均遵循隐私政策。",
               },
             ],
           },
@@ -10178,21 +10066,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "使用可用的、须经身份验证的账户删除功能，或联系 legal@zkorum.com 寻求协助。如果组织职责导致您无法通过该功能删除账户，请联系我们。我们根据账户类型，使用受支持的凭据或设备密钥证明验证所有权；这不意味着您必须向我们发送护照图像，也不意味着我们需要无限期收集已签名证明。",
+                    text: "请使用须经身份验证的账户删除功能，或联系 legal@zkorum.com 寻求协助。如果您是某个组织最后一位仍在任的管理员，请先移交管理权限或另行删除该组织。我们会采用适合您的账户的方式核验账户归属。您无须向我们发送护照图像，也无须无限期保存已签名的证明。",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "删除请求获接受后，常规访问被禁用，会话被撤销，个人陈述被隐藏。开放活动的结果可能异步更新；保留的数值结果和现有导出文件遵循隐私政策。必要的恢复数据以私密方式保留。恢复须明确取消删除并验证所有权，且必须严格早于已记录的15天截止时间和不可逆清除的开始时间。访客需要原始设备密钥；密钥丢失可能导致无法恢复。恢复成功会创建新会话，而不会通过已撤销的会话重新获得访问权限。",
+                    text: "删除请求获接受后，您将无法访问该账户，您的会话将被撤销，组织成员身份随之终止，个人陈述也会从当前视图中隐藏。删除账户不会删除组织、项目、活动或其公开署名和标志。开放活动的结果可能异步更新；保留的数值结果和现有导出文件遵循隐私政策。",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "15天截止时间到达时，恢复期结束，私密账户数据可进入永久清理，清理不得无故拖延。清理延迟不会延长恢复期，也不会重新计算适用的法定期限。保留的输入、受限记录和备份遵循隐私政策。日后重新注册无法重新认领已解除关联的参与记录。",
+                    text: "删除请求获接受后，我们可立即开始永久清除账户的私密数据，并在请求获接受之日起15天内完成清除。您可以在通过验证后立即使用原先符合条件的凭据重新注册，但新账户不会继承您原有的组织成员身份或参与记录。保留的输入、受限记录和备份遵循隐私政策。",
                   },
                 ],
               },
@@ -10217,18 +10105,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 经授权删除内容会立即隐藏文本、各版本、译文和署名，包括保留的检查点中的内容，不适用账户恢复期。删除账户会从当前视图中隐藏个人陈述，但允许保留的历史文本可能继续存在，而不公开关联账户。若您也希望移除该文本，请在删除账户前单独管理内容；适用的删除请求不要求您手动删除每项贡献。撤回功能遵循活动的开放/关闭规则，不会改写保留的结果。永久解除关联后，账户功能无法检索、更改或撤回已解除关联的数值记录。",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "恢复范围：",
-                    kind: "strong",
-                  },
-                  {
-                    text: " 账户恢复可以还原完全因账户删除而隐藏的陈述所允许恢复的文本、译文、署名和当前资格，包括我们检查点中的这些内容。它不会恢复独立删除的内容/项目/文档、已撤回的投票、不可撤销的访客合并、期间实施的内容审核措施或另行删除的输出，也不会重复计入保留的投票。访客必须保留原始设备密钥才能证明所有权。超过精确截止时间后，或不可逆的清除已经开始后，无法恢复。",
+                    text: " 经授权删除内容会立即隐藏文本、各版本、译文和署名，包括保留的检查点中的内容。删除账户会从当前视图中隐藏个人陈述，但允许保留的历史文本可能继续存在，而不公开关联账户。若您也希望移除该文本，请在删除账户前单独管理内容；适用的删除请求不要求您手动删除每项贡献。撤回功能遵循活动的开放/关闭规则，不会改写保留的结果。永久解除关联后，账户功能无法检索、更改或撤回已解除关联的数值记录。",
                   },
                 ],
               },
@@ -10239,7 +10116,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 删除操作需要相关权限，并非可撤销的归档。删除项目会按照适用的清理规则，移除其中的对话、文档以及该项目独占拥有的保留数值输入和报告。删除组织前，任何仍存在且由其单独拥有的项目都必须转移给另一位仍保留的所有者。共同拥有的项目继续由其余所有者持有，同时移除被删除组织的关联关系。另行授权的项目删除按该项目自身的删除处理，并非账户恢复操作。",
+                    text: " 删除操作需要相关权限，并非可撤销的归档。删除项目会按照适用的清理规则，移除其中的对话、文档以及该项目独占拥有的保留数值输入和报告。删除组织前，任何仍存在且由其单独拥有的项目都必须转移给另一位仍保留的所有者。共同拥有的项目继续由其余所有者持有，同时移除被删除组织的关联关系。删除项目与删除账户是两项独立的操作。",
                   },
                 ],
               },
@@ -10249,7 +10126,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "适用的个人数据请求遵循隐私政策的一般权利条款，无须经过产品恢复期。删除后，可能为隐私政策所述目的保留有限记录：",
+                text: "适用的个人数据请求遵循隐私政策的一般权利条款，无须等待计划中的清理。删除后，可能为隐私政策所述目的保留有限记录：",
               },
             ],
           },
@@ -10593,7 +10470,7 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "在允許時，以裝置為基礎的訪客身分參與。存取及復原能力取決於是否保留原始裝置金鑰。",
+                    text: "在允許時，以裝置為基礎的訪客身分參與。須保留原始裝置金鑰，才能繼續存取。",
                   },
                 ],
               },
@@ -10851,7 +10728,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "本授權不凌駕適用的資料保護或刪除權利，也不擴大對私密參與資料的存取。帳戶刪除請求獲接受後，個人陳述會隱藏，參與資料不再符合新的即時計算資格。必要的復原資料會在 15 天復原期間內保持非公開。我們會無限期保留已儲存結果的個別數值輸入（Polis 矩陣、BWS／pairwise 選擇及 QV 分配），用於投票分析與重新計算，並在永久清理時移除帳戶連結。這並非每次儲存或 QV 計算的完整歷史。一般刪除不會重新計算已儲存數值；另行更正或重新分析可能改變這些數值。一般刪除不會自動改寫歷史 AI 描述；適用的刪除權利仍然有效。既有匯出資料的下載期限最遲於產生後 30 天屆滿；新匯出資料採用目前的刪除狀態。解除連結不保證匿名。",
+                text: "本授權不凌駕適用的資料保護或刪除權利，也不擴大對私密參與資料的存取。帳戶刪除請求獲接受後，個人陳述會隱藏，參與資料不再符合新的即時計算資格。我們會無限期保留已儲存結果的個別數值輸入（Polis 矩陣、BWS／pairwise 選擇及 QV 分配），用於投票分析與重新計算，並在永久清理時移除帳戶連結。這並非每次儲存或 QV 計算的完整歷史。一般刪除不會重新計算已儲存數值；另行更正或重新分析可能改變這些數值。一般刪除不會自動改寫歷史 AI 描述；適用的刪除權利仍然有效。既有匯出資料的下載期限最遲於產生後 30 天屆滿；新匯出資料採用目前的刪除狀態。解除連結不保證匿名。",
               },
             ],
           },
@@ -11001,7 +10878,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "您可隨時請求刪除帳戶並停止使用本服務。刪除請求獲接受後，一般帳戶存取即停止，並開始 15 天復原期間。遭拒絕的請求不會關閉帳戶，也不會啟動該期間。您可在期間內明確取消已獲接受的一般帳戶刪除請求；永久刪除及保留紀錄依隱私權政策處理。",
+                text: "您可隨時請求刪除帳戶並停止使用本服務。刪除請求一經接受，帳戶刪除即不可撤銷。請求遭拒絕時，您的帳戶不會關閉。永久刪除及紀錄保留依隱私權政策處理。",
               },
             ],
           },
@@ -11076,21 +10953,21 @@ export const termsOfServiceContent: Record<
               {
                 content: [
                   {
-                    text: "請使用可用、經身分驗證的帳戶刪除控制項，或聯絡 legal@zkorum.com 取得協助。若組織責任使您無法透過控制項刪除帳戶，請聯絡我們。我們依帳戶類型，適當使用受支援的憑證或裝置金鑰證明驗證所有權；這不表示要求您傳送護照影像，也不表示會無限期蒐集已簽署的證明。",
+                    text: "請使用須經身分驗證的帳戶刪除功能，或聯絡 legal@zkorum.com 取得協助。若您是某個組織最後一位仍在任的管理員，請先移交管理權或另行刪除該組織。我們會依您的帳戶類型採用適當方式驗證帳戶所有權。這無須向我們傳送護照影像，也無須無限期保留已簽署的證明。",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "刪除請求獲接受後，會停用一般存取、撤銷工作階段並隱藏個人陳述。開放中的結果可能非同步更新；保留的數值結果及既有匯出資料依隱私權政策處理。必要的復原資料保持非公開。復原須明確取消刪除並驗證所有權，且嚴格限於所儲存的 15 天期限屆滿前，以及不可逆清除開始前。訪客需要原始裝置金鑰；遺失金鑰可能使其無法復原。成功復原會建立新的工作階段，而非透過先前已撤銷的工作階段恢復存取。",
+                    text: "刪除請求獲接受後，帳戶將無法存取，工作階段會遭撤銷，組織成員資格會終止，個人陳述也會從即時檢視中隱藏。組織、專案、活動及其公開署名與標誌均不會因此刪除。開放中的結果可能非同步更新；保留的數值結果及既有匯出資料依隱私權政策處理。",
                   },
                 ],
               },
               {
                 content: [
                   {
-                    text: "15 天期限屆滿時，復原結束，私密帳戶資料即符合永久清理條件，並會在無不當延誤的情況下清理。清理延遲不會延長復原期間，也不會重新起算適用的法定期限。保留的輸入、受限制紀錄及備份依隱私權政策處理。日後重新註冊無法取回已解除連結的參與資料。",
+                    text: "刪除請求獲接受後，我們可立即開始永久清除帳戶的私人資料，並在請求獲接受之日起 15 天內完成清除。完成驗證後，您可立即使用原有且符合資格的憑證重新註冊，但新帳戶不會恢復原有的成員資格或參與紀錄。保留的輸入、受限制紀錄及備份依隱私權政策處理。",
                   },
                 ],
               },
@@ -11115,18 +10992,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 經授權刪除內容後，文字、各版本、翻譯及署名會立即隱藏，包括保留的檢查點中的內容，不適用帳戶復原期間。刪除帳戶會從目前檢視隱藏個人陳述，但獲准保留的歷史文字可能繼續存在，而不公開連結帳戶。若您也希望移除該文字，請在刪除帳戶前另行管理內容；適用的刪除請求不要求您手動刪除每項貢獻。撤回控制項依活動的開放／關閉規則運作，不會改寫保留的結果。永久解除連結後，帳戶控制項無法取回、更改或撤回已解除連結的數值紀錄。",
-                  },
-                ],
-              },
-              {
-                content: [
-                  {
-                    text: "復原範圍：",
-                    kind: "strong",
-                  },
-                  {
-                    text: " 帳戶復原可還原完全因帳戶刪除而隱藏的陳述之允許恢復文字、翻譯、署名及目前資格，包括我們檢查點中的相應內容。它不會還原獨立刪除的內容／專案／文件、已撤回的投票、不可逆的訪客合併、其間作成的內容管理處置或另行刪除的輸出，也不會重複建立保留的投票。訪客必須保留原始裝置金鑰，以證明所有權。確切期限屆滿後，或不可逆的清除一旦開始，即無法復原。",
+                    text: " 經授權刪除內容後，文字、各版本、翻譯及署名會立即隱藏，包括保留的檢查點中的內容。刪除帳戶會從目前檢視隱藏個人陳述，但獲准保留的歷史文字可能繼續存在，而不公開連結帳戶。若您也希望移除該文字，請在刪除帳戶前另行管理內容；適用的刪除請求不要求您手動刪除每項貢獻。撤回控制項依活動的開放／關閉規則運作，不會改寫保留的結果。永久解除連結後，帳戶控制項無法取回、更改或撤回已解除連結的數值紀錄。",
                   },
                 ],
               },
@@ -11137,7 +11003,7 @@ export const termsOfServiceContent: Record<
                     kind: "strong",
                   },
                   {
-                    text: " 刪除操作需要相關權限，並非可還原的封存。刪除專案會依適用清理規則，移除其中的對話、文件，以及專案專屬的保留數值輸入和報告。刪除組織前，任何仍由其單獨擁有的專案，均須移轉予另一個仍存續的擁有者。共同擁有的專案仍由存續的擁有者保有，並移除已刪除組織的關係。另行授權的專案刪除，會作為該專案本身的刪除處理，而非帳戶復原操作。",
+                    text: " 刪除操作需要相關權限，並非可還原的封存。刪除專案會依適用清理規則，移除其中的對話、文件，以及專案專屬的保留數值輸入和報告。刪除組織前，任何仍由其單獨擁有的專案，均須移轉予另一個仍存續的擁有者。共同擁有的專案仍由存續的擁有者保有，並移除已刪除組織的關係。刪除專案與刪除帳戶是兩項獨立的操作。",
                   },
                 ],
               },
@@ -11147,7 +11013,7 @@ export const termsOfServiceContent: Record<
             type: "paragraph",
             content: [
               {
-                text: "適用的個人資料請求依隱私權政策的一般權利規定處理，無須等待產品復原期間屆滿。刪除後，有限的紀錄可為隱私權政策所述目的保留：",
+                text: "適用的個人資料請求依隱私權政策的一般權利規定處理，無須等待預定的清理作業。刪除後，有限的紀錄可為隱私權政策所述目的保留：",
               },
             ],
           },

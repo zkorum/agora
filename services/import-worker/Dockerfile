@@ -10,7 +10,7 @@ RUN printf 'Acquire::Retries "3";\nAPT::Update::Error-Mode "any";\n' > /etc/apt/
     rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.4 /uv /usr/local/bin/uv
 COPY services/shared-language/ ../shared-language/
-COPY services/import-worker/pyproject.toml services/import-worker/uv.lock ./
+COPY services/import-worker/pyproject.toml services/import-worker/uv.lock services/import-worker/COPYING ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY services/import-worker/src ./src

@@ -11,7 +11,7 @@ import type {
     UpdateProjectRequest,
     UpdateProjectResponse,
 } from "@/shared/types/dto.js";
-import { registerProjectUpdateRoute } from "./projectUpdateRoute.js";
+import { projectUpdateRoutes } from "@/controller/projectUpdate.js";
 
 const payload = {
     currentProjectSlug: "existing-project",
@@ -28,20 +28,22 @@ async function setupProjectUpdateRoute(authorizedProjectSlug: string) {
     server.register(fastifySensible);
 
     const update = vi.fn<
-        (data: UpdateProjectRequest) => Promise<UpdateProjectResponse>
-    >((data) =>
+        (params: {
+            userId: string;
+            data: UpdateProjectRequest;
+        }) => Promise<UpdateProjectResponse>
+    >(({ data }) =>
         Promise.resolve({
             success: true,
             projectId: 1,
             projectSlug: data.projectSlug,
         }),
     );
-    registerProjectUpdateRoute({
-        server,
-        apiVersion: "v1",
-        authorize: ({ projectSlug }) =>
+    server.register(projectUpdateRoutes, {
+        prefix: "/api/v1/administrator/project",
+        requireProjectAccess: ({ projectSlug }) =>
             projectSlug === authorizedProjectSlug
-                ? Promise.resolve()
+                ? Promise.resolve({ userId: "editor" })
                 : Promise.reject(server.httpErrors.forbidden()),
         update,
     });
@@ -81,9 +83,11 @@ it("passes the rename and participation change through after authorizing the exi
         const response = await sendUpdate();
 
         expect(response.statusCode).toBe(200);
-        expect(update).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining(payload),
-        );
+        expect(update).toHaveBeenCalledOnce();
+        expect(update.mock.calls[0]?.[0]).toMatchObject({
+            userId: "editor",
+            data: payload,
+        });
         expect(response.json()).toEqual({
             success: true,
             projectId: 1,

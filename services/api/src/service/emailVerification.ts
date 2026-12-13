@@ -2,6 +2,7 @@ import type { AxiosInstance } from "axios";
 import { z } from "zod";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
+import type { OrganizationInvitationEmailCheck } from "@/shared/types/organization-roster.js";
 
 const zodReacherIsReachable = z.enum(["safe", "risky", "invalid", "unknown"]);
 export type ReacherIsReachable = z.infer<typeof zodReacherIsReachable>;
@@ -71,4 +72,14 @@ export async function checkEmailDeliverability({
             isReachable: null,
         };
     }
+}
+
+export async function checkInvitationEmailDeliverability(
+    params: CheckEmailDeliverabilityParams,
+): Promise<OrganizationInvitationEmailCheck> {
+    const result = await checkEmailDeliverability(params);
+    if (result.deliverable) return { status: "allowed" };
+    return {
+        status: result.reason === "unreachable" ? "invalid" : "disposable",
+    };
 }

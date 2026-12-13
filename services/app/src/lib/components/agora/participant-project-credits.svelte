@@ -2,44 +2,66 @@
   import { untrack } from "svelte";
 
   import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
+  import type { PostApiV1ProjectParticipantPageFetchResponse } from "#lib/api/generated/types.gen.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import { goto, snapshot } from "$app/navigation";
-  import { page } from "$app/state";
+  import { snapshot } from "$app/navigation";
   import { exploreOrganizationHref } from "$logic/agora/participant-paths.js";
-  import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
+  import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
   import OrganizationSummaryButton from "$ui/agora/organization-summary-button.svelte";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
-  import { showStatusToast } from "$ui/shared/toast.js";
 
-  import {
-    isSameTabClick,
-    organizationOriginFor,
-  } from "./organization-navigation.js";
+  import AbuseMenu from "./abuse-menu.svelte";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
 
+  type Credit = ParticipantProject["credits"][number] & {
+    organizationHandle?: string;
+    organizationSlugId?: string;
+    description?: string;
+    websiteUrl?: string;
+  };
+  type Attributions =
+    PostApiV1ProjectParticipantPageFetchResponse["project"]["attributions"];
   let {
-    credits,
+    credits: provided,
+    attributions,
     source,
   }: {
-    credits: ParticipantProject["credits"];
     source:
-      | "participant-header"
+      | "public-header"
       | "preview"
-      | { layout: "grid" | "list"; organizationSlug?: string };
-  } = $props();
+      | {
+          layout: "grid" | "list";
+          organizationSlug?: string;
+          publicCredits?: boolean;
+        };
+  } & (
+    | { credits: Credit[]; attributions?: never }
+    | { credits?: never; attributions: Attributions }
+  ) = $props();
+  const credits = $derived(
+    provided ??
+      attributions?.map((credit) => ({
+        name: credit.displayName,
+        initials: credit.initials,
+        image: credit.imageUrl,
+        role: credit.role,
+        organizationHandle: credit.organizationHandle,
+        organizationSlugId: credit.organizationSlugId,
+        description: credit.organizationHandle ? undefined : credit.description,
+        websiteUrl: credit.organizationHandle ? undefined : credit.websiteUrl,
+      })) ??
+      [],
+  );
   const compact = $derived(
     typeof source === "object" && source.layout === "list",
   );
-  const workspace = untrack(() => source === "preview")
-    ? undefined
-    : getWorkspaceProjects().projects;
   // Don't mount a portal for every card. `false` keeps the sheet alive during exit.
   let open = $state<boolean>();
   // Only the single participant header owns a snapshot, not each list card.
-  if (untrack(() => source === "participant-header")) {
+  if (untrack(() => source === "public-header")) {
     snapshot({
       id: "participant-header-credits",
       capture: () => open === true,
@@ -47,48 +69,8 @@
       reset: () => (open = undefined),
     });
   }
-  function creditHref(slug: string | undefined) {
-    if (
-      !slug ||
-      (typeof source === "object" && source.organizationSlug === slug)
-    )
-      return;
-    if (workspace?.getExploreOrganization(slug))
-      return exploreOrganizationHref(slug);
-  }
-  async function followOrganization({
-    event,
-    href,
-  }: {
-    event: MouseEvent;
-    href: string;
-  }) {
-    if (!isSameTabClick(event)) return;
-    if (source !== "participant-header") {
-      open = false;
-      return;
-    }
-    // Leave the dialog open until Kit captures this entry.
-    event.preventDefault();
-    try {
-      const url = page.shallow?.url ?? page.url;
-      await goto(href, {
-        state: {
-          organizationOrigin: organizationOriginFor({ url, source: "credits" }),
-          exploreOrigin: page.state.exploreOrigin,
-        },
-        persistState: true,
-      });
-    } catch {
-      showStatusToast({
-        id: "visit-credit-organization",
-        message: m.authoring_action_failed(),
-      });
-    }
-  }
   const first = $derived(credits.at(0));
   const roles = $derived(projectAttributionRoleLabels());
-  // Legacy preview credits have no role. Keep them visible without assigning one.
   const groups = $derived(
     (["project_owner", "partner", "sponsor", undefined] as const)
       .map((role) => ({
@@ -149,10 +131,38 @@
               >{/if}
             <ul class="grid gap-3">
               {#each group.items as credit (credit)}
-                {@const href = creditHref(credit.organizationSlug)}
-                <li class="flex min-w-0 items-center gap-3">
+                {@const href =
+                  (source === "public-header" ||
+                    (typeof source === "object" && source.publicCredits)) &&
+                  credit.organizationHandle
+                    ? exploreOrganizationHref(credit.organizationHandle)
+                    : undefined}
+                {@const website = projectHttpsUrlSchema.safeParse(
+                  credit.websiteUrl,
+                )}
+                <li
+                  class={[
+                    "flex min-w-0 gap-3",
+                    credit.description || website.success
+                      ? "items-start"
+                      : "items-center",
+                  ]}
+                >
                   <ParticipantCreditMark {credit} />
                   <div class="min-w-0 wrap-anywhere">
+                    {#if credit.organizationHandle && credit.organizationSlugId}
+                      <div class="float-end">
+                        <AbuseMenu
+                          target={{
+                            kind: "organization",
+                            organizationHandle: credit.organizationHandle,
+                            organizationSlugId: credit.organizationSlugId,
+                            field: "other",
+                          }}
+                          displayedText={credit.name}
+                        />
+                      </div>
+                    {/if}
                     {#if href}
                       <Button
                         variant="unstyled"
@@ -161,12 +171,33 @@
                           font-semibold text-primary-base underline
                         "
                         {href}
-                        onclick={(event: MouseEvent) =>
-                          followOrganization({ event, href })}
+                        onclick={() => (open = false)}
                         ><bdi>{credit.name}</bdi></Button
                       >
                     {:else}
                       <p dir="auto" class="font-semibold">{credit.name}</p>
+                    {/if}
+                    {#if credit.description}
+                      <p
+                        dir="auto"
+                        class="mt-1 text-sm whitespace-pre-line text-ink-light"
+                        >{credit.description}</p
+                      >
+                    {/if}
+                    {#if website.success}
+                      <Button
+                        variant="unstyled"
+                        class="
+                          inline-flex min-h-11 items-center text-start text-sm
+                          text-primary-base underline
+                        "
+                        href={website.data}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={m.project_credits_visit_website({
+                          name: credit.name,
+                        })}>{m.project_create_credit_website()}</Button
+                      >
                     {/if}
                   </div>
                 </li>

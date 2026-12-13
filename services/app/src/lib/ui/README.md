@@ -6,6 +6,7 @@ Design system - styled wrappers around Bits UI with Tailwind.
 
 ```
 ui/
+  agora/        # Controlled application views
   shared/       # Core design system (Button, Input, Dialog, Icons)
   landing/      # Landing-specific UI (if needed)
 ```
@@ -22,6 +23,11 @@ ui/
 
 ## Sharing
 
+Use [`signInEntry(isGuest)`](agora/sign-in-entry.ts) for buttons, menu items
+and titles that open sign-in. Read guest status from the confirmed session:
+both visitors and guests lack a signed-in user ID. The dialog uses the same
+label and shows the returned hint to guests.
+
 **Usually starts in `shared/`** - design system components are inherently reusable.
 Landing-specific UI belongs in `landing/` only when it would not be useful elsewhere.
 
@@ -31,9 +37,9 @@ only show initials (such as an anonymous participant). Add `timestamp` in epoch
 milliseconds for relative time and a localized exact-date tooltip. Callers need
 no clock, avatar URL, or preformatted date. Omit the byline if authorship is
 unavailable; keep organization logos in `organization-identity.svelte`.
-For Mapping statements, use [`agora/statement-identity.svelte`](agora/statement-identity.svelte).
-Pass `isSeed` for a known seed so its fixed avatar and translated label appear
-without a username or timestamp.
+For statements, use [`agora/statement-identity.svelte`](agora/statement-identity.svelte).
+Pass the authorized `identity`. A seed without public credit or a timestamp
+uses the seed avatar and translated label.
 
 ## Responsive styling and tokens
 
@@ -45,17 +51,29 @@ without a username or timestamp.
 - Use the shared palette in `src/app.css` and Tailwind's spacing and radius
   scales. Keep genuinely component-specific geometry local.
 - Text inherits Albert Sans. Use `text-title-sm`, `text-title-md`, and
-  `text-title-lg` for the 24, 32, and 48px design titles. Use `text-statement-vote`
-  for the statement being voted on (18–20px with 1.5 line height), `text-statement`
-  for compact result and management rows, and `text-xs` for bylines and dates.
-  On narrow or short viewports, participant ballots use rem-based previews:
-  two lines in best–worst columns, four in pairwise cards, three in quadratic
-  rows and five in Mapping cards. Very narrow best–worst rows stack their
-  choices to accommodate enlarged text. `ExpandableText` takes its collapsed
+  `text-title-lg` for the 24, 32, and 48px design titles. On participant project
+  and activity pages, `ParticipantPageHeading` sizes the title to its container.
+  Put the subscription bell and more-actions menu together in `titleAction`.
+- Live ballots and Preview share [OpinionCardBody](agora/opinion-card-body.svelte)
+  for Mapping and [PrioritizationItemContent](agora/prioritization-item-content.svelte)
+  for prioritization. Use `text-statement-vote` for full readers (18–20px),
+  `text-statement` for compact result and management rows, and `text-xs` for dates.
+  Gathering uses ordinary form and answer text.
+- Ballot statements use 20px type with 1.5 line height at the default font size.
+  `compact-ballot` (width below 48rem **or** height at most 32rem) switches
+  Mapping and Pairwise to 1rem and Best–worst and QV to 0.9375rem with snug
+  leading. The compact previews are five, four, two and three lines respectively
+  when the columns fit. Very narrow best–worst rows stack their choices to
+  accommodate enlarged text. `ExpandableText` takes its collapsed
   line count from `--preview-lines` or the `lines` prop; neither limits expanded
   content or the full statement reader. Keep the statement
   darker than its attribution; when voting is unavailable, dim the controls
   rather than the text people can still read.
+- Use [AnalysisReportLayout](agora/analysis-report-layout.svelte) for the
+  report navigation and sections. It owns the gap below navigation (1rem,
+  or 1.25rem when the report is at least 34rem wide) and the 1.5rem between
+  sections. Use [PrioritizationRankingRow](agora/prioritization-ranking-row.svelte)
+  for Personal and Community rankings, with two-line excerpts in summaries.
 - ESLint checks Svelte components and stories for arbitrary viewport breakpoints and
   literal color utilities. Use Tailwind variants for complex layout and
   descendant selectors for third-party markup. New scoped CSS blocks and
@@ -133,10 +151,10 @@ Dismissing help returns users to their current choice without saving it.
 Use `shared/help-comparison-card.svelte` for each option. It places the icon
 beside the heading and the explanation below. Activity methods can add a local,
 interactive example.
-For Mapping, render the same statement feed, deck and vote controls as the
+For Mapping, render the same list, one-at-a-time view and vote controls as the
 participant preview. When two examples cannot fit side by side in the dialog,
-use the shared tabs to show one full-width example rather than stacking feeds.
-Keep example votes and deck position until the dialog closes, including when
+use the shared tabs to show one full-width example rather than stacking lists.
+Keep example votes and position until the dialog closes, including when
 switching tabs or resizing. Trying an example never submits a vote or changes
 the draft’s display setting.
 

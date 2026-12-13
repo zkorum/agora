@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
 import {
     afterAll,
     beforeAll,
@@ -14,6 +13,7 @@ import {
 import { fetchFeedPage, fetchFeedHead } from "../src/service/feed.js";
 import {
     conversationContentTable,
+    conversationDraftTable,
     conversationModerationTable,
     conversationTable,
     conversationViewSnapshotTable,
@@ -31,6 +31,7 @@ import {
     type FetchFeedResponse,
 } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -43,26 +44,13 @@ const authorId = "00000000-0000-4000-8000-000000000002";
 const createdAt = new Date("2026-01-01T00:00:00Z");
 
 describe("server-owned feed pagination", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
     const queries: string[] = [];
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
+        ({ client } = await pg.start());
         db = drizzle({
             client,
             logger: {
@@ -74,13 +62,10 @@ describe("server-owned feed pagination", () => {
         await client.unsafe(readDbFixtureSql("feed-pagination.sql"));
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
-        await client.unsafe(`TRUNCATE "conversation", "conversation_content", "conversation_view_snapshot", "conversation_moderation",
+        await client.unsafe(`TRUNCATE "conversation", "conversation_draft", "conversation_content", "conversation_view_snapshot", "conversation_moderation",
             "polis_conversation_config", "ranking_conversation_config", "ranking_conversation_stats_snapshot",
             "project", "project_organization_ownership", "organization", "user" RESTART IDENTITY CASCADE`);
         await db.insert(userTable).values([
@@ -98,9 +83,11 @@ describe("server-owned feed pagination", () => {
     async function addProject({
         slug,
         personalUserId,
+        noProject = false,
     }: {
         slug: string;
         personalUserId?: string;
+        noProject?: boolean;
     }): Promise<number> {
         const [organization] = await db
             .insert(organizationTable)
@@ -113,12 +100,20 @@ describe("server-owned feed pagination", () => {
                 directoryVisibility: "listed",
             })
             .returning({ id: organizationTable.id });
+        if (organization === undefined)
+            throw new Error("Missing fixture owner");
         const [project] = await db
             .insert(projectTable)
-            .values({ slug, title: slug, directoryVisibility: "listed" })
+            .values({
+                slug,
+                title: slug,
+                directoryVisibility: noProject ? "unlisted" : "listed",
+                autoProvisionedForOrganizationId: noProject
+                    ? organization.id
+                    : undefined,
+            })
             .returning({ id: projectTable.id });
-        if (organization === undefined || project === undefined)
-            throw new Error("Missing fixture owner");
+        if (project === undefined) throw new Error("Missing fixture project");
         await db
             .insert(projectOrganizationOwnershipTable)
             .values({ projectId: project.id, organizationId: organization.id });
@@ -463,6 +458,70 @@ describe("server-owned feed pagination", () => {
                 request,
             });
             expect(slugs(anonymous)).toEqual(slugs(first));
+        },
+    );
+
+    it.each(["new", "following"] as const)(
+        "shows public No Project posts but keeps draft publications in the same unlisted scopes off %s",
+        async (sortAlgorithm) => {
+            const personal = await addProject({
+                slug: "personal",
+                personalUserId: authorId,
+                noProject: true,
+            });
+            const organization = await addProject({
+                slug: "team",
+                noProject: true,
+            });
+            await addConversation({ slugId: "personal", projectId: personal });
+            await addConversation({
+                slugId: "teambws1",
+                projectId: organization,
+                type: "prioritizing",
+            });
+            const hidden = await addConversation({
+                slugId: "private1",
+                projectId: personal,
+            });
+            await db
+                .update(conversationTable)
+                .set({ isIndexed: false })
+                .where(eq(conversationTable.id, hidden));
+            const publishedConversationId = await addConversation({
+                slugId: "started1",
+                projectId: organization,
+            });
+            await db.insert(conversationDraftTable).values({
+                projectId: organization,
+                conversationType: "polis",
+                publishedAt: createdAt,
+                publishedConversationId,
+            });
+
+            const request = {
+                sortAlgorithm,
+                cursor: null,
+                polisAndBwsOnly: true,
+            };
+            const first = await page({ request });
+            expect(slugs(first).slice(0, 3)).toEqual([
+                "teambws1",
+                "personal",
+                "feed0044",
+            ]);
+            expect(
+                first.feedItemList
+                    .slice(0, 2)
+                    .map((item) => item.conversationData.metadata.isIndexed),
+            ).toEqual([true, true]);
+            const head = await fetchFeedHead({
+                db,
+                sortAlgorithm,
+                polisAndBwsOnly: true,
+            });
+            expect(head.topConversationSlugIdList).toEqual(
+                slugs(first).slice(0, 10),
+            );
         },
     );
 

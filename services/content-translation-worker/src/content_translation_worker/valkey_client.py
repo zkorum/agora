@@ -11,11 +11,14 @@ class ContentTranslationValkey(Protocol):
 
     def zadd(self, name: str, mapping: dict[str, float]) -> int: ...
 
+    def zrem(self, name: str, *members: str) -> int: ...
+
     def zcard(self, name: str) -> int: ...
 
     def ping(self) -> bool: ...
 
     def close(self) -> None: ...
+
 
 DIRTY_KEY = "content-translation:dirty"
 
@@ -35,6 +38,10 @@ def zpopmin_batch(vk: ContentTranslationValkey, *, count: int) -> list[DirtyWork
         DirtyWorkItem(work_id=int(member), score=float(score), member=str(member))
         for member, score in results
     ]
+
+
+def clear_claimed_wakeups(vk: ContentTranslationValkey, *, work_ids: tuple[int, ...]) -> None:
+    vk.zrem(DIRTY_KEY, *map(str, work_ids))
 
 
 def requeue(vk: ContentTranslationValkey, *, item: DirtyWorkItem) -> None:

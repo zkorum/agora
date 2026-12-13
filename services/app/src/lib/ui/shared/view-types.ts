@@ -1,6 +1,10 @@
 import type { Button, Dialog, RadioGroup } from "bits-ui";
 import type { Snippet } from "svelte";
 
+export type CollectionTextSnippet = Snippet<
+  [title: string, description?: string]
+>;
+
 export type ButtonVariant =
   | "primary"
   | "secondary"
@@ -137,17 +141,19 @@ export interface DialogProps {
   footerInset?: "action";
   /** Visual treatment only; the dialog title keeps its semantic heading level. */
   headingRole?: "compact" | "confirmation";
+  /** Full-window practice Preview supplies its own toolbar and exit action. */
   variant?:
+    | "editor"
     | "settings"
     | "auth"
     | "help"
     | "preview"
-    | "activity-preview"
     | "composer"
     | "survey"
     | "reader"
     | "participant-action"
-    | "participant-menu";
+    | "participant-menu"
+    | { toolbar: Snippet; exit: Snippet };
   backAction?: Snippet;
   closeLabel?: string;
   closeDisabled?: boolean;

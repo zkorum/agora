@@ -2,13 +2,20 @@
   import { createQuery } from "@tanstack/svelte-query";
   import { tick } from "svelte";
 
+  import {
+    hasHttpStatus,
+    isUncertainWrite,
+  } from "#lib/api/api-request-error.js";
   import type {
     ConversationExports,
     ExportOptions,
   } from "#lib/api/conversation-exports.js";
-  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    safeReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
@@ -16,29 +23,29 @@
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
 
   import ConversationExportDetails from "./conversation-export-details.svelte";
+  import {
+    exportDates,
+    exportStatuses,
+  } from "./conversation-export-presentation.js";
+  import ConversationExportTrigger from "./conversation-export-trigger.svelte";
 
   let {
     source,
     activityTitle,
+    audience = "participant",
+    triggerId,
   }: {
     source: ConversationExports;
     activityTitle: string;
+    audience?: "management" | "participant";
+    triggerId?: string;
   } = $props();
 
   const uid = $props.id();
-  const dates = new Intl.DateTimeFormat(getLocale(), {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-  const statuses = {
-    processing: m.conversation_export_processing,
-    completed: m.conversation_export_completed,
-    expired: m.conversation_export_expired,
-    cancelled: m.conversation_export_cancelled,
-    failed: m.conversation_export_failed,
-  };
+  const dates = exportDates();
   let open = $state(false);
   let trigger = $state.raw<HTMLElement | null>(null);
+  let dialog = $state.raw<HTMLElement | null>(null);
   let selected = $state<string>();
   let requesting = $state(false);
   let format = $state<ExportOptions["format"]>("xlsx");
@@ -49,20 +56,32 @@
   const overviewVisible = $derived(
     open && selected === undefined && !requesting,
   );
+  const accountScope = $derived(source.accountScope);
+  const resource = $derived(
+    accountScope
+      ? [
+          "conversation-export",
+          accountScope.userId,
+          accountScope.conversationSlugId,
+          audience,
+        ]
+      : ["conversation-export", uid, open ? revision : "closed"],
+  );
+  const privateMeta = $derived({
+    privateResultsUserId: accountScope?.userId,
+    managedConversationSlugId:
+      audience === "management" ? accountScope?.conversationSlugId : undefined,
+  });
 
-  // A new scope on open and after every write requires *both* reads to
-  // succeed again. A cached "ready" cannot authorize a duplicate request.
+  // Keep history on a same-account return. The Request button waits for
+  // both reads to finish and stays locked while a submission is reconciled.
   const readiness = createQuery(() => ({
     ...safeReadRetry,
-    queryKey: [
-      "conversation-export",
-      uid,
-      open ? revision : "closed",
-      "readiness",
-    ],
+    queryKey: [...resource, "readiness"],
+    meta: privateMeta,
     enabled: overviewVisible,
-    queryFn: () => source.readiness(),
-    gcTime: 0,
+    queryFn: ({ signal }) => source.readiness(signal),
+    gcTime: accountScope ? undefined : 0,
     refetchInterval: (query) => {
       if (query.state.error) return false;
       const state = query.state.data;
@@ -76,15 +95,11 @@
   }));
   const history = createQuery(() => ({
     ...safeReadRetry,
-    queryKey: [
-      "conversation-export",
-      uid,
-      open ? revision : "closed",
-      "history",
-    ],
+    queryKey: [...resource, "history"],
+    meta: privateMeta,
     enabled: overviewVisible,
-    queryFn: () => source.history(),
-    gcTime: 0,
+    queryFn: ({ signal }) => source.history(signal),
+    gcTime: accountScope ? undefined : 0,
     refetchInterval: (query) =>
       !query.state.error &&
       query.state.data?.some((report) => report.status === "processing")
@@ -94,6 +109,16 @@
   const currentReadiness = $derived(
     readiness.isSuccess ? readiness.data : undefined,
   );
+  const accessDenied = $derived(
+    [readiness.error, history.error].some((error) =>
+      hasHttpStatus(error, [401, 403, 404]),
+    ),
+  );
+  const historyRows = $derived(
+    !accessDenied && (!history.isError || isTransientReadFailure(history.error))
+      ? history.data
+      : undefined,
+  );
   const canIncludeVotes = $derived(
     currentReadiness?.status === "ready" &&
       currentReadiness.canIncludeVotes === true,
@@ -101,6 +126,7 @@
   const canRequest = $derived(
     overviewVisible &&
       currentReadiness?.status === "ready" &&
+      !accessDenied &&
       history.isSuccess &&
       !history.data.some((report) => report.status === "processing") &&
       !readiness.isFetching &&
@@ -117,12 +143,15 @@
     notice = undefined;
     await Promise.all([readiness.refetch(), history.refetch()]);
   }
+  function getScrollBody() {
+    return dialog?.querySelector("[data-dialog-scroll-body]");
+  }
   async function showDetails({ id, from }: { id: string; from: string }) {
     previousFocusId = from;
-    previousScroll = document.getElementById(`${uid}-scroll`)?.scrollTop ?? 0;
+    previousScroll = getScrollBody()?.scrollTop ?? 0;
     selected = id;
     await tick();
-    const scrollBody = document.getElementById(`${uid}-scroll`);
+    const scrollBody = getScrollBody();
     if (!scrollBody || !open || selected !== id) return;
     scrollBody.scrollTop = 0;
     document.getElementById(`${uid}-back`)?.focus({ preventScroll: true });
@@ -130,7 +159,7 @@
   async function back() {
     selected = undefined;
     await tick();
-    const scrollBody = document.getElementById(`${uid}-scroll`);
+    const scrollBody = getScrollBody();
     if (!scrollBody || !open) return;
     scrollBody.scrollTop = previousScroll;
     const previous =
@@ -163,9 +192,15 @@
             ? m.conversation_export_no_opinions()
             : m.conversation_export_unavailable();
       }
-    } catch {
-      if (open && revision === requestRevision)
-        notice = m.conversation_export_request_error();
+    } catch (error) {
+      if (open && revision === requestRevision && trigger?.isConnected) {
+        notice = isUncertainWrite(error)
+          ? m.conversation_export_request_error()
+          : m.conversation_export_unavailable();
+        if (accountScope) {
+          await Promise.all([readiness.refetch(), history.refetch()]);
+        }
+      }
     } finally {
       revision++;
       requesting = false;
@@ -173,24 +208,12 @@
   }
 </script>
 
-<Button
+<ConversationExportTrigger
+  id={triggerId}
   bind:ref={trigger}
-  variant="unstyled"
-  aria-haspopup="dialog"
-  aria-expanded={open}
-  class="
-    ms-auto inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5
-    rounded-md px-1.5 py-1 text-start text-xs font-medium text-ink-base
-    hover:bg-sky-lightest hover:text-primary-dark
-    focus-visible:outline-2 focus-visible:outline-offset-2
-    focus-visible:outline-primary-base
-  "
+  expanded={open}
   onclick={show}
->
-  <span class="icon-[lucide--download] size-3.5 shrink-0" aria-hidden="true"
-  ></span>
-  {m.conversation_export_title()}
-</Button>
+/>
 <Dialog
   bind:open
   dir={getTextDirection()}
@@ -198,9 +221,8 @@
     ? m.conversation_export_details()
     : m.conversation_export_title()}
   closeLabel={m.workspace_dialog_close()}
-  variant="settings"
+  bind:contentRef={dialog}
   contentProps={{
-    class: "md:max-w-[594px] md:max-h-[min(640px,calc(100dvh-32px))]",
     onCloseAutoFocus: (event: Event) => {
       if (trigger?.isConnected) {
         event.preventDefault();
@@ -219,14 +241,13 @@
       />
     {/if}
   {/snippet}
-  <div id={`${uid}-scroll`} class="h-full overflow-y-auto overscroll-contain">
+  <div class="pt-4">
     {#if open && selected}
       {#key selected}
         <ConversationExportDetails
           {source}
+          {audience}
           exportSlugId={selected}
-          {dates}
-          {statuses}
         />
       {/key}
     {:else if open}
@@ -274,7 +295,8 @@
             ></span>
             {m.conversation_export_request()}
           </Button>
-          {#if currentReadiness?.status === "active"}
+          {#if notice}<p role="status">{notice}</p>{/if}
+          {#if !accessDenied && currentReadiness?.status === "active"}
             {@const activeId = currentReadiness.exportSlugId}
             <p role="status">{m.conversation_export_active()}</p>
             <Button
@@ -285,13 +307,13 @@
                 showDetails({ id: activeId, from: `${uid}-active` })}
               >{m.conversation_export_view()}</Button
             >
-          {:else if currentReadiness?.status === "cooldown"}
+          {:else if !accessDenied && currentReadiness?.status === "cooldown"}
             <p role="status"
               >{m.conversation_export_cooldown({
                 date: dates.format(Date.parse(currentReadiness.cooldownEndsAt)),
               })}</p
             >
-          {:else if notice}<p role="status">{notice}</p>{/if}
+          {/if}
         </form>
         <section class="grid min-w-0 gap-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -317,9 +339,9 @@
           {#if readiness.isError || history.isError}
             <p role="alert">{m.conversation_export_read_error()}</p>
           {/if}
-          {#if history.isSuccess}
+          {#if historyRows}
             <ul class="grid gap-2">
-              {#each history.data as report (report.exportSlugId)}
+              {#each historyRows as report (report.exportSlugId)}
                 {@const rowId = `${uid}-report-${report.exportSlugId}`}
                 <li>
                   <Button
@@ -343,7 +365,7 @@
                         text-ink-light
                       "
                     >
-                      {statuses[report.status]()}
+                      {exportStatuses[report.status]()}
                       <span
                         class="
                           icon-[lucide--chevron-right] size-4 shrink-0
@@ -356,7 +378,7 @@
                 </li>
               {/each}
             </ul>
-            {#if !history.data.length}<p class="text-ink-light"
+            {#if !historyRows.length}<p class="text-ink-light"
                 >{m.conversation_export_empty()}</p
               >{/if}
           {:else if history.isPending}

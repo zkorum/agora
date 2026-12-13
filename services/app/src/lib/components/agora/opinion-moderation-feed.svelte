@@ -1,4 +1,7 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
+  import type { StatementActionResult } from "#lib/api/mapping-moderation.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { contentAuthorName } from "$logic/agora/content-author.js";
@@ -8,13 +11,17 @@
   import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
   import type { OpinionReviewAction } from "$ui/agora/view-types.js";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
+  import HighlightedText from "$ui/shared/highlighted-text.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import type { SelectItem } from "$ui/shared/view-types.js";
 
-  import type { ModerationReason } from "../../../../../shared/src/types/zod.js";
-  import type { ModerationOpinion, OpinionMove } from "./opinion-moderation.js";
+  import {
+    type ModerationOpinion,
+    moderationReasons as reasons,
+    type OpinionMove,
+  } from "./opinion-moderation.js";
   import StatementActionDialog from "./statement-action-dialog.svelte";
 
   let {
@@ -24,24 +31,38 @@
     onundo,
     dir = "ltr",
     heading = m.opinion_feed_title(),
+    pageControls,
+    onfilter,
+    filter: selectedFilter,
+    pending = false,
+    externalFilter,
+    reports,
+    canModerate,
+    search: highlightSearch,
   }: {
     opinions: readonly ModerationOpinion[];
     comparisons?: boolean;
-    onmove: ((change: OpinionMove) => boolean | Promise<boolean>) | undefined;
-    onundo: ((opinionSlugId: string) => boolean | Promise<boolean>) | undefined;
+    onmove:
+      | ((
+          change: OpinionMove,
+        ) => StatementActionResult | Promise<StatementActionResult>)
+      | undefined;
+    onundo:
+      | ((
+          opinionSlugId: string,
+        ) => StatementActionResult | Promise<StatementActionResult>)
+      | undefined;
     dir?: "ltr" | "rtl";
     heading?: string;
+    pageControls?: Snippet;
+    onfilter?: (filter: "review" | "history") => void;
+    filter?: "review" | "history";
+    pending?: boolean;
+    externalFilter?: "all" | "visible" | "moderated" | "reported";
+    reports?: Snippet<[string]>;
+    canModerate?: (slug: string) => boolean;
+    search?: string;
   } = $props();
-  const reasons = {
-    misleading: m.opinion_reason_misleading,
-    antisocial: m.opinion_reason_antisocial,
-    illegal: m.opinion_reason_illegal,
-    doxing: m.opinion_reason_doxing,
-    sexual: m.opinion_reason_sexual,
-    spam: m.opinion_reason_spam,
-    off_topic: m.opinion_reason_off_topic,
-    other: m.opinion_reason_other,
-  } satisfies Record<ModerationReason, () => string>;
   function localizedOptions<Value extends string>(
     labels: Record<Value, () => string>,
   ): SelectItem<Value>[] {
@@ -55,13 +76,14 @@
     history: m.moderation_history,
   };
   type ReviewFilter = keyof typeof filterLabels;
-  let filter = $state<ReviewFilter>("review");
+  let previewFilter = $state<ReviewFilter>("review");
+  const filter = $derived(selectedFilter ?? previewFilter);
   let query = $state("");
   const matching = $derived.by(() => {
     const locale = getLocale();
     const normalize = (text: string) =>
       text.normalize().toLocaleLowerCase(locale);
-    const needle = normalize(query.trim());
+    const needle = externalFilter ? "" : normalize(query.trim());
     const groups: Record<ReviewFilter, ModerationOpinion[]> = {
       review: [],
       history: [],
@@ -70,11 +92,18 @@
       if (
         !needle ||
         normalize(opinion.text).includes(needle) ||
-        normalize(
-          contentAuthorName(submittedStatementAuthor(opinion.identity)),
-        ).includes(needle)
+        (opinion.identity.kind === "submitted" &&
+          normalize(
+            contentAuthorName(submittedStatementAuthor(opinion.identity)),
+          ).includes(needle))
       ) {
-        groups[opinion.move ? "history" : "review"].push(opinion);
+        groups[
+          opinion.move &&
+          externalFilter !== "all" &&
+          externalFilter !== "reported"
+            ? "history"
+            : "review"
+        ].push(opinion);
       }
     }
     return groups;
@@ -82,7 +111,7 @@
   const filters = $derived(
     localizedOptions(filterLabels).map((item) => ({
       ...item,
-      count: matching[item.value].length,
+      count: onfilter ? undefined : matching[item.value].length,
     })),
   );
   interface ActionRequest {
@@ -95,6 +124,9 @@
     opinion: ModerationOpinion,
   ): OpinionReviewAction | undefined {
     const kind = opinion.move ? "undo" : "moderate";
+    if (canModerate && !canModerate(opinion.opinionSlugId)) return undefined;
+    if (opinion.identity.kind === "seed" && kind === "moderate")
+      return undefined;
     if (!(kind === "undo" ? onundo : onmove)) return undefined;
     return {
       kind,
@@ -104,8 +136,12 @@
     };
   }
   function actionFor({ kind, opinion }: ActionRequest) {
-    const current = opinions.includes(opinion);
     const id = opinion.opinionSlugId;
+    const row = opinions.find(({ opinionSlugId }) => opinionSlugId === id);
+    const current =
+      row?.text === opinion.text &&
+      row.move?.reason === opinion.move?.reason &&
+      row.move?.explanation === opinion.move?.explanation;
     switch (kind) {
       case "undo":
         return {
@@ -139,28 +175,33 @@
 
 <section {dir} aria-label={heading}>
   <Panel title={heading} appearance="activity">
-    <div
-      class="
-        flex flex-wrap items-center justify-between gap-3 border-b
-        border-sky-lighter pb-4
-      "
-    >
-      <SearchField
-        label={m.opinion_feed_search()}
-        bind:value={query}
-        bind:ref={search}
-      />
-      <SegmentedControl
-        label={m.opinion_feed_title()}
-        appearance="filter"
-        items={filters}
-        value={filter}
-        onchange={(value: string) => {
-          if (value === "review" || value === "history") filter = value;
-        }}
-        rootProps={{ dir }}
-      />
-    </div>
+    {#if !externalFilter}
+      <div
+        class="
+          flex flex-wrap items-center justify-between gap-3 border-b
+          border-sky-lighter pb-4
+        "
+      >
+        <SearchField
+          label={m.opinion_feed_search()}
+          bind:value={query}
+          bind:ref={search}
+        />
+        <SegmentedControl
+          label={m.opinion_feed_title()}
+          appearance="filter"
+          items={filters}
+          value={filter}
+          onchange={(value: string) => {
+            if (value === "review" || value === "history") {
+              if (onfilter) onfilter(value);
+              else previewFilter = value;
+            }
+          }}
+          rootProps={{ dir }}
+        />
+      </div>
+    {/if}
     <div class="grid gap-2 pt-4">
       {#each matching[filter] as opinion (opinion.opinionSlugId)}
         <article
@@ -169,7 +210,10 @@
             p-[clamp(16px,2vw,24px)] wrap-anywhere
           "
         >
-          <StatementCardHeader identity={opinion.identity}>
+          <StatementCardHeader
+            identity={opinion.identity}
+            search={highlightSearch}
+          >
             {#snippet actions()}
               <OpinionReviewActions
                 text={opinion.text}
@@ -178,10 +222,10 @@
               />
             {/snippet}
           </StatementCardHeader>
-          <ExpandableText
-            class="text-statement text-ink-base"
-            text={opinion.text}
-          />
+          <ExpandableText class="text-statement text-ink-base">
+            <HighlightedText text={opinion.text} search={highlightSearch} />
+          </ExpandableText>
+          {@render reports?.(opinion.opinionSlugId)}
           {#if opinion.move}
             <p class="mt-3 rounded-lg bg-sky-lightest p-2.5">
               <strong
@@ -197,8 +241,9 @@
               compact
             />{/if}
         </article>
-      {:else}<p>{m.opinion_feed_empty()}</p>{/each}
+      {:else}{#if !pending}<p>{m.opinion_feed_empty()}</p>{/if}{/each}
     </div>
+    {@render pageControls?.()}
   </Panel>
 </section>
 

@@ -11,7 +11,8 @@
   import GatheringAnswerList from "./gathering-answer-list.svelte";
   import type { ContentCardProps } from "./view-types.js";
 
-  let { author, fields, position, onread }: ContentCardProps = $props();
+  let { author, fields, position, onread, translation }: ContentCardProps =
+    $props();
   const preview = $derived(
     getGatheringCardFields({ fields, locale: getLocale() }),
   );
@@ -54,4 +55,5 @@
     </Button>
   </div>
   <GatheringAnswerList fields={preview} compact />
+  {@render translation?.()}
 </article>

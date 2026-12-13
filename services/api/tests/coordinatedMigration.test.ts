@@ -202,10 +202,52 @@ describe("ordered populated coordinated upgrade", () => {
                 ),
             );
         const final = await reconstruct(snapshots);
+        // The pinned draft includes unshipped selection and recovery storage.
+        // The deployed credential indexes stay exactly as they were at V0118.2.
+        const credentialIndexes = new Set([
+            "email_active_unique",
+            "phone_hash_active_unique",
+            "zk_passport_nullifier_active_unique",
+        ]);
+        const omitted = new Set([
+            "reserved_for_recovery",
+            "retired_for_account_deletion_at",
+            "recoverable_until",
+            "email_recovery_reservation_check",
+            "phone_recovery_reservation_check",
+            "zk_passport_recovery_reservation_check",
+            "project_account_retirement_check",
+            "organization_account_retirement_check",
+            "user_recovery_lifecycle_check",
+        ]);
+        const deployed = [
+            ...final.ddl.filter((entity) => {
+                if (
+                    "table" in entity &&
+                    entity.table === "analysis_survey_choice"
+                )
+                    return false;
+                if (entity.entityType === "tables")
+                    return entity.name !== "analysis_survey_choice";
+                if (entity.entityType === "indexes")
+                    return !credentialIndexes.has(entity.name);
+                if (
+                    entity.entityType === "columns" ||
+                    entity.entityType === "checks"
+                )
+                    return !omitted.has(entity.name);
+                return true;
+            }),
+            ...baseline.ddl.filter(
+                (entity) =>
+                    entity.entityType === "indexes" &&
+                    credentialIndexes.has(entity.name),
+            ),
+        ];
         const expectedSql = (
             await generateMigration(await generateDrizzleJson({}), {
                 ...final,
-                ddl: final.ddl.map((entity) =>
+                ddl: deployed.map((entity) =>
                     "nameExplicit" in entity
                         ? { ...entity, nameExplicit: true }
                         : entity,
@@ -604,12 +646,15 @@ describe("ordered populated coordinated upgrade", () => {
                 .array(
                     z.object({
                         reason_unknown: z.literal(true),
-                        no_recovery: z.literal(true),
+                        no_acceptance: z.literal(true),
+                        no_purge: z.literal(true),
                     }),
                 )
                 .parse(
                     await client.unsafe(`
-                SELECT deletion_reason IS NULL AS reason_unknown, recoverable_until IS NULL AS no_recovery
+                SELECT deletion_reason IS NULL AS reason_unknown,
+                       deletion_requested_at IS NULL AS no_acceptance,
+                       purge_started_at IS NULL AS no_purge
                 FROM "user" WHERE id = '22222222-2222-4222-8222-222222222222'
             `),
                 ),

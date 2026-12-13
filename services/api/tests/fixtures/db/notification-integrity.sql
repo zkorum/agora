@@ -5,7 +5,7 @@ CREATE TYPE "export_cancellation_reason_enum" AS ENUM('duplicate_in_batch', 'coo
 
 CREATE TYPE "export_failure_reason_enum" AS ENUM('processing_error', 'timeout', 'server_restart', 'snapshot_deleted', 'snapshot_incomplete');
 
-CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email');
+CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision');
 
 CREATE TABLE "notification_export" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_export_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),

@@ -32,6 +32,7 @@ export function createBrowserDevice({ audience }: { audience: string }) {
     storage,
   );
   let deviceDid: string | undefined;
+  let observedMissingKey = false;
 
   async function signWith(pair: CryptoKeyPair) {
     // Vue identities use the original RSA did:key encoding of the SPKI bytes.
@@ -41,12 +42,19 @@ export function createBrowserDevice({ audience }: { audience: string }) {
       jwtAlg: "RS256",
       sign: (message: Uint8Array) => rsa.sign(message, pair.privateKey),
     };
-    async function authorize(request: Request) {
+    async function authorize({
+      request,
+      expectedUserId,
+    }: {
+      request: Request;
+      expectedUserId?: string;
+    }) {
       const token = await build({
         issuer,
         audience,
         lifetimeInSeconds: 30,
         addNonce: true,
+        facts: expectedUserId ? [{ expectedUserId }] : [],
         capabilities: [
           {
             with: httpUrlToResourcePointer(request.url),
@@ -77,10 +85,18 @@ export function createBrowserDevice({ audience }: { audience: string }) {
 
   // A client belongs to one device. Re-read its actual key under the shared
   // lock: another tab can clear or replace it while this tab is still open.
-  async function currentSigner() {
+  async function currentSigner({ create }: { create: boolean }) {
     const keys = await store;
     if (deviceDid === undefined) {
-      await keys.createIfDoesNotExist(writeKeyName, exchangeKeyName);
+      if (await keys.keypairExists(writeKeyName)) {
+        // A form opened as a visitor must not submit under another tab's new key.
+        if (observedMissingKey) throw new SessionChangedError();
+      } else if (create) {
+        await keys.createIfDoesNotExist(writeKeyName, exchangeKeyName);
+      } else {
+        observedMissingKey = true;
+        return undefined;
+      }
     }
     let pair: CryptoKeyPair;
     try {
@@ -98,19 +114,36 @@ export function createBrowserDevice({ audience }: { audience: string }) {
   }
 
   return {
-    authorizationFor: (request: Request) =>
+    isKeyless: () => observedMissingKey && deviceDid === undefined,
+    async deviceReference() {
+      const signer = await withLock(() => currentSigner({ create: false }));
+      if (!signer) return undefined;
+      const bytes = new TextEncoder().encode(`account-deletion:${signer.did}`);
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      return btoa(String.fromCharCode(...hash));
+    },
+    authorizationFor: ({
+      request,
+      create,
+      expectedUserId,
+    }: {
+      request: Request;
+      create: boolean;
+      expectedUserId?: string;
+    }) =>
       withLock(async () => {
-        const signer = await currentSigner();
-        return await signer.authorize(request);
+        const signer = await currentSigner({ create });
+        return await signer?.authorize({ request, expectedUserId });
       }),
     async prepareKeyReplacement() {
-      const { did } = await withLock(currentSigner);
+      const signer = await withLock(() => currentSigner({ create: false }));
+      if (!signer) throw new SessionChangedError();
       // Check retirement outside the lock. Only the key captured before
       // that check can be replaced, even if another tab signs in meanwhile.
       return () =>
         withLock(async () => {
-          const current = await currentSigner();
-          if (current.did !== did) throw new SessionChangedError();
+          const current = await currentSigner({ create: false });
+          if (current?.did !== signer.did) throw new SessionChangedError();
           const keys = await store;
           await keys.createOverwriteIfAlreadyExists(
             writeKeyName,

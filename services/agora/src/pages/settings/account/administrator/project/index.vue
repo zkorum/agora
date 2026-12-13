@@ -919,6 +919,7 @@ import type {
   CreateProjectAttributionRequest,
   CreateProjectContactRequest,
   CreateProjectRequest,
+  GetProjectDetailsResponse,
   UpdateProjectRequest,
 } from "src/shared/types/dto";
 import type { ConversationMultilingualSetting } from "src/shared/types/zod";
@@ -967,6 +968,7 @@ type ExternalAttribution = Extract<
 type ProjectContentLocalizationRequest =
   CreateProjectRequest["contentLocalizations"][number];
 type ProjectContentLocalization = AdminProject["contentLocalizations"][number];
+type EditableProject = NonNullable<GetProjectDetailsResponse["project"]>;
 
 const noMachineContentLocalizations: ProjectContentLocalization[] = [];
 
@@ -996,7 +998,7 @@ const { showNotifyMessage, showCopiedToClipboard } = useNotify();
 const organizationList = ref<AdminOrganizationOption[]>([]);
 const projectOptionList = ref<AdminProjectOption[]>([]);
 const selectedProject = ref<
-  (AdminProject & { permissions: ProjectManagementPermissions }) | undefined
+  (EditableProject & { permissions: ProjectManagementPermissions }) | undefined
 >(undefined);
 type ProjectConversationUpdatesConfiguration = Extract<
   Extract<
@@ -1107,7 +1109,7 @@ const isManageProjectBodyOverLimit = ref(false);
 const manageBannerPath = ref("");
 const manageBannerIsFullPath = ref(true);
 const manageContentLocalizations = ref<ProjectContentLocalization[]>([]);
-const manageAttributions = ref<CreateProjectAttributionRequest[]>([]);
+const manageAttributions = ref<EditableProject["attributions"]>([]);
 const manageDismissedOwnerAttributionSlugs = ref<Set<string>>(new Set());
 const manageContactFirstName = ref("");
 const manageContactLastName = ref("");
@@ -1328,15 +1330,43 @@ const hasCompleteCreateManualLocalizations = computed(() =>
   })
 );
 
-const hasCompleteManageManualLocalizations = computed(() =>
-  hasCompleteManualLocalizations({
-    languageCodes: manageMultilingualSetting.value.additionalLanguageCodes,
-    localizations: manageContentLocalizations.value,
+const languageEdits = computed(() => {
+  const project = selectedProject.value;
+  if (!project) return undefined;
+  const languageSettings = {
     dynamicTranslationEnabled:
       manageMultilingualSetting.value.dynamicTranslationEnabled,
-    localizedSubtitleRequired: manageLocalizedSubtitleRequired.value,
-    localizedBodyRequired: manageLocalizedBodyRequired.value,
-  })
+    targetLanguageCodes:
+      manageMultilingualSetting.value.additionalLanguageCodes,
+  };
+  const contentLocalizations = manageContentLocalizations.value.map(
+    buildProjectContentLocalizationRequest
+  );
+  if (
+    languageSettings.dynamicTranslationEnabled ===
+      project.languageSettings.dynamicTranslationEnabled &&
+    JSON.stringify(languageSettings.targetLanguageCodes) ===
+      JSON.stringify(project.languageSettings.targetLanguageCodes) &&
+    JSON.stringify(contentLocalizations) ===
+      JSON.stringify(
+        project.contentLocalizations.map(buildProjectContentLocalizationRequest)
+      )
+  )
+    return undefined;
+  return { languageSettings, contentLocalizations };
+});
+
+const hasCompleteManageManualLocalizations = computed(
+  () =>
+    languageEdits.value === undefined ||
+    hasCompleteManualLocalizations({
+      languageCodes: manageMultilingualSetting.value.additionalLanguageCodes,
+      localizations: manageContentLocalizations.value,
+      dynamicTranslationEnabled:
+        manageMultilingualSetting.value.dynamicTranslationEnabled,
+      localizedSubtitleRequired: manageLocalizedSubtitleRequired.value,
+      localizedBodyRequired: manageLocalizedBodyRequired.value,
+    })
 );
 
 const canAddAttribution = computed(() => {
@@ -1397,8 +1427,18 @@ const contactForm = computed(() =>
     organizationSlug: contactOrganizationSlug.value ?? undefined,
   })
 );
-const manageContactForm = computed(() =>
-  getProjectContactFormState({
+const manageContactForm = computed(() => {
+  const saved = selectedProject.value?.contact;
+  const changed =
+    manageContactFirstName.value !== (saved?.firstName ?? "") ||
+    manageContactLastName.value !== (saved?.lastName ?? "") ||
+    manageContactRole.value !== (saved?.roleLabel ?? "") ||
+    manageContactEmail.value !== (saved?.email ?? "") ||
+    manageContactWebsite.value !== (saved?.websiteUrl ?? "") ||
+    manageContactImagePath.value !== (saved?.imagePath ?? "") ||
+    manageContactImageIsFullPath.value !== (saved?.isFullImagePath ?? true) ||
+    manageContactOrganizationSlug.value !== (saved?.organizationSlug ?? null);
+  const form = getProjectContactFormState({
     firstName: manageContactFirstName.value,
     lastName: manageContactLastName.value,
     roleLabel: manageContactRole.value,
@@ -1408,8 +1448,9 @@ const manageContactForm = computed(() =>
     imagePath: manageContactImagePath.value,
     isFullImagePath: manageContactImageIsFullPath.value,
     organizationSlug: manageContactOrganizationSlug.value ?? undefined,
-  })
-);
+  });
+  return { ...form, changed };
+});
 
 const canCreateProject = computed(
   () =>
@@ -1435,7 +1476,8 @@ const canSaveProject = computed(
     manageOwnerOrganizationSlugs.value.length > 0 &&
     !isManageProjectBodyOverLimit.value &&
     hasCompleteManageManualLocalizations.value &&
-    manageContactForm.value.validation.success
+    (!manageContactForm.value.changed ||
+      manageContactForm.value.validation.success)
 );
 
 const canSaveProjectSlug = computed(() => {
@@ -1548,20 +1590,6 @@ watch(
       (localization) => languageCodeSet.has(localization.languageCode)
     );
   }
-);
-
-watch(
-  manageCanUseDynamicTranslation,
-  (canUseDynamicTranslation) => {
-    if (canUseDynamicTranslation === false) {
-      manageMultilingualSetting.value = {
-        additionalLanguageCodes: [],
-        dynamicTranslationEnabled: false,
-      };
-      manageContentLocalizations.value = [];
-    }
-  },
-  { immediate: true }
 );
 
 watch(
@@ -1797,7 +1825,9 @@ watch(selectedProject, (project) => {
   isManageProjectBodyOverLimit.value = false;
   manageBannerPath.value = project.bannerPath ?? "";
   manageBannerIsFullPath.value = project.bannerIsFullPath;
-  manageContentLocalizations.value = [...project.contentLocalizations];
+  manageContentLocalizations.value = project.contentLocalizations.map(
+    (item) => ({ ...item })
+  );
   manageAttributions.value = [...project.attributions];
   manageDismissedOwnerAttributionSlugs.value = new Set();
   editingManageAttributionIndex.value = undefined;
@@ -1815,12 +1845,6 @@ watch(selectedProject, (project) => {
     dynamicTranslationEnabled:
       project.languageSettings.dynamicTranslationEnabled,
   };
-  if (manageCanUseDynamicTranslation.value === false) {
-    manageMultilingualSetting.value = {
-      additionalLanguageCodes: [],
-      dynamicTranslationEnabled: false,
-    };
-  }
   isPopulatingManageProject = false;
 });
 
@@ -2194,7 +2218,11 @@ function addManageAttribution(): void {
     return;
   }
 
-  const attribution: CreateProjectAttributionRequest = {
+  const attribution: EditableProject["attributions"][number] = {
+    attributionSlugId:
+      editingIndex === undefined
+        ? undefined
+        : manageAttributions.value[editingIndex]?.attributionSlugId,
     source: "external",
     role,
     defaultLanguageCode: externalDefaultLanguage.value,
@@ -2320,32 +2348,41 @@ function buildUpdateRequest({
   project,
   contact,
 }: {
-  project: AdminProject;
+  project: EditableProject;
   contact: CreateProjectContactRequest | undefined;
 }): UpdateProjectRequest {
+  // Compare before normalization: historical HTML may lack a plain-text copy.
+  const bannerChanged =
+    manageBannerPath.value !== (project.bannerPath ?? "") ||
+    manageBannerIsFullPath.value !== project.bannerIsFullPath;
   return {
+    expectedRevision: project.editRevision,
     currentProjectSlug: project.projectSlug,
     projectSlug: project.projectSlug,
     projectTitle: manageProjectTitle.value.trim(),
     ownerOrganizationSlugs: manageOwnerOrganizationSlugs.value,
-    subtitle: optionalString(manageSubtitle.value),
-    body: optionalRichTextHtml({
-      html: manageProjectBody.value,
-      plainText: manageProjectBodyPlainText.value,
-    }),
-    bannerPath: optionalString(manageBannerPath.value),
-    bannerIsFullPath: manageBannerIsFullPath.value,
-    contentLocalizations: manageContentLocalizations.value.map(
-      buildProjectContentLocalizationRequest
-    ),
-    languageSettings: {
-      targetLanguageCodes:
-        manageMultilingualSetting.value.additionalLanguageCodes,
-      dynamicTranslationEnabled:
-        manageMultilingualSetting.value.dynamicTranslationEnabled,
-    },
-    attributions: manageAttributions.value,
-    contact,
+    subtitle:
+      manageSubtitle.value === (project.subtitle ?? "")
+        ? undefined
+        : (optionalString(manageSubtitle.value) ?? null),
+    body:
+      manageProjectBody.value === (project.body ?? "")
+        ? undefined
+        : (optionalRichTextHtml({
+            html: manageProjectBody.value,
+            plainText: manageProjectBodyPlainText.value,
+          }) ?? null),
+    bannerPath: bannerChanged
+      ? (optionalString(manageBannerPath.value) ?? null)
+      : undefined,
+    bannerIsFullPath: bannerChanged ? manageBannerIsFullPath.value : undefined,
+    ...languageEdits.value,
+    attributions:
+      JSON.stringify(manageAttributions.value) ===
+      JSON.stringify(project.attributions)
+        ? undefined
+        : manageAttributions.value,
+    contact: manageContactForm.value.changed ? (contact ?? null) : undefined,
   };
 }
 
@@ -2461,14 +2498,17 @@ async function saveProjectSlug(): Promise<void> {
 async function saveSelectedProject(): Promise<void> {
   const project = selectedProject.value;
   const contact = manageContactForm.value.validation;
-  if (!canSaveProject.value || project === undefined || !contact.success) {
+  if (!canSaveProject.value || project === undefined) {
     return;
   }
 
   isSavingProject.value = true;
   try {
     const updatedProjectSlug = await updateProject(
-      buildUpdateRequest({ project, contact: contact.data })
+      buildUpdateRequest({
+        project,
+        contact: contact.success ? contact.data : undefined,
+      })
     );
     if (
       updatedProjectSlug === undefined ||

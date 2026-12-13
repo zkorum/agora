@@ -3,14 +3,19 @@
   import Button from "$ui/shared/button.svelte";
 
   import { loadTurnstile } from "../../../../../shared/src/browser/turnstile.js";
-  import { PHONE_SMS_TURNSTILE_ACTION } from "../../../../../shared/src/types/turnstile.js";
+  import {
+    PHONE_SMS_TURNSTILE_ACTION,
+    type TurnstileAction,
+  } from "../../../../../shared/src/types/turnstile.js";
 
   let {
     siteKey,
     ontoken,
+    action = PHONE_SMS_TURNSTILE_ACTION,
   }: {
     siteKey: string;
     ontoken: (value: string | undefined) => void;
+    action?: TurnstileAction;
   } = $props();
   let attempt = $state(0);
   let failed = $state(false);
@@ -29,7 +34,7 @@
         if (disposed) return;
         const id = api.render(node, {
           sitekey: siteKey,
-          action: PHONE_SMS_TURNSTILE_ACTION,
+          action,
           size: "flexible",
           appearance: "interaction-only",
           callback(value) {

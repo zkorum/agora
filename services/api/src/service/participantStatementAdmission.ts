@@ -25,6 +25,7 @@ import {
     resolveConversationParticipation,
 } from "./participationGate.js";
 import { parseStoredParticipantStatements } from "./conversationTypeConfig.js";
+import { requireImmediateContributionPublication } from "./preModerationPolicy.js";
 
 type PolicyFailure = Extract<
     CreateCommentResponse,
@@ -54,7 +55,7 @@ async function getStatementIdentity(
     return identity;
 }
 
-async function fetchParticipantStatementPolicy({
+export async function fetchParticipantStatementPolicy({
     db,
     conversationSlugId,
     family,
@@ -133,12 +134,14 @@ export async function prepareParticipantStatement({
     family,
     didWrite,
     now,
+    expectedAuthorId,
 }: {
     db: PostgresDatabase;
     conversationSlugId: string;
     family: StatementFamily;
     didWrite: string;
     now: Date;
+    expectedAuthorId?: string;
 }) {
     const primaryDb = getPrimaryDatabase(db);
     const policy = await fetchParticipantStatementPolicy({
@@ -152,12 +155,22 @@ export async function prepareParticipantStatement({
         didWrite,
         now,
     });
+    if (
+        expectedAuthorId !== undefined &&
+        (!deviceStatus.isKnown || deviceStatus.userId !== expectedAuthorId)
+    )
+        throw httpErrors.unauthorized("Account unavailable");
     const eligibility = await resolveConversationParticipation({
         db: primaryDb,
         conversationSlugId,
         deviceStatus,
     });
-    return eligibility.success ? policy : eligibility;
+    if (!eligibility.success) return eligibility;
+    await requireImmediateContributionPublication({
+        tx: primaryDb,
+        conversationId: policy.conversationId,
+    });
+    return policy;
 }
 
 class RejectedStatement extends Error {
@@ -281,6 +294,10 @@ export async function withParticipantStatementAdmission<T>({
                 throw httpErrors.conflict(
                     "Identity changed; reload before saving",
                 );
+            await requireImmediateContributionPublication({
+                tx,
+                conversationId: conversation.id,
+            });
             const value = await persist({
                 tx,
                 conversationId: conversation.id,

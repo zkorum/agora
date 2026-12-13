@@ -4,6 +4,7 @@ import logging
 import signal
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
@@ -328,8 +329,6 @@ def _create_google_language_detector(settings: Settings) -> GoogleLanguageDetect
 
 
 def run_worker(settings: Settings) -> None:
-    global _running
-
     LOGGER.info(
         "Starting import worker (flush_interval_ms=%s, max_batch_size=%s, "
         "max_concurrency=%s, polis_fetch_timeout_seconds=%s)",
@@ -338,14 +337,11 @@ def run_worker(settings: Settings) -> None:
         settings.max_concurrency,
         settings.polis_fetch_timeout_seconds,
     )
-    should_stop = False
 
     def request_stop(signum: int, frame: object) -> None:
         del frame
-        nonlocal should_stop
         global _running
         LOGGER.info("Signal %s received, stopping import worker", signum)
-        should_stop = True
         _running = False
 
     signal.signal(signal.SIGTERM, request_stop)
@@ -358,18 +354,33 @@ def run_worker(settings: Settings) -> None:
         LOGGER.info("Import worker shutdown before PostgreSQL became available")
         return
 
-    LOGGER.info("Import worker PostgreSQL connection verified")
-    session_factory = create_session_factory(engine)
-    google_detector = _create_google_language_detector(settings)
-    connected_queue = _connect_to_valkey_with_retry(url=str(settings.valkey_url))
-    if connected_queue is None:
-        engine.dispose()
-        LOGGER.info("Import worker shutdown before Valkey became available")
-        return
+    with ExitStack() as resources:
+        resources.callback(engine.dispose)
+        LOGGER.info("Import worker PostgreSQL connection verified")
+        session_factory = create_session_factory(engine)
+        google_detector = _create_google_language_detector(settings)
+        connected_queue = _connect_to_valkey_with_retry(url=str(settings.valkey_url))
+        if connected_queue is None:
+            LOGGER.info("Import worker shutdown before Valkey became available")
+            return
 
-    vk = connected_queue.client
-    queue_depth = connected_queue.queue_depth
-    LOGGER.info("Import worker Valkey connected (queue_depth=%s)", queue_depth)
+        resources.callback(connected_queue.client.close)
+        LOGGER.info("Import worker Valkey connected (queue_depth=%s)", connected_queue.queue_depth)
+        _run_loop(
+            settings=settings,
+            session_factory=session_factory,
+            google_detector=google_detector,
+            vk=connected_queue.client,
+        )
+
+
+def _run_loop(
+    *,
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    google_detector: GoogleLanguageDetector | None,
+    vk: ImportValkeyClient,
+) -> None:
     cleanup_interval_seconds = (
         settings.stale_cleanup_every_n_flushes * settings.flush_interval_ms / 1000
     )
@@ -377,7 +388,7 @@ def run_worker(settings: Settings) -> None:
 
     with ThreadPoolExecutor(max_workers=settings.max_concurrency) as executor:
         pending_futures: dict[Future[ProcessedImport], ImportRequest] = {}
-        while not should_stop:
+        while _running:
             completed_futures = [future for future in pending_futures if future.done()]
             for future in completed_futures:
                 request = pending_futures.pop(future)
@@ -455,9 +466,6 @@ def run_worker(settings: Settings) -> None:
                     polis_fetch_timeout_seconds=settings.polis_fetch_timeout_seconds,
                 )
                 pending_futures[future] = request
-
-    vk.close()
-    engine.dispose()
 
 
 def main() -> None:

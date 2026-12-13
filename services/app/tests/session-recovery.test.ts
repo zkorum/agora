@@ -1,26 +1,25 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-import type { PostApiV1AuthCheckLoginStatusResponse } from "#lib/api/generated/types.gen.js";
+import type {
+  PostApiV1AuthSessionResponse,
+  PostApiV1ProjectManagementListResponse,
+  PostApiV1ProjectManagementOverviewResponse,
+} from "#lib/api/generated/types.gen.js";
 import { app_account_menu_for } from "#lib/paraglide/messages.js";
 
 import messages from "../messages/en.json" with { type: "json" };
 import ja from "../messages/ja.json" with { type: "json" };
-import { signInAsJamie } from "./scenarios/preview-sign-in.js";
+import { provisionExistingDevice } from "./scenarios/existing-device.js";
+import {
+  mockEmptyProjectList,
+  mockSession,
+  signedInSession as signedIn,
+} from "./scenarios/workspace-session.js";
 
-const statusPath = "**/api/v1/auth/check-login-status";
+const statusPath = "**/api/v1/auth/session";
 const unknown = {
-  isKnown: false,
-  isRegistered: false,
-  isLoggedIn: false,
-  credentials: { email: null, phone: null, rarimo: null },
-} satisfies PostApiV1AuthCheckLoginStatusResponse["loggedInStatus"];
-const signedIn = {
-  isKnown: true,
-  isRegistered: true,
-  isLoggedIn: true,
-  userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
-  credentials: { email: "person@example.org", phone: null, rarimo: null },
-} satisfies PostApiV1AuthCheckLoginStatusResponse["loggedInStatus"];
+  kind: "visitor",
+} satisfies PostApiV1AuthSessionResponse;
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/user/profile/get", (route) =>
@@ -37,56 +36,252 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-async function selectHistoryFilter({
+test("Create a project opens sign-in over Projects and Escape restores focus", async ({
   page,
-  name,
-}: {
-  page: Page;
-  name: string;
-}) {
-  await page
-    .getByRole("combobox", { name: messages.collection_filter })
-    .click();
-  await page.getByRole("option", { name, exact: true }).click();
-}
+}) => {
+  await mockSession({ page, session: unknown });
+  await page.goto("/manage");
+  const projects = page.getByRole("heading", {
+    name: messages.project_create_projects_heading,
+  });
+  const main = page.getByRole("main");
+  const opener = main.getByRole("button", {
+    name: messages.project_list_create,
+  });
+  await expect(opener).toBeEnabled();
+  await expect(main.getByText(messages.org_mine)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name: messages.app_account_login });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL("/manage");
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(page).toHaveURL("/manage");
+  await expect(projects).toBeVisible();
+  await expect(opener).toBeFocused();
+});
 
-test("a confirmed real account never inherits Jamie’s preview memberships or pending invitation", async ({
+test("a private project bookmark keeps its heading, navigation and address through the sign-in check", async ({
+  page,
+}) => {
+  const url = "/manage/project/HomeProjectFixture000Q";
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  let unavailable = true;
+  await provisionExistingDevice(page);
+  await page.route(statusPath, async (route) => {
+    await promise;
+    await route.fulfill(
+      unavailable
+        ? { status: 503, headers: { "Retry-After": "90" } }
+        : { json: unknown },
+    );
+  });
+  const privateReads: string[] = [];
+  await page.route("**/api/v1/project/management/**", (route) => {
+    privateReads.push(route.request().url());
+    return route.fulfill({ status: 403 });
+  });
+  const main = page.getByRole("main");
+  try {
+    await page.goto(url);
+    await expect(
+      main.getByRole("heading", {
+        name: messages.collection_project,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(main.getByRole("link")).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("banner")
+        .getByRole("link", { name: messages.project_create_back }),
+    ).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    resolve(true);
+  }
+  const retry = main.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  unavailable = false;
+  await retry.click();
+  const login = main.getByRole("button", {
+    name: messages.app_account_login,
+    exact: true,
+  });
+  await expect(login).toBeEnabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await login.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(login).toBeFocused();
+  await expect(page).toHaveURL(url);
+  expect(privateReads).toEqual([]);
+});
+
+test("Back from an authorized project restores the filtered Projects list and keyboard opener", async ({
+  page,
+}) => {
+  const project = {
+    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    title: "Budget consultation",
+    directoryVisibility: "unlisted",
+    managingOrganizationNames: ["Town council"],
+    access: "managing",
+    managementOrganizationSlugIds: ["test-organization-slug"],
+    conversationCount: 0,
+  } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
+  await mockSession({ page, session: signedIn });
+  await page.route("**/api/v1/project/management/list", (route) =>
+    route.fulfill({
+      json: {
+        projects: [project],
+      } satisfies PostApiV1ProjectManagementListResponse,
+    }),
+  );
+  await page.route("**/api/v1/project/management/overview", (route) =>
+    route.fulfill({
+      json: {
+        title: project.title,
+        draftCount: 0,
+        publishedCount: 0,
+        conversations: [],
+      } satisfies PostApiV1ProjectManagementOverviewResponse,
+    }),
+  );
+  await page.goto("/manage");
+  const main = page.getByRole("main");
+  const search = main.getByRole("searchbox", {
+    name: messages.project_create_search,
+  });
+  await search.fill("budget");
+  const card = main.getByRole("link", { name: project.title, exact: true });
+  await card.press("Enter");
+  const href = `/manage/project/${project.projectManagementSlugId}`;
+  await expect(page).toHaveURL(href);
+  await expect(
+    main.getByRole("heading", { name: project.title }),
+  ).toBeVisible();
+  await page.getByRole("banner").locator('a[href="/manage"]').click();
+  await expect(search).toHaveValue("budget");
+  await expect(card).toBeFocused();
+  await page.goForward();
+  await expect(page).toHaveURL(href);
+});
+
+test("losing access to the only cached project does not confirm an empty list", async ({
+  page,
+}) => {
+  const project = {
+    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    title: "Budget consultation",
+    directoryVisibility: "unlisted",
+    managingOrganizationNames: [],
+    access: "managing",
+    managementOrganizationSlugIds: ["test-organization-slug"],
+    conversationCount: 0,
+  } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
+  const refresh = Promise.withResolvers<undefined>();
+  const reply = Promise.withResolvers<undefined>();
+  let listState: "available" | "uncertain" | "empty" = "available";
+  await mockSession({ page, session: signedIn });
+  await page.route("**/api/v1/project/management/list", async (route) => {
+    if (listState === "uncertain") {
+      refresh.resolve(undefined);
+      await reply.promise;
+      await route.fulfill({ status: 503, headers: { "Retry-After": "30" } });
+      return;
+    }
+    await route.fulfill({
+      json: { projects: listState === "available" ? [project] : [] },
+    });
+  });
+  await page.route("**/api/v1/project/management/overview", async (route) => {
+    listState = "uncertain";
+    await route.fulfill({ status: 404 });
+  });
+  try {
+    await page.goto("/manage");
+    const main = page.getByRole("main");
+    await main.getByRole("link", { name: project.title, exact: true }).click();
+    await expect(
+      main.getByText(messages.project_create_not_found),
+    ).toBeVisible();
+    await refresh.promise;
+    await page.goBack();
+    await expect(
+      main.getByText(messages.project_create_loading),
+    ).toBeAttached();
+    await expect(main.getByText(messages.project_create_empty)).toHaveCount(0);
+    reply.resolve(undefined);
+    const retry = main.getByRole("button", {
+      name: messages.project_create_retry,
+    });
+    await expect(retry).toBeEnabled();
+    await expect(main.getByText(messages.project_create_empty)).toHaveCount(0);
+    listState = "empty";
+    await retry.click();
+    await expect(main.getByText(messages.project_create_empty)).toBeVisible();
+  } finally {
+    reply.resolve(undefined);
+  }
+});
+
+test("invitation sign-in keeps contact details private until requested", async ({
   page,
 }) => {
   let realAccount = false;
+  let contactReads = 0;
+  await mockEmptyProjectList(page);
   await page.route(statusPath, (route) =>
-    route.fulfill({
-      json: {
-        loggedInStatus: realAccount
-          ? {
-              ...signedIn,
-              credentials: {
-                ...signedIn.credentials,
-                phone: { countryCallingCode: "1", lastTwoDigits: 3 },
-              },
-            }
-          : unknown,
-      },
-    }),
+    route.fulfill({ json: realAccount ? signedIn : unknown }),
   );
+  await page.route("**/api/v1/auth/check-login-status", (route) => {
+    contactReads++;
+    return route.fulfill({
+      json: {
+        loggedInStatus: {
+          isRegistered: true,
+          isLoggedIn: true,
+          isKnown: true,
+          userId: signedIn.userId,
+          credentials: {
+            email: "person@example.org",
+            rarimo: null,
+            phone: { countryCallingCode: "1", lastTwoDigits: 3 },
+          },
+        },
+      },
+    });
+  });
   await page.route("**/api/v1/auth/phone/policy", (route) =>
     route.fulfill({ json: { mode: "disabled" } }),
   );
-  await page.goto("/organizations");
-  await signInAsJamie(page);
-  await page.getByRole("tab", { name: messages.org_invitations_tab }).click();
-  await page.getByRole("link", { name: messages.org_review }).click();
-  await expect(page.getByText("jamie@example.org")).toBeVisible();
+  await page.route("**/api/v1/organization/memberships/list", (route) =>
+    route.fulfill({ json: { organizations: [] } }),
+  );
+  await page.route("**/api/v1/organization/members/get", (route) =>
+    route.fulfill({ status: 403, json: {} }),
+  );
+  await page.route("**/api/v1/organization/invitations/review", (route) =>
+    route.fulfill({ json: { status: "unavailable" } }),
+  );
+  await page.goto("/invitations/fixtureInvite123456789");
+  await expect(
+    page.getByRole("region", { name: messages.auth_login_required }),
+  ).toBeVisible();
   realAccount = true;
   await page.reload();
   const personalMenu = page.getByRole("button", {
     name: app_account_menu_for({ name: "town_reader" }),
   });
   await expect(personalMenu).toBeVisible();
+  expect(contactReads).toBe(0);
   await personalMenu.click();
   await page.getByRole("menuitem", { name: /town_reader/ }).click();
   const details = page.getByRole("dialog");
   await expect(details.getByText("+1 ******03", { exact: true })).toBeVisible();
+  expect(contactReads).toBe(1);
   await expect(
     details.getByText("person@example.org", { exact: true }),
   ).toBeVisible();
@@ -106,114 +301,55 @@ test("a confirmed real account never inherits Jamie’s preview memberships or p
     .getByRole("menuitem", { name: messages.app_account_organizations })
     .click();
   await expect(page).toHaveURL("/organizations");
-  await expect(page.getByText(messages.org_unavailable)).toBeVisible();
+  await expect(page.getByText(messages.org_no_memberships)).toBeVisible();
   await expect(
     page.getByRole("tab", { name: messages.org_memberships }),
   ).toHaveCount(0);
+  await page.route("**/api/v1/project/management/navigation", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.goto("/manage/project/tR4eeOTjts8T-Yin-MockQ");
+  const main = page.getByRole("main");
+  await expect(main.getByText(messages.project_create_not_found)).toBeVisible();
   await expect(
-    page.getByRole("main").getByText("Civic Tomorrow Collective"),
+    main.getByRole("button", { name: messages.project_detail_settings }),
   ).toHaveCount(0);
-  await page.goto("/projects");
-  await page
-    .getByRole("main")
-    .getByRole("link", {
-      name: messages.project_mock_default_project,
-    })
-    .click();
-  await page
-    .getByRole("button", {
-      name: messages.project_detail_settings,
-      exact: true,
-    })
-    .click();
-  const projectSettings = page.getByRole("dialog", {
-    name: messages.project_detail_settings,
-    exact: true,
-  });
-  await expect(
-    projectSettings.getByRole("heading", {
-      name: messages.project_create_owner_heading,
-    }),
-  ).toBeVisible();
-  await expect(
-    projectSettings.getByRole("link", { name: messages.org_mine }),
-  ).toHaveCount(0);
-  await expect(
-    projectSettings.locator('a[href*="/organizations/"]'),
-  ).toHaveCount(0);
+  await expect(main.locator('a[href*="/organizations/"]')).toHaveCount(0);
   await page.goto("/organizations/civic-tomorrow/members");
   await expect(page.getByText(messages.org_unavailable)).toBeVisible();
-  await expect(page.getByText("jamie@example.org")).toHaveCount(0);
   realAccount = false;
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: messages.auth_login_required }),
-  ).toBeVisible();
-});
-
-test("another tab's new preview login cannot reuse a retired offline confirmation", async ({
-  page,
-  context,
-}) => {
-  await page.route(statusPath, (route) =>
-    route.fulfill({ status: 503, headers: { "Retry-After": "90" } }),
-  );
-  await page.goto("/projects");
-  await signInAsJamie(page);
-  const other = await context.newPage();
-  await other.route(statusPath, (route) =>
-    route.fulfill({ json: { loggedInStatus: unknown } }),
-  );
-  await other.goto("/projects");
-  await other
-    .getByRole("button", { name: app_account_menu_for({ name: "jamie" }) })
-    .click();
-  await other
-    .getByRole("menuitem", { name: messages.app_account_logout })
-    .click();
-  const login = page.getByRole("button", {
-    name: messages.app_account_login,
-    exact: true,
-  });
-  await expect(login).toBeEnabled();
-  await signInAsJamie(other);
-  await expect(
-    other.getByRole("button", {
-      name: app_account_menu_for({ name: "jamie" }),
-    }),
-  ).toBeVisible();
-  await login.click();
-  await expect(
-    page.getByRole("button", { name: messages.auth_preview_jamie }),
+    page.getByRole("region", { name: messages.auth_login_required }),
   ).toBeVisible();
 });
 
 test("a known guest cannot access private account details or spoken languages", async ({
   page,
 }) => {
-  await page.route(statusPath, (route) =>
-    route.fulfill({
-      json: {
-        loggedInStatus: {
-          ...unknown,
-          isKnown: true,
-          userId: signedIn.userId,
-        },
-      },
-    }),
-  );
+  await mockSession({
+    page,
+    session: { kind: "guest", userId: signedIn.userId },
+  });
   const privateReads: string[] = [];
   await page.route("**/api/v1/user/**", (route) => {
+    // The guest menu reads the current device's username.
+    if (route.request().url().endsWith("/user/profile/get"))
+      return route.fallback();
     privateReads.push(route.request().url());
     return route.fulfill({ status: 403 });
   });
-  await page.goto("/projects?settings=account&accountAction=username");
+  await page.goto("/history?settings=account&accountAction=username");
   await expect(
-    page.getByRole("heading", { name: messages.auth_login_required }),
-  ).toBeVisible();
-  await page.goto("/projects");
+    page
+      .getByRole("region", { name: messages.auth_login_required })
+      .getByRole("button", { name: messages.app_account_link_guest }),
+  ).toBeEnabled();
+  await page.goto("/history");
   await expect(
-    page.getByRole("button", { name: messages.app_account_login, exact: true }),
+    page.getByRole("button", {
+      name: app_account_menu_for({ name: "town_reader" }),
+    }),
   ).toBeEnabled();
   await page
     .getByRole("button", { name: messages.app_account_settings, exact: true })
@@ -231,264 +367,104 @@ test("a known guest cannot access private account details or spoken languages", 
   expect(privateReads).toEqual([]);
 });
 
-test("anonymous mock History starts with visits and marks only a submitted response as participation", async ({
+test("an account click during guest discovery opens the guest dialog and restores focus", async ({
   page,
 }) => {
-  await page.route(statusPath, (route) =>
-    route.fulfill({ json: { loggedInStatus: unknown } }),
-  );
+  await provisionExistingDevice(page);
+  const release = Promise.withResolvers<undefined>();
+  await page.route(statusPath, async (route) => {
+    await release.promise;
+    await route.fulfill({ json: { kind: "guest", userId: signedIn.userId } });
+  });
   await page.goto("/history");
-  const main = page.getByRole("main");
-  const activity = "Pinpoint difficult crossings";
-  const project = "Safer streets for Riverside";
-  const back = page
-    .getByRole("banner")
-    .getByRole("link", { name: messages.app_nav_history, exact: true });
-  for (const { tab, titles, empty } of [
-    {
-      tab: messages.project_create_conversations,
-      titles: [activity, messages.draft_preview_pairwise],
-      empty: messages.history_no_activities,
-    },
-    {
-      tab: messages.app_nav_projects,
-      titles: [project, messages.project_mock_default_project],
-      empty: messages.history_no_projects,
-    },
-  ]) {
-    await main.getByRole("tab", { name: tab }).click();
-    await selectHistoryFilter({ page, name: messages.history_visited });
-    for (const title of titles) {
-      await expect(
-        main.getByRole("link", { name: title, exact: true }),
-      ).toBeVisible();
-    }
-    await selectHistoryFilter({ page, name: messages.history_participated });
-    await expect(main.getByText(empty)).toBeVisible();
+  const account = page.getByRole("button", {
+    name: messages.app_account_menu,
+    exact: true,
+  });
+  try {
+    await expect(account).toBeEnabled();
+    await account.press("Enter");
+    await expect(account).toHaveAttribute("aria-busy", "true");
+  } finally {
+    release.resolve(undefined);
   }
-  await selectHistoryFilter({ page, name: messages.history_visited });
-  await main
-    .getByRole("link", {
-      name: messages.project_mock_default_project,
-      exact: true,
-    })
-    .click();
+  const dialog = page.getByRole("dialog", {
+    name: messages.app_account_link_guest,
+  });
   await expect(
-    main.getByRole("heading", {
-      name: messages.project_mock_default_project,
-      exact: true,
+    dialog.getByRole("textbox", { name: messages.auth_email }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", {
+      name: app_account_menu_for({ name: "town_reader" }),
     }),
-  ).toBeVisible();
-  await back.click();
-  await main
-    .getByRole("tab", { name: messages.project_create_conversations })
-    .click();
-  await main.getByRole("link", { name: activity }).click();
-  await expect(main.getByRole("heading", { name: activity })).toBeVisible();
-  await main
-    .getByRole("textbox", { name: /Your suggestion/ })
-    .fill("Improve the school crossing.");
-  await main
-    .getByRole("button", { name: messages.participant_gather_submit })
-    .click();
+  ).toBeFocused();
+});
+
+test("a returning device can retry an unavailable session without leaving Projects", async ({
+  page,
+}) => {
+  await provisionExistingDevice(page);
+  const discovery = Promise.withResolvers<undefined>();
+  const recovery = Promise.withResolvers<undefined>();
+  let reads = 0;
+  await page.route(statusPath, async (route) => {
+    if (++reads <= 2) {
+      await discovery.promise;
+      await route.fulfill({ status: 503 });
+      return;
+    }
+    await recovery.promise;
+    await route.fulfill({ json: signedIn });
+  });
+  await page.route("**/api/v1/project/management/list", (route) =>
+    route.fulfill({ json: { projects: [] } }),
+  );
+  const main = page.getByRole("main");
+  const retry = page.getByRole("button", { name: messages.auth_retry });
+  const login = page.getByRole("button", { name: messages.app_account_login });
+  try {
+    await page.goto("/manage");
+    await expect.poll(() => reads).toBe(1);
+    await expect(main.getByText(messages.auth_session_checking)).toBeAttached();
+    await expect(login).toHaveCount(0);
+    await expect(
+      main.getByText(messages.project_list_sign_in_description),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: messages.app_account_menu, exact: true })
+      .press("Enter");
+  } finally {
+    discovery.resolve(undefined);
+  }
+  await expect(main.getByText(messages.auth_session_error)).toBeVisible();
+  await expect(main).toBeFocused();
+  await expect(login).toHaveCount(0);
   await expect(
-    page.getByText(messages.participant_gather_submitted),
-  ).toBeVisible();
-  await back.click();
-  await selectHistoryFilter({ page, name: messages.history_participated });
-  await expect(main.getByRole("link", { name: activity })).toBeVisible();
-  await main.getByRole("tab", { name: messages.app_nav_projects }).click();
-  await expect(main.getByRole("link", { name: project })).toBeVisible();
-  await expect(
-    main.getByRole("link", { name: messages.project_mock_default_project }),
+    main.getByText(messages.project_list_sign_in_description),
   ).toHaveCount(0);
-});
-
-test("mounted History follows other tabs and drops an expired visit without navigation", async ({
-  page,
-  context,
-}) => {
-  await context.route(statusPath, (route) =>
-    route.fulfill({ json: { loggedInStatus: signedIn } }),
-  );
-  await page.clock.install();
-  await page.goto("/history");
-  const empty = page.getByText(messages.history_no_activities);
-  const visited = page.getByRole("link", {
-    name: /Where do we agree on a greener neighbourhood/,
-  });
-  await page
-    .getByRole("searchbox", { name: messages.history_search })
-    .fill("Where do we agree");
-  await expect(empty).toBeVisible();
-  const writer = await context.newPage();
-  // Use the same origin, without mounting a second workspace that could
-  // prune the test entry independently of the mounted History view.
-  await writer.goto("/robots.txt");
-  const key = `agora:participation-history:v1:${signedIn.userId}`;
-  const visit = {
-    projectSlug: "riverside-demo",
-    conversationId: "dd21a9aa-edba-42ff-8701-000000000001",
-    participated: false,
-    visitedAt: await page.evaluate(() => Date.now()),
-  };
-  await writer.evaluate(
-    ({ key, visit }) => {
-      localStorage.setItem(key, JSON.stringify([visit]));
-    },
-    { key, visit },
-  );
-  await expect(visited).toBeVisible();
-  await writer.evaluate(() => {
-    localStorage.clear();
-  });
-  await expect(empty).toBeVisible();
-  await writer.evaluate(
-    ({ key, visit }) => {
-      localStorage.setItem(key, JSON.stringify([visit]));
-    },
-    {
-      key,
-      visit: {
-        ...visit,
-        visitedAt: visit.visitedAt - 30 * 86_400_000 + 60_000,
-      },
-    },
-  );
-  await expect(visited).toBeVisible();
-  await page.clock.fastForward(61_000);
-  await expect(empty).toBeVisible();
-  expect(await writer.evaluate((key) => localStorage.getItem(key), key)).toBe(
-    "[]",
-  );
-});
-
-test("local History survives reload for its account but not an account switch", async ({
-  page,
-}) => {
-  const secondId = "858c19ba-e150-48cc-8f07-55a4f23d4a0a";
-  let userId = signedIn.userId;
-  await page.route(statusPath, (route) =>
-    route.fulfill({ json: { loggedInStatus: { ...signedIn, userId } } }),
-  );
-  const title = "Pinpoint difficult crossings";
-  await page.goto("/history");
-  const back = page.getByRole("banner").getByRole("link", {
-    name: messages.app_nav_history,
-    exact: true,
-  });
-  await selectHistoryFilter({ page, name: messages.history_participated });
-  const visited = page.getByRole("link", { name: title, exact: true });
-  await expect(visited).toBeVisible();
-  const key = `agora:participation-history:v1:${userId}`;
-  expect(
-    await page.evaluate((key) => localStorage.getItem(key), key),
-  ).toBeNull();
-  await visited.click();
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await back.click();
-  await selectHistoryFilter({ page, name: messages.history_visited });
-  await expect(visited).toBeVisible();
-  await page.reload();
-  await selectHistoryFilter({ page, name: messages.history_visited });
-  await expect(visited).toBeVisible();
-  const saved = await page.evaluate((key) => localStorage.getItem(key), key);
-  expect(JSON.parse(saved ?? "[]")).toEqual([
-    {
-      projectSlug: "safer-streets",
-      conversationId: "bdc68941-c2a7-45bd-a4f8-000000000001",
-      visitedAt: expect.any(Number),
-      participated: false,
-    },
-  ]);
-  userId = secondId;
-  await page.reload();
-  await selectHistoryFilter({ page, name: messages.history_visited });
+  try {
+    await retry.press("Enter");
+    await expect(retry).toHaveAttribute("aria-busy", "true");
+    await expect(login).toHaveCount(0);
+  } finally {
+    recovery.resolve(undefined);
+  }
   await expect(
-    page.getByRole("link", {
-      name: messages.draft_preview_pairwise,
-      exact: true,
+    page.getByRole("button", {
+      name: app_account_menu_for({ name: "town_reader" }),
     }),
   ).toBeVisible();
-  await expect(visited).toHaveCount(0);
-  await selectHistoryFilter({ page, name: messages.history_participated });
-  await expect(visited).toBeVisible();
-});
-
-test("visitor session recovery preserves unsaved text and the previously saved draft", async ({
-  page,
-}) => {
-  let reachable = true;
-  await page.route(statusPath, (route) =>
-    reachable
-      ? route.fulfill({ json: { loggedInStatus: unknown } })
-      : route.fulfill({ status: 503, headers: { "Retry-After": "90" } }),
-  );
-  await page.goto("/projects");
-  const project = page.getByRole("main").getByRole("link", {
-    name: messages.project_mock_default_project,
-    exact: true,
-  });
-  const href = await project.getAttribute("href");
-  if (!href?.startsWith("/project/")) throw new Error("Missing project link");
-  await page.goto(href.replace("/project/", "/participate/"));
-  await page
-    .getByRole("link", { name: new RegExp(messages.draft_preview_pairwise) })
-    .click();
-
-  const add = page.getByRole("button", {
-    name: messages.participant_statement_add,
-    exact: true,
-  });
-  const editor = page.getByRole("textbox");
-  const save = page.getByRole("button", {
-    name: messages.participant_statement_draft_save,
-  });
-  const original = "Extend the riverside path.";
-  await add.click();
-  await editor.fill(original);
-  await page.keyboard.press("Escape");
-  await save.click();
-  await expect(editor).toBeHidden();
-
-  reachable = false;
-  await page.reload();
-  await expect(add).toBeEnabled();
-  await expect(page.getByText(messages.auth_session_error)).toBeHidden();
-  await add.click();
-  await expect(editor).toHaveText("");
-  await expect(page.getByRole("alert")).toBeHidden();
-  const unsaved = "Plant trees along the path.";
-  await editor.fill(unsaved);
-  await page.keyboard.press("Escape");
-  await save.click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await page
-    .getByRole("button", { name: messages.editor_keep_editing })
-    .click();
-  await expect(editor).toHaveText(unsaved);
-
-  reachable = true;
-  await page.context().setOffline(true);
-  const recovered = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/check-login-status") && response.ok(),
-  );
-  await page.context().setOffline(false);
-  await recovered;
-  await expect(editor).toHaveText(unsaved);
-  await page.keyboard.press("Escape");
-  await save.click();
-  await expect(page.getByRole("alert")).toBeVisible();
-  await page
-    .getByRole("button", { name: messages.participant_statement_draft_discard })
-    .click();
-  await add.click();
-  await expect(editor).toHaveText(original);
+  await expect(retry).toHaveCount(0);
+  await expect(main).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/manage");
+  expect(reads).toBe(3);
 });
 
 for (const status of [unknown, signedIn]) {
-  test(`one Log in click after an outage ${status.isLoggedIn ? "restores the account without a dialog" : "opens the email dialog"}`, async ({
+  test(`one Log in click after an outage ${status.kind === "signed-in" ? "restores the account without a dialog" : "opens the email dialog"}`, async ({
     page,
   }) => {
     let reachable = false;
@@ -502,12 +478,11 @@ for (const status of [unknown, signedIn]) {
       }
       recoveredReads++;
       await release.promise;
-      await route.fulfill({ json: { loggedInStatus: status } });
+      await route.fulfill({ json: status });
     });
     const failed = page.waitForResponse(
       (response) =>
-        response.url().endsWith("/check-login-status") &&
-        response.status() === 503,
+        response.url().endsWith("/auth/session") && response.status() === 503,
     );
     await page.goto("/projects");
     await failed;
@@ -523,17 +498,11 @@ for (const status of [unknown, signedIn]) {
     await expect(
       sidebar.getByRole("button", { name: messages.auth_retry }),
     ).toHaveCount(0);
-    if (!status.isLoggedIn) {
+    if (status.kind === "visitor") {
       await login.click();
       await expect(
         page.getByText(messages.auth_login_unreachable),
       ).toBeVisible();
-      // This is the mock-enabled dev shell. The offline preview is optional;
-      // dismissing it must leave the real sign-in flow unchanged.
-      await expect(
-        dialog.getByRole("button", { name: messages.auth_preview_jamie }),
-      ).toBeVisible();
-      await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
       await expect(login).toBeEnabled();
     }
@@ -546,7 +515,7 @@ for (const status of [unknown, signedIn]) {
     } finally {
       release.resolve(true);
     }
-    if (status.isLoggedIn) {
+    if (status.kind === "signed-in") {
       await expect(
         sidebar.getByRole("button", {
           name: app_account_menu_for({ name: "town_reader" }),
@@ -570,6 +539,7 @@ test("an active session found during the retired-device check closes sign-in wit
   page,
 }) => {
   let isLoggedIn = false;
+  await provisionExistingDevice(page);
   let submissions = 0;
   const documents: string[] = [];
   page.on("request", (request) => {
@@ -578,7 +548,7 @@ test("an active session found during the retired-device check closes sign-in wit
   });
   await page.route(statusPath, (route) =>
     route.fulfill({
-      json: { loggedInStatus: { ...signedIn, isLoggedIn } },
+      json: isLoggedIn ? signedIn : { kind: "signed-out" },
     }),
   );
   await page.route("**/api/v1/auth/email/authenticate", (route) => {
@@ -621,7 +591,7 @@ test("a background session outage keeps the last confirmed account and the curre
   await page.route(statusPath, (route) =>
     route.fulfill(
       reachable
-        ? { json: { loggedInStatus: signedIn } }
+        ? { json: signedIn }
         : { status: 503, headers: { "Retry-After": "90" } },
     ),
   );
@@ -639,8 +609,7 @@ test("a background session outage keeps the last confirmed account and the curre
   await context.setOffline(true);
   const failed = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/check-login-status") &&
-      response.status() === 503,
+      response.url().endsWith("/auth/session") && response.status() === 503,
   );
   await context.setOffline(false);
   await failed;
@@ -655,6 +624,105 @@ test("a background session outage keeps the last confirmed account and the curre
   ).toBeVisible();
 });
 
+test("a restored page keeps private content hidden until the session is confirmed", async ({
+  page,
+}) => {
+  let reachable = true;
+  await page.route(statusPath, (route) =>
+    route.fulfill(
+      reachable
+        ? { json: signedIn }
+        : { status: 503, headers: { "Retry-After": "90" } },
+    ),
+  );
+  await page.goto("/manage");
+  const account = page.getByRole("button", {
+    name: app_account_menu_for({ name: "town_reader" }),
+  });
+  await account.focus();
+  reachable = false;
+  // Playwright disables the browser's page cache by default.
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    );
+  });
+  await expect(account).toBeHidden();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+  });
+  const retry = page.getByRole("button", { name: messages.auth_retry });
+  await expect(retry).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(account).toBeHidden();
+  reachable = true;
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  });
+  await expect(account).toBeFocused();
+});
+
+test("a lost logout reply protects another open tab until a fresh session check", async ({
+  page,
+  context,
+}) => {
+  let revoked = false;
+  await context.route(statusPath, (route) =>
+    route.fulfill(
+      revoked
+        ? { status: 503, headers: { "Retry-After": "90" } }
+        : { json: signedIn },
+    ),
+  );
+  await page.route("**/api/v1/auth/logout", async (route) => {
+    revoked = true;
+    await route.abort("connectionreset");
+  });
+  await page.goto("/manage");
+  const menu = page.getByRole("button", {
+    name: app_account_menu_for({ name: "town_reader" }),
+  });
+  await expect(menu).toBeVisible();
+  const other = await context.newPage();
+  await other.route("**/api/v1/project/management/list", (route) =>
+    route.fulfill({
+      json: {
+        projects: [
+          {
+            projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+            title: "Private budget",
+            directoryVisibility: "unlisted",
+            managingOrganizationNames: [],
+            access: "managing",
+            managementOrganizationSlugIds: ["test-organization-slug"],
+            conversationCount: 0,
+          },
+        ],
+      } satisfies PostApiV1ProjectManagementListResponse,
+    }),
+  );
+  await other.goto("/manage");
+  const project = other.getByRole("main").getByText("Private budget");
+  await expect(project).toBeVisible();
+  await menu.click();
+  await page
+    .getByRole("menuitem", { name: messages.app_account_logout })
+    .click();
+  await expect(other.getByText(messages.auth_session_error)).toBeVisible();
+  await expect(project).toBeHidden();
+  await mockSession({ page: other, session: { kind: "signed-out" } });
+  await other.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(
+    other.getByRole("button", {
+      name: messages.app_account_login,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(project).toBeHidden();
+});
+
 for (const httpStatus of [401, 403]) {
   test(`a signed request returning ${String(httpStatus)} is not replayed`, async ({
     page,
@@ -664,7 +732,7 @@ for (const httpStatus of [401, 403]) {
     await page.route(statusPath, (route) => {
       reads++;
       return route.fulfill({
-        json: { loggedInStatus: writes ? signedIn : unknown },
+        json: writes ? signedIn : unknown,
       });
     });
     await page.route("**/api/v1/auth/email/authenticate", (route) => {

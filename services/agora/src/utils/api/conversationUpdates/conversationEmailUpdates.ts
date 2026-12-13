@@ -262,6 +262,33 @@ export function useBackendConversationEmailUpdatesApi() {
     });
   }
 
+  async function readOnboardingPreference({
+    conversationSlugId,
+    isCurrent,
+  }: {
+    conversationSlugId: string;
+    isCurrent: () => boolean;
+  }) {
+    const params = Dto.participantOnboardingStatusRequest.parse({
+      conversationSlugId,
+    });
+    const { url, options } =
+      await DefaultApiAxiosParamCreator().apiV1ConversationParticipantOnboardingConsentReadPost(
+        params
+      );
+    const encodedUcan = await buildEncodedUcan(url, options);
+    if (!isCurrent()) return undefined;
+    const response = await DefaultApiFactory(
+      undefined,
+      undefined,
+      api
+    ).apiV1ConversationParticipantOnboardingConsentReadPost(params, {
+      ...createRawAxiosRequestConfig({ encodedUcan }),
+      timeout: 15_000,
+    });
+    return Dto.participantOnboardingConsentReadResponse.parse(response.data);
+  }
+
   async function saveOnboardingPreference({
     request,
     isCurrent,
@@ -325,6 +352,7 @@ export function useBackendConversationEmailUpdatesApi() {
   }
 
   return {
+    readOnboardingPreference,
     saveOnboardingPreference,
     prepareDraft,
     cancelDraft,

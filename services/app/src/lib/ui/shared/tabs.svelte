@@ -1,6 +1,17 @@
 <script module lang="ts">
   import type { IconName } from "./view-types.js";
 
+  // Routed activity links and in-place Preview tabs share one visual treatment.
+  export const conversationTabClass = `
+    inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center
+    gap-1.5 border-b-3 border-transparent px-2 text-sm font-medium wrap-anywhere
+    text-conversation-action hover:text-primary-dark
+    focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-base
+    aria-selected:border-primary-base aria-selected:text-primary-base
+    aria-[current=page]:border-primary-base aria-[current=page]:text-primary-base
+    contrast-more:text-ink-dark
+  `;
+
   export interface Tab<Value extends string> {
     value: Value;
     label: string;
@@ -82,11 +93,12 @@
             : undefined}
         <Tabs.Trigger
           class={[
-            `
-              min-h-11 cursor-pointer
-              focus-visible:outline-2 focus-visible:-outline-offset-2
-              focus-visible:outline-primary-base
-            `,
+            appearance !== "conversation" &&
+              `
+                min-h-11 cursor-pointer
+                focus-visible:outline-2 focus-visible:-outline-offset-2
+                focus-visible:outline-primary-base
+              `,
             pills
               ? [
                   `
@@ -106,14 +118,7 @@
                     `,
                 ]
               : appearance === "conversation"
-                ? `
-                  min-w-11 border-b-3 border-transparent px-2 text-sm
-                  font-medium text-conversation-action
-                  hover:text-primary-dark
-                  aria-selected:border-primary-base
-                  aria-selected:text-primary-base
-                  contrast-more:text-ink-dark
-                `
+                ? conversationTabClass
                 : `
                   border-b-2 border-transparent px-2.5 text-sm text-ink-light
                   hover:text-ink-darker

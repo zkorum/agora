@@ -9,15 +9,18 @@
     formatExactTime,
     formatRelativeTime,
   } from "$logic/shared/relative-time.js";
+  import HighlightedText from "$ui/shared/highlighted-text.svelte";
 
   import { contentAuthorClock } from "./content-author-clock.js";
   import ContentAvatar from "./content-avatar.svelte";
 
   let {
     author,
+    search,
     compactBallot = false,
   }: {
     author: ContentAuthor;
+    search?: string;
     compactBallot?: boolean;
   } = $props();
 
@@ -31,7 +34,11 @@
     compactBallot && "compact-ballot:gap-2",
   ]}
 >
-  <ContentAvatar seed={author.username} {compactBallot}>
+  <ContentAvatar
+    seed={author.username}
+    imageUrl={author.imageUrl}
+    {compactBallot}
+  >
     {contentAuthorInitials({ author, locale })}
   </ContentAvatar>
   <span
@@ -48,7 +55,13 @@
       class={[
         "text-sm font-medium text-ink-darkest",
         compactBallot && "compact-ballot:text-xs",
-      ]}><bdi>{contentAuthorName(author)}</bdi></span
+      ]}
+      ><bdi
+        ><HighlightedText
+          text={contentAuthorName(author)}
+          search={author.username ? search : undefined}
+        /></bdi
+      ></span
     >
     {#if timestamp !== undefined || author.detail}
       <span class="text-xs/[1.2] font-normal text-ink-light">

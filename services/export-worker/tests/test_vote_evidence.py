@@ -111,7 +111,6 @@ def test_counted_revision_controls_both_votes_and_new_roster_members(
         survey_aggregate_snapshot_id=None,
         result_id=1,
         input_mode=m.AnalysisInputMode.live,
-        variants_enabled=False,
         outcome=m.AnalysisResultOutcomeEnum.success,
         report_participant_count=1,
         participant_count=1,

@@ -74,7 +74,7 @@ async function fixture(t) {
     join(flywayDirectory, "V0114.2__backfill.sql"),
     "-- deployed backfill\n"
   );
-  const options = { sourceDirectory, flywayDirectory, baseline };
+  const options = { sourceDirectory, flywayDirectory, baseline, reviewed: [] };
   return { ...options, options, add };
 }
 
@@ -268,6 +268,19 @@ test("recognizes a reviewed fractional deployment without copying the original d
   const before = await contents(f.flywayDirectory);
   assert.deepEqual(await copyV1Migrations({ ...f.options, reviewed }), []);
   assert.deepEqual(await contents(f.flywayDirectory), before);
+  for (const name of [
+    "V0115__old_draft.sql",
+    "V115.1.0__same_version.sql",
+    `V0115__${source}.sql.conf`,
+  ]) {
+    const path = join(f.flywayDirectory, name);
+    await writeFile(path, "executeInTransaction=false\n");
+    await assert.rejects(
+      copyV1Migrations({ ...f.options, reviewed, dryRun: true }),
+      /Conflicting Flyway migration|Unexpected Flyway sidecar/
+    );
+    await unlink(path);
+  }
   await writeFile(
     join(f.flywayDirectory, "V0115.1__backfill.sql.conf"),
     "executeInTransaction=true\n"
@@ -296,4 +309,30 @@ test("recognizes a reviewed fractional deployment without copying the original d
     copyV1Migrations({ ...f.options, reviewed }),
     /Reviewed Drizzle source changed/
   );
+});
+
+test("never allocates an unsplit replacement for a missing reviewed source", async (t) => {
+  const f = await fixture(t);
+  const sql = "-- unsplit draft\n";
+  await f.add({ name: "20261115000000_regenerated", sql });
+  const source = "20261114000000_original";
+  const reviewed = [
+    {
+      source,
+      sourceSha256: hash(sql),
+      files: [{ name: "V0115__expand.sql", sha256: hash("-- expand\n") }],
+    },
+  ];
+  await writeFile(join(f.flywayDirectory, "V0115__expand.sql"), "-- expand\n");
+  const before = await contents(f.flywayDirectory);
+  await assert.rejects(
+    copyV1Migrations({ ...f.options, reviewed }),
+    /Missing reviewed Drizzle source/
+  );
+  await f.add({ name: source, sql });
+  await assert.rejects(
+    copyV1Migrations({ ...f.options, reviewed }),
+    /Unrecognized copy of reviewed Drizzle source/
+  );
+  assert.deepEqual(await contents(f.flywayDirectory), before);
 });

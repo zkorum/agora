@@ -98,12 +98,6 @@ describe("immutable review store", () => {
             '"review_expires_at" > clock_timestamp()',
         );
         expect(authorization?.sql).toContain(
-            '"premium_feature_entitlement"."starts_at" <= clock_timestamp()',
-        );
-        expect(authorization?.sql).toContain(
-            '"premium_feature_entitlement"."expires_at" > clock_timestamp()',
-        );
-        expect(authorization?.sql).toContain(
             '"conversation_email_update_test_attempt"."lease_expires_at" > clock_timestamp()',
         );
         expect(authorization?.sql).not.toContain("now()");
@@ -118,9 +112,7 @@ describe("immutable review store", () => {
         );
         expect(authorization?.sql).toContain('"reply_to_email_snapshot"');
         expect(authorization?.sql).toContain('"reply_to_name_snapshot"');
-        expect(authorization?.sql).toContain(
-            '"authorizing_premium_feature_id"',
-        );
+        expect(authorization?.sql).not.toContain('"premium_feature_entitlement"');
         expect(authorization?.sql).toContain(
             '"destination_email_credential_id"',
         );
@@ -289,6 +281,8 @@ describe("immutable review store", () => {
                     conversationId: 9,
                     title: "Reviewed conversation",
                     slugId: "changed",
+                    listed: "listed",
+                    indexed: true,
                     projectSlug: "changed-project",
                     autoProvisionedForOrganizationId: null,
                     templateVersion,
@@ -310,6 +304,7 @@ describe("immutable review store", () => {
                     leaseToken: "recipient-lease",
                 },
                 siteBaseUrl: "https://current.example",
+                managementSiteBaseUrl: "https://reviewed.example",
                 leaseSeconds: 120,
             });
             expect(authorized?.branding).toEqual(
@@ -318,6 +313,11 @@ describe("immutable review store", () => {
                     : work.branding,
             );
             expect(authorized?.templateVersion).toBe(templateVersion);
+            expect(new URL(authorized?.actions.reportUrl ?? "").origin).toBe(
+                templateVersion === null
+                    ? "https://current.example"
+                    : "https://reviewed.example",
+            );
             expect(authorized?.conversations[0].url).toBe(
                 templateVersion === null
                     ? "https://current.example/project/changed-project/conversation/changed/"

@@ -4,6 +4,6 @@ import { localizeHref } from "#lib/paraglide/runtime.js";
 
 import type { PageLoad } from "./$types.js";
 
-export const load: PageLoad = () => {
-  redirect(307, localizeHref("/projects"));
+export const load: PageLoad = ({ url }) => {
+  redirect(307, localizeHref(`/manage${url.search}`));
 };

@@ -38,15 +38,6 @@ CREATE TABLE "analysis_survey_choice_capture" (
 	"baseline_input_snapshot_id" integer NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE "analysis_survey_choice" (
-	"survey_aggregate_snapshot_id" integer,
-	"participant_index" integer,
-	"question_slug_id" varchar(8),
-	"option_slug_ids" text[] NOT NULL,
-	CONSTRAINT "analysis_survey_choice_pkey" PRIMARY KEY("survey_aggregate_snapshot_id","participant_index","question_slug_id"),
-	CONSTRAINT "analysis_survey_choice_bounds" CHECK ((("participant_index" >= 0) and (cardinality("option_slug_ids") > 0)))
-);
---> statement-breakpoint
 CREATE TABLE "comparison_analysis_close" (
 	"close_id" integer PRIMARY KEY,
 	"conversation_id" integer NOT NULL,
@@ -786,8 +777,6 @@ ALTER TABLE "conversation" ADD COLUMN "participation_mode_settings_source" text 
 --> statement-breakpoint
 ALTER TABLE "conversation_view_snapshot" ADD COLUMN "close_replacement_generation" integer;
 --> statement-breakpoint
-ALTER TABLE "email" ADD COLUMN "reserved_for_recovery" boolean DEFAULT false NOT NULL;
---> statement-breakpoint
 ALTER TABLE "opinion" ADD COLUMN "deleted_at" timestamp(3);
 --> statement-breakpoint
 ALTER TABLE "opinion" ADD COLUMN "account_hidden_at" timestamp(3);
@@ -798,17 +787,11 @@ ALTER TABLE "opinion" ADD COLUMN "vote_notification_voter_high_water_mark" integ
 --> statement-breakpoint
 ALTER TABLE "organization_membership" ADD COLUMN "role" "organization_role";
 --> statement-breakpoint
-ALTER TABLE "organization" ADD COLUMN "retired_for_account_deletion_at" timestamp(3);
---> statement-breakpoint
-ALTER TABLE "phone" ADD COLUMN "reserved_for_recovery" boolean DEFAULT false NOT NULL;
---> statement-breakpoint
 ALTER TABLE "polis_conversation_config" ADD COLUMN "allow_participant_statements" boolean DEFAULT true NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "polis_conversation_config" ADD COLUMN "facilitator_preference_revision" integer DEFAULT 0 NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "project" ADD COLUMN "participation_mode" "participation_mode" DEFAULT 'guest'::"participation_mode" NOT NULL;
---> statement-breakpoint
-ALTER TABLE "project" ADD COLUMN "retired_for_account_deletion_at" timestamp(3);
 --> statement-breakpoint
 ALTER TABLE "ranking_conversation_config" ADD COLUMN "allow_participant_statements" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint
@@ -866,15 +849,11 @@ ALTER TABLE "user" ADD COLUMN "deletion_reason" text;
 --> statement-breakpoint
 ALTER TABLE "user" ADD COLUMN "deletion_requested_at" timestamp(3);
 --> statement-breakpoint
-ALTER TABLE "user" ADD COLUMN "recoverable_until" timestamp(3);
---> statement-breakpoint
 ALTER TABLE "user" ADD COLUMN "purge_started_at" timestamp(3);
 --> statement-breakpoint
 ALTER TABLE "vote" ADD COLUMN "withdrawn_at" timestamp(3);
 --> statement-breakpoint
 ALTER TABLE "vote" ADD COLUMN "retired_at" timestamp(3);
---> statement-breakpoint
-ALTER TABLE "zk_passport" ADD COLUMN "reserved_for_recovery" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint
 ALTER TYPE "conversation_type" RENAME VALUE 'ranking' TO 'prioritizing';
 --> statement-breakpoint

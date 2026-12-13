@@ -24,6 +24,7 @@
     onadvance,
     pending = false,
     response,
+    displays,
   }: {
     question: ProjectSurveyQuestion | undefined;
     page: number;
@@ -33,9 +34,11 @@
     onadvance: () => void;
     pending?: boolean;
     response?: { selected: string[]; select: (selection: string[]) => void };
+    displays?: Record<string, "auto" | "list" | "dropdown">;
   } = $props();
 
   const previewAnswers = $state<Partial<Record<string, string[]>>>({});
+  const display = $derived((question && displays?.[question.id]) ?? "auto");
   const selected = $derived(
     response?.selected ??
       (question ? previewAnswers[question.id] : undefined) ??
@@ -160,7 +163,7 @@
           <SurveyPrivacyHint />
         {/if}
       </div>
-      {#if useSurveyChoiceDropdown(question.options.length)}
+      {#if display === "dropdown" || (display === "auto" && useSurveyChoiceDropdown(question.options.length))}
         {#key questionId}
           {@const inputProps = {
             "aria-labelledby": `${id}-page-${page}`,

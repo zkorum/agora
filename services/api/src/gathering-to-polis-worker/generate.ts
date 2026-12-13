@@ -1,9 +1,10 @@
 import { getSeedOpinionComparisonKey } from "@/shared/seedOpinions.js";
+import type { createGenerationBudget } from "./budget.js";
 import {
     checks,
     extraction,
     groupsWithinBudget,
-    inputBudgetBytes,
+    createBatchSizer,
     GenerationError,
     shortlist,
     type Candidate,
@@ -13,7 +14,9 @@ import {
     type GatheringResponseInput,
 } from "./protocol.js";
 
+type GenerationBudget = ReturnType<typeof createGenerationBudget>;
 interface GenerationIO {
+    budget?: GenerationBudget;
     responseCount: number;
     manual: string[];
     read: (refs: number[]) => Promise<GatheringResponseInput[]>;
@@ -24,79 +27,110 @@ interface GenerationIO {
 
 async function extractResponses(io: GenerationIO) {
     const evidence: Extraction = [];
-    const sourceBatches: number[][] = [];
-    async function extract(responses: GatheringResponseInput[]): Promise<void> {
+    const sourceBatches: { refs: number[]; releaseAudit?: () => void }[] = [];
+    // Size the mandatory passes before the first dispatch. The budget caps
+    // the buffered input; reuse the authorized reads rather than scanning twice.
+    interface Batch {
+        responses: GatheringResponseInput[];
+        key: string;
+        saved?: Extraction;
+        plan?: ReturnType<GenerationBudget["plan"]>;
+    }
+    function plan(responses: GatheringResponseInput[]): Batch[] {
         const key = [
             responses[0].ref,
             responses[responses.length - 1].ref,
         ].join(":");
         const saved = io.checkpoints.get(key);
-        if (saved && saved !== "split") {
-            sourceBatches.push(responses.map((row) => row.ref));
-            evidence.push(...saved);
+        if (saved === "split") return split(responses);
+        return [
+            {
+                responses,
+                key,
+                saved,
+                plan: io.budget?.plan({
+                    responses,
+                    saved: saved !== undefined,
+                }),
+            },
+        ];
+    }
+    function split(responses: GatheringResponseInput[]): Batch[] {
+        if (responses.length < 2) throw new GenerationError("too_large");
+        const middle = Math.ceil(responses.length / 2);
+        return [
+            ...plan(responses.slice(0, middle)),
+            ...plan(responses.slice(middle)),
+        ];
+    }
+    async function extract({
+        responses,
+        key,
+        saved,
+        plan,
+    }: Batch): Promise<void> {
+        function collect(rows: Extraction) {
+            io.budget?.includeEvidence(rows);
+            sourceBatches.push({
+                refs: responses.map((row) => row.ref),
+                releaseAudit: plan?.releaseAudit,
+            });
+            evidence.push(...rows);
+        }
+        if (saved) {
+            collect(saved);
             return;
         }
-        if (saved !== "split") {
-            try {
-                const result = extraction.parse(
-                    await io.generate({ stage: "extract", responses }),
-                );
-                const byRef = new Map(responses.map((r) => [r.ref, r]));
-                for (const row of result) {
-                    const source = byRef.get(row.ref);
-                    if (
-                        !source ||
-                        row.findings.some(
-                            (f) =>
-                                !source.fields[f.field]?.value.includes(
-                                    f.quote,
-                                ),
-                        )
-                    )
-                        throw new GenerationError("invalid");
-                    byRef.delete(row.ref);
-                }
-                if (byRef.size) throw new GenerationError("too_large");
-                await io.checkpoint(key, result);
-                sourceBatches.push(responses.map((row) => row.ref));
-                evidence.push(...result);
-                return;
-            } catch (e) {
+        plan?.start?.();
+        try {
+            const result = extraction.parse(
+                await io.generate({ stage: "extract", responses }),
+            );
+            const byRef = new Map(responses.map((r) => [r.ref, r]));
+            for (const row of result) {
+                const source = byRef.get(row.ref);
                 if (
-                    !(
-                        e instanceof GenerationError && e.reason === "too_large"
-                    ) ||
-                    responses.length === 1
+                    !source ||
+                    row.findings.some(
+                        (f) => !source.fields[f.field]?.value.includes(f.quote),
+                    )
                 )
-                    throw e;
-                await io.checkpoint(key, "split");
+                    throw new GenerationError("invalid");
+                byRef.delete(row.ref);
             }
+            if (byRef.size) throw new GenerationError("too_large");
+            await io.checkpoint(key, result);
+            collect(result);
+            return;
+        } catch (e) {
+            if (
+                !(e instanceof GenerationError && e.reason === "too_large") ||
+                responses.length === 1
+            )
+                throw e;
+            await io.checkpoint(key, "split");
         }
-        const middle = Math.ceil(responses.length / 2);
-        await extract(responses.slice(0, middle));
-        await extract(responses.slice(middle));
+        plan?.releaseAudit();
+        for (const child of split(responses)) await extract(child);
     }
+    const batches: Batch[] = [];
     let pending: GatheringResponseInput[] = [];
-    let bytes = 2;
+    const startsGroup = createBatchSizer();
     for (let start = 0; start < io.responseCount; start += 32) {
         const refs = Array.from(
             { length: Math.min(32, io.responseCount - start) },
             (_, i) => start + i,
         );
         for (const response of await io.read(refs)) {
-            const size = Buffer.byteLength(JSON.stringify(response)) + 1;
-            // The packing target leaves room for other inputs. A large singleton
-            // can still fit: the provider checks the complete serialized turn.
-            if (pending.length && bytes + size > inputBudgetBytes) {
-                await extract(pending);
+            if (startsGroup(response) && pending.length) {
+                batches.push(...plan(pending));
                 pending = [];
-                bytes = 2;
             }
             pending.push(response);
-            bytes += size;
         }
     }
-    if (pending.length) await extract(pending);
+    if (pending.length) batches.push(...plan(pending));
+    for (const batch of batches) await extract(batch);
     return { evidence, sourceBatches };
 }
 
@@ -109,6 +143,15 @@ async function checkCandidates({
     candidates: Candidate[];
 }) {
     const verified: { candidate: Candidate; verdict: Verdict }[] = [];
+    // Future groups must be checked, even before we reread their originals.
+    // Count just their candidates so planning doesn't add any source reads.
+    function planCheck(group: Candidate[]) {
+        return io.budget?.planTurn({
+            stage: "check",
+            candidates: group,
+            responses: [],
+        });
+    }
     async function checkGroup(
         group: Candidate[],
         sources: GatheringResponseInput[],
@@ -141,12 +184,23 @@ async function checkCandidates({
             )
                 throw error;
             const mid = Math.ceil(group.length / 2);
+            const rest = group.slice(mid);
+            const start = planCheck(rest);
             await checkGroup(group.slice(0, mid), responses);
-            await checkGroup(group.slice(mid), responses);
+            start?.();
+            await checkGroup(rest, responses);
         }
     }
-    for (let start = 0; start < candidates.length; start += 8) {
-        const group = candidates.slice(start, start + 8);
+    const pending = [];
+    for (let offset = 0; offset < candidates.length; offset += 8) {
+        const group = candidates.slice(offset, offset + 8);
+        pending.push({
+            group,
+            start: offset === 0 ? undefined : planCheck(group),
+        });
+    }
+    for (const { group, start } of pending) {
+        start?.();
         const refs = [...new Set(group.flatMap((c) => c.refs))];
         await checkGroup(group, await io.read(refs));
     }
@@ -190,9 +244,19 @@ export async function generateSeedSuggestions(io: GenerationIO) {
     }
     async function writeBatchShortlists(groups: (Extraction | Candidate[])[]) {
         const shortlists: Candidate[][] = [];
-        async function writeGroup(
-            group: Extraction | Candidate[],
-        ): Promise<void> {
+        const pending = groups.map((evidence, index) => ({
+            evidence,
+            start:
+                index === 0
+                    ? undefined
+                    : io.budget?.planTurn({
+                          stage: "write",
+                          evidence,
+                          manual: io.manual,
+                      }),
+        }));
+        for (const { evidence: group, start } of pending) {
+            start?.();
             try {
                 shortlists.push(await write(group));
             } catch (error) {
@@ -204,11 +268,14 @@ export async function generateSeedSuggestions(io: GenerationIO) {
                     throw error;
                 // Even when the input fits, Bedrock can truncate the reply.
                 const middle = Math.ceil(group.length / 2);
-                await writeGroup(group.slice(0, middle));
-                await writeGroup(group.slice(middle));
+                shortlists.push(
+                    ...(await writeBatchShortlists([
+                        group.slice(0, middle),
+                        group.slice(middle),
+                    ])),
+                );
             }
         }
-        for (const group of groups) await writeGroup(group);
         return shortlists;
     }
     async function mergeShortlists(
@@ -231,6 +298,7 @@ export async function generateSeedSuggestions(io: GenerationIO) {
         }
         return candidates;
     }
+    io.budget?.beginWriting();
     const batchShortlists = await writeBatchShortlists(
         groupsWithinBudget(evidence.filter((r) => r.findings.length)),
     );
@@ -260,11 +328,21 @@ export async function generateSeedSuggestions(io: GenerationIO) {
             )
                 throw error;
             const middle = Math.ceil(responses.length / 2);
+            const rest = responses.slice(middle);
+            const start = io.budget?.planTurn({
+                stage: "omissions",
+                responses: rest,
+                candidates: result,
+                manual: io.manual,
+            });
             await findOmissions(responses.slice(0, middle));
-            await findOmissions(responses.slice(middle));
+            start?.();
+            await findOmissions(rest);
         }
     }
-    for (const refs of sourceBatches) {
+    io.budget?.beginOmissions(result);
+    for (const { refs, releaseAudit } of sourceBatches) {
+        releaseAudit?.();
         await findOmissions(await io.read(refs));
     }
     if (missed.length) {

@@ -1,6 +1,11 @@
 {
     "project-survey": [
         "conversation",
+        "conversation_content",
+        "conversation_translation_target_language",
+        "project_translation_target_language",
+        "content_translation_work",
+        "project_survey_question_translation",
         "user",
         "organization",
         "organization_membership",
@@ -12,6 +17,17 @@
         "project_survey_question_identity"
     ],
     "conversation-finalization": [
+        "account_purge_task",
+        "conversation_export_request",
+        "survey_answer_option",
+        "guest_sign_in",
+        "notification_contribution_decision",
+        "comparison_answer",
+        "comparison_user_entity_score",
+        "survey_answer",
+        "opinion_submission",
+        "prioritization_item_submission",
+        "gathering_response_submission",
         "project_survey_answer",
         "project_survey_revision",
         "conversation_analysis_close",
@@ -24,7 +40,6 @@
         "ranking_input_snapshot",
         "comparison_input_baseline",
         "analysis_input_baseline",
-        "analysis_survey_choice",
         "analysis_survey_choice_capture",
         "ranking_input_participant",
         "ranking_input_participant_eligibility",
@@ -137,6 +152,7 @@
         "conversation_view_snapshot_checkpoint_reason"
     ],
     "feed-pagination": [
+        "conversation_draft",
         "conversation_link",
         "conversation_analysis_close",
         "comparison_analysis_close",
@@ -166,6 +182,8 @@
         "content_translation_work"
     ],
     "conversation-project-edit": [
+        "opinion_group_spec",
+        "conversation_draft",
         "project_survey_revision",
         "conversation_link",
         "qv_calculation_state",
@@ -207,6 +225,9 @@
         "conversation_email_update_scope_safety_block"
     ],
     "conversation-seed-opinions": [
+        "activity_save_receipt",
+        "mapping_setup_save",
+        "conversation_draft",
         "notification",
         "notification_opinion_vote",
         "project_survey_revision",
@@ -271,7 +292,11 @@
         "content_translation_work"
     ],
     "survey-participation": [
+        "project_survey_question_translation",
         "conversation_participant",
+        "content_translation_work",
+        "survey_question_content_translation",
+        "survey_question_option_content_translation",
         "project_survey_revision",
         "project_survey_question_identity",
         "project_survey_answer",
@@ -315,6 +340,10 @@
         "notification_import"
     ],
     "project-page-counts": [
+        "media_asset",
+        "content_translation_work",
+        "organization_handle",
+        "project_public_slug",
         "conversation_moderation",
         "conversation_analysis_close",
         "comparison_analysis_close",
@@ -364,6 +393,10 @@
         "comparison_answer"
     ],
     "conversation-email-update-review": [
+        "media_asset",
+        "email_preference_receipt",
+        "project_content_translation",
+        "conversation_content_translation",
         "gathering_response",
         "gathering_response_content",
         "user",
@@ -417,6 +450,16 @@
     ],
     "security-add-email-backfill": ["user", "email", "phone", "zk_passport"],
     "auth-otp": [
+        "survey_answer_option",
+        "guest_sign_in",
+        "notification_contribution_decision",
+        "comparison_answer",
+        "comparison_user_entity_score",
+        "survey_answer",
+        "vote_content",
+        "opinion_submission",
+        "prioritization_item_submission",
+        "gathering_response_submission",
         "project_survey_answer",
         "analysis_input_snapshot",
         "analysis_input_participant_eligibility",
@@ -463,6 +506,7 @@
         "comparison_response"
     ],
     "content-translation": [
+        "project_survey_revision",
         "user",
         "conversation",
         "credit_voting_config",
@@ -515,6 +559,7 @@
         "project_contact"
     ],
     "project-deletion": [
+        "project_survey_revision",
         "user",
         "organization",
         "premium_feature_entitlement",

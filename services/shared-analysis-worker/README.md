@@ -28,9 +28,13 @@ uv run --extra dev pytest -v
 ## PostgreSQL connections
 
 `postgres_engine.py` supplies the shared psycopg connection policy used by the
-math updater and both description retry workers. PostgreSQL URL schemes
+math updater, both description retry workers and credit voting. PostgreSQL URL schemes
 `postgres://`, `postgresql://`, and `postgresql+psycopg://` use psycopg 3. URL
 normalization preserves credentials and TLS parameters.
+
+Every new physical connection, including a replacement after a disconnect,
+sets the session time zone to UTC after applying DSN options. This keeps
+PostgreSQL defaults for `timestamp without time zone` consistent with UTC writes.
 
 Defaults (explicit DSN query parameters take precedence):
 
@@ -50,10 +54,9 @@ wall-clock deadline for a whole transaction: DNS, multiple hosts, OS support, an
 a live TCP peer with an unresponsive database can affect observed durations.
 
 Ready engines set `application_name` from the worker log prefix and database role.
-Callers can opt into statement and idle-transaction timeouts; the AI description
-retry worker does so. Existing DSN `options` are preserved and applied after these
-defaults. The math updater and translation retry worker retain their existing
-server-side timeout policy.
+Both description retry workers use the [shared polling loop](src/agora_analysis_worker_shared/description_retry_worker.py)
+with 30-second statement and 60-second idle-transaction timeouts by default.
+Existing DSN `options` are preserved and applied after these defaults.
 
 Because this package is baked into worker images, connection-policy changes take
 effect when each consuming service is rebuilt and redeployed.

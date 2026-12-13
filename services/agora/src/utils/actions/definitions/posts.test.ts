@@ -22,7 +22,6 @@ function visibleActionIds({
   return getPostActions({
     conversationCapabilities,
     reportPostCallback: handler,
-    openUserReportsCallback: handler,
     moderatePostCallback: handler,
     moderationHistoryCallback: handler,
     copyEmbedLinkCallback: handler,
@@ -44,7 +43,6 @@ function visibleActionIds({
       moderationHistory: "History",
       embedLink: "Embed",
       moderate: "Moderate",
-      userReports: "Reports",
       exportConversation: "Export",
       openInAgora: "Open",
       syncGitHub: "Sync",

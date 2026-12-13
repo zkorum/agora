@@ -14,6 +14,7 @@
     toggleClass,
     children,
     lines = 10,
+    expanded = $bindable(false),
     seeMoreLabel = m.common_see_more(),
     seeLessLabel = m.common_see_less(),
     reader,
@@ -24,6 +25,7 @@
     toggleClass?: string;
     /** Fallback collapsed line count; use --preview-lines for responsive previews. */
     lines?: number;
+    expanded?: boolean;
     seeMoreLabel?: string;
     seeLessLabel?: string;
     /** Open a reader instead of expanding in place. */
@@ -39,7 +41,6 @@
   ) = $props();
 
   let overflowing = $state(false);
-  let expanded = $state(false);
   const inlineExpanded = $derived(!reader && expanded);
   const toggleLabel = $derived(
     reader?.label ??
@@ -106,7 +107,7 @@
     const button = event.currentTarget;
     if (reader) {
       // Safari need not focus a pointer-activated button. Moving focus from
-      // this opener into the dialog also cancels a pending deck page turn.
+      // this opener into the dialog also cancels a pending automatic advance.
       button.focus({ preventScroll: true });
       reader.open(button);
       return;

@@ -1,0 +1,15 @@
+# Standalone manual jobs only. Keep out of the production update helper.
+name: agora-deletion
+services:
+  deletion-worker:
+    profiles: ["manual"]
+    image: quay.io/zkorum/agora-deletion-worker:${DELETION_WORKER_IMAGE_TAG:?Set the reviewed deletion worker release tag}
+    # No default job. The image requires an explicit command and --apply for writes.
+    command: []
+    environment:
+      DELETION_WORKER_CONNECTION_STRING: "${DELETION_WORKER_CONNECTION_STRING:?Set the job-specific primary connection}"
+      MANAGED_MEDIA_S3_BUCKET: "${MANAGED_MEDIA_S3_BUCKET:-}"
+      MANAGED_MEDIA_S3_REGION: "${MANAGED_MEDIA_S3_REGION:-eu-west-1}"
+    read_only: true
+    stop_grace_period: 2m
+    restart: "no"

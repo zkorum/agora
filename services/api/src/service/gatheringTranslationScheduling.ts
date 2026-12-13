@@ -114,6 +114,9 @@ export async function createEagerGatheringTranslationWork({
                         conversation.conversationId,
                     ),
                     eq(gatheringConfigTable.responseVisibility, "everyone"),
+                    // A language change or amendment can revisit the whole
+                    // collection. Participant text still requires a reader request.
+                    eq(gatheringResponseTable.isSeed, true),
                     or(
                         isNull(gatheringResponseTable.moderation),
                         eq(gatheringResponseTable.moderation, "move"),

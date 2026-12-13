@@ -17,6 +17,7 @@ import type { SharedConfigSchema } from "@/shared-backend/config.js";
 import {
     createPostgresClient,
     getPrimaryDatabase,
+    type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
     conversationTable,
@@ -45,12 +46,15 @@ import {
     buildProjectContentTranslationTopic,
     buildRealtimeConversationTopic,
     type RealtimeSSEManager,
+    type RealtimeSubscriptionRequest,
 } from "./realtimeSSE.js";
 import { authStateChangedPayload } from "./authSession.js";
+import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
+import { getCommunityResultsRestriction } from "./communityResultsRestriction.js";
 import { readWithinRealtimeReplayWindow } from "./realtimeReplayWindow.js";
 import { fetchExportNotificationEvents } from "./conversationExport/notifications.js";
 import {
-    fetchDeliveredEventUpperBound,
+    fetchRealtimeDispatchProgress,
     initializeRealtimeDispatch,
 } from "./realtimeEventDispatch.js";
 import { formatRealtimeCursor } from "@/shared/utils/realtimeCursor.js";
@@ -60,6 +64,7 @@ const exportNotificationPayload = z.object({
     notificationId: z.int().positive(),
 });
 const EVENT_CATCHUP_INTERVAL_MS = 30 * 1000;
+const DISPATCH_RETRY_MS = 100;
 const EVENT_CATCHUP_BATCH_SIZE = 1_000;
 const SOURCE_INVALIDATION_TOPIC = "global:source-invalidation";
 
@@ -187,7 +192,16 @@ function parseContentTranslationUpdatedData(payload: unknown) {
     return normalized.success ? normalized.data : undefined;
 }
 
-type RealtimeReplayEvent =
+type ResultsChangeEvent =
+    | "conversation_results_visibility_updated"
+    | "gathering_responses_updated";
+
+export type RealtimeReplayEvent =
+    | {
+          id: number;
+          event: ResultsChangeEvent;
+          data: SSEEventDataByType[ResultsChangeEvent];
+      }
     | {
           id: number;
           event: "comparison_items_updated";
@@ -364,11 +378,6 @@ interface QueueConversationCommentStatsUpdatedEventsForViewSnapshotsProps {
     changedOpinionIds?: number[];
 }
 
-interface QueueConversationAnalysisUpdatedEventsForLatestViewSnapshotsProps {
-    db: PostgresJsDatabase;
-    conversationIds: number[];
-}
-
 interface QueueConversationSettingsUpdatedEventProps {
     db: PostgresJsDatabase;
     conversationSlugId: string;
@@ -383,6 +392,59 @@ interface QueueConversationSurveyUpdatedEventProps {
 
 type LiveOpinionVoteCount =
     SSEEventDataByType["conversation_comment_stats_updated"]["opinionVoteCounts"][number];
+
+const voteVisibilityFields = {
+    visibility: conversationTable.communityResultsVisibility,
+    isClosed: conversationTable.isClosed,
+};
+
+// Outbox rows can predate a visibility change or reopening. Authorize the
+// freshly parsed batch on the primary, never the historical payload's isClosed.
+// Keep each delivery (including its cursor and any public activity totals).
+async function redactRestrictedVoteCounts({
+    db,
+    events,
+}: {
+    db: PostgresJsDatabase;
+    events: readonly (ParsedRealtimeOutboxEvent | undefined)[];
+}): Promise<void> {
+    const breakdowns = new Map<
+        string,
+        { opinionVoteCounts: LiveOpinionVoteCount[] }[]
+    >();
+    for (const event of events) {
+        if (
+            (event?.event !== "opinion_vote_counts_updated" &&
+                event?.event !== "conversation_comment_stats_updated") ||
+            event.data.opinionVoteCounts.length === 0
+        )
+            continue;
+        const { conversationSlugId } = event.data;
+        const items = breakdowns.get(conversationSlugId) ?? [];
+        items.push(event.data);
+        breakdowns.set(conversationSlugId, items);
+    }
+    if (breakdowns.size === 0) return;
+
+    const primary = getPrimaryDatabase(db);
+    const conversations = await primary
+        .select({ slugId: conversationTable.slugId, ...voteVisibilityFields })
+        .from(conversationTable)
+        .where(
+            and(
+                inArray(conversationTable.slugId, [...breakdowns.keys()]),
+                readableAnalysisConversationCondition(primary),
+            ),
+        );
+    for (const conversation of conversations) {
+        if (getCommunityResultsRestriction(conversation) === undefined)
+            breakdowns.delete(conversation.slugId);
+    }
+    // Missing or no longer readable activities also fail closed.
+    for (const items of breakdowns.values()) {
+        for (const item of items) item.opinionVoteCounts = [];
+    }
+}
 
 async function fetchEligibleOpinionVoteCounts({
     db,
@@ -403,6 +465,7 @@ async function fetchEligibleOpinionVoteCounts({
             id: opinionTable.id,
             opinionSlugId: opinionTable.slugId,
             conversationId: opinionTable.conversationId,
+            ...voteVisibilityFields,
         })
         .from(opinionTable)
         .innerJoin(
@@ -412,12 +475,17 @@ async function fetchEligibleOpinionVoteCounts({
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
+                readableAnalysisConversationCondition(db),
                 inArray(opinionTable.id, uniqueOpinionIds),
                 isNotNull(opinionTable.currentContentId),
             ),
         );
     const firstOpinion = opinions.at(0);
-    if (firstOpinion === undefined) return [];
+    if (
+        firstOpinion === undefined ||
+        getCommunityResultsRestriction(firstOpinion) !== undefined
+    )
+        return [];
     const countsByOpinionId = new Map(
         opinions.map((opinion) => [
             opinion.id,
@@ -460,6 +528,34 @@ async function fetchEligibleOpinionVoteCounts({
         }
     }
     return [...countsByOpinionId.values()];
+}
+
+export async function queueResultsChangeEvent({
+    db,
+    conversationSlugId,
+    eventType,
+}: {
+    db: PostgresTransaction;
+    conversationSlugId: string;
+    eventType: ResultsChangeEvent;
+}): Promise<void> {
+    const event = (
+        await db
+            .insert(realtimeEventOutboxTable)
+            .values({
+                eventType,
+                payload: {
+                    conversationSlugId,
+                    timestamp: Date.now(),
+                } satisfies SSEEventDataByType[ResultsChangeEvent],
+            })
+            .returning({ id: realtimeEventOutboxTable.id })
+    ).at(0);
+    if (event === undefined) throw new Error("Missing results change event");
+    await db.insert(realtimeEventOutboxTopicTable).values({
+        eventId: event.id,
+        topic: buildRealtimeConversationTopic({ conversationSlugId }),
+    });
 }
 
 export async function queueConversationSettingsUpdatedEvent({
@@ -505,8 +601,9 @@ export async function queueOpinionVoteCountsUpdatedEvent({
     conversationSlugId: string;
     opinionIds: number[];
 }): Promise<void> {
+    const primary = getPrimaryDatabase(db);
     const opinionVoteCounts = await fetchEligibleOpinionVoteCounts({
-        db,
+        db: primary,
         conversationSlugId,
         opinionIds,
     });
@@ -516,7 +613,7 @@ export async function queueOpinionVoteCountsUpdatedEvent({
         opinionVoteCounts,
         timestamp: Date.now(),
     };
-    await db.insert(realtimeEventOutboxTable).values({
+    await primary.insert(realtimeEventOutboxTable).values({
         eventType: "opinion_vote_counts_updated",
         payload,
     });
@@ -602,6 +699,26 @@ export async function queueSourceInvalidationEvent(
     });
 }
 
+// These selections double as the public fields of the corresponding SSE payloads.
+const snapshotStatsFields = {
+    conversationSlugId: conversationTable.slugId,
+    conversationViewSnapshotId: conversationViewSnapshotTable.id,
+    opinionCount: conversationViewSnapshotTable.opinionCount,
+    voteCount: conversationViewSnapshotTable.voteCount,
+    participantCount: conversationViewSnapshotTable.participantCount,
+    totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
+    totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
+    totalParticipantCount: conversationViewSnapshotTable.totalParticipantCount,
+    moderatedOpinionCount: conversationViewSnapshotTable.moderatedOpinionCount,
+    hiddenOpinionCount: conversationViewSnapshotTable.hiddenOpinionCount,
+    isClosed: conversationViewSnapshotTable.isClosed,
+};
+
+const analysisSnapshotFields = {
+    ...snapshotStatsFields,
+    analysisSnapshotId: conversationViewSnapshotTable.analysisSnapshotId,
+};
+
 export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
     db,
     conversationViewSnapshotIds,
@@ -612,24 +729,7 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
 
     const primaryDb = getPrimaryDatabase(db);
     const rows = await primaryDb
-        .select({
-            conversationSlugId: conversationTable.slugId,
-            conversationViewSnapshotId: conversationViewSnapshotTable.id,
-            analysisSnapshotId:
-                conversationViewSnapshotTable.analysisSnapshotId,
-            opinionCount: conversationViewSnapshotTable.opinionCount,
-            voteCount: conversationViewSnapshotTable.voteCount,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-            totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-            totalParticipantCount:
-                conversationViewSnapshotTable.totalParticipantCount,
-            moderatedOpinionCount:
-                conversationViewSnapshotTable.moderatedOpinionCount,
-            hiddenOpinionCount:
-                conversationViewSnapshotTable.hiddenOpinionCount,
-            isClosed: conversationViewSnapshotTable.isClosed,
-        })
+        .select(analysisSnapshotFields)
         .from(conversationViewSnapshotTable)
         .innerJoin(
             conversationTable,
@@ -677,8 +777,7 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
             continue;
         }
         const payload: SSEEventDataByType["conversation_analysis_updated"] = {
-            conversationSlugId: row.conversationSlugId,
-            conversationViewSnapshotId: row.conversationViewSnapshotId,
+            ...row,
             analysisSnapshotId: row.analysisSnapshotId,
             changeKind: "snapshot",
             checkpointChanged: checkpointViewSnapshotIds.has(
@@ -688,25 +787,14 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
                 displayableGroupCountsByViewSnapshotId.get(
                     row.conversationViewSnapshotId,
                 ) ?? [],
-            opinionCount: row.opinionCount,
-            voteCount: row.voteCount,
-            participantCount: row.participantCount,
-            totalOpinionCount: row.totalOpinionCount,
-            totalVoteCount: row.totalVoteCount,
-            totalParticipantCount: row.totalParticipantCount,
-            moderatedOpinionCount: row.moderatedOpinionCount,
-            hiddenOpinionCount: row.hiddenOpinionCount,
-            isClosed: row.isClosed,
             timestamp,
         };
         values.push({ eventType: "conversation_analysis_updated", payload });
     }
 
-    if (values.length === 0) {
-        return;
+    if (values.length > 0) {
+        await primaryDb.insert(realtimeEventOutboxTable).values(values);
     }
-
-    await primaryDb.insert(realtimeEventOutboxTable).values(values);
 }
 
 export async function queueConversationCommentStatsUpdatedEventsForViewSnapshots({
@@ -720,22 +808,7 @@ export async function queueConversationCommentStatsUpdatedEventsForViewSnapshots
 
     const primaryDb = getPrimaryDatabase(db);
     const rows = await primaryDb
-        .select({
-            conversationSlugId: conversationTable.slugId,
-            conversationViewSnapshotId: conversationViewSnapshotTable.id,
-            opinionCount: conversationViewSnapshotTable.opinionCount,
-            voteCount: conversationViewSnapshotTable.voteCount,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-            totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-            totalParticipantCount:
-                conversationViewSnapshotTable.totalParticipantCount,
-            moderatedOpinionCount:
-                conversationViewSnapshotTable.moderatedOpinionCount,
-            hiddenOpinionCount:
-                conversationViewSnapshotTable.hiddenOpinionCount,
-            isClosed: conversationViewSnapshotTable.isClosed,
-        })
+        .select(snapshotStatsFields)
         .from(conversationViewSnapshotTable)
         .innerJoin(
             conversationTable,
@@ -768,17 +841,7 @@ export async function queueConversationCommentStatsUpdatedEventsForViewSnapshots
         }
         const payload: SSEEventDataByType["conversation_comment_stats_updated"] =
             {
-                conversationSlugId: row.conversationSlugId,
-                conversationViewSnapshotId: row.conversationViewSnapshotId,
-                opinionCount: row.opinionCount,
-                voteCount: row.voteCount,
-                participantCount: row.participantCount,
-                totalOpinionCount: row.totalOpinionCount,
-                totalVoteCount: row.totalVoteCount,
-                totalParticipantCount: row.totalParticipantCount,
-                moderatedOpinionCount: row.moderatedOpinionCount,
-                hiddenOpinionCount: row.hiddenOpinionCount,
-                isClosed: row.isClosed,
+                ...row,
                 opinionVoteCounts,
                 timestamp,
             };
@@ -786,103 +849,6 @@ export async function queueConversationCommentStatsUpdatedEventsForViewSnapshots
             eventType: "conversation_comment_stats_updated",
             payload,
         });
-    }
-
-    if (values.length === 0) {
-        return;
-    }
-
-    await primaryDb.insert(realtimeEventOutboxTable).values(values);
-}
-
-export async function queueConversationAnalysisUpdatedEventsForLatestViewSnapshots({
-    db,
-    conversationIds,
-}: QueueConversationAnalysisUpdatedEventsForLatestViewSnapshotsProps): Promise<void> {
-    const uniqueConversationIds = Array.from(new Set(conversationIds));
-    if (uniqueConversationIds.length === 0) {
-        return;
-    }
-
-    const primaryDb = getPrimaryDatabase(db);
-    const rows = await primaryDb
-        .selectDistinctOn([conversationViewSnapshotTable.conversationId], {
-            conversationSlugId: conversationTable.slugId,
-            conversationViewSnapshotId: conversationViewSnapshotTable.id,
-            analysisSnapshotId:
-                conversationViewSnapshotTable.analysisSnapshotId,
-            opinionCount: conversationViewSnapshotTable.opinionCount,
-            voteCount: conversationViewSnapshotTable.voteCount,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-            totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-            totalParticipantCount:
-                conversationViewSnapshotTable.totalParticipantCount,
-            moderatedOpinionCount:
-                conversationViewSnapshotTable.moderatedOpinionCount,
-            hiddenOpinionCount:
-                conversationViewSnapshotTable.hiddenOpinionCount,
-            isClosed: conversationViewSnapshotTable.isClosed,
-        })
-        .from(conversationViewSnapshotTable)
-        .innerJoin(
-            conversationTable,
-            eq(
-                conversationTable.id,
-                conversationViewSnapshotTable.conversationId,
-            ),
-        )
-        .where(
-            and(
-                inArray(
-                    conversationViewSnapshotTable.conversationId,
-                    uniqueConversationIds,
-                ),
-                isNotNull(conversationViewSnapshotTable.activatedAt),
-                isNotNull(conversationViewSnapshotTable.analysisSnapshotId),
-            ),
-        )
-        .orderBy(
-            conversationViewSnapshotTable.conversationId,
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
-        );
-
-    const timestamp = Date.now();
-    const values: (typeof realtimeEventOutboxTable.$inferInsert)[] = [];
-    const displayableGroupCountsByViewSnapshotId =
-        await fetchDisplayableGroupCountsByViewSnapshotId({
-            db: primaryDb,
-            conversationViewSnapshotIds: rows.map(
-                (row) => row.conversationViewSnapshotId,
-            ),
-        });
-    for (const row of rows) {
-        if (row.analysisSnapshotId === null) {
-            continue;
-        }
-        const payload: SSEEventDataByType["conversation_analysis_updated"] = {
-            conversationSlugId: row.conversationSlugId,
-            conversationViewSnapshotId: row.conversationViewSnapshotId,
-            analysisSnapshotId: row.analysisSnapshotId,
-            changeKind: "snapshot",
-            checkpointChanged: false,
-            displayableGroupCounts:
-                displayableGroupCountsByViewSnapshotId.get(
-                    row.conversationViewSnapshotId,
-                ) ?? [],
-            opinionCount: row.opinionCount,
-            voteCount: row.voteCount,
-            participantCount: row.participantCount,
-            totalOpinionCount: row.totalOpinionCount,
-            totalVoteCount: row.totalVoteCount,
-            totalParticipantCount: row.totalParticipantCount,
-            moderatedOpinionCount: row.moderatedOpinionCount,
-            hiddenOpinionCount: row.hiddenOpinionCount,
-            isClosed: row.isClosed,
-            timestamp,
-        };
-        values.push({ eventType: "conversation_analysis_updated", payload });
     }
 
     if (values.length === 0) {
@@ -901,24 +867,10 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
 }): Promise<SSEEventDataByType["conversation_analysis_updated"] | undefined> {
     const primaryDb = getPrimaryDatabase(db);
     const rows = await primaryDb
-        .selectDistinctOn([conversationViewSnapshotTable.conversationId], {
-            conversationSlugId: conversationTable.slugId,
-            conversationViewSnapshotId: conversationViewSnapshotTable.id,
-            analysisSnapshotId:
-                conversationViewSnapshotTable.analysisSnapshotId,
-            opinionCount: conversationViewSnapshotTable.opinionCount,
-            voteCount: conversationViewSnapshotTable.voteCount,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-            totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-            totalParticipantCount:
-                conversationViewSnapshotTable.totalParticipantCount,
-            moderatedOpinionCount:
-                conversationViewSnapshotTable.moderatedOpinionCount,
-            hiddenOpinionCount:
-                conversationViewSnapshotTable.hiddenOpinionCount,
-            isClosed: conversationViewSnapshotTable.isClosed,
-        })
+        .selectDistinctOn(
+            [conversationViewSnapshotTable.conversationId],
+            analysisSnapshotFields,
+        )
         .from(conversationViewSnapshotTable)
         .innerJoin(
             conversationTable,
@@ -971,8 +923,7 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
         });
 
     return {
-        conversationSlugId: row.conversationSlugId,
-        conversationViewSnapshotId: row.conversationViewSnapshotId,
+        ...row,
         analysisSnapshotId: row.analysisSnapshotId,
         changeKind: "latest_state",
         checkpointChanged: checkpointRows.length > 0,
@@ -980,28 +931,27 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
             displayableGroupCountsByViewSnapshotId.get(
                 row.conversationViewSnapshotId,
             ) ?? [],
-        opinionCount: row.opinionCount,
-        voteCount: row.voteCount,
-        participantCount: row.participantCount,
-        totalOpinionCount: row.totalOpinionCount,
-        totalVoteCount: row.totalVoteCount,
-        totalParticipantCount: row.totalParticipantCount,
-        moderatedOpinionCount: row.moderatedOpinionCount,
-        hiddenOpinionCount: row.hiddenOpinionCount,
-        isClosed: row.isClosed,
         timestamp: Date.now(),
     };
+}
+
+const deliveredEventFields = {
+    id: realtimeEventOutboxTable.deliveryId,
+    eventType: realtimeEventOutboxTable.eventType,
+    payload: realtimeEventOutboxTable.payload,
+};
+
+interface RealtimeOutboxRow {
+    id: number | null;
+    eventType: string;
+    payload: unknown;
 }
 
 export function parseRealtimeEventOutboxRow({
     id,
     eventType,
     payload,
-}: {
-    id: number | null;
-    eventType: string;
-    payload: unknown;
-}): ParsedRealtimeOutboxEvent | undefined {
+}: RealtimeOutboxRow): ParsedRealtimeOutboxEvent | undefined {
     if (id === null) return undefined;
     switch (eventType) {
         case "sources_invalidated":
@@ -1114,11 +1064,10 @@ export function parseRealtimeEventOutboxRow({
                 ? { id, event: eventType, data: result.data }
                 : undefined;
         }
+        case "conversation_results_visibility_updated":
+        case "gathering_responses_updated":
         case "comparison_items_updated": {
-            const result =
-                zodSSEEventDataByType.comparison_items_updated.safeParse(
-                    payload,
-                );
+            const result = zodSSEEventDataByType[eventType].safeParse(payload);
             return result.success
                 ? { id, event: eventType, data: result.data }
                 : undefined;
@@ -1175,26 +1124,47 @@ export function parseRealtimeEventOutboxRow({
     }
 }
 
-export async function fetchConversationRealtimeEventsAfterId({
+async function projectReplayEvents({
+    db,
+    rows,
+}: {
+    db: PostgresJsDatabase;
+    rows: RealtimeOutboxRow[];
+}): Promise<RealtimeReplayEvent[]> {
+    const events = rows.map((row) => {
+        const event = parseRealtimeEventOutboxRow(row);
+        if (event === undefined || !isRealtimeReplayEvent(event)) {
+            throw new Error("Realtime replay row could not be projected");
+        }
+        return event;
+    });
+    await redactRestrictedVoteCounts({ db, events });
+    return events;
+}
+
+interface ReplayPage {
+    db: PostgresJsDatabase;
+    lastEventId: number;
+    upperBound: number;
+    limit: number;
+}
+
+export async function fetchConversationRealtimeEventsAfterId(
+    params: ReplayPage & { conversationSlugId: string },
+): Promise<RealtimeReplayEvent[]> {
+    const rows = await fetchConversationReplayRows(params);
+    return await projectReplayEvents({ db: params.db, rows });
+}
+
+async function fetchConversationReplayRows({
     db,
     conversationSlugId,
     lastEventId,
     upperBound,
     limit,
-}: {
-    db: PostgresJsDatabase;
-    conversationSlugId: string;
-    lastEventId: number;
-    upperBound: number;
-    limit: number;
-}): Promise<RealtimeReplayEvent[]> {
-    const primaryDb = getPrimaryDatabase(db);
-    const rows = await primaryDb
-        .select({
-            id: realtimeEventOutboxTable.deliveryId,
-            eventType: realtimeEventOutboxTable.eventType,
-            payload: realtimeEventOutboxTable.payload,
-        })
+}: ReplayPage & { conversationSlugId: string }): Promise<RealtimeOutboxRow[]> {
+    return await getPrimaryDatabase(db)
+        .select(deliveredEventFields)
         .from(realtimeEventOutboxTable)
         .where(
             and(
@@ -1221,37 +1191,27 @@ export async function fetchConversationRealtimeEventsAfterId({
         )
         .orderBy(realtimeEventOutboxTable.deliveryId)
         .limit(limit);
-
-    const events: RealtimeReplayEvent[] = [];
-    for (const row of rows) {
-        const event = parseRealtimeEventOutboxRow(row);
-        if (event === undefined || !isRealtimeReplayEvent(event))
-            throw new Error("Realtime replay row could not be projected");
-        events.push(event);
-    }
-    return events;
 }
 
-export async function fetchRealtimeTopicEventsAfterId({
+export async function fetchRealtimeTopicEventsAfterId(
+    params: ReplayPage & { topics: string[] },
+): Promise<RealtimeReplayEvent[]> {
+    const rows = await fetchTopicReplayRows(params);
+    return await projectReplayEvents({ db: params.db, rows });
+}
+
+async function fetchTopicReplayRows({
     db,
     topics,
     lastEventId,
     upperBound,
     limit,
-}: {
-    db: PostgresJsDatabase;
-    topics: string[];
-    lastEventId: number;
-    upperBound: number;
-    limit: number;
-}): Promise<RealtimeReplayEvent[]> {
-    const primaryDb = getPrimaryDatabase(db);
-    const rows = await primaryDb
-        .selectDistinctOn([realtimeEventOutboxTable.deliveryId], {
-            id: realtimeEventOutboxTable.deliveryId,
-            eventType: realtimeEventOutboxTable.eventType,
-            payload: realtimeEventOutboxTable.payload,
-        })
+}: ReplayPage & { topics: string[] }): Promise<RealtimeOutboxRow[]> {
+    return await getPrimaryDatabase(db)
+        .selectDistinctOn(
+            [realtimeEventOutboxTable.deliveryId],
+            deliveredEventFields,
+        )
         .from(realtimeEventOutboxTopicTable)
         .innerJoin(
             realtimeEventOutboxTable,
@@ -1272,15 +1232,75 @@ export async function fetchRealtimeTopicEventsAfterId({
         )
         .orderBy(realtimeEventOutboxTable.deliveryId)
         .limit(limit);
+}
 
-    const events: RealtimeReplayEvent[] = [];
-    for (const row of rows) {
-        const event = parseRealtimeEventOutboxRow(row);
-        if (event === undefined || !isRealtimeReplayEvent(event))
-            throw new Error("Realtime replay row could not be projected");
-        events.push(event);
+const REPLAY_PAGE_SIZE = 100;
+const REPLAY_LIMIT = 1_000;
+
+export async function fetchRealtimeSubscriptionReplay({
+    db,
+    subscription: { conversationSlugId, topics },
+    lastEventId,
+}: {
+    db: PostgresJsDatabase;
+    subscription: RealtimeSubscriptionRequest;
+    lastEventId: number;
+}): Promise<
+    | { events: RealtimeReplayEvent[] }
+    | { reason: "cursor_expired" | "replay_limit"; upperBound: number }
+> {
+    const replay = await readWithinRealtimeReplayWindow({
+        db,
+        lastEventId,
+        read: async ({ db: tx, window }) => {
+            const collected: RealtimeOutboxRow[] = [];
+            let cursor = lastEventId;
+            while (collected.length < REPLAY_LIMIT) {
+                const page = {
+                    db: tx,
+                    lastEventId: cursor,
+                    upperBound: window.upperBound,
+                    limit: REPLAY_PAGE_SIZE,
+                };
+                const [conversationRows, topicRows] = await Promise.all([
+                    conversationSlugId === undefined
+                        ? []
+                        : fetchConversationReplayRows({
+                              ...page,
+                              conversationSlugId,
+                          }),
+                    fetchTopicReplayRows({ ...page, topics }),
+                ]);
+                // Advance only through the first merged page so neither source
+                // skips the other's deliveries, including redacted ones.
+                const byId = new Map<number, RealtimeOutboxRow>();
+                for (const row of [...conversationRows, ...topicRows]) {
+                    if (row.id === null)
+                        throw new Error("Missing replay delivery ID");
+                    byId.set(row.id, row);
+                }
+                const entries = [...byId]
+                    .sort(([a], [b]) => a - b)
+                    .slice(0, REPLAY_PAGE_SIZE);
+                for (const [id, row] of entries) {
+                    collected.push(row);
+                    cursor = id;
+                }
+                if (entries.length < REPLAY_PAGE_SIZE) break;
+            }
+            return collected;
+        },
+    });
+    const { upperBound } = replay.window;
+    if (replay.status === "resync_required") {
+        return { reason: "cursor_expired", upperBound };
     }
-    return events;
+    if (replay.value.length >= REPLAY_LIMIT) {
+        return { reason: "replay_limit", upperBound };
+    }
+    // Release the retention lock before parsing, authorizing the full bounded
+    // batch against current visibility, or writing to a client.
+    return { events: await projectReplayEvents({ db, rows: replay.value }) };
 }
 
 export function createRealtimeEventOutboxBridge({
@@ -1301,31 +1321,13 @@ export function createRealtimeEventOutboxBridge({
     let isCatchupInitialized = false;
     let catchupRequestedDuringInitialization = false;
     let catchupInterval: NodeJS.Timeout | undefined;
+    let dispatchRetry: NodeJS.Timeout | undefined;
     let lastCaughtUpOutboxId = 0;
     const primaryDb = getPrimaryDatabase(db);
 
-    const broadcastOutboxRow = ({
-        id,
-        eventType,
-        payload,
-    }: {
-        id: number | null;
-        eventType: string;
-        payload: unknown;
-    }): void => {
-        const realtimeEvent = parseRealtimeEventOutboxRow({
-            id,
-            eventType,
-            payload,
-        });
-        if (realtimeEvent === undefined) {
-            realtimeSSEManager.closeAllForResync();
-            log.warn(
-                `[RealtimeOutbox] Ignoring unsupported event type ${eventType}`,
-            );
-            return;
-        }
-
+    const broadcastOutboxEvent = (
+        realtimeEvent: ParsedRealtimeOutboxEvent,
+    ): void => {
         switch (realtimeEvent.event) {
             case "resync_required":
                 realtimeSSEManager.broadcastToAll({
@@ -1333,52 +1335,14 @@ export function createRealtimeEventOutboxBridge({
                     data: realtimeEvent.data,
                 });
                 break;
-            case "opinion_vote_counts_updated": {
-                realtimeSSEManager.broadcastToConversationSubscribers({
-                    conversationSlugId: realtimeEvent.data.conversationSlugId,
-                    id: realtimeEvent.id,
-                    event: realtimeEvent.event,
-                    data: realtimeEvent.data,
-                });
-                break;
-            }
-            case "conversation_analysis_updated": {
-                realtimeSSEManager.broadcastToConversationSubscribers({
-                    conversationSlugId: realtimeEvent.data.conversationSlugId,
-                    id: realtimeEvent.id,
-                    event: realtimeEvent.event,
-                    data: realtimeEvent.data,
-                });
-                break;
-            }
-            case "conversation_comment_stats_updated": {
-                realtimeSSEManager.broadcastToConversationSubscribers({
-                    conversationSlugId: realtimeEvent.data.conversationSlugId,
-                    id: realtimeEvent.id,
-                    event: realtimeEvent.event,
-                    data: realtimeEvent.data,
-                });
-                break;
-            }
-            case "conversation_ranking_stats_updated": {
-                realtimeSSEManager.broadcastToConversationSubscribers({
-                    conversationSlugId: realtimeEvent.data.conversationSlugId,
-                    id: realtimeEvent.id,
-                    event: realtimeEvent.event,
-                    data: realtimeEvent.data,
-                });
-                break;
-            }
-            case "conversation_settings_updated": {
-                realtimeSSEManager.broadcastToConversationSubscribers({
-                    conversationSlugId: realtimeEvent.data.conversationSlugId,
-                    id: realtimeEvent.id,
-                    event: realtimeEvent.event,
-                    data: realtimeEvent.data,
-                });
-                break;
-            }
+            case "opinion_vote_counts_updated":
+            case "conversation_analysis_updated":
+            case "conversation_comment_stats_updated":
+            case "conversation_ranking_stats_updated":
+            case "conversation_settings_updated":
             case "conversation_qv_stats_updated":
+            case "conversation_results_visibility_updated":
+            case "gathering_responses_updated":
             case "comparison_items_updated":
             case "conversation_qv_calculation_updated":
             case "opinion_source_changed":
@@ -1446,8 +1410,34 @@ export function createRealtimeEventOutboxBridge({
         return false;
     };
 
+    const cancelDispatchRetry = (): void => {
+        clearTimeout(dispatchRetry);
+        dispatchRetry = undefined;
+    };
+
+    const dispatchAndReadUpperBound = async (): Promise<number> => {
+        const { upperBound, contended } =
+            await fetchRealtimeDispatchProgress(primaryDb);
+        if (!contended) {
+            cancelDispatchRetry();
+        } else if (isAcceptingNotifications && dispatchRetry === undefined) {
+            // Retry through the same single-flight queue, without keeping a
+            // transaction open or synchronizing all API instances on one tick.
+            dispatchRetry = setTimeout(
+                () => {
+                    dispatchRetry = undefined;
+                    requestPeriodicCatchup();
+                },
+                DISPATCH_RETRY_MS * (1 + Math.random()),
+            );
+            dispatchRetry.unref();
+        }
+        return upperBound;
+    };
+
     const processPendingEvents = async (): Promise<void> => {
-        const safeUpperBound = await fetchDeliveredEventUpperBound(primaryDb);
+        const safeUpperBound = await dispatchAndReadUpperBound();
+        if (lastCaughtUpOutboxId === safeUpperBound) return;
 
         do {
             const replay = await readWithinRealtimeReplayWindow({
@@ -1455,11 +1445,7 @@ export function createRealtimeEventOutboxBridge({
                 lastEventId: lastCaughtUpOutboxId,
                 read: async ({ db: tx }) =>
                     await tx
-                        .select({
-                            id: realtimeEventOutboxTable.deliveryId,
-                            eventType: realtimeEventOutboxTable.eventType,
-                            payload: realtimeEventOutboxTable.payload,
-                        })
+                        .select(deliveredEventFields)
                         .from(realtimeEventOutboxTable)
                         .where(
                             and(
@@ -1505,8 +1491,11 @@ export function createRealtimeEventOutboxBridge({
                 db: primaryDb,
                 notificationIds: [...notificationIds.values()],
             });
-            for (const row of rows) {
+            const events = rows.map(parseRealtimeEventOutboxRow);
+            await redactRestrictedVoteCounts({ db: primaryDb, events });
+            for (const [index, row] of rows.entries()) {
                 if (row.id === null) continue;
+                const event = events[index];
                 try {
                     if (row.eventType === "native_export_notification") {
                         const notificationId = notificationIds.get(row.id);
@@ -1519,8 +1508,13 @@ export function createRealtimeEventOutboxBridge({
                                 event.userId,
                                 event.notification,
                             );
+                    } else if (event !== undefined) {
+                        broadcastOutboxEvent(event);
                     } else {
-                        broadcastOutboxRow(row);
+                        realtimeSSEManager.closeAllForResync();
+                        log.warn(
+                            `[RealtimeOutbox] Ignoring unsupported event type ${row.eventType}`,
+                        );
                     }
                 } catch (error: unknown) {
                     throw new Error(
@@ -1581,8 +1575,7 @@ export function createRealtimeEventOutboxBridge({
                         requestCatchupForNotification({ payload });
                     },
                 );
-                lastCaughtUpOutboxId =
-                    await fetchDeliveredEventUpperBound(primaryDb);
+                lastCaughtUpOutboxId = await dispatchAndReadUpperBound();
                 isCatchupInitialized = true;
                 isStarted = true;
                 if (catchupRequestedDuringInitialization) {
@@ -1596,6 +1589,7 @@ export function createRealtimeEventOutboxBridge({
                 log.info("[RealtimeOutbox] Listening for realtime DB events");
             } catch (error: unknown) {
                 isAcceptingNotifications = false;
+                cancelDispatchRetry();
                 isCatchupInitialized = false;
                 catchupRequestedDuringInitialization = false;
                 if (listenerSubscription !== undefined) {
@@ -1609,6 +1603,7 @@ export function createRealtimeEventOutboxBridge({
         },
         shutdown: async (): Promise<void> => {
             isAcceptingNotifications = false;
+            cancelDispatchRetry();
             isCatchupInitialized = false;
             catchupRequestedDuringInitialization = false;
             if (catchupInterval !== undefined) {

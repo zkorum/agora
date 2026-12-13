@@ -621,10 +621,14 @@ def test_native_closing_preserves_complete_unvoted_catalogue_after_content_erasu
         assert session.scalar(select(func.count()).select_from(OpinionGroupUser)) == 0
 
 
-@pytest.mark.parametrize("initial_close", [False, True])
+@pytest.mark.parametrize(
+    ("initial_close", "captured_mode"),
+    [(False, None), (True, None), (True, AnalysisInputMode.live)],
+)
 def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
     engine: Engine,
     initial_close: bool,
+    captured_mode: AnalysisInputMode | None,
 ) -> None:
     fixture = seed(engine=engine)
     with Session(engine) as session, session.begin():
@@ -664,6 +668,7 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
             for user in [fixture.prepared.participants[0].user_id, UUID(int=999)]
         )
         if initial_close:
+            parent.closing_analysis_uses_live_inputs = captured_mode == AnalysisInputMode.live
             session.get_one(SurveyConfig, 70).deleted_at = datetime.now(UTC)
             snapshot_id = fixture.stored.id
             session.add(
@@ -690,6 +695,16 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
         source=LiveAnalysisResultInput(numerical=fixture.prepared),
     )
     with Session(engine) as session:
+        if initial_close:
+            close = session.scalars(select(ConversationAnalysisClose)).one()
+            binding = session.scalars(select(PolisAnalysisClose)).one()
+            assert close.served_input_mode == (captured_mode or AnalysisInputMode.closing)
+            assert close.served_result_revision == (
+                close.source_revision if captured_mode == AnalysisInputMode.live else None
+            )
+            assert session.get_one(
+                ConversationViewSnapshot, binding.original_view_snapshot_id
+            ).is_closed
         assert session.scalar(select(func.count()).select_from(OpinionGroupUser)) == 6
         assert session.scalar(select(func.count()).select_from(SurveyAggregateSnapshot)) == 2
         assert session.scalar(select(func.count()).select_from(AnalysisSurveyChoiceCapture)) == int(

@@ -1,15 +1,29 @@
 import { randomUUID } from "node:crypto";
+import {
+    confirmPublishedMappingSetup,
+    savePublishedMappingSetup,
+} from "../src/service/publishedMappingSetup.js";
+import { createPublishedMappingSeedSuggestionService } from "../src/service/seedSuggestionService.js";
 import { v3 } from "@google-cloud/translate";
 import { count, eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type postgres from "postgres";
+import { GenericContainer } from "testcontainers";
+import {
+    afterAll,
+    beforeAll,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi,
+} from "vitest";
 import type { z } from "zod";
 import {
     conversationContentTable,
     conversationModerationTable,
     conversationTable,
+    mappingSetupSaveTable,
     opinionContentTable,
     opinionTable,
     opinionGroupSpecTable,
@@ -18,6 +32,7 @@ import {
     organizationMembershipTable,
     organizationTable,
     polisConversationConfigTable,
+    projectContentTable,
     projectOrganizationOwnershipTable,
     projectTable,
     rankingConversationConfigTable,
@@ -31,7 +46,6 @@ import {
     userTable,
     voteContentTable,
     voteTable,
-    premiumFeatureEntitlementTable,
 } from "../src/shared-backend/schema.js";
 import {
     getConversationForEdit,
@@ -56,11 +70,15 @@ import {
 } from "../src/shared/types/dto.js";
 import { validateSeedOpinionAdditions } from "../src/shared/utils/seedOpinions.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 import type { GoogleCloudCredentials } from "../src/shared-backend/googleCloudAuth.js";
 import type { VoteBuffer } from "../src/service/voteBuffer.js";
 import { GlideClient } from "@valkey/valkey-glide";
 import { VALKEY_QUEUE_KEYS } from "../src/shared-backend/valkeyQueues.js";
-import { saveComparisonResponse } from "../src/service/comparison.js";
+import {
+    loadComparisonSession,
+    saveComparisonResponse,
+} from "../src/service/comparison.js";
 import { syncComparisonAnswers } from "../src/service/comparisonHistory.js";
 import { buildComparisonAppearanceCountQuery } from "../src/service/comparisonQueries.js";
 import { castVoteForOpinionSlugId } from "../src/service/voting.js";
@@ -76,42 +94,38 @@ function firstRow<T>(rows: T[]): T {
 }
 
 function createBarrier() {
-    let release = () => {};
+    let release: (() => void) | undefined;
     const promise = new Promise<void>((resolve) => {
         release = resolve;
     });
-    return { promise, resolve: () => release() };
+    return {
+        promise,
+        resolve() {
+            release?.();
+        },
+    };
 }
 
 describe("seed-statement validation", () => {
-    it("detects duplicates across formatting, case, and whitespace", () => {
+    it("indexes duplicate and markup-only additions after normalization", () => {
         expect(
             validateSeedOpinionAdditions({
                 opinions: [
                     "<p>Already <strong>HERE</strong></p>",
                     "New statement",
                     "<p>new   statement</p>",
+                    "<script>hidden</script>",
+                    "<p>Valid <strong>addition</strong></p>",
                 ],
                 existingOpinions: ["<p>Already here</p>"],
                 mode: "opinion",
             }),
-        ).toEqual([0, 1, 2].map((index) => ({ index, reason: "duplicate" })));
-    });
-    it("rejects empty content after sanitization and accepts valid additions", () => {
-        expect(
-            validateSeedOpinionAdditions({
-                opinions: ["<script>hidden</script>"],
-                mode: "opinion",
-                existingOpinions: [],
-            }),
-        ).toMatchObject([{ index: 0, reason: "plain_text_empty" }]);
-        expect(
-            validateSeedOpinionAdditions({
-                opinions: ["<p>A new <strong>statement</strong></p>"],
-                mode: "opinion",
-                existingOpinions: ["An existing statement"],
-            }),
-        ).toEqual([]);
+        ).toMatchObject([
+            { index: 0, reason: "duplicate" },
+            { index: 1, reason: "duplicate" },
+            { index: 2, reason: "duplicate" },
+            { index: 3, reason: "plain_text_empty" },
+        ]);
     });
     it("requires indexed errors for invalid seed statements", () => {
         expect(
@@ -131,14 +145,10 @@ describe("seed-statement validation", () => {
 });
 
 describe("conversation seed statements", () => {
-    let container: StartedTestContainer;
-    let cacheContainer: StartedTestContainer;
-    let cache: GlideClient;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
     let projectId: number;
-    let organizationId: number;
-    let hasLanguageAccess = false;
     let lockProbeTail = Promise.resolve();
     const googleCloudCredentials: GoogleCloudCredentials = {
         client: new v3.TranslationServiceClient({
@@ -153,34 +163,8 @@ describe("conversation seed statements", () => {
     };
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            username: "postgres",
-            password: "postgres",
-            database: "agora_test",
-            max: 8,
-        });
+        ({ client } = await pg.start({ max: 8 }));
         db = drizzle({ client });
-        cacheContainer = await new GenericContainer("redis:7-alpine")
-            .withExposedPorts(6379)
-            .start();
-        cache = await GlideClient.createClient({
-            addresses: [
-                {
-                    host: cacheContainer.getHost(),
-                    port: cacheContainer.getMappedPort(6379),
-                },
-            ],
-        });
         await db.execute(
             sql.raw(readDbFixtureSql("conversation-seed-opinions.sql")),
         );
@@ -232,7 +216,6 @@ describe("conversation seed statements", () => {
                 })
                 .returning(),
         );
-        organizationId = organization.id;
         await db
             .insert(organizationMembershipAllProjectCapabilityTable)
             .values([
@@ -258,6 +241,16 @@ describe("conversation seed statements", () => {
                 .returning(),
         );
         projectId = project.id;
+        const content = firstRow(
+            await db
+                .insert(projectContentTable)
+                .values({ projectId, title: project.title })
+                .returning({ id: projectContentTable.id }),
+        );
+        await db
+            .update(projectTable)
+            .set({ currentContentId: content.id })
+            .where(eq(projectTable.id, projectId));
         await db
             .insert(projectOrganizationOwnershipTable)
             .values({ projectId, organizationId: organization.id });
@@ -265,25 +258,45 @@ describe("conversation seed statements", () => {
 
     afterAll(async () => {
         await googleCloudCredentials.client.close();
-        await client?.end({ timeout: 5 });
-        cache?.close();
-        await cacheContainer?.stop();
-        await container?.stop();
+        await pg.stop();
     }, 120_000);
 
+    const configs = {
+        polis: { conversationType: "polis", votingPresentation: "list" },
+        bws: {
+            conversationType: "prioritizing",
+            prioritizationType: "comparisons",
+            comparisonMethod: "bws",
+        },
+        pairwise: {
+            conversationType: "prioritizing",
+            prioritizationType: "comparisons",
+            comparisonMethod: "pairwise",
+        },
+        qv: {
+            conversationType: "prioritizing",
+            prioritizationType: "qv",
+            creditPricing: "quadratic",
+            allowOpposition: true,
+        },
+    } satisfies Record<
+        string,
+        UpdateConversationRequest["conversationTypeConfig"]
+    >;
+
     async function createConversation({
-        ranking = false,
+        method = "polis",
         sourceManaged = false,
         closed = false,
         absentBody = false,
-        qv = false,
     }: {
-        ranking?: boolean;
+        method?: keyof typeof configs;
         sourceManaged?: boolean;
         closed?: boolean;
         absentBody?: boolean;
-        qv?: boolean;
     } = {}) {
+        const qv = method === "qv";
+        const ranking = method === "bws" || method === "pairwise";
         const config = qv
             ? firstRow(await db.insert(qvConfigTable).values({}).returning())
             : ranking
@@ -291,7 +304,7 @@ describe("conversation seed statements", () => {
                     await db
                         .insert(rankingConversationConfigTable)
                         .values({
-                            rankingMode: "bws",
+                            rankingMode: method,
                             externalSourceConfig: sourceManaged
                                 ? {
                                       sourceType: "github_issue",
@@ -352,26 +365,13 @@ describe("conversation seed statements", () => {
                 additionalLanguageCodes: [],
                 dynamicTranslationEnabled: false,
             },
-            conversationTypeConfig: qv
-                ? {
-                      conversationType: "prioritizing",
-                      prioritizationType: "qv",
-                      creditPricing: "quadratic",
-                      allowOpposition: true,
-                  }
-                : ranking
-                  ? {
-                        conversationType: "prioritizing",
-                        prioritizationType: "comparisons",
-                        comparisonMethod: "bws",
-                    }
-                  : { conversationType: "polis", votingPresentation: "list" },
+            conversationTypeConfig: configs[method],
         });
         return { conversation, content, config, request };
     }
 
     async function qvFixture() {
-        const fixture = await createConversation({ qv: true });
+        const fixture = await createConversation({ method: "qv" });
         const result = await save({
             ...fixture.request,
             qvStatementUpdate: {
@@ -393,76 +393,44 @@ describe("conversation seed statements", () => {
         return { ...fixture, statements: result.qvStatements };
     }
 
+    function readForEdit(conversationSlugId: string) {
+        return getConversationForEdit({
+            db,
+            userId: OWNER,
+            conversationSlugId,
+        });
+    }
+
+    async function storedConversation(id: number) {
+        return firstRow(
+            await db
+                .select()
+                .from(conversationTable)
+                .where(eq(conversationTable.id, id)),
+        );
+    }
+
     it.each(["polis", "bws", "pairwise", "qv"] as const)(
         "rejects every published conversion from %s atomically, with or without an expected config",
         async (method) => {
-            const fixture = await createConversation({
-                ranking: method === "bws" || method === "pairwise",
-                qv: method === "qv",
-            });
-            const configs = [
-                { conversationType: "polis", votingPresentation: "list" },
-                {
-                    conversationType: "prioritizing",
-                    prioritizationType: "comparisons",
-                    comparisonMethod: "bws",
-                },
-                {
-                    conversationType: "prioritizing",
-                    prioritizationType: "comparisons",
-                    comparisonMethod: "pairwise",
-                },
-                {
-                    conversationType: "prioritizing",
-                    prioritizationType: "qv",
-                    creditPricing: "quadratic",
-                    allowOpposition: true,
-                },
-            ] satisfies UpdateConversationRequest["conversationTypeConfig"][];
-            const current = configs.find((config) =>
-                config.conversationType === "polis"
-                    ? method === "polis"
-                    : config.prioritizationType === "qv"
-                      ? method === "qv"
-                      : config.comparisonMethod === method,
-            );
-            if (current === undefined)
-                throw new Error("Missing method fixture");
-            if (method === "pairwise")
-                await db
-                    .update(rankingConversationConfigTable)
-                    .set({ rankingMode: "pairwise" })
-                    .where(
-                        eq(
-                            rankingConversationConfigTable.id,
-                            fixture.config.id,
-                        ),
-                    );
-            const before = firstRow(
-                await db
-                    .select()
-                    .from(conversationTable)
-                    .where(eq(conversationTable.id, fixture.conversation.id)),
-            );
-            const [contentCount] = await db
-                .select({ value: count() })
-                .from(conversationContentTable)
-                .where(
-                    eq(
-                        conversationContentTable.conversationId,
-                        fixture.conversation.id,
-                    ),
-                );
-            for (const target of configs) {
+            const fixture =
+                method === "qv"
+                    ? await qvFixture()
+                    : await createConversation({ method });
+            const { conversation, request } = fixture;
+            const before = await storedConversation(conversation.id);
+            const current = configs[method];
+            for (const target of Object.values(configs)) {
                 if (target === current) continue;
-                for (const acknowledged of [false, true]) {
+                for (const expectedConversationTypeConfig of [
+                    undefined,
+                    current,
+                ]) {
                     expect(
                         await save({
-                            ...fixture.request,
+                            ...request,
                             conversationTitle: "Must not be saved",
-                            expectedConversationTypeConfig: acknowledged
-                                ? current
-                                : undefined,
+                            expectedConversationTypeConfig,
                             conversationTypeConfig: target,
                         }),
                     ).toMatchObject({
@@ -471,35 +439,33 @@ describe("conversation seed statements", () => {
                     });
                 }
             }
+            expect(await storedConversation(conversation.id)).toEqual(before);
             expect(
-                firstRow(
-                    await db
-                        .select()
-                        .from(conversationTable)
-                        .where(
-                            eq(conversationTable.id, fixture.conversation.id),
+                await db
+                    .select({ id: conversationContentTable.id })
+                    .from(conversationContentTable)
+                    .where(
+                        eq(
+                            conversationContentTable.conversationId,
+                            conversation.id,
                         ),
-                ),
-            ).toEqual(before);
-            expect(
-                firstRow(
-                    await db
-                        .select({ value: count() })
-                        .from(conversationContentTable)
-                        .where(
-                            eq(
-                                conversationContentTable.conversationId,
-                                fixture.conversation.id,
-                            ),
-                        ),
-                ),
-            ).toEqual(contentCount);
-            expect(
-                await save({
-                    ...fixture.request,
+                    ),
+            ).toEqual([{ id: fixture.content.id }]);
+            const unchanged = await save({
+                ...request,
+                expectedConversationTypeConfig: current,
+            });
+            expect(unchanged.success).toBe(true);
+            if ("statements" in fixture) {
+                expect(unchanged).toMatchObject({
+                    qvStatements: fixture.statements,
+                });
+                expect(await readForEdit(conversation.slugId)).toMatchObject({
+                    success: true,
                     conversationTypeConfig: current,
-                }),
-            ).toMatchObject({ success: true });
+                    qvStatements: fixture.statements,
+                });
+            }
         },
     );
 
@@ -534,7 +500,7 @@ describe("conversation seed statements", () => {
             valkeyRef: { current: undefined },
             realtimeSSEManager,
             voteBuffer: undefined,
-            assertComparisonGitHubAllowed: () => {},
+            assertComparisonGitHubAllowed: vi.fn(),
             enqueueTranslationWork,
         });
         const result = await service.create({
@@ -552,11 +518,7 @@ describe("conversation seed statements", () => {
                 excludeUserId: OWNER,
             }),
         );
-        const editable = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: result.conversationSlugId,
-        });
+        const editable = await readForEdit(result.conversationSlugId);
         expect(editable).toMatchObject({
             success: true,
             conversationTypeConfig: {
@@ -582,14 +544,14 @@ describe("conversation seed statements", () => {
                 eq(conversationTable.creditVotingConfigId, qvConfigTable.id),
             )
             .where(eq(conversationTable.slugId, result.conversationSlugId));
-        expect(stored?.creditBudget).toBe(100);
+        expect(stored.creditBudget).toBe(100);
     });
 
     it("adds a large QV ballot and reorders it across database batches", async () => {
-        const { request } = await createConversation({ qv: true });
+        const { request } = await createConversation({ method: "qv" });
         const documents = Array.from(
             { length: 503 },
-            (_, index) => `Proposal ${index + 1}`,
+            (_, index) => `Proposal ${String(index + 1)}`,
         );
         const added = await save(
             Dto.updateConversationRequest.parse({
@@ -715,11 +677,7 @@ describe("conversation seed statements", () => {
     it("round-trips a document without creating a new version and rejects a stale replacement", async () => {
         const fixture = await qvFixture();
         const first = firstRow(fixture.statements.items);
-        const forEdit = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.request.conversationSlugId,
-        });
+        const forEdit = await readForEdit(fixture.request.conversationSlugId);
         if (!forEdit.success || forEdit.qvStatements === undefined)
             throw new Error("Missing QV statements");
         const originalDocument = firstRow(forEdit.qvStatements.items).content;
@@ -737,14 +695,12 @@ describe("conversation seed statements", () => {
                             content: { content },
                         },
                     ],
+                    order: fixture.statements.items.map((item) => item.slugId),
                 },
             });
         expect(await edit(originalDocument)).toMatchObject({
             success: true,
-            qvStatements: {
-                revision: fixture.statements.revision,
-                items: fixture.statements.items,
-            },
+            qvStatements: fixture.statements,
         });
         const replacement = "<div>Lead</div><p>Details</p>";
         const changed = await edit(replacement);
@@ -783,7 +739,7 @@ describe("conversation seed statements", () => {
                     action: "edit" as const,
                     slugId,
                     sourceVersion,
-                    content: `Updated proposal ${index + 1}`,
+                    content: `Updated proposal ${String(index + 1)}`,
                 }),
             );
             const result = await save({
@@ -834,86 +790,11 @@ describe("conversation seed statements", () => {
         },
     );
 
-    it("locks the whole QV statement list on the first saved response", async () => {
-        const fixture = await qvFixture();
-        await db.transaction(
-            async (tx) =>
-                await withQvItemSetForResponseSave({
-                    tx,
-                    conversationId: fixture.conversation.id,
-                    expectedRevision: fixture.statements.revision,
-                    persist: async () => "accepted response",
-                }),
-        );
-        const second = firstRow(fixture.statements.items.slice(1));
-        const result = await save({
-            ...fixture.request,
-            qvStatementUpdate: {
-                expectedRevision: fixture.statements.revision,
-                changes: [
-                    {
-                        action: "delete",
-                        slugId: second.slugId,
-                        sourceVersion: second.sourceVersion,
-                    },
-                ],
-            },
-        });
-        expect(result).toMatchObject({
-            success: false,
-            reason: "qv_statement_change_rejected",
-            changeFailure: "participation_started",
-        });
-        const editable = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
-        expect(editable).toMatchObject({
-            success: true,
-            qvStatements: {
-                editing: { allowed: false, reason: "participation_started" },
-            },
-        });
-    });
-
     it("reads an empty internally staged QV statement set without inventing an item", async () => {
-        const fixture = await createConversation({ qv: true });
-        expect(
-            await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            }),
-        ).toMatchObject({
+        const fixture = await createConversation({ method: "qv" });
+        expect(await readForEdit(fixture.conversation.slugId)).toMatchObject({
             success: true,
             qvStatements: { revision: 0, items: [] },
-        });
-    });
-
-    it("does not change QV content versions or the set revision on a no-op save", async () => {
-        const fixture = await qvFixture();
-        const first = firstRow(fixture.statements.items);
-        const result = await save({
-            ...fixture.request,
-            qvStatementUpdate: {
-                expectedRevision: fixture.statements.revision,
-                changes: [
-                    {
-                        action: "edit",
-                        slugId: first.slugId,
-                        sourceVersion: first.sourceVersion,
-                        content: {
-                            content: first.content,
-                        },
-                    },
-                ],
-                order: fixture.statements.items.map((item) => item.slugId),
-            },
-        });
-        expect(result).toMatchObject({
-            success: true,
-            qvStatements: fixture.statements,
         });
     });
 
@@ -974,43 +855,6 @@ describe("conversation seed statements", () => {
         );
     });
 
-    it("rejects foreign QV item identities without partially saving conversation edits", async () => {
-        const fixture = await qvFixture();
-        const other = await qvFixture();
-        const foreign = firstRow(other.statements.items);
-        expect(
-            await save({
-                ...fixture.request,
-                conversationTitle: "Must not be saved",
-                qvStatementUpdate: {
-                    expectedRevision: fixture.statements.revision,
-                    changes: [
-                        {
-                            action: "delete",
-                            slugId: foreign.slugId,
-                            sourceVersion: foreign.sourceVersion,
-                        },
-                    ],
-                },
-            }),
-        ).toMatchObject({
-            success: false,
-            reason: "qv_statement_change_rejected",
-            changeFailure: "not_found",
-        });
-        expect(
-            await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            }),
-        ).toMatchObject({
-            success: true,
-            conversationTitle: fixture.content.title,
-            qvStatements: fixture.statements,
-        });
-    });
-
     it("rejects unauthorized QV statement maintenance", async () => {
         const fixture = await qvFixture();
         await expect(
@@ -1021,13 +865,10 @@ describe("conversation seed statements", () => {
                 capability: "conversation_edit",
             }),
         ).rejects.toMatchObject({ statusCode: 403 });
-        expect(
-            await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            }),
-        ).toMatchObject({ success: true, qvStatements: fixture.statements });
+        expect(await readForEdit(fixture.conversation.slugId)).toMatchObject({
+            success: true,
+            qvStatements: fixture.statements,
+        });
     });
 
     it("rejects published QV settings changes and legacy seed mutation bypasses", async () => {
@@ -1057,75 +898,67 @@ describe("conversation seed statements", () => {
         });
     });
 
-    it.each([
-        "stale_source",
-        "duplicate_changes",
-        "duplicate_order",
-        "delete_everything",
-    ] as const)("rejects invalid QV updates atomically: %s", async (kind) => {
+    it("rejects foreign, stale, duplicate and empty QV updates atomically", async () => {
         const fixture = await qvFixture();
-        const first = firstRow(fixture.statements.items);
-        const deletion = {
-            action: "delete",
-            slugId: first.slugId,
-            sourceVersion: first.sourceVersion,
-        } as const;
-        const changes =
-            kind === "stale_source"
-                ? [{ ...deletion, sourceVersion: randomUUID() }]
-                : kind === "duplicate_changes"
-                  ? [deletion, deletion]
-                  : kind === "delete_everything"
-                    ? fixture.statements.items.map(
-                          (item) =>
-                              ({
-                                  action: "delete",
-                                  slugId: item.slugId,
-                                  sourceVersion: item.sourceVersion,
-                              }) as const,
-                      )
-                    : [];
-        expect(
-            await save({
-                ...fixture.request,
-                conversationTitle: "Must not be saved",
-                qvStatementUpdate: {
-                    expectedRevision: fixture.statements.revision,
-                    changes,
-                    order:
-                        kind === "duplicate_order"
-                            ? [first.slugId, first.slugId]
-                            : undefined,
+        const other = await qvFixture();
+        const remove = ({
+            slugId,
+            sourceVersion,
+        }: {
+            slugId: string;
+            sourceVersion: string;
+        }) => ({ action: "delete", slugId, sourceVersion }) as const;
+        const all = fixture.statements.items.map(remove);
+        const first = firstRow(all);
+        for (const { update, changeFailure } of [
+            {
+                update: { changes: [remove(firstRow(other.statements.items))] },
+                changeFailure: "not_found",
+            },
+            {
+                update: {
+                    changes: [{ ...first, sourceVersion: randomUUID() }],
                 },
-            }),
-        ).toMatchObject({
-            success: false,
-            reason: "qv_statement_change_rejected",
-            changeFailure:
-                kind === "stale_source"
-                    ? "version_conflict"
-                    : "invalid_changes",
-        });
-        expect(
-            await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            }),
-        ).toMatchObject({
+                changeFailure: "version_conflict",
+            },
+            {
+                update: { changes: [first, first] },
+                changeFailure: "invalid_changes",
+            },
+            {
+                update: { changes: [], order: [first.slugId, first.slugId] },
+                changeFailure: "invalid_changes",
+            },
+            { update: { changes: all }, changeFailure: "invalid_changes" },
+        ]) {
+            expect(
+                await save({
+                    ...fixture.request,
+                    conversationTitle: "Must not be saved",
+                    qvStatementUpdate: {
+                        expectedRevision: fixture.statements.revision,
+                        ...update,
+                    },
+                }),
+            ).toMatchObject({
+                success: false,
+                reason: "qv_statement_change_rejected",
+                changeFailure,
+            });
+        }
+        expect(await readForEdit(fixture.conversation.slugId)).toMatchObject({
             success: true,
             conversationTitle: fixture.content.title,
             qvStatements: fixture.statements,
         });
     });
-
     it("rejects closed QV writes without calling persistence or changing statements", async () => {
         const fixture = await qvFixture();
         await db
             .update(conversationTable)
             .set({ isClosed: true })
             .where(eq(conversationTable.id, fixture.conversation.id));
-        const persist = vi.fn(async () => "Should not run");
+        const persist = vi.fn(() => Promise.resolve("Should not run"));
         expect(
             await db.transaction(
                 async (tx) =>
@@ -1201,32 +1034,44 @@ describe("conversation seed statements", () => {
         });
     });
 
-    it("prepares external detection for QV edits before acquiring write locks", async () => {
-        const fixture = await qvFixture();
-        const first = firstRow(fixture.statements.items);
-        const second = firstRow(fixture.statements.items.slice(1));
-        await grantLanguageAccess();
+    const detectedEnglish = {
+        sourceLanguageCode: "en",
+        sourceRawLanguageCode: "en",
+        sourceLanguageProvider: "google_translate",
+        sourceLanguageConfidence: 1,
+    } as const;
+
+    function saveWithDetection(request: UpdateConversationRequest) {
+        return updateConversation({
+            db,
+            userId: OWNER,
+            googleCloudCredentials,
+            data: {
+                ...request,
+                multilingualSetting: {
+                    additionalLanguageCodes: ["fr"],
+                    dynamicTranslationEnabled: true,
+                },
+            },
+        });
+    }
+
+    function probeExternalDetection(
+        rows: Parameters<typeof assertSaveRowsAreUnlocked>[0],
+    ) {
         const detector = vi
             .spyOn(contentLanguages, "resolveContentLanguageMetadata")
             .mockImplementation(async (input) => {
-                if (input.useGoogleLanguageDetection) {
-                    expect(input.googleCloudCredentials).toBe(
-                        googleCloudCredentials,
-                    );
-                    await assertSaveRowsAreUnlocked({
-                        conversationId: fixture.conversation.id,
-                        seedSlugId: first.slugId,
-                        ranking: true,
-                    });
-                }
-                return {
-                    sourceLanguageCode: "en",
-                    sourceRawLanguageCode: "en",
-                    sourceLanguageProvider: input.useGoogleLanguageDetection
-                        ? "google_translate"
-                        : "lingua",
-                    sourceLanguageConfidence: 1,
-                };
+                if (!input.useGoogleLanguageDetection)
+                    return {
+                        ...detectedEnglish,
+                        sourceLanguageProvider: "lingua",
+                    };
+                expect(input.googleCloudCredentials).toBe(
+                    googleCloudCredentials,
+                );
+                await assertSaveRowsAreUnlocked(rows);
+                return detectedEnglish;
             });
         const eagerWork = vi
             .spyOn(
@@ -1234,81 +1079,77 @@ describe("conversation seed statements", () => {
                 "createEagerContentTranslationWorkForKnownConversation",
             )
             .mockResolvedValue([]);
-        try {
-            expect(
-                await updateConversation({
-                    db,
-                    userId: OWNER,
-                    googleCloudCredentials,
-                    data: {
-                        ...fixture.request,
-                        multilingualSetting: {
-                            additionalLanguageCodes: ["fr"],
-                            dynamicTranslationEnabled: true,
-                        },
-                        qvStatementUpdate: {
-                            expectedRevision: fixture.statements.revision,
-                            changes: [
-                                {
-                                    action: "edit",
-                                    slugId: first.slugId,
-                                    sourceVersion: first.sourceVersion,
-                                    content: {
-                                        content:
-                                            "<p>Updated translated proposal</p><p>Translate this description</p>",
-                                    },
-                                },
-                                {
-                                    action: "edit",
-                                    slugId: second.slugId,
-                                    sourceVersion: second.sourceVersion,
-                                    content: { content: second.content },
-                                },
-                            ],
-                        },
-                    },
-                }),
-            ).toMatchObject({ success: true });
-            const current = firstRow(
-                await db
-                    .select({
-                        provider:
-                            rankingItemContentTable.sourceLanguageProvider,
-                    })
-                    .from(rankingItemContentTable)
-                    .innerJoin(
-                        rankingItemTable,
-                        eq(
-                            rankingItemTable.currentContentId,
-                            rankingItemContentTable.id,
-                        ),
-                    )
-                    .where(eq(rankingItemTable.slugId, first.slugId)),
-            );
-            expect(current.provider).toBe("google_translate");
-            expect(
-                detector.mock.calls.some(
-                    ([input]) =>
-                        input.useGoogleLanguageDetection &&
-                        input.text === "Second proposal",
-                ),
-            ).toBe(false);
-            expect(
-                detector.mock.calls.some(
-                    ([input]) =>
-                        input.useGoogleLanguageDetection &&
-                        input.text.includes("Updated translated proposal"),
-                ),
-            ).toBe(true);
-        } finally {
+        onTestFinished(() => {
             detector.mockRestore();
             eagerWork.mockRestore();
-        }
+        });
+        return () =>
+            detector.mock.calls
+                .filter(([input]) => input.useGoogleLanguageDetection)
+                .map(([input]) => input.text);
+    }
+
+    it("prepares external detection for QV edits before acquiring write locks", async () => {
+        const fixture = await qvFixture();
+        const first = firstRow(fixture.statements.items);
+        const second = firstRow(fixture.statements.items.slice(1));
+
+        const externalTexts = probeExternalDetection({
+            conversationId: fixture.conversation.id,
+            seedSlugId: first.slugId,
+            ranking: true,
+        });
+        expect(
+            await saveWithDetection({
+                ...fixture.request,
+                qvStatementUpdate: {
+                    expectedRevision: fixture.statements.revision,
+                    changes: [
+                        {
+                            action: "edit",
+                            slugId: first.slugId,
+                            sourceVersion: first.sourceVersion,
+                            content: {
+                                content:
+                                    "<p>Updated translated proposal</p><p>Translate this description</p>",
+                            },
+                        },
+                        {
+                            action: "edit",
+                            slugId: second.slugId,
+                            sourceVersion: second.sourceVersion,
+                            content: { content: second.content },
+                        },
+                    ],
+                },
+            }),
+        ).toMatchObject({ success: true });
+        const current = firstRow(
+            await db
+                .select({
+                    provider: rankingItemContentTable.sourceLanguageProvider,
+                })
+                .from(rankingItemContentTable)
+                .innerJoin(
+                    rankingItemTable,
+                    eq(
+                        rankingItemTable.currentContentId,
+                        rankingItemContentTable.id,
+                    ),
+                )
+                .where(eq(rankingItemTable.slugId, first.slugId)),
+        );
+        expect(current.provider).toBe("google_translate");
+
+        expect(externalTexts()).not.toContain("Second proposal");
+        expect(externalTexts()).toContainEqual(
+            expect.stringContaining("Updated translated proposal"),
+        );
     });
 
     it("does not lock QV statements on rejected or rolled-back participant writes", async () => {
         const fixture = await qvFixture();
-        const persist = vi.fn(async () => "accepted");
+        const persist = vi.fn(() => Promise.resolve("accepted"));
         const stale = await db.transaction(
             async (tx) =>
                 await withQvItemSetForResponseSave({
@@ -1344,7 +1185,29 @@ describe("conversation seed statements", () => {
         ).toBeNull();
     });
 
-    it("rejects statement deletion racing the first accepted participant write", async () => {
+    async function releaseAfterLockWait({
+        release,
+        queryPattern = "%",
+    }: {
+        release: ReturnType<typeof createBarrier>;
+        queryPattern?: string;
+    }) {
+        try {
+            await vi.waitFor(async () => {
+                const rows = await client<{ waiting: boolean }[]>`
+                  SELECT EXISTS (
+                    SELECT 1 FROM pg_stat_activity
+                    WHERE datname=current_database() AND pid<>pg_backend_pid()
+                      AND wait_event_type='Lock' AND query ILIKE ${queryPattern}
+                  ) AS waiting`;
+                expect(rows.at(0)?.waiting).toBe(true);
+            });
+        } finally {
+            release.resolve();
+        }
+    }
+
+    it("locks QV editing and rejects deletion racing the first accepted response", async () => {
         const fixture = await qvFixture();
         const held = createBarrier();
         const release = createBarrier();
@@ -1376,12 +1239,19 @@ describe("conversation seed statements", () => {
                 ],
             },
         });
-        release.resolve();
+        await releaseAfterLockWait({ release });
         expect(await participantWrite).toMatchObject({ success: true });
         expect(await deletion).toMatchObject({
             success: false,
             reason: "qv_statement_change_rejected",
             changeFailure: "participation_started",
+        });
+        const editable = await readForEdit(fixture.conversation.slugId);
+        expect(editable).toMatchObject({
+            success: true,
+            qvStatements: {
+                editing: { allowed: false, reason: "participation_started" },
+            },
         });
     });
 
@@ -1430,13 +1300,15 @@ describe("conversation seed statements", () => {
                 configId: fixture.config.id,
                 userId: OWNER,
                 now: new Date(),
-                resolveLanguageMetadata: async () =>
-                    contentLanguages.UNKNOWN_CONTENT_LANGUAGE_METADATA,
+                resolveLanguageMetadata: () =>
+                    Promise.resolve(
+                        contentLanguages.UNKNOWN_CONTENT_LANGUAGE_METADATA,
+                    ),
                 useGoogleLanguageDetection: false,
             });
         });
         await held.promise;
-        const persist = vi.fn(async () => "accepted response");
+        const persist = vi.fn(() => Promise.resolve("accepted response"));
         const participantWrite = db.transaction(
             async (tx) =>
                 await withQvItemSetForResponseSave({
@@ -1446,7 +1318,7 @@ describe("conversation seed statements", () => {
                     persist,
                 }),
         );
-        release.resolve();
+        await releaseAfterLockWait({ release });
         await edit;
         expect(await participantWrite).toMatchObject({
             success: false,
@@ -1476,10 +1348,25 @@ describe("conversation seed statements", () => {
         });
     }
 
-    function saveAnswers(request: z.input<typeof Dto.comparisonSaveRequest>) {
+    function loadAnswers(conversationSlugId: string) {
+        return loadComparisonSession({
+            db,
+            conversationSlugId,
+            userId: STRANGER,
+        });
+    }
+
+    async function saveAnswers(
+        request: Omit<z.input<typeof Dto.comparisonSaveRequest>, "revision"> & {
+            revision?: string;
+        },
+    ) {
+        const revision =
+            request.revision ??
+            (await loadAnswers(request.conversationSlugId)).revision;
         return saveComparisonResponse({
             db,
-            request: Dto.comparisonSaveRequest.parse(request),
+            request: Dto.comparisonSaveRequest.parse({ ...request, revision }),
             didWrite: "did:key:comparison-participant",
             userAgent: "Comparison tests",
             now: new Date(),
@@ -1489,63 +1376,65 @@ describe("conversation seed statements", () => {
         });
     }
 
-    it("keeps the published comparison method fixed before votes and after Undo", async () => {
+    function comparison({
+        first,
+        second,
+    }: Awaited<ReturnType<typeof seedFixture>>) {
+        return {
+            best: first.slugId,
+            worst: second.slugId,
+            set: [first.slugId, second.slugId],
+        };
+    }
+
+    it("rejects stale histories and keeps the published method fixed across Undo", async () => {
         const fixture = await seedFixture({ ranking: true });
-        const pairwise = Dto.updateConversationTypeConfig.parse({
-            conversationType: "prioritizing",
-            prioritizationType: "comparisons",
-            comparisonMethod: "pairwise",
-        });
+        const conversationSlugId = fixture.conversation.slugId;
+        const { revision } = await loadAnswers(conversationSlugId);
+        const request = {
+            conversationSlugId,
+            revision,
+            ranking: null,
+            isComplete: false,
+            comparisons: [comparison(fixture)],
+        };
         const change = {
             ...fixture.request,
-            expectedConversationTypeConfig:
-                fixture.request.conversationTypeConfig,
-            conversationTypeConfig: pairwise,
+            expectedConversationTypeConfig: configs.bws,
+            conversationTypeConfig: configs.pairwise,
         };
-        const choice = {
-            best: fixture.first.slugId,
-            worst: fixture.second.slugId,
-            set: [fixture.first.slugId, fixture.second.slugId],
-        };
+        const saved = await saveAnswers(request);
+        if (!saved.success) throw new Error(saved.reason);
         expect(await save(change)).toMatchObject({
             success: false,
             reason: "conversation_type_fixed",
         });
-        await saveAnswers({
-            conversationSlugId: fixture.conversation.slugId,
-            ranking: null,
-            isComplete: false,
-            comparisons: [choice],
+        await expect(
+            saveAnswers({ ...request, comparisons: [] }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        expect((await loadAnswers(conversationSlugId)).comparisons).toEqual(
+            request.comparisons,
+        );
+        expect(
+            await saveAnswers({
+                ...request,
+                revision: saved.revision,
+                comparisons: [],
+            }),
+        ).toMatchObject({ success: true });
+        await expect(saveAnswers(request)).rejects.toMatchObject({
+            statusCode: 409,
         });
+        expect((await loadAnswers(conversationSlugId)).comparisons).toEqual([]);
+
         expect(await save(change)).toMatchObject({
             success: false,
             reason: "conversation_type_fixed",
-        });
-        await saveAnswers({
-            conversationSlugId: fixture.conversation.slugId,
-            ranking: null,
-            isComplete: false,
-            comparisons: [],
-        });
-        expect(await save(change)).toMatchObject({
-            success: false,
-            reason: "conversation_type_fixed",
-        });
-        await saveAnswers({
-            conversationSlugId: fixture.conversation.slugId,
-            ranking: null,
-            isComplete: false,
-            comparisons: [choice],
         });
     });
-
     it("counts canonical active answers even when the JSON backup differs", async () => {
         const fixture = await seedFixture({ ranking: true });
-        const answer = {
-            best: fixture.first.slugId,
-            worst: fixture.second.slugId,
-            set: [fixture.first.slugId, fixture.second.slugId],
-        };
+        const answer = comparison(fixture);
         expect(
             await saveAnswers({
                 conversationSlugId: fixture.conversation.slugId,
@@ -1592,11 +1481,7 @@ describe("conversation seed statements", () => {
 
     it("preserves a changed candidate display order in normalized answer history", async () => {
         const fixture = await seedFixture({ ranking: true });
-        const answer = {
-            best: fixture.first.slugId,
-            worst: fixture.second.slugId,
-            set: [fixture.first.slugId, fixture.second.slugId],
-        };
+        const answer = comparison(fixture);
         const request = {
             conversationSlugId: fixture.conversation.slugId,
             ranking: null,
@@ -1628,14 +1513,16 @@ describe("conversation seed statements", () => {
                 ),
             )
             .orderBy(comparisonAnswerTable.id);
-        expect(rows).toEqual([
-            { candidateSet: answer.set, deletedAt: expect.any(Date) },
+        expect(rows[0].deletedAt).toBeInstanceOf(Date);
+        expect(rows).toMatchObject([
+            { candidateSet: answer.set },
             { candidateSet: [...answer.set].reverse(), deletedAt: null },
         ]);
     });
 
     it("rechecks admission when a requirements edit wins the write boundary", async () => {
         const fixture = await seedFixture({ ranking: true });
+        const { revision } = await loadAnswers(fixture.conversation.slugId);
         const locked = createBarrier();
         const release = createBarrier();
         const editing = db.transaction(async (tx) => {
@@ -1654,30 +1541,13 @@ describe("conversation seed statements", () => {
         });
         await locked.promise;
         const voting = saveAnswers({
+            revision,
             conversationSlugId: fixture.conversation.slugId,
             ranking: null,
             isComplete: false,
-            comparisons: [
-                {
-                    best: fixture.first.slugId,
-                    worst: fixture.second.slugId,
-                    set: [fixture.first.slugId, fixture.second.slugId],
-                },
-            ],
+            comparisons: [comparison(fixture)],
         });
-        try {
-            await vi.waitFor(async () => {
-                const rows = await client<{ waiting: boolean }[]>`
-                    SELECT EXISTS (
-                        SELECT 1 FROM pg_stat_activity
-                        WHERE datname = current_database() AND pid <> pg_backend_pid()
-                          AND wait_event_type = 'Lock' AND query ILIKE '%for share%'
-                    ) AS waiting`;
-                expect(rows.at(0)?.waiting).toBe(true);
-            });
-        } finally {
-            release.resolve();
-        }
+        await releaseAfterLockWait({ release, queryPattern: "%for share%" });
         await editing;
         expect(await voting).toMatchObject({
             success: false,
@@ -1713,40 +1583,24 @@ describe("conversation seed statements", () => {
                 .values({
                     participantId: STRANGER,
                     conversationId: fixture.conversation.id,
-                    comparisons: [
-                        {
-                            best: fixture.first.slugId,
-                            worst: fixture.second.slugId,
-                            set: [fixture.first.slugId, fixture.second.slugId],
-                        },
-                    ],
+                    comparisons: [comparison(fixture)],
                 })
                 .returning({ id: comparisonResponseTable.id });
             await syncComparisonAnswers({
                 tx,
                 responseId: result.id,
                 now: new Date(),
-                comparisons: [
-                    {
-                        best: fixture.first.slugId,
-                        worst: fixture.second.slugId,
-                        set: [fixture.first.slugId, fixture.second.slugId],
-                    },
-                ],
+                comparisons: [comparison(fixture)],
             });
         });
         await locked.promise;
+
         const edit = save({
             ...fixture.request,
-            expectedConversationTypeConfig:
-                fixture.request.conversationTypeConfig,
-            conversationTypeConfig: {
-                conversationType: "prioritizing",
-                prioritizationType: "comparisons",
-                comparisonMethod: "pairwise",
-            },
+            expectedConversationTypeConfig: configs.bws,
+            conversationTypeConfig: configs.pairwise,
         });
-        release.resolve();
+        await releaseAfterLockWait({ release });
         await vote;
         expect(await edit).toMatchObject({
             success: false,
@@ -1783,13 +1637,7 @@ describe("conversation seed statements", () => {
             success: false,
             reason: "conversation_type_changed",
         });
-        expect(
-            await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            }),
-        ).toMatchObject({
+        expect(await readForEdit(fixture.conversation.slugId)).toMatchObject({
             success: true,
             conversationTitle: fixture.content.title,
             conversationTypeConfig: {
@@ -1823,31 +1671,13 @@ describe("conversation seed statements", () => {
             expectedConversationTypeConfig:
                 fixture.request.conversationTypeConfig,
         });
-        try {
-            await vi.waitFor(async () => {
-                const rows = await client<{ waiting: boolean }[]>`
-                    SELECT EXISTS (
-                        SELECT 1 FROM pg_stat_activity
-                        WHERE datname = current_database() AND pid <> pg_backend_pid()
-                          AND wait_event_type = 'Lock'
-                    ) AS waiting`;
-                expect(rows.at(0)?.waiting).toBe(true);
-            });
-        } finally {
-            release.resolve();
-        }
+        await releaseAfterLockWait({ release });
         await editing;
         expect(await saving).toMatchObject({
             success: false,
             reason: "conversation_type_changed",
         });
-        expect(
-            await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            }),
-        ).toMatchObject({
+        expect(await readForEdit(fixture.conversation.slugId)).toMatchObject({
             success: true,
             conversationTitle: fixture.content.title,
             conversationTypeConfig: { votingPresentation: "one_at_a_time" },
@@ -1856,26 +1686,19 @@ describe("conversation seed statements", () => {
 
     it("keeps the published method fixed while closed when no votes exist", async () => {
         const fixture = await createConversation({
-            ranking: true,
+            method: "bws",
             closed: true,
         });
         expect(
             await save({
                 ...fixture.request,
-                expectedConversationTypeConfig:
-                    fixture.request.conversationTypeConfig,
-                conversationTypeConfig: {
-                    conversationType: "prioritizing",
-                    prioritizationType: "comparisons",
-                    comparisonMethod: "pairwise",
-                },
+                expectedConversationTypeConfig: configs.bws,
+                conversationTypeConfig: configs.pairwise,
             }),
         ).toMatchObject({ success: false, reason: "conversation_type_fixed" });
-        const [stored] = await db
-            .select()
-            .from(conversationTable)
-            .where(eq(conversationTable.id, fixture.conversation.id));
-        expect(stored.isClosed).toBe(true);
+        expect(
+            (await storedConversation(fixture.conversation.id)).isClosed,
+        ).toBe(true);
         expect(
             await saveAnswers({
                 conversationSlugId: fixture.conversation.slugId,
@@ -1887,113 +1710,64 @@ describe("conversation seed statements", () => {
         ).toMatchObject({ success: false, reason: "conversation_closed" });
     });
 
-    it("rejects published QV conversion without changing structured statements", async () => {
-        const fixture = await qvFixture();
-        const config = {
-            conversationType: "prioritizing",
-            prioritizationType: "comparisons",
-            comparisonMethod: "pairwise",
-        } as const;
-        expect(
-            await save({
-                ...fixture.request,
-                expectedConversationTypeConfig:
-                    fixture.request.conversationTypeConfig,
-                conversationTypeConfig: config,
-            }),
-        ).toMatchObject({ success: false, reason: "conversation_type_fixed" });
-        const editable = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
-        expect(editable).toMatchObject({
-            success: true,
-            conversationTypeConfig: fixture.request.conversationTypeConfig,
-            qvStatements: fixture.statements,
-        });
-        const contents = await db
-            .select({ content: rankingItemContentTable.content })
-            .from(rankingItemTable)
-            .innerJoin(
-                rankingItemContentTable,
-                eq(
-                    rankingItemContentTable.id,
-                    rankingItemTable.currentContentId,
-                ),
-            )
-            .where(
-                eq(rankingItemTable.conversationId, fixture.conversation.id),
-            );
-        expect(
-            contents.some(
-                (item) =>
-                    item.content ===
-                    "<p>First proposal</p><p>Detailed first proposal</p>",
-            ),
-        ).toBe(true);
-    });
+    function createVoteBuffer() {
+        return {
+            add: vi.fn<VoteBuffer["add"]>().mockResolvedValue(undefined),
+            hasBlockingVotes: vi
+                .fn<VoteBuffer["hasBlockingVotes"]>()
+                .mockResolvedValue(false),
+            flush: vi.fn<VoteBuffer["flush"]>().mockResolvedValue(undefined),
+            shutdown: vi
+                .fn<VoteBuffer["shutdown"]>()
+                .mockResolvedValue(undefined),
+        };
+    }
 
-    it("rejects published QV to Polis conversion and allows unchanged settings", async () => {
-        const fixture = await qvFixture();
-        const polis = {
-            conversationType: "polis",
-            votingPresentation: "list",
-        } as const;
-        expect(
-            await save({
-                ...fixture.request,
-                expectedConversationTypeConfig:
-                    fixture.request.conversationTypeConfig,
-                conversationTypeConfig: polis,
-            }),
-        ).toMatchObject({ success: false, reason: "conversation_type_fixed" });
-        const result = await updateConversation({
-            db,
-            userId: OWNER,
-            valkey: cache,
-            data: {
-                ...fixture.request,
-                expectedConversationTypeConfig:
-                    fixture.request.conversationTypeConfig,
-            },
-        });
-        expect(result).toMatchObject({
-            success: true,
-            qvStatements: {
-                items: [
-                    {
-                        slugId: fixture.statements.items[0]?.slugId,
-                        content:
-                            "<p>First proposal</p><p>Detailed first proposal</p>",
-                    },
-                    {
-                        slugId: fixture.statements.items[1]?.slugId,
-                        content: "Second proposal",
-                    },
-                ],
-            },
-        });
-    });
-
-    it.each([false, true])(
-        "checks Polis admission before accepting into the buffer (strongVerification=%s)",
-        async (strongVerification) => {
+    it.each([
+        { mode: "account_required", deleted: undefined, rejection: undefined },
+        {
+            mode: "strong_verification",
+            deleted: undefined,
+            rejection: "strong_verification_required",
+        },
+        {
+            mode: "account_required",
+            deleted: "conversation",
+            rejection: "statement_changed",
+        },
+        {
+            mode: "account_required",
+            deleted: "project",
+            rejection: "statement_changed",
+        },
+    ] as const)(
+        "checks Polis admission before accepting into the buffer ($mode, deleted=$deleted)",
+        async ({ mode, deleted, rejection }) => {
             const fixture = await seedFixture();
             await db
                 .update(conversationTable)
                 .set({
-                    participationMode: strongVerification
-                        ? "strong_verification"
-                        : "account_required",
+                    participationMode: mode,
+                    deletedAt:
+                        deleted === "conversation" ? new Date() : undefined,
+                    currentContentId:
+                        deleted === "conversation" ? null : undefined,
                 })
                 .where(eq(conversationTable.id, fixture.conversation.id));
-            const voteBuffer: VoteBuffer = {
-                add: vi.fn(async () => undefined),
-                hasBlockingVotes: vi.fn(async () => false),
-                flush: vi.fn(async () => {}),
-                shutdown: vi.fn(async () => {}),
-            };
+            if (deleted === "project") {
+                // Leave the conversation published to exercise the parent check.
+                onTestFinished(async () => {
+                    await db
+                        .update(projectTable)
+                        .set({ deletedAt: null })
+                        .where(eq(projectTable.id, projectId));
+                });
+                await db
+                    .update(projectTable)
+                    .set({ deletedAt: new Date() })
+                    .where(eq(projectTable.id, projectId));
+            }
+            const voteBuffer = createVoteBuffer();
             const response = await castVoteForOpinionSlugId({
                 db,
                 voteBuffer,
@@ -2005,76 +1779,37 @@ describe("conversation seed statements", () => {
                 currentDisplayLanguage: "en",
                 sourceVersion: fixture.first.sourceVersion,
             });
-            expect(response).toMatchObject(
-                strongVerification
-                    ? { success: false, reason: "strong_verification_required" }
-                    : { success: true },
-            );
-            expect(voteBuffer.add).toHaveBeenCalledTimes(
-                strongVerification ? 0 : 1,
-            );
-            if (!strongVerification)
-                expect(voteBuffer.add).toHaveBeenCalledWith({
-                    vote: expect.objectContaining({ userId: STRANGER }),
+            if (rejection) {
+                expect(response).toMatchObject({
+                    success: false,
+                    reason: rejection,
                 });
+                expect(voteBuffer.add).not.toHaveBeenCalled();
+                return;
+            }
+            expect(response.success).toBe(true);
+            expect(voteBuffer.add.mock.calls).toMatchObject([
+                [{ vote: { userId: STRANGER } }],
+            ]);
         },
     );
 
-    it("rejects published conversion without consulting malformed buffered votes", async () => {
-        const fixture = await seedFixture();
-        const member = `malformed:${fixture.conversation.id}`;
-        await cache.hset(
-            `${VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA}:conversation:${fixture.conversation.id}`,
-            { [member]: "1" },
-        );
-        await cache.hset(VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA, {
-            [member]: "invalid JSON",
-        });
-        expect(
-            await updateConversation({
-                db,
-                userId: OWNER,
-                valkey: cache,
-                data: {
-                    ...fixture.request,
-                    conversationTypeConfig: {
-                        conversationType: "prioritizing",
-                        prioritizationType: "comparisons",
-                        comparisonMethod: "bws",
-                    },
-                },
-            }),
-        ).toMatchObject({ success: false, reason: "conversation_type_fixed" });
-    });
-
-    it("keeps the published family fixed after buffered Undo without mutating votes", async () => {
-        const fixture = await seedFixture();
+    async function addAgreement({
+        slugId,
+        authorId,
+    }: {
+        slugId: string;
+        authorId: string;
+    }) {
         const [opinion] = await db
             .select()
             .from(opinionTable)
-            .where(eq(opinionTable.slugId, fixture.first.slugId));
+            .where(eq(opinionTable.slugId, slugId));
         if (opinion.currentContentId === null)
-            throw new Error("Missing statement content");
-        const member = `${STRANGER}:${fixture.conversation.voteBufferEpoch}:${String(opinion.id)}`;
-        const payload = {
-            userId: STRANGER,
-            conversationId: fixture.conversation.id,
-            opinionId: opinion.id,
-            opinionContentId: opinion.currentContentId,
-            timestamp: new Date(),
-            voteBufferEpoch: fixture.conversation.voteBufferEpoch,
-            bufferSequence: 1,
-        };
-        await cache.hset(
-            `${VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA}:conversation:${String(fixture.conversation.id)}`,
-            { [member]: "1" },
-        );
-        await cache.hset(VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA, {
-            [member]: JSON.stringify({ ...payload, vote: "agree" }),
-        });
+            throw new Error("Missing seed content");
         const [vote] = await db
             .insert(voteTable)
-            .values({ authorId: STRANGER, opinionId: opinion.id })
+            .values({ authorId, opinionId: opinion.id })
             .returning({ id: voteTable.id });
         const [content] = await db
             .insert(voteContentTable)
@@ -2088,42 +1823,76 @@ describe("conversation seed statements", () => {
             .update(voteTable)
             .set({ currentContentId: content.id })
             .where(eq(voteTable.id, vote.id));
-        await cache.hset(VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA, {
-            [member]: JSON.stringify({
-                ...payload,
-                vote: "cancel",
-                bufferSequence: 2,
-            }),
+
+        return { opinion, vote, content };
+    }
+
+    it("rejects conversion without reading or applying malformed or cancelled buffered votes", async () => {
+        const cacheContainer = await new GenericContainer("redis:7-alpine")
+            .withExposedPorts(6379)
+            .start();
+        onTestFinished(async () => {
+            await cacheContainer.stop();
         });
-        const target = {
-            conversationType: "prioritizing",
-            prioritizationType: "comparisons",
-            comparisonMethod: "pairwise",
-        } as const;
-        expect(
-            await updateConversation({
-                db,
-                userId: OWNER,
-                valkey: cache,
-                data: {
-                    ...fixture.request,
-                    expectedConversationTypeConfig:
-                        fixture.request.conversationTypeConfig,
-                    conversationTypeConfig: target,
+        const cache = await GlideClient.createClient({
+            addresses: [
+                {
+                    host: cacheContainer.getHost(),
+                    port: cacheContainer.getMappedPort(6379),
                 },
-            }),
-        ).toMatchObject({ success: false, reason: "conversation_type_fixed" });
+            ],
+        });
+        onTestFinished(() => {
+            cache.close();
+        });
+        const fixture = await seedFixture();
+        const { opinion, vote, content } = await addAgreement({
+            slugId: fixture.first.slugId,
+            authorId: STRANGER,
+        });
+        const member = `${STRANGER}:${fixture.conversation.voteBufferEpoch}:${String(opinion.id)}`;
+        const payload = {
+            userId: STRANGER,
+            conversationId: fixture.conversation.id,
+            opinionId: opinion.id,
+            opinionContentId: opinion.currentContentId,
+            timestamp: new Date(),
+            voteBufferEpoch: fixture.conversation.voteBufferEpoch,
+            vote: "cancel",
+            bufferSequence: 2,
+        };
+        await cache.hset(
+            `${VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA}:conversation:${String(fixture.conversation.id)}`,
+            { [member]: "1" },
+        );
+
+        for (const value of ["invalid JSON", JSON.stringify(payload)]) {
+            await cache.hset(VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA, {
+                [member]: value,
+            });
+            expect(
+                await updateConversation({
+                    db,
+                    userId: OWNER,
+                    valkey: cache,
+                    data: {
+                        ...fixture.request,
+                        expectedConversationTypeConfig: configs.polis,
+                        conversationTypeConfig: configs.pairwise,
+                    },
+                }),
+            ).toMatchObject({
+                success: false,
+                reason: "conversation_type_fixed",
+            });
+        }
         const [withdrawn] = await db
             .select()
             .from(voteTable)
             .where(eq(voteTable.id, vote.id));
         expect(withdrawn.currentContentId).toBe(content.id);
         expect(withdrawn.withdrawnAt).toBeNull();
-        const current = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const current = await readForEdit(fixture.conversation.slugId);
         expect(current).toMatchObject({
             success: true,
             seedOpinions: [
@@ -2131,38 +1900,26 @@ describe("conversation seed statements", () => {
                 { slugId: fixture.second.slugId },
             ],
         });
-    });
+    }, 120_000);
 
     async function seedFixture({
         ranking = false,
     }: { ranking?: boolean } = {}) {
-        const fixture = await createConversation({ ranking });
+        const fixture = await createConversation({
+            method: ranking ? "bws" : "polis",
+        });
         const result = await save({
             ...fixture.request,
             newSeedOpinionList: ["First seed", "Second seed"],
         });
         if (!result.success) throw new Error("Failed to create seed fixture");
-        const editable = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const editable = await readForEdit(fixture.conversation.slugId);
         if (!editable.success) throw new Error("Missing editable seed fixture");
         return {
             ...fixture,
             first: firstRow(editable.seedOpinions),
             second: firstRow(editable.seedOpinions.slice(1)),
         };
-    }
-
-    async function grantLanguageAccess(): Promise<void> {
-        if (hasLanguageAccess) return;
-        await db.insert(premiumFeatureEntitlementTable).values({
-            organizationId,
-            feature: "dynamic_translation",
-            startsAt: new Date(Date.now() - 60_000),
-        });
-        hasLanguageAccess = true;
     }
 
     async function assertSaveRowsAreUnlocked({
@@ -2175,10 +1932,9 @@ describe("conversation seed statements", () => {
         ranking: boolean;
     }): Promise<void> {
         const previous = lockProbeTail;
-        let release = () => {};
-        lockProbeTail = new Promise<void>((resolve) => {
-            release = resolve;
-        });
+
+        const barrier = createBarrier();
+        lockProbeTail = barrier.promise;
         await previous;
         try {
             await db.transaction(async (tx) => {
@@ -2206,7 +1962,7 @@ describe("conversation seed statements", () => {
                         .for("update", { noWait: true });
             });
         } finally {
-            release();
+            barrier.resolve();
         }
     }
 
@@ -2214,305 +1970,179 @@ describe("conversation seed statements", () => {
         "prepares external detection before locking the save rows (ranking=%s)",
         async (ranking) => {
             const fixture = await seedFixture({ ranking });
-            await grantLanguageAccess();
-            const detector = vi
-                .spyOn(contentLanguages, "resolveContentLanguageMetadata")
-                .mockImplementation(async (input) => {
-                    expect(input.googleCloudCredentials).toBe(
-                        googleCloudCredentials,
-                    );
-                    await assertSaveRowsAreUnlocked({
-                        conversationId: fixture.conversation.id,
-                        seedSlugId: fixture.first.slugId,
-                        ranking,
-                    });
-                    return {
-                        sourceLanguageCode: "en",
-                        sourceRawLanguageCode: "en",
-                        sourceLanguageProvider: "google_translate",
-                        sourceLanguageConfidence: 1,
-                    };
-                });
-            const eagerWork = vi
-                .spyOn(
-                    translations,
-                    "createEagerContentTranslationWorkForKnownConversation",
-                )
-                .mockResolvedValue([]);
-            try {
-                expect(
-                    (
-                        await updateConversation({
-                            db,
-                            userId: OWNER,
-                            googleCloudCredentials,
-                            data: {
-                                ...fixture.request,
-                                conversationTitle:
-                                    "Changed with external detection",
-                                multilingualSetting: {
-                                    dynamicTranslationEnabled: true,
-                                    additionalLanguageCodes: ["fr"],
-                                },
-                                newSeedOpinionList: ["New prepared seed"],
-                                seedOpinionChanges: [
-                                    {
-                                        action: "edit",
-                                        slugId: fixture.first.slugId,
-                                        sourceVersion:
-                                            fixture.first.sourceVersion,
-                                        content: "Prepared existing edit",
-                                    },
-                                    {
-                                        action: "delete",
-                                        slugId: fixture.second.slugId,
-                                        sourceVersion:
-                                            fixture.second.sourceVersion,
-                                    },
-                                ],
-                            },
-                        })
-                    ).success,
-                ).toBe(true);
-                expect(detector).toHaveBeenCalledTimes(3);
-            } finally {
-                detector.mockRestore();
-                eagerWork.mockRestore();
-            }
+
+            const externalTexts = probeExternalDetection({
+                conversationId: fixture.conversation.id,
+                seedSlugId: fixture.first.slugId,
+                ranking,
+            });
+            expect(
+                await saveWithDetection({
+                    ...fixture.request,
+                    conversationTitle: "Changed with external detection",
+                    newSeedOpinionList: ["New prepared seed"],
+                    seedOpinionChanges: [
+                        {
+                            action: "edit",
+                            slugId: fixture.first.slugId,
+                            sourceVersion: fixture.first.sourceVersion,
+                            content: "Prepared existing edit",
+                        },
+                        {
+                            action: "delete",
+                            slugId: fixture.second.slugId,
+                            sourceVersion: fixture.second.sourceVersion,
+                        },
+                    ],
+                }),
+            ).toMatchObject({ success: true });
+            expect(externalTexts()).toHaveLength(3);
         },
     );
 
     it("prepares existing-content refreshes outside locks and reuses prepared metadata for additions", async () => {
         const fixture = await seedFixture();
-        await grantLanguageAccess();
-        const detector = vi
-            .spyOn(contentLanguages, "resolveContentLanguageMetadata")
-            .mockImplementation(async (input) => {
-                expect(input.googleCloudCredentials).toBe(
-                    googleCloudCredentials,
-                );
-                await assertSaveRowsAreUnlocked({
-                    conversationId: fixture.conversation.id,
-                    seedSlugId: fixture.first.slugId,
-                    ranking: false,
-                });
-                return {
-                    sourceLanguageCode: "en",
-                    sourceRawLanguageCode: "en",
-                    sourceLanguageProvider: "google_translate",
-                    sourceLanguageConfidence: 1,
-                };
-            });
-        const eagerWork = vi
-            .spyOn(
-                translations,
-                "createEagerContentTranslationWorkForKnownConversation",
-            )
-            .mockResolvedValue([]);
-        try {
-            expect(
-                (
-                    await updateConversation({
-                        db,
-                        userId: OWNER,
-                        googleCloudCredentials,
-                        data: {
-                            ...fixture.request,
-                            multilingualSetting: {
-                                dynamicTranslationEnabled: true,
-                                additionalLanguageCodes: ["fr"],
-                            },
-                            newSeedOpinionList: ["New prepared seed"],
-                        },
-                    })
-                ).success,
-            ).toBe(true);
-            expect(detector).toHaveBeenCalledTimes(4);
-            const content = firstRow(
-                await db
-                    .select()
-                    .from(conversationContentTable)
-                    .where(eq(conversationContentTable.id, fixture.content.id)),
-            );
-            expect(content.sourceLanguageProvider).toBe("google_translate");
-        } finally {
-            detector.mockRestore();
-            eagerWork.mockRestore();
-        }
+
+        const externalTexts = probeExternalDetection({
+            conversationId: fixture.conversation.id,
+            seedSlugId: fixture.first.slugId,
+            ranking: false,
+        });
+        expect(
+            await saveWithDetection({
+                ...fixture.request,
+                newSeedOpinionList: ["New prepared seed"],
+            }),
+        ).toMatchObject({ success: true });
+        expect(externalTexts()).toHaveLength(4);
+        const content = firstRow(
+            await db
+                .select()
+                .from(conversationContentTable)
+                .where(eq(conversationContentTable.id, fixture.content.id)),
+        );
+        expect(content.sourceLanguageProvider).toBe("google_translate");
     });
 
     it("rejects a statement revision changed during external detection before committing the save", async () => {
         const fixture = await seedFixture();
-        await grantLanguageAccess();
-        let changed = false;
+
         const detector = vi
             .spyOn(contentLanguages, "resolveContentLanguageMetadata")
-            .mockImplementation(async () => {
-                if (!changed) {
-                    changed = true;
-                    const opinion = firstRow(
-                        await db
-                            .select()
-                            .from(opinionTable)
-                            .where(
-                                eq(opinionTable.slugId, fixture.first.slugId),
-                            ),
-                    );
-                    await db.transaction(async (tx) => {
-                        const revision = firstRow(
-                            await tx
-                                .insert(opinionContentTable)
-                                .values({
-                                    opinionId: opinion.id,
-                                    conversationContentId: fixture.content.id,
-                                    content: "Concurrent edit",
-                                    contentPlainText: "Concurrent edit",
-                                    isEdited: true,
-                                    editedByUserId: OWNER,
-                                })
-                                .returning(),
-                        );
-                        await tx
-                            .update(opinionTable)
-                            .set({ currentContentId: revision.id })
-                            .where(eq(opinionTable.id, opinion.id));
-                    });
-                }
-                return {
-                    sourceLanguageCode: "en",
-                    sourceRawLanguageCode: "en",
-                    sourceLanguageProvider: "google_translate",
-                    sourceLanguageConfidence: 1,
-                };
-            });
-        try {
-            expect(
-                await updateConversation({
-                    db,
-                    userId: OWNER,
-                    googleCloudCredentials,
-                    data: {
-                        ...fixture.request,
-                        conversationTitle: "Must not apply",
-                        multilingualSetting: {
-                            dynamicTranslationEnabled: true,
-                            additionalLanguageCodes: ["fr"],
-                        },
-                        seedOpinionChanges: [
-                            {
-                                action: "edit",
-                                slugId: fixture.first.slugId,
-                                sourceVersion: fixture.first.sourceVersion,
-                                content: "Prepared edit",
-                            },
-                        ],
-                    },
-                }),
-            ).toMatchObject({
-                success: false,
-                reason: "seed_opinion_change_rejected",
-                changeFailure: "version_conflict",
-            });
-            expect(
-                firstRow(
+            .mockResolvedValue(detectedEnglish)
+            .mockImplementationOnce(async () => {
+                const opinion = firstRow(
                     await db
                         .select()
-                        .from(conversationTable)
-                        .where(
-                            eq(conversationTable.id, fixture.conversation.id),
-                        ),
-                ).currentContentId,
-            ).toBe(fixture.content.id);
-        } finally {
+                        .from(opinionTable)
+                        .where(eq(opinionTable.slugId, fixture.first.slugId)),
+                );
+                await db.transaction(async (tx) => {
+                    const revision = firstRow(
+                        await tx
+                            .insert(opinionContentTable)
+                            .values({
+                                opinionId: opinion.id,
+                                conversationContentId: fixture.content.id,
+                                content: "Concurrent edit",
+                                contentPlainText: "Concurrent edit",
+                                isEdited: true,
+                                editedByUserId: OWNER,
+                            })
+                            .returning(),
+                    );
+                    await tx
+                        .update(opinionTable)
+                        .set({ currentContentId: revision.id })
+                        .where(eq(opinionTable.id, opinion.id));
+                });
+
+                return detectedEnglish;
+            });
+        onTestFinished(() => {
             detector.mockRestore();
-        }
+        });
+        expect(
+            await saveWithDetection({
+                ...fixture.request,
+                conversationTitle: "Must not apply",
+                seedOpinionChanges: [
+                    {
+                        action: "edit",
+                        slugId: fixture.first.slugId,
+                        sourceVersion: fixture.first.sourceVersion,
+                        content: "Prepared edit",
+                    },
+                ],
+            }),
+        ).toMatchObject({
+            success: false,
+            reason: "seed_opinion_change_rejected",
+            changeFailure: "version_conflict",
+        });
+        expect(
+            (await storedConversation(fixture.conversation.id))
+                .currentContentId,
+        ).toBe(fixture.content.id);
     });
 
     it("rolls back when a concurrent new statement introduces an unprepared provider input", async () => {
         const fixture = await seedFixture();
-        await grantLanguageAccess();
-        let inserted = false;
+
         const detector = vi
             .spyOn(contentLanguages, "resolveContentLanguageMetadata")
-            .mockImplementation(async () => {
-                if (!inserted) {
-                    inserted = true;
-                    await db.transaction(async (tx) => {
-                        const opinion = firstRow(
-                            await tx
-                                .insert(opinionTable)
-                                .values({
-                                    slugId: "latepaid",
-                                    authorId: OWNER,
-                                    conversationId: fixture.conversation.id,
-                                    isSeed: true,
-                                })
-                                .returning(),
-                        );
-                        const content = firstRow(
-                            await tx
-                                .insert(opinionContentTable)
-                                .values({
-                                    opinionId: opinion.id,
-                                    conversationContentId: fixture.content.id,
-                                    content: "Late unprepared statement",
-                                    contentPlainText:
-                                        "Late unprepared statement",
-                                })
-                                .returning(),
-                        );
+            .mockResolvedValue(detectedEnglish)
+            .mockImplementationOnce(async () => {
+                await db.transaction(async (tx) => {
+                    const opinion = firstRow(
                         await tx
-                            .update(opinionTable)
-                            .set({ currentContentId: content.id })
-                            .where(eq(opinionTable.id, opinion.id));
-                    });
-                }
-                return {
-                    sourceLanguageCode: "en",
-                    sourceRawLanguageCode: "en",
-                    sourceLanguageProvider: "google_translate",
-                    sourceLanguageConfidence: 1,
-                };
+                            .insert(opinionTable)
+                            .values({
+                                slugId: "latepaid",
+                                authorId: OWNER,
+                                conversationId: fixture.conversation.id,
+                                isSeed: true,
+                            })
+                            .returning(),
+                    );
+                    const content = firstRow(
+                        await tx
+                            .insert(opinionContentTable)
+                            .values({
+                                opinionId: opinion.id,
+                                conversationContentId: fixture.content.id,
+                                content: "Late unprepared statement",
+                                contentPlainText: "Late unprepared statement",
+                            })
+                            .returning(),
+                    );
+                    await tx
+                        .update(opinionTable)
+                        .set({ currentContentId: content.id })
+                        .where(eq(opinionTable.id, opinion.id));
+                });
+
+                return detectedEnglish;
             });
-        try {
-            await expect(
-                updateConversation({
-                    db,
-                    userId: OWNER,
-                    googleCloudCredentials,
-                    data: {
-                        ...fixture.request,
-                        multilingualSetting: {
-                            dynamicTranslationEnabled: true,
-                            additionalLanguageCodes: ["fr"],
-                        },
-                    },
-                }),
-            ).rejects.toMatchObject({ statusCode: 409 });
-            expect(detector).toHaveBeenCalledTimes(3);
-            expect(
-                firstRow(
-                    await db
-                        .select()
-                        .from(conversationTable)
-                        .where(
-                            eq(conversationTable.id, fixture.conversation.id),
-                        ),
-                ).dynamicTranslationEnabled,
-            ).toBe(false);
-            expect(
-                firstRow(
-                    await db
-                        .select()
-                        .from(conversationContentTable)
-                        .where(
-                            eq(conversationContentTable.id, fixture.content.id),
-                        ),
-                ).sourceLanguageProvider,
-            ).toBeNull();
-        } finally {
+        onTestFinished(() => {
             detector.mockRestore();
-        }
+        });
+        await expect(saveWithDetection(fixture.request)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        expect(detector).toHaveBeenCalledTimes(3);
+        expect(
+            (await storedConversation(fixture.conversation.id))
+                .dynamicTranslationEnabled,
+        ).toBe(false);
+        expect(
+            firstRow(
+                await db
+                    .select()
+                    .from(conversationContentTable)
+                    .where(eq(conversationContentTable.id, fixture.content.id)),
+            ).sourceLanguageProvider,
+        ).toBeNull();
     });
 
     it.each([false, true])(
@@ -2545,11 +2175,7 @@ describe("conversation seed statements", () => {
                     opinion: "Edited first seed",
                     isEdited: true,
                 });
-            const edited = await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            });
+            const edited = await readForEdit(fixture.conversation.slugId);
             expect(
                 edited.success &&
                     edited.seedOpinions.map((opinion) => opinion.content),
@@ -2668,11 +2294,7 @@ describe("conversation seed statements", () => {
             reason: "seed_opinion_change_rejected",
             changeFailure: "not_found",
         });
-        const unchanged = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const unchanged = await readForEdit(fixture.conversation.slugId);
         expect(unchanged.success && unchanged.conversationTitle).toBe(
             "Original title",
         );
@@ -2681,39 +2303,11 @@ describe("conversation seed statements", () => {
 
     it("reports voted seeds as uneditable and rejects changes atomically while allowing soft-deletion", async () => {
         const fixture = await seedFixture();
-        const opinion = firstRow(
-            await db
-                .select()
-                .from(opinionTable)
-                .where(eq(opinionTable.slugId, fixture.first.slugId)),
-        );
-        if (opinion.currentContentId === null)
-            throw new Error("Missing seed content");
-        const vote = firstRow(
-            await db
-                .insert(voteTable)
-                .values({ authorId: STRANGER, opinionId: opinion.id })
-                .returning(),
-        );
-        const content = firstRow(
-            await db
-                .insert(voteContentTable)
-                .values({
-                    voteId: vote.id,
-                    opinionContentId: opinion.currentContentId,
-                    vote: "agree",
-                })
-                .returning(),
-        );
-        await db
-            .update(voteTable)
-            .set({ currentContentId: content.id })
-            .where(eq(voteTable.id, vote.id));
-        const edit = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
+        const { vote, content } = await addAgreement({
+            slugId: fixture.first.slugId,
+            authorId: STRANGER,
         });
+        const edit = await readForEdit(fixture.conversation.slugId);
         expect(
             edit.success &&
                 edit.seedOpinions.find(
@@ -2776,7 +2370,7 @@ describe("conversation seed statements", () => {
         ).toBe(content.id);
     });
 
-    it("rolls back existing edits and deletions when later work fails", async () => {
+    it("rolls back details, additions, edits and deletions when translation scheduling fails", async () => {
         const fixture = await seedFixture();
         const failure = vi
             .spyOn(
@@ -2788,6 +2382,8 @@ describe("conversation seed statements", () => {
             await expect(
                 save({
                     ...fixture.request,
+                    conversationTitle: "Changed title",
+                    newSeedOpinionList: ["Third seed", "Fourth seed"],
                     seedOpinionChanges: [
                         {
                             action: "edit",
@@ -2806,15 +2402,23 @@ describe("conversation seed statements", () => {
         } finally {
             failure.mockRestore();
         }
-        const unchanged = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
+
+        expect(await storedConversation(fixture.conversation.id)).toMatchObject(
+            { currentContentId: fixture.content.id },
+        );
+        expect(await readForEdit(fixture.conversation.slugId)).toMatchObject({
+            success: true,
+            conversationTitle: fixture.content.title,
+            seedOpinions: [fixture.first, fixture.second],
         });
         expect(
-            unchanged.success &&
-                unchanged.seedOpinions.map((seed) => seed.content),
-        ).toEqual(["First seed", "Second seed"]);
+            await db
+                .select()
+                .from(opinionTable)
+                .where(
+                    eq(opinionTable.conversationId, fixture.conversation.id),
+                ),
+        ).toHaveLength(2);
     });
 
     it("rejects an old revision even when the statement text has returned to its original value", async () => {
@@ -2834,11 +2438,7 @@ describe("conversation seed statements", () => {
                 })
             ).success,
         ).toBe(true);
-        const changed = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const changed = await readForEdit(fixture.conversation.slugId);
         if (!changed.success) throw new Error("Missing changed fixture");
         const temporary = firstRow(changed.seedOpinions);
         expect(
@@ -2874,7 +2474,7 @@ describe("conversation seed statements", () => {
         });
     });
 
-    it("rejects a family conversion that would publish a hidden statement", async () => {
+    it("reports hidden statements as restricted and prevents edits or publication via conversion", async () => {
         const fixture = await seedFixture();
         const opinion = firstRow(
             await db
@@ -2888,34 +2488,14 @@ describe("conversation seed statements", () => {
             moderationAction: "hide",
             moderationReason: "spam",
         });
-        const target = {
-            conversationType: "prioritizing",
-            prioritizationType: "comparisons",
-            comparisonMethod: "pairwise",
-        } as const;
+
         expect(
-            await updateConversation({
-                db,
-                userId: OWNER,
-                valkey: cache,
-                data: {
-                    ...fixture.request,
-                    expectedConversationTypeConfig:
-                        fixture.request.conversationTypeConfig,
-                    conversationTypeConfig: target,
-                },
+            await save({
+                ...fixture.request,
+                expectedConversationTypeConfig: configs.polis,
+                conversationTypeConfig: configs.pairwise,
             }),
-        ).toMatchObject({
-            success: false,
-            reason: "conversation_type_fixed",
-        });
-        const stored = firstRow(
-            await db
-                .select()
-                .from(conversationTable)
-                .where(eq(conversationTable.id, fixture.conversation.id)),
-        );
-        expect(stored.conversationType).toBe("polis");
+        ).toMatchObject({ success: false, reason: "conversation_type_fixed" });
         expect(
             await db
                 .select()
@@ -2927,27 +2507,7 @@ describe("conversation seed statements", () => {
                     ),
                 ),
         ).toEqual([]);
-    });
-
-    it("reports hidden statements as restricted and rejects their edits", async () => {
-        const fixture = await seedFixture();
-        const opinion = firstRow(
-            await db
-                .select()
-                .from(opinionTable)
-                .where(eq(opinionTable.slugId, fixture.first.slugId)),
-        );
-        await db.insert(opinionModerationTable).values({
-            opinionId: opinion.id,
-            authorId: OWNER,
-            moderationAction: "hide",
-            moderationReason: "spam",
-        });
-        const editable = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const editable = await readForEdit(fixture.conversation.slugId);
         expect(
             editable.success &&
                 editable.seedOpinions.find(
@@ -3026,11 +2586,7 @@ describe("conversation seed statements", () => {
         expect(
             Dto.updateConversationRequest.safeParse({
                 ...batch,
-                conversationTypeConfig: {
-                    conversationType: "prioritizing",
-                    prioritizationType: "comparisons",
-                    comparisonMethod: "pairwise",
-                },
+                conversationTypeConfig: configs.pairwise,
             }).success,
         ).toBe(true);
     });
@@ -3053,38 +2609,15 @@ describe("conversation seed statements", () => {
                 })
             ).success,
         ).toBe(true);
-        const edited = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const edited = await readForEdit(fixture.conversation.slugId);
         expect(edited.success && firstRow(edited.seedOpinions).content).toBe(
             "<p>Safe text</p>",
         );
     });
 
-    it("bounds language-provider concurrency for existing statement edits", async () => {
-        const fixture = await seedFixture();
-        expect(
-            (
-                await save({
-                    ...fixture.request,
-                    newSeedOpinionList: [
-                        "Third",
-                        "Fourth",
-                        "Fifth",
-                        "Sixth",
-                        "Seventh",
-                    ],
-                })
-            ).success,
-        ).toBe(true);
-        const editable = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
-        if (!editable.success) throw new Error("Missing editable fixture");
+    it("resolves each seed language once with bounded concurrency on addition and edit", async () => {
+        const { request } = await createConversation();
+        const seeds = Array.from({ length: 7 }, (_, i) => `Seed ${String(i)}`);
         let active = 0;
         let maximumActive = 0;
         const detector = vi
@@ -3103,20 +2636,28 @@ describe("conversation seed statements", () => {
             });
         try {
             expect(
-                (
-                    await save({
-                        ...fixture.request,
-                        seedOpinionChanges: editable.seedOpinions.map(
-                            (opinion) => ({
-                                action: "edit",
-                                slugId: opinion.slugId,
-                                sourceVersion: opinion.sourceVersion,
-                                content: `${opinion.content} edited`,
-                            }),
-                        ),
-                    })
-                ).success,
-            ).toBe(true);
+                await save({ ...request, newSeedOpinionList: seeds }),
+            ).toMatchObject({ success: true });
+            expect(detector).toHaveBeenCalledTimes(7);
+            expect(maximumActive).toBeGreaterThan(1);
+            expect(maximumActive).toBeLessThanOrEqual(5);
+            const editable = await readForEdit(request.conversationSlugId);
+            if (!editable.success) throw new Error("Missing editable fixture");
+            detector.mockClear();
+            maximumActive = 0;
+            expect(
+                await save({
+                    ...request,
+                    seedOpinionChanges: editable.seedOpinions.map(
+                        ({ slugId, sourceVersion, content }) => ({
+                            action: "edit",
+                            slugId,
+                            sourceVersion,
+                            content: `${content} edited`,
+                        }),
+                    ),
+                }),
+            ).toMatchObject({ success: true });
             expect(detector).toHaveBeenCalledTimes(7);
             expect(maximumActive).toBeGreaterThan(1);
             expect(maximumActive).toBeLessThanOrEqual(5);
@@ -3127,17 +2668,13 @@ describe("conversation seed statements", () => {
 
     it("rejects the entire save when a buffered vote exists before staging an edit", async () => {
         const fixture = await seedFixture();
-        const hasBlockingVotes = vi.fn().mockResolvedValueOnce(true);
+        const voteBuffer = createVoteBuffer();
+        voteBuffer.hasBlockingVotes.mockResolvedValueOnce(true);
         expect(
             await updateConversation({
                 db,
                 userId: OWNER,
-                voteBuffer: {
-                    hasBlockingVotes,
-                    add: vi.fn(),
-                    flush: vi.fn(),
-                    shutdown: vi.fn(),
-                },
+                voteBuffer,
                 data: {
                     ...fixture.request,
                     conversationTitle: "Must not apply",
@@ -3161,11 +2698,7 @@ describe("conversation seed statements", () => {
             reason: "seed_opinion_change_rejected",
             changeFailure: "has_votes",
         });
-        const unchanged = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const unchanged = await readForEdit(fixture.conversation.slugId);
         expect(unchanged.success && unchanged.conversationTitle).toBe(
             "Original title",
         );
@@ -3190,12 +2723,7 @@ describe("conversation seed statements", () => {
                 contentPlainText: "Proposal\n\nOld details",
             })
             .where(eq(rankingItemContentTable.publicId, sourceVersion));
-        const read = () =>
-            getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            });
+        const read = () => readForEdit(fixture.conversation.slugId);
         const edit = (content: string) =>
             save({
                 ...fixture.request,
@@ -3273,11 +2801,7 @@ describe("conversation seed statements", () => {
             worstSlugId: fixture.second.slugId,
             candidateSet: [fixture.first.slugId, fixture.second.slugId],
         });
-        const edit = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: fixture.conversation.slugId,
-        });
+        const edit = await readForEdit(fixture.conversation.slugId);
         expect(
             edit.success &&
                 edit.seedOpinions.every((seed) => !seed.editing.allowed),
@@ -3304,11 +2828,9 @@ describe("conversation seed statements", () => {
             .set({ isDeleted: true })
             .where(eq(userTable.id, STRANGER));
         try {
-            const afterDeletion = await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: fixture.conversation.slugId,
-            });
+            const afterDeletion = await readForEdit(
+                fixture.conversation.slugId,
+            );
             expect(
                 afterDeletion.success &&
                     afterDeletion.seedOpinions.every(
@@ -3347,12 +2869,7 @@ describe("conversation seed statements", () => {
                 .success,
         ).toBe(true);
         expect(
-            firstRow(
-                await db
-                    .select()
-                    .from(conversationTable)
-                    .where(eq(conversationTable.id, conversation.id)),
-            ).currentContentId,
+            (await storedConversation(conversation.id)).currentContentId,
         ).toBe(content.id);
         expect(
             firstRow(
@@ -3367,66 +2884,6 @@ describe("conversation seed statements", () => {
                     ),
             ).count,
         ).toBe(1);
-    });
-
-    it("resolves each seed language once with bounded provider concurrency", async () => {
-        const { request } = await createConversation();
-        let active = 0;
-        let maximumActive = 0;
-        const detector = vi
-            .spyOn(contentLanguages, "resolveContentLanguageMetadata")
-            .mockImplementation(async () => {
-                active += 1;
-                maximumActive = Math.max(active, maximumActive);
-                await new Promise((resolve) => setTimeout(resolve, 5));
-                active -= 1;
-                return {
-                    sourceLanguageCode: "en",
-                    sourceRawLanguageCode: "en",
-                    sourceLanguageProvider: "lingua",
-                    sourceLanguageConfidence: 1,
-                };
-            });
-        try {
-            expect(
-                (
-                    await save({
-                        ...request,
-                        newSeedOpinionList: Array.from(
-                            { length: 7 },
-                            (_, index) => `Seed ${index}`,
-                        ),
-                    })
-                ).success,
-            ).toBe(true);
-            expect(detector).toHaveBeenCalledTimes(7);
-            expect(maximumActive).toBeGreaterThan(1);
-            expect(maximumActive).toBeLessThanOrEqual(5);
-        } finally {
-            detector.mockRestore();
-        }
-    });
-
-    it("uses the same content-edit entitlement policy for displaying and adding seed statements", async () => {
-        const { request, conversation } = await createConversation();
-        await db
-            .update(conversationTable)
-            .set({ requiresEventTicket: "devconnect-2025" })
-            .where(eq(conversationTable.id, conversation.id));
-        const editable = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: conversation.slugId,
-        });
-        expect(editable.success && editable.canAddSeedOpinions).toBe(true);
-        expect(
-            (
-                await save({
-                    ...request,
-                    newSeedOpinionList: ["Facilitator seed"],
-                })
-            ).success,
-        ).toBe(true);
     });
 
     it("saves details without requiring new statements and rejects empty additions atomically", async () => {
@@ -3470,14 +2927,8 @@ describe("conversation seed statements", () => {
 
     it("returns the committed statement when its automatic agreement cannot be queued", async () => {
         const original = await createConversation();
-        const voteBuffer: VoteBuffer = {
-            add: vi.fn(async () => {
-                throw new Error("Cache unavailable");
-            }),
-            hasBlockingVotes: vi.fn(async () => false),
-            flush: vi.fn(async () => {}),
-            shutdown: vi.fn(async () => {}),
-        };
+        const voteBuffer = createVoteBuffer();
+        voteBuffer.add.mockRejectedValue(new Error("Cache unavailable"));
         const result = await postNewOpinion({
             db,
             normalizedContent: {
@@ -3523,86 +2974,39 @@ describe("conversation seed statements", () => {
                 conversationAuthorId: OWNER,
             },
         });
-        if (!oldSeed.success) throw new Error("Failed to create fixture seed");
-        const opinion = firstRow(
-            await db
-                .select()
-                .from(opinionTable)
-                .where(eq(opinionTable.slugId, oldSeed.opinionSlugId)),
-        );
-        if (opinion.currentContentId === null)
-            throw new Error("Missing seed content");
-        const vote = firstRow(
-            await db
-                .insert(voteTable)
-                .values({ authorId: OWNER, opinionId: opinion.id })
-                .returning(),
-        );
-        const voteContent = firstRow(
-            await db
-                .insert(voteContentTable)
-                .values({
-                    voteId: vote.id,
-                    opinionContentId: opinion.currentContentId,
-                    vote: "agree",
-                })
-                .returning(),
-        );
-        await db
-            .update(voteTable)
-            .set({ currentContentId: voteContent.id })
-            .where(eq(voteTable.id, vote.id));
-
+        const { opinion, vote, content } = await addAgreement({
+            slugId: oldSeed.opinionSlugId,
+            authorId: OWNER,
+        });
         const result = await save({
             ...original.request,
             newSeedOpinionList: ["<p>New <strong>seed</strong></p>"],
         });
-        expect(result.success).toBe(true);
-        expect(result.success && result.addedOpinions?.at(0)?.numAgrees).toBe(
-            0,
-        );
-        expect(
-            firstRow(
-                await db
-                    .select()
-                    .from(opinionTable)
-                    .where(eq(opinionTable.id, opinion.id)),
-            ),
-        ).toEqual(opinion);
-        expect(
-            firstRow(
-                await db
-                    .select()
-                    .from(voteTable)
-                    .where(eq(voteTable.id, vote.id)),
-            ).currentContentId,
-        ).toBe(voteContent.id);
-        expect(
-            firstRow(
-                await db
-                    .select({ count: count() })
-                    .from(voteTable)
-                    .where(eq(voteTable.opinionId, opinion.id)),
-            ).count,
-        ).toBe(1);
-        const edit = await getConversationForEdit({
-            db,
-            userId: OWNER,
-            conversationSlugId: original.conversation.slugId,
+
+        expect(result).toMatchObject({
+            success: true,
+            addedOpinions: [{ numAgrees: 0 }],
         });
         expect(
-            edit.success && edit.seedOpinions.map((seed) => seed.content),
-        ).toEqual(["<p>Existing seed</p>", "<p>New <strong>seed</strong></p>"]);
+            await db
+                .select()
+                .from(opinionTable)
+                .where(eq(opinionTable.id, opinion.id)),
+        ).toEqual([opinion]);
         expect(
-            firstRow(
-                await db
-                    .select()
-                    .from(opinionContentTable)
-                    .where(
-                        eq(opinionContentTable.id, opinion.currentContentId),
-                    ),
-            ).content,
-        ).toBe("<p>Existing seed</p>");
+            await db
+                .select()
+                .from(voteTable)
+                .where(eq(voteTable.opinionId, opinion.id)),
+        ).toMatchObject([{ id: vote.id, currentContentId: content.id }]);
+        expect(await readForEdit(original.conversation.slugId)).toMatchObject({
+            success: true,
+            canAddSeedOpinions: true,
+            seedOpinions: [
+                { content: "<p>Existing seed</p>" },
+                { content: "<p>New <strong>seed</strong></p>" },
+            ],
+        });
     });
 
     it("rejects duplicate concurrent saves without inserting twice", async () => {
@@ -3626,43 +3030,6 @@ describe("conversation seed statements", () => {
         ).toBe(1);
     });
 
-    it("rolls back details and every new statement when later work fails", async () => {
-        const { request, conversation, content } = await createConversation();
-        const translationFailure = vi
-            .spyOn(
-                translations,
-                "createEagerContentTranslationWorkForKnownConversation",
-            )
-            .mockRejectedValueOnce(new Error("translation unavailable"));
-        try {
-            await expect(
-                save({
-                    ...request,
-                    conversationTitle: "Changed title",
-                    newSeedOpinionList: ["First seed", "Second seed"],
-                }),
-            ).rejects.toThrow("translation unavailable");
-        } finally {
-            translationFailure.mockRestore();
-        }
-        expect(
-            firstRow(
-                await db
-                    .select()
-                    .from(conversationTable)
-                    .where(eq(conversationTable.id, conversation.id)),
-            ).currentContentId,
-        ).toBe(content.id);
-        expect(
-            firstRow(
-                await db
-                    .select({ count: count() })
-                    .from(opinionTable)
-                    .where(eq(opinionTable.conversationId, conversation.id)),
-            ).count,
-        ).toBe(0);
-    });
-
     it("allows additions to closed conversations without reopening them", async () => {
         const { request, conversation } = await createConversation({
             closed: true,
@@ -3675,14 +3042,143 @@ describe("conversation seed statements", () => {
                 })
             ).success,
         ).toBe(true);
-        expect(
-            firstRow(
-                await db
-                    .select()
-                    .from(conversationTable)
-                    .where(eq(conversationTable.id, conversation.id)),
-            ).isClosed,
-        ).toBe(true);
+        expect((await storedConversation(conversation.id)).isClosed).toBe(true);
+    });
+
+    it("confirms only the original published save after another edit and rolls back a reused receipt", async () => {
+        const { conversation, content } = await createConversation();
+        const scope = { db, userId: OWNER };
+        const conversationSlugId = conversation.slugId;
+        const first = randomUUID();
+        const legacy = randomUUID();
+        await db.insert(mappingSetupSaveTable).values({
+            saveId: legacy,
+            conversationId: conversation.id,
+            userId: OWNER,
+        });
+        const confirm = (saveId: string) =>
+            confirmPublishedMappingSetup({
+                ...scope,
+                request: { conversationSlugId, saveId },
+            });
+        const rename = ({
+            saveId,
+            title,
+            version = content.publicId,
+        }: {
+            saveId: string;
+            title: string;
+            version?: string;
+        }) =>
+            savePublishedMappingSetup({
+                ...scope,
+                voteBuffer: undefined,
+                valkey: undefined,
+                scheduleTranslations: vi.fn(),
+                request: {
+                    conversationSlugId,
+                    saveId,
+                    conversationTitle: title,
+                    description: {
+                        expectedSourceVersion: version,
+                        conversationBody: content.body,
+                    },
+                },
+            });
+        expect(await confirm(first)).toEqual({ saved: false });
+        expect(await confirm(legacy)).toEqual({ saved: true });
+        await expect(
+            rename({ saveId: legacy, title: "Duplicate" }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        await rename({ saveId: first, title: "First edit" });
+        const stale = randomUUID();
+        await expect(
+            rename({ saveId: stale, title: "Stale edit" }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        const { version } = firstRow(
+            await db
+                .select({ version: conversationContentTable.publicId })
+                .from(conversationTable)
+                .innerJoin(
+                    conversationContentTable,
+                    eq(conversationContentTable.id, conversationTable.currentContentId),
+                )
+                .where(eq(conversationTable.id, conversation.id)),
+        );
+        await expect(
+            rename({ saveId: first, title: "Reused ID", version }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        await rename({ saveId: randomUUID(), title: "Later edit", version });
+        expect(await confirm(stale)).toEqual({ saved: false });
+        expect(await confirm(first)).toEqual({ saved: true });
+        expect(await readForEdit(conversationSlugId)).toMatchObject({
+            conversationTitle: "Later edit",
+        });
+    });
+
+    it("rejects a published Setup batch containing a closed addition without saving its title", async () => {
+        const { conversation, content } = await createConversation({ closed: true });
+        await expect(
+            savePublishedMappingSetup({
+                db,
+                userId: OWNER,
+                voteBuffer: undefined,
+                valkey: undefined,
+                scheduleTranslations: vi.fn(),
+                request: {
+                    conversationSlugId: conversation.slugId,
+                    saveId: randomUUID(),
+                    conversationTitle: "Staged replacement",
+                    description: {
+                        expectedSourceVersion: content.publicId,
+                        conversationBody: content.body,
+                    },
+                    newSeedOpinionList: ["Needs reopening"],
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        const editable = await readForEdit(conversation.slugId);
+        expect(editable).toMatchObject({
+            success: true,
+            conversationTitle: "Original title",
+            seedOpinions: [],
+        });
+    });
+
+    it("withholds published seed suggestions when the Mapping closes during generation", async () => {
+        const { conversation, content } = await createConversation();
+        const suggestions = createPublishedMappingSeedSuggestionService({
+            db,
+            suggestions: {
+                async generate() {
+                    await db
+                        .update(conversationTable)
+                        .set({ isClosed: true })
+                        .where(eq(conversationTable.id, conversation.id));
+                    return {
+                        success: true,
+                        response: {
+                            generationId: randomUUID(),
+                            confident: false,
+                            tip: "Add detail to the description",
+                        },
+                    };
+                },
+                recordAcceptance: vi.fn(),
+            },
+        });
+        await expect(
+            suggestions.generate({
+                userId: OWNER,
+                request: {
+                    conversationSlugId: conversation.slugId,
+                    expectedSourceVersion: content.publicId,
+                    existingStatements: [],
+                },
+                turnstileToken: undefined,
+                signal: new AbortController().signal,
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
     });
 
     it("enforces editor permissions and locking", async () => {
@@ -3708,7 +3204,7 @@ describe("conversation seed statements", () => {
 
     it("retains an oversized GitHub issue and its version on sync replay", async () => {
         const { conversation } = await createConversation({
-            ranking: true,
+            method: "bws",
             sourceManaged: true,
         });
         const sync = (body: string) =>
@@ -3717,28 +3213,25 @@ describe("conversation seed statements", () => {
                 conversationSlugId: conversation.slugId,
                 requestingUserId: OWNER,
                 githubClient: {
-                    listIssues: async () => [
-                        {
-                            number: 1,
-                            title: "Roadmap & \u202Escope",
-                            body,
-                            state: "open",
-                            stateReason: null,
-                            htmlUrl:
-                                "https://github.com/test/repository/issues/1",
-                            labels: ["priority"],
-                            assignees: [],
-                            milestone: null,
-                        },
-                    ],
+                    listIssues: () =>
+                        Promise.resolve([
+                            {
+                                number: 1,
+                                title: "Roadmap & \u202Escope",
+                                body,
+                                state: "open",
+                                stateReason: null,
+                                htmlUrl:
+                                    "https://github.com/test/repository/issues/1",
+                                labels: ["priority"],
+                                assignees: [],
+                                milestone: null,
+                            },
+                        ]),
                 },
             });
         const read = async () => {
-            const edit = await getConversationForEdit({
-                db,
-                userId: OWNER,
-                conversationSlugId: conversation.slugId,
-            });
+            const edit = await readForEdit(conversation.slugId);
             if (!edit.success) throw new Error("Missing GitHub fixture");
             return firstRow(edit.seedOpinions);
         };
@@ -3757,26 +3250,8 @@ describe("conversation seed statements", () => {
         expect(updated.content).toContain("Changed details");
     });
 
-    it("adds manual ranking seeds and preserves source-managed lists", async () => {
-        const manual = await createConversation({ ranking: true });
-        expect(
-            (
-                await save({
-                    ...manual.request,
-                    newSeedOpinionList: ["First item", "Second item"],
-                })
-            ).success,
-        ).toBe(true);
-        expect(
-            firstRow(
-                await db
-                    .select()
-                    .from(rankingConversationConfigTable)
-                    .where(
-                        eq(rankingConversationConfigTable.id, manual.config.id),
-                    ),
-            ).itemCount,
-        ).toBe(2);
+    it("marks manual ranking additions as seeds and protects source-managed lists", async () => {
+        const manual = await seedFixture({ ranking: true });
         expect(
             await db
                 .select({ isSeed: rankingItemTable.isSeed })
@@ -3786,7 +3261,7 @@ describe("conversation seed statements", () => {
                 ),
         ).toEqual([{ isSeed: true }, { isSeed: true }]);
         const linked = await createConversation({
-            ranking: true,
+            method: "bws",
             sourceManaged: true,
         });
         expect(

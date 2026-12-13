@@ -1,6 +1,5 @@
 import {
     createConversationEmailUpdateService as createCoreService,
-    listAuthorizedConversations as listAuthorizedCoreConversations,
     type AuthoringRequest,
 } from "../src/service/conversationEmailUpdate.js";
 import {
@@ -102,16 +101,3 @@ export function createConversationEmailUpdateService(
 export type ConversationEmailUpdateService = ReturnType<
     typeof createConversationEmailUpdateService
 >;
-
-export async function listAuthorizedConversations(
-    params: Omit<
-        Parameters<typeof listAuthorizedCoreConversations>[0],
-        "organizationIds"
-    >,
-) {
-    const actor = await getConversationEmailUpdateActor({
-        db: params.db,
-        userId: params.userId,
-    });
-    return await listAuthorizedCoreConversations({ ...params, ...actor });
-}

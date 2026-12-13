@@ -286,6 +286,7 @@ export async function createExerciseDatabase({
     close: () => Promise<void>;
 }> {
     const client = postgres(environment.CONNECTION_STRING, {
+        connection: { TimeZone: "UTC" },
         connect_timeout: 10,
         max: 10,
     });

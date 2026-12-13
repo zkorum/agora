@@ -21,6 +21,7 @@ const organizationOriginSchema = z.object({
     "membership",
     "members",
     "profile",
+    "organization-settings",
     "notifications",
     "review",
     "home",
@@ -39,6 +40,7 @@ const backLabels = {
   membership: m.org_view,
   members: m.org_members,
   profile: m.org_profile,
+  "organization-settings": m.org_settings,
   notifications: m.app_nav_notifications,
   review: m.org_review,
   home: m.nav_home,
@@ -58,6 +60,15 @@ export function organizationOriginFor({
   return { href, source };
 }
 
+export function previousScreenState(route: RouteId | null): App.PageState {
+  return {
+    previousScreen: organizationOriginFor({
+      url: location,
+      source: organizationSource(route),
+    }),
+  };
+}
+
 export function isSameTabClick(event: MouseEvent) {
   return (
     !event.defaultPrevented &&
@@ -72,9 +83,11 @@ export function isSameTabClick(event: MouseEvent) {
 export function organizationBackLink({
   origin: savedOrigin,
   replace,
+  observedPush = false,
 }: {
   origin: OrganizationOrigin | undefined;
   replace: (href: string) => Promise<void>;
+  observedPush?: boolean;
 }) {
   if (!browser || !savedOrigin) return;
   const origin = organizationOriginSchema.safeParse(savedOrigin);
@@ -83,7 +96,7 @@ export function organizationBackLink({
   const href = location.origin + origin.data.href;
   const canGoBack = previousWorkspaceEntryMatches({
     matches: (url) => url.href === href,
-    fallback: false,
+    fallback: observedPush,
   });
   // A restored tab can keep the origin but lose the corresponding history
   // entry. Without the Navigation API, return to its URL without jumping blind.
@@ -139,15 +152,19 @@ export function privateOrganizationEntry(
 
 const organizationBackSources = new Map<RouteId, OrganizationOrigin["source"]>([
   ["/(agora)/history", "history"],
-  ["/(agora)/projects", "projects"],
-  ["/(agora)/project/[projectSlug]", "project"],
+  ["/(agora)/manage", "projects"],
   ["/(agora)/home", "home"],
   ["/(agora)/notifications", "notifications"],
   ["/(agora)/organizations", "organizations"],
   ["/(agora)/organizations/[organizationSlug]", "membership"],
   ["/(agora)/organizations/[organizationSlug]/members", "members"],
   ["/(agora)/organizations/[organizationSlug]/profile", "profile"],
+  [
+    "/(agora)/organizations/[organizationSlug]/settings",
+    "organization-settings",
+  ],
   ["/(agora)/invitations/[invitationId]", "review"],
+  ["/(agora)/invitations/project-ownership/[offerId]", "review"],
 ]);
 
 export function organizationSource(
@@ -155,6 +172,7 @@ export function organizationSource(
 ): OrganizationOrigin["source"] {
   if (!route) return "other";
   if (route.startsWith("/(agora)/explore")) return "explore";
+  if (route.startsWith("/(agora)/manage/project/")) return "project";
   return organizationBackSources.get(route) ?? "other";
 }
 
@@ -165,13 +183,15 @@ export function organizationParentLink({
   label,
   origin,
   replace,
+  observedPush,
 }: {
   href: string;
   label: string;
   origin: OrganizationOrigin | undefined;
   replace: (href: string) => Promise<void>;
+  observedPush?: boolean;
 }) {
-  const previous = organizationBackLink({ origin, replace });
+  const previous = organizationBackLink({ origin, replace, observedPush });
   if (previous) return previous;
   const follow = () => replace(href);
   return { href, label, destination: label, follow };

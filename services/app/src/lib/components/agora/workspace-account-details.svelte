@@ -1,70 +1,76 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
+  import type { AccountCredential } from "#lib/api/account-credential.js";
+  import { hasHttpStatus } from "#lib/api/api-request-error.js";
+  import { phonePolicyOptions } from "#lib/api/phone-sign-in.js";
+  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { AccountAction } from "$logic/agora/account-settings-url.js";
-  import type { WorkspaceUser } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
-  import SixDigitInput from "$ui/shared/six-digit-input.svelte";
 
-  import {
-    MAX_LENGTH_USERNAME,
-    MIN_LENGTH_USERNAME,
-  } from "../../../../../shared/src/shared.js";
-  import {
-    normalizeEmail,
-    zodEmail,
-  } from "../../../../../shared/src/types/zod-email.js";
+  import AccountCredentialForm from "./account-credential-form.svelte";
+  import AccountUsernameForm from "./account-username-form.svelte";
+  import type { AccountSettingsUser } from "./view-types.js";
 
   let {
     account,
+    dir,
     action,
     href,
     onback,
   }: {
-    account: WorkspaceUser;
+    account: AccountSettingsUser;
+    dir: "ltr" | "rtl";
     action: AccountAction | undefined;
     href: (action: AccountAction) => string;
-    onback: () => void;
+    onback: (fromCode?: boolean) => void;
   } = $props();
-  const id = $props.id();
-  const edits = $derived(account.previewActions);
-  let username = $derived(account.username ?? "");
-  let email = $state("");
-  let verification = $state<string>();
-  let code = $state("");
-  let error = $state("");
-  async function requestCode(address: string) {
-    verification = address;
-    error = "";
-    await tick();
-    document.getElementById(`${id}-code`)?.focus();
+  const queryClient = useQueryClient();
+  const policy = createQuery(() =>
+    phonePolicyOptions({ client: account.settingsClient }),
+  );
+  const countries = $derived(
+    policy.data?.mode === "enabled"
+      ? policy.data.countryPolicy.registrationCountries
+      : [],
+  );
+  const contacts = createQuery(() => {
+    const read = account.readContacts;
+    return {
+      queryKey: ["account-contacts", account.userId],
+      queryFn: ({ signal }) => read(signal),
+      ...safeReadRetry,
+      staleTime: 30_000,
+      gcTime: 60_000,
+    };
+  });
+  const contactDetails = $derived(
+    hasHttpStatus(contacts.error, 401) || hasHttpStatus(contacts.error, 403)
+      ? undefined
+      : contacts.data,
+  );
+  let credentialForm = $state<{ backFromCode(): boolean }>();
+  export function backFromCode() {
+    return credentialForm?.backFromCode() ?? false;
   }
-  function verify(event: SubmitEvent) {
-    event.preventDefault();
-    if (!edits || !verification || !/^[0-9]{6}$/.test(code)) return;
-    const saved = edits.addEmail(verification);
-    if (saved) onback();
-    else error = m.auth_request_error();
-  }
-  function saveUsername(event: SubmitEvent) {
-    event.preventDefault();
-    const outcome = edits?.changeUsername(username);
-    if (outcome === "saved") onback();
-    else
-      error =
-        outcome === "taken"
-          ? m.auth_username_taken()
-          : m.settings_username_rules();
+  function attached(target: AccountCredential) {
+    const key = ["account-contacts", account.userId];
+    void queryClient.cancelQueries({ queryKey: key });
+    const saved =
+      target.method === "email"
+        ? { email: target.email }
+        : {
+            maskedPhone: `+${target.phone.defaultCallingCode} ******${target.phone.phoneNumber.slice(-2)}`,
+          };
+    queryClient.setQueryData(key, { ...contactDetails, ...saved });
+    void queryClient.invalidateQueries({ queryKey: key });
+    if (target.method === "email")
+      void queryClient.invalidateQueries({
+        queryKey: ["email-settings", account.userId],
+      });
   }
 </script>
-
-{#snippet cancel()}
-  <Button variant="neutral" size="control" onclick={onback}
-    >{m.project_create_cancel()}</Button
-  >
-{/snippet}
 
 {#snippet detail(
   label: string,
@@ -93,7 +99,7 @@
       {#if value}<bdi class="text-base wrap-anywhere text-ink-dark select-text"
           >{value}</bdi
         >{/if}
-      {#if enabled && edits}<Button
+      {#if enabled}<Button
           href={href(edit)}
           data-account-action={edit}
           variant="neutral"
@@ -104,90 +110,20 @@
   </div>
 {/snippet}
 
-{#if edits && action === "username"}
-  <form class="grid gap-4" onsubmit={saveUsername}>
-    <Field
-      label={m.settings_username()}
-      labelSize="base"
-      bind:value={username}
-      error={error || undefined}
-      hint={m.settings_username_rules()}
-      inputProps={{
-        autocomplete: "username",
-        autocapitalize: "none",
-        spellcheck: false,
-        required: true,
-        minlength: MIN_LENGTH_USERNAME,
-        maxlength: MAX_LENGTH_USERNAME,
-        pattern: "[a-z0-9_]+",
-        oninput: () => {
-          error = "";
-        },
-      }}
-    />
-    <div class="flex flex-wrap justify-end gap-2">
-      {@render cancel()}
-      <Button
-        variant="solid"
-        size="control"
-        type="submit"
-        disabled={!username || username === account.username}
-        >{m.conversation_settings_save()}</Button
-      >
-    </div>
-  </form>
-{:else if edits && action === "add-email" && !account.email}
-  {#if verification}
-    <form class="grid gap-4" onsubmit={verify}>
-      <SixDigitInput
-        inputId={`${id}-code`}
-        label={m.auth_code_label()}
-        bind:value={code}
-        autocomplete="off"
-        required
-      />
-      {#if error}<p role="alert">{error}</p>{/if}
-      <div class="flex flex-wrap justify-end gap-2">
-        {@render cancel()}
-        <Button
-          type="submit"
-          variant="solid"
-          size="control"
-          disabled={code.length !== 6}>{m.auth_confirm()}</Button
-        >
-      </div>
-    </form>
-  {:else}
-    <form
-      class="grid gap-4"
-      onsubmit={(event) => {
-        event.preventDefault();
-        const result = zodEmail.safeParse(normalizeEmail(email));
-        if (result.success) void requestCode(result.data);
-        else error = m.auth_request_error();
-      }}
-    >
-      <Field
-        label={m.auth_email()}
-        bind:value={email}
-        error={error || undefined}
-        inputProps={{
-          type: "email",
-          required: true,
-          autocomplete: "off",
-          dir: "ltr",
-          oninput: () => (error = ""),
-        }}
-      />
-      <div class="flex flex-wrap justify-end gap-2"
-        >{@render cancel()}<Button type="submit" variant="solid" size="control"
-          >{m.auth_continue()}</Button
-        ></div
-      >
-    </form>
-  {/if}
+{#if action === "username" && account.username}
+  <AccountUsernameForm {account} initial={account.username} {onback} />
+{:else if contactDetails && ((action === "add-email" && !contactDetails.email) || (action === "add-phone" && !contactDetails.maskedPhone && countries.length))}
+  {#key action}<AccountCredentialForm
+      bind:this={credentialForm}
+      {account}
+      {dir}
+      {countries}
+      method={action === "add-email" ? "email" : "phone"}
+      onreturn={onback}
+      onattached={attached}
+    />{/key}
 {:else}
-  <dl class="divide-y divide-sky-lighter">
+  <dl class="divide-y divide-sky-lighter" aria-busy={contacts.isLoading}>
     {@render detail(
       m.settings_username(),
       account.username,
@@ -195,21 +131,61 @@
       !!account.username,
       m.settings_change_username(),
     )}
-    {#if account.email !== undefined || edits}{@render detail(
+    {#if contactDetails}{@render detail(
         m.email_label(),
-        account.email,
+        contactDetails.email,
         "add-email",
-        !account.email,
+        !contactDetails.email,
         m.notification_add_email(),
       )}{/if}
-    {#if account.maskedPhone !== undefined || edits?.phoneCountries.length}{@render detail(
+    {#if contactDetails && (contactDetails.maskedPhone !== undefined || countries.length)}{@render detail(
         m.auth_phone(),
-        account.maskedPhone,
+        contactDetails.maskedPhone,
         "add-phone",
-        !account.maskedPhone,
+        !contactDetails.maskedPhone,
         m.settings_add_phone(),
       )}{/if}
   </dl>
+  <Button
+    href={href("sessions")}
+    data-account-action="sessions"
+    variant="unstyled"
+    class="
+      flex min-h-12 w-full items-center justify-between gap-3 border-t
+      border-sky-lighter py-4 text-start text-base font-semibold text-ink-dark
+      hover:text-primary-base
+    "
+  >
+    {m.sessions_title()}
+    <span
+      class="
+        icon-[lucide--chevron-right] size-5
+        rtl:rotate-180
+      "
+      aria-hidden="true"
+    ></span>
+  </Button>
+  {#if contacts.isLoading || (!contactDetails?.maskedPhone && policy.isLoading)}
+    <p role="status">{m.selector_loading()}</p>
+  {/if}
+  {#if !contactDetails?.maskedPhone && policy.isError}
+    <p role="status">{m.auth_request_error()}</p>
+    <Button
+      variant="neutral"
+      size="control"
+      onclick={() => void policy.refetch()}>{m.auth_retry()}</Button
+    >
+  {/if}
+  {#if contacts.isError}
+    <p role="status">{m.auth_request_error()}</p>
+    <Button
+      variant="neutral"
+      size="control"
+      class="self-start"
+      disabled={contacts.isFetching}
+      onclick={() => void contacts.refetch()}>{m.auth_retry()}</Button
+    >
+  {/if}
   {#if !account.username}
     {#if account.retryUsername}
       <p role="status">{m.auth_request_error()}</p>

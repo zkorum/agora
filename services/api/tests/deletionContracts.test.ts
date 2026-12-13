@@ -6,12 +6,18 @@ import { pushSchema } from "drizzle-kit/api-postgres";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
+import { createTestPostgres } from "./testPostgres.js";
+import {
+    englishPreferences,
+    seedAnalysisFrame,
+    seedOpinionGroupSpecs,
+} from "./fixtures/analysisSnapshot.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/shared-backend/schema.js";
+import { purgingAccount } from "./fixtures/purgingAccount.js";
 import { unlinkAccountRetainedContributions } from "../src/shared-backend/deletionIdentity.js";
-import { getAccountLifecycle } from "../src/shared-backend/accountLifecycle.js";
+import { beginAccountPurge } from "../src/shared-backend/accountLifecycle.js";
 import { retirePurgingAccountDeviceKeys } from "../src/shared-backend/deviceRetirement.js";
 import { unlinkAccountSharedProvenance } from "../src/shared-backend/deletionProvenance.js";
 import {
@@ -21,8 +27,16 @@ import {
 import { fetchAnalysisFrameOpinionListByFrameKey } from "../src/service/comment.js";
 import {
     queueSourceInvalidationEvent,
+    queueOpinionVoteCountsUpdatedEvent,
+    queueConversationCommentStatsUpdatedEventsForViewSnapshots,
+    fetchConversationAnalysisUpdatedEventForLatestViewSnapshot,
+    fetchConversationRealtimeEventsAfterId,
+    fetchRealtimeSubscriptionReplay,
     fetchRealtimeTopicEventsAfterId,
 } from "../src/service/realtimeEventOutbox.js";
+import { fetchConversationDisplayCountsByConversationId } from "../src/service/conversationDisplayCounts.js";
+import { manageMappingResultsVisibility } from "../src/service/communityResultsVisibility.js";
+import { readMappingReport } from "../src/service/mappingReport.js";
 import {
     initializeRealtimeDispatch,
     fetchDeliveredEventUpperBound,
@@ -45,26 +59,14 @@ function first<T>(rows: T[]): T {
 }
 
 describe("purge-safe identity and source contracts", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        const connection = {
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            user: "postgres",
-            password: "postgres",
-        };
-        client = postgres(connection);
+        const { client: sqlClient, connection } = await pg.start({
+            onnotice: () => undefined,
+        });
+        client = sqlClient;
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
@@ -76,46 +78,26 @@ describe("purge-safe identity and source contracts", () => {
         } finally {
             await pool.end();
         }
-        await client.unsafe(
-            readFileSync(
-                new URL(
-                    "../scripts/prepare-participant-unlink-contract.sql",
-                    import.meta.url,
+        for (const contract of [
+            "participant-unlink",
+            "device-retirement",
+            "retained-participant-eligibility",
+            "ranking-account-source",
+        ]) {
+            await client.unsafe(
+                readFileSync(
+                    new URL(
+                        `../scripts/prepare-${contract}-contract.sql`,
+                        import.meta.url,
+                    ),
+                    "utf8",
                 ),
-                "utf8",
-            ),
-        );
-        await client.unsafe(
-            readFileSync(
-                new URL(
-                    "../scripts/prepare-device-retirement-contract.sql",
-                    import.meta.url,
-                ),
-                "utf8",
-            ),
-        );
+            );
+        }
         await client.unsafe(`
             CREATE TRIGGER vote_bind_conversation_participant BEFORE INSERT OR UPDATE OF author_id, opinion_id, participant_id ON vote FOR EACH ROW EXECUTE FUNCTION bind_conversation_participant();
             CREATE TRIGGER opinion_group_user_bind_conversation_participant BEFORE INSERT OR UPDATE OF user_id, candidate_id, participant_id ON opinion_group_user FOR EACH ROW EXECUTE FUNCTION bind_conversation_participant();
         `);
-        await client.unsafe(
-            readFileSync(
-                new URL(
-                    "../scripts/prepare-retained-participant-eligibility-contract.sql",
-                    import.meta.url,
-                ),
-                "utf8",
-            ),
-        );
-        await client.unsafe(
-            readFileSync(
-                new URL(
-                    "../scripts/prepare-ranking-account-source-contract.sql",
-                    import.meta.url,
-                ),
-                "utf8",
-            ),
-        );
     }, 120_000);
     beforeEach(async () => {
         const tables = Object.values(schema)
@@ -125,207 +107,102 @@ describe("purge-safe identity and source contracts", () => {
             `TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`,
         );
     });
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    });
+    afterAll(pg.stop);
+
+    async function seedUsers() {
+        const owner = { id: randomUUID(), username: "first" };
+        const other = { id: randomUUID(), username: "second" };
+        await db.insert(schema.userTable).values([owner, other]);
+        return { owner, other };
+    }
+
+    async function seedProject() {
+        const { owner, other } = await seedUsers();
+        const [project] = await db
+            .insert(schema.projectTable)
+            .values({
+                slug: "purge-contract",
+                title: "Project",
+                directoryVisibility: "listed",
+            })
+            .returning();
+        return { owner, other, project };
+    }
 
     async function seed() {
-        const users = await db
-            .insert(schema.userTable)
-            .values([
-                { id: randomUUID(), username: "first" },
-                { id: randomUUID(), username: "second" },
-            ])
+        const { owner, other } = await seedUsers();
+        const {
+            project,
+            conversation,
+            content,
+            spec,
+            input,
+            snapshot,
+            candidate,
+            view,
+        } = await seedAnalysisFrame({
+            db,
+            slug: "purge001",
+            matrix: {
+                inputHash: "a".repeat(64),
+                opinionCount: 1,
+                voteCount: 2,
+                payload: MATRIX,
+            },
+        });
+        const [opinion] = await db
+            .insert(schema.opinionTable)
+            .values({
+                slugId: "source01",
+                authorId: owner.id,
+                conversationId: conversation.id,
+            })
             .returning();
-        const owner = first(users);
-        const other = first(users.filter((row) => row.id !== owner.id));
-        const project = first(
-            await db
-                .insert(schema.projectTable)
-                .values({
-                    slug: "purge-contract",
-                    title: "Project",
-                    directoryVisibility: "listed",
-                })
-                .returning(),
-        );
-        const config = first(
-            await db
-                .insert(schema.polisConversationConfigTable)
-                .values({})
-                .returning(),
-        );
-        const conversation = first(
-            await db
-                .insert(schema.conversationTable)
-                .values({
-                    slugId: "purge001",
-                    projectId: project.id,
-                    polisConfigId: config.id,
-                })
-                .returning(),
-        );
-        const content = first(
-            await db
-                .insert(schema.conversationContentTable)
-                .values({
-                    conversationId: conversation.id,
-                    title: "Conversation",
-                })
-                .returning(),
-        );
-        await db
-            .update(schema.conversationTable)
-            .set({ currentContentId: content.id })
-            .where(eq(schema.conversationTable.id, conversation.id));
-        const opinion = first(
-            await db
-                .insert(schema.opinionTable)
-                .values({
-                    slugId: "source01",
-                    authorId: owner.id,
-                    conversationId: conversation.id,
-                })
-                .returning(),
-        );
-        const source = first(
-            await db
-                .insert(schema.opinionContentTable)
-                .values({
-                    opinionId: opinion.id,
-                    conversationContentId: content.id,
-                    content: "Private original",
-                    isEdited: true,
-                    editedByUserId: owner.id,
-                })
-                .returning(),
-        );
+        const [source] = await db
+            .insert(schema.opinionContentTable)
+            .values({
+                opinionId: opinion.id,
+                conversationContentId: content.id,
+                content: "Private original",
+                isEdited: true,
+                editedByUserId: owner.id,
+            })
+            .returning();
         await db
             .update(schema.opinionTable)
             .set({ currentContentId: source.id })
             .where(eq(schema.opinionTable.id, opinion.id));
-        const analysisSpec = first(
-            await db
-                .insert(schema.analysisSpecTable)
-                .values({ analysisFamily: "opinion_groups" })
-                .returning(),
-        );
-        const spec = first(
-            await db
-                .insert(schema.opinionGroupSpecTable)
-                .values({
-                    analysisSpecId: analysisSpec.id,
-                    key: "test",
-                    version: 1,
-                    reducer: "pca",
-                    clusterer: "kmeans",
-                    selectionPolicy: "silhouette_size_balance",
-                    minClusterableParticipants: 2,
-                    minVotesPerParticipant: 1,
-                    maxGroupCount: 2,
-                })
-                .returning(),
-        );
-        const variant = first(
-            await db
-                .insert(schema.opinionGroupVariantTable)
-                .values({ opinionGroupSpecId: spec.id, groupCount: 2 })
-                .returning(),
-        );
-        const input = first(
-            await db
-                .insert(schema.analysisInputSnapshotTable)
-                .values({
-                    conversationId: conversation.id,
-                    dataGeneration: 1,
-                    inputHash: "a".repeat(64),
-                    opinionCount: 1,
-                    participantCount: 2,
-                    voteCount: 2,
-                    compression: "zstd",
-                    payload: MATRIX,
-                })
-                .returning(),
-        );
-        const snapshot = first(
-            await db
-                .insert(schema.analysisSnapshotTable)
-                .values({
-                    conversationId: conversation.id,
-                    conversationContentId: content.id,
-                    inputSnapshotId: input.id,
-                    dataGeneration: 1,
-                    computedAt: new Date(),
-                })
-                .returning(),
-        );
-        const result = first(
-            await db
-                .insert(schema.analysisSnapshotResultTable)
-                .values({
-                    conversationId: conversation.id,
-                    analysisSnapshotId: snapshot.id,
-                    opinionGroupSpecId: spec.id,
-                    outcome: "success",
-                })
-                .returning(),
-        );
-        const scope = first(
-            await db
-                .insert(schema.opinionGroupLineageScopeTable)
-                .values({
-                    conversationId: conversation.id,
-                    opinionGroupVariantId: variant.id,
-                })
-                .returning(),
-        );
-        const candidate = first(
-            await db
-                .insert(schema.opinionGroupCandidateTable)
-                .values({
-                    snapshotResultId: result.id,
-                    opinionGroupVariantId: variant.id,
-                    scopeId: scope.id,
-                    outcome: "success",
-                })
-                .returning(),
-        );
-        await db
-            .insert(schema.opinionGroupCandidateAssessmentTable)
-            .values({ candidateId: candidate.id, selectionScore: 0.9 });
-        const group = first(
-            await db
-                .insert(schema.opinionGroupTable)
-                .values({
+        const [group, secondGroup] = await db
+            .insert(schema.opinionGroupTable)
+            .values(
+                [0, 1].map((externalId) => ({
                     candidateId: candidate.id,
-                    scopeId: scope.id,
-                    key: "0",
-                    externalId: 0,
-                    numUsers: 2,
-                })
-                .returning(),
-        );
-        await db.insert(schema.opinionGroupUserTable).values(
-            users.map((user) => ({
+                    scopeId: candidate.scopeId,
+                    key: String(externalId),
+                    externalId,
+                    numUsers: 1,
+                })),
+            )
+            .returning();
+        await db.insert(schema.opinionGroupUserTable).values([
+            { candidateId: candidate.id, groupId: group.id, userId: owner.id },
+            {
                 candidateId: candidate.id,
-                groupId: group.id,
-                userId: user.id,
-            })),
-        );
-        const frozenOpinion = first(
-            await db
-                .insert(schema.analysisSnapshotOpinionTable)
-                .values({
-                    analysisSnapshotId: snapshot.id,
-                    opinionId: opinion.id,
-                    opinionContentId: source.id,
-                    localOpinionIndex: 0,
-                    numAgrees: 1,
-                    numDisagrees: 1,
-                })
-                .returning(),
-        );
+                groupId: secondGroup.id,
+                userId: other.id,
+            },
+        ]);
+        const [frozenOpinion] = await db
+            .insert(schema.analysisSnapshotOpinionTable)
+            .values({
+                analysisSnapshotId: snapshot.id,
+                opinionId: opinion.id,
+                opinionContentId: source.id,
+                localOpinionIndex: 0,
+                numAgrees: 1,
+                numDisagrees: 1,
+            })
+            .returning();
         await db
             .insert(schema.opinionGroupCandidateOpinionMetricsTable)
             .values({
@@ -334,34 +211,20 @@ describe("purge-safe identity and source contracts", () => {
                 agreementRank: 1,
                 groupAwareConsensusAgree: 0.8,
             });
-        await db.insert(schema.opinionGroupOpinionStatsTable).values({
-            groupId: group.id,
-            analysisSnapshotOpinionId: frozenOpinion.id,
-            numAgrees: 1,
-            numDisagrees: 1,
-        });
-        const view = first(
-            await db
-                .insert(schema.conversationViewSnapshotTable)
-                .values({
-                    conversationId: conversation.id,
-                    conversationContentId: content.id,
-                    analysisSnapshotId: snapshot.id,
-                    opinionGroupSpecId: spec.id,
-                    viewReason: "analysis_completed",
-                    isClosed: false,
-                    opinionCount: 1,
-                    voteCount: 2,
-                    participantCount: 2,
-                    totalOpinionCount: 1,
-                    totalVoteCount: 2,
-                    totalParticipantCount: 2,
-                    moderatedOpinionCount: 0,
-                    hiddenOpinionCount: 0,
-                    activatedAt: new Date(),
-                })
-                .returning(),
-        );
+        await db.insert(schema.opinionGroupOpinionStatsTable).values([
+            {
+                groupId: group.id,
+                analysisSnapshotOpinionId: frozenOpinion.id,
+                numAgrees: 1,
+                numDisagrees: 0,
+            },
+            {
+                groupId: secondGroup.id,
+                analysisSnapshotOpinionId: frozenOpinion.id,
+                numAgrees: 0,
+                numDisagrees: 1,
+            },
+        ]);
         await db
             .insert(schema.conversationViewSnapshotCheckpointReasonTable)
             .values({
@@ -375,9 +238,7 @@ describe("purge-safe identity and source contracts", () => {
             other,
             project,
             conversation,
-            content,
             opinion,
-            source,
             candidate,
             group,
             input,
@@ -387,8 +248,20 @@ describe("purge-safe identity and source contracts", () => {
         };
     }
 
-    it("cannot give a legacy deletion an implicit recovery window", async () => {
-        const fixture = await seed();
+    async function markPurging(userId: string) {
+        await db
+            .update(schema.userTable)
+            .set(purgingAccount())
+            .where(eq(schema.userTable.id, userId));
+    }
+
+    function unlink(userId: string) {
+        return db.transaction((tx) =>
+            unlinkAccountRetainedContributions({ db: tx, userId }),
+        );
+    }
+    it("does not admit legacy deletions without an acceptance timestamp", async () => {
+        const fixture = await seedUsers();
         const deleted = first(
             await db
                 .update(schema.userTable)
@@ -400,68 +273,65 @@ describe("purge-safe identity and source contracts", () => {
                 .where(eq(schema.userTable.id, fixture.owner.id))
                 .returning(),
         );
-        expect(getAccountLifecycle(deleted).state).toBe(
-            "irreversible_deletion",
-        );
+        expect(
+            await db.transaction((tx) =>
+                beginAccountPurge({ db: tx, userId: deleted.id }),
+            ),
+        ).toBe(false);
         await expect(
             db
                 .update(schema.userTable)
-                .set({ recoverableUntil: new Date() })
+                .set({ purgeStartedAt: new Date() })
                 .where(eq(schema.userTable.id, deleted.id)),
-        ).rejects.toMatchObject({ cause: { code: "23514" } });
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "user_account_deletion_check" },
+        });
     });
 
-    it("preserves numerical account-exclusion markers through recovery and irreversible unlinking", async () => {
+    it("preserves numerical account-exclusion markers through irreversible unlinking", async () => {
         const f = await seed();
-        const comparisonConfig = first(
-            await db
-                .insert(schema.rankingConversationConfigTable)
-                .values({ rankingMode: "bws" })
-                .returning(),
-        );
-        const qvConfig = first(
-            await db.insert(schema.qvConfigTable).values({}).returning(),
-        );
-        const comparisonConversation = first(
-            await db
-                .insert(schema.conversationTable)
-                .values({
-                    slugId: "eligcmp1",
-                    projectId: f.project.id,
-                    conversationType: "prioritizing",
-                    prioritizationType: "comparisons",
-                    rankingConfigId: comparisonConfig.id,
-                })
-                .returning(),
-        );
-        const qvConversation = first(
-            await db
-                .insert(schema.conversationTable)
-                .values({
-                    slugId: "eligqv01",
-                    projectId: f.project.id,
-                    conversationType: "prioritizing",
-                    prioritizationType: "qv",
-                    creditVotingConfigId: qvConfig.id,
-                })
-                .returning(),
-        );
-        const comparisonInput = first(
-            await db
-                .insert(schema.rankingInputSnapshotTable)
-                .values({
-                    conversationId: comparisonConversation.id,
-                    comparisonMethod: "bws",
-                    scoringInputRevision: 0,
-                    algorithmVersion: 1,
-                    solidagoVersion: "test",
-                    pipelineConfig: {},
-                    participantCount: 1,
-                    itemCount: 0,
-                    answerCount: 0,
-                })
-                .returning(),
-        );
+        const [comparisonConfig] = await db
+            .insert(schema.rankingConversationConfigTable)
+            .values({ rankingMode: "bws" })
+            .returning();
+        const [qvConfig] = await db
+            .insert(schema.qvConfigTable)
+            .values({})
+            .returning();
+        const [comparisonConversation] = await db
+            .insert(schema.conversationTable)
+            .values({
+                slugId: "eligcmp1",
+                projectId: f.project.id,
+                conversationType: "prioritizing",
+                prioritizationType: "comparisons",
+                rankingConfigId: comparisonConfig.id,
+            })
+            .returning();
+        const [qvConversation] = await db
+            .insert(schema.conversationTable)
+            .values({
+                slugId: "eligqv01",
+                projectId: f.project.id,
+                conversationType: "prioritizing",
+                prioritizationType: "qv",
+                creditVotingConfigId: qvConfig.id,
+            })
+            .returning();
+        const [comparisonInput] = await db
+            .insert(schema.rankingInputSnapshotTable)
+            .values({
+                conversationId: comparisonConversation.id,
+                comparisonMethod: "bws",
+                scoringInputRevision: 0,
+                algorithmVersion: 1,
+                solidagoVersion: "test",
+                pipelineConfig: {},
+                participantCount: 1,
+                itemCount: 0,
+                answerCount: 0,
+            })
+            .returning();
         await db.insert(schema.rankingInputParticipantTable).values({
             inputSnapshotId: comparisonInput.id,
             participantIndex: 0,
@@ -471,30 +341,26 @@ describe("purge-safe identity and source contracts", () => {
             participantIndex: 0,
             userId: f.owner.id,
         });
-        const calculation = first(
-            await db
-                .insert(schema.qvCalculationTable)
-                .values({
-                    conversationId: qvConversation.id,
-                    generation: 1,
-                })
-                .returning(),
-        );
-        const qvInput = first(
-            await db
-                .insert(schema.qvInputSnapshotTable)
-                .values({
-                    calculationId: calculation.id,
-                    creditBudget: QV_CREDIT_BUDGET,
-                    creditPricing: "quadratic",
-                    allowOpposition: true,
-                    statementSetRevision: 0,
-                    ruleVersion: QV_RULE_VERSION,
-                    algorithmVersion: QV_ALGORITHM_VERSION,
-                    participantCount: 1,
-                })
-                .returning(),
-        );
+        const [calculation] = await db
+            .insert(schema.qvCalculationTable)
+            .values({
+                conversationId: qvConversation.id,
+                generation: 1,
+            })
+            .returning();
+        const [qvInput] = await db
+            .insert(schema.qvInputSnapshotTable)
+            .values({
+                calculationId: calculation.id,
+                creditBudget: QV_CREDIT_BUDGET,
+                creditPricing: "quadratic",
+                allowOpposition: true,
+                statementSetRevision: 0,
+                ruleVersion: QV_RULE_VERSION,
+                algorithmVersion: QV_ALGORITHM_VERSION,
+                participantCount: 1,
+            })
+            .returning();
         await db.insert(schema.qvInputBallotTable).values({
             snapshotId: qvInput.id,
             ballotIndex: 0,
@@ -518,21 +384,17 @@ describe("purge-safe identity and source contracts", () => {
                     userId: f.other.id,
                 },
             ]);
-        const hiddenAt = new Date("2026-11-15T10:00:00Z");
-        const change = async (value: Date | null) =>
-            await db.transaction(async (tx) => {
-                await tx
-                    .select({ id: schema.userTable.id })
-                    .from(schema.userTable)
-                    .where(eq(schema.userTable.id, f.owner.id))
-                    .for("no key update");
-                await setRetainedParticipantAccountHidden({
-                    db: tx,
-                    userId: f.owner.id,
-                    isAccountHidden: value !== null,
-                });
+        await db.transaction(async (tx) => {
+            await tx
+                .select({ id: schema.userTable.id })
+                .from(schema.userTable)
+                .where(eq(schema.userTable.id, f.owner.id))
+                .for("no key update");
+            await setRetainedParticipantAccountHidden({
+                db: tx,
+                userId: f.owner.id,
             });
-        await change(hiddenAt);
+        });
         expect(
             first(
                 await db
@@ -547,44 +409,8 @@ describe("purge-safe identity and source contracts", () => {
                     ),
             ).isAccountHidden,
         ).toBe(true);
-        await change(null);
-        expect(
-            first(
-                await db
-                    .select()
-                    .from(schema.rankingInputParticipantEligibilityTable),
-            ).isAccountHidden,
-        ).toBe(false);
-        expect(
-            first(await db.select().from(schema.qvInputBallotEligibilityTable))
-                .isAccountHidden,
-        ).toBe(false);
-        expect(
-            first(
-                await db
-                    .select()
-                    .from(schema.analysisInputParticipantEligibilityTable)
-                    .where(
-                        eq(
-                            schema.analysisInputParticipantEligibilityTable
-                                .userId,
-                            f.owner.id,
-                        ),
-                    ),
-            ).isAccountHidden,
-        ).toBe(false);
-        await change(hiddenAt);
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
-            .where(eq(schema.userTable.id, f.owner.id));
-        await db.transaction(
-            async (tx) =>
-                await unlinkAccountRetainedContributions({
-                    db: tx,
-                    userId: f.owner.id,
-                }),
-        );
+        await markPurging(f.owner.id);
+        await unlink(f.owner.id);
         const detached = first(
             await db
                 .select()
@@ -619,20 +445,6 @@ describe("purge-safe identity and source contracts", () => {
             isAccountHidden: true,
             ballotIndex: 0,
         });
-        await change(null);
-        expect(
-            first(
-                await db
-                    .select()
-                    .from(schema.analysisInputParticipantEligibilityTable)
-                    .where(
-                        isNull(
-                            schema.analysisInputParticipantEligibilityTable
-                                .userId,
-                        ),
-                    ),
-            ),
-        ).toEqual(detached);
         await expect(
             db
                 .update(schema.analysisInputParticipantEligibilityTable)
@@ -649,99 +461,86 @@ describe("purge-safe identity and source contracts", () => {
     });
 
     it("retains account-hidden ranking checkpoint text, then redacts explicit content deletion without changing numbers", async () => {
-        const { owner, project, spec } = await seed();
-        const config = first(
-            await db
-                .insert(schema.rankingConversationConfigTable)
-                .values({ rankingMode: "bws" })
-                .returning(),
-        );
-        const conversation = first(
-            await db
-                .insert(schema.conversationTable)
-                .values({
-                    slugId: "rnkpurge",
-                    projectId: project.id,
-                    conversationType: "prioritizing",
-                    prioritizationType: "comparisons",
-                    rankingConfigId: config.id,
-                })
-                .returning(),
-        );
-        const conversationContent = first(
-            await db
-                .insert(schema.conversationContentTable)
-                .values({ conversationId: conversation.id, title: "Ranking" })
-                .returning(),
-        );
+        const { owner, project } = await seedProject();
+        const [spec] = await seedOpinionGroupSpecs({ db, keys: ["ranking"] });
+        const [config] = await db
+            .insert(schema.rankingConversationConfigTable)
+            .values({ rankingMode: "bws" })
+            .returning();
+        const [conversation] = await db
+            .insert(schema.conversationTable)
+            .values({
+                slugId: "rnkpurge",
+                projectId: project.id,
+                conversationType: "prioritizing",
+                prioritizationType: "comparisons",
+                rankingConfigId: config.id,
+            })
+            .returning();
+        const [conversationContent] = await db
+            .insert(schema.conversationContentTable)
+            .values({ conversationId: conversation.id, title: "Ranking" })
+            .returning();
         await db
             .update(schema.conversationTable)
             .set({ currentContentId: conversationContent.id })
             .where(eq(schema.conversationTable.id, conversation.id));
-        const item = first(
-            await db
-                .insert(schema.rankingItemTable)
-                .values({
-                    slugId: "rankitem",
-                    conversationId: conversation.id,
-                    authorId: owner.id,
-                    isSeed: false,
-                    position: 0,
-                })
-                .returning(),
-        );
-        const content = first(
-            await db
-                .insert(schema.rankingItemContentTable)
-                .values({
-                    rankingItemId: item.id,
-                    conversationContentId: conversationContent.id,
-                    title: "Private ranking statement",
-                    content:
-                        "<div><strong>Private ranking statement</strong></div>Private body",
-                    contentPlainText: "Private ranking statement\nPrivate body",
-                    body: "Private body",
-                    bodyPlainText: "Private body",
-                    sourceLanguageCode: "en",
-                })
-                .returning(),
-        );
+        const [item] = await db
+            .insert(schema.rankingItemTable)
+            .values({
+                slugId: "rankitem",
+                conversationId: conversation.id,
+                authorId: owner.id,
+                isSeed: false,
+                position: 0,
+            })
+            .returning();
+        const [content] = await db
+            .insert(schema.rankingItemContentTable)
+            .values({
+                rankingItemId: item.id,
+                conversationContentId: conversationContent.id,
+                title: "Private ranking statement",
+                content:
+                    "<div><strong>Private ranking statement</strong></div>Private body",
+                contentPlainText: "Private ranking statement\nPrivate body",
+                body: "Private body",
+                bodyPlainText: "Private body",
+                sourceLanguageCode: "en",
+            })
+            .returning();
         await db
             .update(schema.rankingItemTable)
             .set({ currentContentId: content.id })
             .where(eq(schema.rankingItemTable.id, item.id));
-        const snapshot = first(
-            await db
-                .insert(schema.rankingConversationStatsSnapshotTable)
-                .values({
-                    conversationId: conversation.id,
-                    itemCount: 1,
-                    totalItemCount: 1,
-                    voteCount: 7,
-                    totalVoteCount: 7,
-                    participantCount: 3,
-                    totalParticipantCount: 3,
-                    scoringInputRevision: 0,
-                    isClosed: true,
-                })
-                .returning(),
-        );
-        const result = first(
-            await db
-                .insert(schema.rankingConversationStatsItemTable)
-                .values({
-                    statsSnapshotId: snapshot.id,
-                    conversationId: conversation.id,
-                    rankingItemId: item.id,
-                    rankingItemContentId: content.id,
-                    lifecycleStatus: "active",
-                    score: 0.75,
-                    rank: 1,
-                    participantCount: 3,
-                    externalUrl: "https://example.com/private",
-                })
-                .returning(),
-        );
+        const [snapshot] = await db
+            .insert(schema.rankingConversationStatsSnapshotTable)
+            .values({
+                conversationId: conversation.id,
+                itemCount: 1,
+                totalItemCount: 1,
+                voteCount: 7,
+                totalVoteCount: 7,
+                participantCount: 3,
+                totalParticipantCount: 3,
+                scoringInputRevision: 0,
+                isClosed: true,
+            })
+            .returning();
+        const [result] = await db
+            .insert(schema.rankingConversationStatsItemTable)
+            .values({
+                statsSnapshotId: snapshot.id,
+                conversationId: conversation.id,
+                rankingItemId: item.id,
+                rankingItemContentId: content.id,
+                lifecycleStatus: "active",
+                score: 0.75,
+                rank: 1,
+                participantCount: 3,
+                externalUrl: "https://example.com/private",
+            })
+            .returning();
         const request = {
             db,
             conversationSlugId: conversation.slugId,
@@ -769,9 +568,9 @@ describe("purge-safe identity and source contracts", () => {
             hiddenOpinionCount: 0,
             activatedAt: new Date(),
         });
-        expect(
-            first((await getComparisonResults(request)).rankings).isDeleted,
-        ).toBe(false);
+        const ranking = async () =>
+            first((await getComparisonResults(request)).rankings);
+        expect((await ranking()).isDeleted).toBe(false);
         await db
             .update(schema.conversationTable)
             .set({ isClosed: true, closingTargetRevision: 0 })
@@ -780,25 +579,19 @@ describe("purge-safe identity and source contracts", () => {
             .update(schema.userTable)
             .set({ isDeleted: true, deletedAt: new Date() })
             .where(eq(schema.userTable.id, owner.id));
-        expect(
-            first((await getComparisonResults(request)).rankings).isDeleted,
-        ).toBe(true);
+        expect((await ranking()).isDeleted).toBe(true);
         // A project seed survives a missing administrator, but an explicit
         // legacy hiding marker still needs historical-retention permission.
         await db
             .update(schema.rankingItemTable)
             .set({ isSeed: true })
             .where(eq(schema.rankingItemTable.id, item.id));
-        expect(
-            first((await getComparisonResults(request)).rankings).isDeleted,
-        ).toBe(false);
+        expect((await ranking()).isDeleted).toBe(false);
         await db
             .update(schema.rankingItemTable)
             .set({ accountHiddenAt: new Date() })
             .where(eq(schema.rankingItemTable.id, item.id));
-        expect(
-            first((await getComparisonResults(request)).rankings).isDeleted,
-        ).toBe(true);
+        expect((await ranking()).isDeleted).toBe(true);
         await db
             .update(schema.rankingItemTable)
             .set({
@@ -807,7 +600,7 @@ describe("purge-safe identity and source contracts", () => {
                 accountHiddenContentRetained: true,
             })
             .where(eq(schema.rankingItemTable.id, item.id));
-        const retained = first((await getComparisonResults(request)).rankings);
+        const retained = await ranking();
         expect(
             first(
                 await db.select().from(schema.rankingConversationConfigTable),
@@ -870,9 +663,7 @@ describe("purge-safe identity and source contracts", () => {
                 authorId: null,
             })
             .where(eq(schema.rankingItemTable.id, item.id));
-        expect(first((await getComparisonResults(request)).rankings)).toEqual(
-            retained,
-        );
+        expect(await ranking()).toEqual(retained);
         await db
             .update(schema.rankingItemTable)
             .set({
@@ -880,7 +671,7 @@ describe("purge-safe identity and source contracts", () => {
                 currentContentId: null,
             })
             .where(eq(schema.rankingItemTable.id, item.id));
-        const redacted = first((await getComparisonResults(request)).rankings);
+        const redacted = await ranking();
         expect(
             first((await getComparisonResults(translatedRequest)).rankings)
                 .displayContent,
@@ -927,9 +718,7 @@ describe("purge-safe identity and source contracts", () => {
         await db
             .delete(schema.rankingItemContentTable)
             .where(eq(schema.rankingItemContentTable.id, content.id));
-        expect(first((await getComparisonResults(request)).rankings)).toEqual(
-            redacted,
-        );
+        expect(await ranking()).toEqual(redacted);
         expect(
             first(
                 await db
@@ -948,30 +737,26 @@ describe("purge-safe identity and source contracts", () => {
             rank: result.rank,
             participantCount: result.participantCount,
         });
-        const retainedSeed = first(
-            await db
-                .insert(schema.rankingItemTable)
-                .values({
-                    slugId: "rankseed",
-                    conversationId: conversation.id,
-                    authorId: null,
-                    isSeed: true,
-                    position: 1,
-                })
-                .returning(),
-        );
-        const seedContent = first(
-            await db
-                .insert(schema.rankingItemContentTable)
-                .values({
-                    rankingItemId: retainedSeed.id,
-                    conversationContentId: conversationContent.id,
-                    title: "Project-owned seed",
-                    content: "Project-owned seed",
-                    contentPlainText: "Project-owned seed",
-                })
-                .returning(),
-        );
+        const [retainedSeed] = await db
+            .insert(schema.rankingItemTable)
+            .values({
+                slugId: "rankseed",
+                conversationId: conversation.id,
+                authorId: null,
+                isSeed: true,
+                position: 1,
+            })
+            .returning();
+        const [seedContent] = await db
+            .insert(schema.rankingItemContentTable)
+            .values({
+                rankingItemId: retainedSeed.id,
+                conversationContentId: conversationContent.id,
+                title: "Project-owned seed",
+                content: "Project-owned seed",
+                contentPlainText: "Project-owned seed",
+            })
+            .returning();
         await db
             .update(schema.rankingItemTable)
             .set({ currentContentId: seedContent.id })
@@ -981,32 +766,16 @@ describe("purge-safe identity and source contracts", () => {
 
     it("does not unlink an active account or skip private vote dependencies", async () => {
         const fixture = await seed();
-        expect(
-            await db.transaction(
-                async (tx) =>
-                    await unlinkAccountRetainedContributions({
-                        db: tx,
-                        userId: fixture.owner.id,
-                    }),
-            ),
-        ).toEqual({ status: "blocked", reason: "account_not_purging" });
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
-            .where(eq(schema.userTable.id, fixture.owner.id));
+        expect(await unlink(fixture.owner.id)).toEqual({
+            status: "blocked",
+            reason: "account_not_purging",
+        });
+        await markPurging(fixture.owner.id);
         await db.insert(schema.voteTable).values({
             authorId: fixture.owner.id,
             opinionId: fixture.opinion.id,
         });
-        expect(
-            await db.transaction(
-                async (tx) =>
-                    await unlinkAccountRetainedContributions({
-                        db: tx,
-                        userId: fixture.owner.id,
-                    }),
-            ),
-        ).toEqual({
+        expect(await unlink(fixture.owner.id)).toEqual({
             status: "blocked",
             reason: "private_participation_remaining",
         });
@@ -1028,19 +797,8 @@ describe("purge-safe identity and source contracts", () => {
             .select()
             .from(schema.opinionGroupUserTable)
             .orderBy(schema.opinionGroupUserTable.id);
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
-            .where(eq(schema.userTable.id, fixture.owner.id));
-        expect(
-            await db.transaction(
-                async (tx) =>
-                    await unlinkAccountRetainedContributions({
-                        db: tx,
-                        userId: fixture.owner.id,
-                    }),
-            ),
-        ).toMatchObject({
+        await markPurging(fixture.owner.id);
+        expect(await unlink(fixture.owner.id)).toMatchObject({
             status: "progress",
             participants: 1,
             memberships: 1,
@@ -1076,12 +834,7 @@ describe("purge-safe identity and source contracts", () => {
                 candidateId: fixture.candidate.id,
             },
             kind: "agreements",
-            resolveDisplayContentPreferences: async () => ({
-                displayLanguage: "en",
-                targetLanguage: "en",
-                spokenLanguages: ["en"],
-                translationAllowed: false,
-            }),
+            resolveDisplayContentPreferences: englishPreferences,
         });
         expect(list.items).toHaveLength(1);
         expect(list.items[0].content).toMatchObject({
@@ -1106,21 +859,14 @@ describe("purge-safe identity and source contracts", () => {
             .update(schema.opinionTable)
             .set({ isSeed: true })
             .where(eq(schema.opinionTable.id, fixture.opinion.id));
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
-            .where(eq(schema.userTable.id, fixture.owner.id));
-        await db.transaction(
-            async (tx) =>
-                await unlinkAccountRetainedContributions({
-                    db: tx,
-                    userId: fixture.owner.id,
-                }),
-        );
+        await markPurging(fixture.owner.id);
+        await unlink(fixture.owner.id);
         await db
             .delete(schema.userTable)
             .where(eq(schema.userTable.id, fixture.owner.id));
-        expect(first(await db.select().from(schema.opinionTable)).authorId).toBeNull();
+        expect(
+            first(await db.select().from(schema.opinionTable)).authorId,
+        ).toBeNull();
         expect(
             first(await db.select().from(schema.opinionContentTable)).isEdited,
         ).toBe(true);
@@ -1146,17 +892,8 @@ describe("purge-safe identity and source contracts", () => {
                 participantId: other.id,
             }),
         ).rejects.toMatchObject({ cause: { code: "23514" } });
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
-            .where(eq(schema.userTable.id, fixture.owner.id));
-        await db.transaction(
-            async (tx) =>
-                await unlinkAccountRetainedContributions({
-                    db: tx,
-                    userId: fixture.owner.id,
-                }),
-        );
+        await markPurging(fixture.owner.id);
+        await unlink(fixture.owner.id);
         const ownerMembership = first(
             await db
                 .select()
@@ -1185,7 +922,7 @@ describe("purge-safe identity and source contracts", () => {
     });
 
     it("preserves retired signing keys without retaining an account association", async () => {
-        const fixture = await seed();
+        const fixture = await seedUsers();
         await db.insert(schema.deviceTable).values({
             didWrite: "did:key:retired-contract",
             userId: fixture.owner.id,
@@ -1201,10 +938,7 @@ describe("purge-safe identity and source contracts", () => {
                     }),
             ),
         ).toBe(0);
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
-            .where(eq(schema.userTable.id, fixture.owner.id));
+        await markPurging(fixture.owner.id);
         expect(
             await db.transaction(
                 async (tx) =>
@@ -1225,152 +959,133 @@ describe("purge-safe identity and source contracts", () => {
                 sessionExpiry: new Date(),
             }),
         ).rejects.toMatchObject({ cause: { code: "23514" } });
-        expect(
-            first(await db.select().from(schema.retiredDeviceKeyTable)),
-        ).toEqual({
-            didWrite: "did:key:retired-contract",
-            retiredAt: expect.any(Date),
-        });
+        const { retiredAt, ...key } = first(
+            await db.select().from(schema.retiredDeviceKeyTable),
+        );
+        expect(retiredAt).toBeInstanceOf(Date);
+        expect(key).toEqual({ didWrite: "did:key:retired-contract" });
     });
 
     it("keeps another recipient's action link valid after sender credentials/account removal", async () => {
-        const fixture = await seed();
+        const fixture = await seedProject();
         const now = new Date(Math.floor(Date.now() / 1000) * 1000);
-        const senderEmail = first(
-            await db
-                .insert(schema.emailTable)
-                .values({
-                    userId: fixture.owner.id,
-                    email: "sender@example.org",
-                    type: "primary",
-                })
-                .returning(),
-        );
-        const recipientEmail = first(
-            await db
-                .insert(schema.emailTable)
-                .values({
-                    userId: fixture.other.id,
-                    email: "recipient@example.org",
-                    type: "primary",
-                })
-                .returning(),
-        );
-        const organization = first(
-            await db
-                .insert(schema.organizationTable)
-                .values({
-                    slug: "org",
-                    displayName: "Organization",
-                    defaultLanguageCode: "en",
-                    directoryVisibility: "listed",
-                    isFullImagePath: false,
-                })
-                .returning(),
-        );
-        const entitlement = first(
-            await db
-                .insert(schema.premiumFeatureEntitlementTable)
-                .values({
-                    organizationId: organization.id,
-                    feature: "conversation_email_update",
-                    startsAt: now,
-                })
-                .returning(),
-        );
-        const update = first(
-            await db
-                .insert(schema.conversationEmailUpdateTable)
-                .values({
-                    projectId: fixture.project.id,
-                    scopeKind: "listed_project",
-                    createdByUserId: fixture.owner.id,
-                    authorizingOrganizationId: organization.id,
-                    authorizingPremiumFeatureId: entitlement.id,
-                    projectTitleSnapshot: "Project",
-                    replyToNameSnapshot: "Project",
-                    replyToEmailSnapshot: "project@example.org",
-                    subject: "Update",
-                    bodyHtml: "<p>Update</p>",
-                    bodyPlainText: "Update",
-                    createdAt: now,
-                    reviewExpiresAt: new Date(now.getTime() + 86_400_000),
-                    templateVersion: "1",
-                    participantPreferenceScopeSnapshot: "project",
-                    brandingSnapshot: { name: "Agora", palette: "blue" },
-                    reviewTestEmailCredentialId: senderEmail.id,
-                    reviewTestEmailSnapshot: senderEmail.email,
-                })
-                .returning(),
-        );
-        const test = first(
-            await db
-                .insert(schema.conversationEmailUpdateTestAttemptTable)
-                .values({
-                    updateId: update.id,
-                    requestedByUserId: fixture.owner.id,
-                    destinationEmailCredentialId: senderEmail.id,
-                    destinationEmailSnapshot: senderEmail.email,
-                    status: "provider_accepted",
-                    providerMessageId: "accepted-test",
-                    authorizedAt: now,
-                    finishedAt: now,
-                })
-                .returning(),
-        );
-        const delivery = first(
-            await db
-                .insert(schema.conversationEmailUpdateDeliveryTable)
-                .values({
-                    updateId: update.id,
-                    projectId: fixture.project.id,
-                    acceptedTestAttemptId: test.id,
-                    acceptedByUserId: fixture.owner.id,
-                    status: "completed",
-                    participantPreferenceScope: "project",
-                    audienceCutoffAt: now,
-                    displayedParticipantEstimate: 1,
-                    acceptanceParticipantEstimate: 1,
-                    materializedParticipantCount: 1,
-                    requiredOwnerCopyCount: 1,
-                    acceptedAt: now,
-                    materializedAt: now,
-                    completedAt: now,
-                })
-                .returning(),
-        );
-        const recipient = first(
-            await db
-                .insert(schema.conversationEmailUpdateRecipientTable)
-                .values({
-                    deliveryId: delivery.id,
-                    userId: fixture.other.id,
-                    kind: "participant",
-                    status: "provider_accepted",
-                    materializedEmailCredentialId: recipientEmail.id,
-                    materializedEmailSnapshot: recipientEmail.email,
-                    displayLanguage: "en",
-                    attemptCount: 1,
-                    providerAcceptedAt: now,
-                })
-                .returning(),
-        );
-        const attempt = first(
-            await db
-                .insert(schema.conversationEmailUpdateDeliveryAttemptTable)
-                .values({
-                    recipientId: recipient.id,
-                    attemptNumber: 1,
-                    leaseToken: randomUUID(),
-                    emailCredentialId: recipientEmail.id,
-                    emailSnapshot: recipientEmail.email,
-                    outcome: "provider_accepted",
-                    providerMessageId: "accepted-recipient",
-                    authorizedAt: now,
-                    finishedAt: now,
-                })
-                .returning(),
-        );
+        const [senderEmail] = await db
+            .insert(schema.emailTable)
+            .values({
+                userId: fixture.owner.id,
+                email: "sender@example.org",
+                type: "primary",
+            })
+            .returning();
+        const [recipientEmail] = await db
+            .insert(schema.emailTable)
+            .values({
+                userId: fixture.other.id,
+                email: "recipient@example.org",
+                type: "primary",
+            })
+            .returning();
+        const [organization] = await db
+            .insert(schema.organizationTable)
+            .values({
+                slug: "org",
+                displayName: "Organization",
+                defaultLanguageCode: "en",
+                directoryVisibility: "listed",
+                isFullImagePath: false,
+            })
+            .returning();
+        const [entitlement] = await db
+            .insert(schema.premiumFeatureEntitlementTable)
+            .values({
+                organizationId: organization.id,
+                feature: "conversation_email_update",
+                startsAt: now,
+            })
+            .returning();
+        const [update] = await db
+            .insert(schema.conversationEmailUpdateTable)
+            .values({
+                projectId: fixture.project.id,
+                scopeKind: "listed_project",
+                createdByUserId: fixture.owner.id,
+                authorizingOrganizationId: organization.id,
+                authorizingPremiumFeatureId: entitlement.id,
+                projectTitleSnapshot: "Project",
+                replyToNameSnapshot: "Project",
+                replyToEmailSnapshot: "project@example.org",
+                subject: "Update",
+                bodyHtml: "<p>Update</p>",
+                bodyPlainText: "Update",
+                createdAt: now,
+                reviewExpiresAt: new Date(now.getTime() + 86_400_000),
+                templateVersion: "1",
+                participantPreferenceScopeSnapshot: "project",
+                brandingSnapshot: { name: "Agora", palette: "blue" },
+                reviewTestEmailCredentialId: senderEmail.id,
+                reviewTestEmailSnapshot: senderEmail.email,
+            })
+            .returning();
+        const [test] = await db
+            .insert(schema.conversationEmailUpdateTestAttemptTable)
+            .values({
+                updateId: update.id,
+                requestedByUserId: fixture.owner.id,
+                destinationEmailCredentialId: senderEmail.id,
+                destinationEmailSnapshot: senderEmail.email,
+                status: "provider_accepted",
+                providerMessageId: "accepted-test",
+                authorizedAt: now,
+                finishedAt: now,
+            })
+            .returning();
+        const [delivery] = await db
+            .insert(schema.conversationEmailUpdateDeliveryTable)
+            .values({
+                updateId: update.id,
+                projectId: fixture.project.id,
+                acceptedTestAttemptId: test.id,
+                acceptedByUserId: fixture.owner.id,
+                status: "completed",
+                participantPreferenceScope: "project",
+                audienceCutoffAt: now,
+                displayedParticipantEstimate: 1,
+                acceptanceParticipantEstimate: 1,
+                materializedParticipantCount: 1,
+                requiredOwnerCopyCount: 1,
+                acceptedAt: now,
+                materializedAt: now,
+                completedAt: now,
+            })
+            .returning();
+        const [recipient] = await db
+            .insert(schema.conversationEmailUpdateRecipientTable)
+            .values({
+                deliveryId: delivery.id,
+                userId: fixture.other.id,
+                kind: "participant",
+                status: "provider_accepted",
+                materializedEmailCredentialId: recipientEmail.id,
+                materializedEmailSnapshot: recipientEmail.email,
+                displayLanguage: "en",
+                attemptCount: 1,
+                providerAcceptedAt: now,
+            })
+            .returning();
+        const [attempt] = await db
+            .insert(schema.conversationEmailUpdateDeliveryAttemptTable)
+            .values({
+                recipientId: recipient.id,
+                attemptNumber: 1,
+                leaseToken: randomUUID(),
+                emailCredentialId: recipientEmail.id,
+                emailSnapshot: recipientEmail.email,
+                outcome: "provider_accepted",
+                providerMessageId: "accepted-recipient",
+                authorizedAt: now,
+                finishedAt: now,
+            })
+            .returning();
         const token = "0123456789abcdef0123456789abcdef01234567890";
         await db.insert(schema.conversationEmailUpdateActionTokenTable).values({
             tokenHash: hashConversationEmailUpdateActionToken(token),
@@ -1383,7 +1098,7 @@ describe("purge-safe identity and source contracts", () => {
         expect(before.success).toBe(true);
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: now })
+            .set(purgingAccount(now))
             .where(eq(schema.userTable.id, fixture.owner.id));
         expect(
             await db.transaction(
@@ -1394,13 +1109,6 @@ describe("purge-safe identity and source contracts", () => {
                     }),
             ),
         ).toMatchObject({ status: "progress", updated: 3 });
-        await db.transaction(
-            async (tx) =>
-                await unlinkAccountRetainedContributions({
-                    db: tx,
-                    userId: fixture.owner.id,
-                }),
-        );
         await db
             .delete(schema.emailTable)
             .where(eq(schema.emailTable.id, senderEmail.id));
@@ -1448,76 +1156,62 @@ describe("purge-safe identity and source contracts", () => {
         );
         if (old.participantId === null)
             throw new Error("Missing original participant");
-        const input = first(
-            await db
-                .insert(schema.analysisInputSnapshotTable)
-                .values({
-                    conversationId: fixture.conversation.id,
-                    dataGeneration: 2,
-                    inputHash: "b".repeat(64),
-                    opinionCount: 1,
-                    participantCount: 2,
-                    voteCount: 2,
-                    compression: "zstd",
-                    payload: MATRIX,
-                })
-                .returning(),
-        );
-        const snapshot = first(
-            await db
-                .insert(schema.analysisSnapshotTable)
-                .values({
-                    conversationId: fixture.conversation.id,
-                    inputSnapshotId: input.id,
-                    dataGeneration: 2,
-                    computedAt: new Date(),
-                })
-                .returning(),
-        );
-        const result = first(
-            await db
-                .insert(schema.analysisSnapshotResultTable)
-                .values({
-                    conversationId: fixture.conversation.id,
-                    analysisSnapshotId: snapshot.id,
-                    opinionGroupSpecId: fixture.spec.id,
-                    outcome: "success",
-                })
-                .returning(),
-        );
-        const candidate = first(
-            await db
-                .insert(schema.opinionGroupCandidateTable)
-                .values({
-                    snapshotResultId: result.id,
-                    opinionGroupVariantId:
-                        fixture.candidate.opinionGroupVariantId,
-                    scopeId: fixture.group.scopeId,
-                    outcome: "success",
-                })
-                .returning(),
-        );
-        const group = first(
-            await db
-                .insert(schema.opinionGroupTable)
-                .values({
-                    candidateId: candidate.id,
-                    scopeId: fixture.group.scopeId,
-                    key: "0",
-                    externalId: 0,
-                    numUsers: 1,
-                })
-                .returning(),
-        );
+        const [input] = await db
+            .insert(schema.analysisInputSnapshotTable)
+            .values({
+                conversationId: fixture.conversation.id,
+                dataGeneration: 2,
+                inputHash: "b".repeat(64),
+                opinionCount: 1,
+                participantCount: 2,
+                voteCount: 2,
+                compression: "zstd",
+                payload: MATRIX,
+            })
+            .returning();
+        const [snapshot] = await db
+            .insert(schema.analysisSnapshotTable)
+            .values({
+                conversationId: fixture.conversation.id,
+                inputSnapshotId: input.id,
+                dataGeneration: 2,
+                computedAt: new Date(),
+            })
+            .returning();
+        const [result] = await db
+            .insert(schema.analysisSnapshotResultTable)
+            .values({
+                conversationId: fixture.conversation.id,
+                analysisSnapshotId: snapshot.id,
+                opinionGroupSpecId: fixture.spec.id,
+                outcome: "success",
+            })
+            .returning();
+        const [candidate] = await db
+            .insert(schema.opinionGroupCandidateTable)
+            .values({
+                snapshotResultId: result.id,
+                opinionGroupVariantId: fixture.candidate.opinionGroupVariantId,
+                scopeId: fixture.group.scopeId,
+                outcome: "success",
+            })
+            .returning();
+        const [group] = await db
+            .insert(schema.opinionGroupTable)
+            .values({
+                candidateId: candidate.id,
+                scopeId: fixture.group.scopeId,
+                key: "0",
+                externalId: 0,
+                numUsers: 1,
+            })
+            .returning();
         await db.insert(schema.opinionGroupUserTable).values({
             candidateId: candidate.id,
             groupId: group.id,
             userId: fixture.owner.id,
         });
-        await db
-            .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
-            .where(eq(schema.userTable.id, fixture.owner.id));
+        await markPurging(fixture.owner.id);
         const batch = async () =>
             await db.transaction(
                 async (tx) =>
@@ -1569,6 +1263,262 @@ describe("purge-safe identity and source contracts", () => {
                     ),
             ),
         ).toEqual(fixture.input);
+    });
+
+    it("requires a project capability to read restricted Mapping analysis", async () => {
+        const { conversation, owner, other } = await seed();
+        const [organization] = await db
+            .insert(schema.organizationTable)
+            .values({
+                slug: "mapping-visibility",
+                displayName: "Mapping visibility",
+                defaultLanguageCode: "en",
+                directoryVisibility: "unlisted",
+                isFullImagePath: false,
+            })
+            .returning();
+        await db.insert(schema.projectOrganizationOwnershipTable).values({
+            projectId: conversation.projectId,
+            organizationId: organization.id,
+        });
+        await db.insert(schema.organizationMembershipTable).values({
+            organizationId: organization.id,
+            userId: owner.id,
+            role: "manager",
+        });
+        const scope = {
+            db,
+            conversationSlugId: conversation.slugId,
+            displayLanguage: "en",
+            resolveDisplayContentPreferences: englishPreferences,
+        } satisfies Omit<Parameters<typeof readMappingReport>[0], "audience">;
+        const change = {
+            expected: "everyone",
+            visibility: "facilitators_only",
+        } as const;
+        const visibilityScope = { db, conversationSlugId: conversation.slugId };
+        await expect(
+            manageMappingResultsVisibility({
+                ...visibilityScope,
+                userId: other.id,
+                change,
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        await expect(
+            manageMappingResultsVisibility({
+                ...visibilityScope,
+                userId: owner.id,
+                change,
+            }),
+        ).resolves.toEqual({ visibility: "facilitators_only" });
+        await expect(
+            readMappingReport({
+                ...scope,
+                audience: { kind: "management", userId: other.id },
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        await expect(
+            readMappingReport({
+                ...scope,
+                audience: { kind: "management", userId: owner.id },
+            }),
+        ).resolves.toMatchObject({
+            kind: "report",
+            frame: { groups: { "0": { numUsers: 1 }, "1": { numUsers: 1 } } },
+        });
+        await expect(
+            readMappingReport({
+                ...scope,
+                audience: { kind: "participant", userId: owner.id },
+            }),
+        ).resolves.toEqual({ kind: "restricted", reason: "facilitators_only" });
+    });
+
+    it("keeps activity totals and cursors but hides statement breakdowns after reopening", async () => {
+        const { conversation, opinion, view } = await seed();
+        const conversationSlugId = conversation.slugId;
+        const activity = eq(schema.conversationTable.id, conversation.id);
+        const initialRead = { db, conversationSlugId };
+        await db
+            .update(schema.conversationTable)
+            .set({ communityResultsVisibility: "while_closed", isClosed: true })
+            .where(activity);
+
+        const event =
+            await fetchConversationAnalysisUpdatedEventForLatestViewSnapshot(
+                initialRead,
+            );
+        expect(event).toMatchObject({ participantCount: 2, voteCount: 2 });
+        await db.insert(schema.realtimeEventOutboxTable).values({
+            eventType: "conversation_analysis_updated",
+            payload: event,
+        });
+        const queueBreakdowns = async () => {
+            await queueOpinionVoteCountsUpdatedEvent({
+                ...initialRead,
+                opinionIds: [opinion.id],
+            });
+            await queueConversationCommentStatsUpdatedEventsForViewSnapshots({
+                db,
+                conversationViewSnapshotIds: [view.id],
+                changedOpinionIds: [opinion.id],
+            });
+        };
+        await queueBreakdowns();
+        await initializeRealtimeDispatch(db);
+        const upperBound = await fetchDeliveredEventUpperBound(db);
+        const replay = () =>
+            fetchConversationRealtimeEventsAfterId({
+                ...initialRead,
+                lastEventId: 0,
+                upperBound,
+                limit: 100,
+            });
+        const counts = async () =>
+            (
+                await fetchConversationDisplayCountsByConversationId({
+                    db,
+                    conversationIds: [conversation.id],
+                })
+            ).get(conversation.id);
+
+        expect(await replay()).toMatchObject([
+            { id: 1, event: "conversation_analysis_updated" },
+            {
+                id: 2,
+                event: "opinion_vote_counts_updated",
+                data: {
+                    opinionVoteCounts: [{ opinionSlugId: opinion.slugId }],
+                },
+            },
+        ]);
+        expect(await counts()).toMatchObject({
+            participantCount: 2,
+            voteCount: 2,
+        });
+
+        await db
+            .update(schema.conversationTable)
+            .set({ isClosed: false })
+            .where(activity);
+        expect(
+            await fetchConversationAnalysisUpdatedEventForLatestViewSnapshot(
+                initialRead,
+            ),
+        ).toMatchObject({
+            participantCount: 2,
+            voteCount: 2,
+        });
+        expect(await replay()).toMatchObject([
+            { id: 1, event: "conversation_analysis_updated" },
+            {
+                id: 2,
+                event: "opinion_vote_counts_updated",
+                data: { opinionVoteCounts: [] },
+            },
+        ]);
+        await queueBreakdowns();
+        const pending = await db
+            .select()
+            .from(schema.realtimeEventOutboxTable)
+            .where(isNull(schema.realtimeEventOutboxTable.deliveryId));
+        expect(pending).toMatchObject([
+            {
+                eventType: "conversation_comment_stats_updated",
+                payload: { voteCount: 2, opinionVoteCounts: [] },
+            },
+        ]);
+        expect(await counts()).toMatchObject({
+            opinionCount: 1,
+            participantCount: 2,
+            totalParticipantCount: 2,
+            voteCount: 2,
+            totalVoteCount: 2,
+        });
+    });
+
+    it("advances past a full page of restricted deliveries shared by slug and topic", async () => {
+        const { conversation, opinion, view } = await seed();
+        const conversationSlugId = conversation.slugId;
+        const topic = `conversation:${conversationSlugId}`;
+        const activity = eq(schema.conversationTable.id, conversation.id);
+        await db
+            .update(schema.conversationTable)
+            .set({ communityResultsVisibility: "everyone" })
+            .where(activity);
+        await queueConversationCommentStatsUpdatedEventsForViewSnapshots({
+            db,
+            conversationViewSnapshotIds: [view.id],
+            changedOpinionIds: [opinion.id],
+        });
+        const stats = first(
+            await db.select().from(schema.realtimeEventOutboxTable),
+        );
+        expect(stats.payload).toMatchObject({
+            opinionVoteCounts: [{ opinionSlugId: opinion.slugId }],
+        });
+        await queueOpinionVoteCountsUpdatedEvent({
+            db,
+            conversationSlugId,
+            opinionIds: [opinion.id],
+        });
+        const vote = first(
+            await db
+                .select()
+                .from(schema.realtimeEventOutboxTable)
+                .where(
+                    eq(
+                        schema.realtimeEventOutboxTable.eventType,
+                        "opinion_vote_counts_updated",
+                    ),
+                ),
+        );
+        const votes = await db
+            .insert(schema.realtimeEventOutboxTable)
+            .values(
+                Array.from({ length: 99 }, () => ({
+                    eventType: vote.eventType,
+                    payload: vote.payload,
+                })),
+            )
+            .returning({ id: schema.realtimeEventOutboxTable.id });
+        await db.insert(schema.realtimeEventOutboxTopicTable).values(
+            [stats, vote, ...votes].map(({ id }) => ({
+                eventId: id,
+                topic,
+            })),
+        );
+        await queueSourceInvalidationEvent(db);
+        await initializeRealtimeDispatch(db);
+        const upperBound = await fetchDeliveredEventUpperBound(db);
+        await db
+            .update(schema.conversationTable)
+            .set({
+                communityResultsVisibility: "facilitators_only",
+                isClosed: true,
+            })
+            .where(activity);
+        const replay = await fetchRealtimeSubscriptionReplay({
+            db,
+            subscription: { conversationSlugId, topics: [topic] },
+            lastEventId: 0,
+        });
+        if (!("events" in replay)) throw new Error(replay.reason);
+        expect(replay.events.map(({ id }) => id)).toEqual(
+            Array.from({ length: 102 }, (_, index) => index + 1),
+        );
+        expect(replay.events[0]).toMatchObject({
+            event: "conversation_comment_stats_updated",
+            data: { voteCount: 2, opinionVoteCounts: [] },
+        });
+        for (const event of replay.events.slice(1, -1)) {
+            expect(event.data).toMatchObject({ opinionVoteCounts: [] });
+        }
+        expect(replay.events.at(-1)).toMatchObject({
+            id: upperBound,
+            event: "resync_required",
+            data: { reason: "sources_changed" },
+        });
     });
 
     it("replays content-free descendant invalidation even without a topic subscription", async () => {

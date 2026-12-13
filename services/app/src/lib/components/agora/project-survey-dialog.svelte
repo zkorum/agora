@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, type Snippet, tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import { retainsSurveyCompletion } from "$logic/agora/project-survey.js";
@@ -25,6 +25,7 @@
     MAX_LENGTH_SURVEY_OPTION,
     MAX_LENGTH_SURVEY_QUESTION,
   } from "../../../../../shared/src/shared.js";
+  import type { ChoiceDisplays } from "./activity-survey-config.js";
   import EditorDialog from "./editor-dialog.svelte";
   import { participantSurveyHeading } from "./participant-survey-heading.js";
   import ProjectSurveyNavigation from "./project-survey-navigation.svelte";
@@ -49,26 +50,49 @@
         scope: "activity";
         survey: SurveyValue;
         confirmedSurvey: SurveyValue;
+        apply: (value: SurveyValue, displays: ChoiceDisplays) => void;
+      }
+    | {
+        scope: "project";
+        survey: SurveyValue;
+        confirmedSurvey: SurveyValue;
         apply: (value: SurveyValue) => void;
+        saveOnNavigation: (value: SurveyValue) => Promise<boolean | undefined>;
+        discardOnNavigation: () => void;
+        saveConfirmation: Snippet;
+        saveDescription: string;
+        navigationError: () => string | undefined;
       }
   );
   type SurveyControl =
     | Editor
     | { action: "link"; scope: "project"; survey: SurveyValue; href: string }
-    | { action: "view"; scope: "activity"; survey: ProjectSurvey };
+    | { action: "view"; scope: "activity" | "project"; survey: SurveyValue };
   let {
     editor,
     dir,
     disabled,
     initialQuestion,
+    questionSlugIds,
+    displays,
+    activitySaveLabel,
   }: {
     editor: SurveyControl;
+    activitySaveLabel?: string;
     dir: "rtl" | "ltr";
     disabled: boolean;
     initialQuestion?: { questionId: string; version: number };
+    questionSlugIds?: Readonly<Record<string, string>>;
+    displays?: ChoiceDisplays;
   } = $props();
   const { scope, survey } = $derived(editor);
   const questionCount = $derived(survey?.questions.length ?? 0);
+  const stagesProjectSurvey = $derived(
+    editor.action === "edit" && editor.scope === "project" && "apply" in editor,
+  );
+  const focusQuestion = $derived(
+    pinnedQuestion({ survey, pin: initialQuestion, questionSlugIds }),
+  );
 
   type LimitInputEvent = Event & { currentTarget: HTMLInputElement };
   type View =
@@ -83,12 +107,21 @@
   const id = $props.id();
   let opener: HTMLButtonElement | undefined;
   let view = $state.raw<View>();
+  const confirmation = $derived(
+    view?.kind === "review" || view?.kind === "remove",
+  );
   let baseline = $state.raw<{
     editor: Editor;
     confirmedSurvey: SurveyValue;
     openingQuestions: string;
   }>();
+  const stagedProjectEditor = $derived(
+    baseline?.editor.scope === "project" && "apply" in baseline.editor
+      ? baseline.editor
+      : undefined,
+  );
   let questions = $state<ProjectSurveyQuestion[]>([]);
+  let choices = $state<ChoiceDisplays>({});
   let saveFailed = $state(false);
   let pending = $state(false);
   // Only controls present at the last attempt should show live validation.
@@ -183,7 +216,7 @@
   }
 
   onMount(() => {
-    const question = pinnedQuestion({ survey, pin: initialQuestion });
+    const question = focusQuestion;
     if (!question || disabled || !survey) return;
     if (editor.action === "view")
       view = {
@@ -201,12 +234,13 @@
     // The working copy may already include staged activity edits. Compare it
     // to what was confirmed when editing began, including on save retries.
     questions = survey ? $state.snapshot(survey.questions) : [newQuestion()];
+    choices = { ...displays };
     baseline = {
       editor,
       confirmedSurvey: $state.snapshot(
-        editor.scope === "project" ? editor.survey : editor.confirmedSurvey,
+        "confirmedSurvey" in editor ? editor.confirmedSurvey : editor.survey,
       ),
-      openingQuestions: JSON.stringify(questions),
+      openingQuestions: JSON.stringify({ questions, choices }),
     };
     view = { kind: "edit" };
     saveFailed = false;
@@ -236,6 +270,22 @@
     const option = newOption();
     question.options.push(option);
     void focusField(`${question.id}-${option.id}`);
+  }
+
+  function move({
+    items,
+    index,
+    offset,
+    fieldId,
+  }: {
+    items: DraftField[];
+    index: number;
+    offset: number;
+    fieldId: string;
+  }) {
+    const [item] = items.splice(index, 1);
+    items.splice(index + offset, 0, item);
+    void focusField(fieldId);
   }
 
   function addExample(kind: Parameters<typeof createProjectSurveyExample>[0]) {
@@ -338,6 +388,7 @@
     if (
       view?.kind !== "edit" ||
       baseline?.editor.scope !== "project" ||
+      "apply" in baseline.editor ||
       !baseline.confirmedSurvey ||
       !parsedDraft.success
     )
@@ -381,7 +432,12 @@
           target.apply(
             survey &&
               finalizeSurveyEdit({ confirmedSurvey: expectedSurvey, survey }),
+            $state.snapshot(choices),
           );
+          return true;
+        }
+        if ("apply" in target) {
+          target.apply(survey);
           return true;
         }
         saveProject = () => target.save({ survey, expectedSurvey });
@@ -409,14 +465,60 @@
     if (await save(source)) close();
     else if (saveFailed) void focusField("error");
   }
+  async function saveOnExit(exitingThroughNavigation: boolean) {
+    if (!stagedProjectEditor) return save("edit");
+    // Closing just the survey editor never writes. Only the outer leave
+    // decision can commit the full project draft.
+    if (!exitingThroughNavigation) return undefined;
+    if (view?.kind === "remove")
+      return stagedProjectEditor.saveOnNavigation(undefined);
+    if (parsedDraft.success)
+      return stagedProjectEditor.saveOnNavigation(parsedDraft.data);
+    return false;
+  }
 </script>
+
+{#snippet orderControls(
+  name: string,
+  index: number,
+  length: number,
+  change: (offset: number) => void,
+)}
+  <div class="flex items-center justify-end gap-1">
+    <Button
+      variant="quiet"
+      size="icon"
+      aria-label={m.authoring_move_statement_up({ name })}
+      disabled={index === 0 || pending}
+      onclick={() => {
+        change(-1);
+      }}
+    >
+      <span class="icon-[lucide--arrow-up] size-4" aria-hidden="true"></span>
+    </Button>
+    <Button
+      variant="quiet"
+      size="icon"
+      aria-label={m.authoring_move_statement_down({ name })}
+      disabled={index === length - 1 || pending}
+      onclick={() => {
+        change(1);
+      }}
+    >
+      <span class="icon-[lucide--arrow-down] size-4" aria-hidden="true"></span>
+    </Button>
+  </div>
+{/snippet}
 
 {#snippet fieldError(errorId: string, message: string)}
   <p id={errorId} class="text-sm text-red-darkest">{message}</p>
 {/snippet}
 
-{#if editor.action === "view"}
+{#if editor.action === "view" && !survey}
+  <p class="text-ink-light">{m.survey_empty()}</p>
+{:else if editor.action === "view"}
   <Button
+    id={`${id}-trigger`}
     variant="neutral"
     size="control"
     class="justify-self-start"
@@ -434,7 +536,7 @@
     "
   >
     <Button
-      id={`${id}-edit-trigger`}
+      id={`${id}-trigger`}
       variant="neutral"
       size="control"
       class="min-h-[54px] min-w-0 flex-1 justify-start border-0 text-start"
@@ -454,14 +556,18 @@
             : m.project_survey_many_questions({
                 count: formatExactAmount(questionCount),
               })}
-          · {m.survey_edit_questions()}
+          · {editor.action === "link"
+            ? m.survey_view()
+            : m.survey_edit_questions()}
+        {:else if editor.action === "link"}
+          {m.survey_empty()}
         {:else}
-          {#if editor.action === "link"}{m.survey_empty()} ·
-          {/if}
           {m.survey_add()}
         {/if}
       </span>
-      {#if !questionCount}<Icon name="plus" size={16} />{/if}
+      {#if !questionCount && editor.action === "edit"}
+        <Icon name="plus" size={16} />
+      {/if}
     </Button>
     {#if questionCount}
       <Button
@@ -479,22 +585,37 @@
 {/if}
 
 <EditorDialog
-  headingRole={view?.kind === "review" || view?.kind === "remove"
-    ? "confirmation"
-    : undefined}
-  dirty={!!baseline && JSON.stringify(questions) !== baseline.openingQuestions}
+  headingRole={confirmation ? "confirmation" : undefined}
+  dirty={!!baseline &&
+    (JSON.stringify({ questions, choices }) !== baseline.openingQuestions ||
+      (!!stagedProjectEditor && view?.kind === "remove"))}
   busy={pending}
-  saveOnExit={view?.kind === "edit" &&
-  baseline &&
-  (baseline.editor.scope === "activity" || baseline.editor.survey) &&
-  projectEditAction === "save"
+  saveConfirmation={stagedProjectEditor?.saveConfirmation}
+  onNavigationDiscard={stagedProjectEditor?.discardOnNavigation}
+  saveOnExit={stagedProjectEditor
     ? {
-        save: () => save("edit"),
-        validate: () => parsedDraft.success,
-        focusInvalid: focusInvalidField,
+        save: saveOnExit,
+        validate: () => view?.kind === "remove" || parsedDraft.success,
+        focusInvalid: () => {
+          if (view?.kind === "preview") back();
+          void focusInvalidField();
+        },
         disabled,
+        description: stagedProjectEditor.saveDescription,
+        getErrorMessage: stagedProjectEditor.navigationError,
+        navigationOnly: true,
       }
-    : undefined}
+    : view?.kind === "edit" &&
+        baseline &&
+        (baseline.editor.scope === "activity" || baseline.editor.survey) &&
+        projectEditAction === "save"
+      ? {
+          save: saveOnExit,
+          validate: () => parsedDraft.success,
+          focusInvalid: focusInvalidField,
+          disabled,
+        }
+      : undefined}
   backOnDismiss={canGoBack ? back : undefined}
   {dir}
   title={view?.kind === "preview"
@@ -510,12 +631,19 @@
       ? m.project_survey_review_confirm_description()
       : view?.kind === "edit"
         ? scope === "activity"
-          ? m.activity_survey_edit_help()
-          : m.activity_survey_project_help()
+          ? displays
+            ? m.activity_survey_stage_help({
+                done: m.authoring_done(),
+                save: activitySaveLabel ?? m.activity_survey_save(),
+              })
+            : m.activity_survey_edit_help()
+          : stagesProjectSurvey
+            ? m.project_survey_stage_help()
+            : m.activity_survey_project_help()
         : undefined}
   closeLabel={m.workspace_dialog_close()}
   footerInset="action"
-  wide={view?.kind !== "review"}
+  wide={!confirmation}
   bind:open={
     () => view !== undefined,
     (value: boolean) => {
@@ -524,9 +652,14 @@
   }
   contentProps={{
     onOpenAutoFocus: (event: Event) => {
-      if (initialQuestion && view?.kind === "edit") {
+      if (
+        focusQuestion &&
+        (view?.kind === "edit" || view?.kind === "preview")
+      ) {
         const prompt = document.getElementById(
-          `${id}-${initialQuestion.questionId}`,
+          view.kind === "preview"
+            ? `${id}-page-${view.page}`
+            : `${id}-${focusQuestion.id}`,
         );
         if (prompt) {
           event.preventDefault();
@@ -534,10 +667,9 @@
         }
       }
     },
-    class:
-      view?.kind === "review"
-        ? "rounded-xl bg-sky-white"
-        : "h-[min(880px,calc(100dvh-32px))] rounded-xl bg-sky-white md:px-8 [&>header]:border-b [&>header]:border-sky-lighter [&>header]:pb-4 [&_[data-dialog-scroll-body]]:flex-1",
+    class: confirmation
+      ? "bg-sky-white"
+      : "h-[min(880px,calc(100dvh-32px))] rounded-xl bg-sky-white md:px-8 [&>header]:border-b [&>header]:border-sky-lighter [&>header]:pb-4 [&_[data-dialog-scroll-body]]:flex-1",
     onCloseAutoFocus: (event: Event) => {
       if (view) {
         event.preventDefault();
@@ -546,13 +678,14 @@
       const target =
         opener?.isConnected && !opener.disabled
           ? opener
-          : document.getElementById(`${id}-edit-trigger`);
+          : document.getElementById(`${id}-trigger`);
       if (
         (target instanceof HTMLButtonElement && !target.disabled) ||
         (target instanceof HTMLAnchorElement && target.hasAttribute("href"))
       ) {
         event.preventDefault();
-        target.focus({ preventScroll: true });
+        // A bookmark opens without a click and its trigger may be off screen.
+        target.focus({ preventScroll: target === opener });
       }
     },
   }}
@@ -619,6 +752,16 @@
             md:gap-4 md:p-6
           "
         >
+          {#if scope === "activity" && questions.length > 1}
+            {@render orderControls(name, qi, questions.length, (offset) => {
+              move({
+                items: questions,
+                index: qi,
+                offset,
+                fieldId: question.id,
+              });
+            })}
+          {/if}
           <div class="relative">
             <Field
               label={name}
@@ -684,6 +827,30 @@
                 }}
               />
             </div>
+            {#if displays}
+              <Select
+                type="single"
+                variant="field"
+                {dir}
+                disabled={pending}
+                label={m.activity_survey_display()}
+                placeholder={m.activity_survey_auto()}
+                items={[
+                  { value: "auto", label: m.activity_survey_auto() },
+                  { value: "list", label: m.collection_list() },
+                  { value: "dropdown", label: m.activity_survey_dropdown() },
+                ]}
+                value={choices[question.id] ?? "auto"}
+                onValueChange={(value: string | undefined) => {
+                  if (
+                    value === "list" ||
+                    value === "dropdown" ||
+                    value === "auto"
+                  )
+                    choices[question.id] = value;
+                }}
+              />
+            {/if}
             <CheckboxField
               label={m.survey_participant_answer_required()}
               disabled={pending}
@@ -778,64 +945,82 @@
                 ? errors?.options?.items?.[oi]?.properties?.label?.errors[0]
                 : undefined,
             })}
-            <div
-              class="
-                relative
-                [&_label]:sr-only
-              "
-            >
-              <Field
-                label={optionName}
-                placeholder={optionName}
-                bind:value={
-                  () => option.label,
-                  (label: string) => {
-                    option.label = label;
-                    if (label.trim() === confirmedOption?.label.trim())
-                      option.semanticVersion = confirmedOption.semanticVersion;
+            <div class="flex items-center gap-1">
+              <div
+                class="
+                  relative min-w-0 flex-1
+                  [&_label]:sr-only
+                "
+              >
+                <Field
+                  label={optionName}
+                  placeholder={optionName}
+                  bind:value={
+                    () => option.label,
+                    (label: string) => {
+                      option.label = label;
+                      if (label.trim() === confirmedOption?.label.trim())
+                        option.semanticVersion =
+                          confirmedOption.semanticVersion;
+                    }
                   }
-                }
-                inputProps={{
-                  id: optionId,
-                  "aria-invalid": optionError ? true : undefined,
-                  "aria-describedby": optionError
-                    ? `${optionId}-error`
-                    : undefined,
-                  class: "ps-11 pe-12",
-                  maxlength: MAX_LENGTH_SURVEY_OPTION,
-                  required: true,
-                }}
-              />
-              <span
-                aria-hidden="true"
-                class={[
-                  `
-                    pointer-events-none absolute inset-s-4 top-1/2 size-5
-                    -translate-y-1/2 border border-sky-base
-                  `,
-                  question.multiple ? `rounded-sm` : `rounded-full`,
-                ]}
-              ></span>
-              {#if question.options.length > 2}
-                <Button
-                  variant="quiet"
-                  size="icon"
-                  class="absolute inset-e-1 top-1/2 -translate-y-1/2"
-                  aria-label={m.project_survey_remove_option({
-                    number: formatExactAmount(oi + 1),
-                  })}
-                  onclick={() => {
-                    removeItem({
+                  inputProps={{
+                    id: optionId,
+                    "aria-invalid": optionError ? true : undefined,
+                    "aria-describedby": optionError
+                      ? `${optionId}-error`
+                      : undefined,
+                    class: "ps-11 pe-12",
+                    maxlength: MAX_LENGTH_SURVEY_OPTION,
+                    required: true,
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  class={[
+                    `
+                      pointer-events-none absolute inset-s-4 top-1/2 size-5
+                      -translate-y-1/2 border border-sky-base
+                    `,
+                    question.multiple ? `rounded-sm` : `rounded-full`,
+                  ]}
+                ></span>
+                {#if question.options.length > 2}
+                  <Button
+                    variant="quiet"
+                    size="icon"
+                    class="absolute inset-e-1 top-1/2 -translate-y-1/2"
+                    aria-label={m.project_survey_remove_option({
+                      number: formatExactAmount(oi + 1),
+                    })}
+                    onclick={() => {
+                      removeItem({
+                        items: question.options,
+                        index: oi,
+                        questionId: question.id,
+                      });
+                    }}
+                    ><span
+                      class="icon-[lucide--trash-2] size-4"
+                      aria-hidden="true"
+                    ></span></Button
+                  >
+                {/if}
+              </div>
+              {#if scope === "activity"}
+                {@render orderControls(
+                  optionName,
+                  oi,
+                  question.options.length,
+                  (offset) => {
+                    move({
                       items: question.options,
                       index: oi,
-                      questionId: question.id,
+                      offset,
+                      fieldId: `${question.id}-${option.id}`,
                     });
-                  }}
-                  ><span
-                    class="icon-[lucide--trash-2] size-4"
-                    aria-hidden="true"
-                  ></span></Button
-                >
+                  },
+                )}
               {/if}
             </div>
             {#if optionError}
@@ -909,6 +1094,7 @@
       {/if}
     </div>
     <ProjectSurveyPreview
+      displays={view.fromEditor ? choices : displays}
       question={view.survey.questions.at(view.page)}
       page={view.page}
       {id}
@@ -948,11 +1134,13 @@
         variant="solid"
         size="control"
         loading={pending}
-        >{scope === "activity"
-          ? m.authoring_done()
-          : baseline?.editor.survey
-            ? m.project_survey_save()
-            : m.project_survey_create()}</Button
+        >{stagesProjectSurvey
+          ? m.project_survey_apply()
+          : scope === "activity"
+            ? m.authoring_done()
+            : baseline?.editor.survey
+              ? m.project_survey_save()
+              : m.project_survey_create()}</Button
       >
     {:else if view?.kind === "preview"}
       {@const current = view}
@@ -980,7 +1168,10 @@
         size="control"
         loading={pending}
         onclick={() => submit("remove")}
-        {disabled}>{m.survey_remove()}</Button
+        {disabled}
+        >{stagesProjectSurvey
+          ? m.project_survey_apply()
+          : m.survey_remove()}</Button
       >
     {:else if view?.kind === "review"}
       <Button

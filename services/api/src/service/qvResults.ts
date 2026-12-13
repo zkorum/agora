@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
@@ -25,7 +25,10 @@ import {
 } from "./displayContent.js";
 import { resolveConversationTranslationDisplayPreferences } from "./conversationTranslationDisplay.js";
 import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
-import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
+import {
+    currentAnalysisCloseCondition,
+    readableAnalysisConversationCondition,
+} from "./closedAnalysisQueries.js";
 import {
     qvInputItemMatchesSourceVersion,
     currentQvCalculationCondition,
@@ -33,38 +36,93 @@ import {
     servedQvCalculationCondition,
 } from "./qvQueries.js";
 import { mergePrioritizationItemContent } from "@/shared/prioritizationItemContent.js";
+import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
+import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
+import { readQvPluralResults } from "./qvPluralResults.js";
 
-/** Writer-side lifecycle authorization and result body share one short read boundary. */
-export async function fetchQvResults({
-    db,
-    conversationSlugId,
-    displayPreferences = originalContentDisplayRequest,
-}: {
+type QvResults = z.infer<typeof Dto.qvResultsResponse>;
+type ParticipantQvResults = z.infer<typeof Dto.participantQvResultsResponse>;
+
+interface QvReportScope {
     db: PostgresJsDatabase;
     conversationSlugId: string;
     displayPreferences?: ContentDisplayRequest;
-}): Promise<z.infer<typeof Dto.qvResultsResponse>> {
+}
+
+type QvReportAudience =
+    | { kind: "participant" }
+    | { kind: "management"; userId: string }
+    | { kind: "legacy" };
+
+export async function fetchQvResults(scope: QvReportScope): Promise<QvResults> {
+    const result = await readQvReport({
+        ...scope,
+        audience: { kind: "legacy" },
+    });
+    if (result.status === "restricted") {
+        throw httpErrors.forbidden(
+            "Community results are not available to this viewer",
+        );
+    }
+    return result;
+}
+
+export async function fetchParticipantQvResults(
+    scope: QvReportScope,
+): Promise<ParticipantQvResults> {
+    return await readQvReport({ ...scope, audience: { kind: "participant" } });
+}
+
+export async function fetchManagedQvResults({
+    userId,
+    ...scope
+}: QvReportScope & { userId: string }): Promise<ParticipantQvResults> {
+    return await readQvReport({
+        ...scope,
+        audience: { kind: "management", userId },
+    });
+}
+
+/** Writer-side lifecycle authorization and result body share one short read boundary. */
+async function readQvReport({
+    db,
+    conversationSlugId,
+    displayPreferences = originalContentDisplayRequest,
+    audience,
+}: QvReportScope & {
+    audience: QvReportAudience;
+}): Promise<ParticipantQvResults> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         const conversations = await tx
             .select({
                 id: conversationTable.id,
                 isClosed: conversationTable.isClosed,
                 closedFinalizedAt: conversationTable.closedFinalizedAt,
+                visibility: conversationTable.communityResultsVisibility,
             })
             .from(conversationTable)
             .where(
                 and(
                     eq(conversationTable.slugId, conversationSlugId),
                     eq(conversationTable.prioritizationType, "qv"),
-                    isNotNull(conversationTable.currentContentId),
-                    eq(conversationTable.isImporting, false),
-                    isNull(conversationTable.deletedAt),
+                    readableAnalysisConversationCondition(tx),
                 ),
             )
             .for("share");
         const conversation = conversations.at(0);
         if (conversation === undefined)
             throw httpErrors.notFound("Conversation not found");
+        if (audience.kind === "management") {
+            await requireConversationCapabilityBySlug({
+                db: tx,
+                userId: audience.userId,
+                conversationSlugId,
+                capability: "conversation_view_restricted_survey",
+            });
+        } else {
+            const reason = getCommunityResultsRestriction(conversation);
+            if (reason !== undefined) return { status: "restricted", reason };
+        }
         // This statement starts after any lifecycle-lock wait. Joining these
         // references into the locking SELECT could combine its older MVCC snapshot
         // with an updated conversation row after PostgreSQL's lock recheck.
@@ -72,6 +130,7 @@ export async function fetchQvResults({
         const references = await tx
             .select({
                 close,
+                projectId: projectTable.id,
                 state: {
                     generation: qvCalculationStateTable.generation,
                 },
@@ -285,6 +344,21 @@ export async function fetchQvResults({
                                 : originalContentDisplayRequest,
                     }),
             });
+        const plural =
+            audience.kind === "legacy" || boundClose === null
+                ? {}
+                : await readQvPluralResults({
+                      db: tx,
+                      conversationId: conversation.id,
+                      projectId: current.projectId,
+                      closeId: boundClose.id,
+                      snapshotId: snapshot.id,
+                      inputMode: boundClose.servedInputMode,
+                      publicAudience: audience.kind === "participant",
+                      visibleItems: new Set(
+                          rows.map(({ item }) => item.itemSlugId),
+                      ),
+                  });
         let rank = 0;
         let previousNetUnits: number | undefined;
         return {
@@ -295,6 +369,7 @@ export async function fetchQvResults({
             closedAnalysisSelection,
             capturedAt: snapshot.capturedAt,
             participantCount: snapshot.participantCount,
+            ...plural,
             items: rows.map(({ item, result, source }, index) => {
                 if (result === null)
                     throw httpErrors.serviceUnavailable(

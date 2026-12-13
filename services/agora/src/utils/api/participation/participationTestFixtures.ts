@@ -6,7 +6,20 @@ import type {
 } from "src/shared/types/dto";
 import type { ParticipationBlockedReason } from "src/shared/types/zod";
 
+export const emailUpdateActionFixture: ConversationEmailUpdateOnboardingAction =
+  {
+    operation: "set_project_preference",
+    projectSlug: "project",
+    conversationSlugId: "example",
+    initialEnabled: true,
+  };
+export const emailUpdateStatusFixture = {
+  status: "onboarding_required",
+  nextStep: { kind: "email_updates", action: emailUpdateActionFixture },
+} satisfies ConversationParticipationStatus;
+
 const statuses = {
+  email_update_choice_required: emailUpdateStatusFixture,
   account_required: {
     status: "onboarding_required",
     nextStep: { kind: "account", purpose: "login" },
@@ -46,16 +59,6 @@ export function participationRejectionFixture(
   return { success: false, reason, participationStatus: statuses[reason] };
 }
 
-export const emailUpdateActionFixture: ConversationEmailUpdateOnboardingAction =
-  {
-    operation: "set_conversation_preference",
-    conversationSlugId: "example",
-    initialEnabled: true,
-  };
-export const emailUpdateStatusFixture: ConversationParticipationStatus = {
-  status: "onboarding_required",
-  nextStep: { kind: "email_updates", action: emailUpdateActionFixture },
-};
 export const savedSurveyFixture: Extract<
   SurveyAnswerSaveResponse,
   { success: true }

@@ -6,6 +6,7 @@ import {
     ilike,
     isNull,
     lt,
+    ne,
     or,
     notInArray,
     sql,
@@ -13,23 +14,25 @@ import {
 } from "drizzle-orm";
 import {
     conversationTable as conversation,
+    mediaAssetTable as mediaAsset,
     projectContentTable as content,
     projectContentTranslationTable as translation,
+    projectPublicSlugTable as address,
     projectTable as project,
     projectTranslationTargetLanguageTable as target,
 } from "@/shared-backend/schema.js";
-import { toUnionUndefined } from "@/shared/shared.js";
-import { resolvePublicImageUrl } from "@/utils/organizationLogic.js";
+import {
+    managedMediaUrl,
+    resolvePublicImageUrl,
+} from "@/utils/organizationLogic.js";
 import { ZodSupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { getImplicitDefaultDisplayLanguage } from "../projectLanguage.js";
+import { readProjectReadingSummaries } from "../projectReadingSummaries.js";
 import { discoverableProjectConversation } from "./activity.js";
-import {
-    projectCreditedToOrganization,
-    matchesPublicCredit,
-    readProjectCredits,
-} from "./organizations.js";
+import { matchesPublicCredit, readProjectCredits } from "./organizations.js";
 import {
     directoryProject,
+    currentProjectAddress,
     literalSearch,
     olderProject,
     type ProjectPosition,
@@ -40,22 +43,11 @@ export interface ProjectCursor extends ProjectPosition {
     titleMatch: boolean;
 }
 
-export async function readExploreProjects({
-    reader,
-    scope,
-    query,
-    organizationSlug,
-    cursor,
-    limit,
-}: {
-    reader: ExploreReader;
-    scope?: SQL;
-    query?: string;
-    organizationSlug?: string;
-    cursor?: ProjectCursor;
-    limit: number;
-}) {
-    const { db, displayLanguage, baseImageServiceUrl } = reader;
+export function localizedProjectContent({
+    db,
+    displayLanguage,
+    requirePublicAddress,
+}: ExploreReader) {
     // The detected project language is a configured target even without a target row.
     // An absent or unsupported source language gets the implicit project default.
     const defaultLanguage = getImplicitDefaultDisplayLanguage();
@@ -81,34 +73,62 @@ export async function readExploreProjects({
                 isNull(target.deletedAt),
             ),
         );
-    const title = sql<string>`coalesce(${translation.translatedTitle}, ${content.title})`;
-    const description = sql<
-        string | null
-    >`case when ${translation.id} is null then ${content.bodyPlainText} else ${translation.translatedBodyPlainText} end`;
+    return {
+        translationMatch: and(
+            eq(translation.projectContentId, content.id),
+            eq(translation.displayLanguageCode, displayLanguage),
+            or(
+                eq(translation.sourceKind, "manual"),
+                requirePublicAddress
+                    ? and(
+                          eq(project.dynamicTranslationEnabled, true),
+                          eq(translation.sourceKind, "machine"),
+                          sql`${translation.sourceLanguageCode} is not distinct from ${content.sourceLanguageCode}`,
+                          or(
+                              isNull(content.sourceLanguageCode),
+                              ne(content.sourceLanguageCode, displayLanguage),
+                          ),
+                      )
+                    : undefined,
+            ),
+            isNull(translation.deletedAt),
+            or(matchesDefault, exists(configuredLanguage)),
+        ),
+        title: sql<string>`coalesce(${translation.translatedTitle}, ${content.title})`,
+        description: sql<
+            string | null
+        >`case when ${translation.id} is null then ${content.bodyPlainText} else ${translation.translatedBodyPlainText} end`,
+    };
+}
+
+export async function readExploreProjects({
+    reader,
+    scope,
+    query,
+    cursor,
+    limit,
+}: {
+    reader: ExploreReader;
+    scope?: SQL;
+    query?: string;
+    cursor?: ProjectCursor;
+    limit: number;
+}) {
+    const { db, baseImageServiceUrl, mediaOrigin } = reader;
+    const { title, description, translationMatch } =
+        localizedProjectContent(reader);
     const pattern = query?.trim() ? literalSearch(query) : undefined;
-    const globalSearch =
-        pattern !== undefined && organizationSlug === undefined;
-    const titleMatch = globalSearch
-        ? ilike(title, pattern)
-        : sql<boolean>`false`;
-    const belongsToOrganization =
-        organizationSlug === undefined
-            ? undefined
-            : exists(
-                  projectCreditedToOrganization({ db, slug: organizationSlug }),
-              );
+    const titleMatch = pattern ? ilike(title, pattern) : sql<boolean>`false`;
     const matches = pattern
         ? or(
-              ilike(title, pattern),
+              titleMatch,
               ilike(description, pattern),
-              globalSearch
-                  ? matchesPublicCredit({ reader, pattern })
-                  : undefined,
+              matchesPublicCredit({ reader, pattern }),
           )
         : undefined;
     const after =
         cursor &&
-        (globalSearch
+        (pattern
             ? or(
                   lt(titleMatch, cursor.titleMatch),
                   and(eq(titleMatch, cursor.titleMatch), olderProject(cursor)),
@@ -121,57 +141,55 @@ export async function readExploreProjects({
     const rows = await db
         .select({
             projectId: project.id,
-            projectSlug: project.slug,
+            publicSlug: address.slug,
+            sourceVersion: content.publicId,
             title,
-            description,
             bannerPath: content.bannerPath,
             isFullImagePath: content.bannerIsFullPath,
+            bannerAssetSlugId: mediaAsset.slugId,
             createdAt: project.createdAt,
             titleMatch,
             conversationCount: db.$count(conversation, visible),
         })
         .from(project)
         .innerJoin(content, eq(content.id, project.currentContentId))
-        .leftJoin(
-            translation,
-            and(
-                eq(translation.projectContentId, content.id),
-                eq(translation.displayLanguageCode, displayLanguage),
-                eq(translation.sourceKind, "manual"),
-                isNull(translation.deletedAt),
-                or(matchesDefault, exists(configuredLanguage)),
-            ),
-        )
-        .where(
-            and(
-                directoryProject(),
-                scope,
-                belongsToOrganization,
-                matches,
-                after,
-            ),
-        )
+        .innerJoin(address, currentProjectAddress)
+        .leftJoin(mediaAsset, eq(mediaAsset.id, content.bannerMediaAssetId))
+        .leftJoin(translation, translationMatch)
+        .where(and(directoryProject(), scope, matches, after))
         .orderBy(
-            ...(globalSearch ? [desc(titleMatch)] : []),
+            ...(pattern ? [desc(titleMatch)] : []),
             desc(project.createdAt),
             desc(project.id),
         )
         .limit(limit + 1);
     const page = rows.slice(0, limit);
-    const creditsByProject = await readProjectCredits({
-        reader,
-        projectIds: page.map((row) => row.projectId),
-    });
-    const projects = page.map((row) => ({
-        projectSlug: row.projectSlug,
-        title: row.title,
-        description: toUnionUndefined(row.description),
-        createdAt: row.createdAt,
-        imageUrl: resolvePublicImageUrl({
-            imagePath: row.bannerPath,
-            isFullImagePath: row.isFullImagePath,
-            baseImageServiceUrl,
+    const projectIds = page.map((row) => row.projectId);
+    const [creditsByProject, summaries] = await Promise.all([
+        readProjectCredits({ reader, projectIds }),
+        readProjectReadingSummaries({
+            db,
+            projectIds,
+            displayLanguage: reader.displayLanguage,
         }),
+    ]);
+    const projects = page.map((row) => ({
+        publicSlug: row.publicSlug,
+        sourceVersion: row.sourceVersion,
+        title: summaries.get(row.projectId)?.title ?? row.title,
+        description: summaries.get(row.projectId)?.description,
+        translation: summaries.get(row.projectId)?.translation,
+        createdAt: row.createdAt,
+        imageUrl: row.bannerAssetSlugId
+            ? managedMediaUrl({
+                  origin: mediaOrigin,
+                  assetSlugId: row.bannerAssetSlugId,
+              })
+            : resolvePublicImageUrl({
+                  imagePath: row.bannerPath,
+                  isFullImagePath: row.isFullImagePath,
+                  baseImageServiceUrl,
+              }),
         conversationCount: row.conversationCount,
         credits: creditsByProject.get(row.projectId) ?? [],
     }));
@@ -179,7 +197,7 @@ export async function readExploreProjects({
     const nextCursor =
         last && rows.length > limit
             ? {
-                  titleMatch: last.titleMatch,
+                  titleMatch: last.titleMatch === true,
                   createdAt: last.createdAt,
                   projectId: last.projectId,
               }

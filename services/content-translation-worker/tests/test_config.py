@@ -91,6 +91,10 @@ def test_settings_accept_simulated_provider_without_google_credentials(
     monkeypatch.delenv("CONTENT_TRANSLATION_WORKER_GOOGLE_APPLICATION_CREDENTIALS", raising=False)
     monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
 
+    monkeypatch.setenv("CONTENT_TRANSLATION_WORKER_AGORA_DEV_MODE", "false")
+    with pytest.raises(ValidationError, match="requires development mode"):
+        Settings()
+    monkeypatch.setenv("CONTENT_TRANSLATION_WORKER_AGORA_DEV_MODE", "true")
     settings = Settings()
 
     assert settings.translation_provider is ContentTranslationProvider.SIMULATED

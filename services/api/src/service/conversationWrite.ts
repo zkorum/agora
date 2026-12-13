@@ -1,7 +1,6 @@
 import { httpErrors } from "@fastify/sensible";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { log } from "@/app.js";
-import { logApiError } from "@/logging/privacy.js";
+import { wakeTranslationWorker } from "./translationWakeup.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -10,7 +9,6 @@ import type {
     UpdateConversationRequest,
     UpdateConversationResponse,
 } from "@/shared/types/dto.js";
-import { nowZeroMs } from "@/shared/util.js";
 import type { createComparisonGitHubAccess } from "./comparisonGitHubAccess.js";
 import { getLanguagePreferences } from "./language.js";
 import {
@@ -23,20 +21,21 @@ import {
     type ClaimDraftPublication,
 } from "./post.js";
 import { updateConversation } from "./postEdit.js";
+import { savePublishedActivity } from "./publishedActivitySave.js";
+import { savePublishedParticipationSettings } from "./publishedParticipationSettings.js";
+import { savePublishedComparisonSetup } from "./publishedComparisonSetup.js";
+import { savePublishedMappingSetup } from "./publishedMappingSetup.js";
 import {
-    getPremiumFeaturesFromCreateRequest,
-    requirePremiumAccess,
-} from "./premiumEntitlement.js";
+    savePublishedActivityContent,
+    savePublishedMappingTitle,
+} from "./publishedMappingTitle.js";
 import {
     canConfigureConversationEmailUpdatesForOrganization,
     getProjectLanguageSettings,
     resolveConversationCreateTargetResult,
 } from "./projectAccess.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
-import {
-    getManualMultilingualSettingsFromProjectLanguageSettings,
-    type InheritableProjectLanguageSettingsInput,
-} from "./translationLanguageSetting.js";
+import { type InheritableProjectLanguageSettingsInput } from "./translationLanguageSetting.js";
 import type { ValkeyRef } from "./valkeyRef.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import type { ConversationCreationInput } from "./conversationDraftContent.js";
@@ -60,20 +59,8 @@ export function createConversationWriteService({
     >["assertComparisonGitHubAllowed"];
     enqueueTranslationWork: (workIds: number[]) => Promise<void>;
 }) {
-    async function scheduleTranslations(workIds: number[]): Promise<void> {
-        if (workIds.length === 0) return;
-        try {
-            await enqueueTranslationWork(workIds);
-        } catch (error: unknown) {
-            // The write is already committed; queue wakeup failure must not turn it into a failed request.
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error" },
-                error,
-            });
-        }
-    }
+    const scheduleTranslations = (workIds: number[]) =>
+        wakeTranslationWorker({ workIds, enqueueTranslationWork });
 
     async function create({
         request,
@@ -144,46 +131,20 @@ export function createConversationWriteService({
                       projectId: target.projectId,
                   })))
                 : undefined;
-        const features = getPremiumFeaturesFromCreateRequest({
-            hasSurvey:
-                "surveyConfig" in request &&
-                (request.surveyConfig?.questions.length ?? 0) > 0,
-            preferredOpinionGroupCount:
-                request.conversationType === "polis"
-                    ? request.preferredOpinionGroupCount
-                    : null,
-            multilingualSetting:
-                projectLanguageSettings === undefined
-                    ? request.multilingualSetting
-                    : getManualMultilingualSettingsFromProjectLanguageSettings({
-                          languageSettings: projectLanguageSettings,
-                      }),
-        });
         async function requireConfigurationAccess(
             reader: PostgresJsDatabase,
         ): Promise<void> {
-            const now = nowZeroMs();
             if (
                 request.conversationEmailUpdateEnabledOverride !== undefined &&
                 !(await canConfigureConversationEmailUpdatesForOrganization({
                     db: reader,
                     userId,
                     organizationId: target.organizationId,
-                    now,
                 }))
             ) {
                 throw httpErrors.forbidden(
                     "Missing conversation_email_update access",
                 );
-            }
-            if (features.length > 0) {
-                await requirePremiumAccess({
-                    db: reader,
-                    subject: { projectId: target.projectId, userId },
-                    features,
-                    mode: "creation",
-                    now,
-                });
             }
         }
         await requireConfigurationAccess(getPrimaryDatabase(db));
@@ -205,7 +166,7 @@ export function createConversationWriteService({
                     ? undefined
                     : async (tx) => {
                           const claim = await draft.claim(tx);
-                          // Premium or email-update access can change during preparation.
+                          // Email-update access can change during preparation.
                           if (claim.kind === "publish")
                               await requireConfigurationAccess(tx);
                           return claim;
@@ -294,5 +255,117 @@ export function createConversationWriteService({
         };
     }
 
-    return { create, update };
+    async function saveMappingTitle({
+        userId,
+        conversationSlugId,
+        conversationTitle,
+    }: {
+        userId: string;
+        conversationSlugId: string;
+        conversationTitle: string;
+    }) {
+        const result = await savePublishedMappingTitle({
+            db,
+            userId,
+            conversationSlugId,
+            conversationTitle,
+        });
+        if (result.kind !== "saved") return result;
+        await scheduleTranslations(result.workIds);
+        return {
+            kind: result.kind,
+            conversationTitle: result.conversationTitle,
+        };
+    }
+
+    function contentEditor(method: "qv" | "gathering" | "comparisons") {
+        return async ({
+            conversationBody,
+            ...input
+        }: {
+            userId: string;
+            conversationSlugId: string;
+            conversationTitle: string;
+            conversationBody: string | null;
+            expectedSourceVersion: string;
+        }) => {
+            const result = await savePublishedActivityContent({
+                ...input,
+                db,
+                body: conversationBody,
+                method,
+            });
+            if (result.kind !== "saved") return result;
+            await scheduleTranslations(result.workIds);
+            return {
+                kind: result.kind,
+                conversationTitle: result.conversationTitle,
+            };
+        };
+    }
+
+    return {
+        create,
+        update,
+        saveMappingTitle,
+        saveQvContent: contentEditor("qv"),
+        saveGatheringContent: contentEditor("gathering"),
+        saveComparisonContent: contentEditor("comparisons"),
+        savePublishedActivity: (
+            input: Pick<
+                Parameters<typeof savePublishedActivity>[0],
+                "userId" | "request"
+            >,
+        ) =>
+            savePublishedActivity({
+                ...input,
+                db,
+                voteBuffer,
+                valkey: valkeyRef.current,
+                scheduleTranslations,
+            }),
+        saveSettings: ({
+            userId,
+            request,
+        }: Pick<
+            Parameters<typeof savePublishedParticipationSettings>[0],
+            "userId" | "request"
+        >) =>
+            savePublishedParticipationSettings({
+                db,
+                userId,
+                request,
+                googleCloudCredentials,
+                scheduleTranslations,
+            }),
+        saveMappingSetup: ({
+            userId,
+            request,
+        }: Pick<
+            Parameters<typeof savePublishedMappingSetup>[0],
+            "userId" | "request"
+        >) =>
+            savePublishedMappingSetup({
+                db,
+                userId,
+                request,
+                voteBuffer,
+                valkey: valkeyRef.current,
+                scheduleTranslations,
+            }),
+        saveComparisonSetup: ({
+            userId,
+            request,
+        }: Pick<
+            Parameters<typeof savePublishedComparisonSetup>[0],
+            "userId" | "request"
+        >) =>
+            savePublishedComparisonSetup({
+                db,
+                userId,
+                request,
+                valkey: valkeyRef.current,
+                scheduleTranslations,
+            }),
+    };
 }

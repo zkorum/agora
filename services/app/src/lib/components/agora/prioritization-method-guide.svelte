@@ -19,9 +19,11 @@
   let {
     selectedMethod,
     dir,
+    nested = false,
   }: {
     selectedMethod: PrioritizationMethod | undefined;
     dir: "ltr" | "rtl";
+    nested?: boolean;
   } = $props();
   const id = $props.id();
   const methods = $derived(prioritizationMethodChoices());
@@ -34,8 +36,11 @@
       }),
     ),
   );
+  let nestedOpen = $state(false);
   const open = $derived(
-    page.state.prioritizationGuidePath === page.url.pathname,
+    nested
+      ? nestedOpen
+      : page.state.prioritizationGuidePath === page.url.pathname,
   );
   let opening = false;
   // Browser Back clears the visit without calling the dialog's close handler.
@@ -62,6 +67,11 @@
   let backButton = $state.raw<HTMLElement | null>(null);
 
   async function setOpen(next: boolean) {
+    // Inside the create dialog, keep its selected method and navigation guard mounted.
+    if (nested) {
+      nestedOpen = next;
+      return;
+    }
     if (!next) {
       if (practice && !practice.closing) {
         practice.closing = true;
@@ -125,7 +135,9 @@
   {dir}
   title={preview ? m.authoring_preview() : m.authoring_methods_explained()}
   description={preview ? undefined : m.authoring_demo_help()}
-  presentation={preview ? { kind: "preview", back } : { kind: "index" }}
+  presentation={preview
+    ? { kind: "preview", back, onback: showMethods }
+    : { kind: "index" }}
   bind:open={() => open, setOpen}
 >
   <ul hidden={preview !== undefined} class="space-y-2">

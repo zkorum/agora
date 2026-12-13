@@ -1,9 +1,8 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { eq, isNull, sql } from "drizzle-orm";
-import postgres from "postgres";
+import type postgres from "postgres";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import {
     afterAll,
     beforeAll,
@@ -23,11 +22,12 @@ import {
     phoneSmsBudgetReservationTable,
 } from "../src/shared-backend/schema.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 import { z } from "zod";
 import type { PhoneCountry } from "../src/shared/types/phone-country-policy.js";
 
 describe("global phone SMS budget", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
     const sendAlert = vi.fn(
@@ -35,30 +35,12 @@ describe("global phone SMS budget", () => {
     );
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 10,
-        });
+        ({ client } = await pg.start({ max: 10 }));
         db = drizzle({ client });
         await client.unsafe(readDbFixtureSql("auth-otp.sql"));
     }, 120000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120000);
+    afterAll(pg.stop, 120000);
 
     beforeEach(async () => {
         await db.transaction(async (tx) => {

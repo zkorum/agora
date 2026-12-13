@@ -2,6 +2,7 @@
 name = "agora-credit-voting-worker"
 version = "0.1.0"
 description = "QV live participation statistics and durable frozen-result processing"
+license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
     "agora-shared-analysis-worker",

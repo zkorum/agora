@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import {
     organizationInvitationTable as invitation,
     organizationTable,
@@ -14,38 +17,45 @@ export const closedInvitationDelivery = {
     deliveryLeaseToken: null,
 };
 
-/** Call from a delivery runner with a configured frontend origin, never a request URL. */
-export async function deliverNextOrganizationInvitation({
+interface InvitationEmailJob {
+    id: string;
+    invitationSlugId: string;
+    email: string;
+    organization: string;
+    attempts: number;
+    previousLeaseToken: string | null;
+}
+
+export async function claimOrganizationInvitationEmail({
     db,
-    frontendOrigin,
-    deliver,
+    invitationSlugId,
+    leaseMinutes,
+    authorize,
 }: {
     db: PostgresJsDatabase;
-    frontendOrigin: URL;
-    deliver: (message: {
-        to: string;
-        subject: string;
-        text: string;
-    }) => Promise<void>;
-}): Promise<"idle" | "sent" | "retry_scheduled" | "superseded"> {
-    if (
-        frontendOrigin.protocol !== "https:" ||
-        frontendOrigin.username ||
-        frontendOrigin.password
-    ) {
-        throw new Error(
-            "Invitation delivery requires a trusted HTTPS frontend origin",
-        );
-    }
+    invitationSlugId?: string;
+    leaseMinutes: number;
+    authorize?: (claim: {
+        tx: PostgresTransaction;
+        job: InvitationEmailJob;
+        token: string;
+    }) => Promise<"send" | "skip" | "pause">;
+}): Promise<
+    | { kind: "claimed"; job: InvitationEmailJob; token: string }
+    | { kind: "idle" | "skipped" }
+> {
     const primary = getPrimaryDatabase(db);
     const token = randomUUID();
-    const job = await primary.transaction(async (tx) => {
+    return await primary.transaction(async (tx) => {
         const row = (
             await tx
                 .select({
                     id: invitation.id,
+                    invitationSlugId: invitation.slugId,
                     email: invitation.recipientEmail,
                     organization: organizationTable.displayName,
+                    attempts: invitation.deliveryAttempts,
+                    previousLeaseToken: invitation.deliveryLeaseToken,
                 })
                 .from(invitation)
                 .innerJoin(
@@ -54,6 +64,9 @@ export async function deliverNextOrganizationInvitation({
                 )
                 .where(
                     and(
+                        invitationSlugId === undefined
+                            ? undefined
+                            : eq(invitation.slugId, invitationSlugId),
                         eq(invitation.status, "pending"),
                         isNull(organizationTable.deletedAt),
                         gt(invitation.expiresAt, sql`clock_timestamp()`),
@@ -67,32 +80,97 @@ export async function deliverNextOrganizationInvitation({
                 .limit(1)
                 .for("update", { of: invitation, skipLocked: true })
         ).at(0);
-        if (!row?.email) return undefined;
+        if (!row?.email) return { kind: "idle" };
+        const job = { ...row, email: row.email };
+        const admission = await authorize?.({ tx, job, token });
+        if (admission === "pause") return { kind: "idle" };
+        if (admission === "skip") {
+            await tx
+                .update(invitation)
+                .set({ deliveryLeaseToken: null, nextDeliveryAt: null })
+                .where(eq(invitation.id, job.id));
+            return { kind: "skipped" };
+        }
         await tx
             .update(invitation)
             .set({
                 deliveryLeaseToken: token,
                 deliveryAttempts: sql`${invitation.deliveryAttempts} + 1`,
-                nextDeliveryAt: sql`clock_timestamp() + interval '10 minutes'`,
+                nextDeliveryAt: sql`clock_timestamp() + ${leaseMinutes} * interval '1 minute'`,
             })
             .where(eq(invitation.id, row.id));
-        return { ...row, email: row.email };
+        return { kind: "claimed", job, token };
     });
-    if (!job) return "idle";
-    const ownsClaim = and(
-        eq(invitation.id, job.id),
+}
+
+export function organizationInvitationEmailClaim({
+    id,
+    token,
+}: {
+    id: string;
+    token: string;
+}) {
+    return and(
+        eq(invitation.id, id),
         eq(invitation.deliveryLeaseToken, token),
         eq(invitation.status, "pending"),
     );
-    // Delivery is at-least-once if the provider accepts the email but its response
-    // is lost. Repeated messages link to the same revocable, single-use offer.
-    const url = new URL(`/invitations/${job.id}`, frontendOrigin.origin);
+}
+
+export function renderOrganizationInvitationEmail({
+    frontendOrigin,
+    job,
+}: {
+    frontendOrigin: URL;
+    job: InvitationEmailJob;
+}) {
+    const url = new URL(
+        `/invitations/${job.invitationSlugId}`,
+        frontendOrigin.origin,
+    );
+    return {
+        to: job.email,
+        subject: "An invitation to join an organization on Agora",
+        text: `You have been invited to join ${job.organization} on Agora.\n\nReview your invitation: ${url.href}\n\nSign in with the invited email to accept or decline. Opening the link does not add you to the organization.`,
+    };
+}
+
+/** Targeted mock capture and service tests use the same claim and message as SES. */
+export async function deliverNextOrganizationInvitation({
+    db,
+    frontendOrigin,
+    deliver,
+    invitationSlugId,
+}: {
+    db: PostgresJsDatabase;
+    frontendOrigin: URL;
+    invitationSlugId?: string;
+    deliver: (
+        message: ReturnType<typeof renderOrganizationInvitationEmail>,
+    ) => Promise<void>;
+}): Promise<"idle" | "sent" | "retry_scheduled" | "superseded"> {
+    if (
+        frontendOrigin.protocol !== "https:" ||
+        frontendOrigin.username ||
+        frontendOrigin.password
+    ) {
+        throw new Error(
+            "Invitation delivery requires a trusted HTTPS frontend origin",
+        );
+    }
+    const claim = await claimOrganizationInvitationEmail({
+        db,
+        invitationSlugId,
+        leaseMinutes: 10,
+    });
+    if (claim.kind !== "claimed") return "idle";
+    const { job, token } = claim;
+    const primary = getPrimaryDatabase(db);
+    const ownsClaim = organizationInvitationEmailClaim({ id: job.id, token });
     try {
-        await deliver({
-            to: job.email,
-            subject: "An invitation to join an organization on Agora",
-            text: `You have been invited to join ${job.organization} on Agora.\n\nReview your invitation: ${url.href}\n\nSign in with the invited email to accept or decline. Opening the link does not add you to the organization.`,
-        });
+        await deliver(
+            renderOrganizationInvitationEmail({ frontendOrigin, job }),
+        );
     } catch {
         const scheduled = await primary
             .update(invitation)
@@ -103,7 +181,7 @@ export async function deliverNextOrganizationInvitation({
             .where(ownsClaim);
         return scheduled.count ? "retry_scheduled" : "superseded";
     }
-    await primary
+    const sent = await primary
         .update(invitation)
         .set({
             deliveryLeaseToken: null,
@@ -111,5 +189,5 @@ export async function deliverNextOrganizationInvitation({
             lastSentAt: sql`clock_timestamp()`,
         })
         .where(ownsClaim);
-    return "sent";
+    return sent.count ? "sent" : "superseded";
 }

@@ -1,7 +1,15 @@
-import type {
-  ProjectSurvey,
-  ProjectSurveyQuestion,
+import { z } from "zod";
+
+import {
+  finalizeSurveyEdit,
+  type ProjectSurvey,
+  type ProjectSurveyQuestion,
+  projectSurveySchema,
 } from "../../../../../shared/src/projectSurvey.js";
+
+export const surveyQuestionSlugIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,8}$/);
 
 /** Decide whether a facilitator must review the impact of a project survey edit. */
 export function retainsSurveyCompletion({
@@ -21,6 +29,54 @@ export function retainsSurveyCompletion({
       (original.semanticVersion ?? 1) === (question.semanticVersion ?? 1)
     );
   });
+}
+
+export function projectSurveyEditImpact({
+  previous,
+  next,
+}: {
+  previous: ProjectSurvey | undefined;
+  next: ProjectSurvey | undefined;
+}): "retirement" | "review" | undefined {
+  if (!previous) return;
+  const nextQuestions = new Map(
+    next?.questions.map((question) => [question.id, question]),
+  );
+  if (
+    previous.questions.some((question) => {
+      const current = nextQuestions.get(question.id);
+      if (!current) return true;
+      const options = new Set(current.options.map(({ id }) => id));
+      return question.options.some(({ id }) => !options.has(id));
+    })
+  )
+    return "retirement";
+  if (
+    next &&
+    !retainsSurveyCompletion({
+      previous,
+      next: finalizeSurveyEdit({ confirmedSurvey: previous, survey: next }),
+    })
+  )
+    return "review";
+}
+
+export function projectSurveysMatch({
+  from,
+  to,
+}: {
+  from: ProjectSurvey | undefined;
+  to: ProjectSurvey | undefined;
+}) {
+  if (!from || !to) return from === to;
+  // Legacy activity definitions can contain choices that today's editor
+  // rejects. A valid correction must still be stageable.
+  const baseline = projectSurveySchema.safeParse(from);
+  return (
+    baseline.success &&
+    JSON.stringify(baseline.data) ===
+      JSON.stringify(projectSurveySchema.parse(to))
+  );
 }
 
 export function isProjectSurveyAnswerComplete({

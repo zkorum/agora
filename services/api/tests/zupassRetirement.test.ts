@@ -165,7 +165,6 @@ describe("Zupass data retirement", () => {
                 },
                 adminUserId: USER_ID,
                 now: NOW,
-                valkey: undefined,
             }),
         ).rejects.toMatchObject({ statusCode: 404 });
         await expect(
@@ -195,7 +194,6 @@ describe("Zupass data retirement", () => {
             },
             adminUserId: USER_ID,
             now: NOW,
-            valkey: undefined,
         });
         const grantsBeforePurge = await db
             .select()

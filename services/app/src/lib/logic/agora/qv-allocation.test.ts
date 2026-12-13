@@ -25,144 +25,44 @@ it("keeps votes across reordering without transferring them to revised or replac
 });
 
 describe("quadratic allocation budget", () => {
-  it("leaves the allowance available when nothing is allocated", () => {
-    expect(getRemainingCredits({ rows: [], totalCredits: 100 })).toBe(100);
-    expect(getRemainingCredits({ rows: [{ votes: 0 }], totalCredits: 0 })).toBe(
-      0,
-    );
-  });
+  it.each([
+    { votes: [], remaining: 100 },
+    { votes: [7, 0, -4], remaining: 35 },
+    { votes: [6, 0, -4], remaining: 48 },
+    { votes: [7, 0, -3], remaining: 42 },
+  ])(
+    "leaves $remaining credits after allocating $votes",
+    ({ votes, remaining }) => {
+      const rows = votes.map((votes) => ({ votes }));
+      expect(getRemainingCredits({ rows, totalCredits: 100 })).toBe(remaining);
+    },
+  );
 
-  it("charges squared credits for both support and opposition", () => {
-    expect(
-      getRemainingCredits({
-        rows: [{ votes: 7 }, { votes: 0 }, { votes: -4 }],
-        totalCredits: 100,
-      }),
-    ).toBe(35);
-  });
+  it.each(["more", "fewer"] as const)(
+    "charges one credit for the first vote in the %s direction",
+    (direction) => {
+      const first = { votes: 0, direction, voteLimit: undefined };
+      expect(canChangeAllocation({ ...first, remainingCredits: 0 })).toBe(
+        false,
+      );
+      expect(canChangeAllocation({ ...first, remainingCredits: 1 })).toBe(true);
+    },
+  );
 
-  it("returns credits when an allocation is reduced", () => {
-    expect(
-      getRemainingCredits({
-        rows: [{ votes: 6 }, { votes: 0 }, { votes: -4 }],
-        totalCredits: 100,
-      }),
-    ).toBe(48);
-    expect(
-      getRemainingCredits({
-        rows: [{ votes: 7 }, { votes: 0 }, { votes: -3 }],
-        totalCredits: 100,
-      }),
-    ).toBe(42);
-  });
-
-  it("allows the exact next marginal cost, but not overspending", () => {
-    expect(
-      canChangeAllocation({
-        votes: 2,
-        direction: "more",
-        remainingCredits: 5,
-        voteLimit: undefined,
-      }),
-    ).toBe(true);
-    expect(
-      canChangeAllocation({
-        votes: 2,
-        direction: "more",
-        remainingCredits: 4,
-        voteLimit: undefined,
-      }),
-    ).toBe(false);
-    expect(
-      canChangeAllocation({
-        votes: -2,
-        direction: "fewer",
-        remainingCredits: 4,
-        voteLimit: undefined,
-      }),
-    ).toBe(false);
-  });
-
-  it("allows undoing support and opposition when all credits are spent", () => {
-    expect(
-      canChangeAllocation({
-        votes: 7,
-        direction: "fewer",
-        remainingCredits: 0,
-        voteLimit: undefined,
-      }),
-    ).toBe(true);
-    expect(
-      canChangeAllocation({
-        votes: -7,
-        direction: "more",
-        remainingCredits: 0,
-        voteLimit: undefined,
-      }),
-    ).toBe(true);
-    expect(
-      canChangeAllocation({
-        votes: 0,
-        direction: "more",
-        remainingCredits: 0,
-        voteLimit: undefined,
-      }),
-    ).toBe(false);
-    expect(
-      canChangeAllocation({
-        votes: 0,
-        direction: "fewer",
-        remainingCredits: 0,
-        voteLimit: undefined,
-      }),
-    ).toBe(false);
-  });
-
-  it("charges one credit when moving away from zero in either direction", () => {
-    expect(
-      canChangeAllocation({
-        votes: 0,
-        direction: "more",
-        remainingCredits: 1,
-        voteLimit: undefined,
-      }),
-    ).toBe(true);
-    expect(
-      canChangeAllocation({
-        votes: 0,
-        direction: "fewer",
-        remainingCredits: 1,
-        voteLimit: undefined,
-      }),
-    ).toBe(true);
-  });
-
-  it("keeps optional preview limits separate from the credit allowance", () => {
-    expect(
-      canChangeAllocation({
-        votes: 7,
-        direction: "more",
-        remainingCredits: 51,
-        voteLimit: 7,
-      }),
-    ).toBe(false);
-    expect(
-      canChangeAllocation({
-        votes: -7,
-        direction: "fewer",
-        remainingCredits: 51,
-        voteLimit: 7,
-      }),
-    ).toBe(false);
-    expect(
-      canChangeAllocation({
-        votes: 7,
-        direction: "more",
-        remainingCredits: 51,
-        voteLimit: undefined,
-      }),
-    ).toBe(true);
-  });
+  it.each([
+    { votes: 2, direction: "more" },
+    { votes: -2, direction: "fewer" },
+  ] satisfies { votes: number; direction: "fewer" | "more" }[])(
+    "checks both marginal cost and the preview limit when increasing the magnitude of $votes votes",
+    (change) => {
+      const next = { ...change, voteLimit: undefined };
+      expect(canChangeAllocation({ ...next, remainingCredits: 4 })).toBe(false);
+      expect(canChangeAllocation({ ...next, remainingCredits: 5 })).toBe(true);
+      expect(
+        canChangeAllocation({ ...change, remainingCredits: 5, voteLimit: 2 }),
+      ).toBe(false);
+    },
+  );
 
   it("allows refunding, but not adding, opposition on a support-only ballot", () => {
     const policy = {
@@ -185,15 +85,17 @@ describe("quadratic allocation budget", () => {
     { votes: 7, direction: "fewer" },
     { votes: -7, direction: "more" },
   ] satisfies { votes: number; direction: "fewer" | "more" }[])(
-    "allows refunds when a changed limit or allowance is below the existing $votes votes",
-    ({ votes, direction }) => {
+    "allows refunds at $votes votes even with no credits or a lowered limit",
+    (change) => {
       expect(
         canChangeAllocation({
-          votes,
-          direction,
-          remainingCredits: -10,
-          voteLimit: 3,
+          ...change,
+          remainingCredits: 0,
+          voteLimit: undefined,
         }),
+      ).toBe(true);
+      expect(
+        canChangeAllocation({ ...change, remainingCredits: -10, voteLimit: 3 }),
       ).toBe(true);
     },
   );

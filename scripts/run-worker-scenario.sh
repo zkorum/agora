@@ -59,6 +59,7 @@ fi
 set +a
 
 if [ "$runtime" = "node" ]; then
+  export CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL="http://localhost:${AGORA_DEV_FRONTEND_PORT:-5173}"
   exec pnpm start:dev
 fi
 

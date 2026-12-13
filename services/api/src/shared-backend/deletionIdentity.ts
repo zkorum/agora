@@ -8,11 +8,14 @@ import {
     notExists,
     sql,
 } from "drizzle-orm";
-import type { PostgresTransaction } from "./db.js";
+import type { PostgresTransaction } from "./dbTypes.js";
 import {
     conversationParticipantTable,
     opinionGroupUserTable,
     opinionTable,
+    opinionSubmissionTable,
+    prioritizationItemSubmissionTable,
+    gatheringResponseSubmissionTable,
     opinionContentTable,
     rankingItemTable,
     userTable,
@@ -162,6 +165,23 @@ export async function unlinkAccountRetainedContributions({
                     .limit(limit),
             ),
         );
+    let unlinkedSubmissions = 0;
+    for (const table of [
+        opinionSubmissionTable,
+        prioritizationItemSubmissionTable,
+        gatheringResponseSubmissionTable,
+    ]) {
+        const batch = db.select({ id: table.id }).from(table)
+            .where(and(eq(table.authorId, userId), inArray(table.conversationId, [...scope])))
+            .orderBy(table.id).limit(limit);
+        // A pending receipt cannot outlive its author. Preserve completed decisions.
+        const result = await db.update(table).set({
+            authorId: null,
+            status: sql`case when ${table.status} = 'pending' then 'withdrawn' else ${table.status} end`,
+            resolvedAt: sql`coalesce(${table.resolvedAt}, clock_timestamp() AT TIME ZONE 'UTC')`,
+        }).where(inArray(table.id, batch));
+        unlinkedSubmissions += result.count;
+    }
     const opinionIds = db
         .select({ id: opinionTable.id })
         .from(opinionTable)
@@ -241,6 +261,6 @@ export async function unlinkAccountRetainedContributions({
         status: "progress",
         participants: participants.count + retainedParticipants,
         memberships: memberships.count,
-        sources: opinions.count + items.count + versions.count,
+        sources: opinions.count + items.count + versions.count + unlinkedSubmissions,
     };
 }

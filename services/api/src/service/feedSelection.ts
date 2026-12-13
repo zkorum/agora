@@ -1,3 +1,4 @@
+import { notAutoProvisioned } from "./organizationProvisioning.js";
 import {
     conversationModerationTable,
     conversationTable,
@@ -37,7 +38,7 @@ import {
     latestConversationDisplaySnapshot,
 } from "./conversationDisplayCounts.js";
 import { conversationEngagementScore } from "./recommendationSystem.js";
-import { projectListedForDiscovery } from "./conversationDiscovery.js";
+import { feedConversationIndexing } from "./conversationDiscovery.js";
 import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 
 interface FeedCandidate {
@@ -87,17 +88,16 @@ function feedVisibilityConditions({
                     conversationTable.projectId,
                 ),
                 isNull(projectOrganizationOwnershipTable.deletedAt),
-                projectListedForDiscovery(),
+                feedConversationIndexing(db),
                 isNull(organizationTable.deletedAt),
                 or(
-                    isNull(organizationTable.autoProvisionedForUserId),
+                    notAutoProvisioned(),
                     eq(userTable.isDeleted, false),
                 ),
             ),
         );
     return and(
         polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
-        eq(conversationTable.isIndexed, true),
         eq(conversationTable.isImporting, false),
         isNotNull(conversationTable.currentContentId),
         exists(owner),

@@ -1,10 +1,15 @@
 import { httpErrors } from "@fastify/sensible";
-import { eq, sql } from "drizzle-orm";
+import { config } from "@/app.js";
+import { readEmailConsent } from "./conversationEmailUpdate.js";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
     userTable,
     deviceTable,
     conversationTable,
+    opinionTable,
+    projectTable,
+    projectContentTable,
 } from "@/shared-backend/schema.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type {
@@ -25,6 +30,10 @@ import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { useCommonPost } from "./common.js";
 import * as authUtilService from "./authUtil.js";
 import { getSurveyParticipationStatus } from "./survey.js";
+import {
+    activeProjectContent,
+    publishedConversation,
+} from "./participantConversationAccess.js";
 
 interface ResolveParticipantIdentityResultSuccess {
     success: true;
@@ -66,22 +75,62 @@ export interface CheckConversationParticipationSuccess {
 export type CheckConversationParticipationFailure =
     ConversationParticipationRejection;
 
-export async function lockConversationForVoteAdmission({
-    db,
-    didWrite,
-    conversationSlugId,
-}: {
+interface VoteAdmissionScope {
     db: PostgresTransaction;
     didWrite: string;
-    conversationSlugId: string;
-}) {
-    const voter = db
+}
+
+function lockedVoter({ db, didWrite }: VoteAdmissionScope) {
+    return db
         .select({ userId: userTable.id })
         .from(deviceTable)
         .innerJoin(userTable, eq(userTable.id, deviceTable.userId))
         .where(eq(deviceTable.didWrite, didWrite))
         .for("share", { of: userTable })
         .as("voter");
+}
+
+export async function lockMappingForVoteAdmission({
+    db,
+    didWrite,
+    opinionSlugId,
+}: VoteAdmissionScope & { opinionSlugId: string }) {
+    const voter = lockedVoter({ db, didWrite });
+    const rows = await db
+        .select({
+            id: conversationTable.id,
+            conversationSlugId: conversationTable.slugId,
+            userId: voter.userId,
+        })
+        .from(opinionTable)
+        .innerJoin(
+            conversationTable,
+            eq(conversationTable.id, opinionTable.conversationId),
+        )
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(projectContentTable, activeProjectContent)
+        .leftJoin(voter, sql`true`)
+        .where(
+            and(
+                eq(opinionTable.slugId, opinionSlugId),
+                isNotNull(opinionTable.currentContentId),
+                eq(conversationTable.conversationType, "polis"),
+                publishedConversation,
+            ),
+        )
+        .for("share", { of: conversationTable });
+    return rows.at(0);
+}
+
+export async function lockConversationForVoteAdmission({
+    db,
+    didWrite,
+    conversationSlugId,
+}: VoteAdmissionScope & { conversationSlugId: string }) {
+    const voter = lockedVoter({ db, didWrite });
     const rows = await db
         .select({
             id: conversationTable.id,
@@ -104,6 +153,7 @@ const verificationStepKinds = {
     Exclude<
         ParticipationBlockedReason,
         | "survey_required"
+        | "email_update_choice_required"
         | "survey_outdated"
         | "conversation_closed"
         | "conversation_locked"
@@ -117,7 +167,7 @@ function rejectParticipation({
 }: {
     reason: Exclude<
         ParticipationBlockedReason,
-        "survey_required" | "survey_outdated"
+        "survey_required" | "survey_outdated" | "email_update_choice_required"
     >;
     deviceStatus: DeviceLoginStatusExtended;
 }): CheckConversationParticipationFailure {
@@ -501,6 +551,35 @@ export async function checkConversationParticipationWithDeviceStatus({
         skipClosedCheck,
     });
     if (!eligibility.success) return eligibility;
+    // Admission must also work without a preceding status read. Survey
+    // onboarding and withdrawals are not new contributions.
+    if (
+        requireCompletedSurvey &&
+        !skipClosedCheck &&
+        !skipLockCheck &&
+        deviceStatus.isKnown &&
+        deviceStatus.isRegistered &&
+        deviceStatus.isLoggedIn &&
+        deviceStatus.credentials.email !== null &&
+        config.CONVERSATION_EMAIL_UPDATES_ENABLED &&
+        !config.CONVERSATION_EMAIL_UPDATES_KILL_SWITCH
+    ) {
+        const consent = await readEmailConsent({
+            database: db,
+            userId: deviceStatus.userId,
+            conversationSlugId,
+            sendingEnabled: true,
+        });
+        if (consent?.action)
+            return {
+                success: false,
+                reason: "email_update_choice_required",
+                participationStatus: {
+                    status: "onboarding_required",
+                    nextStep: { kind: "email_updates", action: consent.action },
+                },
+            };
+    }
     let participantId = eligibility.participantId;
     if (participantId === undefined) {
         if (

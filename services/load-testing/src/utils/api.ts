@@ -5,6 +5,7 @@
  */
 
 import http from "k6/http";
+import { localOrigin } from "./localOrigin.ts";
 import {
     Dto,
     type FetchOpinionPageResponse,
@@ -19,12 +20,10 @@ import {
 } from "../crypto/ucan/operation.js";
 
 // API base URL from environment or default to local dev server
-const API_BASE_URL = __ENV.API_BASE_URL || "http://127.0.0.1:8084";
+const API_BASE_URL = localOrigin.default("http://127.0.0.1:8084").parse(__ENV.API_BASE_URL);
 
 // Frontend base URL for simulating full page loads
-const FRONTEND_BASE_URL = (
-    __ENV.FRONTEND_BASE_URL || "http://127.0.0.1:3200"
-).replace(/\/$/, "");
+const FRONTEND_BASE_URL = localOrigin.default("http://localhost:5173").parse(__ENV.FRONTEND_BASE_URL);
 
 export interface CreateOpinionParams {
     conversationSlugId: string;
@@ -760,8 +759,8 @@ export async function deleteUser(
 }
 
 /**
- * Fetch the conversation HTML shell. k6/http does not execute the SPA's
- * JavaScript; API traffic is generated separately by the scenario.
+ * Fetch HTML without running browser JavaScript. SvelteKit may read the
+ * API during SSR in addition to the scenario's own API requests.
  */
 export function fetchConversationPage(
     params: FetchConversationPageParams,

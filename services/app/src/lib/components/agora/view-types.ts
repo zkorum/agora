@@ -1,6 +1,7 @@
-import type { ContentAuthor } from "$logic/agora/content-author.js";
-import type { AnsweredGatheringField } from "$logic/agora/gathering-format.js";
-import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
+import type { Snippet } from "svelte";
+
+import type { AccountDeletionBlocker } from "#lib/api/account-deletion.js";
+import type { Client } from "#lib/api/generated/client/index.js";
 import type {
   PolisAnalysis,
   PolisAnalysisSnapshot,
@@ -11,22 +12,33 @@ import type {
   PrioritizationAnalysis,
   PrioritizationAnalysisItem,
 } from "$logic/agora/prioritization-analysis.js";
-import type { WorkspaceProject } from "$logic/agora/project-creation.js";
 import type { QvAllocationRow } from "$logic/agora/qv-allocation.js";
+import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js";
+import type { SubmittedStatementIdentity } from "$logic/agora/statement-identity.js";
+import type { createParticipationHistoryScope } from "$state/agora/participation-history.svelte.js";
 import type {
-  StatementIdentity,
-  SubmittedStatementIdentity,
-} from "$logic/agora/statement-identity.js";
-import type {
-  OpinionVoteBreakdown,
   QvBallotMode,
+  QvItemReading,
+  ReadQvItem,
   WorkspaceAccountControls,
+  WorkspaceUser,
 } from "$ui/agora/view-types.js";
 import type { SelectItem } from "$ui/shared/view-types.js";
 
 import type { NormalizedUserRichText } from "../../../../../shared/src/richText.js";
 import type { ParticipantComparisonFilter } from "./participant-comparison-filter.js";
 import type { ParticipantOpinionFilter } from "./participant-opinion-filter.js";
+
+export interface MappingGenerationVerifier {
+  verify(current: () => boolean): Promise<string | undefined>;
+}
+
+export interface LinkedContributionPager {
+  more: boolean;
+  loading: boolean;
+  failed: boolean;
+  loadMore: () => Promise<unknown>;
+}
 
 export type ParticipantStatementFilter =
   ParticipantOpinionFilter | ParticipantComparisonFilter;
@@ -45,15 +57,12 @@ export interface StatementComposerHandle {
   requestClose(afterClose?: () => void): void;
 }
 
-export type OpenEmailUpdates = (view: "new" | "sent") => void;
+export interface StatementAdmission {
+  opener: HTMLElement;
+  onpresent: () => void;
+}
 
-export type DeletionDialogSubject =
-  | { kind: "project"; project: WorkspaceProject }
-  | {
-      kind: "conversation";
-      projectSlug: string;
-      conversation: Pick<LinkedConversationSource, "id" | "title" | "status">;
-    };
+export type OpenEmailUpdates = (view: "new" | "sent") => void;
 
 export interface ComparisonVotingHandle {
   getPersonalRanking(): readonly PrioritizationAnalysisItem[] | undefined;
@@ -72,6 +81,7 @@ export interface ParticipantStatementControls {
 
 export type LocalStatementSubmission = NormalizedUserRichText & {
   id: string;
+  pendingReview?: boolean;
   identity: SubmittedStatementIdentity;
   edited?: boolean;
 };
@@ -93,38 +103,37 @@ export type ParticipantActivityReport =
     }
   | { kind: "prioritizing"; data: PrioritizationReport };
 
-export interface PreviewDeletionRefusal {
-  organization: string;
-  membersHref: string;
+export type AccountDeletionResult =
+  | { kind: "deleted" }
+  | { kind: "blocked"; organizations: readonly AccountDeletionBlocker[] }
+  | { kind: "active" | "unavailable" };
+
+export interface AccountDeletion {
+  kind: "signed-in" | "guest";
+  review: () => Promise<readonly AccountDeletionBlocker[]>;
+  confirm: () => Promise<AccountDeletionResult>;
 }
 
-// Only the explicitly selected local preview has a deletion action.
-export type AccountDeletion =
-  | { kind: "signed-in" | "guest" }
-  | {
-      kind: "preview";
-      confirm: (() => PreviewDeletionRefusal | undefined) | undefined;
-    };
+export interface AccountSettingsUser extends WorkspaceUser {
+  settingsClient: Client;
+  readContacts: (signal: AbortSignal) => Promise<{
+    email?: string;
+    maskedPhone?: string;
+  }>;
+  spokenLanguages: SpokenLanguagePreferences;
+  sessionActions: {
+    logout: (scope: "current" | "all") => void;
+    reportError: (cause: unknown) => void;
+  };
+}
 
 export interface WorkspaceSessionControls extends WorkspaceAccountControls {
+  guest?: WorkspaceUser;
+  sessionUnavailable?: boolean;
+  retrySession?: () => void;
+  account?: AccountSettingsUser;
   deletion: AccountDeletion | undefined;
-  canOpenOrganizationWorkspace: boolean;
-}
-
-export interface AccountSettingsPreview {
-  username: string;
-  email: string;
-  subscriptions: {
-    projectSlug: string;
-    projectTitle: string;
-    enabled: boolean;
-    activities: { id: string; title: string; enabled: boolean }[];
-  }[];
-}
-
-export interface ParticipationResponse {
-  id: string;
-  fields: readonly AnsweredGatheringField[];
+  historyScope: ReturnType<typeof createParticipationHistoryScope>;
 }
 
 export type BeginParticipantSurvey = (options: {
@@ -132,66 +141,24 @@ export type BeginParticipantSurvey = (options: {
   resume?: () => void;
 }) => Promise<void>;
 
-interface ParticipationConversation {
-  projectTitle: string;
-  title: string;
-  description: string;
-  status: "open" | "closed";
-  author: ContentAuthor;
-}
-
-export type ParticipationViewData = ParticipationConversation &
-  (
-    | {
-        kind: "polis";
-        opinions: readonly {
-          id: string;
-          text: string;
-          identity: StatementIdentity;
-        }[];
-      }
-    | { kind: "gathering"; responses: readonly ParticipationResponse[] }
-    | {
-        kind: "comparisons";
-        comparisonMethod: "pairwise" | "bws";
-        items: readonly { id: string; content: string }[];
-      }
-    | {
-        kind: "qv";
-        allocations: readonly QvAllocationRow[];
-        totalCredits: number;
-        voteLimit: number;
-      }
-  );
-
-export interface PolisAnalysisViewData {
-  conversationTitle: string;
-  participantCount: number;
-  voteCount: number;
-  opinions: readonly {
-    id: string;
-    text: string;
-    identity: StatementIdentity;
-    voteBreakdown: readonly OpinionVoteBreakdown[] | undefined;
-    visibilityNotice: "pending" | "hidden" | undefined;
-    outcome: "approved" | "divisive" | undefined;
-  }[];
-  opinionGroups: readonly {
-    id: string;
-    name: string;
-    participantCount: number;
-    description: string;
-  }[];
-}
-
 export interface QvAllocationEditorProps {
   rows: readonly QvAllocationRow[];
+  live?: {
+    dirty: boolean;
+    blocked: boolean;
+    withdrawalBlocked?: boolean;
+    change: (rows: readonly QvAllocationRow[] | undefined) => void;
+    feedback: Snippet;
+    itemReading: QvItemReading;
+  };
   totalCredits?: number;
+  showCreditBalance?: boolean;
   voteLimit?: number;
   allowOpposition?: boolean;
   mode: QvBallotMode<{
     trigger: HTMLElement;
     rows: readonly QvAllocationRow[];
   }>;
-  onread?: (id: string) => void;
+  onread?: ReadQvItem;
+  readingId?: string;
 }

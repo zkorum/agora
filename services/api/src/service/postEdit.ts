@@ -3,7 +3,7 @@ import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgre
 import { log } from "@/app.js";
 import { createEagerGatheringTranslationWork } from "./gatheringTranslationScheduling.js";
 import { getEffectiveConversationParticipationMode } from "./conversationParticipationMode.js";
-import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
+import { feedConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import {
     resolveConversationParticipationMode,
     resolveEditedParticipationModeSettingsSource,
@@ -17,7 +17,6 @@ import {
     conversationLinkTable,
     conversationTable,
     conversationModerationTable,
-    conversationTranslationTargetLanguageTable,
     organizationTable,
     polisConversationConfigTable,
     rankingConversationConfigTable,
@@ -34,7 +33,6 @@ import { toUnionUndefined } from "@/shared/shared.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import {
     buildSurveyAnalysisRefreshContext,
-    getActiveSurveyConfigRecord,
     getSurveyConfigForConversation,
     scheduleConversationAnalysisForSurveyChange,
     setSurveyConfigForConversation,
@@ -49,16 +47,9 @@ import type {
 } from "@/shared/types/dto.js";
 import type {
     ConversationProjectAssignment,
-    PremiumFeature,
 } from "@/shared/types/zod.js";
 import { zodExternalSourceConfig } from "@/shared/types/zod.js";
 import { getProjectLanguageSettings } from "@/service/projectAccess.js";
-import {
-    buildConversationEditPermissions,
-    getPremiumEntitlementSubjectForConversation,
-    getPremiumFeaturesInConversation,
-    getRestrictedPremiumFeatures,
-} from "@/service/premiumEntitlement.js";
 import { createConversationViewSnapshotsFromCurrentState } from "@/service/conversationViewSnapshot.js";
 import {
     queueConversationSettingsUpdatedEvent,
@@ -84,11 +75,13 @@ import {
     getProjectTranslationTargetLanguagePolicy,
     sourceLanguageToDisplayLanguage,
 } from "./translationLanguageSetting.js";
+import type { ConversationTranslationSelection } from "./conversationTranslationEdit.js";
+import { legacyConversationEditPermissions } from "./legacyFeatureAccess.js";
+import { requireLockedSurveyEdit } from "./activitySurveyAccess.js";
 import {
-    authorizeConversationTranslationEdit,
-    type ConversationTranslationSelection,
-} from "./conversationTranslationEdit.js";
-import { normalizeUserRichTextInput } from "./richText.js";
+    normalizeUserRichTextInput,
+    type NormalizedUserRichText,
+} from "./richText.js";
 import { getDuplicateSeedOpinionIndexes } from "@/shared/seedOpinions.js";
 import { htmlToCountedText } from "@/shared/richText.js";
 import {
@@ -144,6 +137,7 @@ import {
 import {
     buildConversationEditLanguageInput,
     prepareConversationEditLanguages,
+    resolveConversationEditContent,
 } from "./conversationEditLanguagePreparation.js";
 
 interface GetConversationForEditProps {
@@ -210,6 +204,8 @@ export async function getConversationForEdit({
             postAsOrganizationSlug: organizationTable.slug,
             autoProvisionedForUserId:
                 organizationTable.autoProvisionedForUserId,
+            autoProvisionedUserPurged:
+                organizationTable.autoProvisionedUserPurged,
             createdAt: conversationTable.createdAt,
             updatedAt: conversationTable.updatedAt,
             moderationAction: conversationModerationTable.moderationAction,
@@ -348,7 +344,8 @@ export async function getConversationForEdit({
             : {
                   kind: "no_project",
                   organizationSlug:
-                      conversation.autoProvisionedForUserId === null
+                      conversation.autoProvisionedForUserId === null &&
+                      !conversation.autoProvisionedUserPurged
                           ? conversation.defaultProjectOrganizationSlug
                           : undefined,
               };
@@ -370,15 +367,9 @@ export async function getConversationForEdit({
                   additionalLanguageCodes: [],
               };
 
-    const editPermissions = await buildConversationEditPermissions({
-        db: primaryDb,
-        conversation: {
-            conversationId: conversation.conversationId,
-            projectId: conversation.projectId,
-            userId,
-        },
-        hasSurvey: surveyConfig !== undefined,
-        now: new Date(),
+    const editPermissions = legacyConversationEditPermissions({
+        canEditSurvey:
+            !conversation.isClosed && !isLocked && !conversation.isImporting,
     });
     const conversationTypeConfig =
         parseStoredConversationTypeConfig(conversation);
@@ -391,7 +382,7 @@ export async function getConversationForEdit({
                   configId: conversation.creditVotingConfigId,
                   isClosed: conversation.isClosed,
                   canEdit:
-                      editPermissions.canEditConversationContent && !isLocked,
+                      !isLocked,
               });
 
     return {
@@ -428,7 +419,8 @@ export async function getConversationForEdit({
         preferredOpinionGroupCount:
             conversation.preferredOpinionGroupCount ?? null,
         postAsOrganizationSlug: toUnionUndefined(
-            conversation.autoProvisionedForUserId === null
+            conversation.autoProvisionedForUserId === null &&
+                !conversation.autoProvisionedUserPurged
                 ? conversation.postAsOrganizationSlug
                 : null,
         ),
@@ -450,7 +442,6 @@ export async function getConversationForEdit({
         canAddSeedOpinions:
             conversation.conversationType !== "gathering" &&
             qvItems === undefined &&
-            editPermissions.canEditConversationContent &&
             !isLocked &&
             !conversation.isImporting &&
             externalSourceConfig === null,
@@ -487,12 +478,7 @@ export async function updateConversation({
 }: UpdateConversationProps): Promise<UpdateConversationServiceResponse> {
     const {
         conversationSlugId,
-        conversationTitle,
         conversationBody,
-        isIndexed,
-        participationMode,
-        languageSettingsSource,
-        multilingualSetting,
         conversationTypeConfig,
         surveyConfig,
         conversationEmailUpdateEnabledOverride,
@@ -516,12 +502,11 @@ export async function updateConversation({
     if (!normalizedSeeds.success) return normalizedSeeds;
     const normalizedSeedOpinions = normalizedSeeds.opinions;
 
-    let sanitizedBody = conversationBody;
-    let bodyPlainText = "";
-    if (sanitizedBody != null) {
+    let submittedBody: NormalizedUserRichText | undefined;
+    if (data.editIntent?.body !== false && conversationBody !== undefined) {
         try {
             const normalizationResult = normalizeUserRichTextInput({
-                html: sanitizedBody,
+                html: conversationBody,
                 validationMode: "conversation",
             });
             if (!normalizationResult.success) {
@@ -530,8 +515,7 @@ export async function updateConversation({
                     reason: normalizationResult.reason,
                 };
             }
-            sanitizedBody = normalizationResult.content.html;
-            bodyPlainText = normalizationResult.content.plainText;
+            submittedBody = normalizationResult.content;
         } catch (error) {
             if (error instanceof Error) {
                 throw httpErrors.badRequest(error.message);
@@ -583,8 +567,8 @@ export async function updateConversation({
         if (source.projectSlug !== projectChange.expectedProjectSlug)
             return { success: false, reason: "project_assignment_changed" };
     }
-    // The conversation write service authorizes the request. Mutation locks protect destination
-    // state and assignment consistency, not the actor's role.
+    // The write service checks initial access. Survey changes also require
+    // current access after the activity lock, including removal via null.
     const destination =
         projectChange === undefined
             ? undefined
@@ -607,8 +591,7 @@ export async function updateConversation({
                 data,
                 destinationProjectId: destination?.projectId,
                 normalizedSeeds: normalizedSeedOpinions,
-                sanitizedBody,
-                bodyPlainText,
+                submittedBody,
                 googleCloudCredentials,
                 voteBuffer,
                 qvItemUpdate: normalizedQvUpdate,
@@ -680,7 +663,13 @@ export async function updateConversation({
                 reason: "project_not_available",
             } satisfies UpdateConversationServiceResponse;
         }
-        // Reload mutable conversation state under the write lock.
+        // A joined SELECT that waits on an editor can still see the previous
+        // content snapshot. Lock first, then read the committed revision.
+        await tx
+            .select({ id: conversationTable.id })
+            .from(conversationTable)
+            .where(eq(conversationTable.id, initialConversation.id))
+            .for("update");
         const conversationResults = await tx
             .select({
                 conversationId: conversationTable.id,
@@ -716,8 +705,9 @@ export async function updateConversation({
                     conversationTable.languageSettingsSource,
                 currentDynamicTranslationEnabled:
                     conversationTable.dynamicTranslationEnabled,
-                currentTitle: conversationContentTable.title,
-                currentBody: conversationContentTable.body,
+                title: conversationContentTable.title,
+                body: conversationContentTable.body,
+                bodyPlainText: conversationContentTable.bodyPlainText,
                 currentSourceLanguageCode:
                     conversationContentTable.sourceLanguageCode,
                 currentSourceRawLanguageCode:
@@ -769,10 +759,7 @@ export async function updateConversation({
                 qvConfigTable,
                 eq(qvConfigTable.id, conversationTable.creditVotingConfigId),
             )
-            .where(and(eq(conversationTable.slugId, conversationSlugId)))
-            // Editing currentContentId/projectId can upgrade the row lock too.
-            // Take UPDATE up front, before participant KEY SHARE locks can race it.
-            .for("update", { of: conversationTable });
+            .where(eq(conversationTable.id, initialConversation.id));
 
         if (conversationResults.length === 0) {
             return { success: false, reason: "not_found" } as const;
@@ -813,12 +800,19 @@ export async function updateConversation({
         if (
             conversation.currentContentId === null ||
             conversation.currentContentPublicId === null ||
-            conversation.currentTitle === null
+            conversation.title === null
         ) {
             return { success: false, reason: "not_found" } as const;
         }
 
         const conversationId = conversation.conversationId;
+        if (surveyConfig !== undefined) {
+            await requireLockedSurveyEdit({
+                db: tx,
+                conversationSlugId,
+                userId,
+            });
+        }
         // Read settings after the lock: joined configuration rows may have been
         // read before waiting for a concurrent editor to commit.
         const currentSettings = await fetchCurrentConversationTypeSettings({
@@ -1010,6 +1004,29 @@ export async function updateConversation({
                       conversationId,
                   })) ?? null)
                 : surveyConfig;
+        const {
+            title: conversationTitle,
+            body: sanitizedBody,
+            bodyPlainText,
+            contentChanged,
+            languageSettingsSource,
+        } = resolveConversationEditContent({
+            data,
+            submittedBody,
+            current: {
+                title: conversation.title,
+                body: conversation.body,
+                bodyPlainText: conversation.bodyPlainText,
+                languageSettingsSource:
+                    conversation.currentLanguageSettingsSource,
+                dynamicTranslationEnabled:
+                    conversation.currentDynamicTranslationEnabled,
+            },
+        });
+        const preserveLanguages = data.editIntent?.languages === false;
+        const previousDetectedLanguage = sourceLanguageToDisplayLanguage({
+            sourceLanguageCode: conversation.currentSourceLanguageCode,
+        });
         const requestedTranslation: ConversationTranslationSelection =
             languageSettingsSource === "project_inherited"
                 ? {
@@ -1023,111 +1040,30 @@ export async function updateConversation({
                   }
                 : {
                       source: "conversation_override",
-                      multilingualSetting,
+                      multilingualSetting: preserveLanguages
+                          ? getManualMultilingualSettingsFromEffectiveTargets({
+                                effectiveMultilingualSettings:
+                                    await getConversationMultilingualSetting({
+                                        db: tx,
+                                        conversationId,
+                                    }),
+                                detectedTargetLanguageCode:
+                                    previousDetectedLanguage,
+                            })
+                          : data.multilingualSetting,
                   };
-        const subject = getPremiumEntitlementSubjectForConversation({
-            conversation: { projectId: destinationProjectId, userId },
-        });
-        const restrictedDynamicTranslationFeatures =
-            await getRestrictedPremiumFeatures({
-                db: tx,
-                subject,
-                features: ["dynamic_translation"],
-                mode: "creation",
-                now,
-            });
-        const canUseDynamicTranslation =
-            restrictedDynamicTranslationFeatures.length === 0;
-        if (projectChanged) {
-            const resultingPremiumFeatures: PremiumFeature[] = [];
-            if (effectiveSurveyConfig !== null)
-                resultingPremiumFeatures.push("survey");
-            const resultingPreferredGroupCount =
-                preferredOpinionGroupCount === undefined
-                    ? conversation.currentPreferredOpinionGroupCount
-                    : preferredOpinionGroupCount;
-            if (resultingPreferredGroupCount !== null)
-                resultingPremiumFeatures.push("analysis_variants");
-            const restrictedFeatures = await getRestrictedPremiumFeatures({
-                db: tx,
-                subject,
-                features: resultingPremiumFeatures,
-                mode: "creation",
-                now,
-            });
-            if (restrictedFeatures.length > 0)
-                return {
-                    success: false,
-                    reason: "premium_access_required",
-                } satisfies UpdateConversationServiceResponse;
-            if (
-                projectChange?.target.kind === "no_project" &&
-                languageSettingsSource === "project_inherited"
-            )
-                return {
-                    success: false,
-                    reason: "invalid_access_settings",
-                } satisfies UpdateConversationServiceResponse;
-        }
-        let translationEdit = authorizeConversationTranslationEdit({
-            access: canUseDynamicTranslation
-                ? { kind: "configure" }
-                : { kind: "disabled_only" },
-            requested: requestedTranslation,
-        });
         if (
-            !translationEdit.success &&
-            !projectChanged &&
-            conversation.currentLanguageSettingsSource ===
-                requestedTranslation.source
-        ) {
-            const currentTargets = await tx
-                .select({
-                    languageCode:
-                        conversationTranslationTargetLanguageTable.languageCode,
-                })
-                .from(conversationTranslationTargetLanguageTable)
-                .where(
-                    and(
-                        eq(
-                            conversationTranslationTargetLanguageTable.conversationId,
-                            conversationId,
-                        ),
-                        isNull(
-                            conversationTranslationTargetLanguageTable.deletedAt,
-                        ),
-                    ),
-                );
-            const primaryLanguageCode =
-                requestedTranslation.source === "project_inherited"
-                    ? requestedTranslation.projectLanguageSettings
-                          .defaultLanguageCode
-                    : sourceLanguageToDisplayLanguage({
-                          sourceLanguageCode:
-                              conversation.currentSourceLanguageCode,
-                      });
-            translationEdit = authorizeConversationTranslationEdit({
-                access: {
-                    kind: "retain_existing",
-                    current: {
-                        source: conversation.currentLanguageSettingsSource,
-                        dynamicTranslationEnabled:
-                            conversation.currentDynamicTranslationEnabled,
-                        effectiveTargetLanguageCodes: currentTargets.map(
-                            (target) => target.languageCode,
-                        ),
-                        primaryLanguageCode,
-                    },
-                },
-                requested: requestedTranslation,
-            });
-        }
-        if (!translationEdit.success) return translationEdit;
-        const { translationWorkEnabled } = translationEdit;
-        const currentBody = toUnionUndefined(conversation.currentBody);
-        const contentChanged =
-            conversation.currentTitle !== conversationTitle ||
-            currentBody !== sanitizedBody;
+            projectChanged &&
+            projectChange?.target.kind === "no_project" &&
+            languageSettingsSource === "project_inherited"
+        )
+            return {
+                success: false,
+                reason: "invalid_access_settings",
+            } satisfies UpdateConversationServiceResponse;
+        const translationWorkEnabled = requestedTranslation.source === "project_inherited"
+            ? requestedTranslation.projectLanguageSettings.dynamicTranslationEnabled
+            : requestedTranslation.multilingualSetting.dynamicTranslationEnabled;
         let blockSourceLanguageMetadataPromise:
             | Promise<ContentLanguageMetadata>
             | undefined;
@@ -1143,56 +1079,6 @@ export async function updateConversation({
                 });
                 return blockSourceLanguageMetadataPromise;
             };
-
-        if (!projectChanged && (contentChanged || seedStatementsChanged)) {
-            const premiumFeatures = await getPremiumFeaturesInConversation({
-                db: tx,
-                conversation: {
-                    conversationId,
-                },
-            });
-            const restrictedFeatures = await getRestrictedPremiumFeatures({
-                db: tx,
-                subject,
-                features: premiumFeatures,
-                mode: "edit",
-                now,
-            });
-            if (restrictedFeatures.length > 0) {
-                return {
-                    success: false,
-                    reason: "premium_access_expired",
-                } as const;
-            }
-        }
-
-        let existingSurveyConfig:
-            | Awaited<ReturnType<typeof getActiveSurveyConfigRecord>>
-            | undefined;
-        if (surveyConfig !== undefined) {
-            existingSurveyConfig = await getActiveSurveyConfigRecord({
-                db: tx,
-                conversationId,
-            });
-            if (surveyConfig !== null) {
-                const restrictedFeatures = await getRestrictedPremiumFeatures({
-                    db: tx,
-                    subject,
-                    features: ["survey"],
-                    mode:
-                        existingSurveyConfig === undefined
-                            ? "creation"
-                            : "edit",
-                    now,
-                });
-                if (restrictedFeatures.length > 0) {
-                    return {
-                        success: false,
-                        reason: "premium_access_expired",
-                    } as const;
-                }
-            }
-        }
 
         const updatedPreferredOpinionGroupCount =
             preferredOpinionGroupCount === undefined
@@ -1215,13 +1101,22 @@ export async function updateConversation({
             conversationTypeConfig.conversationType === "polis"
                 ? conversationTypeConfig.votingPresentation
                 : "list";
-        const participationModeSettingsSource =
-            resolveEditedParticipationModeSettingsSource({
-                requestedSource: data.participationModeSettingsSource,
-                requestedMode: participationMode,
-                currentSource: conversation.participationModeSettingsSource,
-                currentEffectiveMode: conversation.participationMode,
-            });
+        const isIndexed = data.editIntent?.isIndexed === false
+            ? conversation.isIndexed
+            : data.isIndexed;
+        const preserveParticipation =
+            data.editIntent?.participationMode === false;
+        const participationMode = preserveParticipation
+            ? conversation.storedParticipationMode
+            : data.participationMode;
+        const participationModeSettingsSource = preserveParticipation
+            ? conversation.participationModeSettingsSource
+            : resolveEditedParticipationModeSettingsSource({
+                  requestedSource: data.participationModeSettingsSource,
+                  requestedMode: participationMode,
+                  currentSource: conversation.participationModeSettingsSource,
+                  currentEffectiveMode: conversation.participationMode,
+              });
         const effectiveParticipationMode = resolveConversationParticipationMode(
             {
                 source: participationModeSettingsSource,
@@ -1246,26 +1141,6 @@ export async function updateConversation({
             languageSettingsSource !==
                 conversation.currentLanguageSettingsSource;
 
-        if (
-            preferredOpinionGroupCount !== undefined &&
-            preferredOpinionGroupCount !== null &&
-            (projectChanged || preferredOpinionGroupCountChanged)
-        ) {
-            const restrictedFeatures = await getRestrictedPremiumFeatures({
-                db: tx,
-                subject,
-                features: ["analysis_variants"],
-                mode: "creation",
-                now,
-            });
-            if (restrictedFeatures.length > 0) {
-                return {
-                    success: false,
-                    reason: "premium_access_required",
-                } as const;
-            }
-        }
-
         if (projectChanged) {
             const emailUpdateResult =
                 await validateConversationEmailUpdateProjectMove({
@@ -1273,7 +1148,6 @@ export async function updateConversation({
                     conversationSlugId,
                     projectId: destinationProjectId,
                     enabledOverride: conversationEmailUpdateEnabledOverride,
-                    now,
                 });
             if (!emailUpdateResult.success) return emailUpdateResult;
         }
@@ -1417,8 +1291,7 @@ export async function updateConversation({
                 .set(conversationUpdateValues)
                 .where(eq(conversationTable.id, conversationId))
                 .returning({
-                    isIndexed:
-                        effectiveConversationIndexingWithProjectLookup(tx),
+                    isIndexed: feedConversationIndexingWithProjectLookup(tx),
                 })
         ).at(0);
         if (updatedConversation === undefined) {
@@ -1573,32 +1446,38 @@ export async function updateConversation({
                           conversation.currentSourceLanguageConfidence,
                   });
 
+        const detectedTargetLanguageCode = sourceLanguageToDisplayLanguage({
+            sourceLanguageCode:
+                updatedSourceLanguageMetadata.sourceLanguageCode,
+        });
         const targetLanguagePolicy =
             requestedTranslation.source === "conversation_override"
                 ? getConversationOverrideTranslationTargetLanguagePolicy({
                       multilingualSettings:
                           requestedTranslation.multilingualSetting,
-                      detectedTargetLanguageCode:
-                          sourceLanguageToDisplayLanguage({
-                              sourceLanguageCode:
-                                  updatedSourceLanguageMetadata.sourceLanguageCode,
-                          }),
+                      detectedTargetLanguageCode,
                   })
                 : getProjectTranslationTargetLanguagePolicy({
                       languageSettings:
                           requestedTranslation.projectLanguageSettings,
                   });
-        await upsertConversationMultilingualSetting({
-            db: tx,
-            conversationId,
-            setting: {
-                dynamicTranslationEnabled:
-                    targetLanguagePolicy.dynamicTranslationEnabled,
-                additionalLanguageCodes:
-                    targetLanguagePolicy.effectiveTargetLanguageCodes,
-            },
-            now,
-        });
+        const refreshLanguages = !preserveLanguages ||
+            (languageSettingsSource === "project_inherited"
+                ? projectChanged
+                : previousDetectedLanguage !== detectedTargetLanguageCode);
+        if (refreshLanguages) {
+            await upsertConversationMultilingualSetting({
+                db: tx,
+                conversationId,
+                setting: {
+                    dynamicTranslationEnabled:
+                        targetLanguagePolicy.dynamicTranslationEnabled,
+                    additionalLanguageCodes:
+                        targetLanguagePolicy.effectiveTargetLanguageCodes,
+                },
+                now,
+            });
+        }
 
         if (
             conversation.conversationType !== "gathering" &&
@@ -1675,16 +1554,13 @@ export async function updateConversation({
             await createEagerContentTranslationWorkForKnownConversation({
                 db: tx,
                 conversationSource,
-                targetLanguagePolicy: {
-                    ...targetLanguagePolicy,
-                    dynamicTranslationEnabled: translationWorkEnabled,
-                },
+                targetLanguagePolicy,
                 surveySources,
                 seedOpinionSources,
-                rankingItemSources: addedRankingSources.concat(
-                    editedRankingSources,
-                    qvSources,
-                ),
+                rankingItemSources:
+                    refreshLanguages && conversation.conversationType === "prioritizing"
+                        ? "current_seeds"
+                        : addedRankingSources.concat(editedRankingSources, qvSources),
                 now,
                 log,
             });

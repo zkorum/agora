@@ -434,6 +434,15 @@ def _success_candidate_from_red_dwarf_result(
         group_comment_stats=group_comment_stats,
         repness=repness,
     )
+    # K-means can converge with fewer occupied clusters than requested even
+    # after the projection checks. Do not score those groups as a larger k.
+    if len(groups) < variant.group_count:
+        return _insufficient_candidate(
+            variant=variant,
+            reason=AnalysisInsufficientDataReasonEnum.not_enough_unique_points,
+        )
+    if len(groups) > variant.group_count:
+        raise RedDwarfContractError("more populated clusters than requested")
     silhouette = _calculate_silhouette_score(participants_df)
     duplicate_representative_opinion_detail = _duplicate_representative_opinion_detail(groups)
     coefficient_of_variation = _calculate_coefficient_of_variation(groups)

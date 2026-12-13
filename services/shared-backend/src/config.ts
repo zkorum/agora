@@ -24,24 +24,39 @@ const zodQueueValkeyUrl = z
         }
     });
 
-export const sharedConfigSchema = z.object({
+// postgres.js merges URL parameters after the pool's startup parameters.
+const connectionString = z.string().refine((value) => {
+    const query = value.indexOf("?");
+    if (query === -1) return true;
+    for (const [key, zone] of new URLSearchParams(value.slice(query))) {
+        if (key.toLowerCase() === "timezone" && zone.toUpperCase() !== "UTC")
+            return false;
+    }
+    return true;
+}, "PostgreSQL connections must use UTC");
+
+export const databaseConfigSchema = z.object({
     ...databaseResourceConfigSchema.shape,
     NODE_ENV: z
         .enum(["development", "staging", "production", "test"])
         .default("development"),
     // Database - Primary (write)
-    CONNECTION_STRING: z.string().optional(),
+    CONNECTION_STRING: connectionString.optional(),
     AWS_SECRET_ID: z.string().optional(),
     AWS_SECRET_REGION: z.string().optional(),
     DB_HOST: z.string().optional(),
     DB_PORT: z.coerce.number().int().nonnegative().default(5432),
     DB_NAME: z.string().default("agora"),
     // Database - Read Replica (optional, falls back to primary if not set)
-    CONNECTION_STRING_READ: z.string().optional(),
+    CONNECTION_STRING_READ: connectionString.optional(),
     AWS_SECRET_ID_READ: z.string().optional(),
     AWS_SECRET_REGION_READ: z.string().optional(),
     DB_HOST_READ: z.string().optional(),
     DB_PORT_READ: z.coerce.number().int().nonnegative().default(5433),
+});
+export type DatabaseConfig = z.infer<typeof databaseConfigSchema>;
+
+export const sharedConfigSchema = databaseConfigSchema.extend({
     GOOGLE_CLOUD_TRANSLATION_LOCATION: z.string().default("us-central1"),
     GOOGLE_CLOUD_TRANSLATION_ENDPOINT: z
         .string()

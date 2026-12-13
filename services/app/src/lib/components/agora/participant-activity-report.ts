@@ -1,3 +1,5 @@
+import type { CreateQueryResult } from "@tanstack/svelte-query";
+
 import {
   type PrioritizationAnalysis,
   type QvRankingOptions,
@@ -6,6 +8,13 @@ import {
 import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
 
 import type { ParticipantActivityReport } from "./view-types.js";
+
+// Include the initial server render, but not a paused request or a manual retry.
+export function isInitialReportRead(
+  query: Pick<CreateQueryResult, "isPending" | "isPaused" | "isFetched">,
+) {
+  return query.isPending && !query.isPaused && !query.isFetched;
+}
 
 export function prioritizationReport({
   method,

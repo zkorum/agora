@@ -4,6 +4,10 @@ import logging
 
 import pytest
 
+from agora_analysis_worker_shared._development import (
+    generate_simulated_description_translations,
+    generate_simulated_label_summaries,
+)
 from agora_analysis_worker_shared.ai_description_work import (
     ClaimedDescriptionTranslationWorkItem,
     ClaimedLineageDescriptionWorkItem,
@@ -22,8 +26,6 @@ from agora_analysis_worker_shared.description_translation import DescriptionForT
 from agora_analysis_worker_shared.simulation_providers import (
     SimulationRuntime,
     emit_load_event,
-    generate_simulated_description_translations,
-    generate_simulated_label_summaries,
     maybe_raise_simulated_claim_error,
 )
 

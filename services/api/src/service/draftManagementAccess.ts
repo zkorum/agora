@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationDraftTable as draftTable,
@@ -64,10 +64,13 @@ export function eligibleOwners({
         .select({
             organizationId: organizationTable.id,
             organizationSlug: organizationTable.slug,
+            organizationSlugId: organizationTable.slugId,
+            organizationName: organizationTable.displayName,
             isPersonalOrganization:
-                sql<boolean>`${isNotNull(organizationTable.autoProvisionedForUserId)}`.as(
-                    "is_personal_organization",
-                ),
+                sql<boolean>`${or(
+                    isNotNull(organizationTable.autoProvisionedForUserId),
+                    eq(organizationTable.autoProvisionedUserPurged, true),
+                )}`.as("is_personal_organization"),
         })
         .from(projectOrganizationOwnershipTable)
         .innerJoin(
@@ -114,4 +117,16 @@ export function canAccessProject(params: {
     roles?: OrganizationRole[];
 }) {
     return and(isNull(projectTable.deletedAt), exists(eligibleOwners(params)));
+}
+
+export function projectManagementMembership(params: {
+    db: PostgresJsDatabase;
+    userId: string;
+}) {
+    return exists(
+        eligibleOwners({
+            ...params,
+            roles: organizationRolesWithCapability("project_update"),
+        }),
+    ).mapWith(Boolean);
 }

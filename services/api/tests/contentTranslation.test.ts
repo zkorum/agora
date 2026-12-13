@@ -2,13 +2,22 @@ import { Script } from "@valkey/valkey-glide";
 import { eq } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import pino from "pino";
-import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
+import {
+    afterAll,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from "vitest";
 
 import {
     analysisSnapshotOpinionTable,
     contentTranslationWorkTable,
+    conversationContentTable,
+    conversationContentTranslationTable,
     conversationTable,
     conversationViewSnapshotTable,
     opinionContentTable,
@@ -17,15 +26,22 @@ import {
     opinionTable,
     userTable,
 } from "../src/shared-backend/schema.js";
-import { ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT } from "../src/shared-backend/contentTranslationQueue.js";
+import * as queue from "../src/shared-backend/contentTranslationQueue.js";
 import {
     cancelPendingOpinionTranslationWorkForOpinion,
     cancelPendingOpinionTranslationWorkForUser,
 } from "../src/shared-backend/contentTranslationWork.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { isSiteModeratorAccount } from "../src/service/authUtil.js";
-import { requestContentTranslation } from "../src/service/contentTranslation.js";
+import {
+    createEagerContentTranslationWorkForKnownConversation,
+    fetchConversationSource,
+    fetchSeedOpinionSources,
+    requestContentTranslation,
+} from "../src/service/contentTranslation.js";
+import { buildTranslationTargetLanguagePolicy } from "../src/service/translationLanguageSetting.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
@@ -39,7 +55,7 @@ const normalUserId = "00000000-0000-4000-8000-000000000005";
 const siteModeratorUserId = "00000000-0000-4000-8000-000000000006";
 
 describe("opinion content translation boundary", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let sqlClient: postgres.Sql;
     let db: PostgresJsDatabase;
     let queueScript: Script;
@@ -48,38 +64,25 @@ describe("opinion content translation boundary", () => {
     let currentContentId: number;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-
-        sqlClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 4,
-        });
+        ({ client: sqlClient } = await pg.start({ max: 4 }));
         db = drizzle({ client: sqlClient });
-        queueScript = new Script(ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT);
+        queueScript = new Script(queue.ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT);
 
         await sqlClient.unsafe(readDbFixtureSql("content-translation.sql"));
     }, 120_000);
 
     afterAll(async () => {
-        queueScript?.release();
-        await sqlClient?.end({ timeout: 5 });
-        await container?.stop();
+        try {
+            queueScript?.release();
+        } finally {
+            await pg.stop();
+        }
     }, 120_000);
 
     beforeEach(async () => {
         await sqlClient.unsafe(`
-            TRUNCATE TABLE "content_translation_work", "opinion_moderation", "analysis_snapshot_opinion", "conversation_view_snapshot",
+            TRUNCATE TABLE "content_translation_work", "conversation_content_translation", "conversation_content",
+                "opinion_moderation", "analysis_snapshot_opinion", "conversation_view_snapshot",
                 "opinion_content_translation", "opinion_content", "opinion", "conversation", "user"
             RESTART IDENTITY;
         `);
@@ -441,33 +444,121 @@ describe("opinion content translation boundary", () => {
         ).toHaveLength(0);
     });
 
-    it("creates one work row when concurrent requests race", async () => {
-        const requests = [
-            requestOpinionTranslation({
-                sourceVersion: currentSourceVersion,
-                requestMode: "queue_if_missing",
-                requesterUserId: normalUserId,
-                beforeQueueTranslationWork: async () => {},
-            }),
-            requestOpinionTranslation({
-                sourceVersion: currentSourceVersion,
-                requestMode: "queue_if_missing",
-                requesterUserId: normalUserId,
-                beforeQueueTranslationWork: async () => {},
-            }),
-        ];
+    it("keeps fresh title and seed translations completed but retries stale seed output", async () => {
+        await db.insert(conversationContentTable).values({
+            conversationId: 1,
+            title: "Título",
+            sourceLanguageCode: "es",
+        });
+        await db
+            .update(opinionTable)
+            .set({ isSeed: true })
+            .where(eq(opinionTable.id, opinionId));
+        const conversationSource = await fetchConversationSource({
+            db,
+            conversationSlugId,
+        });
+        if (!conversationSource) throw new Error("Missing conversation");
+        const seedOpinionSources = await fetchSeedOpinionSources({
+            db,
+            conversationId: 1,
+            conversationSlugId,
+        });
+        const schedule = () =>
+            createEagerContentTranslationWorkForKnownConversation({
+                db,
+                conversationSource,
+                targetLanguagePolicy: buildTranslationTargetLanguagePolicy({
+                    dynamicTranslationEnabled: true,
+                    detectedTargetLanguageCode: "es",
+                    manualTargetLanguageCodes: ["en", "fr"],
+                }),
+                seedOpinionSources,
+                surveySources: [],
+                rankingItemSources: [],
+                now: new Date(),
+                log: { info: vi.fn() },
+            });
+        expect(await schedule()).toHaveLength(4);
+        await db.insert(conversationContentTranslationTable).values([
+            {
+                conversationContentId: conversationSource.contentId,
+                displayLanguageCode: "en",
+                sourceLanguageCode: "es",
+                translatedTitle: "Title",
+            },
+            {
+                conversationContentId: conversationSource.contentId,
+                displayLanguageCode: "fr",
+                sourceLanguageCode: "es",
+                translatedTitle: "Titre",
+            },
+        ]);
+        await db.insert(opinionContentTranslationTable).values([
+            {
+                opinionContentId: currentContentId,
+                displayLanguageCode: "en",
+                sourceLanguageCode: "es",
+                translatedContent: "Statement",
+            },
+            {
+                opinionContentId: currentContentId,
+                displayLanguageCode: "fr",
+                sourceLanguageCode: "de",
+                translatedContent: "Ancien texte",
+            },
+        ]);
+        await db
+            .update(contentTranslationWorkTable)
+            .set({ status: "completed", completedAt: new Date() });
 
-        const responses = await Promise.all(requests);
-
-        expect(responses.every((response) => response !== undefined)).toBe(
-            true,
-        );
-        expect(
-            await db.select().from(contentTranslationWorkTable),
-        ).toHaveLength(1);
+        const ids = await schedule();
+        expect(ids).toHaveLength(1);
+        const pending = await db
+            .select({
+                id: contentTranslationWorkTable.id,
+                contentId: contentTranslationWorkTable.opinionContentId,
+                language: contentTranslationWorkTable.displayLanguageCode,
+            })
+            .from(contentTranslationWorkTable)
+            .where(eq(contentTranslationWorkTable.status, "pending"));
+        expect(pending).toEqual([
+            { id: ids.at(0), contentId: currentContentId, language: "fr" },
+        ]);
+        expect(await schedule()).toEqual([]);
     });
 
-    it("preserves a running work lease when a request reuses it", async () => {
+    it("creates and enqueues one job when two readers both miss before admission", async () => {
+        const enqueue = vi.spyOn(queue, "enqueueContentTranslationWork");
+        try {
+            // Both readers must miss the initial lookup before either can insert.
+            let release: () => void;
+            const bothReady = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            let readers = 0;
+            const request = () =>
+                requestOpinionTranslation({
+                    sourceVersion: currentSourceVersion,
+                    requestMode: "queue_if_missing",
+                    requesterUserId: normalUserId,
+                    beforeQueueTranslationWork: async () => {
+                        if (++readers === 2) release();
+                        await bothReady;
+                    },
+                });
+            const responses = await Promise.all([request(), request()]);
+            for (const response of responses) expect(response).toBeDefined();
+            expect(
+                await db.select().from(contentTranslationWorkTable),
+            ).toHaveLength(1);
+            expect(enqueue).toHaveBeenCalledTimes(1);
+        } finally {
+            enqueue.mockRestore();
+        }
+    });
+
+    it("joins running work without a new challenge or disturbing its lease", async () => {
         const leaseToken = "00000000-0000-4000-8000-000000000007";
         const leaseExpiresAt = new Date("2026-01-01T00:01:00.000Z");
         await db.insert(contentTranslationWorkTable).values({
@@ -486,7 +577,9 @@ describe("opinion content translation boundary", () => {
             sourceVersion: currentSourceVersion,
             requestMode: "queue_if_missing",
             requesterUserId: normalUserId,
-            beforeQueueTranslationWork: async () => {},
+            beforeQueueTranslationWork: async () => {
+                throw new Error("Existing work must not require admission");
+            },
         });
 
         const rows = await db

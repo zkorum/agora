@@ -1,6 +1,11 @@
 import { generateRandomSlugId } from "@/crypto.js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
+import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { siteModeratorViewerCondition } from "./moderationVisibility.js";
+import { matchesModerationText } from "./moderationSearch.js";
 import {
     analysisSnapshotResultTable,
     analysisSnapshotTable,
@@ -19,6 +24,7 @@ import {
     opinionGroupUserTable,
     opinionGroupVariantTable,
     opinionTable,
+    opinionSubmissionTable,
     opinionContentTranslationTable,
     conversationContentTable,
     conversationTable,
@@ -39,6 +45,10 @@ import {
 } from "./notification.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";
+import {
+    mappingDescriptionCursor,
+    type parseMappingDescriptionCursor,
+} from "./mappingDescriptionCursor.js";
 import type {
     AnalysisFrameGroupLabels,
     AnalysisFrameContent,
@@ -95,21 +105,11 @@ import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.j
 import type { VoteBuffer } from "./voteBuffer.js";
 import { queueOpinionRedactedEvent } from "./realtimeEventOutbox.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
-import type { ImportPolisResults } from "@/shared/types/polis.js";
-import type {
-    OpinionContentIdPerOpinionId,
-    OpinionIdPerStatementId,
-    StatementIdPerOpinionSlugId,
-    UserIdPerParticipantId,
-} from "@/utils/dataStructure.js";
-import { nowZeroMs } from "@/shared/util.js";
-import { processUserGeneratedHtml } from "@/shared-app-api/html.js";
 import {
     getOpinionGroupAnalysisSelection,
     getSelectedOpinionGroupCandidate,
 } from "./opinionGroupAnalysis.js";
 import {
-    htmlToCountedTextWithWarning,
     normalizeUserRichTextInput,
     type NormalizedUserRichText,
 } from "./richText.js";
@@ -139,7 +139,11 @@ import type { OpinionContentSource } from "./contentTranslation.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import * as conversationContentService from "./conversationContent.js";
 import { getProjectLanguageSettings } from "./projectAccess.js";
-import { getOpinionManagementCapabilities } from "./opinionPermissions.js";
+import { fetchConversationLink } from "./projectLinks.js";
+import {
+    canManageOpinion,
+    getOpinionManagementCapabilities,
+} from "./opinionPermissions.js";
 import {
     getConversationOverrideTranslationTargetLanguagePolicy,
     getProjectTranslationTargetLanguagePolicy,
@@ -177,7 +181,7 @@ type AnalysisOpinionRedactionReason = Extract<
     { status: "redacted" }
 >["reason"];
 
-type ResolveOpinionDisplayContentPreferences = ({
+export type ResolveOpinionDisplayContentPreferences = ({
     db,
 }: {
     db: PostgresJsDatabase;
@@ -218,11 +222,13 @@ function buildLocalizedOpinionContent({
     translation,
     targetLanguageCode,
     missingTranslationStatus,
+    permitsNewTranslation,
 }: {
     source: OpinionContentRow;
     translation: OpinionContentTranslationRow | undefined;
     targetLanguageCode: SupportedDisplayLanguageCodes;
     missingTranslationStatus: MissingContentTranslationStatus;
+    permitsNewTranslation: boolean;
 }): LocalizedOpinionContent {
     const freshTranslation =
         translation !== undefined &&
@@ -248,6 +254,15 @@ function buildLocalizedOpinionContent({
                 original,
                 translated: { content: freshTranslation.translatedContent },
             },
+        };
+    }
+
+    if (!permitsNewTranslation) {
+        return {
+            kind: "original_only",
+            sourceVersion: source.contentPublicId,
+            initialMode: "original",
+            variants: { original },
         };
     }
 
@@ -317,13 +332,22 @@ async function fetchLatestConversationOpinionCountSnapshot({
     db: PostgresJsDatabase;
     conversationId: number;
 }): Promise<LatestConversationOpinionCountSnapshot> {
-    const snapshotRows = await db
+    const snapshotRows = await getPrimaryDatabase(db)
         .select({
+            visibility: conversationTable.communityResultsVisibility,
+            isClosed: conversationTable.isClosed,
             participantCount: conversationViewSnapshotTable.participantCount,
             analysisSnapshotId:
                 conversationViewSnapshotTable.analysisSnapshotId,
         })
         .from(conversationViewSnapshotTable)
+        .innerJoin(
+            conversationTable,
+            eq(
+                conversationTable.id,
+                conversationViewSnapshotTable.conversationId,
+            ),
+        )
         .where(
             and(
                 eq(
@@ -345,7 +369,15 @@ async function fetchLatestConversationOpinionCountSnapshot({
         );
     }
 
-    return snapshotRows[0];
+    const snapshot = snapshotRows[0];
+    // Legacy clients require numeric counts. Use the existing no-snapshot
+    // representation for restricted results, including individual links.
+    return {
+        participantCount: snapshot.participantCount,
+        analysisSnapshotId: getCommunityResultsRestriction(snapshot)
+            ? null
+            : snapshot.analysisSnapshotId,
+    };
 }
 
 async function fetchOpinionDisplayCounts({
@@ -466,6 +498,37 @@ interface FetchOpinionsByPostIdProps extends Omit<
     "postSlugId"
 > {
     postId: number;
+    includeMoved?: boolean;
+    moderationSearch?: string | number[];
+    reportedOnly?: import("drizzle-orm").SQL;
+}
+
+export function opinionSearchCondition({
+    search,
+    translationAllowed,
+}: {
+    search?: string;
+    translationAllowed?: boolean;
+}) {
+    if (!search) return undefined;
+    return or(
+        matchesModerationText({
+            search,
+            text: opinionContentTable.contentPlainText,
+            html: opinionContentTable.content,
+        }),
+        and(
+            eq(opinionTable.isSeed, false),
+            eq(userTable.isDeleted, false),
+            matchesModerationText({ search, text: userTable.username }),
+        ),
+        translationAllowed
+            ? matchesModerationText({
+                  search,
+                  html: opinionContentTranslationTable.translatedContent,
+              })
+            : undefined,
+    );
 }
 
 function getUnansweredOpinionFilter({
@@ -504,6 +567,9 @@ function getPersonalOpinionFilter({
 export async function fetchOpinionsByPostId({
     db,
     postId,
+    includeMoved = false,
+    moderationSearch,
+    reportedOnly,
     personalizationUserId,
     filterTarget,
     limit,
@@ -566,7 +632,15 @@ export async function fetchOpinionsByPostId({
             break;
         }
         case "new": {
-            whereClause = and(whereClause, isNull(opinionModerationTable.id));
+            whereClause = and(
+                whereClause,
+                or(
+                    isNull(opinionModerationTable.id),
+                    includeMoved
+                        ? ne(opinionModerationTable.moderationAction, "hide")
+                        : undefined,
+                ),
+            );
             break;
         }
         case "my_statements": {
@@ -875,7 +949,20 @@ export async function fetchOpinionsByPostId({
 
     const results = await query
         .orderBy(...orderByClause)
-        .where(and(whereClause, currentOpinionSourceCondition()))
+        .where(
+            and(
+                whereClause,
+                currentOpinionSourceCondition(),
+                reportedOnly,
+                Array.isArray(moderationSearch)
+                    ? inArray(opinionTable.id, moderationSearch)
+                    : opinionSearchCondition({
+                          search: moderationSearch,
+                          translationAllowed:
+                              displayContentPreferences.translationAllowed,
+                      }),
+            ),
+        )
         .limit(limit);
 
     const opinionItemMap: DisplayedOpinionItemPerSlugId = new Map<
@@ -976,6 +1063,9 @@ export async function fetchOpinionsByPostId({
                               },
                     targetLanguageCode:
                         displayContentPreferences.targetLanguage,
+                    // Hidden opinions are read-only even for site moderators.
+                    permitsNewTranslation:
+                        opinionResponse.moderationAction !== "hide",
                     missingTranslationStatus: toMissingContentTranslationStatus(
                         opinionResponse.translationWorkStatus ??
                             "not_requested",
@@ -1087,27 +1177,20 @@ export async function requirePolisConversation({
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
-}): Promise<void> {
-    const rows = await db
-        .select({ conversationType: conversationTable.conversationType })
-        .from(conversationTable)
-        .where(
-            and(
-                eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        )
-        .limit(1);
-    const conversation = rows.at(0);
+}): Promise<number> {
+    const conversation = await fetchConversationLink({
+        db,
+        conversationSlugId,
+    });
     if (conversation === undefined) {
         throw httpErrors.notFound("Conversation not found");
     }
     if (conversation.conversationType !== "polis") {
         throw httpErrors.badRequest(
-            "One-at-a-time voting requires a Polis conversation",
+            "Opinion voting requires a Polis conversation",
         );
     }
+    return conversation.conversationId;
 }
 
 export async function fetchCommentStatsByConversationSlugId({
@@ -1420,6 +1503,7 @@ export async function fetchOpinionTargetsBySlugIdList({
                               },
                     targetLanguageCode:
                         displayContentViewerPreferences.displayLanguage,
+                    permitsNewTranslation: true,
                     missingTranslationStatus: toMissingContentTranslationStatus(
                         commentResponse.translationWorkStatus ??
                             "not_requested",
@@ -1535,6 +1619,7 @@ interface RepresentativeOpinionRow {
 interface SelectedAnalysisFrameCandidate {
     conversationId: number;
     viewSnapshotId: number;
+    viewCreatedAt: Date;
     participantCount: number;
     snapshotId: number;
     resultId: number;
@@ -1698,29 +1783,25 @@ function getAnalysisFrameOpinionListScoreSql({
     return sql<number>`(${metricSql}) * ((${totalVotesSql})::double precision / greatest((${totalVotesSql})::double precision + ${participantSmoothing}, 1.0))`;
 }
 
-async function fetchAnalysisOpinionRowsByIds({
-    db,
-    candidateId,
-    snapshotId,
-    analysisSnapshotOpinionIds,
-    frameMode,
-    displayContentPreferences,
-}: {
+interface AnalysisOpinionQueryOptions {
     db: PostgresJsDatabase;
     candidateId: number;
     snapshotId: number;
-    analysisSnapshotOpinionIds: number[];
     frameMode: AnalysisFrameKey["mode"];
     displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
-}): Promise<SnapshotAnalysisOpinionRow[]> {
-    const uniqueAnalysisSnapshotOpinionIds = Array.from(
-        new Set(analysisSnapshotOpinionIds),
-    );
-    if (uniqueAnalysisSnapshotOpinionIds.length === 0) {
-        return [];
-    }
+}
 
-    return await db
+function buildAnalysisOpinionQuery({
+    db,
+    candidateId,
+    snapshotId,
+    frameMode,
+    displayContentPreferences,
+    analysisSnapshotOpinionIds,
+}: AnalysisOpinionQueryOptions & {
+    analysisSnapshotOpinionIds: number[] | undefined;
+}) {
+    return db
         .select(getSnapshotAnalysisOpinionSelectFields())
         .from(opinionGroupCandidateOpinionMetricsTable)
         .innerJoin(
@@ -1783,107 +1864,50 @@ async function fetchAnalysisOpinionRowsByIds({
                     candidateId,
                 ),
                 eq(analysisSnapshotOpinionTable.analysisSnapshotId, snapshotId),
-                inArray(
-                    opinionGroupCandidateOpinionMetricsTable.analysisSnapshotOpinionId,
-                    uniqueAnalysisSnapshotOpinionIds,
-                ),
-                getAnalysisOpinionCurrentVisibilityFilter({
-                    frameMode,
-                }),
+                analysisSnapshotOpinionIds === undefined
+                    ? undefined
+                    : inArray(
+                          opinionGroupCandidateOpinionMetricsTable.analysisSnapshotOpinionId,
+                          analysisSnapshotOpinionIds,
+                      ),
+                getAnalysisOpinionCurrentVisibilityFilter({ frameMode }),
             ),
         );
 }
 
+async function fetchAnalysisOpinionRowsByIds({
+    analysisSnapshotOpinionIds,
+    ...options
+}: AnalysisOpinionQueryOptions & {
+    analysisSnapshotOpinionIds: number[];
+}): Promise<SnapshotAnalysisOpinionRow[]> {
+    if (analysisSnapshotOpinionIds.length === 0) {
+        return [];
+    }
+
+    return await buildAnalysisOpinionQuery({
+        ...options,
+        analysisSnapshotOpinionIds: [...new Set(analysisSnapshotOpinionIds)],
+    });
+}
+
 async function fetchAnalysisOpinionRowsForList({
-    db,
-    candidateId,
-    snapshotId,
     conversationParticipantCount,
-    frameMode,
     kind,
-    displayContentPreferences,
-}: {
-    db: PostgresJsDatabase;
-    candidateId: number;
-    snapshotId: number;
+    ...options
+}: AnalysisOpinionQueryOptions & {
     conversationParticipantCount: number;
-    frameMode: AnalysisFrameKey["mode"];
     kind: AnalysisFrameOpinionListKind;
-    displayContentPreferences: AnalysisOpinionDisplayContentPreferences;
 }): Promise<SnapshotAnalysisOpinionRow[]> {
     const scoreSql = getAnalysisFrameOpinionListScoreSql({
         kind,
         conversationParticipantCount,
     });
 
-    return await db
-        .select(getSnapshotAnalysisOpinionSelectFields())
-        .from(opinionGroupCandidateOpinionMetricsTable)
-        .innerJoin(
-            analysisSnapshotOpinionTable,
-            eq(
-                analysisSnapshotOpinionTable.id,
-                opinionGroupCandidateOpinionMetricsTable.analysisSnapshotOpinionId,
-            ),
-        )
-        .innerJoin(
-            opinionTable,
-            eq(opinionTable.id, analysisSnapshotOpinionTable.opinionId),
-        )
-        .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
-        .leftJoin(
-            opinionContentTable,
-            eq(
-                opinionContentTable.id,
-                analysisSnapshotOpinionTable.opinionContentId,
-            ),
-        )
-        .leftJoin(
-            opinionContentTranslationTable,
-            and(
-                eq(
-                    opinionContentTranslationTable.opinionContentId,
-                    opinionContentTable.id,
-                ),
-                eq(
-                    opinionContentTranslationTable.displayLanguageCode,
-                    displayContentPreferences.targetLanguage,
-                ),
-            ),
-        )
-        .leftJoin(
-            contentTranslationWorkTable,
-            and(
-                eq(contentTranslationWorkTable.sourceKind, "opinion"),
-                eq(
-                    contentTranslationWorkTable.opinionContentId,
-                    opinionContentTable.id,
-                ),
-                eq(
-                    contentTranslationWorkTable.displayLanguageCode,
-                    displayContentPreferences.targetLanguage,
-                ),
-            ),
-        )
-        .leftJoin(
-            opinionModerationTable,
-            and(
-                eq(opinionModerationTable.opinionId, opinionTable.id),
-                isNull(opinionModerationTable.deletedAt),
-            ),
-        )
-        .where(
-            and(
-                eq(
-                    opinionGroupCandidateOpinionMetricsTable.candidateId,
-                    candidateId,
-                ),
-                eq(analysisSnapshotOpinionTable.analysisSnapshotId, snapshotId),
-                getAnalysisOpinionCurrentVisibilityFilter({
-                    frameMode,
-                }),
-            ),
-        )
+    return await buildAnalysisOpinionQuery({
+        ...options,
+        analysisSnapshotOpinionIds: undefined,
+    })
         .orderBy(
             desc(scoreSql),
             desc(opinionTable.createdAt),
@@ -2022,12 +2046,12 @@ export function buildAnalysisOpinionContent({
                           sourceLanguageCode: row.translationSourceLanguageCode,
                       },
             targetLanguageCode: displayContentPreferences.targetLanguage,
+            permitsNewTranslation,
             missingTranslationStatus: toMissingContentTranslationStatus(
                 row.translationWorkStatus ?? "not_requested",
             ),
         }),
         translationAllowed:
-            (permitsNewTranslation || row.translatedContent !== null) &&
             displayContentPreferences.translationAllowed &&
             !isPersonalNonSeedOpinionByViewer({
                 opinionAuthorId: row.authorId,
@@ -2341,20 +2365,21 @@ function buildRepresentativeOpinionIdsByGroupKey({
     return representativeOpinionIdsByGroupKey;
 }
 
-async function fetchSelectedOpinionGroupCandidateById({
+type FrameReference =
+    | AnalysisFrameKey
+    | ReturnType<typeof parseMappingDescriptionCursor>;
+
+async function fetchSelectedFrameCandidateByKey({
     db,
     conversationSlugId,
-    conversationViewSnapshotId,
-    candidateId,
-    frameMode,
+    frameKey,
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
-    conversationViewSnapshotId: number;
-    candidateId: number;
-    frameMode: AnalysisFrameKey["mode"];
+    frameKey: FrameReference;
 }): Promise<SelectedAnalysisFrameCandidate | undefined> {
     const view = conversationViewSnapshotTable;
+    const frameMode = frameKey.mode;
     const generation = polisAnalysisCloseGenerationTable;
     const close = polisAnalysisCloseTable;
     const reason = conversationViewSnapshotCheckpointReasonTable;
@@ -2404,6 +2429,7 @@ async function fetchSelectedOpinionGroupCandidateById({
         .select({
             conversationId: conversationTable.id,
             viewSnapshotId: conversationViewSnapshotTable.id,
+            viewCreatedAt: view.createdAt,
             participantCount: conversationViewSnapshotTable.participantCount,
             snapshotId: conversationViewSnapshotTable.analysisSnapshotId,
             resultId: analysisSnapshotResultTable.id,
@@ -2426,10 +2452,15 @@ async function fetchSelectedOpinionGroupCandidateById({
                     conversationViewSnapshotTable.conversationId,
                     conversationTable.id,
                 ),
-                eq(
-                    conversationViewSnapshotTable.id,
-                    conversationViewSnapshotId,
-                ),
+                "cursor" in frameKey
+                    ? eq(view.createdAt, frameKey.createdAt)
+                    : and(
+                          eq(view.id, frameKey.conversationViewSnapshotId),
+                          eq(
+                              view.analysisSnapshotId,
+                              frameKey.analysisSnapshotId,
+                          ),
+                      ),
             ),
         )
         .innerJoin(
@@ -2452,7 +2483,9 @@ async function fetchSelectedOpinionGroupCandidateById({
                     opinionGroupCandidateTable.snapshotResultId,
                     analysisSnapshotResultTable.id,
                 ),
-                eq(opinionGroupCandidateTable.id, candidateId),
+                "cursor" in frameKey
+                    ? undefined
+                    : eq(opinionGroupCandidateTable.id, frameKey.candidateId),
             ),
         )
         .innerJoin(
@@ -2509,24 +2542,26 @@ async function fetchSelectedOpinionGroupCandidateById({
                 isNull(opinionGroupCandidateAssessmentTable.hiddenReason),
                 isNotNull(opinionGroupCandidateAssessmentTable.selectionScore),
             ),
+        );
+
+    for (const row of rows) {
+        if (row.snapshotId === null) continue;
+        const candidate = { ...row, snapshotId: row.snapshotId };
+        if (
+            "cursor" in frameKey &&
+            mappingDescriptionCursor({
+                conversationSlugId,
+                frameKey: createAnalysisFrameKey({
+                    candidate,
+                    mode: frameMode,
+                }),
+                createdAt: candidate.viewCreatedAt,
+            }) !== frameKey.cursor
         )
-        .limit(1);
-
-    const row = rows.at(0);
-    if (row?.snapshotId == null) {
-        return undefined;
+            continue;
+        return candidate;
     }
-
-    return {
-        conversationId: row.conversationId,
-        viewSnapshotId: row.viewSnapshotId,
-        participantCount: row.participantCount,
-        snapshotId: row.snapshotId,
-        resultId: row.resultId,
-        candidateId: row.candidateId,
-        groupCount: row.groupCount,
-        aiLabelingEnabled: row.aiLabelingEnabled,
-    };
+    return undefined;
 }
 
 function createAnalysisFrameKey({
@@ -2560,30 +2595,13 @@ function createAnalysisFrameCounters(
     };
 }
 
-function isAnalysisFrameKeyEqual({
-    left,
-    right,
-}: {
-    left: AnalysisFrameKey;
-    right: AnalysisFrameKey;
-}): boolean {
-    return (
-        left.conversationViewSnapshotId === right.conversationViewSnapshotId &&
-        left.analysisSnapshotId === right.analysisSnapshotId &&
-        left.candidateId === right.candidateId &&
-        left.mode === right.mode
-    );
-}
-
 function createAnalysisFrameManifest({
     selection,
-    hasVotedOnAllAvailableOpinions,
     frameMode,
 }: {
     selection: Awaited<ReturnType<typeof getOpinionGroupAnalysisSelection>>;
-    hasVotedOnAllAvailableOpinions: boolean | undefined;
     frameMode: AnalysisFrameKey["mode"];
-}): AnalysisFrameManifest {
+}) {
     const frameKey =
         selection.candidate === undefined
             ? undefined
@@ -2604,25 +2622,22 @@ function createAnalysisFrameManifest({
         emptyReason: selection.emptyReason,
         analysisViewResolution: selection.viewState,
         aiLabelsExpected: selection.candidate?.aiLabelingEnabled === true,
-        hasVotedOnAllAvailableOpinions,
     };
 }
 
-export async function fetchAnalysisFrameManifestByConversationSlugId({
+export async function readAnalysisFrameManifest({
     db,
     conversationSlugId,
-    personalizationUserId,
     displayLanguage = "en",
     analysisView,
     checkpointViewSnapshotId,
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
-    personalizationUserId?: string;
     displayLanguage?: string;
     analysisView?: AnalysisView;
     checkpointViewSnapshotId?: number;
-}): Promise<AnalysisFrameManifest> {
+}) {
     // A close may legitimately select an older published frame. Read its
     // current pointer once on the primary, never compare frame IDs for freshness.
     const primaryDb = getPrimaryDatabase(db);
@@ -2633,58 +2648,36 @@ export async function fetchAnalysisFrameManifestByConversationSlugId({
         analysisView,
         checkpointViewSnapshotId,
     });
-    // The completion hint is only actionable in the current open view.
-    const hasVotedOnAllAvailableOpinions =
-        checkpointViewSnapshotId === undefined &&
-        selection.conversationViewSnapshot?.isClosed !== true
-            ? await getHasVotedOnAllAvailableOpinions({
-                  db: primaryDb,
-                  conversationSlugId,
-                  personalizationUserId,
-              })
-            : undefined;
-
     return createAnalysisFrameManifest({
         selection,
-        hasVotedOnAllAvailableOpinions,
         frameMode:
             checkpointViewSnapshotId === undefined ? "live" : "checkpoint",
     });
 }
 
-async function fetchSelectedFrameCandidateByKey({
-    db,
-    conversationSlugId,
-    frameKey,
-}: {
-    db: PostgresJsDatabase;
-    conversationSlugId: string;
-    frameKey: AnalysisFrameKey;
-}): Promise<SelectedAnalysisFrameCandidate | undefined> {
-    const selectedCandidate = await fetchSelectedOpinionGroupCandidateById({
-        db,
-        conversationSlugId,
-        conversationViewSnapshotId: frameKey.conversationViewSnapshotId,
-        candidateId: frameKey.candidateId,
-        frameMode: frameKey.mode,
-    });
-    if (selectedCandidate === undefined) {
-        return undefined;
-    }
-
-    if (
-        !isAnalysisFrameKeyEqual({
-            left: createAnalysisFrameKey({
-                candidate: selectedCandidate,
-                mode: frameKey.mode,
-            }),
-            right: frameKey,
-        })
-    ) {
-        return undefined;
-    }
-
-    return selectedCandidate;
+// Only Vue uses the legacy access flag and completion hint.
+export async function fetchAnalysisFrameManifestByConversationSlugId(
+    request: Parameters<typeof readAnalysisFrameManifest>[0] & {
+        personalizationUserId?: string;
+    },
+): Promise<AnalysisFrameManifest> {
+    const manifest = await readAnalysisFrameManifest(request);
+    return {
+        ...manifest,
+        hasVotedOnAllAvailableOpinions:
+            request.checkpointViewSnapshotId === undefined &&
+            manifest.conversationViewSnapshot?.isClosed !== true
+                ? await getHasVotedOnAllAvailableOpinions({
+                      db: getPrimaryDatabase(request.db),
+                      conversationSlugId: request.conversationSlugId,
+                      personalizationUserId: request.personalizationUserId,
+                  })
+                : undefined,
+        analysisViewResolution: {
+            ...manifest.analysisViewResolution,
+            variantsEnabled: true,
+        },
+    };
 }
 
 function buildSnapshotAnalysisFrameGroups({
@@ -2943,34 +2936,22 @@ async function fetchTranslatedGroupLabels({
     });
 }
 
-async function fetchAnalysisFrameGroupLabelsByFrameKeyFromDb({
+async function fetchFrameLabels({
     db,
-    conversationSlugId,
+    groups,
     frameKey,
     displayLanguage,
 }: {
     db: PostgresJsDatabase;
-    conversationSlugId: string;
+    groups: SnapshotGroupMetadata[];
     frameKey: AnalysisFrameKey;
     displayLanguage: string;
-}): Promise<
-    | {
-          groupLabels: AnalysisFrameGroupLabels;
-          needsDescriptionRequest: boolean;
-      }
-    | undefined
-> {
+}): Promise<{
+    groupLabels: AnalysisFrameGroupLabels;
+    needsDescriptionRequest: boolean;
+}> {
     const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
-    const selectedCandidate = await fetchSelectedFrameCandidateByKey({
-        db,
-        conversationSlugId,
-        frameKey,
-    });
-    if (selectedCandidate === undefined) {
-        return undefined;
-    }
-
-    if (!selectedCandidate.aiLabelingEnabled) {
+    if (groups.length === 0) {
         return {
             groupLabels: {
                 frameKey,
@@ -2981,10 +2962,6 @@ async function fetchAnalysisFrameGroupLabelsByFrameKeyFromDb({
         };
     }
 
-    const groups = await fetchSnapshotGroups({
-        db,
-        candidateId: selectedCandidate.candidateId,
-    });
     const requestedLabels =
         requestedLocale === "en"
             ? await fetchEnglishGroupLabels({ db, groups })
@@ -3025,47 +3002,95 @@ async function fetchAnalysisFrameGroupLabelsByFrameKeyFromDb({
             groupDescriptionDisplay: { displayedLocale: null },
             labels: {},
         },
-        needsDescriptionRequest: groups.length > 0,
+        needsDescriptionRequest: true,
     };
 }
 
-export async function fetchAnalysisFrameGroupLabelsByFrameKey({
+export async function readAnalysisFrameDescriptions({
     db,
     conversationSlugId,
-    frameKey,
+    frameKey: reference,
     displayLanguage = "en",
 }: {
+    db: PostgresJsDatabase;
+    conversationSlugId: string;
+    frameKey: FrameReference;
+    displayLanguage?: string;
+}) {
+    const primary = getPrimaryDatabase(db);
+    const selectedCandidate = await fetchSelectedFrameCandidateByKey({
+        db: primary,
+        conversationSlugId,
+        frameKey: reference,
+    });
+    if (selectedCandidate === undefined) {
+        throw httpErrors.notFound(
+            "Analysis frame group labels are not available.",
+        );
+    }
+    return await describeFrame({
+        db: primary,
+        candidate: selectedCandidate,
+        reference,
+        displayLanguage,
+    });
+}
+
+async function describeFrame({
+    db,
+    candidate,
+    groups: loadedGroups,
+    reference,
+    displayLanguage,
+}: {
+    db: PostgresJsDatabase;
+    candidate: SelectedAnalysisFrameCandidate;
+    groups?: SnapshotGroupMetadata[];
+    reference: FrameReference;
+    displayLanguage: string;
+}) {
+    const frameKey = createAnalysisFrameKey({
+        candidate,
+        mode: reference.mode,
+    });
+    const groups = candidate.aiLabelingEnabled
+        ? (loadedGroups ??
+          (await fetchSnapshotGroups({
+              db,
+              candidateId: candidate.candidateId,
+          })))
+        : [];
+    const result = await fetchFrameLabels({
+        db,
+        groups,
+        frameKey,
+        displayLanguage,
+    });
+    // A held-frame refresh only reads existing output, never creates demand.
+    if (!("cursor" in reference) && result.needsDescriptionRequest) {
+        // Workers materialize both English and translated work from durable
+        // demand. Readers never compete for worker-owned execution records.
+        await db
+            .insert(opinionGroupCandidateDescriptionLocaleRequestTable)
+            .values({
+                candidateId: frameKey.candidateId,
+                locale: getSupportedDisplayLanguage(displayLanguage),
+            })
+            .onConflictDoNothing();
+    }
+    return {
+        groupLabels: result.groupLabels,
+        viewCreatedAt: candidate.viewCreatedAt,
+    };
+}
+
+export async function fetchAnalysisFrameGroupLabelsByFrameKey(input: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
     frameKey: AnalysisFrameKey;
     displayLanguage?: string;
 }): Promise<AnalysisFrameGroupLabels> {
-    const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
-    const primary = getPrimaryDatabase(db);
-    const result = await fetchAnalysisFrameGroupLabelsByFrameKeyFromDb({
-        db: primary,
-        conversationSlugId,
-        frameKey,
-        displayLanguage,
-    });
-    if (result === undefined) {
-        throw httpErrors.notFound(
-            "Analysis frame group labels are not available.",
-        );
-    }
-
-    if (result.needsDescriptionRequest) {
-        // Workers materialize both English and translated work from durable
-        // demand. Readers never compete for worker-owned execution records.
-        await primary
-            .insert(opinionGroupCandidateDescriptionLocaleRequestTable)
-            .values({
-                candidateId: frameKey.candidateId,
-                locale: requestedLocale,
-            })
-            .onConflictDoNothing();
-    }
-    return result.groupLabels;
+    return (await readAnalysisFrameDescriptions(input)).groupLabels;
 }
 
 async function fetchAnalysisFrameOpinionListByFrameKeyFromDb({
@@ -3165,108 +3190,132 @@ export async function fetchAnalysisFrameOpinionListByFrameKey({
 
 /** All personalized sections of one cold frame share its authorization, groups
  * and per-opinion projections. Locale demand stays independently refreshable. */
-export async function fetchAnalysisFrameContentByFrameKey({
-    db,
+type FrameContentRequest = Omit<
+    Parameters<typeof fetchAnalysisFrameOpinionListByFrameKey>[0],
+    "kind"
+>;
+
+export async function fetchAnalysisFrameContentByFrameKey(
+    request: FrameContentRequest,
+): Promise<AnalysisFrameContent> {
+    return await getPrimaryDatabase(request.db).transaction(
+        async (tx) => (await readFrameContent({ ...request, db: tx })).content,
+        { isolationLevel: "repeatable read" },
+    );
+}
+
+// The report already holds a repeatable-read transaction. Reuse its exact
+// published candidate and group metadata for both opinions and labels.
+export async function readMappingFrame(
+    request: FrameContentRequest & {
+        db: PostgresTransaction;
+        displayLanguage: string;
+    },
+) {
+    const { candidate, groups, content } = await readFrameContent(request);
+    const descriptions = await describeFrame({
+        db: request.db,
+        candidate,
+        groups,
+        reference: request.frameKey,
+        displayLanguage: request.displayLanguage,
+    });
+    return { content, descriptions };
+}
+
+async function readFrameContent({
+    db: tx,
     conversationSlugId,
     frameKey,
     personalizationUserId,
     resolveDisplayContentPreferences,
-}: Omit<
-    Parameters<typeof fetchAnalysisFrameOpinionListByFrameKey>[0],
-    "kind"
->): Promise<AnalysisFrameContent> {
-    return await getPrimaryDatabase(db).transaction(
-        async (tx) => {
-            const candidate = await fetchSelectedFrameCandidateByKey({
-                db: tx,
-                conversationSlugId,
-                frameKey,
-            });
-            if (candidate === undefined)
-                throw httpErrors.notFound("Analysis frame not available");
-            const displayContentPreferences =
-                await resolveDisplayContentPreferences({ db: tx });
-            const groups = await fetchSnapshotGroups({
-                db: tx,
-                candidateId: candidate.candidateId,
-                personalizationUserId,
-            });
-            const common = {
-                db: tx,
-                candidateId: candidate.candidateId,
-                snapshotId: candidate.snapshotId,
-                conversationParticipantCount: candidate.participantCount,
-                frameMode: frameKey.mode,
-                displayContentPreferences,
-            };
-            const representativeRows = await fetchRepresentativeOpinionRows({
-                db: tx,
-                groups,
-            });
-            const representatives = await fetchAnalysisOpinionRowsByIds({
-                ...common,
-                analysisSnapshotOpinionIds: representativeRows.map(
-                    (r) => r.analysisSnapshotOpinionId,
-                ),
-            });
-            const readList = (kind: AnalysisFrameOpinionListKind) =>
-                fetchAnalysisOpinionRowsForList({ ...common, kind });
-            const agreements = await readList("agreements");
-            const disagreements = await readList("disagreements");
-            const divisive = await readList("divisive");
-            const unique = new Map(
-                [
-                    ...representatives,
-                    ...agreements,
-                    ...disagreements,
-                    ...divisive,
-                ].map((row) => [row.opinionId, row]),
-            );
-            const opinionsById = await buildAnalysisOpinionsByIdFromRows({
-                ...common,
-                groups,
-                opinionRows: [...unique.values()],
-                viewerUserId: personalizationUserId,
-            });
-            const representativeOpinionIdsByGroupKey =
-                buildRepresentativeOpinionIdsByGroupKey({
-                    groups,
-                    representativeRows,
-                    opinionsById,
-                });
-            const items = (rows: SnapshotAnalysisOpinionRow[]) =>
-                rows.flatMap((row) => {
-                    const item = opinionsById.get(row.opinionId);
-                    return item === undefined ? [] : [item];
-                });
-            return {
-                groups: {
-                    frameKey,
-                    clusters: buildSnapshotAnalysisFrameGroups({
-                        groups,
-                        opinionsById,
-                        representativeOpinionIdsByGroupKey,
-                    }),
-                },
-                agreements: {
-                    frameKey,
-                    kind: "agreements",
-                    items: items(agreements),
-                },
-                disagreements: {
-                    frameKey,
-                    kind: "disagreements",
-                    items: items(disagreements),
-                },
-                divisive: {
-                    frameKey,
-                    kind: "divisive",
-                    items: items(divisive),
-                },
-            };
-        },
-        { isolationLevel: "repeatable read" },
+}: FrameContentRequest & { db: PostgresTransaction }) {
+    const candidate = await fetchSelectedFrameCandidateByKey({
+        db: tx,
+        conversationSlugId,
+        frameKey,
+    });
+    if (candidate === undefined)
+        throw httpErrors.notFound("Analysis frame not available");
+    const displayContentPreferences = await resolveDisplayContentPreferences({
+        db: tx,
+    });
+    const groups = await fetchSnapshotGroups({
+        db: tx,
+        candidateId: candidate.candidateId,
+        personalizationUserId,
+    });
+    const common = {
+        db: tx,
+        candidateId: candidate.candidateId,
+        snapshotId: candidate.snapshotId,
+        conversationParticipantCount: candidate.participantCount,
+        frameMode: frameKey.mode,
+        displayContentPreferences,
+    };
+    const representativeRows = await fetchRepresentativeOpinionRows({
+        db: tx,
+        groups,
+    });
+    const representatives = await fetchAnalysisOpinionRowsByIds({
+        ...common,
+        analysisSnapshotOpinionIds: representativeRows.map(
+            (r) => r.analysisSnapshotOpinionId,
+        ),
+    });
+    const readList = (kind: AnalysisFrameOpinionListKind) =>
+        fetchAnalysisOpinionRowsForList({ ...common, kind });
+    const agreements = await readList("agreements");
+    const disagreements = await readList("disagreements");
+    const divisive = await readList("divisive");
+    const unique = new Map(
+        [...representatives, ...agreements, ...disagreements, ...divisive].map(
+            (row) => [row.opinionId, row],
+        ),
     );
+    const opinionsById = await buildAnalysisOpinionsByIdFromRows({
+        ...common,
+        groups,
+        opinionRows: [...unique.values()],
+        viewerUserId: personalizationUserId,
+    });
+    const representativeOpinionIdsByGroupKey =
+        buildRepresentativeOpinionIdsByGroupKey({
+            groups,
+            representativeRows,
+            opinionsById,
+        });
+    const items = (rows: SnapshotAnalysisOpinionRow[]) =>
+        rows.flatMap((row) => {
+            const item = opinionsById.get(row.opinionId);
+            return item === undefined ? [] : [item];
+        });
+    const content: AnalysisFrameContent = {
+        groups: {
+            frameKey,
+            clusters: buildSnapshotAnalysisFrameGroups({
+                groups,
+                opinionsById,
+                representativeOpinionIdsByGroupKey,
+            }),
+        },
+        agreements: {
+            frameKey,
+            kind: "agreements",
+            items: items(agreements),
+        },
+        disagreements: {
+            frameKey,
+            kind: "disagreements",
+            items: items(disagreements),
+        },
+        divisive: {
+            frameKey,
+            kind: "divisive",
+            items: items(divisive),
+        },
+    };
+    return { candidate, groups, content };
 }
 
 async function getHasVotedOnAllAvailableOpinions({
@@ -3359,6 +3408,13 @@ type PostNewOpinionBaseProps = {
 } & (
     | { isSeed: true; tx?: PostgresJsDatabase; voteBuffer?: never }
     | { isSeed: false; tx?: never; voteBuffer: VoteBuffer }
+    | {
+          isSeed: false;
+          tx: PostgresJsDatabase;
+          voteBuffer: VoteBuffer;
+          afterApproval: (effects: () => Promise<void>) => void;
+          conversationMetadata: PostNewOpinionWithConversationMetadataProps["conversationMetadata"];
+      }
 );
 
 type PostNewOpinionContentProps =
@@ -3383,6 +3439,7 @@ interface PostNewOpinionWithConversationMetadataProps {
 }
 
 interface PostNewOpinionWithParticipationCheckProps {
+    newSourceVersion?: string;
     didWrite: string;
     userAgent: string;
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
@@ -3599,6 +3656,10 @@ export async function postNewOpinion(
         const commentContentTableResponse = await transactionDb
             .insert(opinionContentTable)
             .values({
+                publicId:
+                    props.conversationMetadata === undefined
+                        ? props.newSourceVersion
+                        : undefined,
                 opinionId: opinionId,
                 conversationContentId:
                     participationContext.conversationContentId,
@@ -3746,74 +3807,82 @@ export async function postNewOpinion(
         sourceLanguageConfidence: languageMetadata.sourceLanguageConfidence,
     });
 
-    if (!isSeed) {
-        try {
-            await voteBuffer.add({
-                vote: {
-                    userId: participationContext.participantId,
-                    contributionRevision,
-                    opinionId,
-                    opinionContentId,
-                    conversationId: participationContext.conversationId,
-                    vote: "agree",
-                    timestamp: now,
-                },
-            });
-        } catch (error) {
-            // Statement creation has committed. An optional automatic agreement
-            // must not turn success into an error that prompts duplicate creation.
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "vote_buffer", voteBufferOperation: "enqueue" },
-                error,
-            });
-        }
-    }
-
-    // Notify members of the project's owning organizations after statement creation.
-    if (!isSeed) {
-        try {
-            const recipientUserIds = await getProjectNotificationRecipientIds({
-                db,
-                conversationId: participationContext.conversationId,
-                excludeUserId: participationContext.participantId,
-            });
-            if (recipientUserIds.length > 0) {
-                await createOpinionNotifications({
-                    db,
-                    recipientUserIds,
-                    opinionAuthorId: participationContext.participantId,
-                    opinionId,
-                    conversationId: participationContext.conversationId,
-                    conversationSlugId,
-                    opinionSlugId,
-                    opinionContent: commentBody,
-                    username: opinionItem.username,
-                    realtimeSSEManager,
+    const publishEffects = async () => {
+        if (!isSeed) {
+            try {
+                await voteBuffer.add({
+                    vote: {
+                        userId: participationContext.participantId,
+                        contributionRevision,
+                        opinionId,
+                        opinionContentId,
+                        conversationId: participationContext.conversationId,
+                        vote: "agree",
+                        timestamp: now,
+                    },
+                });
+            } catch (error) {
+                // Statement creation has committed. An optional automatic agreement
+                // must not turn success into an error that prompts duplicate creation.
+                logApiError({
+                    logger: log,
+                    level: "error",
+                    event: {
+                        event: "vote_buffer",
+                        voteBufferOperation: "enqueue",
+                    },
+                    error,
                 });
             }
-        } catch (error) {
-            // Notification delivery must not turn an already committed statement into a retryable failure.
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error" },
-                error,
+        }
+
+        // Notify members of the project's owning organizations after statement creation.
+        if (!isSeed) {
+            try {
+                const recipientUserIds =
+                    await getProjectNotificationRecipientIds({
+                        db,
+                        conversationId: participationContext.conversationId,
+                        excludeUserId: participationContext.participantId,
+                    });
+                if (recipientUserIds.length > 0) {
+                    await createOpinionNotifications({
+                        db,
+                        recipientUserIds,
+                        opinionAuthorId: participationContext.participantId,
+                        opinionId,
+                        conversationId: participationContext.conversationId,
+                        conversationSlugId,
+                        opinionSlugId,
+                        opinionContent: commentBody,
+                        username: opinionItem.username,
+                        realtimeSSEManager,
+                    });
+                }
+            } catch (error) {
+                // Notification delivery must not turn an already committed statement into a retryable failure.
+                logApiError({
+                    logger: log,
+                    level: "error",
+                    event: { event: "application_error" },
+                    error,
+                });
+            }
+            realtimeSSEManager?.broadcastToConversationSubscribersExcept({
+                conversationSlugId,
+                id: undefined,
+                event: "new_opinion",
+                data: {
+                    conversationSlugId,
+                    opinionSlugId,
+                    timestamp: Date.now(),
+                },
+                excludeUserId: participationContext.participantId,
             });
         }
-        realtimeSSEManager?.broadcastToConversationSubscribersExcept({
-            conversationSlugId,
-            id: undefined,
-            event: "new_opinion",
-            data: {
-                conversationSlugId,
-                opinionSlugId,
-                timestamp: Date.now(),
-            },
-            excludeUserId: participationContext.participantId,
-        });
-    }
+    };
+    if ("afterApproval" in props) props.afterApproval(publishEffects);
+    else await publishEffects();
 
     const created: CreatedOpinion = {
         success: true,
@@ -3827,6 +3896,7 @@ export async function postNewOpinion(
 }
 
 interface DeleteCommentBySlugIdProps {
+    reviewed?: { conversationSlugId: string; sourceVersion: string };
     db: PostgresJsDatabase;
     opinionSlugId: string;
     userId: string;
@@ -3834,6 +3904,8 @@ interface DeleteCommentBySlugIdProps {
 
 export async function deleteOpinionBySlugId({
     db,
+    userId,
+    reviewed,
     opinionSlugId,
 }: DeleteCommentBySlugIdProps): Promise<void> {
     const { conversationId: targetConversationId } =
@@ -3875,6 +3947,29 @@ export async function deleteOpinionBySlugId({
 
         if (opinion.currentContentId === null)
             throw httpErrors.conflict("Opinion had already been deleted");
+        if (
+            !(await canManageOpinion({
+                db: tx,
+                userId,
+                opinion: { ...opinion, projectId: conversation.projectId },
+            }))
+        )
+            throw httpErrors.forbidden(
+                "Missing statement management permission",
+            );
+        if (reviewed) {
+            if (opinion.isSeed || opinion.authorId !== userId)
+                throw httpErrors.forbidden();
+            const sources = await tx
+                .select({ version: opinionContentTable.publicId })
+                .from(opinionContentTable)
+                .where(eq(opinionContentTable.id, opinion.currentContentId));
+            if (
+                conversation.slugId !== reviewed.conversationSlugId ||
+                sources.at(0)?.version !== reviewed.sourceVersion
+            )
+                throw httpErrors.conflict("Statement changed");
+        }
         const moderationRows = await tx
             .select({ moderationId: opinionModerationTable.id })
             .from(opinionModerationTable)
@@ -3896,6 +3991,24 @@ export async function deleteOpinionBySlugId({
             )
             .limit(1);
 
+        // A pending revision belongs to this exact published version. Resolve
+        // it in the same conversation lock as approval and source deletion.
+        if (!opinion.isSeed) {
+            const now = new Date();
+            await tx
+                .update(opinionSubmissionTable)
+                .set({ status: "withdrawn", resolvedAt: now, updatedAt: now })
+                .where(
+                    and(
+                        eq(
+                            opinionSubmissionTable.conversationId,
+                            opinion.conversationId,
+                        ),
+                        eq(opinionSubmissionTable.opinionId, opinion.opinionId),
+                        eq(opinionSubmissionTable.status, "pending"),
+                    ),
+                );
+        }
         await tx
             .update(opinionTable)
             .set({
@@ -3938,244 +4051,4 @@ export async function deleteOpinionBySlugId({
                 })
                 .where(eq(userTable.id, opinion.authorId));
     });
-}
-
-export async function bulkInsertOpinionsFromExternalPolisConvo({
-    db,
-    importedPolisConversation,
-    conversationId,
-    conversationSlugId,
-    conversationContentId,
-    userIdPerParticipantId,
-}: {
-    db: PostgresJsDatabase;
-    importedPolisConversation: ImportPolisResults;
-    conversationId: number;
-    conversationSlugId: string;
-    conversationContentId: number;
-    userIdPerParticipantId: UserIdPerParticipantId;
-}): Promise<{
-    opinionIdPerStatementId: OpinionIdPerStatementId;
-    opinionContentIdPerOpinionId: OpinionContentIdPerOpinionId;
-}> {
-    const statementIdPerOpinionSlugId: StatementIdPerOpinionSlugId = {};
-    const opinionIdPerStatementId: OpinionIdPerStatementId = {};
-    const opinionContentIdPerOpinionId: OpinionContentIdPerOpinionId = {};
-
-    // Pre-compute vote counts
-    const voteCountsByStatementId = new Map<
-        number,
-        { agrees: number; disagrees: number; passes: number }
-    >();
-    for (const vote of importedPolisConversation.votes_data) {
-        const existing = voteCountsByStatementId.get(vote.statement_id) ?? {
-            agrees: 0,
-            disagrees: 0,
-            passes: 0,
-        };
-        if (vote.vote === 1) existing.agrees++;
-        else if (vote.vote === -1) existing.disagrees++;
-        else existing.passes++;
-        voteCountsByStatementId.set(vote.statement_id, existing);
-    }
-
-    const opinionsToAdd = importedPolisConversation.comments_data.map(
-        (comment) => {
-            const opinionSlugId = generateRandomSlugId();
-
-            const voteCounts = voteCountsByStatementId.get(
-                comment.statement_id,
-            ) ?? { agrees: 0, disagrees: 0, passes: 0 };
-            const calculatedNumAgrees = voteCounts.agrees;
-            // Log mismatch only when Polis provided a non-null value that differs from calculated
-            // Null values are treated as 0 (Polis didn't provide the count)
-            const polisNumAgrees = comment.agree_count ?? 0;
-            if (
-                comment.agree_count !== null &&
-                polisNumAgrees !== calculatedNumAgrees
-            ) {
-                log.warn(
-                    `[Import] comment.agree_count = ${String(polisNumAgrees)} !== calculated numAgrees = ${String(calculatedNumAgrees)} while importing conversationSlugId=${conversationSlugId} and opinionSludId=${opinionSlugId}`,
-                );
-            }
-
-            const calculatedNumDisagrees = voteCounts.disagrees;
-            const polisNumDisagrees = comment.disagree_count ?? 0;
-            if (
-                comment.disagree_count !== null &&
-                polisNumDisagrees !== calculatedNumDisagrees
-            ) {
-                log.warn(
-                    `[Import] comment.disagree_count = ${String(polisNumDisagrees)} !== calculated numDisagrees = ${String(calculatedNumDisagrees)} while importing conversationSlugId=${conversationSlugId} and opinionSludId=${opinionSlugId}`,
-                );
-            }
-
-            const calculatedNumPasses = voteCounts.passes;
-            const polisNumPasses = comment.pass_count ?? 0;
-            if (
-                comment.pass_count !== null &&
-                polisNumPasses !== calculatedNumPasses
-            ) {
-                log.warn(
-                    `[Import] comment.pass_count = ${String(polisNumPasses)} !== calculated numPasses = ${String(calculatedNumPasses)} while importing conversationSlugId=${conversationSlugId} and opinionSludId=${opinionSlugId}`,
-                );
-            }
-
-            statementIdPerOpinionSlugId[opinionSlugId] = comment.statement_id;
-
-            return {
-                slugId: opinionSlugId,
-                authorId: userIdPerParticipantId[comment.participant_id],
-                currentContentId: null,
-                conversationId: conversationId,
-                isSeed: comment.is_seed ?? false,
-                numAgrees: calculatedNumAgrees,
-                numDisagrees: calculatedNumDisagrees,
-                numPasses: calculatedNumPasses,
-            };
-        },
-    );
-
-    async function doImportOpinions(db: PostgresJsDatabase): Promise<{
-        opinionIdPerStatementId: OpinionIdPerStatementId;
-        opinionContentIdPerOpinionId: OpinionContentIdPerOpinionId;
-    }> {
-        const insertOpinionResponses = await db
-            .insert(opinionTable)
-            .values(opinionsToAdd)
-            .returning({
-                opinionId: opinionTable.id,
-                opinionSlugId: opinionTable.slugId,
-            });
-        for (const insertedOpinion of insertOpinionResponses) {
-            const statementId =
-                statementIdPerOpinionSlugId[insertedOpinion.opinionSlugId];
-            opinionIdPerStatementId[statementId] = insertedOpinion.opinionId;
-        }
-
-        const opinionContentsToAdd =
-            importedPolisConversation.comments_data.map((comment) => {
-                const opinionId = opinionIdPerStatementId[comment.statement_id];
-                try {
-                    // Use "output" mode for legacy Polis imports (may contain div tags)
-                    const commentBody = processUserGeneratedHtml(
-                        comment.txt,
-                        true,
-                        "output",
-                    );
-                    const contentPlainText = htmlToCountedTextWithWarning({
-                        html: commentBody,
-                        context: "legacy Polis opinion import",
-                    });
-                    return {
-                        opinionId: opinionId,
-                        conversationContentId: conversationContentId,
-                        content: commentBody,
-                        contentPlainText,
-                    };
-                } catch (error) {
-                    if (error instanceof Error) {
-                        throw httpErrors.badRequest(error.message);
-                    } else {
-                        throw httpErrors.badRequest(
-                            "Error while sanitizing request body",
-                        );
-                    }
-                }
-            });
-        const opinionContentTableResponses = await db
-            .insert(opinionContentTable)
-            .values(opinionContentsToAdd)
-            .returning({
-                opinionContentId: opinionContentTable.id,
-                opinionId: opinionContentTable.opinionId,
-            });
-        for (const opinionContent of opinionContentTableResponses) {
-            opinionContentIdPerOpinionId[opinionContent.opinionId] =
-                opinionContent.opinionContentId;
-        }
-        const sqlChunksOpinionCurrentId: SQL[] = [];
-        sqlChunksOpinionCurrentId.push(sql`(CASE`);
-        for (const opinionContentResponse of opinionContentTableResponses) {
-            sqlChunksOpinionCurrentId.push(
-                sql`WHEN ${opinionTable.id} = ${opinionContentResponse.opinionId}::int THEN ${opinionContentResponse.opinionContentId}::int`,
-            );
-        }
-        sqlChunksOpinionCurrentId.push(sql`ELSE current_content_id`);
-        sqlChunksOpinionCurrentId.push(sql`END)`);
-
-        const finalSqlOpinionCurrentContentId = sql.join(
-            sqlChunksOpinionCurrentId,
-            sql.raw(" "),
-        );
-        const setClauseOpinionCurrentContentId = {
-            currentContentId: finalSqlOpinionCurrentContentId,
-        };
-        await db
-            .update(opinionTable)
-            .set({
-                ...setClauseOpinionCurrentContentId,
-                updatedAt: nowZeroMs(),
-            })
-            .where(eq(opinionTable.conversationId, conversationId));
-
-        // add moderated decisions
-        const moderatedOpinions: {
-            opinionId: number;
-            moderationAction: OpinionModerationAction;
-            moderationReason: ModerationReason;
-        }[] = importedPolisConversation.comments_data
-            .filter((comment) => comment.moderated === -1)
-            .map((comment) => {
-                const opinionId = opinionIdPerStatementId[comment.statement_id];
-                return {
-                    opinionId: opinionId,
-                    moderationAction: "move",
-                    moderationReason: "spam", // this is not in polis, so we improvise something
-                };
-            });
-        if (moderatedOpinions.length > 0) {
-            await db.insert(opinionModerationTable).values(moderatedOpinions);
-        }
-        // TODO: Update the user profile's comment count
-        return {
-            opinionIdPerStatementId,
-            opinionContentIdPerOpinionId,
-        };
-    }
-
-    // we don't use transactions because it's too heavy
-    return await doImportOpinions(db);
-}
-
-type OpinionContentById = Record<number, string>;
-
-export async function getOpinionContentsFromIds({
-    db,
-    opinionIds,
-}: {
-    db: PostgresJsDatabase;
-    opinionIds: number[];
-}): Promise<OpinionContentById> {
-    const results = await db
-        .select({
-            opinionId: opinionTable.id,
-            content: opinionContentTable.content,
-        })
-        .from(opinionTable)
-        .innerJoin(
-            opinionContentTable,
-            eq(opinionContentTable.id, opinionTable.currentContentId),
-        )
-        .where(inArray(opinionTable.id, opinionIds));
-    if (results.length === 0) {
-        throw httpErrors.notFound(
-            `Cannot find opinionIds=${opinionIds.join(", ")}`,
-        );
-    }
-    const opinionContentById: OpinionContentById = {};
-    for (const result of results) {
-        opinionContentById[result.opinionId] = result.content;
-    }
-    return opinionContentById;
 }

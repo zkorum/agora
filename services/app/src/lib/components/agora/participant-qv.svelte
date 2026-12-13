@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, onDestroy } from "svelte";
+  import { flushSync, onDestroy, type Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
@@ -15,7 +15,9 @@
 
   let {
     rows,
+    live,
     allowOpposition,
+    showCreditBalance,
     linkedResponses,
     open,
     allowParticipation,
@@ -24,13 +26,20 @@
     onwithdraw,
   }: {
     rows: readonly QvAllocationRow[];
+    live?: NonNullable<QvAllocationEditorProps["live"]> & {
+      canWithdraw: boolean;
+      confirmed: readonly QvAllocationRow[];
+      withdrawalBlocked: boolean;
+      blocked: boolean;
+    };
     allowOpposition: boolean;
+    showCreditBalance?: boolean;
     linkedResponses: boolean;
     open: boolean;
     allowParticipation: (trigger: HTMLElement) => boolean;
     submitted: boolean;
-    onsave: (rows: readonly QvAllocationRow[]) => void;
-    onwithdraw: () => void;
+    onsave: (rows: readonly QvAllocationRow[], trigger: HTMLElement) => void;
+    onwithdraw: (trigger: HTMLElement) => void;
   } = $props();
 
   const uid = $props.id();
@@ -42,7 +51,15 @@
   let decision = $state<"discard" | "withdraw">();
   let decisionTrigger: HTMLElement | undefined;
 
-  function focusBallot(target: "allocation" | "withdraw") {
+  export function submitButton() {
+    return (
+      document
+        .getElementById(uid)
+        ?.querySelector<HTMLButtonElement>("[data-participation-submit]") ??
+      null
+    );
+  }
+  export function focusBallot(target: "allocation" | "withdraw") {
     const region = document.getElementById(uid);
     if (!region) return;
     const control = region.querySelector<HTMLButtonElement>(
@@ -78,20 +95,34 @@
     trigger: HTMLElement;
     rows: readonly QvAllocationRow[];
   }) {
-    if (!open || !allowParticipation(trigger)) return;
+    if (!open || live?.blocked || !allowParticipation(trigger)) return;
+    if (live) {
+      onsave(draft, trigger);
+      return;
+    }
     const message = submitted
       ? m.participant_qv_updated()
       : m.participant_qv_submitted();
     flushSync(() => {
-      onsave(draft);
+      onsave(draft, trigger);
       editor.resetDraft();
     });
     showSuccessToast({ id: toastId, message });
     focusBallot("withdraw");
   }
   function withdraw() {
-    if (!submitted || decision !== "withdraw") return;
-    onwithdraw();
+    if (
+      !submitted ||
+      decision !== "withdraw" ||
+      !decisionTrigger ||
+      live?.withdrawalBlocked
+    )
+      return;
+    onwithdraw(decisionTrigger);
+    if (live) {
+      decision = undefined;
+      return;
+    }
     editor.resetDraft();
     decision = undefined;
     showSuccessToast({
@@ -100,6 +131,16 @@
     });
   }
   let readingId = $state<string>();
+  let readingContent = $state.raw<Snippet>();
+  let readingTrigger: HTMLElement | undefined;
+  const readerBodyId = `${uid}-response`;
+  function readResponse(id: string, content: Snippet) {
+    // ExpandableText focuses the actual trigger, including for pointer users.
+    const active = document.activeElement;
+    readingTrigger = active instanceof HTMLElement ? active : undefined;
+    readingContent = content;
+    readingId = id;
+  }
   const reading = $derived(
     linkedResponses && readingId !== undefined
       ? rows.find((item) => item.id === readingId)
@@ -109,7 +150,10 @@
     if (!open)
       return {
         kind: "closed",
-        onwithdraw: submitted ? confirmWithdrawal : undefined,
+        onwithdraw:
+          submitted && (!live || live.canWithdraw)
+            ? confirmWithdrawal
+            : undefined,
       };
     if (submitted)
       return {
@@ -122,13 +166,16 @@
   });
 </script>
 
-<div id={uid} tabindex="-1">
+<div id={uid} tabindex="-1" class="min-w-0 text-ink-dark">
   <QvAllocationEditor
+    {live}
     bind:this={editor}
     {rows}
     {allowOpposition}
+    {showCreditBalance}
     {mode}
-    onread={linkedResponses ? (id: string) => (readingId = id) : undefined}
+    {readingId}
+    onread={linkedResponses ? readResponse : undefined}
   />
 </div>
 <EditorDecisionDialog
@@ -160,6 +207,16 @@
     onCloseAutoFocus: restoreDecisionFocus,
   }}
 >
+  {#if live && decision === "withdraw"}
+    <ul class="grid gap-2">
+      {#each live.confirmed.filter((row) => row.votes !== 0) as row (row.id)}
+        <li class="grid gap-1">
+          <PrioritizationItemContent content={row.content} lines={5} />
+          <strong>{m.qv_analysis_votes({ count: row.votes })}</strong>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#snippet footer()}
     <ConfirmationActions
       cancelId={`${uid}-keep`}
@@ -172,7 +229,8 @@
 </Dialog>
 {#if linkedResponses}
   <Dialog
-    variant="participant-action"
+    variant="reader"
+    headingRole="compact"
     bind:open={
       () => reading !== undefined,
       (next) => {
@@ -183,15 +241,32 @@
     closeLabel={m.workspace_dialog_close()}
     dir={getTextDirection()}
     contentProps={{
+      onOpenAutoFocus: (event: Event) => {
+        const body = document.getElementById(readerBodyId);
+        if (body) {
+          event.preventDefault();
+          body.focus({ preventScroll: true });
+        }
+      },
       // If the response disappears, a later refresh must not reopen it.
-      onCloseAutoFocus: () => {
+      onCloseAutoFocus: (event: Event) => {
         readingId = undefined;
+        readingContent = undefined;
+        const target = readingTrigger?.isConnected
+          ? readingTrigger
+          : document.getElementById(uid);
+        if (target) {
+          event.preventDefault();
+          target.focus({ preventScroll: true });
+        }
+        readingTrigger = undefined;
       },
     }}
   >
-    {#if reading}<PrioritizationItemContent
-        voting
-        content={reading.content}
-      />{/if}
+    {#if reading}
+      <div id={readerBodyId} tabindex="-1" class="p-1 wrap-anywhere">
+        {@render readingContent?.()}
+      </div>
+    {/if}
   </Dialog>
 {/if}

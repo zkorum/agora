@@ -1,7 +1,7 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { PostgresTransaction, ReplicaDatabase } from "./db.js";
+import type { PostgresTransaction, ReplicaDatabase } from "./dbTypes.js";
 import {
     comparisonInputBaselineTable,
     rankingConversationStatsSnapshotTable,

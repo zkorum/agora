@@ -123,7 +123,10 @@
 </script>
 
 <form
-  class="grid gap-4"
+  class="
+    grid gap-4
+    max-md:grid-cols-1
+  "
   onsubmit={(event) => {
     event.preventDefault();
     if (busy) return;

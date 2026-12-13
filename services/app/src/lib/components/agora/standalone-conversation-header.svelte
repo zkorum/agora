@@ -1,0 +1,238 @@
+<script lang="ts">
+  import { createInfiniteQuery } from "@tanstack/svelte-query";
+  import type { Snippet } from "svelte";
+
+  import type { ConversationPage } from "#lib/api/conversation-page-query.js";
+  import type { Client } from "#lib/api/generated/client/index.js";
+  import { participantProjectPageOptions } from "#lib/api/participant-project-page.js";
+  import type { ReadingText } from "#lib/api/participant-translation.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import type { Locale } from "#lib/paraglide/runtime.js";
+  import { snapshot } from "$app/navigation";
+  import { participantProjectHref } from "$logic/agora/participant-paths.js";
+  import type { StandaloneConversationVisit } from "$state/agora/local-participation-history.js";
+  import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
+  import { createProjectInvitationMatches } from "$state/agora/project-invitation-matches.svelte.js";
+  import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
+  import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
+  import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
+  import Button from "$ui/shared/button.svelte";
+  import ExpandableText from "$ui/shared/expandable-text.svelte";
+  import Icon from "$ui/shared/icon.svelte";
+
+  import AbuseMenu from "./abuse-menu.svelte";
+  import AccountVisit from "./account-visit.svelte";
+  import ParticipantProjectCredits from "./participant-project-credits.svelte";
+  import ParticipantTranslation from "./participant-translation.svelte";
+  import SubscriptionBell from "./subscription-bell.svelte";
+  import { getWorkspaceTitleObserver } from "./workspace-page-header.js";
+
+  let {
+    conversation,
+    client,
+    publicSlug,
+    confirmed,
+    locale,
+    embedded = false,
+    refresh,
+  }: {
+    conversation: ConversationPage;
+    client: Client | undefined;
+    publicSlug?: string;
+    confirmed: boolean;
+    embedded?: boolean;
+    locale: Locale;
+    refresh: () => Promise<{ isError: boolean }>;
+  } = $props();
+  const context = getWorkspaceProjects();
+  const observeTitle = getWorkspaceTitleObserver();
+  // Reuse a listed project's public artwork and credits without delaying
+  // participation or resolving a private invitation as a public address.
+  const branding = createInfiniteQuery(() => ({
+    ...participantProjectPageOptions({
+      client,
+      projectAddress: conversation.publicProjectSlug ?? "",
+      locale,
+      search: "",
+    }),
+    enabled: !embedded && !!client && !!conversation.publicProjectSlug,
+  }));
+  const overview = $derived(branding.data?.pages[0]);
+  const project = $derived(
+    overview?.kind === "overview" ? overview.data.project : undefined,
+  );
+  const matches = createProjectInvitationMatches({
+    history: () => context.participationHistory,
+    active: () =>
+      !embedded &&
+      Boolean(conversation.projectTitle && !conversation.publicProjectSlug),
+  });
+  const projectHref = $derived(
+    embedded
+      ? undefined
+      : conversation.publicProjectSlug
+        ? participantProjectHref(conversation.publicProjectSlug)
+        : matches.projectHref(conversation.conversationSlugId),
+  );
+  const presentation = $derived(conversation.presentation);
+  const kind = $derived(presentation.conversationType);
+  const method = $derived<StandaloneConversationVisit["method"]>(
+    presentation.conversationType === "prioritizing"
+      ? presentation.prioritizationType === "qv"
+        ? "qv"
+        : presentation.comparisonMethod
+      : undefined,
+  );
+  const status = $derived<StandaloneConversationVisit["status"]>(
+    conversation.isClosed ? "closed" : "open",
+  );
+  const content = $derived(conversation.displayContent.content);
+  let expanded = $state(false);
+  snapshot({
+    id: "activity-description",
+    capture: () => expanded,
+    restore: (saved: boolean) => (expanded = saved),
+    reset: () => (expanded = false),
+  });
+
+  const recordGuestVisit = createGuestVisitRecorder(
+    () => context.participationHistory,
+  );
+  function recordRenderedActivity() {
+    if (embedded || !confirmed) return;
+    const visit = {
+      conversationSlugId: conversation.conversationSlugId,
+      title: content.title,
+      projectTitle: conversation.projectTitle,
+      publicProjectSlug: conversation.publicProjectSlug,
+      kind,
+      method,
+      status,
+    };
+    recordGuestVisit((history) => {
+      history.recordStandalone(visit);
+    });
+  }
+</script>
+
+<header class="grid min-w-0 grid-cols-1 gap-2" {@attach recordRenderedActivity}>
+  {#if confirmed && !embedded}
+    {#key conversation.conversationSlugId}
+      <AccountVisit
+        target={{
+          kind: "activity",
+          conversationSlugId: conversation.conversationSlugId,
+        }}
+      />
+    {/key}
+  {/if}
+  <ParticipantTranslation
+    text={{ title: content.title, bodyHtml: content.body }}
+    translation={confirmed ? conversation.translation : undefined}
+    subject={{
+      kind: "conversation",
+      conversationSlugId: conversation.conversationSlugId,
+      publicSlug,
+    }}
+    readScope={JSON.stringify([
+      "activity",
+      publicSlug,
+      conversation.conversationSlugId,
+    ])}
+    sourceLanguageLabel={conversation.displayContent.translationControl
+      ?.sourceLanguageLabel}
+    {locale}
+    {refresh}
+  >
+    {#snippet children(text: ReadingText, control: Snippet)}
+      <ParticipantPageHeading
+        title={text.title}
+        showCover={!embedded}
+        coverImageSrc={project?.bannerImageUrl}
+        titleRegionAttachment={observeTitle({
+          title: text.title,
+          activity: kind === "prioritizing" ? { kind, method } : { kind },
+        })}
+      >
+        {#snippet badges()}
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <ConversationBadge {kind} {method} />
+            <span role="status" aria-live={confirmed ? "polite" : "off"}>
+              <ConversationBadge {status} />
+            </span>
+          </div>
+        {/snippet}
+        {#snippet titleAction()}
+          {#if confirmed}
+            {#if !embedded}
+              {#key conversation.conversationSlugId}
+                <SubscriptionBell
+                  target={{
+                    kind: "activity",
+                    conversationSlugId: conversation.conversationSlugId,
+                  }}
+                  title={text.title}
+                />
+              {/key}
+            {/if}
+            <AbuseMenu
+              target={{
+                kind: "conversation",
+                conversationSlugId: conversation.conversationSlugId,
+                sourceVersion: conversation.displayContent.sourceVersion,
+              }}
+              displayedText={[text.title, text.bodyHtml].join("\n")}
+            />
+          {/if}
+        {/snippet}
+      </ParticipantPageHeading>
+      {#if text.bodyHtml}
+        <div dir="auto" class="text-ink-light">
+          <ExpandableText lines={3} bind:expanded
+            ><RichTextDisplay html={text.bodyHtml} /></ExpandableText
+          >
+        </div>
+      {/if}
+      {@render control()}
+    {/snippet}
+  </ParticipantTranslation>
+  {#if !embedded && conversation.projectTitle}
+    <div
+      class="
+        mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm
+        text-ink-light
+      "
+    >
+      {#if project}
+        <ParticipantProjectCredits
+          attributions={project.attributions}
+          source="public-header"
+        />
+      {/if}
+      {#if projectHref}
+        <Button
+          href={projectHref}
+          variant="unstyled"
+          class="
+            inline-flex min-h-10 min-w-0 items-center gap-2 rounded-md
+            text-start wrap-anywhere
+            hover:text-primary-dark hover:underline
+          "
+        >
+          <Icon name="folder" size={16} /><bdi>{conversation.projectTitle}</bdi>
+        </Button>
+      {:else}
+        <bdi class="wrap-anywhere">{conversation.projectTitle}</bdi>
+      {/if}
+      {#if matches.failed}
+        <Button
+          variant="quiet"
+          size="control"
+          loading={matches.fetching}
+          onclick={matches.retry}>{m.auth_retry()}</Button
+        >
+      {/if}
+    </div>
+  {/if}
+</header>

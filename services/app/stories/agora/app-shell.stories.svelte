@@ -24,7 +24,7 @@
       participant: false,
       account: workspaceUser,
       projects: projects.map((project) => ({
-        projectSlug: project.id,
+        value: project.id,
         label: project.title,
         href: undefined,
       })),
@@ -59,7 +59,7 @@
               {#snippet header()}<span>Header snippet</span>{/snippet}
               <p class="p-6">
                 Neutral content snippet. Current navigation item:
-                {typeof active === "object" ? active.projectSlug : active}.
+                {typeof active === "object" ? active.projectHref : active}.
               </p>
             </AppShell>
           {/snippet}
@@ -70,7 +70,11 @@
 {/snippet}
 
 <Story name="Workspace" {template} />
-<Story name="Logged out" args={{ account: undefined }} {template} />
+<Story
+  name="Logged out"
+  args={{ account: undefined, projects: [] }}
+  {template}
+/>
 <Story
   name="Participant"
   args={{

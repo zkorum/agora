@@ -23,6 +23,7 @@ import {
 } from "./lease.js";
 import { authorizedGenerationDraft, parseGenerationDraft } from "./source.js";
 import { generateSeedSuggestions } from "./generate.js";
+import { createGenerationBudget } from "./budget.js";
 import {
     tokenReservation,
     type GenerationModelInput,
@@ -61,14 +62,12 @@ export function createGatheringToPolisWorker({
     database,
     provider,
     providerKind,
-    allowPrivate = false,
     signal,
     onEvent,
 }: {
     database: PostgresJsDatabase;
     provider: GenerationProvider;
     providerKind: typeof jobs.$inferSelect.provider;
-    allowPrivate?: boolean;
     signal: AbortSignal;
     onEvent: (event: GatheringToPolisLogEvent) => void;
 }) {
@@ -78,9 +77,8 @@ export function createGatheringToPolisWorker({
         const { job } = lease;
         if (job.attempts > generationLimits.attempts)
             throw new GenerationError("limit");
-        const scope = { lease, allowPrivate };
         const initial = parseGenerationDraft(
-            (await authorizedGenerationDraft({ db, ...scope })).at(0),
+            (await authorizedGenerationDraft({ db, lease })).at(0),
         );
         const context = generationContext.parse(initial.context);
         // Older rows can have a defaulted routing column. Never send a snapshot
@@ -91,7 +89,7 @@ export function createGatheringToPolisWorker({
         const versions = initial.pins.map((pin) => pin.sourceVersion).sort();
         const sourceId = initial.sourceId;
         const sourceAvailable = exists(
-            authorizedGenerationDraft({ db, ...scope, versions }),
+            authorizedGenerationDraft({ db, lease, versions }),
         );
         async function read(refs: number[]) {
             const selected = refs.map((ref) => {
@@ -104,9 +102,7 @@ export function createGatheringToPolisWorker({
                 db,
                 conversationId: sourceId,
                 versions: selected,
-                sourceAccess: exists(
-                    authorizedGenerationDraft({ db, ...scope }),
-                ),
+                sourceAccess: exists(authorizedGenerationDraft({ db, lease })),
             });
             return selected.map((version, i) => {
                 const fields = answers.get(version);
@@ -114,12 +110,20 @@ export function createGatheringToPolisWorker({
                 return { ref: refs[i], fields };
             });
         }
+        const budget = createGenerationBudget({
+            context,
+            manual: initial.manual,
+            calls: job.calls,
+            reservedTokens: job.reservedTokens,
+        });
         async function reserve(input: GenerationModelInput) {
             signal.throwIfAborted();
             const tokens = tokenReservation(input);
+            budget.dispatch(tokens);
             await lease.reserve({ tokens, sourceAvailable });
         }
         const result = await generateSeedSuggestions({
+            budget,
             responseCount: versions.length,
             manual: initial.manual,
             read,
@@ -141,7 +145,7 @@ export function createGatheringToPolisWorker({
                     (
                         await authorizedGenerationDraft({
                             db: tx,
-                            ...scope,
+                            lease,
                         }).for("update", { of: drafts })
                     ).at(0),
                 );

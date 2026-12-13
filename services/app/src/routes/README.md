@@ -7,11 +7,20 @@ SvelteKit file-based routing. URL structure maps to folder structure.
 ```
 routes/
   +page.svelte        # Landing page (/)
+  activity-preview/   # Isolated frame opened by a facilitator draft editor
   (agora)/           # Product layout group (no URL prefix)
-    home/            # Localized redirect to /projects
-    projects/        # Project list and creation
-    project/[projectSlug]/ # Facilitator project page
-      draft/[draftId]/ # Activity workspace; editor changes stay on the page
+    home/, projects/ # Localized redirects to /manage
+    explore/         # Public directories and search
+    organizations/   # Organization management
+    invitations/     # Membership and ownership invitations
+    history/, notifications/
+    project/[projectAddress]/ # Participant project (listed slug or invitation)
+      conversation/[conversationSlugId]/ # Activity under a public project slug
+    conversation/[conversationSlugId]/ # Standalone participant activity
+    manage/          # Project list
+      project/[projectManagementSlugId]/ # Facilitator project and email updates
+      draft/[draftSlugId]/ # Draft editor
+      conversation/[conversationSlugId]/ # Published activity management
   resources/          # Resources (/resources)
   blog/               # Legacy redirects to resources
 ```
@@ -21,13 +30,12 @@ routes/
 - Routes should be simple - just compose components from `$components/`
 - Business logic belongs in components, not routes
 - Routes import their feature's components from `$components/`
-- `/home` uses the product layout, not marketing navigation or footer
-- Keep `/` as the landing page; authentication redirects are not implemented yet
-- Landing/resources routes prerender at build time. The product layout explicitly
-  retains SSR + CSR without prerendering: initial server-rendered shell, then SPA
-  navigation. Browser-local mock data loads after hydration, not from a shared
-  server store.
+- Landing and resource pages prerender at build time. Application routes use
+  SSR followed by client navigation. Use request-scoped `fetch` for public
+  server reads; load private data after hydration.
+- Declare identity requirements in route data. The layout preserves the
+  requested address during sign-in. Fastify enforces access to private data.
 
 ## Sharing
 
-**No shared concept** - routes ARE the URL structure. Shared UI belongs in `$components/shared/`.
+Share feature compositions in `$components/` and presentation in `$ui/`.

@@ -13,7 +13,6 @@ from . import generated_models as m
 class ServedFrame:
     analysis_snapshot_id: int
     result_id: int
-    variants_enabled: bool
     outcome: m.AnalysisResultOutcomeEnum
     participant_count: int
     vote_count: int
@@ -50,7 +49,6 @@ def served_frame(session: Session, *, conversation_id: int) -> ServedFrame | Non
         select(
             snap.id,
             result.id,
-            result.variants_enabled,
             result.outcome,
             inputs.participant_count,
             inputs.vote_count,

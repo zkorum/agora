@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/vue-query";
-import { isAxiosError } from "axios";
 import { storeToRefs } from "pinia";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type {
@@ -66,7 +65,7 @@ function toContentTranslationEventSubject({
 }
 
 function isRateLimitError(error: unknown): boolean {
-  return isAxiosError(error) && error.response?.status === 429;
+  return error instanceof Error && "status" in error && error.status === 429;
 }
 
 function isSameContentTranslationSubject({
@@ -390,6 +389,25 @@ function useContentTranslationController({
         }
         if (activeRequestGeneration !== requestGeneration) {
           return;
+        }
+        if (
+          result.isError &&
+          "uncertain" in result.error &&
+          result.error.uncertain === true
+        ) {
+          // A lost submission reply can hide accepted work. Confirm it with
+          // the read-only request mode restored above, never another token.
+          result = await query.refetch();
+          if (activeRequestGeneration !== requestGeneration) return;
+          const content = currentResponse.value?.content;
+          if (
+            !result.isError &&
+            (content?.kind !== "translatable" ||
+              content.translation.status === "not_requested")
+          ) {
+            resetToOriginal();
+            return;
+          }
         }
         if (result.isError) {
           resetToOriginal();

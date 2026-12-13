@@ -21,6 +21,22 @@ interface GetLanguagePreferencesOptions {
     request: GetLanguagePreferencesRequest;
 }
 
+export async function readSpokenLanguages({
+    db,
+    userId,
+}: Pick<GetLanguagePreferencesOptions, "db" | "userId">) {
+    const rows = await db
+        .select({ languageCode: userSpokenLanguagesTable.languageCode })
+        .from(userSpokenLanguagesTable)
+        .where(
+            and(
+                eq(userSpokenLanguagesTable.userId, userId),
+                eq(userSpokenLanguagesTable.isDeleted, false),
+            ),
+        );
+    return rows.map(({ languageCode }) => languageCode);
+}
+
 export async function getLanguagePreferences({
     db,
     userId,
@@ -28,27 +44,8 @@ export async function getLanguagePreferences({
 }: GetLanguagePreferencesOptions): Promise<GetLanguagePreferencesResponse> {
     // Use a transaction to ensure consistency between read and potential write
     return await db.transaction(async (tx) => {
-        // Get spoken languages (excluding soft-deleted ones)
-        const spokenLanguagesResult = await tx
-            .select({
-                languageCode: userSpokenLanguagesTable.languageCode,
-            })
-            .from(userSpokenLanguagesTable)
-            .where(
-                and(
-                    eq(userSpokenLanguagesTable.userId, userId),
-                    eq(userSpokenLanguagesTable.isDeleted, false),
-                ),
-            );
-
-        let spokenLanguages: string[];
-
-        if (spokenLanguagesResult.length > 0) {
-            // User has existing preferences, use them
-            spokenLanguages = spokenLanguagesResult.map(
-                (row) => row.languageCode,
-            );
-        } else {
+        const spokenLanguages = await readSpokenLanguages({ db: tx, userId });
+        if (spokenLanguages.length === 0) {
             // No preferences exist, save the display language as default and use it
             const defaultLanguageCode = request.currentDisplayLanguage;
 
@@ -75,7 +72,7 @@ export async function getLanguagePreferences({
                 createdAt: new Date(),
             });
 
-            spokenLanguages = [defaultLanguageCode];
+            spokenLanguages.push(defaultLanguageCode);
         }
 
         // Get display language (excluding soft-deleted ones)
@@ -171,33 +168,6 @@ interface UpdateLanguagePreferencesOptions {
     db: PostgresDatabase;
     userId: string;
     preferences: UpdateLanguagePreferencesRequest;
-}
-
-/**
- * Get user's display language from database, or fall back to a provided default
- * @param db - Database instance
- * @param userId - User ID to fetch display language for
- * @param defaultLanguage - Fallback language if user has no preference (default: "en")
- * @returns Display language code
- */
-export async function getUserDisplayLanguage(
-    db: PostgresDatabase,
-    userId: string,
-    defaultLanguage = "en",
-): Promise<string> {
-    const displayLanguageResult = await db
-        .select({
-            languageCode: userDisplayLanguageTable.languageCode,
-        })
-        .from(userDisplayLanguageTable)
-        .where(eq(userDisplayLanguageTable.userId, userId))
-        .limit(1);
-
-    if (displayLanguageResult.length > 0) {
-        return displayLanguageResult[0].languageCode;
-    }
-
-    return defaultLanguage;
 }
 
 export async function updateLanguagePreferences({

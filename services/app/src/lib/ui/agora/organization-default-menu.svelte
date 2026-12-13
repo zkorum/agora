@@ -8,9 +8,11 @@
   let {
     name,
     onselect,
+    disabled = false,
   }: {
     name: string;
     onselect: () => void;
+    disabled?: boolean;
   } = $props();
   let open = $state(false);
   let trigger = $state.raw<HTMLButtonElement | null>(null);
@@ -26,6 +28,7 @@
 <DropdownMenu.Root bind:open dir={getTextDirection()}>
   <DropdownMenu.Trigger
     bind:ref={trigger}
+    {disabled}
     aria-label={m.org_actions({ name })}
     class="
       relative z-1 grid size-11 shrink-0 cursor-pointer place-items-center

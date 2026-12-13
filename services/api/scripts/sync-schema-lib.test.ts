@@ -656,6 +656,24 @@ describe("generateSqlAlchemyModels", () => {
         expect(output).toContain("default=uuid_pkg.uuid4");
     });
 
+    it("preserves the permanent slug ID default for Python insertions", () => {
+        const tables = parseSqlTables(
+            `
+            CREATE TABLE "project" (
+                "slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL
+            );
+            `,
+            new Set(["project"]),
+        );
+        const output = generateSqlAlchemyModels({
+            tables,
+            enums: new Map(),
+            service: "test",
+        });
+        expect(output).toContain("from secrets import token_urlsafe");
+        expect(output).toContain("default=lambda: token_urlsafe(16)");
+    });
+
     it.each([
         { defaultValue: "'closing'", expected: "closing" },
         { defaultValue: "'live'::text", expected: "live" },

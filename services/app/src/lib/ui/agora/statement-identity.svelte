@@ -11,10 +11,12 @@
 
   let {
     identity,
+    search,
     edited = false,
     compactBallot = false,
   }: {
     identity: StatementIdentity;
+    search?: string;
     edited?: boolean;
     compactBallot?: boolean;
   } = $props();
@@ -23,13 +25,32 @@
 {#if identity.kind === "submitted"}
   <ContentAuthorByline
     author={submittedStatementAuthor(identity)}
+    {search}
     {compactBallot}
   />
-{:else if identity.credit}
+{:else if identity.kind === "deleted-account"}
+  <span class="text-sm text-ink-light italic"
+    >{m.statement_deleted_account()}</span
+  >
+{:else if identity.kind !== "redacted" && identity.credit}
   <ContentAuthorByline
     author={{
       ...identity.credit,
+      timestamp: identity.createdAt ?? identity.credit.timestamp,
       detail: identity.kind === "seed" ? m.participant_seed_item() : undefined,
+    }}
+    {compactBallot}
+  />
+{:else if identity.kind !== "redacted" && identity.createdAt !== undefined}
+  <ContentAuthorByline
+    author={{
+      name:
+        identity.kind === "seed"
+          ? m.participant_seed_item()
+          : identity.kind === "linked"
+            ? m.linked_statement_origin()
+            : m.authoring_statement(),
+      timestamp: identity.createdAt,
     }}
     {compactBallot}
   />
@@ -41,16 +62,18 @@
     ]}
   >
     <ContentAvatar seed="seed" {compactBallot} />
-    <span class="inline-flex min-w-0 items-center gap-1.5">
-      <span class="truncate font-medium">{m.participant_seed_item()}</span>
-    </span>
+    <span class="min-w-0 font-medium wrap-anywhere"
+      >{m.participant_seed_item()}</span
+    >
   </span>
 {:else if identity.kind === "configured"}
   <span class="text-sm font-medium text-ink-light"
     >{m.authoring_statement()}</span
   >
 {/if}
-{#if identity.kind === "linked"}<LinkedStatementOrigin />{/if}
-{#if edited}<span class="text-xs text-ink-light"
-    >{m.polis_analysis_edited()}</span
-  >{/if}
+{#if identity.kind === "linked" && (identity.credit !== undefined || identity.createdAt === undefined)}
+  <LinkedStatementOrigin />
+{/if}
+{#if edited && identity.kind !== "redacted"}
+  <span class="text-xs text-ink-light">{m.polis_analysis_edited()}</span>
+{/if}

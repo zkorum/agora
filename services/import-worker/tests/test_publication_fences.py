@@ -131,6 +131,7 @@ def target(engine: Engine) -> None:
                     slug="project",
                     title="Project",
                     directory_visibility=DirectoryVisibility.listed,
+                    participation_mode=ParticipationMode.guest,
                     created_at=NOW,
                     updated_at=NOW,
                 ),

@@ -10,6 +10,7 @@ import { useAuthenticationStore } from "src/stores/authentication";
 import { useConversationOnboardingStore } from "src/stores/conversationOnboarding";
 import type { useBackendAuthApi } from "src/utils/api/auth";
 import {
+  emailUpdateStatusFixture,
   participationRejectionFixture,
   savedSurveyFixture,
 } from "src/utils/api/participation/participationTestFixtures";
@@ -32,6 +33,7 @@ const mocks = vi.hoisted(() => ({
       }) => Promise<{ data: unknown }>
     >(),
   sign: vi.fn<() => Promise<string>>(),
+  readConsent: vi.fn<() => Promise<{ data: unknown }>>(),
   navigate: vi.fn<() => Promise<void>>(),
   notify: vi.fn(),
   saveSurvey:
@@ -53,6 +55,11 @@ const route = {
 
 vi.mock("src/api", () => ({
   DefaultApiAxiosParamCreator: () => ({
+    apiV1ConversationParticipantOnboardingConsentReadPost: () =>
+      Promise.resolve({
+        url: "/api/v1/conversation/participant/onboarding/consent/read",
+        options: { method: "POST" },
+      }),
     apiV1ConversationOnboardingPreferenceSavePost: () =>
       Promise.resolve({
         url: "/api/v1/conversation/onboarding/preference/save",
@@ -65,6 +72,7 @@ vi.mock("src/api", () => ({
       }),
   }),
   DefaultApiFactory: () => ({
+    apiV1ConversationParticipantOnboardingConsentReadPost: mocks.readConsent,
     apiV1ConversationOnboardingPreferenceSavePost: mocks.savePreference,
     apiV1ConversationParticipationStatusPost: async (
       request: { conversationSlugId: string; skipEmailUpdateConsent?: boolean },
@@ -541,6 +549,7 @@ describe("preloaded backend participation status", () => {
     "account_required",
     "strong_verification_required",
     "email_verification_required",
+    "email_update_choice_required",
   ] as const)(
     "records a %s rejection and cancels a stale ready read before opening",
     async (reason) => {
@@ -610,25 +619,45 @@ describe("preloaded backend participation status", () => {
     expect(mocks.getStatus).toHaveBeenCalledOnce();
   });
 
-  it("keeps a skipped optional consent scoped to the conversation and account", async () => {
-    const { gate, auth, onboarding } = mountGate();
-    await vi.waitFor(() =>
-      expect(gate.participationStatus.value.status).toBe("ready")
-    );
-    onboarding.startResumeEntry({ conversationSlugId: "example" });
-    onboarding.markEmailUpdateConsentSkipped();
-    onboarding.clearForConversation({ conversationSlugId: "example" });
-    await vi.waitFor(() => expect(mocks.getStatus).toHaveBeenCalledTimes(2));
-    expect(mocks.getStatus.mock.calls[1]?.[0].skipEmailUpdateConsent).toBe(
-      true
-    );
-    expect(onboarding.hasSkippedEmailUpdateConsent("another")).toBe(false);
-    auth.setLoginStatus({ isKnown: true, userId: "other", isLoggedIn: true });
-    await vi.waitFor(() => expect(mocks.getStatus).toHaveBeenCalledTimes(3));
-    expect(mocks.getStatus.mock.calls[2]?.[0].skipEmailUpdateConsent).toBe(
-      false
-    );
-  });
+  it.each([
+    { state: "disabled", scope: "project", confirmed: true },
+    { state: "enabled", scope: "project", confirmed: false },
+    { state: "disabled", scope: "conversation", confirmed: false },
+  ])(
+    "checks a lost opt-out reply against $scope/$state without resending",
+    async ({ state, scope, confirmed }) => {
+      mocks.getStatus.mockResolvedValueOnce({ data: emailUpdateStatusFixture });
+      const { preference, gate } = mountGate({ withPreferenceSave: true });
+      if (!preference) throw new Error("Missing preference writer");
+      await vi.waitFor(() =>
+        expect(gate.participationStatus.value).toEqual(emailUpdateStatusFixture)
+      );
+      const survey =
+        participationRejectionFixture("survey_required").participationStatus;
+      mocks.getStatus.mockResolvedValue({ data: survey });
+      mocks.savePreference.mockRejectedValue(new Error("lost reply"));
+      mocks.readConsent.mockResolvedValue({ data: { state, scope } });
+      const pending = preference.savePreference({
+        operation: "set_project_preference",
+        projectSlug: "project",
+        conversationSlugId: "example",
+        enabled: false,
+      });
+      if (confirmed) {
+        await expect(pending).resolves.toBe("confirmed");
+        await vi.waitFor(() =>
+          expect(gate.participationStatus.value).toEqual(survey)
+        );
+      } else {
+        await expect(pending).resolves.toBe("not_saved");
+        expect(gate.participationStatus.value).toEqual(
+          emailUpdateStatusFixture
+        );
+      }
+      expect(mocks.savePreference).toHaveBeenCalledOnce();
+      expect(mocks.readConsent).toHaveBeenCalledOnce();
+    }
+  );
 
   it.each(["conversation_closed", "conversation_locked"] as const)(
     "does not open onboarding for %s",

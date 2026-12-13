@@ -1,0 +1,1235 @@
+<script lang="ts">
+  import {
+    createInfiniteQuery,
+    createQuery,
+    type InfiniteData,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
+  import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
+
+  import { refreshActiveSession } from "#lib/api/active-session.js";
+  import type { Client } from "#lib/api/generated/client/index.js";
+  import type {
+    PostApiV1ConversationParticipantFeedbackResponse,
+    PostApiV1OpinionFetchPageResponse,
+  } from "#lib/api/generated/types.gen.js";
+  import { linkedOpinionOptions } from "#lib/api/linked-opinion.js";
+  import {
+    type BallotUpdate,
+    createMappingBallot,
+  } from "#lib/api/mapping-ballot.js";
+  import {
+    type MappingOpinion,
+    mappingOpinionPageOptions,
+    mappingOpinionPageQueryPrefix,
+    mappingOpinionQueryPrefix,
+    mappingVotesOptions,
+    MAX_MAPPING_OPINION_EXCLUSIONS,
+    nextMappingOpinionOptions,
+  } from "#lib/api/mapping-vote.js";
+  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
+  import type { StatementIdentity } from "$logic/agora/statement-identity.js";
+  import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
+  import OneAtATime from "$ui/agora/one-at-a-time.svelte";
+  import OpinionCardBody from "$ui/agora/opinion-card-body.svelte";
+  import OpinionVoteBar from "$ui/agora/opinion-vote-bar.svelte";
+  import OpinionVoteControls from "$ui/agora/opinion-vote-controls.svelte";
+  import StatementCard from "$ui/agora/statement-card.svelte";
+  import type { OpinionVoteChoice } from "$ui/agora/view-types.js";
+  import Button from "$ui/shared/button.svelte";
+  import EmptyState from "$ui/shared/empty-state.svelte";
+
+  import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
+  import AbuseMenu from "./abuse-menu.svelte";
+  import LiveMappingComposer from "./live-mapping-composer.svelte";
+  import { getLiveRefresh } from "./live-refresh.js";
+  import MappingEmptyState from "./mapping-empty-state.svelte";
+  import MappingVoteWithdrawal from "./mapping-vote-withdrawal.svelte";
+  import { moderationReasons } from "./opinion-moderation.js";
+  import OpinionReading from "./opinion-reading.svelte";
+  import ParticipantFeedback from "./participant-feedback.svelte";
+  import {
+    oneAtATimeOrder,
+    type ParticipantOpinionFilter,
+    participantOpinionFilters,
+  } from "./participant-opinion-filter.js";
+  import ParticipantStatementLayout from "./participant-statement-layout.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
+  import StatementRemovalButton from "./statement-removal-button.svelte";
+  import type {
+    ParticipantStatementControls,
+    ParticipantStatementFilter,
+  } from "./view-types.js";
+
+  let {
+    activityTitle,
+    publicSlug,
+    publicClient,
+    tabBarHeight = 0,
+    viewerId,
+    conversationSlugId,
+    locale,
+    active,
+    admitted,
+    isClosed,
+    entry,
+    votingPresentation,
+    discoverOnly = false,
+    allowStatements,
+    approvalRequired = false,
+    refresh,
+  }: {
+    activityTitle: string;
+    publicSlug: string | undefined;
+    publicClient: Client | undefined;
+    tabBarHeight?: number;
+    viewerId: string | undefined;
+    conversationSlugId: string;
+    locale: Locale;
+    active: boolean;
+    admitted: boolean;
+    isClosed: boolean;
+    entry: ParticipationEntry | undefined;
+    votingPresentation: "list" | "one_at_a_time";
+    discoverOnly?: boolean;
+    allowStatements: boolean;
+    approvalRequired?: boolean;
+    refresh: () => void;
+  } = $props();
+
+  const session = getProjectManagementSession();
+  const liveRefresh = getLiveRefresh();
+  const cache = useQueryClient();
+  const headingId = $props.id();
+  let composer = $state.raw<{
+    begin: (trigger: HTMLElement, item?: MappingOpinion) => Promise<void>;
+    isOpen: () => boolean;
+  }>();
+  let filterOpen = $state(false);
+  let selection = $state<ParticipantOpinionFilter>("discover");
+  const filters = $derived(
+    participantOpinionFilters({
+      showPersonalFilters: !!viewerId,
+      moderatedCount: 0,
+    }).filter(
+      ({ value }) =>
+        !discoverOnly || (value !== "new" && value !== "moderated"),
+    ),
+  );
+  const filter = $derived(
+    filters.find((item) => item.value === selection)?.value ?? "discover",
+  );
+  const selectedOrder = $derived(
+    oneAtATimeOrder({ votingPresentation, filter }),
+  );
+  const oneAtATime = $derived(selectedOrder !== undefined);
+  const order = $derived(selectedOrder ?? "discover");
+  const feedbackView = $derived(
+    filter === "my_statements"
+      ? "mine"
+      : filter === "moderated"
+        ? "history"
+        : undefined,
+  );
+  let personalList = $state.raw<{
+    opinion: (slug: string) => MappingOpinion | undefined;
+  }>();
+  const client = $derived(viewerId ? session.client : publicClient);
+  const enabled = $derived(active && admitted);
+  const add = $derived<ParticipantStatementControls["add"]>(
+    allowStatements
+      ? {
+          disabled: !enabled || isClosed || !entry || !session.client,
+          open: (trigger: HTMLButtonElement) => void composer?.begin(trigger),
+        }
+      : undefined,
+  );
+  const canVote = () => enabled && !isClosed && readable && !destroyed;
+  const isAlive = () => !destroyed;
+  const pages = createInfiniteQuery(() => ({
+    ...mappingOpinionPageOptions({
+      client,
+      viewerId,
+      conversationSlugId,
+      locale,
+      filter,
+      active: enabled && !oneAtATime && !feedbackView,
+    }),
+    // Keep only public pages through the first guest vote or publication.
+    placeholderData: (previous, query) =>
+      viewerId &&
+      query?.queryKey[1] === conversationSlugId &&
+      query.queryKey[2] === undefined &&
+      query.queryKey[3] === locale &&
+      query.queryKey[4] === filter
+        ? previous
+        : undefined,
+  }));
+  const votesOptions = $derived(
+    mappingVotesOptions({
+      client: session.client,
+      conversationSlugId,
+      viewerId,
+      active: enabled,
+    }),
+  );
+  const votes = createQuery(() => votesOptions);
+  onMount(() => {
+    // Reload can discard the optimistic receipt after acceptance but before
+    // the vote buffer flushes. Recheck once without persisting private choices.
+    const navigation = performance.getEntriesByType("navigation").at(0);
+    if (
+      !(navigation instanceof PerformanceNavigationTiming) ||
+      navigation.type !== "reload" ||
+      navigation.name !== location.href
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      if (
+        enabled &&
+        viewerId &&
+        !ballot &&
+        votes.isSuccess &&
+        votes.data &&
+        !votes.isFetching
+      )
+        void votes.refetch();
+    }, 2000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  });
+  const readable = $derived(
+    !viewerId ||
+      (!!votes.data && (!votes.isError || isTransientReadFailure(votes.error))),
+  );
+  const persisted = $derived(
+    new Map(votes.data?.votes.map((vote) => [vote.opinionSlugId, vote])),
+  );
+  // Discover may rank a new statement outside every page already loaded.
+  // Resolve the publication by slug, never by text or a guessed page position.
+  let publishedSlug = $state<string>();
+  const pinned = createQuery(() =>
+    linkedOpinionOptions({
+      client: enabled ? client : undefined,
+      userId: viewerId,
+      locale,
+      conversationSlugId,
+      opinionSlugId: publishedSlug,
+    }),
+  );
+  const opinions = $derived.by(() => {
+    const items = new SvelteMap<string, MappingOpinion>();
+    if (
+      (!admitted && !handingOff) ||
+      (pages.isError && !isTransientReadFailure(pages.error))
+    )
+      return items;
+    for (const page of pages.data?.pages ?? [])
+      for (const item of page.items)
+        if (item.moderation.status === "unmoderated")
+          items.set(item.opinionSlugId, item);
+    if (
+      publishedSlug &&
+      !items.has(publishedSlug) &&
+      !pinned.isError &&
+      pinned.data?.moderation.status === "unmoderated"
+    )
+      items.set(publishedSlug, pinned.data);
+    return items;
+  });
+  const listOrder = $derived(
+    publishedSlug
+      ? [...new Set([publishedSlug, ...opinions.keys()])]
+      : [...opinions.keys()],
+  );
+
+  type Card = MappingOpinion & { id: string };
+  function emptyHistory() {
+    return { position: 0, cards: new Array<Card>() };
+  }
+  let histories = $state({ discover: emptyHistory(), new: emptyHistory() });
+  const history = $derived(histories[order]);
+  const current = $derived(history.cards.at(history.position));
+  const changes = new SvelteMap<string, BallotUpdate>();
+  // The signed page and vote history can finish in either order. Keep the
+  // accepted choice visible but read-only through both parts of the handoff.
+  let guestCard = $state<string>();
+  const handingOff = $derived(
+    (!oneAtATime && pages.isPlaceholderData) ||
+      (!!guestCard &&
+        (!oneAtATime || current?.id === guestCard) &&
+        (!admitted || votes.isPending)),
+  );
+  const failures = new SvelteMap<string, string>();
+  const exclusions = $derived(
+    [
+      ...new Set([...history.cards.map((card) => card.id), ...changes.keys()]),
+    ].slice(-MAX_MAPPING_OPINION_EXCLUSIONS),
+  );
+  const next = createQuery(() =>
+    nextMappingOpinionOptions({
+      client,
+      viewerId,
+      conversationSlugId,
+      locale,
+      order,
+      active: enabled && oneAtATime,
+      excludedOpinionSlugIds: exclusions,
+    }),
+  );
+  // The unanswered queue also ends when the reader has already voted.
+  const emptyMapping = $derived(
+    filter === "discover" &&
+      !handingOff &&
+      !publishedSlug &&
+      (oneAtATime
+        ? next.isSuccess &&
+          next.data.status === "caught_up" &&
+          !history.cards.length &&
+          readable &&
+          !persisted.size &&
+          !changes.size &&
+          !failures.size
+        : pages.isSuccess && !pages.hasNextPage && !opinions.size),
+  );
+  // Pin a card before prefetching its successor. A background read must never
+  // replace the statement someone is currently reading.
+  function presentNext() {
+    if (
+      !enabled ||
+      !oneAtATime ||
+      current ||
+      next.isError ||
+      next.data?.status !== "ready"
+    )
+      return;
+    const item = next.data.opinion;
+    if (history.cards.some((card) => card.id === item.opinionSlugId)) return;
+    history.cards.push({ ...item, id: item.opinionSlugId });
+  }
+  $effect(presentNext);
+
+  let ballot: ReturnType<typeof createMappingBallot> | undefined;
+  let revision = 0;
+  let destroyed = false;
+  let checking = $state<string>();
+  let returnTo = $state.raw<{
+    viewerId: string | undefined;
+    item: MappingOpinion;
+    choice: OpinionVoteChoice;
+    pageCount: number;
+  }>();
+  function resetBallot() {
+    guestCard = undefined;
+    ballot?.stop();
+    ballot = undefined;
+    changes.clear();
+    originalVotes.clear();
+    failures.clear();
+    checking = undefined;
+    returnTo = undefined;
+  }
+  function resetSources() {
+    ++revision;
+    publishedSlug = undefined;
+    guestCard = undefined;
+    returnTo = undefined;
+    if (heading()?.parentElement?.contains(document.activeElement))
+      heading()?.focus({ preventScroll: true });
+    histories = { discover: emptyHistory(), new: emptyHistory() };
+    void cache.resetQueries({
+      queryKey: mappingOpinionQueryPrefix(conversationSlugId),
+    });
+    void cache.resetQueries({
+      queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
+    });
+    void cache.invalidateQueries({
+      queryKey: ["contribution-submissions", viewerId, conversationSlugId],
+    });
+  }
+  let observedViewer: string | undefined;
+  function removeViewerQueries(reader: string) {
+    const slug = conversationSlugId;
+    cache.removeQueries({
+      queryKey: [...mappingOpinionPageQueryPrefix(slug), reader],
+    });
+    cache.removeQueries({
+      queryKey: [...mappingOpinionQueryPrefix(slug), reader],
+    });
+    cache.removeQueries({ queryKey: ["mapping-votes", slug, reader] });
+  }
+  // Route changes can invalidate the viewer prop without changing accounts.
+  // Removing a still-observed query would detach it from its active reader.
+  function observeViewer() {
+    const reader = observedViewer;
+    observedViewer = viewerId;
+    // Only the newly provisioned guest can inherit a visitor's pending vote.
+    // A concurrent sign-in must start from that account's own history.
+    if (reader !== viewerId && (reader || session.userId))
+      untrack(() => {
+        publishedSlug = undefined;
+        resetBallot();
+        histories = { discover: emptyHistory(), new: emptyHistory() };
+        if (selection === "my_votes" || selection === "my_statements")
+          selection = "discover";
+        if (reader) removeViewerQueries(reader);
+      });
+  }
+  $effect(observeViewer);
+  onDestroy(() => {
+    destroyed = true;
+    ballot?.stop();
+    if (observedViewer) removeViewerQueries(observedViewer);
+  });
+  function lifecycle() {
+    const closed = isClosed;
+    return () => {
+      if (closed && !destroyed) {
+        resetBallot();
+        resetSources();
+        void votes.refetch();
+      }
+    };
+  }
+  $effect(lifecycle);
+  function redact(slugs: readonly string[]) {
+    const removed = new Set(slugs);
+    if (publishedSlug && removed.has(publishedSlug)) publishedSlug = undefined;
+    for (const slug of removed) {
+      ballot?.retire(slug);
+      originalVotes.delete(slug);
+      failures.delete(slug);
+      if (guestCard === slug) guestCard = undefined;
+      if (checking === slug) checking = undefined;
+      if (returnTo?.item.opinionSlugId === slug) returnTo = undefined;
+    }
+    // Keep the visible card pinned when an earlier card disappears.
+    for (const stack of [histories.discover, histories.new]) {
+      stack.position -= stack.cards
+        .slice(0, stack.position)
+        .filter((card) => removed.has(card.id)).length;
+      stack.cards = stack.cards.filter((card) => !removed.has(card.id));
+    }
+    const list = {
+      queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
+    };
+    const feedback = {
+      queryKey: ["contribution-submissions", viewerId, conversationSlugId],
+    };
+    void cache.cancelQueries(list);
+    void cache.cancelQueries(feedback);
+    cache.setQueriesData<InfiniteData<PostApiV1OpinionFetchPageResponse>>(
+      list,
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.filter(
+              (item) => !removed.has(item.opinionSlugId),
+            ),
+          })),
+        },
+    );
+    // Counts and notification decisions share the feedback prefix but are
+    // single responses, not pages. A decision can also carry old wording.
+    void cache.resetQueries({ queryKey: [...feedback.queryKey, "decision"] });
+    for (const view of ["mine", "history"])
+      cache.setQueriesData<
+        InfiniteData<PostApiV1ConversationParticipantFeedbackResponse>
+      >(
+        { queryKey: [...feedback.queryKey, view] },
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter(
+                (card) =>
+                  card.kind !== "opinion" ||
+                  !removed.has(card.opinion.opinionSlugId),
+              ),
+            })),
+          },
+      );
+    void cache.resetQueries({
+      queryKey: mappingOpinionQueryPrefix(conversationSlugId),
+    });
+    void cache.invalidateQueries(list);
+    void cache.invalidateQueries(feedback);
+    if (viewerId) void votes.refetch();
+    refresh();
+  }
+  function observeSources() {
+    function refreshWithdrawal() {
+      if (enabled && isClosed && viewerId)
+        void cache.invalidateQueries({
+          queryKey: ["mapping-withdrawal", conversationSlugId, viewerId],
+        });
+    }
+    return liveRefresh?.subscribe({
+      topic: buildRealtimeConversationTopic({ conversationSlugId }),
+      conversationSlugId,
+      onReconnect: () => {
+        if (enabled && viewerId) void votes.refetch();
+        refreshWithdrawal();
+      },
+      onAnalysis: refreshWithdrawal,
+      onSourceInvalidation: (slugs) => {
+        if (slugs) redact(slugs);
+        else resetSources();
+      },
+    });
+  }
+  function clearHistory() {
+    resetBallot();
+    // An older history request can still contain withdrawn or denied votes.
+    void cache.cancelQueries({ queryKey: votesOptions.queryKey });
+  }
+  function historyDenied() {
+    clearHistory();
+    cache.setQueryData(votesOptions.queryKey, null);
+  }
+  function withdrawn() {
+    clearHistory();
+    cache.setQueryData(votesOptions.queryKey, () => ({
+      startedAt: performance.now(),
+      votes: [],
+    }));
+    resetSources();
+    refresh();
+  }
+  function published({ slug, edit }: { slug: string; edit: boolean }) {
+    if (edit) {
+      redact([slug]);
+      return;
+    }
+    if (votingPresentation === "list") {
+      if (filter !== "new") selection = "discover";
+      publishedSlug = slug;
+    }
+    // Keep the list and the current one-at-a-time turn in place while refreshing.
+    void cache.invalidateQueries({
+      queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
+    });
+    void cache.invalidateQueries({
+      queryKey: mappingOpinionQueryPrefix(conversationSlugId),
+    });
+    void cache.invalidateQueries({
+      queryKey: ["contribution-submissions", viewerId, conversationSlugId],
+    });
+    if (viewerId) void votes.refetch();
+    refresh();
+  }
+  function revealPublication(target: HTMLElement) {
+    const frame = requestAnimationFrame(() => {
+      if (!active || !target.isConnected) return;
+      target.scrollIntoView({ block: "start" });
+      target.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }
+  function update(slug: string, value: BallotUpdate | undefined) {
+    if (!value) {
+      changes.delete(slug);
+      return;
+    }
+    changes.set(slug, value);
+    if (value.phase === "confirmed") {
+      // Re-read personal lists at the next visit, without reordering a list
+      // while the voter is moving through its controls.
+      void cache.invalidateQueries({
+        queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
+        refetchType: "none",
+      });
+    }
+  }
+  function observeSnapshot() {
+    const snapshot = votes.data;
+    const updated = votes.dataUpdatedAt;
+    if (!updated || snapshot === undefined) return;
+    untrack(() => {
+      guestCard = undefined;
+      if (snapshot === null) resetBallot();
+      else ballot?.observeHistory(snapshot);
+    });
+  }
+  $effect(observeSnapshot);
+
+  function cardId(slug: string) {
+    return `${headingId}-ballot-${slug}`;
+  }
+  function heading() {
+    return active && !destroyed ? document.getElementById(headingId) : null;
+  }
+  function displayed(slug: string) {
+    return oneAtATime
+      ? current
+      : feedbackView
+        ? personalList?.opinion(slug)
+        : opinions.get(slug);
+  }
+  function restoreFocus() {
+    const pending = returnTo;
+    if (!pending || !enabled) return;
+    if (pending.viewerId !== viewerId || isClosed) {
+      returnTo = undefined;
+      return;
+    }
+    const slug = pending.item.opinionSlugId;
+    const offered = displayed(slug);
+    if (
+      !oneAtATime &&
+      !offered &&
+      !pages.isError &&
+      pages.hasNextPage &&
+      (pages.data?.pages.length ?? 0) < pending.pageCount
+    ) {
+      if (!pages.isFetching) void pages.fetchNextPage({ cancelRefetch: false });
+      return;
+    }
+    if (
+      !readable ||
+      (!offered && (oneAtATime ? next.isPending : pages.isPending))
+    )
+      return;
+    if (
+      offered?.opinionSlugId === slug &&
+      offered.displayContent.sourceVersion ===
+        pending.item.displayContent.sourceVersion &&
+      (document.activeElement === document.body ||
+        document.activeElement === heading())
+    ) {
+      document
+        .getElementById(cardId(slug))
+        ?.querySelector<HTMLElement>(`[data-value="${pending.choice}"]`)
+        ?.focus();
+    }
+    returnTo = undefined;
+  }
+  $effect(restoreFocus);
+
+  function savedVote(item: MappingOpinion) {
+    const vote = persisted.get(item.opinionSlugId);
+    return vote?.sourceVersion === item.displayContent.sourceVersion
+      ? vote.votingAction
+      : undefined;
+  }
+  function selected(item: MappingOpinion) {
+    if (!readable && !handingOff) return undefined;
+    const local = changes.get(item.opinionSlugId);
+    return local?.sourceVersion === item.displayContent.sourceVersion
+      ? local.choice
+      : savedVote(item);
+  }
+  // The first guest read replaces the public card with a new object, often
+  // with the same published counts. Only adjust that unchanged count frame.
+  const originalVotes = new SvelteMap<
+    string,
+    {
+      sourceVersion: string;
+      agree: number;
+      disagree: number;
+      pass: number;
+      choice: OpinionVoteChoice | undefined;
+    }
+  >();
+  function baseline(item: MappingOpinion) {
+    const original = originalVotes.get(item.opinionSlugId);
+    if (
+      original?.sourceVersion === item.displayContent.sourceVersion &&
+      original.agree === item.numAgrees &&
+      original.disagree === item.numDisagrees &&
+      original.pass === item.numPasses
+    )
+      return original;
+  }
+  function saving(item: MappingOpinion) {
+    const change = changes.get(item.opinionSlugId);
+    return (
+      change?.sourceVersion === item.displayContent.sourceVersion &&
+      (change.phase === "admitting" ||
+        change.phase === "sending" ||
+        change.phase === "checking")
+    );
+  }
+  function choose({
+    item,
+    choice,
+    advance,
+  }: {
+    item: MappingOpinion;
+    choice: OpinionVoteChoice;
+    advance?: (ready?: boolean) => void;
+  }) {
+    const signed = session.client;
+    const participation = entry;
+    const slug = item.opinionSlugId;
+    const card = document.getElementById(cardId(slug));
+    if (
+      !card ||
+      !enabled ||
+      !signed ||
+      !participation ||
+      isClosed ||
+      !readable ||
+      item.moderation.status !== "unmoderated" ||
+      selected(item) === choice
+    )
+      return;
+    const focused = document.activeElement;
+    const opener =
+      focused instanceof HTMLElement && card.contains(focused) ? focused : card;
+    const reader = viewerId;
+    const source = revision;
+    const pageCount = pages.data?.pages.length ?? 0;
+    const sourceVersion = item.displayContent.sourceVersion;
+    const visible = () =>
+      canVote() &&
+      source === revision &&
+      displayed(slug)?.opinionSlugId === slug &&
+      displayed(slug)?.displayContent.sourceVersion === sourceVersion;
+    failures.delete(slug);
+    const before = selected(item);
+    returnTo = undefined;
+    advance?.(false);
+    ballot ??= createMappingBallot({
+      client: signed,
+      conversationSlugId,
+      locale,
+      update,
+      onDenied: historyDenied,
+      reportError: session.reportSessionError,
+    });
+    ballot.choose({
+      opinionSlugId: slug,
+      sourceVersion,
+      choice,
+      async admit() {
+        if (!visible() || reader !== viewerId) return false;
+        const admission = await participation.requestParticipation({
+          action: "vote",
+          opener,
+          focusFallback: heading,
+        });
+        if (admission.kind !== "ready") {
+          if (
+            active &&
+            !destroyed &&
+            (viewerId === reader ||
+              (admission.kind === "returned" &&
+                admission.viewerId === viewerId))
+          )
+            returnTo = { viewerId, item, choice, pageCount };
+          return false;
+        }
+        if (
+          !visible() ||
+          admission.viewerId !== viewerId ||
+          reader !== viewerId
+        )
+          return false;
+        if (!reader) guestCard = slug;
+        if (!oneAtATime && !baseline(item))
+          originalVotes.set(slug, {
+            sourceVersion,
+            agree: item.numAgrees,
+            disagree: item.numDisagrees,
+            pass: item.numPasses,
+            choice: before,
+          });
+        advance?.();
+        return true;
+      },
+      async identify() {
+        if (reader) return reader === viewerId;
+        if (viewerId || destroyed) return false;
+        const result = await refreshActiveSession({
+          client: signed,
+          queryClient: cache,
+        });
+        await tick();
+        if (result.kind !== "guest" || result.userId !== viewerId || !isAlive())
+          return false;
+        if (!oneAtATime && source === revision && pageCount && active)
+          returnTo = { viewerId, item, choice, pageCount };
+        return true;
+      },
+      reject(denial) {
+        if (reader !== viewerId || destroyed) return;
+        if (!reader) guestCard = undefined;
+        const changed = denial?.reason === "statement_changed";
+        failures.set(
+          slug,
+          changed
+            ? m.participant_statement_unavailable()
+            : m.participant_mapping_vote_failed(),
+        );
+        if (visible()) {
+          advance?.(false);
+          if (changed) resetSources();
+          else if (
+            denial?.participationStatus.status === "blocked" &&
+            opener === document.activeElement
+          )
+            participation.showParticipationRejection({
+              status: denial.participationStatus,
+              opener,
+            });
+        }
+        if (denial && !changed) refresh();
+      },
+    });
+  }
+  async function check(slug: string) {
+    if (checking || !ballot || !session.client) return;
+    checking = slug;
+    try {
+      if (!viewerId)
+        await refreshActiveSession({
+          client: session.client,
+          queryClient: cache,
+        });
+      if (viewerId) await ballot.check(slug);
+      await tick();
+      if (
+        !destroyed &&
+        document.activeElement === document.body &&
+        changes.get(slug)?.phase === "confirmed"
+      )
+        (
+          document
+            .getElementById(cardId(slug))
+            ?.querySelector<HTMLElement>('[aria-checked="true"]') ?? heading()
+        )?.focus({ preventScroll: true });
+    } catch (error) {
+      session.reportSessionError(error);
+    } finally {
+      checking = undefined;
+    }
+  }
+  async function readMore(opener: HTMLButtonElement) {
+    if (pages.isFetching) return;
+    const before = opinions;
+    const reader = viewerId;
+    const initial = filter;
+    const result =
+      pages.hasNextPage && (!pages.isError || pages.isFetchNextPageError)
+        ? await pages.fetchNextPage({ cancelRefetch: false })
+        : await pages.refetch();
+    await tick();
+    if (
+      destroyed ||
+      !active ||
+      reader !== viewerId ||
+      filter !== initial ||
+      result.isError ||
+      (document.activeElement !== opener &&
+        document.activeElement !== document.body)
+    )
+      return;
+    const first = [...opinions.keys()].find((slug) => !before.has(slug));
+    if (first) document.getElementById(cardId(first))?.focus();
+    else if (!opener.isConnected) heading()?.focus();
+  }
+  function identity(item: MappingOpinion): StatementIdentity {
+    if (item.isSeed) return { kind: "seed" };
+    if (!item.username) return { kind: "deleted-account" };
+    return {
+      kind: "submitted",
+      participant: { username: item.username },
+      createdAt: Date.parse(item.createdAt),
+    };
+  }
+  function breakdown(item: MappingOpinion) {
+    if (oneAtATime || ((!readable || !admitted) && !handingOff)) return;
+    // Show the provisional result after admission, while the cast and durable
+    // confirmation run. A rejection or uncertain reply restores the saved view.
+    const local = changes.get(item.opinionSlugId);
+    const choice =
+      local?.sourceVersion === item.displayContent.sourceVersion &&
+      (local.phase === "sending" ||
+        local.phase === "buffered" ||
+        local.phase === "confirmed")
+        ? local.choice
+        : savedVote(item);
+    if (!choice) return;
+    const counts = {
+      agree: item.numAgrees,
+      disagree: item.numDisagrees,
+      pass: item.numPasses,
+    };
+    // An empty snapshot can also mean no public counts are available.
+    if (!counts.agree && !counts.disagree && !counts.pass) return;
+    const original = baseline(item);
+    if (original && original.choice !== choice) {
+      if (original.choice && counts[original.choice]) counts[original.choice]--;
+      counts[choice]++;
+    }
+    const total = counts.agree + counts.disagree + counts.pass;
+    const labels = {
+      agree: m.authoring_agree(),
+      disagree: m.authoring_disagree(),
+      pass: m.authoring_unsure(),
+    };
+    const choices: OpinionVoteChoice[] = ["disagree", "pass", "agree"];
+    const rows = choices.map((key) => ({
+      choice: key,
+      label: labels[key],
+      count: counts[key],
+      percentage: Math.floor((100 * counts[key]) / total),
+    }));
+    const extra = 100 - rows.reduce((sum, row) => sum + row.percentage, 0);
+    for (const row of [...rows]
+      .sort((a, b) => ((100 * b.count) % total) - ((100 * a.count) % total))
+      .slice(0, extra))
+      row.percentage++;
+    return rows;
+  }
+</script>
+
+{#snippet feedback(slug: string)}
+  {#if changes.get(slug)?.phase === "unconfirmed"}
+    <div class="grid justify-items-start gap-2">
+      <p role="status">{m.settings_change_unconfirmed()}</p>
+      <Button
+        variant="neutral"
+        size="control"
+        loading={checking === slug}
+        aria-disabled={!!checking}
+        onclick={() => void check(slug)}
+        >{m.project_create_check_again()}</Button
+      >
+    </div>
+  {:else if failures.has(slug)}
+    <p role="status">{failures.get(slug)}</p>
+  {/if}
+{/snippet}
+
+{#snippet statement(item: MappingOpinion, advance?: (ready?: boolean) => void)}
+  {@const slug = item.opinionSlugId}
+  {@const contentId = `${cardId(slug)}-statement`}
+  {@const voting = item.moderation.status === "unmoderated"}
+  <div id={cardId(slug)} tabindex="-1" class="grid min-w-0 gap-2">
+    <OpinionReading {item} {conversationSlugId} {locale} {enabled}>
+      {#snippet children(html: string, control: Snippet)}
+        <StatementCard
+          identity={identity(item)}
+          edited={item.isEdited}
+          compactBallot={voting}
+        >
+          {#snippet actions()}
+            <AbuseMenu
+              {publicSlug}
+              target={{
+                kind: "opinion",
+                conversationSlugId,
+                opinionSlugId: slug,
+                sourceVersion: item.displayContent.sourceVersion,
+              }}
+              username={item.isSeed ? undefined : item.username}
+              displayedText={html}
+            />
+          {/snippet}
+          <OpinionCardBody {html} {contentId} {voting} />
+          {#if advance}
+            {@const pause = () => {
+              advance(false);
+            }}
+            <div role="presentation" onfocusin={pause} onpointerdown={pause}>
+              {@render control()}
+            </div>
+          {:else}
+            {@render control()}
+          {/if}
+          {#if item.moderation.status === "unmoderated"}
+            <OpinionVoteControls
+              label={m.authoring_statement()}
+              labelledby={contentId}
+              selected={selected(item)}
+              pending={saving(item)}
+              onvote={(choice: OpinionVoteChoice) => {
+                choose({ item, choice, advance });
+              }}
+              disabled={isClosed ||
+                !session.client ||
+                !entry ||
+                (!readable && !handingOff)}
+              locked={handingOff ||
+                !readable ||
+                !admitted ||
+                changes.get(slug)?.phase === "unconfirmed" ||
+                (!viewerId && changes.size > 0)}
+            />
+            {@const voteBreakdown = breakdown(item)}
+            {#if voteBreakdown}
+              <OpinionVoteBar {voteBreakdown} aligned />
+            {/if}
+            {#if allowStatements && !item.isSeed && item.management?.editing.allowed}
+              <Button
+                size="control"
+                variant="neutral"
+                disabled={isClosed}
+                onclick={(
+                  event: MouseEvent & { currentTarget: HTMLButtonElement },
+                ) => void composer?.begin(event.currentTarget, item)}
+              >
+                {m.authoring_edit_statement()}
+              </Button>
+            {/if}
+          {:else}
+            <p class="text-sm text-ink-light"
+              >{m.moderation_moderated()} · {moderationReasons[
+                item.moderation.reason
+              ]()}</p
+            >
+            {#if item.moderation.explanation}<p dir="auto"
+                >{item.moderation.explanation}</p
+              >{/if}
+          {/if}
+          {#if !item.isSeed && item.management?.canDelete && viewerId && session.client && item.displayContent.sourceVersion}
+            <StatementRemovalButton
+              body={{
+                conversationSlugId,
+                expectedViewerId: viewerId,
+                sourceVersion: item.displayContent.sourceVersion,
+                target: { kind: "opinion", opinionSlugId: slug },
+              }}
+              content={item.opinion}
+              removed={() => {
+                if (!destroyed) redact([slug]);
+              }}
+            />
+          {/if}
+        </StatementCard>
+      {/snippet}
+    </OpinionReading>
+    {@render feedback(slug)}
+  </div>
+{/snippet}
+
+<section
+  {@attach observeSources}
+  hidden={!active}
+  style:--analysis-sticky-top={`${tabBarHeight}px`}
+  class="min-w-0"
+  aria-labelledby={headingId}
+>
+  <h2 id={headingId} data-statement-return tabindex="-1" class="sr-only">
+    {oneAtATime
+      ? m.authoring_statement()
+      : m.participant_mapping_opinions_heading()}
+  </h2>
+  <ParticipantStatementLayout
+    dir={getTextDirection()}
+    {tabBarHeight}
+    feedback={{
+      conversationSlugId,
+      viewerId,
+      client,
+      checkEmptyFilters:
+        enabled &&
+        emptyMapping &&
+        filters.length > 1 &&
+        readable &&
+        !persisted.size,
+    }}
+    bind:filterOpen
+    controls={{
+      items: filters,
+      value: filter,
+      onfilter: (value: ParticipantStatementFilter) => {
+        if (value !== "voting" && value !== filter) {
+          publishedSlug = undefined;
+          selection = value;
+        }
+      },
+      add: emptyMapping ? undefined : add,
+    }}
+  >
+    {#snippet panels()}
+      <div class="grid min-w-0 gap-3">
+        {#if session.identityStatus === "unavailable" && !handingOff}
+          <p role="status">{m.auth_session_error()}</p>
+        {:else if !admitted && !handingOff}
+          <ActivitySkeleton view={oneAtATime ? "single" : "statements"} />
+        {:else}
+          {#if viewerId && (votes.isError || votes.data === null)}
+            <div class="grid justify-items-start gap-2">
+              <p role="status">{m.participant_mapping_votes_load_error()}</p>
+              <Button
+                variant="neutral"
+                size="control"
+                loading={votes.isFetching}
+                onclick={() => void votes.refetch()}>{m.auth_retry()}</Button
+              >
+            </div>
+          {/if}
+          {#if isClosed && viewerId && session.client}
+            {#key viewerId}
+              <MappingVoteWithdrawal
+                {activityTitle}
+                ballot={{ method: "mapping", votes: votes.data?.votes }}
+                client={session.client}
+                {viewerId}
+                {conversationSlugId}
+                {refresh}
+                ondenied={historyDenied}
+                onwithdrawn={withdrawn}
+              />
+            {/key}
+          {/if}
+          {#if feedbackView}
+            <ParticipantFeedback
+              bind:this={personalList}
+              view={feedbackView}
+              {client}
+              {conversationSlugId}
+              {viewerId}
+              {entry}
+              {locale}
+              {active}
+              closed={isClosed}
+              {allowStatements}
+              {statement}
+            />
+          {:else if emptyMapping && oneAtATime}
+            <MappingEmptyState {add} />
+          {:else if oneAtATime}
+            {#key order}
+              <OneAtATime
+                statements={history.cards}
+                bind:requestedPosition={history.position}
+                paused={!active || isClosed || filterOpen || composer?.isOpen()}
+              >
+                {#snippet card(item: Card, advance: (ready?: boolean) => void)}
+                  {@render statement(item, advance)}
+                {/snippet}
+                {#snippet liveEnd()}
+                  {#if next.isError}
+                    <p>{m.participant_statement_load_error()}</p>
+                    <Button
+                      variant="neutral"
+                      size="control"
+                      loading={next.isFetching}
+                      onclick={() => void next.refetch()}
+                      >{m.auth_retry()}</Button
+                    >
+                  {:else if next.isPending || next.data.status === "ready" || (!history.cards.length && viewerId && votes.isPending)}
+                    <ActivitySkeleton view="single" />
+                  {:else if history.cards.length || persisted.size}
+                    <EmptyState
+                      variant="completion"
+                      title={m.mapping_preview_complete()}
+                      description={m.mapping_preview_thanks()}
+                    />
+                  {:else}
+                    <p>{m.participant_voting_no_statements()}</p>
+                  {/if}
+                  {#if !next.isPending}
+                    {#each [...new Set( [...changes.keys(), ...failures.keys()] )] as slug (slug)}
+                      {@render feedback(slug)}
+                    {/each}
+                  {/if}
+                {/snippet}
+              </OneAtATime>
+            {/key}
+          {:else}
+            {#if opinions.size || publishedSlug}
+              <ul
+                class="
+                  grid min-w-0 gap-4
+                  md:gap-6
+                  compact-ballot:gap-2
+                "
+              >
+                {#each listOrder as slug (slug)}
+                  {@const item = opinions.get(slug)}
+                  <li
+                    tabindex="-1"
+                    {@attach slug === publishedSlug && revealPublication}
+                    aria-labelledby={item
+                      ? `${cardId(slug)}-statement`
+                      : undefined}
+                  >
+                    {#if item}
+                      {@render statement(item)}
+                    {:else if pinned.isPending}
+                      <ActivitySkeleton view="single" />
+                    {:else if pinned.isError}
+                      <p role="status">{m.participant_statement_load_error()}</p
+                      >
+                      <Button
+                        variant="neutral"
+                        size="control"
+                        loading={pinned.isFetching}
+                        onclick={() => void pinned.refetch()}
+                        >{m.auth_retry()}</Button
+                      >
+                    {:else}
+                      <p role="status"
+                        >{m.participant_statement_unavailable()}</p
+                      >
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if pages.isError || pages.hasNextPage}
+              <div class="grid justify-items-start gap-2">
+                {#if pages.isError}<p role="status"
+                    >{m.participant_mapping_opinions_load_error()}</p
+                  >{/if}
+                <Button
+                  variant="neutral"
+                  size="control"
+                  loading={pages.isFetchingNextPage ||
+                    (pages.isError && pages.isFetching)}
+                  onclick={(
+                    event: MouseEvent & { currentTarget: HTMLButtonElement },
+                  ) => void readMore(event.currentTarget)}
+                >
+                  {pages.isError
+                    ? m.auth_retry()
+                    : m.polis_analysis_load_more()}
+                </Button>
+              </div>
+            {:else if pages.isPending}
+              <ActivitySkeleton view="statements" />
+            {:else if emptyMapping}
+              <MappingEmptyState {add} />
+            {:else if !opinions.size && !publishedSlug}
+              <p role="status"
+                >{filter === "my_votes"
+                  ? m.polis_filter_empty_my_votes()
+                  : m.participant_voting_no_statements()}</p
+              >
+            {/if}
+            {#each [...new Set( [...changes.keys(), ...failures.keys()] )] as slug (slug)}
+              {#if !opinions.has(slug)}{@render feedback(slug)}{/if}
+            {/each}
+          {/if}
+        {/if}
+      </div>
+    {/snippet}
+  </ParticipantStatementLayout>
+</section>
+<LiveMappingComposer
+  {approvalRequired}
+  bind:this={composer}
+  {conversationSlugId}
+  {viewerId}
+  {locale}
+  {entry}
+  closed={isClosed}
+  enabled={enabled && allowStatements}
+  onpublished={published}
+  {refresh}
+/>

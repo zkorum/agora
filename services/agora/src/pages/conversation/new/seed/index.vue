@@ -10,8 +10,7 @@
         </template>
         <template #right>
           <PrimeButton
-            :label="submitButtonLabel"
-            :loading="isSubmitButtonLoading"
+            :label="t('nextButton')"
             class="next-button"
             @click="onSubmit()"
           />
@@ -33,7 +32,7 @@
 
       <ParticipantStatementsSetting
         v-model="participantStatements"
-        :disabled="isSubmitButtonLoading || isNavigatingAway"
+        :disabled="isNavigatingAway"
       />
 
       <!-- GitHub-linked: show read-only preview (items will sync from GitHub) -->
@@ -100,7 +99,7 @@
           v-model="conversationDraft.seedOpinions"
           :suggestion-context="conversationDraft"
           :existing-opinions="[]"
-          :disabled="isSubmitButtonLoading || isNavigatingAway"
+          :disabled="isNavigatingAway"
           :edit-conversation-route="{ name: '/conversation/new/create/' }"
           @login-required="showLoginDialog = true"
           @edit-conversation="handleBack"
@@ -109,7 +108,6 @@
     </div>
 
     <NewConversationRouteGuard
-      ref="routeGuard"
       :allowed-routes="[
         '/conversation/new/create/',
         '/conversation/new/survey/',
@@ -144,9 +142,6 @@ import {
 } from "src/components/newConversation/SeedOpinions.i18n";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import { useConversationDraft } from "src/composables/conversation/draft";
-import { useCreateSurveyAccess } from "src/composables/conversation/useCreateSurveyAccess";
-import type { SeedOpinionCreateFailure } from "src/composables/conversation/usePublishConversationDraft";
-import { usePublishConversationDraft } from "src/composables/conversation/usePublishConversationDraft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useNewPostDraftsStore } from "src/stores/newConversationDrafts";
@@ -184,17 +179,14 @@ const isPrioritizingDraft = computed(
 );
 
 const { previewGitHubIssues } = useComparisonApi();
-const { publishConversationDraft } = usePublishConversationDraft();
 const showLoginDialog = ref(false);
-const isSubmitButtonLoading = ref(false);
 const isNavigatingAway = ref(false);
 
 const seedEditor = ref<InstanceType<typeof SeedOpinionEditor>>();
-const routeGuard = ref<{ unlockRoute: () => void } | undefined>(undefined);
 
 async function handleBack(event: MouseEvent): Promise<void> {
   event.preventDefault();
-  if (isSubmitButtonLoading.value) return;
+  if (isNavigatingAway.value) return;
   isNavigatingAway.value = true;
 
   const fallbackRoute = { name: "/conversation/new/create/" } as const;
@@ -221,13 +213,6 @@ const githubPreviewItems = ref<GitHubPreviewItem[]>([]);
 const { t } = useComponentI18n<SeedOpinionsTranslations>(
   seedOpinionsTranslations
 );
-const { isSurveyCreationAllowed, refreshSurveyCreationAccess } =
-  useCreateSurveyAccess();
-const submitButtonLabel = computed(() => {
-  return isSurveyCreationAllowed.value === true
-    ? t("nextButton")
-    : t("publishButton");
-});
 
 onMounted(async () => {
   await nextTick();
@@ -239,8 +224,6 @@ onMounted(async () => {
     await router.replace({ name: "/conversation/new/create/" });
     return;
   }
-
-  await refreshSurveyCreationAccess();
 
   // Fetch GitHub preview if this is a GitHub-linked conversation
   if (conversationDraft.value.externalSourceConfig !== null) {
@@ -296,14 +279,8 @@ function validateSeedOpinions(): boolean {
   return true;
 }
 
-function showSeedOpinionFailure(failure: SeedOpinionCreateFailure): void {
-  seedEditor.value?.showFailure(failure);
-}
-
 async function onSubmit() {
-  if (isSubmitButtonLoading.value) {
-    return;
-  }
+  if (isNavigatingAway.value) return;
 
   if (!isLoggedIn.value) {
     showLoginDialog.value = true;
@@ -314,34 +291,8 @@ async function onSubmit() {
     return;
   }
 
-  isSubmitButtonLoading.value = true;
-  const canCreateSurvey = await refreshSurveyCreationAccess();
-
-  if (canCreateSurvey) {
-    routeGuard.value?.unlockRoute();
-    isNavigatingAway.value = true;
-    await nextTick();
-    await router.push({
-      name: "/conversation/new/survey/",
-    });
-    return;
-  }
-
-  const wasPublished = await publishConversationDraft({
-    conversationDraft: conversationDraft.value,
-    surveyConfig: null,
-    invalidSurveyMessage: t("errorCreatingConversation"),
-    defaultErrorMessage: t("errorCreatingConversation"),
-    onSeedOpinionFailure: showSeedOpinionFailure,
-    beforeSuccessNavigation: () => {
-      routeGuard.value?.unlockRoute();
-      isNavigatingAway.value = true;
-    },
-  });
-
-  if (!wasPublished) {
-    isSubmitButtonLoading.value = false;
-  }
+  isNavigatingAway.value = true;
+  await router.push({ name: "/conversation/new/survey/" });
 }
 </script>
 

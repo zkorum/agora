@@ -17,7 +17,6 @@ import type {
   SurveyAnswerDraft,
   SurveyConfig,
 } from "src/shared/types/zod";
-import { useConversationOnboardingStore } from "src/stores/conversationOnboarding";
 import { useLanguageStore } from "src/stores/language";
 import {
   getSurveyFormQueryKey,
@@ -289,7 +288,6 @@ export function useSurveyAnswerSaveMutation({
   conversationSlugId: MaybeRefOrGetter<string>;
 }) {
   const { saveSurveyAnswer } = useBackendSurveyApi();
-  const onboarding = useConversationOnboardingStore();
   const writes = useSurveyWriteContext(conversationSlugId);
   const mutation = useMutation({
     scope: writes.scope,
@@ -302,9 +300,6 @@ export function useSurveyAnswerSaveMutation({
       const response = await saveSurveyAnswer({
         ...answer,
         conversationSlugId: context.conversationSlugId,
-        skipEmailUpdateConsent: onboarding.hasSkippedEmailUpdateConsent(
-          context.conversationSlugId
-        ),
         isCurrent: context.isViewerCurrent,
       });
       if (response.status === "cancelled") return undefined;
@@ -338,7 +333,6 @@ export function useSurveyWithdrawMutation({
   conversationSlugId: MaybeRefOrGetter<string>;
 }) {
   const { withdrawSurveyResponse } = useBackendSurveyApi();
-  const onboarding = useConversationOnboardingStore();
   const writes = useSurveyWriteContext(conversationSlugId);
   const mutation = useMutation({
     scope: writes.scope,
@@ -355,9 +349,6 @@ export function useSurveyWithdrawMutation({
         projectId: context.projectOnlyId,
         conversationSlugId: context.conversationSlugId,
         expectedForm,
-        skipEmailUpdateConsent: onboarding.hasSkippedEmailUpdateConsent(
-          context.conversationSlugId
-        ),
         isCurrent: context.isViewerCurrent,
       });
       if (response.status === "cancelled") return undefined;

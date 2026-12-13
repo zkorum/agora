@@ -23,7 +23,7 @@
           </template>
 
           <template #body>
-            <RarimoVerificationForm :recover-account="false" />
+            <RarimoVerificationForm />
 
             <div class="alternativeLogins">
               <ZKButton

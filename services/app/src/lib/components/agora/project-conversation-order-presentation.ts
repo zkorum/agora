@@ -10,20 +10,28 @@ export interface OrderHint {
 }
 
 interface StagedRow {
-  source: Pick<
-    LinkedConversationSource,
-    | "id"
-    | "title"
-    | "conversationType"
-    | "prioritizationMethod"
-    | "linkedConversation"
-  >;
+  source: ConversationOrderSource;
   index: number;
+}
+
+export type ConversationOrderSource = Pick<
+  LinkedConversationSource,
+  "id" | "title" | "conversationType" | "prioritizationMethod"
+> & { draft: boolean; linkedConversation?: { sourceId: string } };
+
+export interface ConversationOrderSnapshot {
+  revision: number;
+  sources: readonly ConversationOrderSource[];
 }
 
 export interface ConversationOrderRow extends StagedRow {
   after: OrderHint | undefined;
   before: OrderHint | undefined;
+}
+
+export function projectConversationPosition(position: number) {
+  // Isolate the numbered reference so the # stays before RTL digits too.
+  return `\u2066#${formatExactAmount(position)}\u2069`;
 }
 
 export function projectConversationOrderRows({
@@ -61,8 +69,7 @@ export function projectConversationOrderRows({
     const labels: string[] = [];
     const descriptions: string[] = [];
     for (const { index, source } of linkedRows) {
-      // Isolate the numbered reference so the # stays before RTL digits too.
-      const position = `\u2066#${formatExactAmount(index + 1)}\u2069`;
+      const position = projectConversationPosition(index + 1);
       const label = `${position} · ${conversationKinds[source.conversationType].label()}`;
       labels.push(label);
       const title =

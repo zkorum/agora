@@ -19,6 +19,7 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
+    activitySaveReceiptTable as receipt,
     conversationDraftTable as draftTable,
     gatheringToPolisGenerationTable as jobs,
     conversationContentTable,
@@ -34,17 +35,29 @@ import {
     draftSourceManagementRoles,
     eligibleOwners,
     canAccessProject,
+    projectManagementMembership,
     managedLinkedSource,
 } from "./draftManagementAccess.js";
 import { Dto } from "@/shared/types/dto.js";
+import { readProjectPracticeTitle } from "./projectPage.js";
+import { readConversationSettingsDefaults } from "./conversationSettingsDefaults.js";
+import { readPracticeProject, readPracticeProjectSurvey, type PracticePresentationOptions } from "./practiceProject.js";
 import { duplicateConversationTitle } from "@/shared/duplicateConversationTitle.js";
 import { toUnionUndefined } from "@/shared/shared.js";
+import { DEFAULT_QV_CONFIG } from "@/shared/utils/qv.js";
 import {
     checkDraftDocument,
+    editMappingDraftDocument,
     linkedDraftContent,
     parseDraftPublication,
     prepareDraftContent,
+    readDraftCommunityResultsVisibility,
     readDraftContent,
+    readMappingDraftSeeds,
+    retainMappingDraftSeedIds,
+    validateGatheringDraftSeedResponses,
+    applyDraftSeedItemChanges,
+    prioritizingDraftSeedItems,
     splitDraftDocument,
     type DraftContent,
     type DraftLinkedConversation,
@@ -66,10 +79,12 @@ import {
     prepareLinkedPrioritizingItemEdits,
 } from "./draftLinkedPrioritizingItems.js";
 import type { createConversationWriteService } from "./conversationWrite.js";
+import { gatheringSourceVisibility } from "./communityResultsVisibility.js";
 import {
     activeGeneration,
     generationColumns,
     generationSummary,
+    retryableGeneration,
     type GenerationRow,
     enqueueGatheringToPolisGeneration,
     retireGatheringToPolisGeneration,
@@ -82,12 +97,10 @@ import {
 } from "./projectAccess.js";
 import type { InheritableProjectLanguageSettingsInput } from "./translationLanguageSetting.js";
 import { readGatheringFormat } from "./gatheringAccess.js";
-import {
-    eligibleGatheringResponseVersions,
-    gatheringSelectionIsCurrent,
-} from "./gatheringEligibility.js";
-import { readGatheringAnswersByContentId } from "./gatheringPersistence.js";
+import { gatheringSelectionIsCurrent } from "./gatheringEligibility.js";
+import { normalizeUserRichTextHtml } from "@/shared/richTextHtml.js";
 import { readLinkedMappingOpinions } from "./linkedMappingOpinions.js";
+import { listWorkshopSources, readGatheringSourcePage, readWorkshopSourcePage } from "./linkedSourcePicker.js";
 import {
     readDraftForDuplicate,
     readSettingsForDuplicate,
@@ -100,7 +113,161 @@ import {
 
 type DraftRow = typeof draftTable.$inferSelect;
 type DraftMutation = z.infer<typeof Dto.mutateConversationDraftRequest>;
-type DraftProjectTarget = { projectSlug: string } | { projectId: number };
+type MappingPracticePreview = Extract<
+    z.infer<typeof Dto.mappingDraftPreviewResponse>,
+    { kind: "draft" }
+>;
+type GatheringDraftEditor = z.infer<typeof Dto.gatheringDraftEditor>;
+type QvDraftContent = Extract<DraftContent, { prioritizationType: "qv" }>;
+
+function qvDraftEditor({
+    draftSlugId,
+    projectManagementSlugId,
+    revision,
+    content,
+    document,
+}: {
+    draftSlugId: string;
+    projectManagementSlugId: string;
+    revision: number;
+    content: QvDraftContent;
+    document: unknown;
+}): z.infer<typeof Dto.qvDraftEditor> {
+    const seedItems = prioritizingDraftSeedItems(content);
+    return {
+        draftSlugId,
+        projectManagementSlugId,
+        revision,
+        draftSeedItemSlugIds: readMappingDraftSeeds({ draftSlugId, document, seeds: seedItems })
+            .map(({ draftSeedSlugId }) => draftSeedSlugId),
+        change: {
+            conversationTitle: content.conversationTitle ?? "",
+            conversationBody: content.conversationBody,
+            allowOpposition:
+                content.allowOpposition ?? DEFAULT_QV_CONFIG.allowOpposition,
+            seedItems,
+        },
+    };
+}
+
+type ComparisonDraftContent = Exclude<
+    Extract<DraftContent, { conversationType: "prioritizing" }>,
+    { prioritizationType: "qv" }
+>;
+
+function comparisonDraftContent({
+    content,
+}: {
+    content: DraftContent;
+}): ComparisonDraftContent | undefined {
+    if (
+        content.conversationType === "prioritizing" &&
+        content.prioritizationType !== "qv" &&
+        (content.prioritizationType !== "comparisons" ||
+            content.externalSourceConfig == null)
+    )
+        return content;
+}
+
+function comparisonDraftEditor({
+    draftSlugId,
+    projectManagementSlugId,
+    revision,
+    content,
+    document,
+}: {
+    draftSlugId: string;
+    projectManagementSlugId: string;
+    revision: number;
+    content: ComparisonDraftContent;
+    document: unknown;
+}): z.infer<typeof Dto.comparisonDraftEditor> {
+    const config =
+        content.prioritizationType === "comparisons" ? content : undefined;
+    const seedItems = prioritizingDraftSeedItems(content);
+    return {
+        draftSlugId,
+        projectManagementSlugId,
+        revision,
+        draftSeedItemSlugIds: readMappingDraftSeeds({ draftSlugId, document, seeds: seedItems })
+            .map(({ draftSeedSlugId }) => draftSeedSlugId),
+        change: {
+            conversationTitle: content.conversationTitle ?? "",
+            conversationBody: content.conversationBody,
+            comparisonMethod: config?.comparisonMethod,
+            preModerationEnabledOverride: content.preModerationEnabledOverride,
+            seedItems,
+            allowParticipantStatements:
+                config?.allowParticipantStatements ?? false,
+        },
+    };
+}
+
+function gatheringDraftEditor({
+    draftSlugId,
+    projectManagementSlugId,
+    revision,
+    content,
+    source,
+    communityResultsVisibility,
+}: {
+    draftSlugId: string;
+    projectManagementSlugId: string;
+    revision: number;
+    content: Extract<DraftContent, { conversationType: "gathering" }>;
+    communityResultsVisibility: GatheringDraftEditor["change"]["communityResultsVisibility"];
+    source?: {
+        responseFormat: Awaited<ReturnType<typeof readGatheringFormat>>;
+        responseVisibility: "everyone" | "facilitators";
+        closeSourceOnPublish: boolean;
+    };
+}): GatheringDraftEditor {
+    const gathering = content.gathering;
+    const format = gathering?.gatheringMode === "new" ? gathering.responseFormat : undefined;
+    return {
+        draftSlugId,
+        projectManagementSlugId,
+        revision,
+        change: {
+            conversationTitle: content.conversationTitle ?? "",
+            conversationBody: content.conversationBody,
+            responseFormat:
+                source?.responseFormat ?? format?.map((field) => ({
+                    fieldId: field.fieldId,
+                    label: field.label ?? "",
+                    required: field.required ?? false,
+                    characterLimit: field.characterLimit ?? 240,
+                })) ?? [],
+            seedGatheringResponses: gathering?.seedGatheringResponses ?? [],
+            allowNewResponses: gathering?.allowNewResponses ?? (source === undefined),
+            responseVisibility: gathering?.responseVisibility ?? source?.responseVisibility ?? "everyone",
+            communityResultsVisibility:
+                source === undefined ? communityResultsVisibility : undefined,
+            closeSourceOnPublish: source?.closeSourceOnPublish,
+            preModerationEnabledOverride: content.preModerationEnabledOverride,
+            participation:
+                content.participationModeSettingsSource === "conversation_override" && content.participationMode
+                    ? {
+                        participationModeSettingsSource: "conversation_override",
+                        participationMode: content.participationMode,
+                    }
+                    : { participationModeSettingsSource: "project_inherited" },
+            languageChoice: content.languageSettingsSource === "conversation_override"
+                ? {
+                    source: "conversation_override",
+                    setting: content.multilingualSetting ?? {
+                        additionalLanguageCodes: [], dynamicTranslationEnabled: false,
+                    },
+                }
+                : { source: "project_inherited" },
+        },
+    };
+}
+
+type DraftProjectTarget =
+    | { projectSlug: string }
+    | { projectId: number }
+    | { projectManagementSlugId: string };
 type DraftChange =
     | {
           kind: "save";
@@ -114,11 +281,46 @@ type DraftChange =
           >["linkedPrioritizingItemEdits"];
       }
     | { kind: "link"; selection: DraftLinkedConversation | null }
-    | { kind: "discard" };
+    | {
+          kind: "review";
+          selection?: undefined;
+          change: Exclude<
+              z.infer<typeof Dto.saveLinkedDraftReviewRequest>["change"],
+              { kind: "selection" }
+          >;
+      }
+    | {
+          kind: "mapping";
+          edit: z.infer<typeof Dto.saveMappingDraftRequest>["change"];
+      }
+    | {
+          kind: "gathering";
+          edit: z.infer<typeof Dto.saveGatheringDraftRequest>["change"];
+      }
+    | {
+          kind: "comparisons";
+          edit: z.infer<typeof Dto.saveComparisonDraftRequest>["change"];
+      }
+     | { kind: "qv"; edit: z.infer<typeof Dto.saveQvDraftRequest>["change"] }
+     | { kind: "settings" }
+     | { kind: "discard" };
 interface AuthorizedRequest<T> {
     userId: string;
     request: T;
 }
+
+type GenerationRequest<T> = AuthorizedRequest<T> & { turnstileToken?: string };
+
+type DraftPublicationRequest = AuthorizedRequest<
+    | z.infer<typeof Dto.publishConversationDraftRequest>
+    | z.infer<typeof Dto.publishMappingDraftRequest>
+> & {
+    displayLanguage: SupportedDisplayLanguageCodes;
+    bookmarkMethod?: "polis" | "gathering" | "qv" | "comparisons";
+};
+const draftChangedDuringPublication = new Error(
+    "Draft changed during publication preparation",
+);
 
 const summaryColumns = {
     id: draftTable.id,
@@ -141,6 +343,74 @@ function checkRevision({
     if (revision !== expectedRevision) {
         throw httpErrors.conflict("Conversation draft revision changed");
     }
+}
+
+async function applyDraftSettings({
+    tx,
+    projectId,
+    userId,
+    document,
+    settings,
+}: {
+    tx: PostgresTransaction;
+    projectId: number;
+    userId: string;
+    document: Record<string, unknown>;
+    settings: z.infer<
+        typeof Dto.saveConversationDraftSettingsRequest
+    >["settings"];
+}) {
+    const {
+        participation,
+        language,
+        surveyConfig,
+        isIndexed,
+        conversationEmailUpdateEnabledOverride: email,
+        preModerationEnabledOverride: approval,
+    } = settings;
+    if (approval !== undefined && document.prioritizationType === "qv")
+        throw httpErrors.badRequest(
+            "Approval does not apply to quadratic voting",
+        );
+    if (email !== undefined) {
+        const defaults = await readConversationSettingsDefaults({
+            db: tx,
+            userId,
+            projectId,
+        });
+        if (!defaults.canConfigureEmailUpdates) throw httpErrors.forbidden();
+        if (
+            (email ?? defaults.emailUpdatesEnabled) &&
+            !defaults.hasContactEmail
+        )
+            throw httpErrors.badRequest("Missing project contact email");
+    }
+    return {
+        ...document,
+        ...(isIndexed !== undefined && { isIndexed }),
+        ...(approval !== undefined && {
+            preModerationEnabledOverride: approval,
+        }),
+        ...(email !== undefined && {
+            conversationEmailUpdateEnabledOverride: email ?? undefined,
+        }),
+        ...(participation && {
+            participationModeSettingsSource:
+                participation.participationModeSettingsSource,
+            participationMode:
+                "participationMode" in participation
+                    ? participation.participationMode
+                    : undefined,
+        }),
+        ...(language && {
+            languageSettingsSource: language.languageSettingsSource,
+            multilingualSetting:
+                "multilingualSetting" in language
+                    ? language.multilingualSetting
+                    : undefined,
+        }),
+        ...(surveyConfig !== undefined && { surveyConfig }),
+    };
 }
 
 function toSummary({
@@ -200,6 +470,71 @@ function toDraft({
     };
 }
 
+async function readMappingPracticePreview({
+    db,
+    draft,
+    content,
+    project,
+    presentationOptions,
+}: {
+    db: PostgresTransaction;
+    draft: Pick<ReturnType<typeof toDraft>, "revision" | "mappingSuggestions">;
+    content: Extract<DraftContent, { conversationType: "polis" }>;
+    project: Pick<
+        typeof projectTable.$inferSelect,
+        "id" | "title" | "currentContentId" | "participationMode" | "preModerationEnabled"
+    > & { emailUpdatesEnabled: boolean };
+    presentationOptions: PracticePresentationOptions;
+}): Promise<MappingPracticePreview> {
+    return {
+        kind: "draft",
+        revision: draft.revision,
+        conversationTitle: content.conversationTitle ?? "",
+        conversationBody: content.conversationBody,
+        seedOpinions: content.seedOpinionList ?? [],
+        linkedSeedOpinions:
+            draft.mappingSuggestions
+                ?.filter(({ accepted }) => accepted)
+                .map(({ content }) => content) ?? [],
+        votingPresentation: content.votingPresentation ?? "list",
+        allowParticipantStatements: content.allowParticipantStatements ?? true,
+        participationMode:
+            content.participationModeSettingsSource === "conversation_override"
+                ? (content.participationMode ?? project.participationMode)
+                : project.participationMode,
+        emailUpdatesEnabled:
+            content.conversationEmailUpdateEnabledOverride ??
+            project.emailUpdatesEnabled,
+        activitySurvey: content.surveyConfig?.questions
+            .toSorted((left, right) => left.displayOrder - right.displayOrder)
+            .map((question) => {
+                const { minSelections, maxSelections } = question.constraints;
+                return {
+                    prompt: question.questionText,
+                    required: question.isRequired,
+                    isPublicAggregateSuppressionEnabled:
+                        question.isPublicAggregateSuppressionEnabled,
+                    options: question.options
+                        .toSorted(
+                            (left, right) =>
+                                left.displayOrder - right.displayOrder,
+                        )
+                        .map(({ optionText }) => optionText),
+                    ...(maxSelections === 1
+                        ? { multiple: false as const }
+                        : {
+                              multiple: true as const,
+                              minSelections,
+                              maxSelections,
+                          }),
+                };
+            }),
+        project: await readPracticeProject({
+            db, project, presentationOptions, conversationSlugId: undefined,
+        }),
+    };
+}
+
 async function getDraftProjectScope({
     db,
     userId,
@@ -217,6 +552,8 @@ async function getDraftProjectScope({
             participationMode: projectTable.participationMode,
             organizationId: owner.organizationId,
             organizationSlug: owner.organizationSlug,
+            organizationSlugId: owner.organizationSlugId,
+            organizationName: owner.organizationName,
             isPersonalOrganization: owner.isPersonalOrganization,
         })
         .from(projectTable)
@@ -227,7 +564,12 @@ async function getDraftProjectScope({
                 isNull(projectTable.deletedAt),
                 "projectId" in target
                     ? eq(projectTable.id, target.projectId)
-                    : eq(projectTable.slug, target.projectSlug),
+                    : "projectManagementSlugId" in target
+                      ? eq(
+                            projectTable.managementSlugId,
+                            target.projectManagementSlugId,
+                        )
+                      : eq(projectTable.slug, target.projectSlug),
             ),
         )
         .orderBy(owner.organizationId);
@@ -342,35 +684,212 @@ export function createConversationDraftService({
     db,
     createConversation,
     gatheringToPolisConfig,
+    verifyGenerationChallenge,
+    seedSuggestionsEnabled = false,
 }: {
     db: PostgresJsDatabase;
+    seedSuggestionsEnabled?: boolean;
     gatheringToPolisConfig?: GatheringToPolisGenerationConfig;
+    verifyGenerationChallenge?: (token: string) => Promise<boolean>;
     createConversation: ReturnType<
         typeof createConversationWriteService
     >["create"];
 }) {
     const primary = getPrimaryDatabase(db);
 
-    async function create({
+    // Never call Cloudflare while holding project or draft locks. Only the
+    // transaction can decide whether this operation actually needs a new job.
+    async function verifyGeneration(token: string | undefined) {
+        if (!verifyGenerationChallenge) return true;
+        if (!token) return false;
+        if (!(await verifyGenerationChallenge(token)))
+            throw httpErrors.forbidden("Mapping generation verification failed");
+        return true;
+    }
+
+    async function createWithBookmark({
         request,
         userId,
-    }: AuthorizedRequest<z.infer<typeof Dto.createConversationDraftRequest>>) {
+        prioritizationType,
+        turnstileToken,
+    }: GenerationRequest<
+        | z.infer<typeof Dto.createConversationDraftRequest>
+        | z.infer<typeof Dto.createMappingDraftRequest>
+        | z.infer<typeof Dto.createGatheringDraftRequest>
+        | z.infer<typeof Dto.createGatheringAmendmentDraftRequest>
+        | z.infer<typeof Dto.createLinkedDraftRequest>
+        | z.infer<typeof Dto.createQvDraftRequest>
+    > & { prioritizationType?: "comparisons" | "qv" }) {
+        const generationVerified = await verifyGeneration(turnstileToken);
         return await primary.transaction(async (tx) => {
             const { projectId, projectSlug } = await lockDraftProject({
                 tx,
                 userId,
                 target: request,
             });
-            const [draft] = await tx
+            const followUp = "method" in request ? request : undefined;
+            const sourceDraftSlugId =
+                followUp?.source.kind === "draft"
+                    ? followUp.source.draftSlugId
+                    : undefined;
+            const method = followUp?.method;
+            const targetPrioritization =
+                method === "comparisons" || method === "qv"
+                    ? method
+                    : prioritizationType;
+            const linkedConversation =
+                followUp?.source.kind === "published"
+                    ? followUp.source.selection
+                    : "sourceConversationSlugId" in request
+                      ? {
+                            sourceType: "gathering" as const,
+                            sourceConversationSlugId: request.sourceConversationSlugId,
+                            closeSourceOnPublish: false,
+                        }
+                      : undefined;
+            const gathering =
+                "responseFormat" in request
+                    ? {
+                          gatheringMode: "new",
+                          responseFormat: request.responseFormat,
+                          responseVisibility: "facilitators",
+                      }
+                    : method === "gathering" || "sourceConversationSlugId" in request
+                      ? { gatheringMode: "amend", allowNewResponses: false }
+                      : undefined;
+            const inserted = await tx
                 .insert(draftTable)
                 .values({
                     projectId,
                     createdByUserId: userId,
-                    conversationType: request.conversationType,
+                    conversationType:
+                        "draftSlugId" in request
+                            ? targetPrioritization !== undefined
+                                ? "prioritizing"
+                                : gathering === undefined
+                                  ? "polis"
+                                  : "gathering"
+                            : request.conversationType,
+                    ...("draftSlugId" in request && {
+                        slugId: request.draftSlugId,
+                        content: {
+                            conversationTitle: request.conversationTitle,
+                            ...(targetPrioritization && {
+                                prioritizationType: targetPrioritization,
+                            }),
+                            ...(sourceDraftSlugId && { sourceDraftSlugId }),
+                            ...(gathering && { gathering }),
+                            ...("responseFormat" in request && {
+                                communityResultsVisibility: "while_closed",
+                            }),
+                            ...(!followUp && linkedConversation && { linkedConversation }),
+                        },
+                    }),
                 })
-                .returning({ ...summaryColumns, content: draftTable.content });
-            return toDraft({ draft, projectSlug });
+                .onConflictDoNothing({ target: draftTable.slugId })
+                .returning({
+                    ...summaryColumns,
+                    content: draftTable.content,
+                    draftSlugId: draftTable.slugId,
+                });
+            const draft = inserted.at(0);
+            if (!draft)
+                throw httpErrors.conflict("Draft bookmark already exists");
+            if (sourceDraftSlugId) {
+                // A new draft can reference an existing bookmark, never itself.
+                if (sourceDraftSlugId === draft.draftSlugId)
+                    throw httpErrors.badRequest("A draft cannot be its own source");
+                const source = await plannedSource({
+                    tx, projectId, userId, sourceDraftSlugId,
+                });
+                if (
+                    !source ||
+                    (source.type !== "gathering" &&
+                        !(source.type === "polis" && targetPrioritization))
+                )
+                    throw draftNotFound();
+            }
+            if (linkedConversation && followUp) {
+                const previous = splitDraftDocument(draft.content);
+                const draftContent = readDraftContent({
+                    content: previous.content,
+                    conversationType: draft.conversationType,
+                });
+                const { generation: _generation, ...resolved } =
+                    await resolveSelection({
+                        tx,
+                        generationVerified,
+                        draftId: draft.id,
+                        projectId,
+                        userId,
+                        selection: linkedConversation,
+                        draftContent,
+                        previous,
+                        generation: undefined,
+                    });
+                const { conversationType: _type, ...content } = linkedDraftContent({
+                    content: draftContent,
+                    linkedConversation: resolved.linkedConversation,
+                    savingSettings: false,
+                });
+                const document = { ...previous.content, ...content, ...resolved };
+                checkDraftDocument(document);
+                await tx
+                    .update(draftTable)
+                    .set({ content: document })
+                    .where(eq(draftTable.id, draft.id));
+                draft.content = document;
+            } else if (linkedConversation)
+                await lockManagedLinkedSource({
+                    tx, draftId: draft.id, userId, selection: linkedConversation, lock: "share",
+                });
+            return {
+                draftSlugId: draft.draftSlugId,
+                draft: toDraft({ draft, projectSlug }),
+            };
         });
+    }
+
+    async function plannedSource({
+        tx,
+        projectId,
+        userId,
+        sourceDraftSlugId,
+    }: {
+        tx: PostgresTransaction;
+        projectId: number;
+        userId: string;
+        sourceDraftSlugId: string;
+    }) {
+        const row = (
+            await tx.select({
+                type: draftTable.conversationType,
+                title: sql<string | null>`${draftTable.content}->>'conversationTitle'`,
+                publishedAt: draftTable.publishedAt,
+                publishedSlugId: conversationTable.slugId,
+                publishedTitle: conversationContentTable.title,
+            }).from(draftTable)
+                .innerJoin(projectTable, eq(projectTable.id, draftTable.projectId))
+                .leftJoin(
+                    conversationTable,
+                    and(
+                        eq(conversationTable.id, draftTable.publishedConversationId),
+                        eq(conversationTable.projectId, projectTable.id),
+                        publishedSource,
+                    ),
+                )
+                .leftJoin(
+                    conversationContentTable,
+                    eq(conversationContentTable.id, conversationTable.currentContentId),
+                )
+                .where(and(
+                    eq(draftTable.slugId, sourceDraftSlugId),
+                    eq(projectTable.id, projectId),
+                    isNull(draftTable.deletedAt),
+                    canAccessProject({ db: tx, userId, roles: draftSourceManagementRoles }),
+                ))
+        ).at(0);
+        return row?.publishedAt && !row.publishedSlugId ? undefined : row;
     }
 
     async function readPublishedForDuplicate({
@@ -378,11 +897,13 @@ export function createConversationDraftService({
         projectSlug,
         conversationSlugId,
         userId,
+        bookmarkMethod,
     }: {
         tx: PostgresTransaction;
         projectSlug: string;
         conversationSlugId: string;
         userId: string;
+        bookmarkMethod?: "polis" | "gathering" | "qv" | "comparisons";
     }) {
         // One snapshot for current settings, ordered organizer seeds and survey
         // definitions. Lock the granting membership/ownership until draft creation.
@@ -393,8 +914,12 @@ export function createConversationDraftService({
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 isIndexed: conversationTable.isIndexed,
+                emailOverride:
+                    conversationTable.conversationEmailUpdateEnabledOverride,
                 gatheringConfigId: conversationTable.gatheringConfigId,
+                communityResultsVisibility: conversationTable.communityResultsVisibility,
                 participationMode: conversationTable.participationMode,
+                preModerationEnabledOverride: conversationTable.preModerationEnabledOverride,
                 participationModeSettingsSource:
                     conversationTable.participationModeSettingsSource,
                 languageSettingsSource:
@@ -424,6 +949,11 @@ export function createConversationDraftService({
                     eq(projectTable.slug, projectSlug),
                     isNull(projectTable.deletedAt),
                     eq(conversationTable.slugId, conversationSlugId),
+                    bookmarkMethod === "qv" || bookmarkMethod === "comparisons"
+                        ? eq(conversationTable.prioritizationType, bookmarkMethod)
+                        : bookmarkMethod
+                          ? eq(conversationTable.conversationType, bookmarkMethod)
+                          : undefined,
                     publishedSource,
                     exists(
                         eligibleOwners({
@@ -459,13 +989,22 @@ export function createConversationDraftService({
                 : undefined;
         return {
             projectId: source.projectId,
+            communityResultsVisibility:
+                bookmarkMethod === "gathering"
+                    ? (source.communityResultsVisibility ?? undefined)
+                    : undefined,
             settings: {
                 ...settings,
                 conversationTitle: source.title,
                 conversationBody: source.body ?? undefined,
                 isIndexed: source.isIndexed,
+                ...(bookmarkMethod && {
+                    conversationEmailUpdateEnabledOverride:
+                        source.emailOverride ?? undefined,
+                }),
                 participationModeSettingsSource:
                     source.participationModeSettingsSource,
+                preModerationEnabledOverride: source.preModerationEnabledOverride,
                 participationMode:
                     source.participationModeSettingsSource ===
                     "conversation_override"
@@ -477,28 +1016,48 @@ export function createConversationDraftService({
         };
     }
 
-    async function duplicate({
+    async function duplicateWithBookmark({
         request,
         userId,
         displayLanguage,
-    }: AuthorizedRequest<z.infer<typeof Dto.duplicateConversationRequest>> & {
+        bookmarkMethod = "polis",
+    }: AuthorizedRequest<
+        | z.infer<typeof Dto.duplicateConversationRequest>
+        | z.infer<typeof Dto.duplicateMappingDraftRequest>
+    > & {
         displayLanguage: SupportedDisplayLanguageCodes;
-    }): Promise<z.infer<typeof Dto.conversationDraft>> {
-        const { projectSlug } = request;
+        bookmarkMethod?: "polis" | "gathering" | "qv" | "comparisons";
+    }) {
         return await primary.transaction(
             async (tx) => {
-                const { projectId, settings } =
-                    "draftId" in request
-                        ? await readDraftForDuplicate({
+                const projectSlug =
+                    "projectSlug" in request
+                        ? request.projectSlug
+                        : (
+                              await getDraftProjectScope({
+                                  db: tx,
+                                  userId,
+                                  target: request,
+                              })
+                          ).project.projectSlug;
+                const source = "source" in request ? request.source : request;
+                const copied =
+                    "conversationSlugId" in source
+                        ? await readPublishedForDuplicate({
                               tx,
                               userId,
-                              ...request,
+                              projectSlug,
+                              conversationSlugId: source.conversationSlugId,
+                              bookmarkMethod: "source" in request ? bookmarkMethod : undefined,
                           })
-                        : await readPublishedForDuplicate({
+                         : await readDraftForDuplicate({
                               tx,
                               userId,
-                              ...request,
-                          });
+                              projectSlug,
+                              target: source,
+                              bookmarkMethod,
+                           });
+                const { projectId, settings } = copied;
                 // This is a new write. The read schema also accepts legacy drafts
                 // whose item documents exceed today's authoring limits.
                 const parsed =
@@ -514,35 +1073,52 @@ export function createConversationDraftService({
                         "Conversation settings exceed the supported draft format",
                     );
                 const { conversationType, ...content } = parsed.data;
-                checkDraftDocument(content);
-                const [draft] = await tx
+                const stored = {
+                    ...content,
+                    ...("communityResultsVisibility" in copied && {
+                        communityResultsVisibility: copied.communityResultsVisibility,
+                    }),
+                };
+                checkDraftDocument(stored);
+                const inserted = await tx
                     .insert(draftTable)
                     .values({
                         projectId,
                         createdByUserId: userId,
                         conversationType,
-                        content,
+                        content: stored,
+                        ...("source" in request && {
+                            slugId: request.draftSlugId,
+                        }),
                     })
-                    .returning(summaryColumns);
+                    .onConflictDoNothing({ target: draftTable.slugId })
+                    .returning({
+                        ...summaryColumns,
+                        draftSlugId: draftTable.slugId,
+                    });
+                const draft = inserted.at(0);
+                if (!draft)
+                    throw httpErrors.conflict("Draft bookmark already exists");
                 return {
-                    ...toSummary({
-                        draft,
-                        projectSlug,
-                        conversationTitle: parsed.data.conversationTitle,
-                    }),
-                    content: parsed.data,
+                    draftSlugId: draft.draftSlugId,
+                    draft: {
+                        ...toSummary({
+                            draft,
+                            projectSlug,
+                            conversationTitle: parsed.data.conversationTitle,
+                        }),
+                        content: parsed.data,
+                    },
                 };
             },
             { isolationLevel: "repeatable read" },
         );
     }
 
-    async function list({
+    async function listWithBookmarks({
         request: { projectSlug, before, limit },
         userId,
-    }: AuthorizedRequest<
-        z.infer<typeof Dto.listConversationDraftsRequest>
-    >): Promise<z.infer<typeof Dto.listConversationDraftsResponse>> {
+    }: AuthorizedRequest<z.infer<typeof Dto.listConversationDraftsRequest>>) {
         const cursorTime =
             before === undefined ? undefined : new Date(before.createdAt);
         const older =
@@ -560,6 +1136,7 @@ export function createConversationDraftService({
             .select({
                 draft: {
                     ...summaryColumns,
+                    draftSlugId: draftTable.slugId,
                     // Extract the title without transferring the JSON document.
                     conversationTitle: sql<
                         string | null
@@ -588,14 +1165,17 @@ export function createConversationDraftService({
             if (draft === null) return [];
             const { conversationTitle, ...summary } = draft;
             return [
-                toSummary({
-                    draft: summary,
-                    projectSlug,
-                    conversationTitle: conversationTitle ?? undefined,
-                }),
+                {
+                    draftSlugId: summary.draftSlugId,
+                    draft: toSummary({
+                        draft: summary,
+                        projectSlug,
+                        conversationTitle: conversationTitle ?? undefined,
+                    }),
+                },
             ];
         });
-        const last = drafts.at(-1);
+        const last = drafts.at(-1)?.draft;
         return {
             drafts,
             nextCursor:
@@ -605,10 +1185,25 @@ export function createConversationDraftService({
         };
     }
 
-    async function get({
-        request: { draftId },
+    async function readDraft({
+        target,
         userId,
-    }: AuthorizedRequest<z.infer<typeof Dto.conversationDraftRequest>>) {
+        mappingEditor = false,
+        gatheringDisplayLanguage,
+        qvDisplayLanguage,
+        comparisonDisplayLanguage,
+        practicePreview,
+    }: {
+        target:
+            | { draftSlugId: string }
+            | { draftId: string; projectId?: number; projectSlug?: string };
+        userId: string;
+        mappingEditor?: boolean;
+        gatheringDisplayLanguage?: SupportedDisplayLanguageCodes;
+        qvDisplayLanguage?: SupportedDisplayLanguageCodes;
+        comparisonDisplayLanguage?: SupportedDisplayLanguageCodes;
+        practicePreview?: PracticePresentationOptions;
+    }) {
         return await primary.transaction(
             async (tx) => {
                 const row = (
@@ -619,6 +1214,26 @@ export function createConversationDraftService({
                                 content: draftTable.content,
                             },
                             projectSlug: projectTable.slug,
+                            draftSlugId: draftTable.slugId,
+                            publishedAt: draftTable.publishedAt,
+                            deletedAt: draftTable.deletedAt,
+                            projectManagementSlugId:
+                                projectTable.managementSlugId,
+                            practiceProject: {
+                                id: projectTable.id,
+                                title: projectTable.title,
+                                preModerationEnabled: projectTable.preModerationEnabled,
+                                currentContentId: projectTable.currentContentId,
+                                participationMode: projectTable.participationMode,
+                                emailUpdatesEnabled:
+                                    projectTable.conversationEmailUpdateDefaultEnabled,
+                            },
+                            canManageProject: projectManagementMembership({
+                                db: tx,
+                                userId,
+                            }),
+                            conversationSlugId: conversationTable.slugId,
+                            publishedPrioritizationType: conversationTable.prioritizationType,
                             generation: generationColumns,
                         })
                         .from(draftTable)
@@ -633,10 +1248,49 @@ export function createConversationDraftService({
                             projectTable,
                             eq(projectTable.id, draftTable.projectId),
                         )
+                        .leftJoin(
+                            conversationTable,
+                            and(
+                                eq(
+                                    conversationTable.id,
+                                    draftTable.publishedConversationId,
+                                ),
+                                eq(
+                                    conversationTable.projectId,
+                                    projectTable.id,
+                                ),
+                                publishedSource,
+                            ),
+                        )
                         .where(
                             and(
-                                eq(draftTable.id, draftId),
-                                activeDraft,
+                                "draftId" in target
+                                    ? and(
+                                          eq(draftTable.id, target.draftId),
+                                          target.projectId === undefined
+                                              ? undefined
+                                              : eq(
+                                                    projectTable.id,
+                                                    target.projectId,
+                                                ),
+                                          target.projectSlug === undefined
+                                              ? undefined
+                                              : eq(
+                                                    projectTable.slug,
+                                                    target.projectSlug,
+                                                ),
+                                      )
+                                    : eq(draftTable.slugId, target.draftSlugId),
+                                mappingEditor || practicePreview
+                                    ? eq(draftTable.conversationType, "polis")
+                                    : gatheringDisplayLanguage !== undefined
+                                      ? eq(draftTable.conversationType, "gathering")
+                                      : undefined,
+                                  gatheringDisplayLanguage === undefined &&
+                                  qvDisplayLanguage === undefined &&
+                                  comparisonDisplayLanguage === undefined
+                                     ? isNull(draftTable.deletedAt)
+                                     : undefined,
                                 canAccessProject({ db: tx, userId }),
                                 or(
                                     isNull(jobs.id),
@@ -649,23 +1303,177 @@ export function createConversationDraftService({
                             ),
                         )
                 ).at(0);
-                if (row === undefined) throw draftNotFound();
+                if (!row) return { kind: "unavailable" } as const;
+                if (row.deletedAt !== null) {
+                    if (qvDisplayLanguage !== undefined &&
+                        (!row.canManageProject ||
+                            row.draft.conversationType !== "prioritizing" ||
+                            splitDraftDocument(row.draft.content).content.prioritizationType !== "qv"))
+                        return { kind: "unavailable" } as const;
+                    if (comparisonDisplayLanguage !== undefined &&
+                        (!row.canManageProject ||
+                            row.draft.conversationType !== "prioritizing" ||
+                            splitDraftDocument(row.draft.content).content.prioritizationType !== "comparisons"))
+                        return { kind: "unavailable" } as const;
+                    return { kind: "discarded", revision: row.draft.revision } as const;
+                }
+                if (row.publishedAt !== null) {
+                    if (qvDisplayLanguage !== undefined &&
+                        (!row.canManageProject || row.publishedPrioritizationType !== "qv"))
+                        return { kind: "unavailable" } as const;
+                    if (comparisonDisplayLanguage !== undefined &&
+                        (!row.canManageProject || row.publishedPrioritizationType !== "comparisons"))
+                        return { kind: "unavailable" } as const;
+                    return row.conversationSlugId === null
+                        ? ({ kind: "unavailable" } as const)
+                        : ({
+                              kind: "published",
+                              conversationSlugId: row.conversationSlugId,
+                          } as const);
+                }
                 const draft = toDraft(row);
-                if (draft.content.conversationType === "polis")
-                    await verifyGatheringSourceAccess({
+                const practiceProject = row.practiceProject;
+                if (qvDisplayLanguage !== undefined) {
+                    if (
+                        !row.canManageProject ||
+                        draft.content.conversationType !== "prioritizing" ||
+                        draft.content.prioritizationType !== "qv"
+                    )
+                        return { kind: "unavailable" } as const;
+                }
+                if (
+                    comparisonDisplayLanguage !== undefined &&
+                    (!row.canManageProject || !comparisonDraftContent(draft))
+                )
+                    return { kind: "unavailable" } as const;
+                const titleLanguage =
+                    gatheringDisplayLanguage ?? qvDisplayLanguage ?? comparisonDisplayLanguage;
+                const [practiceTitle, practiceSurvey] =
+                    titleLanguage !== undefined && row.canManageProject
+                        ? await Promise.all([
+                              practiceProject.currentContentId === null
+                                  ? practiceProject.title
+                                  : readProjectPracticeTitle({
+                                        db: tx,
+                                        projectId: practiceProject.id,
+                                        displayLanguage: titleLanguage,
+                                    }),
+                              readPracticeProjectSurvey({
+                                  db: tx,
+                                  projectId: practiceProject.id,
+                                  displayLanguage: titleLanguage,
+                                  conversationSlugId: undefined,
+                              }),
+                          ])
+                        : [practiceProject.title, undefined];
+                if (
+                    !mappingEditor &&
+                    draft.content.conversationType === "polis" &&
+                    !(await hasGatheringSourceAccess({
                         tx,
                         userId,
-                        draftId,
+                        draftId: draft.id,
                         selection: draft.linkedConversation,
                         hasReview: draft.mappingSuggestions !== undefined,
-                    });
-                return draft;
+                    }))
+                )
+                    return { kind: "unavailable" } as const;
+                const gatheringSource =
+                    gatheringDisplayLanguage !== undefined &&
+                    draft.linkedConversation?.sourceType === "gathering"
+                        ? await readGatheringDraftSource({
+                            tx, draftId: draft.id, userId,
+                            selection: draft.linkedConversation,
+                        })
+                        : undefined;
+                const publication =
+                    (mappingEditor || titleLanguage !== undefined) ||
+                    gatheringSource !== undefined
+                        ? await getDraftProjectScope({
+                              db: tx,
+                              userId,
+                              target: {
+                                  projectManagementSlugId:
+                                      row.projectManagementSlugId,
+                              },
+                          })
+                        : undefined;
+                const preview =
+                    practicePreview &&
+                    row.canManageProject &&
+                    draft.content.conversationType === "polis"
+                        ? await readMappingPracticePreview({
+                              db: tx,
+                              draft,
+                              content: draft.content,
+                              project: row.practiceProject,
+                              presentationOptions: practicePreview,
+                          })
+                        : undefined;
+                const { content } = draft;
+                const settings: z.infer<typeof Dto.conversationDraftSettings> = {
+                    preModerationEnabledOverride: content.conversationType === "prioritizing" && content.prioritizationType === "qv"
+                        ? undefined : content.preModerationEnabledOverride ?? null,
+                    participation:
+                        content.participationModeSettingsSource === "conversation_override" && content.participationMode !== undefined
+                            ? { participationModeSettingsSource: "conversation_override", participationMode: content.participationMode }
+                            : { participationModeSettingsSource: "project_inherited" },
+                    language:
+                        content.languageSettingsSource === "conversation_override" && content.multilingualSetting !== undefined
+                            ? { languageSettingsSource: "conversation_override", multilingualSetting: content.multilingualSetting }
+                            : { languageSettingsSource: "project_inherited" },
+                    surveyConfig: content.surveyConfig ?? null,
+                    isIndexed: content.isIndexed ?? true,
+                    conversationEmailUpdateEnabledOverride: content.conversationEmailUpdateEnabledOverride ?? null,
+                };
+                return {
+                    kind: "draft",
+                    editorSettings: publication && row.canManageProject ? {
+                        settings,
+                        projectParticipationMode: practiceProject.participationMode,
+                        defaults: await readConversationSettingsDefaults({ db: tx, userId, projectId: practiceProject.id }),
+                    } : undefined,
+                    hasPlannedSource: typeof splitDraftDocument(row.draft.content).content.sourceDraftSlugId === "string",
+                    ...(publication && {
+                        publicationOwners: publication.owners.map(
+                            ({ organizationSlugId, organizationName }) => ({
+                                organizationSlugId,
+                                name: organizationName,
+                            }),
+                        ),
+                    }),
+                    draftSlugId: row.draftSlugId,
+                    draft,
+                    prioritizingDocument: qvDisplayLanguage !== undefined || comparisonDisplayLanguage !== undefined
+                        ? row.draft.content
+                        : undefined,
+                    mappingSeeds: mappingEditor && draft.content.conversationType === "polis"
+                        ? readMappingDraftSeeds({
+                              draftSlugId: row.draftSlugId,
+                              document: row.draft.content,
+                              seeds: draft.content.seedOpinionList ?? [],
+                          })
+                        : undefined,
+                    preview,
+                    gatheringSource,
+                    communityResultsVisibility: gatheringDisplayLanguage === undefined
+                        ? undefined
+                        : readDraftCommunityResultsVisibility(row.draft.content),
+                    practiceProject: {
+                        ...practiceProject,
+                        title: practiceTitle,
+                        survey: practiceSurvey,
+                    },
+                    projectManagementSlugId: row.canManageProject
+                        ? row.projectManagementSlugId
+                        : undefined,
+                } as const;
             },
             { isolationLevel: "repeatable read", accessMode: "read only" },
         );
     }
 
-    async function verifyGatheringSourceAccess({
+    async function hasGatheringSourceAccess({
         tx,
         userId,
         draftId,
@@ -678,7 +1486,7 @@ export function createConversationDraftService({
         selection: DraftLinkedConversation | undefined;
         hasReview: boolean;
     }) {
-        if (selection?.sourceType !== "gathering") return;
+        if (selection?.sourceType !== "gathering") return true;
         const row = (
             await tx
                 .select({ sourceId: conversationTable.id })
@@ -701,8 +1509,8 @@ export function createConversationDraftService({
                     }),
                 )
         ).at(0);
-        if (!row) throw draftNotFound();
-        if (!hasReview) return;
+        if (!row) return false;
+        if (!hasReview) return true;
         if (
             !selection.selectedResponses ||
             !(await gatheringSelectionIsCurrent({
@@ -716,16 +1524,38 @@ export function createConversationDraftService({
             throw httpErrors.conflict(
                 "The selected Gathering responses have changed",
             );
+        return true;
     }
 
     async function mutate({
-        request: { draftId, expectedRevision },
+        request,
         userId,
+        turnstileToken,
         change,
-    }: AuthorizedRequest<DraftMutation> & { change: DraftChange }) {
+        requiredMethod,
+        database = primary,
+    }: GenerationRequest<
+        | DraftMutation
+        | z.infer<typeof Dto.saveMappingDraftRequest>
+        | z.infer<typeof Dto.saveGatheringDraftRequest>
+        | z.infer<typeof Dto.discardGatheringDraftRequest>
+        | z.infer<typeof Dto.saveComparisonDraftRequest>
+        | z.infer<typeof Dto.saveQvDraftRequest>
+        | z.infer<typeof Dto.saveConversationDraftSettingsRequest>
+        | z.infer<typeof Dto.saveLinkedDraftReviewRequest>
+    > & { change: DraftChange; requiredMethod?: "gathering" | "qv" | "comparisons"; database?: PostgresJsDatabase }) {
+        const requiredPrioritizationType =
+            requiredMethod === "qv" || requiredMethod === "comparisons"
+                ? requiredMethod
+                : undefined;
         const project = (
-            await primary
-                .select({ projectId: draftTable.projectId })
+            await database
+                .select({
+                    projectId: draftTable.projectId,
+                    draftId: draftTable.id,
+                    draftSlugId: draftTable.slugId,
+                    projectManagementSlugId: projectTable.managementSlugId,
+                })
                 .from(draftTable)
                 .innerJoin(
                     projectTable,
@@ -733,25 +1563,40 @@ export function createConversationDraftService({
                 )
                 .where(
                     and(
-                        eq(draftTable.id, draftId),
+                        "draftSlugId" in request
+                            ? eq(draftTable.slugId, request.draftSlugId)
+                            : eq(draftTable.id, request.draftId),
                         activeDraft,
-                        canAccessProject({ db: primary, userId }),
+                        requiredMethod === undefined
+                            ? undefined
+                            : eq(draftTable.conversationType, requiredMethod === "gathering" ? "gathering" : "prioritizing"),
+                        canAccessProject({ db: database, userId }),
                     ),
                 )
         ).at(0);
         if (project === undefined) throw draftNotFound();
+        const { draftId } = project;
         // Sanitize and bound input before acquiring write locks.
         const settings =
             change.kind === "save"
                 ? prepareDraftContent(change.content)
                 : undefined;
         const edits = prepareLinkedPrioritizingItemEdits(
-            change.kind === "save" ? change.edits : undefined,
+            change.kind === "save"
+                ? change.edits
+                : change.kind === "review" && change.change.kind === "item"
+                  ? [change.change.edit]
+                  : undefined,
         );
         const reviews = prepareMappingSuggestionReviews(
-            change.kind === "save" ? change.reviews : undefined,
+            change.kind === "save"
+                ? change.reviews
+                : change.kind === "review" && change.change.kind === "suggestion"
+                  ? [change.change.review]
+                  : undefined,
         );
-        return await primary.transaction(async (tx) => {
+        const generationVerified = await verifyGeneration(turnstileToken);
+        return await database.transaction(async (tx) => {
             const { projectSlug } = await lockDraftProject({
                 tx,
                 userId,
@@ -760,10 +1605,28 @@ export function createConversationDraftService({
             const state = await lockDraft({
                 tx,
                 draftId,
-                includeContent: change.kind !== "discard",
+                includeContent: change.kind !== "discard" || requiredPrioritizationType !== undefined,
             });
             if (state.publishedAt !== null) throw draftNotFound();
-            checkRevision({ revision: state.revision, expectedRevision });
+            if (requiredPrioritizationType !== undefined) {
+                const stored = splitDraftDocument(state.content);
+                if (requiredPrioritizationType === "comparisons") {
+                    if (!comparisonDraftContent({
+                        content: readDraftContent({
+                            conversationType: state.conversationType,
+                            content: stored.content,
+                        }),
+                    })) throw draftNotFound();
+                } else if (
+                    stored.content.prioritizationType !== requiredPrioritizationType
+                ) {
+                    throw draftNotFound();
+                }
+            }
+            checkRevision({
+                revision: state.revision,
+                expectedRevision: request.expectedRevision,
+            });
             if (
                 settings !== undefined &&
                 settings.conversationType !== state.conversationType
@@ -773,7 +1636,22 @@ export function createConversationDraftService({
                 );
             }
             const now = new Date();
-            let document: Record<string, unknown> = {};
+            const before = change.kind === "discard" ? undefined : splitDraftDocument(state.content);
+            const planned = before?.content.sourceDraftSlugId;
+            if (change.kind === "review") {
+                const selection = before?.linkedConversation;
+                if (!selection) throw draftNotFound();
+                const source = await lockManagedLinkedSource({
+                    tx, userId, draftId, selection, lock: "share",
+                });
+                await resolveCurrentVersionPins({
+                    tx, conversationId: source.conversationId, selection,
+                });
+            }
+            let document: Record<string, unknown> = requiredPrioritizationType !== undefined && change.kind === "discard"
+                ? { prioritizationType: requiredPrioritizationType }
+                : {};
+            let gatheringSource: Awaited<ReturnType<typeof readGatheringDraftSource>> | undefined;
             let generation =
                 state.conversationType === "polis"
                     ? (
@@ -798,7 +1676,162 @@ export function createConversationDraftService({
                 ))
             )
                 throw draftNotFound();
-            if (change.kind !== "discard") {
+            if (change.kind === "mapping") {
+                const stored = splitDraftDocument(state.content);
+                const content = readDraftContent({
+                    conversationType: state.conversationType,
+                    content: stored.content,
+                });
+                if (content.conversationType !== "polis") throw draftNotFound();
+                document = editMappingDraftDocument({
+                    draftSlugId: project.draftSlugId,
+                    document: state.content,
+                    seeds: content.seedOpinionList ?? [],
+                    edit: change.edit,
+                });
+            } else if (change.kind === "gathering") {
+                const stored = splitDraftDocument(state.content);
+                const content = readDraftContent({
+                    conversationType: state.conversationType,
+                    content: stored.content,
+                });
+                if (content.conversationType !== "gathering") throw draftNotFound();
+                const {
+                    conversationTitle,
+                    conversationBody,
+                    responseSetup,
+                    allowNewResponses,
+                    responseVisibility,
+                    communityResultsVisibility,
+                    closeSourceOnPublish,
+                    participation,
+                    languageChoice,
+                } = change.edit;
+                const link = stored.linkedConversation;
+                if (link?.sourceType === "gathering") {
+                    gatheringSource = await readGatheringDraftSource({
+                        tx, userId, draftId, selection: link, lock: "share",
+                    });
+                    if (communityResultsVisibility !== undefined)
+                        throw httpErrors.badRequest("Linked Gathering visibility uses its source settings");
+                    if (responseVisibility === "everyone" && gatheringSource.responseVisibility === "facilitators")
+                        throw httpErrors.forbidden("Private source responses cannot become public copies");
+                } else if (content.gathering?.gatheringMode === "amend" && typeof planned !== "string") {
+                    throw draftNotFound();
+                }
+                const responseFormat =
+                    content.gathering?.gatheringMode === "new"
+                        ? content.gathering.responseFormat
+                        : undefined;
+                if (responseSetup) {
+                    validateGatheringDraftSeedResponses({
+                        format: gatheringSource?.responseFormat ?? responseSetup.responseFormat,
+                        responses: responseSetup.seedGatheringResponses,
+                    });
+                }
+                const settings = {
+                    responseVisibility:
+                        communityResultsVisibility === undefined
+                            ? (responseVisibility ?? content.gathering?.responseVisibility)
+                            : gatheringSourceVisibility(communityResultsVisibility),
+                    seedGatheringResponses: responseSetup?.seedGatheringResponses ?? content.gathering?.seedGatheringResponses,
+                    allowNewResponses: allowNewResponses ?? content.gathering?.allowNewResponses,
+                };
+                document = {
+                    ...stored.content,
+                    ...(change.edit.preModerationEnabledOverride !== undefined && {
+                        preModerationEnabledOverride: change.edit.preModerationEnabledOverride,
+                    }),
+                    communityResultsVisibility:
+                        communityResultsVisibility ??
+                        readDraftCommunityResultsVisibility(stored.content),
+                    ...(conversationTitle === undefined ? {} : { conversationTitle }),
+                    ...(conversationBody === undefined
+                        ? {}
+                        : { conversationBody: normalizeUserRichTextHtml(conversationBody) }),
+                    ...(participation === undefined ? {} : {
+                        participationModeSettingsSource: participation.participationModeSettingsSource,
+                        participationMode: participation.participationModeSettingsSource === "conversation_override"
+                            ? participation.participationMode : undefined,
+                    }),
+                    ...(languageChoice === undefined ? {} : {
+                        languageSettingsSource: languageChoice.source,
+                        multilingualSetting: languageChoice.source === "conversation_override" ? languageChoice.setting : undefined,
+                    }),
+                    ...(link && gatheringSource ? {
+                        linkedConversation: {
+                            ...link, closeSourceOnPublish: closeSourceOnPublish ?? link.closeSourceOnPublish,
+                        },
+                    } : {}),
+                    gathering: gatheringSource || typeof planned === "string"
+                        ? { gatheringMode: "amend", ...settings }
+                        : { gatheringMode: "new", responseFormat: responseSetup?.responseFormat ?? responseFormat, ...settings },
+                };
+                if (gatheringSource && closeSourceOnPublish !== undefined)
+                    gatheringSource.closeSourceOnPublish = closeSourceOnPublish;
+            } else if (change.kind === "settings") {
+                const { content, linkedConversation, linkedPrioritizingItems, mappingSuggestions } =
+                    splitDraftDocument(state.content);
+                document = { ...content, linkedConversation, linkedPrioritizingItems, mappingSuggestions };
+            } else if (change.kind === "qv") {
+                const stored = splitDraftDocument(state.content);
+                const content = readDraftContent({
+                    conversationType: state.conversationType,
+                    content: stored.content,
+                });
+                if (
+                    content.conversationType !== "prioritizing" ||
+                    content.prioritizationType !== "qv"
+                )
+                    throw draftNotFound();
+                const { items, itemOrder, conversationBody, ...edit } = change.edit;
+                const { seedItems, draftSeedSlugIds } = applyDraftSeedItemChanges({
+                    draftSlugId: project.draftSlugId, document: state.content,
+                    seeds: prioritizingDraftSeedItems(content), items, itemOrder,
+                });
+                const prepared = prepareDraftContent({
+                    ...content,
+                    ...edit,
+                    creditPricing: "quadratic",
+                    conversationBody: conversationBody === undefined ? content.conversationBody : conversationBody ?? undefined,
+                    seedStatements: seedItems.map((content) => ({ content })),
+                });
+                const { conversationType: _type, ...draftContent } = prepared;
+                document = {
+                    ...stored.content,
+                    linkedConversation: stored.linkedConversation,
+                    linkedPrioritizingItems: stored.linkedPrioritizingItems,
+                    ...draftContent,
+                    seedStatements: seedItems.map((content) => ({ content })),
+                    draftSeedSlugIds,
+                };
+            } else if (change.kind === "comparisons") {
+                const stored = splitDraftDocument(state.content);
+                const content = comparisonDraftContent({
+                    content: readDraftContent({
+                        conversationType: state.conversationType,
+                        content: stored.content,
+                    }),
+                });
+                if (!content) throw draftNotFound();
+                const { items, itemOrder, conversationBody, ...edit } = change.edit;
+                const { seedItems, draftSeedSlugIds } = applyDraftSeedItemChanges({
+                    draftSlugId: project.draftSlugId, document: state.content,
+                    seeds: prioritizingDraftSeedItems(content), items, itemOrder,
+                });
+                const prepared = prepareDraftContent({
+                    ...content,
+                    ...edit,
+                    prioritizationType: "comparisons",
+                    conversationBody: conversationBody === undefined ? content.conversationBody : conversationBody ?? undefined,
+                    seedOpinionList: seedItems,
+                });
+                const { conversationType: _type, ...draftContent } = prepared;
+                if (stored.linkedConversation?.sourceType === "gathering" && edit.allowParticipantStatements === true)
+                    throw httpErrors.badRequest("Participants can only vote in Gathering-derived Prioritizing activities");
+                document = { ...stored.content, ...draftContent, linkedConversation: stored.linkedConversation,
+                    linkedPrioritizingItems: stored.linkedPrioritizingItems, seedOpinionList: seedItems, draftSeedSlugIds };
+            } else if (change.kind !== "discard") {
                 const stored = splitDraftDocument(state.content);
                 const draftContent =
                     settings ??
@@ -821,20 +1854,23 @@ export function createConversationDraftService({
                         : change.selection;
                 if (
                     selection === undefined &&
-                    state.conversationType === "polis"
-                )
-                    await verifyGatheringSourceAccess({
+                    change.kind !== "review" &&
+                    state.conversationType === "polis" &&
+                    !(await hasGatheringSourceAccess({
                         tx,
                         draftId,
                         userId,
                         selection: stored.linkedConversation,
                         hasReview: stored.mappingSuggestions !== undefined,
-                    });
+                    }))
+                )
+                    throw draftNotFound();
                 const resolved =
                     selection === undefined
                         ? { ...stored, generation }
                         : await resolveSelection({
                               tx,
+                              generationVerified,
                               draftId,
                               userId,
                               projectId: project.projectId,
@@ -872,11 +1908,58 @@ export function createConversationDraftService({
                         edits,
                     }),
                 };
-                checkDraftDocument(document);
+                if (
+                    state.conversationType === "polis" ||
+                    state.conversationType === "prioritizing"
+                ) {
+                    const previous = readDraftContent({
+                        content: stored.content,
+                        conversationType: state.conversationType,
+                    });
+                    const next = readDraftContent({
+                        content,
+                        conversationType: state.conversationType,
+                    });
+                    const ids = retainMappingDraftSeedIds({
+                        previous: readMappingDraftSeeds({
+                            draftSlugId: project.draftSlugId,
+                            document: state.content,
+                            seeds:
+                                previous.conversationType === "polis"
+                                    ? (previous.seedOpinionList ?? [])
+                                    : prioritizingDraftSeedItems(previous),
+                        }),
+                        next:
+                            next.conversationType === "polis"
+                                ? (next.seedOpinionList ?? [])
+                                : prioritizingDraftSeedItems(next),
+                    });
+                    if (ids.length > 0) document.draftSeedSlugIds = ids;
+                }
             } else if (generation) {
                 await retireGatheringToPolisGeneration(tx, draftId);
                 generation = undefined;
             }
+            if (typeof planned === "string" && change.kind !== "discard") {
+                const selection = change.kind === "save" || change.kind === "link" ? change.selection : undefined;
+                if (selection === undefined) document.sourceDraftSlugId = planned;
+                else {
+                    const source = await plannedSource({ tx, projectId: project.projectId, userId, sourceDraftSlugId: planned });
+                    if (selection === null || source?.publishedSlugId !== selection.sourceConversationSlugId)
+                        throw httpErrors.conflict("Review the started source activity before selecting its contributions");
+                    delete document.sourceDraftSlugId;
+                }
+            }
+            if ("settings" in request && request.settings !== undefined) {
+                document = await applyDraftSettings({
+                    tx,
+                    projectId: project.projectId,
+                    userId,
+                    document,
+                    settings: request.settings,
+                });
+            }
+            if (change.kind !== "discard") checkDraftDocument(document);
             const drafts = await tx
                 .update(draftTable)
                 .set({
@@ -896,10 +1979,26 @@ export function createConversationDraftService({
                 .returning(summaryColumns);
             const draft = drafts.at(0);
             if (draft === undefined) throw draftNotFound();
+            if ("saveId" in request) {
+                const inserted = await tx
+                    .insert(receipt)
+                    .values({
+                        saveId: request.saveId,
+                        userId,
+                        draftId,
+                        revision: draft.revision,
+                    })
+                    .onConflictDoNothing()
+                    .returning({ saveId: receipt.saveId });
+                if (!inserted.length)
+                    throw httpErrors.conflict("Save reference already used");
+            }
             return {
                 draft: { ...draft, content: document },
                 projectSlug,
+                projectManagementSlugId: project.projectManagementSlugId,
                 generation,
+                gatheringSource,
             };
         });
     }
@@ -907,11 +2006,13 @@ export function createConversationDraftService({
     async function save({
         request,
         userId,
-    }: AuthorizedRequest<z.infer<typeof Dto.saveConversationDraftRequest>>) {
+        turnstileToken,
+    }: GenerationRequest<z.infer<typeof Dto.saveConversationDraftRequest>>) {
         return toDraft(
             await mutate({
                 request,
                 userId,
+                turnstileToken,
                 change: {
                     kind: "save",
                     content: request.content,
@@ -924,37 +2025,68 @@ export function createConversationDraftService({
     }
 
     async function discard(
-        params: AuthorizedRequest<DraftMutation>,
+        params: AuthorizedRequest<DraftMutation> & { database?: PostgresTransaction },
     ): Promise<z.infer<typeof Dto.discardConversationDraftResponse>> {
         await mutate({ ...params, change: { kind: "discard" } });
+        return { success: true };
+    }
+
+    async function discardGathering(
+        params: AuthorizedRequest<z.infer<typeof Dto.discardGatheringDraftRequest>>,
+    ): Promise<z.infer<typeof Dto.discardConversationDraftResponse>> {
+        await mutate({ ...params, change: { kind: "discard" }, requiredMethod: "gathering" });
+        return { success: true };
+    }
+
+    async function discardQv(
+        params: AuthorizedRequest<z.infer<typeof Dto.discardQvDraftRequest>>,
+    ): Promise<z.infer<typeof Dto.discardConversationDraftResponse>> {
+        await mutate({ ...params, change: { kind: "discard" }, requiredMethod: "qv" });
+        return { success: true };
+    }
+
+    async function discardComparison(
+        params: AuthorizedRequest<z.infer<typeof Dto.discardComparisonDraftRequest>>,
+    ): Promise<z.infer<typeof Dto.discardConversationDraftResponse>> {
+        await mutate({ ...params, change: { kind: "discard" }, requiredMethod: "comparisons" });
         return { success: true };
     }
 
     async function setLinkedConversation({
         request,
         userId,
-    }: AuthorizedRequest<
+        turnstileToken,
+    }: GenerationRequest<
         z.infer<typeof Dto.setDraftLinkedConversationRequest>
     >) {
         return toDraft(
             await mutate({
                 request,
                 userId,
+                turnstileToken,
                 change: { kind: "link", selection: request.linkedConversation },
             }),
         );
     }
 
     async function retryGatheringToPolisGeneration({
-        request: { draftId, expectedRevision, generationId },
+        request,
         userId,
-    }: AuthorizedRequest<
-        z.infer<typeof Dto.retryGatheringToPolisGenerationRequest>
+        turnstileToken,
+    }: GenerationRequest<
+        | z.infer<typeof Dto.retryGatheringToPolisGenerationRequest>
+        | z.infer<typeof Dto.retryLinkedDraftGenerationRequest>
     >) {
+        // A failed job can outlive the rollout that enabled paid generation.
+        if (!gatheringToPolisConfig)
+            throw httpErrors.conflict("Mapping generation is disabled");
+        const generationVerified = await verifyGeneration(turnstileToken);
         return await primary.transaction(async (tx) => {
+            const { expectedRevision, generationId } = request;
             const state = (
                 await tx
                     .select({
+                        draftId: draftTable.id,
                         content: draftTable.content,
                         revision: draftTable.revision,
                     })
@@ -965,7 +2097,7 @@ export function createConversationDraftService({
                     )
                     .where(
                         and(
-                            eq(draftTable.id, draftId),
+                            "draftSlugId" in request ? eq(draftTable.slugId, request.draftSlugId) : eq(draftTable.id, request.draftId),
                             activeDraft,
                             canAccessProject({
                                 db: tx,
@@ -977,6 +2109,7 @@ export function createConversationDraftService({
                     .for("update", { of: draftTable })
             ).at(0);
             if (!state) throw draftNotFound();
+            const { draftId } = state;
             const link = splitDraftDocument(state.content).linkedConversation;
             if (link?.sourceType !== "gathering" || !link.selectedResponses)
                 throw draftNotFound();
@@ -1002,6 +2135,7 @@ export function createConversationDraftService({
                 );
             return await retryFailedGatheringToPolisGeneration({
                 tx,
+                generationVerified,
                 draftId,
                 generationId,
             });
@@ -1010,6 +2144,7 @@ export function createConversationDraftService({
 
     async function resolveSelection({
         tx,
+        generationVerified,
         draftId,
         userId,
         projectId,
@@ -1019,6 +2154,7 @@ export function createConversationDraftService({
         generation,
     }: {
         tx: PostgresTransaction;
+        generationVerified: boolean;
         draftId: string;
         userId: string;
         projectId: number;
@@ -1056,10 +2192,7 @@ export function createConversationDraftService({
                 sourceTitle: source.title,
                 selection,
                 previous: sameSource ? previous : undefined,
-                reuseGeneration:
-                    sameSource &&
-                    generation !== undefined &&
-                    generation.status !== "needs_refresh",
+                generationStatus: sameSource ? generation?.status : undefined,
                 generateAsynchronously: gatheringToPolisConfig !== undefined,
             });
         if (generationAction === "keep") return { ...resolved, generation };
@@ -1072,6 +2205,7 @@ export function createConversationDraftService({
             ...resolved,
             generation: await enqueueGatheringToPolisGeneration({
                 tx,
+                generationVerified,
                 draftId,
                 userId,
                 projectId,
@@ -1100,15 +2234,17 @@ export function createConversationDraftService({
         draftId: string;
         userId: string;
         selection: DraftLinkedConversation;
-        lock: "share" | "update";
+        lock: "share" | "update" | undefined;
     }) {
-        const sources = await tx
+        const query = tx
             .select({
                 conversationId: conversationTable.id,
                 slugId: conversationTable.slugId,
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 sourceLanguageCode: conversationContentTable.sourceLanguageCode,
+                gatheringConfigId: gatheringConfigTable.id,
+                responseVisibility: gatheringConfigTable.responseVisibility,
             })
             .from(draftTable)
             .innerJoin(projectTable, eq(projectTable.id, draftTable.projectId))
@@ -1123,6 +2259,7 @@ export function createConversationDraftService({
                     conversationTable.currentContentId,
                 ),
             )
+            .leftJoin(gatheringConfigTable, eq(gatheringConfigTable.id, conversationTable.gatheringConfigId))
             .where(
                 and(
                     managedLinkedSource({
@@ -1137,25 +2274,68 @@ export function createConversationDraftService({
                         selection.sourceType,
                     ),
                 ),
-            )
-            .for(lock, { of: conversationTable });
+            );
+        const sources = await (lock === undefined ? query : query.for(lock, { of: conversationTable }));
         const source = sources.at(0);
         if (source === undefined) throw draftNotFound();
         return source;
     }
 
-    async function publish({
-        request: { draftId, expectedRevision, postAsOrganization },
+    async function readGatheringDraftSource({
+        tx, draftId, userId, selection, lock,
+    }: {
+        tx: PostgresTransaction;
+        draftId: string;
+        userId: string;
+        selection: Extract<DraftLinkedConversation, { sourceType: "gathering" }>;
+        lock?: "share";
+    }) {
+        const source = await lockManagedLinkedSource({ tx, draftId, userId, selection, lock });
+        if (source.gatheringConfigId === null || source.responseVisibility === null)
+            throw draftNotFound();
+        return {
+            conversationSlugId: source.slugId,
+            title: source.title,
+            responseVisibility: source.responseVisibility,
+            closeSourceOnPublish: selection.closeSourceOnPublish,
+            responseFormat: await readGatheringFormat({ tx, configId: source.gatheringConfigId }),
+        };
+    }
+
+    async function publish(params: DraftPublicationRequest) {
+        // A save can win the draft lock while publication prepares its input.
+        // The claim aborts before any write, so reprepare from the latest draft.
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                return await publishSnapshot(params);
+            } catch (error) {
+                if (error !== draftChangedDuringPublication) throw error;
+            }
+        }
+        throw httpErrors.conflict("Draft is still changing; retry publication");
+    }
+
+    async function publishSnapshot({
+        request,
         userId,
         displayLanguage,
-    }: AuthorizedRequest<
-        z.infer<typeof Dto.publishConversationDraftRequest>
-    > & {
-        displayLanguage: SupportedDisplayLanguageCodes;
-    }): Promise<z.infer<typeof Dto.publishConversationDraftResponse>> {
+        bookmarkMethod = "polis",
+    }: DraftPublicationRequest): Promise<z.infer<typeof Dto.publishConversationDraftResponse>> {
+        const byBookmark = "draftSlugId" in request;
+        const expectedRevision = byBookmark
+            ? undefined
+            : request.expectedRevision;
+        const prioritizationType =
+            bookmarkMethod === "qv" || bookmarkMethod === "comparisons"
+                ? bookmarkMethod
+                : undefined;
+        const selectedOwner = byBookmark
+            ? request.organizationSlugId
+            : request.postAsOrganization;
         const draft = (
             await primary
                 .select({
+                    draftId: draftTable.id,
                     projectId: draftTable.projectId,
                     revision: draftTable.revision,
                     conversationType: draftTable.conversationType,
@@ -1170,15 +2350,33 @@ export function createConversationDraftService({
                 )
                 .where(
                     and(
-                        eq(draftTable.id, draftId),
+                        byBookmark
+                            ? and(
+                                  eq(draftTable.slugId, request.draftSlugId),
+                                   eq(
+                                       draftTable.conversationType,
+                                       bookmarkMethod === "qv" || bookmarkMethod === "comparisons"
+                                           ? "prioritizing"
+                                           : bookmarkMethod,
+                                   ),
+                                   prioritizationType !== undefined ? or(
+                                       eq(sql<string>`${draftTable.content}->>'prioritizationType'`, prioritizationType),
+                                      exists(primary.select({ id: conversationTable.id }).from(conversationTable).where(and(
+                                          eq(conversationTable.id, draftTable.publishedConversationId),
+                                           eq(conversationTable.prioritizationType, prioritizationType),
+                                      ))),
+                                  ) : undefined,
+                              )
+                            : eq(draftTable.id, request.draftId),
                         isNull(draftTable.deletedAt),
                         canAccessProject({ db: primary, userId }),
                     ),
                 )
         ).at(0);
         if (draft === undefined) throw draftNotFound();
-        checkRevision({ revision: draft.revision, expectedRevision });
-        const { projectId } = draft;
+        if (expectedRevision !== undefined)
+            checkRevision({ revision: draft.revision, expectedRevision });
+        const { projectId, draftId } = draft;
         if (draft.publishedAt !== null) {
             return {
                 success: true,
@@ -1196,22 +2394,36 @@ export function createConversationDraftService({
             userId,
             target: { projectId },
         });
-        if (postAsOrganization === undefined && scope.owners.length > 1) {
+        if (selectedOwner === undefined && scope.owners.length > 1) {
             throw httpErrors.badRequest(
                 "Select an owning organization for publication",
             );
         }
         const owner = scope.owners.find(
             (candidate) =>
-                postAsOrganization === undefined ||
-                candidate.organizationSlug === postAsOrganization,
+                selectedOwner === undefined ||
+                (byBookmark
+                    ? candidate.organizationSlugId
+                    : candidate.organizationSlug) === selectedOwner,
         );
         if (owner === undefined)
             throw httpErrors.forbidden(
                 "Organization unavailable for publication",
             );
         const stored = splitDraftDocument(draft.content);
+        const communityResultsVisibility =
+            readDraftCommunityResultsVisibility(stored.content);
         const selection = stored.linkedConversation;
+        if (byBookmark && bookmarkMethod === "comparisons" &&
+            !comparisonDraftContent({
+                content: readDraftContent({
+                    content: stored.content,
+                    conversationType: draft.conversationType,
+                }),
+            }))
+            throw draftNotFound();
+        if (stored.content.sourceDraftSlugId !== undefined)
+            throw httpErrors.conflict("Start the source activity and review its contributions before publication");
         const linkedItems = stored.linkedPrioritizingItems;
         if (
             selection !== undefined &&
@@ -1300,10 +2512,11 @@ export function createConversationDraftService({
                         draftId,
                         includeContent: false,
                     });
-                    checkRevision({
-                        revision: state.revision,
-                        expectedRevision,
-                    });
+                    if (expectedRevision !== undefined)
+                        checkRevision({
+                            revision: state.revision,
+                            expectedRevision,
+                        });
                     if (state.publishedAt !== null) {
                         return {
                             kind: "already_published",
@@ -1316,10 +2529,12 @@ export function createConversationDraftService({
                             })),
                         };
                     }
+                    if (state.revision !== draft.revision)
+                        throw draftChangedDuringPublication;
                     if (
                         lockedOwner.organizationSlug !==
                             owner.organizationSlug ||
-                        (postAsOrganization === undefined &&
+                        (selectedOwner === undefined &&
                             lockedScope.owners.length > 1)
                     ) {
                         throw httpErrors.conflict(
@@ -1359,6 +2574,23 @@ export function createConversationDraftService({
                                       items: linkedItems ?? [],
                                   }),
                         async complete(conversationId) {
+                            if (content.preModerationEnabledOverride != null &&
+                                !(content.conversationType === "prioritizing" && content.prioritizationType === "qv"))
+                                await tx.update(conversationTable)
+                                    .set({preModerationEnabledOverride:content.preModerationEnabledOverride})
+                                    .where(eq(conversationTable.id,conversationId));
+                            if (
+                                content.conversationType === "gathering" &&
+                                selection === undefined &&
+                                communityResultsVisibility !== undefined
+                            ) {
+                                await tx
+                                    .update(conversationTable)
+                                    .set({
+                                        communityResultsVisibility,
+                                    })
+                                    .where(eq(conversationTable.id, conversationId));
+                            }
                             if (state.conversationType === "polis")
                                 await retireGatheringToPolisGeneration(
                                     tx,
@@ -1633,50 +2865,7 @@ export function createConversationDraftService({
                     );
                 const source = sources.at(0);
                 if (source === undefined) throw draftNotFound();
-                const responseFormat = await readGatheringFormat({
-                    tx,
-                    configId: source.configId,
-                });
-                const eligible = eligibleGatheringResponseVersions({
-                    db: tx,
-                    conversationId: source.conversationId,
-                });
-                const rows = await tx
-                    .select({
-                        id: eligible.id,
-                        responseSlugId: eligible.responseSlugId,
-                        contentId: eligible.contentId,
-                        sourceVersion: eligible.sourceVersion,
-                    })
-                    .from(eligible)
-                    .where(
-                        beforeId === undefined
-                            ? undefined
-                            : lt(eligible.id, beforeId),
-                    )
-                    .orderBy(desc(eligible.id))
-                    .limit(limit + 1);
-                const page = rows.slice(0, limit);
-                const answersByContentId =
-                    await readGatheringAnswersByContentId({
-                        tx,
-                        contentIds: page.map((row) => row.contentId),
-                    });
-                return {
-                    responseFormat,
-                    responses: page.map(
-                        ({ contentId, responseSlugId, sourceVersion }) => {
-                            const answers = answersByContentId.get(contentId);
-                            if (answers?.length !== responseFormat.length)
-                                throw new Error(
-                                    "Gathering response version does not match its field format",
-                                );
-                            return { responseSlugId, sourceVersion, answers };
-                        },
-                    ),
-                    nextBeforeId:
-                        rows.length > limit ? page.at(-1)?.id : undefined,
-                };
+                return await readGatheringSourcePage({ tx, ...source, beforeId, limit });
             },
             { isolationLevel: "repeatable read", accessMode: "read only" },
         );
@@ -1726,13 +2915,498 @@ export function createConversationDraftService({
         );
     }
 
+    async function readLinkedReview({ userId, request: { draftSlugId } }: AuthorizedRequest<
+        z.infer<typeof Dto.mappingDraftBookmark>
+    >): Promise<z.infer<typeof Dto.readLinkedDraftReviewResponse>> {
+        return await primary.transaction(async (tx) => {
+            const row = (await tx.select({ draft: { ...summaryColumns, content: draftTable.content },
+                projectId: projectTable.id, projectSlug: projectTable.slug, generation: generationColumns,
+                canRetry: retryableGeneration.mapWith(Boolean) })
+                .from(draftTable).innerJoin(projectTable, eq(projectTable.id, draftTable.projectId))
+                .leftJoin(jobs, and(eq(jobs.draftId, draftTable.id), isNull(jobs.deletedAt)))
+                .where(and(eq(draftTable.slugId, draftSlugId), activeDraft,
+                    canAccessProject({ db: tx, userId, roles: draftSourceManagementRoles })))).at(0);
+            if (!row) throw draftNotFound();
+            const bookmark = { draftSlugId, revision: row.draft.revision };
+            const planned = splitDraftDocument(row.draft.content).content.sourceDraftSlugId;
+            if (typeof planned === "string") {
+                const source = await plannedSource({ tx, projectId: row.projectId, userId, sourceDraftSlugId: planned });
+                return { ...bookmark, review: { kind: "planned", sourceDraftSlugId: planned,
+                    sourceType: source?.type === "gathering" || source?.type === "polis" ? source.type : undefined,
+                    sourceTitle: source?.publishedTitle ?? source?.title ?? undefined,
+                    sourceConversationSlugId: source?.publishedSlugId ?? undefined, unavailable: !source } };
+            }
+            const draft = toDraft(row);
+            const selection = draft.linkedConversation;
+            if (!selection) return { ...bookmark, review: { kind: "none" } };
+            try {
+                const source = await lockManagedLinkedSource({ tx, userId, draftId: draft.id, selection, lock: undefined });
+                const base = { kind: "selected" as const, sourceTitle: source.title, selection };
+                try {
+                    if (draft.content.conversationType !== "gathering")
+                        await resolveCurrentVersionPins({ tx, conversationId: source.conversationId, selection });
+                } catch (error) {
+                    if (error instanceof Error && "statusCode" in error && error.statusCode === 409)
+                        return { ...bookmark, review: { ...base, needsRefresh: true } };
+                    throw error;
+                }
+                return { ...bookmark, review: { ...base, needsRefresh: false,
+                    linkedItems: draft.linkedPrioritizingItems, mappingSuggestions: draft.mappingSuggestions,
+                    mappingGeneration: draft.mappingGeneration && {
+                        ...draft.mappingGeneration,
+                        canRetry: gatheringToPolisConfig !== undefined && row.canRetry,
+                    } } };
+            } catch (error) {
+                if (error instanceof Error && "statusCode" in error && error.statusCode === 404)
+                    return { ...bookmark, review: { kind: "source_unavailable" } };
+                throw error;
+            }
+        }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    }
+
     return {
-        create,
-        duplicate,
-        list,
-        get,
+        readLinkedReview,
+        async listWorkshopSources({ userId, request, displayLanguage }: AuthorizedRequest<
+            z.infer<typeof Dto.getProjectConversationOrderRequest>> & { displayLanguage: SupportedDisplayLanguageCodes }) {
+            return await listWorkshopSources({ db, userId, ...request, displayLanguage });
+        },
+        async readWorkshopSourcePage(params: AuthorizedRequest<z.infer<typeof Dto.linkedSourcePageRequest>>) {
+            return await readWorkshopSourcePage({ db, ...params });
+        },
+        async saveLinkedReview({
+            userId,
+            request,
+            turnstileToken,
+        }: GenerationRequest<z.infer<typeof Dto.saveLinkedDraftReviewRequest>>) {
+            const change = request.change;
+            const result = await mutate({
+                request,
+                userId,
+                turnstileToken,
+                change:
+                    change.kind === "selection"
+                        ? { kind: "link", selection: change.selection }
+                        : { kind: "review", change },
+            });
+            return { draftSlugId: request.draftSlugId, revision: result.draft.revision };
+        },
+        async readMappingSeedSuggestionDraft({
+            userId,
+            request,
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>>) {
+            const result = await readDraft({
+                userId,
+                target: request,
+            });
+            if (
+                result.kind !== "draft" ||
+                result.draft.content.conversationType !== "polis" ||
+                result.draft.linkedConversation !== undefined ||
+                !result.projectManagementSlugId
+            )
+                throw draftNotFound();
+            const { id, revision, content } = result.draft;
+            return { id, revision, content };
+        },
+        async previewMapping({
+            userId,
+            request,
+            displayLanguage,
+            baseImageServiceUrl,
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> &
+            PracticePresentationOptions): Promise<
+            z.infer<typeof Dto.mappingDraftPreviewResponse>
+        > {
+            const result = await readDraft({
+                userId,
+                target: request,
+                practicePreview: { displayLanguage, baseImageServiceUrl },
+            });
+            const preview = result.kind === "draft" ? result.preview : undefined;
+            return preview ?? { kind: "unavailable" };
+        },
+        async resolveMapping({
+            userId,
+            request,
+        }: AuthorizedRequest<
+            z.infer<typeof Dto.mappingDraftBookmark>
+        >): Promise<z.infer<typeof Dto.resolveMappingDraftResponse>> {
+            const result = await readDraft({
+                userId,
+                target: request,
+                mappingEditor: true,
+            });
+            if (result.kind !== "draft")
+                return result.kind === "discarded" ? { kind: "unavailable" } : result;
+            if (
+                result.draft.content.conversationType !== "polis" ||
+                !result.projectManagementSlugId ||
+                !result.mappingSeeds || !result.editorSettings
+            )
+                return { kind: "unavailable" };
+            return {
+                kind: "draft",
+                ...result.editorSettings,
+                canRequestSeedSuggestions:
+                    seedSuggestionsEnabled && !result.draft.linkedConversation
+                        ? true
+                        : undefined,
+                publicationOwners: result.publicationOwners,
+                draft: {
+                    ...request,
+                    projectManagementSlugId: result.projectManagementSlugId,
+                    revision: result.draft.revision,
+                    conversationTitle:
+                        result.draft.content.conversationTitle ?? "",
+                    conversationBody: result.draft.content.conversationBody,
+                    seedOpinions: result.mappingSeeds,
+                    preModerationEnabledOverride: result.draft.content.preModerationEnabledOverride,
+                },
+            };
+        },
+        async saveMapping({
+            userId,
+            request,
+        }: AuthorizedRequest<z.infer<typeof Dto.saveMappingDraftRequest>>) {
+            const saved = await mutate({
+                userId,
+                request,
+                change: { kind: "mapping", edit: request.change },
+            });
+            const draft = toDraft(saved);
+            if (draft.content.conversationType !== "polis")
+                throw draftNotFound();
+            return {
+                draftSlugId: request.draftSlugId,
+                projectManagementSlugId: saved.projectManagementSlugId,
+                revision: draft.revision,
+                conversationTitle: draft.content.conversationTitle ?? "",
+                conversationBody: draft.content.conversationBody,
+                preModerationEnabledOverride: draft.content.preModerationEnabledOverride,
+                seedOpinions: readMappingDraftSeeds({
+                    draftSlugId: request.draftSlugId,
+                    document: saved.draft.content,
+                    seeds: draft.content.seedOpinionList ?? [],
+                }),
+            };
+        },
+        async resolveQv({
+            userId,
+            request,
+            displayLanguage,
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> & {
+            displayLanguage: SupportedDisplayLanguageCodes;
+        }): Promise<
+            z.infer<typeof Dto.resolveQvDraftResponse>
+        > {
+            const result = await readDraft({ userId, target: request, qvDisplayLanguage: displayLanguage });
+            if (result.kind === "published" || result.kind === "discarded") return result;
+            if (result.kind !== "draft" || !result.projectManagementSlugId)
+                return { kind: "unavailable" };
+            const { content, revision } = result.draft;
+            if (
+                content.conversationType !== "prioritizing" ||
+                content.prioritizationType !== "qv" || !result.editorSettings
+            )
+                return { kind: "unavailable" };
+            return {
+                kind: "draft",
+                draft: qvDraftEditor({
+                    ...request,
+                    projectManagementSlugId: result.projectManagementSlugId,
+                    revision,
+                    content,
+                    document: result.prioritizingDocument,
+                }),
+                publicationOwners: result.publicationOwners ?? [],
+                ...result.editorSettings,
+                participationMode:
+                    content.participationModeSettingsSource === "conversation_override"
+                        ? (content.participationMode ??
+                          result.practiceProject.participationMode)
+                        : result.practiceProject.participationMode,
+                project: {
+                    title: result.practiceProject.title,
+                    preModerationEnabled: result.practiceProject.preModerationEnabled,
+                    emailUpdatesEnabled: result.practiceProject.emailUpdatesEnabled,
+                    survey: result.practiceProject.survey,
+                },
+                emailUpdatesEnabled:
+                    content.conversationEmailUpdateEnabledOverride ??
+                    result.practiceProject.emailUpdatesEnabled,
+            };
+        },
+        async saveQv({
+            userId,
+            request,
+        }: AuthorizedRequest<z.infer<typeof Dto.saveQvDraftRequest>>) {
+            const saved = await mutate({
+                userId,
+                request,
+                change: { kind: "qv", edit: request.change },
+            });
+            const { content, revision } = toDraft(saved);
+            if (
+                content.conversationType !== "prioritizing" ||
+                content.prioritizationType !== "qv"
+            )
+                throw draftNotFound();
+            return qvDraftEditor({
+                draftSlugId: request.draftSlugId,
+                projectManagementSlugId: saved.projectManagementSlugId,
+                revision,
+                content,
+                document: saved.draft.content,
+            });
+        },
+        async readSaveOutcome({
+            userId,
+            request,
+        }: AuthorizedRequest<
+            z.infer<typeof Dto.draftSaveOutcomeRequest>
+        >): Promise<z.infer<typeof Dto.draftSaveOutcomeResponse>> {
+            // Authorize in the same primary snapshot as the receipt. Publication
+            // clears the document, but the original bookmark still identifies it.
+            const rows = await primary
+                .select({ revision: receipt.revision })
+                .from(draftTable)
+                .innerJoin(
+                    projectTable,
+                    eq(projectTable.id, draftTable.projectId),
+                )
+                .leftJoin(
+                    conversationTable,
+                    and(
+                        eq(
+                            conversationTable.id,
+                            draftTable.publishedConversationId,
+                        ),
+                        eq(conversationTable.projectId, projectTable.id),
+                        publishedSource,
+                    ),
+                )
+                .leftJoin(
+                    receipt,
+                    and(
+                        eq(receipt.draftId, draftTable.id),
+                        eq(receipt.userId, userId),
+                        eq(receipt.saveId, request.saveId),
+                    ),
+                )
+                .where(
+                    and(
+                        eq(draftTable.slugId, request.draftSlugId),
+                        isNull(draftTable.deletedAt),
+                        canAccessProject({ db: primary, userId }),
+                        or(
+                            isNull(draftTable.publishedAt),
+                            isNotNull(conversationTable.id),
+                        ),
+                    ),
+                );
+            const row = rows.at(0);
+            if (!row) throw draftNotFound();
+            return row.revision === null
+                ? { saved: false }
+                : { saved: true, revision: row.revision };
+        },
+        async saveSettings({
+            userId,
+            request,
+            requiredMethod,
+        }: AuthorizedRequest<z.infer<typeof Dto.saveConversationDraftSettingsRequest>> & { requiredMethod?: "qv" }) {
+            const result = await mutate({
+                userId,
+                request,
+                change: { kind: "settings" },
+                requiredMethod,
+            });
+            return { revision: result.draft.revision };
+        },
+        async resolveComparison({
+            userId,
+            request,
+            displayLanguage,
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> & {
+            displayLanguage: SupportedDisplayLanguageCodes;
+        }): Promise<z.infer<typeof Dto.resolveComparisonDraftResponse>> {
+            const result = await readDraft({
+                userId,
+                target: request,
+                comparisonDisplayLanguage: displayLanguage,
+            });
+            if (result.kind === "published" || result.kind === "discarded") return result;
+            if (result.kind !== "draft" || !result.projectManagementSlugId)
+                return { kind: "unavailable" };
+            const content = comparisonDraftContent(result.draft);
+            if (!content || !result.editorSettings) return { kind: "unavailable" };
+            return {
+                kind: "draft",
+                ...result.editorSettings,
+                draft: comparisonDraftEditor({
+                    ...request,
+                    projectManagementSlugId: result.projectManagementSlugId,
+                    revision: result.draft.revision,
+                    content,
+                    document: result.prioritizingDocument,
+                }),
+                participationMode:
+                    content.participationModeSettingsSource === "conversation_override"
+                        ? (content.participationMode ?? result.practiceProject.participationMode)
+                        : result.practiceProject.participationMode,
+                project: {
+                    title: result.practiceProject.title,
+                    preModerationEnabled: result.practiceProject.preModerationEnabled,
+                    emailUpdatesEnabled: result.practiceProject.emailUpdatesEnabled,
+                    survey: result.practiceProject.survey,
+                },
+                emailUpdatesEnabled:
+                    content.conversationEmailUpdateEnabledOverride ??
+                    result.practiceProject.emailUpdatesEnabled,
+                publicationOwners: result.publicationOwners ?? [],
+            };
+        },
+        async saveComparison({
+            userId,
+            request,
+        }: AuthorizedRequest<z.infer<typeof Dto.saveComparisonDraftRequest>>) {
+            const saved = await mutate({
+                userId,
+                request,
+                change: { kind: "comparisons", edit: request.change },
+            });
+            const draft = toDraft(saved);
+            const content = comparisonDraftContent(draft);
+            if (!content) throw draftNotFound();
+            return comparisonDraftEditor({
+                draftSlugId: request.draftSlugId,
+                projectManagementSlugId: saved.projectManagementSlugId,
+                revision: draft.revision,
+                content,
+                document: saved.draft.content,
+            });
+        },
+        async resolveGathering({
+            userId,
+            request,
+            displayLanguage,
+        }: AuthorizedRequest<z.infer<typeof Dto.mappingDraftBookmark>> & {
+            displayLanguage: SupportedDisplayLanguageCodes;
+        }): Promise<
+            z.infer<typeof Dto.resolveGatheringDraftResponse>
+        > {
+            const result = await readDraft({
+                userId,
+                target: request,
+                gatheringDisplayLanguage: displayLanguage,
+            });
+            if (result.kind !== "draft") return result;
+            if (
+                !result.projectManagementSlugId ||
+                result.draft.content.conversationType !== "gathering" ||
+                (result.draft.content.gathering?.gatheringMode === "amend" &&
+                    result.gatheringSource === undefined && !result.hasPlannedSource)
+            )
+                return { kind: "unavailable" };
+            const { content, revision } = result.draft;
+            if (!result.editorSettings) return { kind: "unavailable" };
+            return {
+                kind: "draft",
+                defaults: result.editorSettings.defaults,
+                settings: result.editorSettings.settings,
+                publicationOwners: result.publicationOwners,
+                amendmentSource: result.gatheringSource && {
+                    conversationSlugId: result.gatheringSource.conversationSlugId,
+                    title: result.gatheringSource.title,
+                    responseVisibility: result.gatheringSource.responseVisibility,
+                },
+                draft: gatheringDraftEditor({
+                    ...request,
+                    projectManagementSlugId: result.projectManagementSlugId,
+                    revision,
+                    content,
+                    source: result.gatheringSource,
+                    communityResultsVisibility: result.communityResultsVisibility,
+                }),
+                conversationBody: content.conversationBody,
+                responseVisibility:
+                    content.gathering?.responseVisibility ?? result.gatheringSource?.responseVisibility ?? "everyone",
+                participationMode:
+                    content.participationModeSettingsSource === "conversation_override"
+                        ? (content.participationMode ??
+                          result.practiceProject.participationMode)
+                        : result.practiceProject.participationMode,
+                project: {
+                    title: result.practiceProject.title,
+                    preModerationEnabled: result.practiceProject.preModerationEnabled,
+                    participationMode: result.practiceProject.participationMode,
+                    emailUpdatesEnabled: result.practiceProject.emailUpdatesEnabled,
+                    survey: result.practiceProject.survey,
+                },
+                emailUpdatesEnabled:
+                    content.conversationEmailUpdateEnabledOverride ??
+                    result.practiceProject.emailUpdatesEnabled,
+            };
+        },
+        async saveGathering({
+            userId,
+            request,
+        }: AuthorizedRequest<z.infer<typeof Dto.saveGatheringDraftRequest>>) {
+            const saved = await mutate({
+                userId,
+                request,
+                change: { kind: "gathering", edit: request.change },
+            });
+            const draft = toDraft(saved);
+            if (draft.content.conversationType !== "gathering")
+                throw draftNotFound();
+            return gatheringDraftEditor({
+                draftSlugId: request.draftSlugId,
+                projectManagementSlugId: saved.projectManagementSlugId,
+                revision: draft.revision,
+                content: draft.content,
+                source: saved.gatheringSource,
+                communityResultsVisibility: readDraftCommunityResultsVisibility(
+                    saved.draft.content,
+                ),
+            });
+        },
+        createWithBookmark,
+        duplicateWithBookmark,
+        listWithBookmarks,
+        resolveBookmark: ({
+            userId,
+            ...target
+        }: { userId: string } & (
+            | { draftSlugId: string }
+            | ({ draftId: string } & (
+                  | { projectId: number }
+                  | { projectSlug: string }
+              ))
+        )) => readDraft({ userId, target }),
+        // Existing UUID-based callers keep their strict response shapes.
+        create: async (params: Parameters<typeof createWithBookmark>[0]) =>
+            (await createWithBookmark(params)).draft,
+        duplicate: async (
+            params: Parameters<typeof duplicateWithBookmark>[0],
+        ) => (await duplicateWithBookmark(params)).draft,
+        async list(params: Parameters<typeof listWithBookmarks>[0]) {
+            const { drafts, nextCursor } = await listWithBookmarks(params);
+            return { drafts: drafts.map(({ draft }) => draft), nextCursor };
+        },
+        async get({
+            userId,
+            request,
+        }: AuthorizedRequest<z.infer<typeof Dto.conversationDraftRequest>>) {
+            const result = await readDraft({ userId, target: request });
+            if (result.kind !== "draft") throw draftNotFound();
+            return result.draft;
+        },
         save,
         discard,
+        discardGathering,
+        discardQv,
+        discardComparison,
         publish,
         listLinkedConversations,
         listLinkedGatheringResponses,

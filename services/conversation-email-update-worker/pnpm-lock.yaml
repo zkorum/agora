@@ -172,6 +172,9 @@ importers:
       '@aws-sdk/client-sesv2':
         specifier: ^3.1024.0
         version: 3.1111.0
+      '@valkey/valkey-glide':
+        specifier: ^2.3.1
+        version: 2.5.1
       dotenv:
         specifier: ^17.4.1
         version: 17.4.2
@@ -218,9 +221,6 @@ importers:
       '@types/sanitize-html':
         specifier: ^2.16.1
         version: 2.16.1
-      '@valkey/valkey-glide':
-        specifier: ^2.3.1
-        version: 2.5.1
       '@vitejs/plugin-vue':
         specifier: ^6.0.8
         version: 6.0.8(vite@8.3.4(@types/node@25.9.5)(esbuild@0.28.2)(tsx@4.23.12))(vue@3.5.42(typescript@5.9.3))

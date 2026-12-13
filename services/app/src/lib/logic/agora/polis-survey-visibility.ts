@@ -5,7 +5,7 @@ import type { SurveyAnalysisQuestion } from "./survey-analysis.js";
 type Visibility = "hidden" | "protect-small-counts" | "full";
 export type SurveyVisibility = (question: SurveyAnalysisQuestion) => Visibility;
 
-/** Match historical choices by ordered labels: the demo frame has no option IDs. */
+/** Match historical choices by ordered labels: the analysis frame has no option IDs. */
 export function participantSurveyVisibility(
   questions: readonly ProjectSurveyQuestion[],
 ): SurveyVisibility {

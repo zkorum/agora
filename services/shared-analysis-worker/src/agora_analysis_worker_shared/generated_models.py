@@ -492,15 +492,6 @@ class AnalysisSurveyChoiceCapture(Base):
     baseline_input_snapshot_id: Mapped[int] = mapped_column(Integer)
 
 
-class AnalysisSurveyChoice(Base):
-    __tablename__ = "analysis_survey_choice"
-
-    survey_aggregate_snapshot_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    participant_index: Mapped[int] = mapped_column(Integer, primary_key=True)
-    question_slug_id: Mapped[str] = mapped_column(String(8), primary_key=True)
-    option_slug_ids: Mapped[list[str]] = mapped_column(ARRAY(Text).with_variant(JSON(), "sqlite"))
-
-
 class AnalysisWorkState(Base):
     __tablename__ = "analysis_work_state"
 
@@ -643,6 +634,7 @@ class Conversation(Base):
     gathering_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     prioritization_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pre_moderation_enabled_override: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     conversation_email_update_enabled_override: Mapped[bool | None] = mapped_column(
         Boolean,
         nullable=True,
@@ -666,6 +658,7 @@ class Conversation(Base):
         ),
     )
     is_indexed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    community_results_visibility: Mapped[str | None] = mapped_column(Text, nullable=True)
     participation_mode: Mapped[ParticipationMode] = mapped_column(
         SaEnum(
             ParticipationMode,
@@ -691,6 +684,14 @@ class Conversation(Base):
     vote_buffer_epoch: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
     vote_buffer_drained: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     closing_target_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    default_closed_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
+    closing_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
     closed_finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_edited: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     requires_event_ticket: Mapped[EventSlug | None] = mapped_column(
@@ -1105,6 +1106,7 @@ class OpinionModeration(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     opinion_id: Mapped[int] = mapped_column(Integer)
     author_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    site_decision: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     moderation_action: Mapped[OpinionModerationAction] = mapped_column(
         SaEnum(
             OpinionModerationAction,
@@ -1648,7 +1650,6 @@ class User(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     deletion_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    recoverable_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     purge_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     auth_restricted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     auth_restriction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

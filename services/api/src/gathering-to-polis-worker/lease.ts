@@ -166,6 +166,8 @@ export async function claimGeneration({
             sourceId: jobs.sourceId,
             requestedBy: jobs.requestedBy,
             attempts: jobs.attempts,
+            calls: jobs.calls,
+            reservedTokens: previouslyReservedTokens.mapWith(Number),
             reclaimed: next.reclaimed,
             queueWaitMs: next.queueWaitMs,
         });

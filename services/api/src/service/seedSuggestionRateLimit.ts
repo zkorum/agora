@@ -1,7 +1,11 @@
+import { httpErrors } from "@fastify/sensible";
 import type { Script } from "@valkey/valkey-glide";
 import { randomUUID } from "node:crypto";
+import type { BaseLogger } from "pino";
 import { z } from "zod";
+import { logApiError } from "@/logging/privacy.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
+import type { ValkeyRef } from "./valkeyRef.js";
 
 export type SeedSuggestionRateLimitOperation = "generate" | "record_acceptance";
 export const SEED_SUGGESTION_RATE_LIMIT_WINDOW_MS = 60_000;
@@ -98,4 +102,56 @@ export function createInMemorySeedSuggestionRateLimiter({
         return { isAllowed: true };
     };
     return { consume };
+}
+
+export function createSeedSuggestionLimitConsumer({
+    valkeyRef,
+    script,
+    fallback,
+    logger,
+}: {
+    valkeyRef: ValkeyRef;
+    script: Script;
+    fallback:
+        | Record<
+              SeedSuggestionRateLimitOperation,
+              ReturnType<typeof createInMemorySeedSuggestionRateLimiter>
+          >
+        | undefined;
+    logger: Pick<BaseLogger, "error" | "warn">;
+}) {
+    return async function consumeLimit({
+        userId,
+        operation,
+    }: {
+        userId: string;
+        operation: SeedSuggestionRateLimitOperation;
+    }): Promise<SeedSuggestionRateLimitResult> {
+        try {
+            if (valkeyRef.current !== undefined) {
+                return await consumeSeedSuggestionRateLimit({
+                    valkey: valkeyRef.current,
+                    script,
+                    userId,
+                    operation,
+                });
+            }
+            if (!fallback) {
+                throw new Error(
+                    "AI suggestion rate-limit store is unavailable",
+                );
+            }
+            return fallback[operation].consume(userId);
+        } catch (error) {
+            logApiError({
+                logger,
+                level: "error",
+                event: { event: "application_error" },
+                error,
+            });
+            throw httpErrors.serviceUnavailable(
+                "AI suggestions are temporarily unavailable",
+            );
+        }
+    };
 }

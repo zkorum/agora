@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { OrganizationDirectoryRows } from "#lib/api/organization-pages.js";
   import * as m from "#lib/paraglide/messages.js";
   import { exploreOrganizationHref } from "$logic/agora/participant-paths.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
@@ -7,7 +8,7 @@
   import CollectionTable from "$ui/shared/collection-table.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
-  import type { ExploreOrganizationRow } from "./explore-directory.js";
+  import AbuseMenu from "./abuse-menu.svelte";
   import OrganizationTile from "./organization-tile.svelte";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
 
@@ -15,7 +16,7 @@
     organizations,
     layout,
   }: {
-    organizations: readonly ExploreOrganizationRow[];
+    organizations: OrganizationDirectoryRows;
     layout: "grid" | "list";
   } = $props();
 </script>
@@ -28,30 +29,58 @@
       { label: m.explore_public_projects() },
     ]}
   >
-    {#each organizations as org (org.organizationSlug)}
+    {#each organizations as org (org.organizationSlugId)}
       <tr>
         <td>
           <CollectionPrimaryLink
-            href={exploreOrganizationHref(org.organizationSlug)}
+            href={exploreOrganizationHref(org.organizationHandle)}
           >
-            <ParticipantCreditMark credit={org} size="compact" />
-            <bdi>{org.name}</bdi>
+            <ParticipantCreditMark
+              credit={{ name: org.displayName, image: org.imageUrl }}
+              size="compact"
+            />
+            <bdi>{org.displayName}</bdi>
           </CollectionPrimaryLink>
         </td>
-        <td class="tabular-nums">{formatExactAmount(org.projects.length)}</td>
+        <td class="tabular-nums"
+          >{formatExactAmount(org.projectCount)}
+          <AbuseMenu
+            target={{
+              kind: "organization",
+              organizationSlugId: org.organizationSlugId,
+              organizationHandle: org.organizationHandle,
+              field: "other",
+            }}
+            displayedText={org.displayName}
+          />
+        </td>
       </tr>
     {/each}
   </CollectionTable>
 {:else}
   <ul class={collectionGrid}>
-    {#each organizations as org (org.organizationSlug)}
+    {#each organizations as org (org.organizationSlugId)}
       <OrganizationTile
-        href={exploreOrganizationHref(org.organizationSlug)}
-        name={org.name}
-        about={org.about}
+        href={exploreOrganizationHref(org.organizationHandle)}
+        name={org.displayName}
+        about={org.description}
       >
+        {#snippet actions()}
+          <AbuseMenu
+            target={{
+              kind: "organization",
+              organizationSlugId: org.organizationSlugId,
+              organizationHandle: org.organizationHandle,
+              field: "other",
+            }}
+            displayedText={[org.displayName, org.description].join("\n")}
+          />
+        {/snippet}
         {#snippet mark()}
-          <ParticipantCreditMark credit={org} size="tile" />
+          <ParticipantCreditMark
+            credit={{ name: org.displayName, image: org.imageUrl }}
+            size="tile"
+          />
         {/snippet}
         {#snippet footer()}
           <Icon name="folder" size={16} />
@@ -59,7 +88,7 @@
             >{m.explore_public_projects()}</span
           >
           <bdi class="ms-auto font-semibold tabular-nums"
-            >{formatExactAmount(org.projects.length)}</bdi
+            >{formatExactAmount(org.projectCount)}</bdi
           >
         {/snippet}
       </OrganizationTile>

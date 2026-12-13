@@ -29,13 +29,13 @@ describe("recipient action capabilities", () => {
                 {
                     url: result.actions.manageUrl,
                     action: "manage_preferences",
-                    days: 90,
+                    days: 365,
                     path: "preferences",
                 },
                 {
                     url: result.actions.reportUrl,
                     action: "report",
-                    days: 90,
+                    days: 365,
                     path: "report",
                 },
             ];
@@ -95,7 +95,7 @@ describe("recipient action capabilities", () => {
                 {
                     action: "report",
                     tokenHash: createHash("sha256").update(raw).digest("hex"),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
             ]);
         },

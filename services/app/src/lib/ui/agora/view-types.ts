@@ -1,5 +1,4 @@
 import type { RadioGroup } from "bits-ui";
-import type { CountryCode } from "libphonenumber-js/min";
 import type { Snippet } from "svelte";
 
 import type { ContentAuthor } from "$logic/agora/content-author.js";
@@ -9,13 +8,12 @@ import type {
   LinkedSourceAtPublish,
 } from "$logic/agora/linked-conversation.js";
 import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-import type { WorkspaceProject } from "$logic/agora/project-creation.js";
-import type { SignInPhone } from "$logic/agora/sign-in-phone.js";
 import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js";
 import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 import type { IconName } from "$ui/shared/view-types.js";
 
-export type ConversationMetric = "participants" | "votes" | "comparisons";
+export type ConversationMetric =
+  "participants" | "votes" | "comparisons" | "responses";
 export type CloseActionMenu = (afterClose?: () => void) => void;
 
 export interface ConversationMethodPanelProps<Value extends string> {
@@ -49,7 +47,7 @@ export interface ParticipationCompletion {
 }
 
 export type ParticipationFooterAction =
-  | { kind: "submit"; label: string; disabled: boolean }
+  | { kind: "submit"; label: string; disabled: boolean; loading?: boolean }
   | {
       kind: "button";
       label: string;
@@ -77,7 +75,7 @@ export interface ProjectView {
   description: string;
   organization: string;
   coverImageSrc?: string;
-  directoryVisibility?: WorkspaceProject["directoryVisibility"];
+  directoryVisibility?: "listed" | "unlisted";
   conversationCount: number;
   participantCount?: number;
 }
@@ -108,23 +106,35 @@ export interface OpinionReviewAction {
 
 export type ParticipantOpinionMenuItem =
   | { kind: "copy"; link: string }
-  | { kind: "report" | "edit" | "delete"; open: (opener: HTMLElement) => void };
+  | {
+      kind: "report" | "reportAccount" | "edit" | "delete" | "withdraw";
+      label?: string;
+      open: (opener: HTMLElement) => void;
+    };
 
 export interface QvAllocationView {
   id: string;
   content: string;
-  text: string;
   votes: number;
   squarePercent: number;
   fewerDisabled: boolean;
   moreDisabled: boolean;
 }
 
+export type QvItemReading = Snippet<
+  [
+    id: string,
+    render: Snippet<[content: string, translation: Snippet, actions: Snippet]>,
+  ]
+>;
+
+export type ReadQvItem = (id: string, reading: Snippet) => void;
+
 export type WorkspaceNavigationIcon = "folder" | "history" | "explore" | "bell";
 export type WorkspaceNavigationId =
   "projects" | "history" | "explore" | "notifications";
 export type WorkspaceActive =
-  "home" | "organizations" | WorkspaceNavigationId | { projectSlug: string };
+  "home" | "organizations" | WorkspaceNavigationId | { projectHref: string };
 export type WorkspaceDestination =
   | { kind: "link"; href: string }
   | { kind: "action"; onselect: () => void }
@@ -137,16 +147,14 @@ export interface AccountActions {
 }
 export interface WorkspaceUser {
   userId: string;
+  isGuest?: boolean;
   username: string | undefined;
   email?: string;
   maskedPhone?: string;
+  readContacts?: (
+    signal: AbortSignal,
+  ) => Promise<Pick<WorkspaceUser, "email" | "maskedPhone">>;
   spokenLanguages?: SpokenLanguagePreferences;
-  previewActions?: {
-    phoneCountries: readonly CountryCode[];
-    changeUsername: (username: string) => "saved" | "invalid" | "taken";
-    addEmail: (email: string) => boolean;
-    addPhone: (phone: SignInPhone) => boolean;
-  };
   retryUsername?: () => void;
 }
 
@@ -160,20 +168,22 @@ export interface WorkspaceNavigationItem {
 }
 
 export interface WorkspaceProjectLink {
-  projectSlug: string;
+  value: string;
   label: string;
   href: string | undefined;
 }
 
 export interface WorkspaceLoginTarget {
   opener: HTMLElement;
+  returnTo?: "organizations" | "current";
+  resumeSubscription?: boolean;
   // The mobile drawer must release focus before presenting a dialog or toast.
   afterCheck?: (present: (opener: HTMLElement) => void) => void;
 }
 
 export interface WorkspaceAccountControls {
   account?: WorkspaceUser;
-  accountStatus?: Snippet<[compact: boolean]>;
+  accountStatus?: "checking" | Snippet<[compact: boolean]>;
   accountActions?: AccountActions;
   loadingLoginButton?: HTMLElement;
   onlogin?: (target: WorkspaceLoginTarget) => void;
@@ -185,7 +195,7 @@ export interface WorkspaceNavigationProps extends WorkspaceAccountControls {
   active: WorkspaceActive;
   dir: "ltr" | "rtl";
   projects?: readonly WorkspaceProjectLink[];
-  oncreateproject?: () => void;
+  oncreateproject?: (opener: HTMLElement) => void;
 }
 
 export interface AppShellProps extends WorkspaceNavigationProps {
@@ -224,6 +234,7 @@ export interface ChoiceItem {
   value: string;
   content: string;
   label: string;
+  translation?: Snippet;
 }
 
 export type ReadChoice = (input: {
@@ -249,6 +260,7 @@ export interface ChoiceGroupProps {
 export interface NotificationItemProps {
   title: string;
   href?: string;
+  dialog?: { row: string; open: (trigger: HTMLElement) => void };
   leading: IconName | { username: string };
   excerpt?: string;
   detail?: string;
@@ -259,6 +271,7 @@ export interface NotificationItemProps {
 export interface ContentCardProps {
   author: ContentAuthor;
   fields: readonly AnsweredGatheringField[];
+  translation?: Snippet;
   position: { current: number; total: number };
   onread: (opener: HTMLElement) => void;
 }
@@ -268,6 +281,7 @@ export interface OpinionVoteControlsProps {
   selected: OpinionVoteChoice | undefined;
   onvote: ((choice: OpinionVoteChoice) => void) | undefined;
   disabled?: boolean;
+  locked?: boolean;
 }
 
 export interface OpinionCardProps extends Omit<

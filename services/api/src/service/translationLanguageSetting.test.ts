@@ -109,7 +109,7 @@ describe("translation target language policy", () => {
         });
     });
 
-    it("derives premium settings from project manual targets only", () => {
+    it("derives manual settings from project targets only", () => {
         const setting = getManualMultilingualSettingsFromProjectLanguageSettings({
             languageSettings: {
                 dynamicTranslationEnabled: false,
@@ -124,7 +124,7 @@ describe("translation target language policy", () => {
         });
     });
 
-    it("does not count project default language as a manual premium language", () => {
+    it("does not count the project default language as a manual target", () => {
         const setting = getManualMultilingualSettingsFromProjectLanguageSettings({
             languageSettings: {
                 dynamicTranslationEnabled: false,

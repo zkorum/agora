@@ -5,22 +5,28 @@
     :close-callback="handleDismiss"
   >
     <ErrorRetryBlock
-      v-if="participationStatus.status === 'unavailable'"
+      v-if="pendingCheck !== undefined"
+      compact
+      :title="t('emailUpdateConfirmationError')"
+      :retry-label="t('retryLabel')"
+      @retry="handleContinue"
+    />
+    <ErrorRetryBlock
+      v-else-if="participationStatus.status === 'unavailable'"
       compact
       :title="t('emailUpdateSummaryLoadError')"
       :retry-label="t('retryLabel')"
       @retry="statusQuery.refetch()"
     />
     <ConversationEmailUpdateOnboardingStep
+      v-else
       v-model:conversation-updates-checked="conversationUpdatesChecked"
       :title="t('emailUpdateTitle')"
       :description="t('emailUpdateDescription')"
-      :continue-without-saving-label="continueWithoutSavingLabel"
       :show-conversation-updates-preference="onboardingAction !== undefined"
       :scope-kind="conversationUpdateScopeKind"
       :is-saving="isBusy"
       @continue="handleContinue"
-      @continue-without-saving="continueWithoutSaving"
     />
   </ConversationOnboardingLayout>
 </template>
@@ -33,16 +39,15 @@ import { useConversationOnboardingExit } from "src/composables/conversation/useC
 import { useConversationOnboardingRoute } from "src/composables/conversation/useConversationOnboardingRoute";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import ConversationOnboardingLayout from "src/layouts/ConversationOnboardingLayout.vue";
-import type { ConversationOnboardingPreferenceSaveResponse } from "src/shared/types/dto";
+import type { ConversationOnboardingPreferenceSaveRequest } from "src/shared/types/dto";
 import { useAuthenticationStore } from "src/stores/authentication";
-import { useConversationOnboardingStore } from "src/stores/conversationOnboarding";
 import { useInvalidateParticipationAfterPreference } from "src/utils/api/conversationUpdates/useConversationEmailUpdateQueries";
 import { useParticipationStatusQuery } from "src/utils/api/participation/useParticipationStatusQuery";
 import { useSaveOnboardingPreference } from "src/utils/api/participation/useSaveOnboardingPreference";
 import { getConversationSurveyVerifyPath } from "src/utils/survey/navigation";
 import type { DismissalController } from "src/utils/ui/dismissalController";
 import { useNotify } from "src/utils/ui/notify";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import { conversationEmailUpdateOnboardingTranslations } from "./complete.i18n";
@@ -54,7 +59,6 @@ const { t: tResume } = useComponentI18n(
   emailUpdateResumeNotificationTranslations
 );
 const { exitToConversation } = useConversationOnboardingExit();
-const onboarding = useConversationOnboardingStore();
 const auth = useAuthenticationStore();
 const {
   route,
@@ -63,13 +67,13 @@ const {
 } = useConversationOnboardingRoute();
 const statusQuery = useParticipationStatusQuery(conversationSlugId);
 const { participationStatus } = statusQuery;
-const { savePreference } = useSaveOnboardingPreference();
+const { savePreference, checkPreference } = useSaveOnboardingPreference();
 const invalidateOtherParticipation =
   useInvalidateParticipationAfterPreference();
 const { showNotifyMessage } = useNotify();
 const conversationUpdatesChecked = ref(true);
 const isSaving = ref(false);
-const canSkipAfterFailure = ref(false);
+const pendingCheck = ref<ConversationOnboardingPreferenceSaveRequest>();
 const onboardingAction = computed(() => {
   const status = participationStatus.value;
   return status.status === "onboarding_required" &&
@@ -84,12 +88,6 @@ const conversationUpdateScopeKind = computed(() =>
 );
 const isBusy = computed(
   () => isSaving.value || participationStatus.value.status === "checking"
-);
-const continueWithoutSavingLabel = computed(() =>
-  participationStatus.value.status === "unavailable" ||
-  canSkipAfterFailure.value
-    ? t("continueWithoutSavingLabel")
-    : undefined
 );
 
 const onboardingActionKey = computed(() => {
@@ -108,9 +106,9 @@ const onboardingActionKey = computed(() => {
 watch(
   onboardingActionKey,
   () => {
+    pendingCheck.value = undefined;
     conversationUpdatesChecked.value =
       onboardingAction.value?.initialEnabled ?? true;
-    canSkipAfterFailure.value = false;
   },
   { immediate: true }
 );
@@ -133,51 +131,70 @@ async function handleContinue(): Promise<void> {
   }
   const originatingPath = route.fullPath;
   const originatingSlugId = conversationSlugId.value;
+  const originatingUserId = auth.userId;
+  const originatingAction = onboardingActionKey.value;
+  const request: ConversationOnboardingPreferenceSaveRequest =
+    pendingCheck.value ??
+    (action.operation === "set_project_preference"
+      ? {
+          operation: action.operation,
+          projectSlug: action.projectSlug,
+          conversationSlugId: action.conversationSlugId,
+          enabled: conversationUpdatesChecked.value,
+        }
+      : {
+          operation: action.operation,
+          conversationSlugId: action.conversationSlugId,
+          enabled: conversationUpdatesChecked.value,
+        });
   isSaving.value = true;
   try {
-    let response: ConversationOnboardingPreferenceSaveResponse | undefined;
-    try {
-      response = await savePreference(
-        action.operation === "set_project_preference"
-          ? {
-              operation: action.operation,
-              projectSlug: action.projectSlug,
-              conversationSlugId: action.conversationSlugId,
-              enabled: conversationUpdatesChecked.value,
-            }
-          : {
-              operation: action.operation,
-              conversationSlugId: action.conversationSlugId,
-              enabled: conversationUpdatesChecked.value,
-            }
-      );
-    } catch {
-      if (route.fullPath !== originatingPath) return;
-      canSkipAfterFailure.value = true;
-      showNotifyMessage({
-        message: t("emailUpdatePreferenceSaveError"),
-        force: true,
-      });
-      return;
-    }
+    const response =
+      pendingCheck.value === undefined
+        ? await savePreference(request)
+        : await checkPreference(request);
     if (response === undefined) return;
-    if (!response.success) {
+    if (response === "unconfirmed") {
+      if (
+        route.fullPath === originatingPath &&
+        onboardingActionKey.value === originatingAction
+      )
+        pendingCheck.value = request;
+      return;
+    }
+    pendingCheck.value = undefined;
+    if (
+      response === "not_saved" ||
+      (response !== "confirmed" && !response.success)
+    ) {
       if (route.fullPath !== originatingPath) return;
-      canSkipAfterFailure.value = true;
+      // A concurrent preference or disabled updates can retire this step.
+      const refreshed = await statusQuery.refetch();
+      if (
+        route.fullPath !== originatingPath ||
+        auth.userId !== originatingUserId
+      )
+        return;
+      if (!refreshed.isError && onboardingAction.value === undefined) {
+        await advance();
+        return;
+      }
       showNotifyMessage({
         message: t("emailUpdatePreferenceSaveError"),
         force: true,
       });
       return;
     }
+    const result = response === "confirmed" ? undefined : response.result;
     invalidateOtherParticipation({
-      result: response.result,
+      result,
       preserveConversationSlugId: originatingSlugId,
     });
     if (route.fullPath !== originatingPath) return;
     if (
-      response.result.operation !== "set_global_pause" &&
-      response.result.globalResumed
+      result !== undefined &&
+      result.operation !== "set_global_pause" &&
+      result.globalResumed
     ) {
       showNotifyMessage({
         message: tResume("preferenceSavedAndGlobalResumed"),
@@ -188,13 +205,6 @@ async function handleContinue(): Promise<void> {
   } finally {
     isSaving.value = false;
   }
-}
-
-async function continueWithoutSaving(): Promise<void> {
-  if (isSaving.value) return;
-  onboarding.markEmailUpdateConsentSkipped();
-  await nextTick();
-  await advance();
 }
 
 async function handleDismiss(): Promise<void> {

@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import { gatheringToPolisGenerationProviders } from "@/shared/gatheringToPolisGeneration.js";
 import { ZodSupportedSpokenLanguageCodes } from "@/shared/languages.js";
+import { TURNSTILE_CHALLENGE_REQUIRED } from "@/shared/types/turnstile.js";
 
 export const generationColumns = {
     id: jobs.id,
@@ -39,6 +40,16 @@ export const withinGenerationLifetime = gte(
     jobs.createdAt,
     sql`clock_timestamp() - interval '24 hours'`,
 );
+// The linked review offers a retry only while the same conditional update
+// could requeue this job. The write still rechecks the draft and source.
+export const retryableGeneration = and(
+    eq(jobs.status, "failed"),
+    isNotNull(jobs.context),
+    lt(jobs.calls, generationLimits.calls),
+    lt(previouslyReservedTokens, generationLimits.reservedTokens),
+    lt(jobs.attempts, generationLimits.attempts),
+    withinGenerationLifetime,
+) ?? sql`false`;
 export const generationContext = z.strictObject({
     protocol: z.literal(1),
     provider: z.enum(gatheringToPolisGenerationProviders),
@@ -85,8 +96,17 @@ export async function retireGatheringToPolisGeneration(
     if (retired) await clearGenerationEvidence(tx, retired.id);
 }
 
+function requireGenerationVerification(verified: boolean) {
+    if (!verified)
+        throw httpErrors.createError(
+            TURNSTILE_CHALLENGE_REQUIRED,
+            "Mapping generation verification required",
+        );
+}
+
 export async function enqueueGatheringToPolisGeneration({
     tx,
+    generationVerified,
     draftId,
     projectId,
     userId,
@@ -94,6 +114,7 @@ export async function enqueueGatheringToPolisGeneration({
     context,
 }: {
     tx: PostgresTransaction;
+    generationVerified: boolean;
     draftId: string;
     projectId: number;
     userId: string;
@@ -109,6 +130,7 @@ export async function enqueueGatheringToPolisGeneration({
         (await tx.$count(jobs, and(eq(jobs.projectId, projectId), today))) >= 60
     )
         throw httpErrors.tooManyRequests("Mapping generation budget exhausted");
+    requireGenerationVerification(generationVerified);
     const job = (
         await tx
             .insert(jobs)
@@ -129,10 +151,12 @@ export async function enqueueGatheringToPolisGeneration({
 
 export async function retryFailedGatheringToPolisGeneration({
     tx,
+    generationVerified,
     draftId,
     generationId,
 }: {
     tx: PostgresTransaction;
+    generationVerified: boolean;
     draftId: string;
     generationId: string;
 }) {
@@ -149,20 +173,17 @@ export async function retryFailedGatheringToPolisGeneration({
                 and(
                     activeGeneration(draftId),
                     eq(jobs.id, generationId),
-                    eq(jobs.status, "failed"),
-                    isNotNull(jobs.context),
-                    lt(jobs.calls, generationLimits.calls),
-                    lt(
-                        previouslyReservedTokens,
-                        generationLimits.reservedTokens,
-                    ),
-                    lt(jobs.attempts, generationLimits.attempts),
-                    withinGenerationLifetime,
+                    retryableGeneration,
                 ),
             )
             .returning(generationColumns)
     ).at(0);
-    if (job) return generationSummary(job);
+    if (job) {
+        // A 428 rolls the conditional update back. Joining an existing job
+        // below must not consume a challenge or restart the worker.
+        requireGenerationVerification(generationVerified);
+        return generationSummary(job);
+    }
     // A concurrent retry (or one whose reply was lost) may already have queued
     // this generation. The caller holds the draft lock and checked its revision.
     const existing = (

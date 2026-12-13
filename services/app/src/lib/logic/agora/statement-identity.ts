@@ -4,7 +4,7 @@ import type { ContentAuthor } from "./content-author.js";
 
 /** Anonymous/guest labels are not usernames and must not seed a personal avatar. */
 export type StatementParticipant =
-  | { readonly username: string }
+  | { readonly username: string; readonly mine?: boolean }
   | { readonly label: "anonymous" | "guest" | "you" };
 
 export interface SubmittedStatementIdentity {
@@ -25,7 +25,10 @@ export function submittedStatementAuthor({
 }: SubmittedStatementIdentity): ContentAuthor & { timestamp: number } {
   return {
     ...("username" in participant
-      ? { username: participant.username }
+      ? {
+          username: participant.username,
+          name: participant.mine ? participantLabels.you() : undefined,
+        }
       : { name: participantLabels[participant.label]() }),
     timestamp: createdAt,
   };
@@ -33,14 +36,14 @@ export function submittedStatementAuthor({
 
 export type StatementIdentity =
   | SubmittedStatementIdentity
+  | { readonly kind: "deleted-account" }
+  | { readonly kind: "redacted" }
   | {
       /** Historical linked publications retain activity-level credit only:
        * an individual configured statement can have unknown provenance. */
       readonly kind: "seed" | "linked" | "configured";
+      readonly createdAt?: number;
       /** A published comparison can explicitly credit a configured item.
        * Its public metadata need not include an individual creation date. */
-      readonly credit?: Pick<
-        Extract<ContentAuthor, { username: string }>,
-        "username" | "timestamp"
-      >;
+      readonly credit?: ContentAuthor;
     };

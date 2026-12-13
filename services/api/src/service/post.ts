@@ -1,6 +1,6 @@
 // Interact with a conversation (= post)
 import { getEffectiveConversationParticipationModeWithProjectLookup } from "./conversationParticipationMode.js";
-import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
+import { feedConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
 import {
@@ -29,7 +29,6 @@ import type {
     CreateNewConversationResponse,
     OpenConversationResponse,
 } from "@/shared/types/dto.js";
-import { toUnionUndefined } from "@/shared/shared.js";
 import { postNewOpinion } from "./comment.js";
 import {
     createRankingItems,
@@ -310,7 +309,6 @@ export async function createNewPost({
               })
             : normalizeConversationMultilingualSettings({
                   multilingualSettings: multilingualSetting,
-                  canUseDynamicTranslation: true,
               });
     const targetLanguagePolicy =
         inheritedProjectLanguageSettings !== undefined
@@ -811,59 +809,24 @@ export async function fetchPostBySlugId({
     };
 }
 
-interface DeletePostBySlugIdProps {
-    db: PostgresDatabase;
-    conversationSlugId: string;
-    userId: string;
+export async function retirePublishedConversation({
+    tx, conversationId,
+}: { tx: PostgresTransaction; conversationId: number }): Promise<void> {
+    await tx.update(conversationTable)
+        .set({ currentContentId: null, deletedAt: sql`clock_timestamp()` })
+        .where(eq(conversationTable.id, conversationId));
+    await tx.update(opinionTable)
+        .set({
+            currentContentId: null,
+            deletedAt: sql`coalesce(${opinionTable.deletedAt}, clock_timestamp())`,
+        })
+        .where(eq(opinionTable.conversationId, conversationId));
+    await queueSourceInvalidationEvent(tx);
 }
 
-export async function deletePostBySlugId({
-    db,
-    conversationSlugId,
-}: DeletePostBySlugIdProps): Promise<void> {
-    const conversationId = await db.transaction(async (tx) => {
-        const conversationRows = await tx
-            .select({
-                conversationId: conversationTable.id,
-                projectId: conversationTable.projectId,
-                currentContentId: conversationTable.currentContentId,
-            })
-            .from(conversationTable)
-            .where(eq(conversationTable.slugId, conversationSlugId))
-            .limit(1);
-
-        if (conversationRows.length === 0) {
-            throw httpErrors.notFound("Conversation not found");
-        }
-
-        const conversation = conversationRows[0];
-        if (conversation.currentContentId === null) {
-            throw httpErrors.notFound("Conversation not found");
-        }
-
-        await tx
-            .update(conversationTable)
-            .set({
-                currentContentId: null,
-                deletedAt: sql`clock_timestamp()`,
-            })
-            .where(eq(conversationTable.id, conversation.conversationId));
-
-        // Mark all of the opinions as deleted
-        await tx
-            .update(opinionTable)
-            .set({
-                currentContentId: null,
-                deletedAt: sql`coalesce(${opinionTable.deletedAt}, clock_timestamp())`,
-            })
-            .where(
-                eq(opinionTable.conversationId, conversation.conversationId),
-            );
-
-        await queueSourceInvalidationEvent(tx);
-        return conversation.conversationId;
-    });
-
+export async function cleanupRemovedConversationExports({
+    db, conversationId,
+}: { db: PostgresDatabase; conversationId: number }): Promise<void> {
     // Delete all conversation exports after the transaction completes
     // This is done outside the transaction to prevent S3 failures from blocking conversation deletion
     try {
@@ -907,7 +870,7 @@ export async function closeConversation({
     return { success: true };
 }
 
-async function closeConversationInTransaction({
+export async function closeConversationInTransaction({
     tx,
     conversationSlugId,
 }: {
@@ -931,6 +894,10 @@ async function closeConversationInTransaction({
             isClosed: true,
             closedFinalizedAt: null,
             voteBufferDrained: ne(conversationTable.conversationType, "polis"),
+            closingAnalysisUsesLiveInputs: and(
+                eq(conversationTable.conversationType, "polis"),
+                eq(conversationTable.defaultClosedAnalysisUsesLiveInputs, true),
+            ),
         })
         .where(
             and(
@@ -942,7 +909,7 @@ async function closeConversationInTransaction({
         )
         .returning({
             id: conversationTable.id,
-            isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
+            isIndexed: feedConversationIndexingWithProjectLookup(tx),
             participationMode:
                 getEffectiveConversationParticipationModeWithProjectLookup(tx),
         });
@@ -1025,7 +992,7 @@ async function closeConversationInTransaction({
     };
 }
 
-async function finishConversationClose({
+export async function finishConversationClose({
     transitioned,
     voteBuffer,
     valkey,
@@ -1081,6 +1048,7 @@ export async function openConversation({
             .set({
                 isClosed: false,
                 closingTargetRevision: null,
+                closingAnalysisUsesLiveInputs: false,
                 closedFinalizedAt: null,
                 voteBufferEpoch: epoch,
                 voteBufferDrained: true,
@@ -1094,7 +1062,7 @@ export async function openConversation({
             )
             .returning({
                 id: conversationTable.id,
-                isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
+                isIndexed: feedConversationIndexingWithProjectLookup(tx),
                 participationMode:
                     getEffectiveConversationParticipationModeWithProjectLookup(
                         tx,
@@ -1168,34 +1136,4 @@ export async function openConversation({
     }
 
     return { success: true };
-}
-
-export async function getConversationContent({
-    db,
-    conversationId,
-}: {
-    db: PostgresDatabase;
-    conversationId: number;
-}): Promise<{ conversationTitle: string; conversationBody?: string }> {
-    const results = await db
-        .select({
-            conversationTitle: conversationContentTable.title,
-            conversationBody: conversationContentTable.body,
-        })
-        .from(conversationTable)
-        .innerJoin(
-            conversationContentTable,
-            eq(conversationContentTable.id, conversationTable.currentContentId),
-        )
-        .where(eq(conversationTable.id, conversationId));
-    if (results.length === 0) {
-        throw httpErrors.notFound(
-            `Conversation id ${String(conversationId)} cannot be found`,
-        );
-    }
-    const { conversationBody, conversationTitle } = results[0];
-    return {
-        conversationTitle,
-        conversationBody: toUnionUndefined(conversationBody),
-    };
 }

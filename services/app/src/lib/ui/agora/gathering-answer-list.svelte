@@ -1,12 +1,15 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import type { AnsweredGatheringField } from "$logic/agora/gathering-format.js";
+  import HighlightedText from "$ui/shared/highlighted-text.svelte";
 
   let {
     fields,
+    search,
     compact = false,
   }: {
     fields: readonly AnsweredGatheringField[];
+    search?: string;
     compact?: boolean;
   } = $props();
 </script>
@@ -35,7 +38,7 @@
             "wrap-anywhere whitespace-pre-wrap text-ink-dark",
             compact ? "mt-0.5 text-base/6" : "mt-1 text-base/relaxed",
             compact && (fields.length === 1 ? "line-clamp-4" : "line-clamp-2"),
-          ]}>{field.value}</dd
+          ]}><HighlightedText text={field.value} {search} /></dd
         >
       </div>
     {/each}

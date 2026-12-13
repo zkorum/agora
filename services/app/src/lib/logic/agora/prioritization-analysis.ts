@@ -2,24 +2,12 @@ import type { PluralCoverage } from "../../../../../shared/src/types/pluralCover
 import type { RankingMode } from "../../../../../shared/src/types/zod.js";
 import type { RankingConfig, RankingSource } from "./plural-voting.js";
 import type { MappingGroupSolution } from "./polis-analysis.js";
-import type { PrioritizationMethod } from "./prioritization-method.js";
 import type { QvAllocationRow } from "./qv-allocation.js";
 import type { SurveyObservation } from "./survey-observations.js";
 
 export interface PrioritizationAnalysisItem {
   readonly id: string;
   readonly content: string;
-}
-
-/** A single item can receive QV votes, but cannot be compared with itself. */
-export function hasPrioritizationResultItems({
-  method,
-  itemCount,
-}: {
-  method: PrioritizationMethod;
-  itemCount: number;
-}): boolean {
-  return itemCount >= (method === "qv" ? 1 : 2);
 }
 
 export interface ComparisonRankingItem extends PrioritizationAnalysisItem {
@@ -124,7 +112,7 @@ export function uncalculatedQvRankingOptions(
   };
 }
 
-export function rankQvItems<Item extends Omit<QvAnalysisItem, "rank">>(
+function rankQvItems<Item extends Omit<QvAnalysisItem, "rank">>(
   items: readonly Item[],
 ): readonly (Item & { readonly rank: number })[] {
   const sorted = [...items].sort((a, b) => b.netUnits - a.netUnits);

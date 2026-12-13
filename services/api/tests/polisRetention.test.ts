@@ -4,18 +4,24 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { zstdCompressSync } from "node:zlib";
 import { pushSchema } from "drizzle-kit/api-postgres";
-import { desc, eq, getTableName, is, sql } from "drizzle-orm";
+import { and, desc, eq, getTableName, is, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { PgTable, withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
 import pino from "pino";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
+import { createTestPostgres } from "./testPostgres.js";
+import {
+    seedOpinion,
+    seedAnalysisSnapshot,
+    seedOpinionGroupSpecs,
+} from "./fixtures/analysisSnapshot.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/shared-backend/schema.js";
 import {
     getClosedVoteWithdrawalStatus,
+    readClosedVoteWithdrawalOutcome,
     withdrawClosedVotes,
 } from "../src/service/closedVoteWithdrawal.js";
 import { zodSSEConversationAnalysisUpdatedData } from "../src/shared/types/sse.js";
@@ -41,27 +47,22 @@ function first<T>(rows: T[]): T {
     return row;
 }
 
+function splitRow<T extends { id: number }>({ id, ...values }: T) {
+    return { id, values };
+}
+
 describe("complete retained Polis evidence contracts", () => {
-    let container: StartedTestContainer | undefined;
-    let client: postgres.Sql | undefined;
+    const pg = createTestPostgres("polis_retention");
+    const log = pino({ enabled: false });
+    let dsn: string;
+    let client: postgres.Sql;
     let db: PostgresJsDatabase;
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "polis_retention",
-            })
-            .withExposedPorts(5432)
-            .start();
-        const connection = {
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            user: "postgres",
-            password: "postgres",
-            database: "polis_retention",
-        };
-        client = postgres({ ...connection, onnotice: () => undefined });
+        const { client: sqlClient, connection } = await pg.start({
+            onnotice: () => undefined,
+        });
+        client = sqlClient;
+        dsn = `postgresql+psycopg://postgres:postgres@${connection.host}:${String(connection.port)}/${connection.database}`;
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
@@ -75,6 +76,7 @@ describe("complete retained Polis evidence contracts", () => {
             for (const source of [
                 "../scripts/prepare-polis-retention-contract.sql",
                 "../scripts/prepare-retained-participant-eligibility-contract.sql",
+                "../database/flyway/V0120.8__bind_survey_choices_to_captured_inputs.sql",
             ]) {
                 await tx.execute(
                     sql.raw(
@@ -91,15 +93,11 @@ describe("complete retained Polis evidence contracts", () => {
         const tables = Object.values(schema)
             .filter((value) => is(value, PgTable))
             .map((table) => `"${getTableName(table)}"`);
-        if (client === undefined) throw new Error("Missing test database");
         await client.unsafe(
             `TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`,
         );
     });
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    });
+    afterAll(pg.stop);
 
     async function runPython({
         script,
@@ -108,20 +106,18 @@ describe("complete retained Polis evidence contracts", () => {
         script: string;
         env?: NodeJS.ProcessEnv;
     }) {
-        if (container === undefined)
-            throw new Error("Missing PostgreSQL container");
         await runFile("uv", ["run", "python", "-c", script], {
             cwd: new URL("../../shared-analysis-worker/", import.meta.url),
             env: {
                 ...process.env,
                 ...env,
-                AGORA_TEST_POSTGRES_DSN: `postgresql+psycopg://postgres:postgres@${container.getHost()}:${String(container.getMappedPort(5432))}/polis_retention`,
+                AGORA_TEST_POSTGRES_DSN: dsn,
             },
             timeout: 30_000,
         });
     }
 
-    async function seed({
+    async function seedComplete({
         sourceVoteCount = 2,
         sourceParticipantCount = 2,
     }: {
@@ -129,63 +125,46 @@ describe("complete retained Polis evidence contracts", () => {
         sourceParticipantCount?: number;
     } = {}) {
         const users = [randomUUID(), randomUUID()];
-        await db
-            .insert(schema.userTable)
-            .values(
-                users.map((id, index) => ({ id, username: `voter-${index}` })),
-            );
-        const project = first(
-            await db
-                .insert(schema.projectTable)
-                .values({
-                    slug: "retain",
-                    title: "Retention",
-                    directoryVisibility: "listed",
-                })
-                .returning(),
+        await db.insert(schema.userTable).values(
+            users.map((id, index) => ({
+                id,
+                username: `voter-${String(index)}`,
+            })),
         );
-        const config = first(
-            await db
-                .insert(schema.polisConversationConfigTable)
-                .values({})
-                .returning(),
-        );
-        const conversation = first(
-            await db
-                .insert(schema.conversationTable)
-                .values({
-                    slugId: "polis001",
-                    projectId: project.id,
-                    polisConfigId: config.id,
-                    conversationType: "polis",
-                })
-                .returning(),
-        );
+        const [project] = await db
+            .insert(schema.projectTable)
+            .values({
+                slug: "retain",
+                title: "Retention",
+                directoryVisibility: "listed",
+            })
+            .returning();
+        const [config] = await db
+            .insert(schema.polisConversationConfigTable)
+            .values({ analysisDataGeneration: 2 })
+            .returning();
+        const [conversation] = await db
+            .insert(schema.conversationTable)
+            .values({
+                slugId: "polis001",
+                projectId: project.id,
+                polisConfigId: config.id,
+                conversationType: "polis",
+            })
+            .returning();
         const complete = await capture({
             conversationId: conversation.id,
             participantCount: 2,
             opinionCount: 2,
             encodePayload: true,
         });
-        const effective = await capture({
-            conversationId: conversation.id,
-            participantCount: 1,
-            opinionCount: 1,
-        });
-        await db
-            .insert(schema.analysisInputParticipantEligibilityTable)
-            .values([
-                ...users.map((userId, participantIndex) => ({
-                    inputSnapshotId: complete.id,
-                    participantIndex,
-                    userId,
-                })),
-                {
-                    inputSnapshotId: effective.id,
-                    participantIndex: 0,
-                    userId: first(users.slice(1)),
-                },
-            ]);
+        await db.insert(schema.analysisInputParticipantEligibilityTable).values(
+            users.map((userId, participantIndex) => ({
+                inputSnapshotId: complete.id,
+                participantIndex,
+                userId,
+            })),
+        );
         await certify({
             inputId: complete.id,
             baselineId: complete.id,
@@ -194,13 +173,31 @@ describe("complete retained Polis evidence contracts", () => {
             sourceVoteCount,
             sourceParticipantCount,
         });
-        return {
-            conversation,
-            complete,
-            effective,
-            configId: config.id,
-            users,
+        return { conversation, complete, users };
+    }
+
+    async function seedProjection(counts?: Parameters<typeof seedComplete>[0]) {
+        const { conversation, complete, users } = await seedComplete(counts);
+        const effective = await capture({
+            conversationId: conversation.id,
+            participantCount: 1,
+            opinionCount: 1,
+        });
+        await db
+            .insert(schema.analysisInputParticipantEligibilityTable)
+            .values({
+                inputSnapshotId: effective.id,
+                participantIndex: 0,
+                userId: users[1],
+            });
+        const projection = {
+            inputId: effective.id,
+            baselineId: complete.id,
+            conversationId: conversation.id,
+            indices: [1],
+            ...counts,
         };
+        return { conversation, complete, effective, projection };
     }
 
     async function capture({
@@ -271,16 +268,14 @@ describe("complete retained Polis evidence contracts", () => {
     }
 
     async function closingFixture() {
-        const f = await seed();
-        const content = first(
-            await db
-                .insert(schema.conversationContentTable)
-                .values({
-                    conversationId: f.conversation.id,
-                    title: "Closing provenance",
-                })
-                .returning(),
-        );
+        const f = await seedComplete();
+        const [content] = await db
+            .insert(schema.conversationContentTable)
+            .values({
+                conversationId: f.conversation.id,
+                title: "Closing provenance",
+            })
+            .returning();
         const parent = first(
             await db
                 .update(schema.conversationTable)
@@ -293,67 +288,17 @@ describe("complete retained Polis evidence contracts", () => {
                 .where(eq(schema.conversationTable.id, f.conversation.id))
                 .returning(),
         );
-        const analysisSpec = first(
-            await db
-                .insert(schema.analysisSpecTable)
-                .values({ analysisFamily: "opinion_groups" })
-                .returning(),
-        );
-        const spec = first(
-            await db
-                .insert(schema.opinionGroupSpecTable)
-                .values({
-                    analysisSpecId: analysisSpec.id,
-                    key: "close-spec",
-                    version: 1,
-                    reducer: "pca",
-                    clusterer: "kmeans",
-                    selectionPolicy: "silhouette_size_balance",
-                    minClusterableParticipants: 2,
-                    minVotesPerParticipant: 1,
-                    maxGroupCount: 2,
-                })
-                .returning(),
-        );
-        const snapshot = first(
-            await db
-                .insert(schema.analysisSnapshotTable)
-                .values({
-                    conversationId: parent.id,
-                    dataGeneration: 2,
-                    inputSnapshotId: f.complete.id,
-                    computedAt: new Date(),
-                })
-                .returning(),
-        );
-        await db.insert(schema.analysisSnapshotResultTable).values({
-            conversationId: parent.id,
-            analysisSnapshotId: snapshot.id,
-            opinionGroupSpecId: spec.id,
-            outcome: "success",
+        const [spec] = await seedOpinionGroupSpecs({
+            db,
+            keys: ["close-spec"],
         });
-        const view = first(
-            await db
-                .insert(schema.conversationViewSnapshotTable)
-                .values({
-                    conversationId: parent.id,
-                    opinionGroupSpecId: spec.id,
-                    analysisSnapshotId: snapshot.id,
-                    conversationContentId: content.id,
-                    viewReason: "analysis_completed",
-                    activatedAt: new Date(),
-                    isClosed: true,
-                    opinionCount: 2,
-                    voteCount: 2,
-                    participantCount: 2,
-                    totalOpinionCount: 2,
-                    totalVoteCount: 2,
-                    totalParticipantCount: 2,
-                    hiddenOpinionCount: 0,
-                    moderatedOpinionCount: 0,
-                })
-                .returning(),
-        );
+        const { snapshot, view } = await seedAnalysisSnapshot({
+            db,
+            input: f.complete,
+            opinionGroupSpecId: spec.id,
+            conversationContentId: content.id,
+            isClosed: true,
+        });
         await db
             .insert(schema.conversationViewSnapshotCheckpointReasonTable)
             .values({
@@ -376,7 +321,6 @@ describe("complete retained Polis evidence contracts", () => {
             view,
             snapshot,
             spec,
-            configId: f.configId,
             users: f.users,
             contentId: content.id,
         };
@@ -420,10 +364,6 @@ describe("complete retained Polis evidence contracts", () => {
             .update(schema.conversationTable)
             .set({ participationMode: "guest" })
             .where(eq(schema.conversationTable.id, conversationId));
-        await db
-            .update(schema.polisConversationConfigTable)
-            .set({ analysisDataGeneration: 2 })
-            .where(eq(schema.polisConversationConfigTable.id, f.configId));
         await db.insert(schema.deviceTable).values({
             didWrite: "did:test:withdraw",
             userId: participantId,
@@ -477,73 +417,48 @@ describe("complete retained Polis evidence contracts", () => {
         });
         if (survey === undefined) throw new Error("Missing survey fixture");
         const question = first(survey.questions);
-        const response = first(
-            await db
-                .insert(schema.surveyResponseTable)
-                .values({ participantId, conversationId, completedAt: now })
-                .returning(),
-        );
-        const answer = first(
-            await db
-                .insert(schema.surveyAnswerTable)
-                .values({
-                    surveyResponseId: response.id,
-                    surveyQuestionId: question.id,
-                    answeredQuestionSemanticVersion:
-                        question.currentSemanticVersion,
-                    conversationId,
-                })
-                .returning(),
-        );
+        const [response] = await db
+            .insert(schema.surveyResponseTable)
+            .values({ participantId, conversationId, completedAt: now })
+            .returning();
+        const [answer] = await db
+            .insert(schema.surveyAnswerTable)
+            .values({
+                surveyResponseId: response.id,
+                surveyQuestionId: question.id,
+                answeredQuestionSemanticVersion:
+                    question.currentSemanticVersion,
+                conversationId,
+            })
+            .returning();
         await db.insert(schema.surveyAnswerOptionTable).values({
             surveyAnswerId: answer.id,
             surveyQuestionId: question.id,
             surveyQuestionOptionId: first(question.options).id,
         });
-        const opinion = first(
-            await db
-                .insert(schema.opinionTable)
-                .values({
-                    slugId: "withdraw",
-                    conversationId,
-                    authorId: participantId,
-                })
-                .returning(),
-        );
-        const content = first(
-            await db
-                .insert(schema.opinionContentTable)
-                .values({
-                    opinionId: opinion.id,
-                    conversationContentId: f.contentId,
-                    content: "A statement",
-                    contentPlainText: "A statement",
-                })
-                .returning(),
-        );
-        await db
-            .update(schema.opinionTable)
-            .set({ currentContentId: content.id })
-            .where(eq(schema.opinionTable.id, opinion.id));
-        const vote = first(
-            await db
-                .insert(schema.voteTable)
-                .values({
-                    authorId: participantId,
-                    opinionId: opinion.id,
-                })
-                .returning(),
-        );
-        const voteContent = first(
-            await db
-                .insert(schema.voteContentTable)
-                .values({
-                    voteId: vote.id,
-                    opinionContentId: content.id,
-                    vote: "agree",
-                })
-                .returning(),
-        );
+        const { opinionId, opinionContentId } = await seedOpinion({
+            db,
+            conversationId,
+            conversationContentId: f.contentId,
+            authorId: participantId,
+            slugId: "withdraw",
+            content: "A statement",
+        });
+        const [vote] = await db
+            .insert(schema.voteTable)
+            .values({
+                authorId: participantId,
+                opinionId,
+            })
+            .returning();
+        const [voteContent] = await db
+            .insert(schema.voteContentTable)
+            .values({
+                voteId: vote.id,
+                opinionContentId,
+                vote: "agree",
+            })
+            .returning();
         await db
             .update(schema.voteTable)
             .set({ currentContentId: voteContent.id })
@@ -558,7 +473,8 @@ describe("complete retained Polis evidence contracts", () => {
                 now,
                 currentDisplayLanguage: "en",
                 skipEmailUpdateConsent: true,
-                getEmailUpdateOnboardingAction: async () => undefined,
+                getEmailUpdateOnboardingAction: () =>
+                    Promise.resolve(undefined),
             }),
         ).toMatchObject({ success: true });
 
@@ -607,22 +523,24 @@ describe("complete retained Polis evidence contracts", () => {
                 request: { ...withdrawal.request, closeEpoch: randomUUID() },
             }),
         ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(
+            readClosedVoteWithdrawalOutcome(withdrawal),
+        ).resolves.toEqual({ withdrawn: false });
         await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
             success: true,
         });
+        await expect(
+            readClosedVoteWithdrawalOutcome(withdrawal),
+        ).resolves.toEqual({ withdrawn: true });
         await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
             success: true,
         });
         await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
             available: false,
         });
-        expect(await db.select().from(schema.voteTable)).toMatchObject([
-            {
-                id: vote.id,
-                currentContentId: null,
-                withdrawnAt: expect.any(Date),
-            },
-        ]);
+        const votes = await db.select().from(schema.voteTable);
+        expect(votes).toMatchObject([{ id: vote.id, currentContentId: null }]);
+        expect(first(votes).withdrawnAt).toBeInstanceOf(Date);
         expect(
             await db.select().from(schema.conversationAnalysisCloseTable),
         ).toEqual([close]);
@@ -633,18 +551,11 @@ describe("complete retained Polis evidence contracts", () => {
 
     it("schedules ordinary Live work without retained evidence and binds only Closing work once evidence exists", async () => {
         const f = await closingFixture();
-        const log = pino({ enabled: false });
         const conversationId = f.parent.id;
-        await db
-            .update(schema.polisConversationConfigTable)
-            .set({ analysisDataGeneration: 2 })
-            .where(eq(schema.polisConversationConfigTable.id, f.configId));
-        const close = first(
-            await db
-                .insert(schema.conversationAnalysisCloseTable)
-                .values(f.closeValues)
-                .returning(),
-        );
+        const [close] = await db
+            .insert(schema.conversationAnalysisCloseTable)
+            .values(f.closeValues)
+            .returning();
         expect(
             await scheduleAnalysisUpdate({
                 db,
@@ -762,11 +673,6 @@ describe("complete retained Polis evidence contracts", () => {
         const f = await closingFixture();
         await bindInitialClose({ fixture: f });
         const conversationId = f.parent.id;
-        const log = pino({ enabled: false });
-        await db
-            .update(schema.polisConversationConfigTable)
-            .set({ analysisDataGeneration: 2 })
-            .where(eq(schema.polisConversationConfigTable.id, f.configId));
         const baselineId = f.snapshot.inputSnapshotId;
         const dataGeneration = 3;
         const derived = await capture({
@@ -823,14 +729,11 @@ describe("complete retained Polis evidence contracts", () => {
             cause: { constraint_name: "analysis_closing_baseline_source" },
         });
         await certify(certificate);
-        const account = first(
-            await db.select({ id: schema.userTable.id }).from(schema.userTable),
-        );
         await expect(
             db.insert(schema.analysisInputParticipantEligibilityTable).values({
                 inputSnapshotId: derived.id,
                 participantIndex: 0,
-                userId: account.id,
+                userId: f.users[0],
             }),
         ).rejects.toMatchObject({
             cause: { constraint_name: "analysis_closing_input_identity_free" },
@@ -850,13 +753,8 @@ describe("complete retained Polis evidence contracts", () => {
     });
 
     it("keeps Closing work current when ordinary Live inputs change", async () => {
-        const log = pino({ enabled: false });
         const f = await closingFixture();
         const { close } = await bindInitialClose({ fixture: f });
-        await db
-            .update(schema.polisConversationConfigTable)
-            .set({ analysisDataGeneration: close.sourceRevision })
-            .where(eq(schema.polisConversationConfigTable.id, f.configId));
         const conversationId = f.parent.id;
         const table = schema.conversationAnalysisCloseTable;
         const readClose = async () => first(await db.select().from(table));
@@ -912,18 +810,16 @@ describe("complete retained Polis evidence contracts", () => {
         projectId: number;
         userId: string;
     }) {
-        const organization = first(
-            await db
-                .insert(schema.organizationTable)
-                .values({
-                    slug: "facilitators",
-                    displayName: "Facilitators",
-                    defaultLanguageCode: "en",
-                    isFullImagePath: false,
-                    directoryVisibility: "listed",
-                })
-                .returning(),
-        );
+        const [organization] = await db
+            .insert(schema.organizationTable)
+            .values({
+                slug: "facilitators",
+                displayName: "Facilitators",
+                defaultLanguageCode: "en",
+                isFullImagePath: false,
+                directoryVisibility: "listed",
+            })
+            .returning();
         await db.insert(schema.organizationMembershipTable).values({
             role: "manager",
             organizationId: organization.id,
@@ -949,34 +845,18 @@ describe("complete retained Polis evidence contracts", () => {
                     projectId: f.parent.projectId,
                     userId: authorId,
                 });
-                const opinion = first(
-                    await db
-                        .insert(schema.opinionTable)
-                        .values({
-                            conversationId: f.parent.id,
-                            authorId,
-                            slugId: "opinion1",
-                        })
-                        .returning(),
-                );
-                const version = first(
-                    await db
-                        .insert(schema.opinionContentTable)
-                        .values({
-                            conversationContentId: f.contentId,
-                            opinionId: opinion.id,
-                            content: "Published",
-                        })
-                        .returning(),
-                );
-                await db
-                    .update(schema.opinionTable)
-                    .set({ currentContentId: version.id })
-                    .where(eq(schema.opinionTable.id, opinion.id));
+                const { opinionId, opinionContentId } = await seedOpinion({
+                    db,
+                    conversationId: f.parent.id,
+                    conversationContentId: f.contentId,
+                    authorId,
+                    slugId: "opinion1",
+                    content: "Published",
+                });
                 await db.insert(schema.analysisSnapshotOpinionTable).values({
                     analysisSnapshotId: f.snapshot.id,
-                    opinionId: opinion.id,
-                    opinionContentId: version.id,
+                    opinionId,
+                    opinionContentId,
                     localOpinionIndex: 0,
                     numAgrees: 1,
                     numDisagrees: 1,
@@ -1010,6 +890,10 @@ describe("complete retained Polis evidence contracts", () => {
         const f = await closingFixture();
         await bindInitialClose({ fixture: f });
         const [manager, moderator] = f.users;
+        const authorId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: authorId, username: "statement-author" });
         await grantProjectManager({
             projectId: f.parent.projectId,
             userId: manager,
@@ -1018,39 +902,23 @@ describe("complete retained Polis evidence contracts", () => {
             .update(schema.userTable)
             .set({ isSiteModerator: true })
             .where(eq(schema.userTable.id, moderator));
-        const opinion = first(
-            await db
-                .insert(schema.opinionTable)
-                .values({
-                    conversationId: f.parent.id,
-                    slugId: "opinion1",
-                    authorId: manager,
-                })
-                .returning(),
-        );
-        const version = first(
-            await db
-                .insert(schema.opinionContentTable)
-                .values({
-                    opinionId: opinion.id,
-                    conversationContentId: f.contentId,
-                    content: "Original",
-                })
-                .returning(),
-        );
-        await db
-            .update(schema.opinionTable)
-            .set({ currentContentId: version.id })
-            .where(eq(schema.opinionTable.id, opinion.id));
+        const { slugId: commentSlugId } = await seedOpinion({
+            db,
+            conversationId: f.parent.id,
+            conversationContentId: f.contentId,
+            authorId,
+            slugId: "opinion1",
+            content: "Original",
+        });
         const read = (userId: string) =>
             fetchModerationReportByCommentSlugId({
                 db,
-                commentSlugId: opinion.slugId,
+                commentSlugId,
                 userId,
             });
         const request = {
             db,
-            commentSlugId: opinion.slugId,
+            commentSlugId,
             moderationReason: "other" as const,
         };
         await moderateByCommentSlugId({
@@ -1066,7 +934,7 @@ describe("complete retained Polis evidence contracts", () => {
         const readProfile = () =>
             getFilteredUserComments({
                 db,
-                userId: manager,
+                userId: authorId,
                 limit: 10,
                 baseImageServiceUrl: "https://example.org/",
             });
@@ -1103,19 +971,10 @@ describe("complete retained Polis evidence contracts", () => {
     it("switches to ready Live immediately and reuses pending Live work across repeated switches", async () => {
         const f = await closingFixture();
         const { close } = await bindInitialClose({ fixture: f });
-        await db
-            .update(schema.polisConversationConfigTable)
-            .set({ analysisDataGeneration: close.sourceRevision })
-            .where(eq(schema.polisConversationConfigTable.id, f.configId));
-        const users = await db
-            .select({ id: schema.userTable.id })
-            .from(schema.userTable)
-            .orderBy(schema.userTable.username);
-        const actor = first(users);
-        const outsider = first(users.slice(1));
+        const [actor, outsider] = f.users;
         await grantProjectManager({
             projectId: f.parent.projectId,
-            userId: actor.id,
+            userId: actor,
         });
         const selectMode = {
             db,
@@ -1125,10 +984,10 @@ describe("complete retained Polis evidence contracts", () => {
                 selectionRevision: 0,
                 inputMode: "live",
             },
-            userId: actor.id,
+            userId: actor,
         } satisfies Parameters<typeof setClosedAnalysisInputMode>[0];
         await expect(
-            setClosedAnalysisInputMode({ ...selectMode, userId: outsider.id }),
+            setClosedAnalysisInputMode({ ...selectMode, userId: outsider }),
         ).rejects.toMatchObject({ statusCode: 403 });
         const table = schema.conversationAnalysisCloseTable;
         const readClose = async () => first(await db.select().from(table));
@@ -1159,7 +1018,7 @@ describe("complete retained Polis evidence contracts", () => {
         await switchTo({ inputMode: "closing", selectionRevision: 1 });
         const live = await scheduleAnalysisUpdate({
             db,
-            log: pino({ enabled: false }),
+            log,
             conversationId: f.parent.id,
         });
         const repeated = await Promise.all([
@@ -1211,13 +1070,10 @@ describe("complete retained Polis evidence contracts", () => {
         closeId: number;
     }) {
         const conversationId = f.parent.id;
-        const { id: _, ...specValues } = f.spec;
-        const secondSpec = first(
-            await db
-                .insert(schema.opinionGroupSpecTable)
-                .values({ ...specValues, key: "second-close-spec" })
-                .returning(),
-        );
+        const [secondSpec] = await db
+            .insert(schema.opinionGroupSpecTable)
+            .values({ ...splitRow(f.spec).values, key: "second-close-spec" })
+            .returning();
         const result = {
             conversationId,
             analysisSnapshotId: f.snapshot.id,
@@ -1225,13 +1081,13 @@ describe("complete retained Polis evidence contracts", () => {
             outcome: "success",
         } satisfies typeof schema.analysisSnapshotResultTable.$inferInsert;
         await db.insert(schema.analysisSnapshotResultTable).values(result);
-        const { id: _viewId, ...viewValues } = f.view;
-        const secondView = first(
-            await db
-                .insert(schema.conversationViewSnapshotTable)
-                .values({ ...viewValues, opinionGroupSpecId: secondSpec.id })
-                .returning(),
-        );
+        const [secondView] = await db
+            .insert(schema.conversationViewSnapshotTable)
+            .values({
+                ...splitRow(f.view).values,
+                opinionGroupSpecId: secondSpec.id,
+            })
+            .returning();
         await db
             .insert(schema.conversationViewSnapshotCheckpointReasonTable)
             .values({
@@ -1249,57 +1105,121 @@ describe("complete retained Polis evidence contracts", () => {
         return secondSpec;
     }
 
+    async function seedSurveyCandidate({
+        conversationId,
+        snapshotResultId,
+        opinionGroupVariantId,
+    }: {
+        conversationId: number;
+        snapshotResultId: number;
+        opinionGroupVariantId: number;
+    }) {
+        const [scope] = await db
+            .insert(schema.opinionGroupLineageScopeTable)
+            .values({ conversationId, opinionGroupVariantId })
+            .returning();
+        const [candidate] = await db
+            .insert(schema.opinionGroupCandidateTable)
+            .values({
+                snapshotResultId,
+                opinionGroupVariantId,
+                scopeId: scope.id,
+                outcome: "success",
+            })
+            .returning();
+        await db.insert(schema.opinionGroupCandidateAssessmentTable).values({
+            candidateId: candidate.id,
+            selectionScore: 0.5,
+        });
+        return candidate;
+    }
+
     async function seedFrozenSurvey({
         fixture: f,
         opinionGroupVariantId,
+        retainsSurveyChoices,
     }: {
         fixture: Awaited<ReturnType<typeof closingFixture>>;
         opinionGroupVariantId: number;
+        retainsSurveyChoices: boolean;
     }) {
         const conversationId = f.parent.id;
-        const config = first(
-            await db
-                .insert(schema.surveyConfigTable)
-                .values({ conversationId, deletedAt: new Date() })
-                .returning(),
-        );
-        const aggregate = first(
-            await db
-                .insert(schema.surveyAggregateSnapshotTable)
+        const [config] = await db
+            .insert(schema.surveyConfigTable)
+            .values({ conversationId })
+            .returning();
+        let source:
+            | typeof schema.surveyChoiceCaptureSourceTable.$inferSelect
+            | undefined;
+        if (retainsSurveyChoices) {
+            const [capture] = await db
+                .insert(schema.surveyChoiceCaptureTable)
                 .values({
                     conversationId,
-                    analysisSnapshotId: f.snapshot.id,
-                    surveyConfigId: config.id,
-                    surveyConfigRevision: config.currentRevision,
-                    suppressionThreshold: 5,
+                    mappingInputSnapshotId: f.snapshot.inputSnapshotId,
                 })
-                .returning(),
-        );
-        const question = first(
-            await db
-                .insert(schema.surveyAggregateQuestionTable)
-                .values({
-                    surveyAggregateSnapshotId: aggregate.id,
-                    questionSlugId: "question",
-                    questionOrder: 0,
-                    questionType: "choice",
-                    questionText: "Where do you live?",
-                    isRequired: false,
-                    questionSemanticVersion: 1,
-                })
-                .returning(),
-        );
-        const option = first(
-            await db
-                .insert(schema.surveyAggregateOptionTable)
-                .values({
-                    surveyAggregateQuestionId: question.id,
-                    optionSlugId: "option01",
-                    optionOrder: 0,
-                    optionText: "In town",
-                })
-                .returning(),
-        );
+                .returning();
+            source = first(
+                await db
+                    .insert(schema.surveyChoiceCaptureSourceTable)
+                    .values({
+                        captureId: capture.id,
+                        surveyConfigId: config.id,
+                        surveyConfigRevision: config.currentRevision,
+                    })
+                    .returning(),
+            );
+        }
+        const [aggregate] = await db
+            .insert(schema.surveyAggregateSnapshotTable)
+            .values({
+                conversationId,
+                analysisSnapshotId: f.snapshot.id,
+                surveyChoiceCaptureId: source?.captureId,
+                surveyConfigId: config.id,
+                surveyConfigRevision: config.currentRevision,
+                suppressionThreshold: 5,
+            })
+            .returning();
+        const [question] = await db
+            .insert(schema.surveyAggregateQuestionTable)
+            .values({
+                surveyAggregateSnapshotId: source ? null : aggregate.id,
+                captureId: source?.captureId,
+                sourceId: source?.id,
+                questionSlugId: "question",
+                questionOrder: 0,
+                questionType: "choice",
+                questionText: "Where do you live?",
+                isRequired: false,
+                questionSemanticVersion: 1,
+            })
+            .returning();
+        const [option] = await db
+            .insert(schema.surveyAggregateOptionTable)
+            .values({
+                surveyAggregateQuestionId: question.id,
+                optionSlugId: "option01",
+                optionOrder: 0,
+                optionText: "In town",
+            })
+            .returning();
+        if (source) {
+            await db.insert(schema.analysisSurveyChoiceCaptureTable).values({
+                surveyAggregateSnapshotId: aggregate.id,
+                baselineInputSnapshotId: f.snapshot.inputSnapshotId,
+            });
+            await db.insert(schema.surveyChoiceSelectionTable).values({
+                captureId: source.captureId,
+                questionId: question.id,
+                participantIndex: 1,
+                optionId: option.id,
+            });
+        }
+        await db
+            .update(schema.surveyConfigTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(schema.surveyConfigTable.id, config.id));
         const result = first(
             await db
                 .select({ id: schema.analysisSnapshotResultTable.id })
@@ -1311,39 +1231,21 @@ describe("complete retained Polis evidence contracts", () => {
                     ),
                 ),
         );
-        const scope = first(
-            await db
-                .insert(schema.opinionGroupLineageScopeTable)
-                .values({ conversationId, opinionGroupVariantId })
-                .returning(),
-        );
-        const candidate = first(
-            await db
-                .insert(schema.opinionGroupCandidateTable)
-                .values({
-                    snapshotResultId: result.id,
-                    opinionGroupVariantId,
-                    scopeId: scope.id,
-                    outcome: "success",
-                })
-                .returning(),
-        );
-        await db.insert(schema.opinionGroupCandidateAssessmentTable).values({
-            candidateId: candidate.id,
-            selectionScore: 0.5,
+        const candidate = await seedSurveyCandidate({
+            conversationId,
+            snapshotResultId: result.id,
+            opinionGroupVariantId,
         });
-        const group = first(
-            await db
-                .insert(schema.opinionGroupTable)
-                .values({
-                    candidateId: candidate.id,
-                    scopeId: scope.id,
-                    key: "0",
-                    externalId: 0,
-                    numUsers: 1,
-                })
-                .returning(),
-        );
+        const [group] = await db
+            .insert(schema.opinionGroupTable)
+            .values({
+                candidateId: candidate.id,
+                scopeId: candidate.scopeId,
+                key: "0",
+                externalId: 0,
+                numUsers: 1,
+            })
+            .returning();
         const row = {
             surveyAggregateSnapshotId: aggregate.id,
             surveyAggregateQuestionId: question.id,
@@ -1361,8 +1263,298 @@ describe("complete retained Polis evidence contracts", () => {
                 fullCount: 1,
             },
         ]);
-        return { aggregateId: aggregate.id, candidateId: candidate.id };
+        return {
+            aggregateId: aggregate.id,
+            candidateId: candidate.id,
+            group,
+            snapshotResultId: result.id,
+            row,
+        };
     }
+
+    it("hides the entire public distribution when a legacy capture protected only one option", async () => {
+        const f = await closingFixture();
+        const [variant] = await db
+            .insert(schema.opinionGroupVariantTable)
+            .values({ opinionGroupSpecId: f.spec.id, groupCount: 2 })
+            .returning();
+        const saved = await seedFrozenSurvey({
+            fixture: f,
+            opinionGroupVariantId: variant.id,
+            retainsSurveyChoices: false,
+        });
+        const { surveyAggregateQuestionId } = saved.row;
+        await db
+            .update(schema.surveyAggregateQuestionTable)
+            .set({ isPublicAggregateSuppressionEnabled: true })
+            .where(
+                eq(
+                    schema.surveyAggregateQuestionTable.id,
+                    surveyAggregateQuestionId,
+                ),
+            );
+        const [option] = await db
+            .insert(schema.surveyAggregateOptionTable)
+            .values({
+                surveyAggregateQuestionId,
+                optionSlugId: "option02",
+                optionOrder: 1,
+                optionText: "Outside town",
+            })
+            .returning();
+        const result = schema.surveyAggregateResultTable;
+        await db
+            .update(result)
+            .set({
+                fullCount: 48,
+                suppressedCount: 48,
+                respondentCount: 50,
+                fullPercentage: 96,
+                suppressedPercentage: 96,
+            })
+            .where(
+                and(
+                    eq(
+                        result.surveyAggregateQuestionId,
+                        surveyAggregateQuestionId,
+                    ),
+                    eq(result.scope, "overall"),
+                ),
+            );
+        await db.insert(result).values({
+            ...saved.row,
+            surveyAggregateOptionId: option.id,
+            scope: "overall",
+            fullCount: 2,
+            respondentCount: 50,
+            fullPercentage: 4,
+            isSuppressed: true,
+            suppressionReason: "count_below_threshold",
+        });
+        await db
+            .update(schema.conversationViewSnapshotTable)
+            .set({ surveyAggregateSnapshotId: saved.aggregateId })
+            .where(eq(schema.conversationViewSnapshotTable.id, f.view.id));
+        const read = {
+            db,
+            conversationSlugId: f.parent.slugId,
+            checkpointViewSnapshotId: f.view.id,
+            analysisView: "auto",
+            displayLanguage: "en",
+        } as const;
+        const report = await fetchSurveyAggregatedResults({
+            ...read,
+            accessLevel: "public",
+        });
+        expect(report.fullRows).toBeUndefined();
+        const overall = report.suppressedRows.filter(
+            (row) => row.scope === "overall",
+        );
+        expect(overall).toHaveLength(2);
+        for (const row of overall) {
+            expect(row.isSuppressed).toBe(true);
+            expect(row.count).toBeUndefined();
+            expect(row.percentage).toBeUndefined();
+            expect(row.respondentCount).toBeUndefined();
+        }
+        const owner = await fetchSurveyAggregatedResults({
+            ...read,
+            accessLevel: "owner",
+        });
+        expect(
+            owner.fullRows?.filter((row) => row.scope === "overall"),
+        ).toMatchObject([
+            { count: 48, percentage: 96, respondentCount: 50 },
+            { count: 2, percentage: 4, respondentCount: 50 },
+        ]);
+    });
+
+    it.each([
+        "same",
+        "reordered",
+        "different",
+        "incomplete",
+        "detached",
+        "direct",
+    ])(
+        "reads frozen survey groups only for an exact partition (%s membership)",
+        async (membership) => {
+            const f = await closingFixture();
+            const [legacy, selected] = await db
+                .insert(schema.opinionGroupVariantTable)
+                .values(
+                    [3, 2].map((groupCount) => ({
+                        opinionGroupSpecId: f.spec.id,
+                        groupCount,
+                    })),
+                )
+                .returning();
+            // The release scored a three-group variant with just two groups.
+            const saved = await seedFrozenSurvey({
+                fixture: f,
+                opinionGroupVariantId: legacy.id,
+                retainsSurveyChoices: false,
+            });
+            const [other] = await db
+                .insert(schema.opinionGroupTable)
+                .values({
+                    ...splitRow(saved.group).values,
+                    key: "1",
+                    externalId: 1,
+                })
+                .returning();
+            await db
+                .update(schema.surveyAggregateQuestionTable)
+                .set({ isPublicAggregateSuppressionEnabled: true })
+                .where(
+                    eq(
+                        schema.surveyAggregateQuestionTable.id,
+                        saved.row.surveyAggregateQuestionId,
+                    ),
+                );
+            await db.insert(schema.surveyAggregateResultTable).values({
+                ...saved.row,
+                scope: "opinion_group",
+                candidateId: saved.candidateId,
+                groupId: other.id,
+                fullCount: 0,
+                isSuppressed: true,
+                suppressionReason: "count_below_threshold",
+            });
+            const candidate = await seedSurveyCandidate({
+                conversationId: f.parent.id,
+                snapshotResultId: saved.snapshotResultId,
+                opinionGroupVariantId: selected.id,
+            });
+            const [a, b] = await db
+                .insert(schema.opinionGroupTable)
+                .values(
+                    [0, 1].map((externalId) => ({
+                        candidateId: candidate.id,
+                        scopeId: candidate.scopeId,
+                        key: String(externalId),
+                        externalId,
+                        numUsers: 1,
+                    })),
+                )
+                .returning();
+            const [one, two] = f.users;
+            const [participant, otherParticipant] = await db
+                .insert(schema.conversationParticipantTable)
+                .values([
+                    { conversationId: f.parent.id },
+                    { conversationId: f.parent.id },
+                ])
+                .returning();
+            const detached = { participantId: participant.id };
+            const second =
+                membership === "reordered" ? { userId: one } : detached;
+            await db.insert(schema.opinionGroupUserTable).values([
+                {
+                    candidateId: saved.candidateId,
+                    groupId: saved.group.id,
+                    userId: one,
+                },
+                {
+                    candidateId: saved.candidateId,
+                    groupId: other.id,
+                    ...detached,
+                },
+                {
+                    candidateId: candidate.id,
+                    groupId: a.id,
+                    ...(membership === "reordered"
+                        ? detached
+                        : { userId: one }),
+                },
+            ]);
+            if (membership !== "incomplete") {
+                await db.insert(schema.opinionGroupUserTable).values({
+                    candidateId: candidate.id,
+                    groupId: b.id,
+                    ...(membership === "different"
+                        ? { userId: two }
+                        : membership === "detached"
+                          ? { participantId: otherParticipant.id }
+                          : second),
+                });
+            }
+            if (membership === "direct") {
+                await db.insert(schema.surveyAggregateResultTable).values(
+                    [a, b].map(
+                        (group, index) =>
+                            ({
+                                ...saved.row,
+                                scope: "opinion_group",
+                                candidateId: candidate.id,
+                                groupId: group.id,
+                                fullCount: index,
+                                suppressedCount: index,
+                            }) satisfies typeof schema.surveyAggregateResultTable.$inferInsert,
+                    ),
+                );
+            }
+            await db
+                .update(schema.conversationViewSnapshotTable)
+                .set({ surveyAggregateSnapshotId: saved.aggregateId })
+                .where(eq(schema.conversationViewSnapshotTable.id, f.view.id));
+            const read = {
+                db,
+                conversationSlugId: f.parent.slugId,
+                checkpointViewSnapshotId: f.view.id,
+                analysisView: "auto",
+                displayLanguage: "en",
+                accessLevel: "public",
+            } satisfies Parameters<typeof fetchSurveyAggregatedResults>[0];
+            const report = await fetchSurveyAggregatedResults(read);
+            expect(report.source).toMatchObject({ candidateId: candidate.id });
+            expect(report.fullRows).toBeUndefined();
+            if (membership === "direct") {
+                expect(report.suppressedRows.map((row) => row.count)).toEqual([
+                    1, 0, 1,
+                ]);
+                return;
+            }
+            if (["different", "incomplete", "detached"].includes(membership)) {
+                expect(report.suppressedRows).toMatchObject([
+                    { scope: "overall", count: 1 },
+                ]);
+                return;
+            }
+            const visible = membership === "reordered" ? "1" : "0";
+            const hidden = membership === "reordered" ? "0" : "1";
+            expect(report.suppressedRows).toHaveLength(3);
+            expect(report.suppressedRows).toContainEqual(
+                expect.objectContaining({
+                    clusterId: visible,
+                    clusterLabel: `Group ${visible}`,
+                    count: 1,
+                }),
+            );
+            expect(report.suppressedRows).toContainEqual(
+                expect.objectContaining({
+                    clusterId: hidden,
+                    isSuppressed: true,
+                    count: undefined,
+                }),
+            );
+            const owner = await fetchSurveyAggregatedResults({
+                ...read,
+                accessLevel: "owner",
+                analysisView: "2",
+            });
+            expect(
+                owner.fullRows?.find((row) => row.clusterId === hidden)?.count,
+            ).toBe(0);
+            const unavailable = await fetchSurveyAggregatedResults({
+                ...read,
+                analysisView: "3",
+            });
+            expect(unavailable.suppressedRows).toMatchObject([
+                { scope: "overall" },
+            ]);
+        },
+    );
 
     it("keeps a pinned capture and accepted generation immutable", async () => {
         const f = await closingFixture();
@@ -1372,7 +1564,7 @@ describe("complete retained Polis evidence contracts", () => {
             fixture: f,
             closeId: close.id,
         });
-        const { id: originalViewId, ...viewValues } = f.view;
+        const { id: originalViewId, values: viewValues } = splitRow(f.view);
         const slots = schema.polisAnalysisCloseTable;
         const result = {
             conversationId,
@@ -1380,30 +1572,30 @@ describe("complete retained Polis evidence contracts", () => {
             analysisSnapshotId: f.snapshot.id,
             outcome: "success",
         } satisfies typeof schema.analysisSnapshotResultTable.$inferInsert;
-        await db
-            .update(schema.polisConversationConfigTable)
-            .set({ analysisDataGeneration: 2 })
-            .where(eq(schema.polisConversationConfigTable.id, f.configId));
         await scheduleAnalysisUpdate({
             db,
-            log: pino({ enabled: false }),
+            log,
             conversationId,
             moderationChanged: true,
         });
         const generations = schema.polisAnalysisCloseGenerationTable;
         const schedule = first(await db.select().from(generations));
-        const input = await capture({
-            conversationId,
-            dataGeneration: schedule.dataGeneration,
-            participantCount: 2,
-            opinionCount: 2,
-        });
-        await certify({
-            inputId: input.id,
-            baselineId: f.snapshot.inputSnapshotId,
-            conversationId,
-            indices: [0, 1],
-        });
+        async function certifiedInput() {
+            const input = await capture({
+                conversationId,
+                dataGeneration: schedule.dataGeneration,
+                participantCount: 2,
+                opinionCount: 2,
+            });
+            await certify({
+                inputId: input.id,
+                baselineId: f.snapshot.inputSnapshotId,
+                conversationId,
+                indices: [0, 1],
+            });
+            return input;
+        }
+        const input = await certifiedInput();
         const generationFilter = eq(
             generations.dataGeneration,
             schedule.dataGeneration,
@@ -1412,17 +1604,15 @@ describe("complete retained Polis evidence contracts", () => {
             .update(generations)
             .set({ inputSnapshotId: input.id })
             .where(generationFilter);
-        const stagedAnalysis = first(
-            await db
-                .insert(schema.analysisSnapshotTable)
-                .values({
-                    conversationId,
-                    inputSnapshotId: input.id,
-                    dataGeneration: schedule.dataGeneration,
-                    computedAt: new Date(),
-                })
-                .returning(),
-        );
+        const [stagedAnalysis] = await db
+            .insert(schema.analysisSnapshotTable)
+            .values({
+                conversationId,
+                inputSnapshotId: input.id,
+                dataGeneration: schedule.dataGeneration,
+                computedAt: new Date(),
+            })
+            .returning();
         await db.insert(schema.analysisSnapshotResultTable).values(
             [f.spec.id, secondSpec.id].map((opinionGroupSpecId) => ({
                 ...result,
@@ -1445,18 +1635,7 @@ describe("complete retained Polis evidence contracts", () => {
                 .update(generations)
                 .set({ publishedAt: new Date() })
                 .where(generationFilter);
-        const differentInput = await capture({
-            conversationId,
-            dataGeneration: schedule.dataGeneration,
-            participantCount: 2,
-            opinionCount: 2,
-        });
-        await certify({
-            inputId: differentInput.id,
-            baselineId: f.snapshot.inputSnapshotId,
-            conversationId,
-            indices: [0, 1],
-        });
+        const differentInput = await certifiedInput();
         await expect(
             db
                 .update(generations)
@@ -1465,17 +1644,15 @@ describe("complete retained Polis evidence contracts", () => {
         ).rejects.toMatchObject({
             cause: { constraint_name: "polis_close_publication_immutable" },
         });
-        const differentAnalysis = first(
-            await db
-                .insert(schema.analysisSnapshotTable)
-                .values({
-                    conversationId,
-                    inputSnapshotId: differentInput.id,
-                    dataGeneration: schedule.dataGeneration,
-                    computedAt: new Date(),
-                })
-                .returning(),
-        );
+        const [differentAnalysis] = await db
+            .insert(schema.analysisSnapshotTable)
+            .values({
+                conversationId,
+                inputSnapshotId: differentInput.id,
+                dataGeneration: schedule.dataGeneration,
+                computedAt: new Date(),
+            })
+            .returning();
         await db.insert(schema.analysisSnapshotResultTable).values({
             ...result,
             opinionGroupSpecId: f.spec.id,
@@ -1523,46 +1700,25 @@ describe("complete retained Polis evidence contracts", () => {
         { inputMode: "closing", retainsSurveyChoices: false },
         { inputMode: "closing", retainsSurveyChoices: true },
         { inputMode: "live", retainsSurveyChoices: false },
-    ] satisfies Array<{
-        inputMode: typeof schema.conversationAnalysisCloseTable.$inferSelect.selectedInputMode;
-        retainsSurveyChoices: boolean;
-    }>)(
+    ] as const)(
         "publishes $inputMode after unlinking (retained survey choices: $retainsSurveyChoices)",
         async ({ inputMode, retainsSurveyChoices }) => {
             const original = await closingFixture();
-            const variant = first(
-                await db
-                    .insert(schema.opinionGroupVariantTable)
-                    .values({
-                        opinionGroupSpecId: original.spec.id,
-                        groupCount: 2,
-                    })
-                    .returning(),
-            );
+            const [variant] = await db
+                .insert(schema.opinionGroupVariantTable)
+                .values({
+                    opinionGroupSpecId: original.spec.id,
+                    groupCount: 2,
+                })
+                .returning();
             const survey =
                 inputMode === "closing"
                     ? await seedFrozenSurvey({
                           fixture: original,
                           opinionGroupVariantId: variant.id,
+                          retainsSurveyChoices,
                       })
                     : undefined;
-            if (retainsSurveyChoices && survey !== undefined) {
-                // This checkpoint predates shared survey-choice captures. The
-                // current worker must still regroup its stored legacy choices.
-                await db
-                    .insert(schema.analysisSurveyChoiceCaptureTable)
-                    .values({
-                        surveyAggregateSnapshotId: survey.aggregateId,
-                        baselineInputSnapshotId:
-                            original.snapshot.inputSnapshotId,
-                    });
-                await db.insert(schema.analysisSurveyChoiceTable).values({
-                    surveyAggregateSnapshotId: survey.aggregateId,
-                    participantIndex: 1,
-                    questionSlugId: "question",
-                    optionSlugIds: ["option01"],
-                });
-            }
             const f =
                 survey === undefined
                     ? original
@@ -1590,24 +1746,17 @@ describe("complete retained Polis evidence contracts", () => {
                 fixture: f,
                 closeId: close.id,
             });
-            const { id: _originalSpecId, ...originalSpec } = f.spec;
-            const currentSpec = first(
-                await db
-                    .insert(schema.opinionGroupSpecTable)
-                    .values({
-                        ...originalSpec,
-                        version: originalSpec.version + 1,
-                    })
-                    .returning(),
-            );
+            const [currentSpec] = await db
+                .insert(schema.opinionGroupSpecTable)
+                .values({
+                    ...splitRow(f.spec).values,
+                    version: f.spec.version + 1,
+                })
+                .returning();
             await db
                 .insert(schema.opinionGroupVariantTable)
                 .values({ opinionGroupSpecId: currentSpec.id, groupCount: 2 });
             const conversationId = f.parent.id;
-            await db
-                .update(schema.polisConversationConfigTable)
-                .set({ analysisDataGeneration: 2 })
-                .where(eq(schema.polisConversationConfigTable.id, f.configId));
             await db
                 .update(schema.analysisInputParticipantEligibilityTable)
                 .set({ userId: null, isAccountHidden: true })
@@ -1628,7 +1777,7 @@ describe("complete retained Polis evidence contracts", () => {
             }
             const ordinary = await scheduleAnalysisUpdate({
                 db,
-                log: pino({ enabled: false }),
+                log,
                 conversationId,
                 moderationChanged: inputMode === "closing",
             });
@@ -1698,7 +1847,7 @@ describe("complete retained Polis evidence contracts", () => {
                 "            if closing_count == 1:",
                 "                with Session(engine) as session:",
                 `                    assert session.get_one(PolisAnalysisCloseGeneration, (conversation_id, ${String(revision)})).published_at is None`,
-                `    assert closing_count == ${inputMode === "closing" ? 2 : 0}`,
+                `    assert closing_count == ${inputMode === "closing" ? "2" : "0"}`,
                 "    assert not fetch_claimable_work_conversation_ids(engine, limit=5, analysis_engine_epoch=1)",
                 "finally:",
                 "    engine.dispose()",
@@ -1761,12 +1910,11 @@ describe("complete retained Polis evidence contracts", () => {
                 await db.select().from(schema.conversationAnalysisCloseTable),
             );
             if (inputMode === "closing") {
-                expect(await db.select().from(generations)).toMatchObject([
-                    {
-                        inputSnapshotId: derived.id,
-                        publishedAt: expect.any(Date),
-                    },
+                const published = await db.select().from(generations);
+                expect(published).toMatchObject([
+                    { inputSnapshotId: derived.id },
                 ]);
+                expect(first(published).publishedAt).toBeInstanceOf(Date);
                 expect(replacements).toHaveLength(2);
                 expect(served).toMatchObject({
                     servedInputMode: "closing",
@@ -1818,11 +1966,14 @@ describe("complete retained Polis evidence contracts", () => {
                     checkpointViewSnapshotId: undefined,
                 });
                 if (retainsSurveyChoices) {
-                    expect(frozen.source).toEqual({
+                    expect(frozen.source).toMatchObject({
                         kind: "polis_frame",
                         viewSnapshotId: servedView.id,
-                        candidateId: expect.any(Number),
                     });
+                    expect(frozen.source).toHaveProperty(
+                        "candidateId",
+                        expect.any(Number),
+                    );
                     expect(frozen.suppressedRows).toMatchObject([
                         { scope: "overall", count: 1 },
                         { scope: "cluster", clusterId: "0", count: 0 },
@@ -1859,9 +2010,9 @@ describe("complete retained Polis evidence contracts", () => {
                 expect(closingCheckpoint.suppressedRows).toEqual(
                     frozen.suppressedRows,
                 );
-                expect(first(closingEvents)).toMatchObject({
-                    closingCheckpointIds: expect.arrayContaining([f.view.id]),
-                });
+                expect(first(closingEvents).closingCheckpointIds).toContain(
+                    f.view.id,
+                );
                 if (survey === undefined)
                     throw new Error("Missing retained survey fixture");
                 const originalSurvey = await db
@@ -1900,19 +2051,19 @@ describe("complete retained Polis evidence contracts", () => {
                             revision,
                         ),
                     );
-                expect(ordinaryViews).toMatchObject([
-                    { activatedAt: expect.any(Date) },
-                    { activatedAt: expect.any(Date) },
-                ]);
+                expect(ordinaryViews).toHaveLength(2);
+                for (const row of ordinaryViews)
+                    expect(row.activatedAt).toBeInstanceOf(Date);
             }
-            for (const replacement of replacements)
-                expect(replacement).toMatchObject({
-                    activatedAt: null,
-                    surveyAggregateSnapshotId: retainsSurveyChoices
-                        ? expect.any(Number)
-                        : null,
-                    voteCount: inputMode === "closing" ? 2 : 0,
-                });
+            for (const replacement of replacements) {
+                expect(replacement.activatedAt).toBeNull();
+                expect(replacement.surveyAggregateSnapshotId).toEqual(
+                    retainsSurveyChoices ? expect.any(Number) : null,
+                );
+                expect(replacement.voteCount).toBe(
+                    inputMode === "closing" ? 2 : 0,
+                );
+            }
             expect(
                 await db
                     .select()
@@ -1958,10 +2109,6 @@ describe("complete retained Polis evidence contracts", () => {
         async () => {
             const f = await closingFixture();
             await db
-                .update(schema.polisConversationConfigTable)
-                .set({ analysisDataGeneration: 2 })
-                .where(eq(schema.polisConversationConfigTable.id, f.configId));
-            await db
                 .update(schema.conversationTable)
                 .set({ closedFinalizedAt: null })
                 .where(eq(schema.conversationTable.id, f.parent.id));
@@ -2001,64 +2148,30 @@ describe("complete retained Polis evidence contracts", () => {
     );
 
     it.each([
-        "open",
-        "erased",
-        "deleted",
-        "importing",
-        "undrained",
-        "epoch",
-        "revision",
-        "finalization",
+        {
+            name: "open",
+            change: {
+                isClosed: false,
+                closedFinalizedAt: null,
+                closingTargetRevision: null,
+            },
+        },
+        { name: "erased", change: { currentContentId: null } },
+        {
+            name: "deleted",
+            change: { deletedAt: new Date(), currentContentId: null },
+        },
+        { name: "importing", change: { isImporting: true } },
+        { name: "undrained", change: { voteBufferDrained: false } },
+        { name: "epoch", change: { voteBufferEpoch: randomUUID() } },
+        { name: "revision", change: { closingTargetRevision: 3 } },
+        { name: "finalization", change: { closedFinalizedAt: new Date(0) } },
     ])(
-        "fences selection after parent invalidation: %s",
-        async (invalidation) => {
+        "fences selection after parent invalidation: $name",
+        async ({ change }) => {
             const f = await closingFixture();
             const { close } = await bindInitialClose({ fixture: f });
-            switch (invalidation) {
-                case "open":
-                    await db.update(schema.conversationTable).set({
-                        isClosed: false,
-                        closedFinalizedAt: null,
-                        closingTargetRevision: null,
-                    });
-                    break;
-                case "erased":
-                    await db
-                        .update(schema.conversationTable)
-                        .set({ currentContentId: null });
-                    break;
-                case "deleted":
-                    await db
-                        .update(schema.conversationTable)
-                        .set({ deletedAt: new Date(), currentContentId: null });
-                    break;
-                case "importing":
-                    await db
-                        .update(schema.conversationTable)
-                        .set({ isImporting: true });
-                    break;
-                case "undrained":
-                    await db
-                        .update(schema.conversationTable)
-                        .set({ voteBufferDrained: false });
-                    break;
-                case "epoch":
-                    await db
-                        .update(schema.conversationTable)
-                        .set({ voteBufferEpoch: randomUUID() });
-                    break;
-                case "revision":
-                    await db
-                        .update(schema.conversationTable)
-                        .set({ closingTargetRevision: 3 });
-                    break;
-                case "finalization":
-                    await db.update(schema.conversationTable).set({
-                        closedFinalizedAt: new Date(
-                            f.closeValues.finalizedAt.getTime() + 10_000,
-                        ),
-                    });
-            }
+            await db.update(schema.conversationTable).set(change);
             await expect(
                 db
                     .update(schema.conversationAnalysisCloseTable)
@@ -2220,19 +2333,183 @@ describe("complete retained Polis evidence contracts", () => {
         });
     }
 
-    it("accepts direct projection, allows private unlinking, and retains both graphs through publication", async () => {
-        const f = await seed();
-        await certify({
-            inputId: f.effective.id,
-            baselineId: f.complete.id,
-            conversationId: f.conversation.id,
-            indices: [1],
+    it("allows one-way export revocation without changing certified evidence", async () => {
+        const { complete } = await seedComplete();
+        const input = schema.analysisInputSnapshotTable;
+        const certified = eq(input.id, complete.id);
+        const revokedAt = new Date();
+        await expect(
+            db
+                .update(input)
+                .set({ exportVotesRevokedAt: revokedAt, voteCount: 0 })
+                .where(certified),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_input_immutable" },
         });
-        await db.insert(schema.analysisSnapshotTable).values({
+        const [revoked] = await db
+            .update(input)
+            .set({ exportVotesRevokedAt: revokedAt })
+            .where(certified)
+            .returning();
+        expect(revoked).toMatchObject({
+            exportVotesRevokedAt: revokedAt,
+            voteCount: complete.voteCount,
+            payload: complete.payload,
+        });
+        await expect(
+            db
+                .update(input)
+                .set({ exportVotesRevokedAt: null })
+                .where(certified),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_input_immutable" },
+        });
+    });
+
+    it.each([
+        { indices: [0] },
+        { indices: [2] },
+        { indices: [1, 1] },
+        { indices: [] },
+    ])(
+        "rejects invalid participant projections $indices",
+        async ({ indices }) => {
+            const f = await seedProjection();
+            await expect(
+                certify({ ...f.projection, indices }),
+            ).rejects.toThrow();
+            expect(
+                await db.select().from(schema.analysisInputBaselineTable),
+            ).toHaveLength(1);
+        },
+    );
+
+    it("rejects legacy evidence, source chains, and mutating accepted references", async () => {
+        const f = await seedProjection();
+        const legacy = await capture({
+            conversationId: f.conversation.id,
+            participantCount: 0,
+            opinionCount: 0,
+            payloadVersion: 1,
+        });
+        await expect(
+            certify({
+                inputId: legacy.id,
+                baselineId: legacy.id,
+                conversationId: f.conversation.id,
+                indices: [],
+            }),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_baseline_scope" },
+        });
+        await certify(f.projection);
+        const next = await capture({
+            conversationId: f.conversation.id,
+            participantCount: 0,
+            opinionCount: 0,
+        });
+        await expect(
+            certify({
+                inputId: next.id,
+                baselineId: f.effective.id,
+                conversationId: f.conversation.id,
+                indices: [],
+            }),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_baseline_direct" },
+        });
+        await expect(
+            db
+                .update(schema.analysisInputBaselineTable)
+                .set({ baselineInputSnapshotId: f.effective.id })
+                .where(
+                    eq(
+                        schema.analysisInputBaselineTable.inputSnapshotId,
+                        f.effective.id,
+                    ),
+                ),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_input_immutable" },
+        });
+    });
+
+    it.each([
+        { sourceVoteCount: 1, sourceParticipantCount: 1 },
+        { sourceVoteCount: 3, sourceParticipantCount: 2 },
+        { sourceVoteCount: 2, sourceParticipantCount: 3 },
+    ])(
+        "rejects source totals outside the certified baseline: %j",
+        async (counts) => {
+            const f = await seedProjection();
+            await expect(
+                certify({ ...f.projection, ...counts }),
+            ).rejects.toMatchObject({
+                cause: { constraint_name: "analysis_baseline_source_counts" },
+            });
+        },
+    );
+
+    it("retains immutable broader source totals without enlarging the eligible matrix", async () => {
+        const counts = { sourceVoteCount: 5, sourceParticipantCount: 3 };
+        const f = await seedProjection(counts);
+        await certify(f.projection);
+        const certificates = await db
+            .select()
+            .from(schema.analysisInputBaselineTable);
+        expect(certificates).toHaveLength(2);
+        for (const certificate of certificates)
+            expect(certificate).toMatchObject(counts);
+        expect(f.complete.participantCount).toBe(2);
+        expect(f.effective.participantCount).toBe(1);
+        await expect(
+            db
+                .update(schema.analysisInputBaselineTable)
+                .set({ sourceVoteCount: 6 }),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_input_immutable" },
+        });
+    });
+
+    it("serializes publication with retirement and retains both certified graphs after private unlinking", async () => {
+        const f = await seedProjection();
+        const publication = {
             conversationId: f.conversation.id,
             inputSnapshotId: f.effective.id,
             dataGeneration: 2,
             computedAt: new Date(),
+        };
+        await expect(
+            db.insert(schema.analysisSnapshotTable).values(publication),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_publication_evidence" },
+        });
+        await certify(f.projection);
+        await db.transaction(async (tx) => {
+            await tx.insert(schema.analysisSnapshotTable).values(publication);
+            await expect(
+                db.transaction(async (retirement) => {
+                    await retirement.execute(
+                        sql`SET LOCAL lock_timeout = '100ms'`,
+                    );
+                    await retirement
+                        .delete(schema.analysisInputBaselineTable)
+                        .where(
+                            eq(
+                                schema.analysisInputBaselineTable
+                                    .inputSnapshotId,
+                                f.effective.id,
+                            ),
+                        );
+                }),
+            ).rejects.toMatchObject({ cause: { code: "55P03" } });
+        });
+        await expect(
+            db.insert(schema.analysisSnapshotTable).values({
+                ...publication,
+                dataGeneration: 3,
+            }),
+        ).rejects.toMatchObject({
+            cause: { constraint_name: "analysis_publication_evidence" },
         });
         await db.update(schema.analysisInputParticipantEligibilityTable).set({
             userId: null,
@@ -2274,221 +2551,9 @@ describe("complete retained Polis evidence contracts", () => {
         ).toHaveLength(2);
     });
 
-    it("allows one-way export revocation without changing certified evidence", async () => {
-        const { complete } = await seed();
-        const input = schema.analysisInputSnapshotTable;
-        const certified = eq(input.id, complete.id);
-        const revokedAt = new Date();
-        await expect(
-            db
-                .update(input)
-                .set({ exportVotesRevokedAt: revokedAt, voteCount: 0 })
-                .where(certified),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_input_immutable" },
-        });
-        const [revoked] = await db
-            .update(input)
-            .set({ exportVotesRevokedAt: revokedAt })
-            .where(certified)
-            .returning();
-        expect(revoked).toMatchObject({
-            exportVotesRevokedAt: revokedAt,
-            voteCount: complete.voteCount,
-            payload: complete.payload,
-        });
-        await expect(
-            db
-                .update(input)
-                .set({ exportVotesRevokedAt: null })
-                .where(certified),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_input_immutable" },
-        });
-    });
-
-    it.each([
-        { indices: [0] },
-        { indices: [2] },
-        { indices: [1, 1] },
-        { indices: [] },
-    ])(
-        "rejects invalid participant projections $indices",
-        async ({ indices }) => {
-            const f = await seed();
-            await expect(
-                certify({
-                    inputId: f.effective.id,
-                    baselineId: f.complete.id,
-                    conversationId: f.conversation.id,
-                    indices,
-                }),
-            ).rejects.toThrow();
-            expect(
-                await db.select().from(schema.analysisInputBaselineTable),
-            ).toHaveLength(1);
-        },
-    );
-
-    it("rejects legacy evidence, source chains, and mutating accepted references", async () => {
-        const f = await seed();
-        const legacy = await capture({
-            conversationId: f.conversation.id,
-            participantCount: 0,
-            opinionCount: 0,
-            payloadVersion: 1,
-        });
-        await expect(
-            certify({
-                inputId: legacy.id,
-                baselineId: legacy.id,
-                conversationId: f.conversation.id,
-                indices: [],
-            }),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_baseline_scope" },
-        });
-        await certify({
-            inputId: f.effective.id,
-            baselineId: f.complete.id,
-            conversationId: f.conversation.id,
-            indices: [1],
-        });
-        const next = await capture({
-            conversationId: f.conversation.id,
-            participantCount: 0,
-            opinionCount: 0,
-        });
-        await expect(
-            certify({
-                inputId: next.id,
-                baselineId: f.effective.id,
-                conversationId: f.conversation.id,
-                indices: [],
-            }),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_baseline_direct" },
-        });
-        await expect(
-            db
-                .update(schema.analysisInputBaselineTable)
-                .set({ baselineInputSnapshotId: f.effective.id })
-                .where(
-                    eq(
-                        schema.analysisInputBaselineTable.inputSnapshotId,
-                        f.effective.id,
-                    ),
-                ),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_input_immutable" },
-        });
-    });
-
-    it.each([
-        { sourceVoteCount: 1, sourceParticipantCount: 1 },
-        { sourceVoteCount: 3, sourceParticipantCount: 2 },
-        { sourceVoteCount: 2, sourceParticipantCount: 3 },
-    ])(
-        "rejects source totals outside the certified baseline: %j",
-        async (counts) => {
-            const f = await seed();
-            await expect(
-                certify({
-                    inputId: f.effective.id,
-                    baselineId: f.complete.id,
-                    conversationId: f.conversation.id,
-                    indices: [1],
-                    ...counts,
-                }),
-            ).rejects.toMatchObject({
-                cause: { constraint_name: "analysis_baseline_source_counts" },
-            });
-        },
-    );
-
-    it("retains immutable broader source totals without enlarging the eligible matrix", async () => {
-        const counts = { sourceVoteCount: 5, sourceParticipantCount: 3 };
-        const f = await seed(counts);
-        await certify({
-            inputId: f.effective.id,
-            baselineId: f.complete.id,
-            conversationId: f.conversation.id,
-            indices: [1],
-            ...counts,
-        });
-        const certificates = await db
-            .select()
-            .from(schema.analysisInputBaselineTable);
-        expect(certificates).toHaveLength(2);
-        for (const certificate of certificates)
-            expect(certificate).toMatchObject(counts);
-        expect(f.complete.participantCount).toBe(2);
-        expect(f.effective.participantCount).toBe(1);
-        await expect(
-            db
-                .update(schema.analysisInputBaselineTable)
-                .set({ sourceVoteCount: 6 }),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_input_immutable" },
-        });
-    });
-
-    it("rejects publication without certification and serializes retirement with publication", async () => {
-        const f = await seed();
-        const publication = {
-            conversationId: f.conversation.id,
-            inputSnapshotId: f.effective.id,
-            dataGeneration: 2,
-            computedAt: new Date(),
-        };
-        await expect(
-            db.insert(schema.analysisSnapshotTable).values(publication),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_publication_evidence" },
-        });
-        await certify({
-            inputId: f.effective.id,
-            baselineId: f.complete.id,
-            conversationId: f.conversation.id,
-            indices: [1],
-        });
-        await db.transaction(async (tx) => {
-            await tx.insert(schema.analysisSnapshotTable).values(publication);
-            await expect(
-                db.transaction(async (retirement) => {
-                    await retirement.execute(
-                        sql`SET LOCAL lock_timeout = '100ms'`,
-                    );
-                    await retirement
-                        .delete(schema.analysisInputBaselineTable)
-                        .where(
-                            eq(
-                                schema.analysisInputBaselineTable
-                                    .inputSnapshotId,
-                                f.effective.id,
-                            ),
-                        );
-                }),
-            ).rejects.toMatchObject({ cause: { code: "55P03" } });
-        });
-        await expect(
-            db.insert(schema.analysisSnapshotTable).values({
-                ...publication,
-                dataGeneration: 3,
-            }),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_publication_evidence" },
-        });
-    });
-
     it("cannot publish after unused evidence is retired", async () => {
-        const f = await seed();
-        await certify({
-            inputId: f.effective.id,
-            baselineId: f.complete.id,
-            conversationId: f.conversation.id,
-            indices: [1],
-        });
+        const f = await seedProjection();
+        await certify(f.projection);
         await db
             .delete(schema.analysisInputBaselineTable)
             .where(

@@ -1,8 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { readFileSync } from "node:fs";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import {
     afterAll,
     beforeAll,
@@ -32,6 +30,7 @@ import {
 import type { generatePresignedUrl } from "../src/service/s3.js";
 import type { AccessProjectDocumentRequest } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 import { setProjectDirectoryVisibility } from "../src/service/projectDirectoryVisibility.js";
 
 const signUrl = vi.hoisted(() => vi.fn<typeof generatePresignedUrl>());
@@ -63,35 +62,17 @@ function firstRow<T>(rows: T[]): T {
 }
 
 describe("project document version authorization", () => {
-    let container: StartedTestContainer;
-    let client: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
     let projectId: number;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
+        const { client } = await pg.start();
         db = drizzle({ client });
         await db.execute(sql.raw(readDbFixtureSql("project-documents.sql")));
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await db.execute(sql`TRUNCATE comparison_answer, comparison_response, vote,

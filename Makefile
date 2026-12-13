@@ -1,7 +1,29 @@
 all: dev
 
+.PHONY: all dev
+FRONTEND ?= svelte
+ifeq ($(FRONTEND),svelte)
+dev: dev-app
+DEV_FRONTEND_PORT := 5173
+else ifeq ($(FRONTEND),vue)
+dev: dev-legacy
+DEV_FRONTEND_PORT := 3200
+else
+$(error FRONTEND must be svelte or vue)
+endif
+
 check-soft-deletes:
 	pnpm --dir services/api check:soft-deletes
+
+.PHONY: sim sim-empty sim-check sim-load
+sim:
+	pnpm --dir services/load-testing sim
+sim-empty:
+	node services/load-testing/tools/simulation/run.ts empty
+sim-check:
+	pnpm --dir services/load-testing sim:check
+sim-load:
+	pnpm --dir services/load-testing sim:load
 
 LOG_RUNNER := node scripts/dev-log-runner.mjs
 OPENAPI_GENERATOR_IMAGE := openapitools/openapi-generator-cli:v7.24.0
@@ -204,6 +226,7 @@ dev-generate-raw:
 	watchman-make -p 'services/api/openapi-zkorum.json' -t generate-axios \
 		-p 'services/api/openapi-zkorum.json' 'services/app/openapi-ts.config.ts' -t generate-svelte
 
+load-test-scenario1: export FRONTEND_BASE_URL ?= http://localhost:$(DEV_FRONTEND_PORT)
 load-test-scenario1:
 ifeq ($(strip $(LOAD_TEST_CONVERSATIONS)),)
 	$(error CONVERSATION_SLUG_IDS is required. Usage: make load-test-scenario1 CONVERSATION_SLUG_IDS=slug1,slug2)
@@ -229,17 +252,22 @@ endif
 		K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true \
 		$(LOG_RUNNER) --service load-testing-solidago -- node --experimental-strip-types scripts/ranking-performance.mjs run
 
+.PHONY: dev-app dev-app-raw dev-legacy dev-legacy-raw dev-landing dev-landing-raw
 dev-app:
-	$(LOG_RUNNER) --service agora -- $(MAKE) dev-app-raw
+	$(LOG_RUNNER) --service app -- $(MAKE) dev-app-raw
 
 dev-app-raw:
+	cd services/app && pnpm dev --strictPort
+
+dev-legacy:
+	$(LOG_RUNNER) --service agora -- $(MAKE) dev-legacy-raw
+
+dev-legacy-raw:
 	cd services/agora && pnpm dev
 
-dev-landing:
-	$(LOG_RUNNER) --service app -- $(MAKE) dev-landing-raw
-
-dev-landing-raw:
-	cd services/app && pnpm dev
+# Existing SvelteKit launch scripts can keep using the old name.
+dev-landing: dev-app
+dev-landing-raw: dev-app-raw
 
 dev-api:
 	$(LOG_RUNNER) --service api -- $(MAKE) dev-api-raw
@@ -247,7 +275,7 @@ dev-api:
 dev-api-raw:
 	cd services/api && \
 		NODE_ENV=development \
-		GATHERING_TO_POLIS_ENABLED=true \
+		CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL="http://localhost:$(DEV_FRONTEND_PORT)" \
 		GATHERING_TO_POLIS_PROVIDER=simulated \
 		CONVERSATION_EMAIL_UPDATES_ENABLED=true \
 		CONVERSATION_EMAIL_UPDATES_KILL_SWITCH=false \
@@ -264,6 +292,7 @@ dev-gathering-to-polis-worker-raw:
 dev-conversation-email-update-worker:
 	$(LOG_RUNNER) --service conversation-email-update-worker -- $(MAKE) dev-conversation-email-update-worker-scenario-raw SCENARIO="$(CONVERSATION_EMAIL_UPDATE_WORKER_DEV_SCENARIO)"
 
+dev-conversation-email-update-worker-raw dev-conversation-email-update-worker-scenario-raw dev-conversation-email-update-worker-exercise: export AGORA_DEV_FRONTEND_PORT := $(DEV_FRONTEND_PORT)
 dev-conversation-email-update-worker-raw:
 	scripts/run-worker-scenario.sh conversation-email-update-worker "$(CONVERSATION_EMAIL_UPDATE_WORKER_DEV_SCENARIO)"
 

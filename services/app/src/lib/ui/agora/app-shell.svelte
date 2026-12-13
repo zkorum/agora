@@ -11,6 +11,7 @@
 
   import AccountMenu from "./account-menu.svelte";
   import ConversationBadge from "./conversation-badge.svelte";
+  import { participantActionPlacement } from "./participant-action-placement.js";
   import type { AppShellProps, WorkspacePageIdentity } from "./view-types.js";
   import WorkspaceMobileNavigation from "./workspace-mobile-navigation.svelte";
   import WorkspaceSidebar from "./workspace-sidebar.svelte";
@@ -60,6 +61,10 @@
     !mounted || largeDesktop.current ? largeExpanded : mediumExpanded,
   );
   let projectsExpanded = $state(true);
+  let desktopToggle = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(
+    null,
+  );
+  const compactBack = $derived(!!compactPage || !!headerStart);
   const hasWorkspaceStart = $derived(!participant && !!(back ?? headerStart));
   const noDesktopTopbar = $derived(
     !participant &&
@@ -72,7 +77,6 @@
     rounded-2xl border border-sky-lighter
     bg-(--app-shell-content-background,var(--sky-off-white))
     max-md:rounded-b-none max-md:border-b-0
-    max-md:has-data-workspace-action-footer:pb-(--project-action-height,0px)
     max-md:has-data-workspace-floating-action:pb-(--workspace-action-clearance)
   `;
 
@@ -123,10 +127,10 @@
   {#if back}
     <Button
       variant={participant ? "quiet" : "neutral"}
-      size={compactPage ? "icon" : "control"}
+      size={compactBack ? "icon" : "control"}
       class={[
         participant ? "min-h-11 min-w-11" : "min-h-9.5 min-w-9.5",
-        compactPage
+        compactBack
           ? participant
             ? "size-11"
             : "size-9.5"
@@ -144,8 +148,8 @@
       aria-label={back.label}
       title={back.destination}
     >
-      <Icon name="back" size={compactPage || !participant ? 20 : 16} />
-      {#if !compactPage}
+      <Icon name="back" size={compactBack || !participant ? 20 : 16} />
+      {#if !compactBack}
         {#if back.activity}
           <ConversationBadge
             kind={back.activity.kind}
@@ -205,6 +209,7 @@
         {loadingLoginButton}
         {onsettings}
         {dir}
+        bind:toggleRef={desktopToggle}
         bind:projectsExpanded
         collapsed={!expanded}
         ontoggle={toggleSidebar}
@@ -318,7 +323,7 @@
           <div
             class={[
               `
-                me-auto flex min-w-0 items-center
+                me-auto flex max-w-full min-w-0 items-center
                 @max-2xs/participant-shell:col-span-full
               `,
               !compactPage && "max-md:@2xs/participant-shell:-ms-2",
@@ -330,6 +335,7 @@
         {:else if !hasWorkspaceStart && onsettings}
           <span class={["col-start-1 row-start-1", "md:hidden"]}
             ><WorkspaceMobileNavigation
+              {desktopToggle}
               {navigation}
               {active}
               {account}
@@ -463,6 +469,7 @@
           <AccountMenu
             user={account}
             {accountStatus}
+            participant
             compact
             {dir}
             actions={accountActions}
@@ -480,18 +487,7 @@
       class={[
         "relative min-h-0 flex-1 overflow-auto overscroll-contain",
         !participant && contentFrame,
-        `
-          max-md:[--workspace-action-bottom:calc(15px+env(safe-area-inset-bottom,0px))]
-          max-md:[--workspace-action-clearance:calc(64px+var(--workspace-action-bottom))]
-          max-md:has-data-workspace-action-footer:scroll-pb-(--project-action-height,0px)
-          max-md:has-data-workspace-floating-action:scroll-pb-(--workspace-action-clearance)
-          max-md:**:data-workspace-floating-action:fixed
-          max-md:**:data-workspace-floating-action:inset-e-[15px]
-          max-md:**:data-workspace-floating-action:bottom-(--workspace-action-bottom)
-          max-md:**:data-workspace-floating-action:z-10
-          max-md:**:data-workspace-floating-action:max-w-[calc(100%-30px)]
-          max-md:**:data-workspace-floating-action:enabled:not-active:shadow-sm
-        `,
+        participantActionPlacement,
       ]}
       {@attach attachContent}
     >

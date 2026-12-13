@@ -333,7 +333,10 @@ export function useUpdateConversationMutation() {
               polisSettings !== undefined
                 ? { votingPresentation: polisSettings.votingPresentation }
                 : {}),
-              isIndexed: variables.isIndexed,
+              isIndexed:
+                variables.editIntent?.isIndexed === false
+                  ? oldData.metadata.isIndexed
+                  : variables.isIndexed,
               aiLabelingEnabled:
                 polisSettings?.aiLabelingEnabled ??
                 oldData.metadata.aiLabelingEnabled,
@@ -341,7 +344,10 @@ export function useUpdateConversationMutation() {
                 polisSettings?.preferredOpinionGroupCount === undefined
                   ? oldData.metadata.preferredOpinionGroupCount
                   : polisSettings.preferredOpinionGroupCount,
-              participationMode: variables.participationMode,
+              participationMode:
+                variables.editIntent?.participationMode === false
+                  ? oldData.metadata.participationMode
+                  : variables.participationMode,
             },
           };
 
@@ -353,8 +359,14 @@ export function useUpdateConversationMutation() {
             ...updatedData,
             payload: {
               ...oldData.payload,
-              title: variables.conversationTitle,
-              body: variables.conversationBody,
+              title:
+                variables.editIntent?.title === false
+                  ? oldData.payload.title
+                  : variables.conversationTitle,
+              body:
+                variables.editIntent?.body === false
+                  ? oldData.payload.body
+                  : variables.conversationBody,
             },
           };
         },
@@ -370,28 +382,64 @@ export function useUpdateConversationMutation() {
               (current) => {
                 if (current === undefined || previous === undefined)
                   return undefined;
-                const participantStatements =
-                  "conversationData" in current
-                    ? current.conversationData.metadata.participantStatements
-                    : current.metadata.participantStatements;
-                if ("conversationData" in previous)
-                  return {
-                    ...previous,
-                    conversationData: {
-                      ...previous.conversationData,
-                      metadata: applyParticipantStatements({
-                        metadata: previous.conversationData.metadata,
-                        participantStatements,
-                      }),
-                    },
-                  };
-                return {
-                  ...previous,
-                  metadata: applyParticipantStatements({
-                    metadata: previous.metadata,
-                    participantStatements,
-                  }),
+                // A read or realtime update may have landed while saving.
+                // Undo only values still showing this edit's optimistic changes.
+                const before =
+                  "conversationData" in previous
+                    ? previous.conversationData.metadata
+                    : previous.metadata;
+                const metadata = {
+                  ...("conversationData" in current
+                    ? current.conversationData.metadata
+                    : current.metadata),
                 };
+                if (
+                  variables.editIntent?.isIndexed !== false &&
+                  metadata.isIndexed === variables.isIndexed
+                )
+                  metadata.isIndexed = before.isIndexed;
+                if (
+                  variables.editIntent?.participationMode !== false &&
+                  metadata.participationMode === variables.participationMode
+                )
+                  metadata.participationMode = before.participationMode;
+                if (
+                  metadata.aiLabelingEnabled ===
+                  polisSettings?.aiLabelingEnabled
+                )
+                  metadata.aiLabelingEnabled = before.aiLabelingEnabled;
+                if (
+                  metadata.preferredOpinionGroupCount ===
+                  polisSettings?.preferredOpinionGroupCount
+                )
+                  metadata.preferredOpinionGroupCount =
+                    before.preferredOpinionGroupCount;
+                if (
+                  metadata.conversationType === "polis" &&
+                  before.conversationType === "polis" &&
+                  metadata.votingPresentation ===
+                    polisSettings?.votingPresentation
+                )
+                  metadata.votingPresentation = before.votingPresentation;
+                if ("conversationData" in current)
+                  return {
+                    ...current,
+                    conversationData: { ...current.conversationData, metadata },
+                  };
+                const payload = { ...current.payload };
+                if ("payload" in previous) {
+                  if (
+                    variables.editIntent?.title !== false &&
+                    payload.title === variables.conversationTitle
+                  )
+                    payload.title = previous.payload.title;
+                  if (
+                    variables.editIntent?.body !== false &&
+                    payload.body === variables.conversationBody
+                  )
+                    payload.body = previous.payload.body;
+                }
+                return { ...current, metadata, payload };
               }
             );
           }

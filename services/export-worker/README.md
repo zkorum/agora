@@ -75,3 +75,7 @@ after `EXPORT_CONVOS_EXPIRY_DAYS` and abort incomplete multipart uploads after o
 Keep API read/delete access to `exports/conversations/native/*` until existing exports expire.
 On versioned buckets, configure noncurrent-version expiration as well. Leave retired
 objects to the bucket lifecycle; the API does not backfill their storage addresses.
+
+## License
+
+[AGPL-3.0-only](COPYING).

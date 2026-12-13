@@ -59,6 +59,7 @@
   const fieldId = `${formId}-field`;
   const errorId = `${formId}-error`;
   let open = $state(true);
+  let dismissTips = $state<() => void>();
   // Compare against the row we opened, not a later refresh of the props.
   const initial = untrack(() => ({
     id: initialId,
@@ -157,16 +158,16 @@
   function focusInvalid() {
     document.getElementById(fieldId)?.focus();
   }
-  function focusEditor(event: Event) {
+  function focusEditor(event?: Event) {
     if (!open) {
-      event.preventDefault();
+      event?.preventDefault();
       return;
     }
     if (readOnly || pending) return;
     const field =
       document.getElementById(fieldId) ?? document.getElementById(formId);
     if (field) {
-      event.preventDefault();
+      event?.preventDefault();
       field.focus({ preventScroll: true });
     }
   }
@@ -243,6 +244,7 @@
     ]}
     onsubmit={(event) => {
       event.preventDefault();
+      if (dismissTips) return;
       if (!validate()) focusInvalid();
       else if (save()) open = false;
     }}
@@ -278,7 +280,11 @@
       />
     {:else}
       {#snippet writingTips()}
-        <OpinionWritingTips {dir} onclosefocus={focusEditor} />
+        <OpinionWritingTips
+          bind:dismiss={dismissTips}
+          disabled={pending}
+          onreturn={focusEditor}
+        />
       {/snippet}
       <Field
         label={m.authoring_statement()}

@@ -1,0 +1,920 @@
+<script lang="ts">
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { onDestroy, type Snippet, tick, untrack } from "svelte";
+
+  import { refreshActiveSession } from "#lib/api/active-session.js";
+  import {
+    type BallotChange,
+    type ComparisonBallot,
+    comparisonStatementIdentity,
+    readBallot,
+    reconcileBallot,
+  } from "#lib/api/comparison-ballot.js";
+  import { comparisonReportOptions } from "#lib/api/comparison-report.js";
+  import type { Client } from "#lib/api/generated/client/index.js";
+  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    isTransientReadFailure,
+    safeReadRetry,
+  } from "#lib/api/safe-read-retry.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import {
+    comparisonChange,
+    comparisonTiming,
+    comparisonTurn,
+    isCompleteSelection,
+  } from "$logic/agora/comparison-turn.js";
+  import { isEmbedRoute } from "$logic/agora/participant-paths.js";
+  import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
+  import ComparisonChoices from "$ui/agora/comparison-choices.svelte";
+  import OneAtATime from "$ui/agora/one-at-a-time.svelte";
+  import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
+  import type { BwsSelection } from "$ui/agora/view-types.js";
+  import Button from "$ui/shared/button.svelte";
+
+  import AbuseMenu from "./abuse-menu.svelte";
+  import ContributionTranslation from "./contribution-translation.svelte";
+  import LiveMappingComposer from "./live-mapping-composer.svelte";
+  import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
+  import MappingVoteWithdrawal from "./mapping-vote-withdrawal.svelte";
+  import { participantComparisonFilters } from "./participant-comparison-filter.js";
+  import type {
+    ParticipantCounts,
+    ParticipantReportHandle,
+  } from "./participant-count-details.js";
+  import ParticipantFeedback from "./participant-feedback.svelte";
+  import ParticipantStatementLayout from "./participant-statement-layout.svelte";
+  import PrioritizationHelp from "./prioritization-help.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
+  import PublishedComparisonReport from "./published-comparison-report.svelte";
+  import RoutedActivityTabs from "./routed-activity-tabs.svelte";
+  import { getStatementRemoval } from "./statement-removal.js";
+  import type { ParticipantStatementFilter } from "./view-types.js";
+
+  let {
+    activityTitle,
+    conversationSlugId,
+    viewerId,
+    locale,
+    client,
+    entry,
+    active,
+    closed,
+    allowStatements,
+    approvalRequired,
+    refresh,
+    href,
+  }: {
+    activityTitle: string;
+    conversationSlugId: string;
+    viewerId: string | undefined;
+    locale: Locale;
+    client: Client | undefined;
+    entry: ParticipationEntry | undefined;
+    active: boolean;
+    closed: boolean;
+    allowStatements: boolean;
+    approvalRequired: boolean;
+    refresh: () => void;
+    href: string;
+  } = $props();
+  const session = getProjectManagementSession();
+  const reviewRemoval = getStatementRemoval();
+  const cache = useQueryClient();
+  const lifetime = new AbortController();
+  onDestroy(() => {
+    lifetime.abort();
+  });
+  const key = $derived([
+    "comparison-ballot",
+    conversationSlugId,
+    viewerId,
+    locale,
+  ]);
+  const query = createQuery<ComparisonBallot>(() => ({
+    queryKey: key,
+    // Keep the public card mounted through the first guest session refresh.
+    // Private history must never cross the viewer boundary.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === undefined &&
+      previousQuery?.queryKey[1] === conversationSlugId
+        ? previous
+        : undefined,
+    ...safeReadRetry,
+    gcTime: 0,
+    enabled:
+      session.identityStatus === "ready" &&
+      !!client &&
+      (!viewerId || !!session.client),
+    queryFn: async ({ signal }) => {
+      const reader = viewerId ? session.client : client;
+      if (!reader) throw new Error("Missing reader");
+      const previous = cache.getQueryData<ComparisonBallot>(key);
+      const fresh = await readBallot({
+        client: reader,
+        conversationSlugId,
+        locale,
+        signal,
+      });
+      signal.throwIfAborted();
+      // The signed read can finish before the onboarding dialog closes. Keep
+      // the public offer in place so the original focus target stays mounted.
+      if (
+        edit &&
+        edit.owner === undefined &&
+        edit.revision === fresh.revision &&
+        fresh.answerCount === 0
+      )
+        return { ...fresh, next: [...edit.task.set] };
+      // Routing shuffles candidates. A report wakeup must not rearrange the
+      // choices under someone's pointer when their ballot is unchanged.
+      return previous?.revision === fresh.revision
+        ? { ...fresh, next: previous.next }
+        : fresh;
+    },
+  }));
+  const report = createQuery(() =>
+    comparisonReportOptions({
+      scope: { client, conversationSlugId, locale, audience: "participant" },
+      enabled: active,
+    }),
+  );
+  let comparisonReport = $state.raw<ParticipantReportHandle>();
+  const counts = $derived.by((): ParticipantCounts | undefined => {
+    if (!active) return comparisonReport?.displayedCounts();
+    if (report.isError && !isTransientReadFailure(report.error)) return;
+    if (report.data?.kind !== "report" || !report.data.frame) return;
+    const displayed = report.data.frame.counts;
+    return { kind: "comparisons", displayed, latest: displayed };
+  });
+  const liveRefresh = getLiveRefresh();
+  function refreshCounts() {
+    // Analysis owns the report while the ballot stays mounted for personal rankings.
+    return report.isEnabled ? report.refetch() : undefined;
+  }
+  function observe() {
+    return subscribeToReport({
+      liveRefresh,
+      conversationSlugId,
+      method: "comparisons",
+      onComparisonItems: () => {
+        void cache.resetQueries({
+          queryKey: ["contribution-submissions", viewerId, conversationSlugId],
+        });
+        void cache.resetQueries({ queryKey: key });
+      },
+      refresh: async () => {
+        await Promise.all([
+          query.isEnabled && query.refetch(),
+          refreshCounts(),
+        ]);
+      },
+      onVisibilityChange: () => {
+        void refreshCounts();
+      },
+    });
+  }
+  let composer = $state<{
+    isOpen: () => boolean;
+    begin: (opener: HTMLElement) => Promise<void>;
+  }>();
+  let selectionMode = $state<"voting" | "moderated" | "my_statements">(
+    "voting",
+  );
+  const mode = $derived(
+    !viewerId && selectionMode === "my_statements" ? "voting" : selectionMode,
+  );
+  const reader = $derived(viewerId ? session.client : client);
+  let filterOpen = $state(false);
+  let tabBarHeight = $state(0);
+  let helpOpen = $state(false);
+  let readingChoice = false;
+  function pauseForReader() {
+    // The deck cancels its countdown on focusout, but the participant may
+    // already be waiting for a slow vote acknowledgement when they open it.
+    const pending = untrack(() => editing);
+    if (pending) pending.waiting = false;
+    readingChoice = true;
+    return () => {
+      readingChoice = false;
+    };
+  }
+  const paused = $derived(
+    !active ||
+      closed ||
+      mode !== "voting" ||
+      filterOpen ||
+      helpOpen ||
+      !!composer?.isOpen(),
+  );
+  const ballot = $derived(
+    query.isError && !isTransientReadFailure(query.error)
+      ? undefined
+      : query.data,
+  );
+  interface Task {
+    id: string;
+    position: number;
+    set: string[];
+    saved?: BwsSelection;
+  }
+  interface Edit {
+    owner: string | undefined;
+    task: Task;
+    selection: BwsSelection;
+    revision: string;
+    discardCount: number;
+    change?: BallotChange;
+    phase: "idle" | "sending" | "checking" | "unconfirmed" | "interrupted";
+    waiting: boolean;
+    slow: boolean;
+    confirm: boolean;
+  }
+  let edit = $state<Edit>();
+  let cursor = $state<number>();
+  let changed = $state(false);
+  const draft = $derived(
+    edit &&
+      edit.owner === viewerId &&
+      (edit.change || edit.revision === ballot?.revision)
+      ? edit
+      : undefined,
+  );
+  const tasks = $derived.by(() => {
+    if (!ballot) return [];
+    const list: Task[] = ballot.history.map(({ position, answer }) => ({
+      id: String(position),
+      position,
+      set: answer.set,
+      saved: answer,
+    }));
+    if (ballot.next.length)
+      list.push({
+        id: String(ballot.answerCount),
+        position: ballot.answerCount,
+        set: ballot.next,
+      });
+    if (
+      draft?.task.set.every((id) =>
+        ballot.items.some((item) => item.slugId === id),
+      )
+    ) {
+      const i = list.findIndex((task) => task.position === draft.task.position);
+      if (i >= 0) list[i] = draft.task;
+    }
+    return list;
+  });
+  const position = $derived(
+    Math.min(cursor ?? ballot?.history.length ?? 0, tasks.length),
+  );
+  const task = $derived(tasks.at(position));
+  const editing = $derived(draft && task === draft.task ? draft : undefined);
+  const selection = $derived(editing?.selection ?? task?.saved ?? {});
+  const pairwise = $derived(ballot?.comparisonMethod === "pairwise");
+  interface Candidate {
+    id: string;
+    content: string;
+    translation: Snippet;
+  }
+  const prompt = $derived(
+    pairwise
+      ? m.participant_comparison_pairwise_prompt()
+      : m.participant_comparison_bws_prompt(),
+  );
+  const busy = $derived(
+    !!editing?.waiting &&
+      (editing.phase === "sending" || editing.phase === "checking"),
+  );
+  const disabled = $derived(
+    closed ||
+      session.identityStatus !== "ready" ||
+      !entry ||
+      !session.client ||
+      (!!draft?.change && !editing) ||
+      draft?.phase === "unconfirmed" ||
+      !!draft?.confirm,
+  );
+  function move(next: number) {
+    if (draft) draft.waiting = false;
+    if (editing && next > position) edit = undefined;
+    cursor = next;
+  }
+  function retryChoice(local: Edit) {
+    if (disabled || paused || local !== editing) return;
+    local.phase = "idle";
+    local.confirm = local.discardCount > 0;
+    if (local.confirm) return;
+    local.waiting = isCompleteSelection(local.selection);
+    void send(local);
+  }
+  function beforeNext({ automatic }: { automatic: boolean }) {
+    if (!editing) return !!task?.saved;
+    if (!isCompleteSelection(selection) || editing.confirm) return false;
+    if (editing.phase === "interrupted") {
+      // A completed or cancelled onboarding visit never authorizes a write.
+      // Only a new, deliberate Next may request admission again.
+      if (!automatic) retryChoice(editing);
+      return false;
+    }
+    if (editing.phase === "idle")
+      return (
+        editing.task.saved?.best === selection.best &&
+        editing.task.saved.worst === selection.worst
+      );
+    editing.waiting = true;
+    return false;
+  }
+  function choose(choice: BwsSelection, advance: (ready?: boolean) => void) {
+    if (!task || !ballot || disabled || paused) return;
+    changed = false;
+    cursor = position;
+    if (!editing) {
+      edit = {
+        owner: viewerId,
+        task,
+        selection: choice,
+        revision: ballot.revision,
+        discardCount: Math.max(0, ballot.answerCount - task.position - 1),
+        phase: "idle",
+        waiting: false,
+        slow: false,
+        confirm: false,
+      };
+    }
+    if (!edit) return;
+    edit.selection = choice;
+    if (edit.phase === "interrupted") edit.phase = "idle";
+    edit.waiting = false;
+    edit.confirm = edit.discardCount > 0;
+    advance(!edit.confirm && isCompleteSelection(choice));
+    if (!edit.confirm && !edit.change) void send(edit);
+  }
+  async function send(local: Edit, checkOnly = false, discardApproved = false) {
+    const signed = session.client;
+    const opener = document.activeElement;
+    if (!signed || !entry || !(opener instanceof HTMLElement) || edit !== local)
+      return;
+    if (!checkOnly) {
+      const change = comparisonChange({
+        selection: local.selection,
+        saved:
+          local.task.saved && isCompleteSelection(local.task.saved)
+            ? local.task.saved
+            : undefined,
+        laterAnswers: discardApproved ? 0 : local.discardCount,
+      });
+      const turn = comparisonTurn({
+        change,
+        phase: local.phase,
+        active: !paused,
+        advanceRequested: local.waiting,
+      });
+      if (turn === "advance" && editing === local) {
+        move(position + 1);
+        return;
+      }
+      if (
+        (turn !== "save" && turn !== "cancel") ||
+        !ballot ||
+        change.kind === "incomplete" ||
+        change.kind === "confirmed"
+      )
+        return;
+      local.change = {
+        operationId: crypto.randomUUID(),
+        conversationSlugId,
+        comparisonMethod: ballot.comparisonMethod,
+        revision: local.revision,
+        position: local.task.position,
+        discardCount: local.discardCount,
+        answer:
+          change.kind === "save"
+            ? { ...change.answer, set: [...local.task.set] }
+            : null,
+      };
+    }
+    const change = local.change;
+    if (!change) return;
+    local.phase = checkOnly ? "checking" : "sending";
+    const timer = setTimeout(() => {
+      local.slow = true;
+    }, comparisonTiming.slowWriteMs);
+    const current = () =>
+      !lifetime.signal.aborted && edit === local && local.owner === viewerId;
+    try {
+      if (!checkOnly) {
+        const admission = await entry.requestParticipation({
+          action: "vote",
+          opener,
+        });
+        if (
+          admission.kind === "returned" &&
+          admission.viewerId === viewerId &&
+          edit === local &&
+          !lifetime.signal.aborted
+        ) {
+          // Transfer only this interrupted choice, and only if the signed
+          // ballot has the same catalog and answer history as the offer.
+          if (local.revision !== ballot?.revision) {
+            edit = undefined;
+            cursor = undefined;
+            changed = true;
+            return;
+          }
+          local.owner = viewerId;
+        }
+        if (!current()) return;
+        if (
+          admission.kind !== "ready" ||
+          admission.viewerId !== viewerId ||
+          closed
+        ) {
+          local.phase = "interrupted";
+          local.change = undefined;
+          local.waiting = false;
+          return;
+        }
+      }
+      const result = await reconcileBallot({
+        client: signed,
+        conversationSlugId,
+        locale,
+        signal: lifetime.signal,
+        change,
+        checkOnly,
+        identify: async () => {
+          if (local.owner) return current();
+          if (!current()) return false;
+          const owner = await refreshActiveSession({
+            client: signed,
+            queryClient: cache,
+          });
+          await tick();
+          if (owner.kind !== "guest" || owner.userId !== viewerId) return false;
+          local.owner = owner.userId;
+          return current();
+        },
+        onChecking: () => {
+          local.phase = "checking";
+        },
+        onError: session.reportSessionError,
+      });
+      if (!current()) return;
+      if (!result) {
+        local.phase = "unconfirmed";
+        return;
+      }
+      await cache.cancelQueries({ queryKey: key });
+      if (!current()) return;
+      cache.setQueryData(key, result);
+      const saved = result.history.find(
+        (row) => row.position === change.position,
+      )?.answer;
+      if (
+        result.answerCount !== change.position + (change.answer ? 1 : 0) ||
+        (change.answer &&
+          (saved?.best !== change.answer.best ||
+            saved.worst !== change.answer.worst)) ||
+        !local.task.set.every((id) =>
+          result.items.some((item) => item.slugId === id),
+        )
+      ) {
+        edit = undefined;
+        cursor = undefined;
+        changed = true;
+        return;
+      }
+      local.task = { ...local.task, saved };
+      local.revision = result.revision;
+      local.discardCount = 0;
+      local.change = undefined;
+      local.phase = "idle";
+      await tick();
+      if (!current()) return;
+      const desired = comparisonChange({
+        selection: local.selection,
+        saved,
+        laterAnswers: 0,
+      });
+      // Check again and reconnect are read-only, even if the participant
+      // changed their choice before the original reply was lost.
+      if (
+        (checkOnly || paused) &&
+        (desired.kind === "save" || desired.kind === "cancel")
+      ) {
+        local.phase = "interrupted";
+        local.waiting = false;
+      } else if (!paused) void send(local);
+    } catch (error) {
+      if (!current()) return;
+      session.reportSessionError(error);
+      local.phase = "interrupted";
+      local.change = undefined;
+      local.waiting = false;
+      changed = true;
+      refresh();
+      const fresh = await query.refetch();
+      if (current() && fresh.data?.revision !== local.revision) {
+        edit = undefined;
+        cursor = undefined;
+      }
+    } finally {
+      clearTimeout(timer);
+      local.slow = false;
+    }
+  }
+  function resume() {
+    if (draft?.phase !== "unconfirmed") return;
+    draft.waiting =
+      !!editing &&
+      !paused &&
+      !readingChoice &&
+      !document.hidden &&
+      isCompleteSelection(draft.selection);
+    void send(draft, true);
+  }
+  function showRanking() {
+    const url = `${href}?tab=analysis&view=personal`;
+    if (isEmbedRoute(page.route.id))
+      window.open(url, "_blank", "noopener,noreferrer");
+    else void goto(url);
+  }
+  function reload() {
+    edit = undefined;
+    cursor = undefined;
+    void query.refetch();
+  }
+</script>
+
+<svelte:window ononline={resume} />
+<svelte:document
+  onvisibilitychange={() => {
+    if (document.hidden && edit) edit.waiting = false;
+  }}
+/>
+<div {@attach observe} style:--analysis-sticky-top={`${tabBarHeight}px`}>
+  <RoutedActivityTabs
+    bind:pinnedHeight={tabBarHeight}
+    {conversationSlugId}
+    {href}
+    method="comparisons"
+    analysis={!active}
+    statementCount={ballot?.items.length}
+    {counts}
+  />
+  <section
+    hidden={!active}
+    aria-label={m.app_nav_participate()}
+    data-statement-return
+    tabindex="-1"
+    class="min-w-0 text-ink-dark"
+  >
+    <ParticipantStatementLayout
+      dir={getTextDirection()}
+      {tabBarHeight}
+      bind:filterOpen
+      feedback={{ conversationSlugId, viewerId, client: reader }}
+      controls={{
+        items: [
+          ...participantComparisonFilters({ allowStatements: !!viewerId }),
+          {
+            value: "moderated",
+            label: m.moderation_history(),
+            description: m.polis_filter_moderated_help(),
+          },
+        ],
+        value: mode,
+        onfilter: (value: ParticipantStatementFilter) => {
+          if (
+            value === "my_statements" ||
+            value === "moderated" ||
+            value === "voting"
+          )
+            selectionMode = value;
+        },
+        add:
+          closed || !allowStatements
+            ? undefined
+            : {
+                disabled:
+                  session.identityStatus !== "ready" ||
+                  !entry ||
+                  !session.client ||
+                  !composer,
+                open: (trigger: HTMLButtonElement) =>
+                  void composer?.begin(trigger),
+              },
+      }}
+    >
+      {#snippet panels()}
+        {#if query.isError}<Button
+            variant="neutral"
+            loading={query.isFetching}
+            onclick={() => void query.refetch()}>{m.auth_retry()}</Button
+          >{/if}
+        {#if mode !== "voting"}
+          <ParticipantFeedback
+            view={mode === "my_statements" ? "mine" : "history"}
+            {conversationSlugId}
+            {viewerId}
+            client={reader}
+            {locale}
+            {entry}
+            {closed}
+            {active}
+            {allowStatements}
+          />
+        {:else if ballot}
+          {@const view = ballot}
+          {#snippet detailsHeader(id: string, displayedText: string)}
+            {@const source = view.items.find((item) => item.slugId === id)}
+            {#if source?.displayContent.status === "available"}
+              {@const content = source.displayContent.content.content}
+              {@const sourceVersion = source.displayContent.sourceVersion}
+              {@const owner = source.mine ? viewerId : undefined}
+              <div class="pe-3 pt-1" {@attach pauseForReader}>
+                <StatementCardHeader
+                  identity={comparisonStatementIdentity(source)}
+                >
+                  {#snippet actions()}
+                    <AbuseMenu
+                      target={{
+                        kind: "prioritizationItem",
+                        conversationSlugId,
+                        itemSlugId: id,
+                        sourceVersion,
+                      }}
+                      {displayedText}
+                      ondelete={owner
+                        ? (trigger: HTMLElement) => {
+                            reviewRemoval({
+                              body: {
+                                conversationSlugId,
+                                expectedViewerId: owner,
+                                sourceVersion,
+                                target: {
+                                  kind: "prioritizationItem",
+                                  itemSlugId: id,
+                                },
+                              },
+                              content,
+                              trigger,
+                            });
+                          }
+                        : undefined}
+                    />
+                  {/snippet}
+                </StatementCardHeader>
+              </div>
+            {/if}
+          {/snippet}
+          {#if tasks.length}
+            {#snippet help()}<PrioritizationHelp
+                topic="participation"
+                method={view.comparisonMethod}
+                allowExternalLinks
+                bind:open={helpOpen}
+              />{/snippet}
+            <OneAtATime
+              statements={tasks}
+              bind:requestedPosition={() => position, move}
+              {paused}
+              comparison={{
+                method: view.comparisonMethod,
+                prompt,
+                help,
+                instruction: pairwise
+                  ? m.participant_comparison_pairwise_advance()
+                  : m.participant_comparison_bws_advance(),
+                progressPercent: view.progress,
+                advanceMs: comparisonTiming.advanceMs,
+                beforeNext,
+                waiting: busy,
+                forwardDisabled:
+                  !isCompleteSelection(selection) ||
+                  busy ||
+                  !!editing?.confirm ||
+                  editing?.phase === "unconfirmed" ||
+                  (editing?.phase === "interrupted" && disabled),
+                completion: {
+                  title: m.participant_comparison_complete(),
+                  description: m.participant_comparison_review_hint(),
+                  action: view.ranking
+                    ? {
+                        label: m.participant_comparison_view_my_ranking(),
+                        onclick: showRanking,
+                      }
+                    : undefined,
+                },
+              }}
+            >
+              {#snippet card(current: Task, advance: (ready?: boolean) => void)}
+                {@const sources = current.set.map((id) =>
+                  view.items.find((item) => item.slugId === id),
+                )}
+                {@const pause = () => {
+                  advance(false);
+                  if (editing) editing.waiting = false;
+                }}
+                <!-- Compose only this turn's two to four readings. The radio
+                     group, linked reader and report all use the same variant. -->
+                {#snippet choices(candidates: Candidate[])}
+                  {@const source = sources[candidates.length]}
+                  {#if source?.displayContent.status === "available"}
+                    {@const id = source.slugId}
+                    <ContributionTranslation
+                      {locale}
+                      enabled={active && source.identity.kind !== "redacted"}
+                      subject={{
+                        kind: "ranking_item",
+                        conversationSlugId,
+                        itemSlugId: id,
+                        sourceVersion: source.displayContent.sourceVersion,
+                      }}
+                      displayContent={source.displayContent}
+                    >
+                      {#snippet text(content: string, control: Snippet)}
+                        {#snippet translation()}
+                          <div
+                            role="presentation"
+                            class="
+                              pointer-events-auto w-fit max-w-full wrap-anywhere
+                              empty:hidden
+                            "
+                            onfocusin={pause}
+                            onpointerdown={pause}
+                          >
+                            {@render control()}
+                          </div>
+                        {/snippet}
+                        {@render choices([
+                          ...candidates,
+                          { id, content, translation },
+                        ])}
+                      {/snippet}
+                    </ContributionTranslation>
+                  {:else if candidates.length === current.set.length}
+                    {#snippet header(id: string)}
+                      {@const candidate = candidates.find(
+                        (item) => item.id === id,
+                      )}
+                      {#if candidate}{@render detailsHeader(
+                          id,
+                          candidate.content,
+                        )}{/if}
+                    {/snippet}
+                    <ComparisonChoices
+                      method={view.comparisonMethod}
+                      {candidates}
+                      linkedGathering={view.linkedGathering}
+                      detailsHeader={header}
+                      {disabled}
+                      {selection}
+                      onchange={(choice: BwsSelection) => {
+                        choose(choice, advance);
+                      }}
+                    />
+                  {/if}
+                {/snippet}
+                {#if sources.some((item) => item?.displayContent.status !== "available")}
+                  <Button
+                    variant="neutral"
+                    loading={query.isFetching}
+                    onclick={() => void query.refetch()}
+                    >{m.auth_retry()}</Button
+                  >
+                {:else}
+                  {@render choices([])}
+                {/if}
+              {/snippet}
+            </OneAtATime>
+            {#if editing?.confirm}
+              {@const pending = editing}
+              <div
+                class="
+                  mt-4 flex min-w-0 flex-wrap items-center gap-2
+                  compact-ballot:mt-2
+                "
+              >
+                <p role="status" class="basis-full text-sm wrap-anywhere">
+                  {m.participant_comparison_discard({
+                    count: String(pending.discardCount),
+                  })}
+                </p>
+                <Button
+                  variant="neutral"
+                  size="control"
+                  class="
+                    max-w-full wrap-anywhere whitespace-normal
+                    compact-ballot:min-h-11
+                  "
+                  onclick={() => (edit = undefined)}
+                  >{m.project_create_cancel()}</Button
+                >
+                <Button
+                  variant="solid"
+                  size="control"
+                  class="
+                    max-w-full wrap-anywhere whitespace-normal
+                    compact-ballot:min-h-11
+                  "
+                  disabled={closed}
+                  onclick={() => {
+                    pending.confirm = false;
+                    pending.waiting = isCompleteSelection(pending.selection);
+                    void send(pending, false, true);
+                  }}>{m.participant_comparison_change()}</Button
+                >
+              </div>
+            {:else if editing?.phase === "interrupted" && !closed && !isCompleteSelection(editing.selection) && editing.task.saved}
+              {@const pending = editing}
+              <Button
+                variant="neutral"
+                {disabled}
+                onclick={() => {
+                  retryChoice(pending);
+                }}>{m.auth_retry()}</Button
+              >
+            {:else if draft?.phase === "unconfirmed"}
+              <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                <p role="status">{m.participant_comparison_unknown()}</p>
+                <Button variant="neutral" size="control" onclick={resume}
+                  >{m.org_check_again()}</Button
+                >
+              </div>
+            {:else if draft?.slow}<p
+                role="status"
+                class="mt-2 text-sm text-ink-light"
+                >{draft.phase === "checking"
+                  ? m.participant_comparison_checking()
+                  : m.participant_comparison_saving()}</p
+              >
+            {:else if changed}<p
+                role="status"
+                class="mt-2 text-sm text-ink-light"
+                >{m.participant_comparison_changed()}</p
+              >{/if}
+          {:else}
+            <p
+              class="
+                rounded-xl border border-sky-lighter bg-sky-white p-5
+                text-ink-light
+              "
+            >
+              {m.participant_comparison_not_enough_items()}
+            </p>
+          {/if}
+          {#if closed && viewerId && session.client && view.answerCount}
+            {#key viewerId}
+              <MappingVoteWithdrawal
+                {activityTitle}
+                ballot={{
+                  method: "comparisons",
+                  answerCount: view.answerCount,
+                }}
+                client={session.client}
+                {viewerId}
+                {conversationSlugId}
+                onwithdrawn={reload}
+                ondenied={reload}
+                {refresh}
+              />
+            {/key}
+          {/if}
+        {:else if session.identityStatus === "unavailable"}
+          <p role="status">{m.auth_session_error()}</p>
+        {:else if !query.isError}<ActivitySkeleton view="ballot" />{/if}
+      {/snippet}
+    </ParticipantStatementLayout>
+    <LiveMappingComposer
+      bind:this={composer}
+      method="comparisons"
+      {conversationSlugId}
+      {viewerId}
+      {locale}
+      {entry}
+      {closed}
+      enabled={allowStatements}
+      {approvalRequired}
+      onpublished={() => {
+        void query.refetch();
+        void cache.invalidateQueries({
+          queryKey: ["contribution-submissions", viewerId, conversationSlugId],
+        });
+      }}
+      {refresh}
+    />
+  </section>
+  {#if !active}
+    {#key viewerId}
+      <PublishedComparisonReport
+        bind:this={comparisonReport}
+        scope={{ client, conversationSlugId, locale, audience: "participant" }}
+        personalBallot={viewerId ? ballot : undefined}
+      />
+    {/key}
+  {/if}
+</div>

@@ -60,14 +60,14 @@
     selected: undefined,
     items: [
       {
-        value: "feed",
+        value: "list",
         label: "All at once",
         description:
-          "Show every statement in a feed so participants can respond in any order.",
+          "Show statements in a list so participants can respond in any order.",
         icon: "list",
       },
       {
-        value: "deck",
+        value: "one_at_a_time",
         label: "One at a time",
         description:
           "Show one statement and move to the next after each response.",

@@ -10,25 +10,33 @@ import type {
 declare global {
   namespace App {
     // interface Error {}
-    // interface Locals {}
+    interface Locals {
+      publicDocument?: boolean;
+      documentStatus?: 404 | 503;
+    }
     interface PageData {
       seo?: SeoData;
-      requiredIdentity?: "registered" | "known-device" | "workspace-account";
+      requiredIdentity?: "registered" | "known-device";
     }
     interface PageState {
+      surveyVisit?: string;
+      /** Opaque row token resolved only by the originating account's inbox. */
+      notificationExport?: string;
+      /** Actual localized workspace entry behind this in-app push. */
+      previousScreen?: OrganizationOrigin;
+      /** Section underneath a routed settings dialog. */
       accountSettingsPrevious?: string;
       accountSettingsBase?: string;
       /** Opaque, in-memory verification visit. Never put the phone or code here. */
       accountPhoneCode?: string;
-      /** Expected previous entry after a same-tab push into Email updates. */
-      emailUpdatePrevious?: string;
       /** Previous same-tab entry when following a link into an activity's analysis. */
       activityAnalysisPrevious?: string;
       organizationOrigin?: OrganizationOrigin;
+      /** The actual entry that opened this participant page in this tab. */
+      participantOrigin?: OrganizationOrigin;
       exploreOrigin?: ExploreOrigin;
       exploreShelf?: ExploreShelfVisit;
       exploreLandingTop?: number;
-      participantSurveyVisit?: { token: string; action?: string };
       prioritizationGuidePath?: string;
     }
     // interface Platform {}

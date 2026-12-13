@@ -1,41 +1,17 @@
-import { z } from "zod";
-
-import {
-  type DetectedSourceLanguageCode,
-  ZodSupportedSpokenLanguageCodes,
-} from "../../../../../shared/src/languages.js";
-import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
-import {
-  hasVisiblePlainText,
-  MAX_LENGTH_OPINION,
-} from "../../../../../shared/src/shared.js";
-import { draftAuthoringContentSchema } from "./conversation-authoring-content.js";
+import type { DetectedSourceLanguageCode } from "../../../../../shared/src/languages.js";
 import type { GatheringResponseFormat } from "./gathering-format.js";
-import type { MappingGroupSolution } from "./polis-analysis.js";
-import { prioritizationItemText } from "./prioritization-item.js";
 import type { PrioritizationMethod } from "./prioritization-method.js";
 
-const reviewFields = {
-  id: z.string().min(1),
-  content: z.string(),
-  originalContent: z.string().optional(),
-};
-const linkedContributionReviewSchema = z.discriminatedUnion("accepted", [
-  z.strictObject({ ...reviewFields, accepted: z.literal(true) }),
-  z.strictObject({
-    ...reviewFields,
-    accepted: z.literal(false),
-    dismissed: z.boolean().optional(),
-    // Older unchecked reviews may only contain an exclusion, without wording.
-    content: reviewFields.content.optional(),
-  }),
-]);
-export type LinkedContributionReview = z.infer<
-  typeof linkedContributionReviewSchema
->;
+type LinkedContributionReview =
+  | { id: string; accepted: true; content: string; originalContent?: string }
+  | {
+      id: string;
+      accepted: false;
+      content?: string;
+      originalContent?: string;
+      dismissed?: boolean;
+    };
 
-// Pending suggestions exist in older stored batches. New edits only update
-// the statement or remove it.
 export type LinkedContributionReviewChange =
   | Extract<LinkedContributionReview, { accepted: true }>
   | { id: string; accepted: false };
@@ -51,132 +27,50 @@ export type LinkedStatementRow = {
   | { readonly accepted: false; readonly dismissed: boolean }
 );
 
-const contributionIdsSchema = z
-  .array(z.string().min(1))
-  .refine(
-    (ids) => new Set(ids).size === ids.length,
-    "Duplicate contribution ID",
-  );
+export interface LinkedSourceSelection {
+  sourceId: string;
+  selectedIds?: string[];
+  seenResponseIds?: string[];
+  mappingOutputLanguageCode?: DetectedSourceLanguageCode;
+}
 
-export type MappingGenerationStatus = "unprepared" | "preparing" | "ready";
+export interface LinkedConversation extends LinkedSourceSelection {
+  selection: "all" | "specific";
+  selectedIds: string[];
+  mappingInputMode?: "planned" | "current";
+  reviews: LinkedContributionReview[];
+  closeSourceOnPublish: boolean;
+}
 
-/** A new draft needs the facilitator's choices, not a pre-generated batch.
- * Omitted selectedIds means all; an empty list selects nothing. */
-export const linkedSourceSelectionSchema = z.strictObject({
-  sourceId: z.uuid(),
-  selectedIds: contributionIdsSchema.optional(),
-  seenResponseIds: contributionIdsSchema.optional(),
-  mappingOutputLanguageCode: z
-    .enum(ZodSupportedSpokenLanguageCodes.options)
-    .optional(),
-});
-export type LinkedSourceSelection = z.infer<typeof linkedSourceSelectionSchema>;
-
-export const linkedConversationSchema = z
-  .strictObject({
-    sourceId: z.string().min(1),
-    selection: z.enum(["all", "specific"]),
-    mappingInputMode: z.enum(["planned", "current", "ongoing"]).optional(),
-    // Includes unchecked responses so only later arrivals are offered as new.
-    seenResponseIds: contributionIdsSchema.optional(),
-    // The simulated completion time survives navigation and reload.
-    mappingGeneration: z
-      .strictObject({
-        readyAt: z.number().int().nonnegative(),
-        inputIds: contributionIdsSchema,
-      })
-      .optional(),
-    mappingOutputLanguageCode:
-      linkedSourceSelectionSchema.shape.mappingOutputLanguageCode,
-    selectedIds: contributionIdsSchema,
-    reviews: z
-      .array(linkedContributionReviewSchema)
-      .refine(
-        (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
-        "Duplicate contribution review",
-      ),
-    closeSourceOnPublish: z.boolean(),
-  })
-  .refine(
-    ({
-      mappingInputMode,
-      selection,
-      selectedIds,
-      reviews,
-      mappingGeneration,
-    }) => {
-      switch (mappingInputMode) {
-        case "ongoing":
-          return selection === "all" && selectedIds.length === 0;
-        case "current": {
-          if (selection !== "specific") return false;
-          if (!mappingGeneration) return true;
-          const pins = new Set(selectedIds);
-          return mappingGeneration.inputIds.every((id) => pins.has(id));
-        }
-        case "planned":
-          return (
-            !mappingGeneration &&
-            selection === "specific" &&
-            !selectedIds.length &&
-            !reviews.length
-          );
-        case undefined:
-          return !mappingGeneration; // Legacy links and other activity types.
-      }
-    },
-    "Mapping response mode does not match the saved selection",
-  );
-export type LinkedConversation = z.infer<typeof linkedConversationSchema>;
 export type LinkedConversationType = "gathering" | "polis" | "prioritizing";
-export const linkedContributionSchema = z.strictObject({
-  id: z.string().min(1),
-  content: z.string(),
-  answers:
-    draftAuthoringContentSchema.shape.responses.element.shape.answers.optional(),
-  isSeed: z.boolean().optional(),
-});
-export type LinkedContribution = z.infer<typeof linkedContributionSchema>;
-export const linkedSourceAtPublishSchema = z.strictObject({
-  id: z.uuid(),
-  title: z.string(),
-  description: z.string().optional(),
-  conversationType: z.enum(["gathering", "polis"]),
-  status: z.enum(["draft", "open", "closed"]),
-  contributions: z.array(linkedContributionSchema),
-  responseFormat: draftAuthoringContentSchema.shape.format.optional(),
-  responseVisibility: z.enum(["everyone", "facilitators"]).optional(),
-});
-export type LinkedSourceAtPublish = z.infer<typeof linkedSourceAtPublishSchema>;
+export interface LinkedContribution {
+  id: string;
+  content: string;
+  answers?: { fieldId: string; value: string }[];
+  isSeed?: boolean;
+}
+
+export type LinkedSourceAtPublish = Pick<
+  LinkedConversationSource,
+  "id" | "title" | "description"
+> & {
+  conversationType: "gathering" | "polis";
+};
 
 export interface LinkedConversationSource {
   id: string;
   title: string;
   description?: string;
   sourceLanguageCode?: DetectedSourceLanguageCode;
-  sampleMappingStatement?: (input: {
-    response: LinkedContribution;
-    language: DetectedSourceLanguageCode | undefined;
-  }) => string | undefined;
   conversationType: LinkedConversationType;
   prioritizationMethod?: PrioritizationMethod;
   status: "draft" | "open" | "closed";
   allowNewResponses?: boolean;
-  /** Only report a known absence; setup readiness does not establish group availability. */
-  noMappingGroups?: true;
-  mappingSolution?: MappingGroupSolution;
-  activitySurvey?: ProjectSurvey;
-  /** Validity of this source's saved setup and its dependency chain. */
-  openable?: boolean;
   readonly contributions: LinkedContribution[];
   responseFormat?: GatheringResponseFormat;
   responseVisibility?: "everyone" | "facilitators";
   linkedConversation?: LinkedConversation;
   linkedSourceAtPublish?: LinkedSourceAtPublish;
-}
-
-export function isLinkedSourceReady(source: LinkedConversationSource): boolean {
-  return source.openable ?? source.status !== "draft";
 }
 
 export function compatibleLinkedSource({
@@ -192,58 +86,7 @@ export function compatibleLinkedSource({
   );
 }
 
-export function eligibleLinkedSources({
-  sources,
-  targetId,
-  targetType,
-}: {
-  sources: readonly LinkedConversationSource[];
-  targetId?: string;
-  targetType: LinkedConversationType;
-}) {
-  const byId = new Map(sources.map((source) => [source.id, source]));
-  const canReachRoot = new Map<string, boolean>();
-  if (targetId !== undefined) canReachRoot.set(targetId, false);
-  function hasValidAncestry(source: LinkedConversationSource) {
-    const path = new Set<string>();
-    let ancestor = source;
-    let valid = false;
-    while (!path.has(ancestor.id)) {
-      const cached = canReachRoot.get(ancestor.id);
-      if (cached !== undefined) {
-        valid = cached;
-        break;
-      }
-      path.add(ancestor.id);
-      const link = ancestor.linkedConversation;
-      if (!link) {
-        valid = true;
-        break;
-      }
-      const parent = byId.get(link.sourceId);
-      if (
-        !parent ||
-        !compatibleLinkedSource({
-          sourceType: parent.conversationType,
-          targetType: ancestor.conversationType,
-        })
-      )
-        break;
-      ancestor = parent;
-    }
-    for (const id of path) canReachRoot.set(id, valid);
-    return valid;
-  }
-  return sources.filter(
-    (source) =>
-      compatibleLinkedSource({
-        sourceType: source.conversationType,
-        targetType,
-      }) && hasValidAncestry(source),
-  );
-}
-
-export function pinnedLinkedContributionIds({
+function pinnedLinkedContributionIds({
   link,
   targetType,
 }: {
@@ -257,7 +100,7 @@ export function pinnedLinkedContributionIds({
 function mappingResponseIds(link: LinkedConversation) {
   return link.selection === "specific"
     ? link.selectedIds
-    : (link.mappingGeneration?.inputIds ?? link.reviews.map((row) => row.id));
+    : link.reviews.map((row) => row.id);
 }
 
 function isDismissed(review: LinkedContributionReview) {
@@ -294,13 +137,7 @@ export function pendingMappingResponseIds({
     source.status === "draft"
   )
     return [];
-  // An old ongoing batch tracked every response. Other old links need their
-  // workspace-load baseline before we can distinguish arrivals from unchecked rows.
-  if (
-    !link.seenResponseIds &&
-    !(link.mappingInputMode === "ongoing" && link.mappingGeneration)
-  )
-    return [];
+  if (!link.seenResponseIds) return [];
   const seen = knownMappingResponseIds(link);
   const pending: string[] = [];
   for (const { id } of source.contributions)
@@ -377,7 +214,6 @@ export function selectLinkedConversation({
   selectedIds = [],
   seenResponseIds,
   previous,
-  now = Date.now(),
 }: {
   source: LinkedConversationSource;
   targetType: LinkedConversationType;
@@ -386,7 +222,6 @@ export function selectLinkedConversation({
   selectedIds?: readonly string[];
   seenResponseIds?: readonly string[];
   previous?: LinkedConversation;
-  now?: number;
 }): LinkedConversation {
   const prior = previous?.sourceId === source.id ? previous : undefined;
   const link: LinkedConversation = {
@@ -419,258 +254,7 @@ export function selectLinkedConversation({
   }
   link.mappingInputMode = "current";
   if (selection !== "specific") link.selectedIds = availableIds;
-  return prepareMappingGeneration({ source, link, prior, now });
-}
-
-function prepareMappingGeneration({
-  source,
-  link,
-  prior,
-  now,
-}: {
-  source: LinkedConversationSource;
-  link: LinkedConversation;
-  prior: LinkedConversation | undefined;
-  now: number;
-}) {
-  const { mappingOutputLanguageCode } = link;
-  const responses = new Map(source.contributions.map((row) => [row.id, row]));
-  const inputIds: string[] = [];
-  const batch = prior?.mappingGeneration;
-  const sameLanguage =
-    mappingOutputLanguageCode === prior?.mappingOutputLanguageCode;
-  const preparedIds = new Set(batch?.inputIds);
-  const decisions = new Map(
-    prior?.reviews.map((review) => [review.id, review]),
-  );
-  let readyAt = batch?.readyAt ?? now;
-  for (const id of link.selectedIds) {
-    const response = responses.get(id);
-    const decision = decisions.get(id);
-    const dismissed = decision !== undefined && isDismissed(decision);
-    const saved = dismissed ? undefined : decision;
-    if (!response) {
-      // Retain a facilitator edit across withdrawal, never the source excerpt.
-      if (!saved) continue;
-      const edit = editedMappingWording({ review: saved, preparedIds });
-      if (edit !== undefined)
-        link.reviews.push({ id, content: edit, accepted: true });
-      continue;
-    }
-    inputIds.push(id);
-    if (sameLanguage && preparedIds.has(id) && !dismissed) {
-      if (!saved) continue; // This response didn't produce a statement.
-      if (saved.content) {
-        link.reviews.push({
-          id,
-          content: saved.content,
-          originalContent: saved.originalContent,
-          accepted: true,
-        });
-        continue;
-      }
-    }
-    readyAt = now + 3000;
-    // Never replace a facilitator's edit. An untouched legacy copy of the
-    // first answer can be upgraded to generated wording on explicit Apply.
-    const suggestedText =
-      source.sampleMappingStatement?.({
-        response,
-        language: mappingOutputLanguageCode ?? source.sourceLanguageCode,
-      }) ?? extractMappingStatement(response);
-    const edit = saved && editedMappingWording({ review: saved, preparedIds });
-    const content = edit ?? suggestedText;
-    if (!content) continue;
-    link.reviews.push({
-      id: response.id,
-      accepted: true,
-      content,
-      ...(edit !== undefined &&
-        edit !== suggestedText && { originalContent: suggestedText }),
-    });
-  }
-  link.mappingGeneration = {
-    inputIds,
-    readyAt: inputIds.length ? readyAt : now,
-  };
   return link;
-}
-
-function editedMappingWording({
-  review,
-  preparedIds,
-}: {
-  review: LinkedContributionReview;
-  preparedIds: ReadonlySet<string>;
-}) {
-  // For prepared rows, a missing baseline means the generated wording was
-  // never edited. Older saved edits and off-batch edits can lack a baseline.
-  if (review.originalContent === undefined)
-    return preparedIds.has(review.id) ? undefined : review.content;
-  return review.content === review.originalContent ? undefined : review.content;
-}
-
-export function mappingGenerationStatus({
-  link,
-  source,
-  now,
-}: {
-  link: LinkedConversation;
-  source: LinkedConversationSource;
-  now: number;
-}): MappingGenerationStatus {
-  const batch = link.mappingGeneration;
-  if (!batch)
-    return link.mappingInputMode === "ongoing" ||
-      link.mappingInputMode === "current"
-      ? "unprepared"
-      : "ready";
-  if (
-    batch.inputIds.length < link.selectedIds.length &&
-    source.status !== "draft"
-  ) {
-    // A pin can be unavailable when an old draft is first prepared. If it
-    // returns later, prepare its statement before allowing publication.
-    const prepared = new Set(batch.inputIds);
-    const missing = new Set(link.selectedIds.filter((id) => !prepared.has(id)));
-    if (source.contributions.some((row) => missing.has(row.id)))
-      return "unprepared";
-  }
-  return now < batch.readyAt ? "preparing" : "ready";
-}
-
-export function updateMappingStatementReview({
-  link,
-  review,
-  current,
-}: {
-  link: LinkedConversation;
-  review: LinkedContributionReviewChange;
-  current: LinkedStatementRow;
-}): LinkedConversation {
-  let decision: LinkedContributionReview;
-  if (review.accepted) {
-    const originalContent = review.originalContent ?? current.originalContent;
-    decision = {
-      ...review,
-      originalContent:
-        link.mappingGeneration && originalContent === review.content
-          ? undefined
-          : originalContent,
-    };
-  } else if (link.mappingInputMode === "current") {
-    return {
-      ...link,
-      selectedIds: link.selectedIds.filter((id) => id !== review.id),
-      mappingGeneration: link.mappingGeneration && {
-        ...link.mappingGeneration,
-        inputIds: link.mappingGeneration.inputIds.filter(
-          (id) => id !== review.id,
-        ),
-      },
-      reviews: link.reviews.filter((row) => row.id !== review.id),
-    };
-  } else {
-    // Older links require an explicit exclusion. Never retain its wording.
-    decision = { id: review.id, accepted: false, dismissed: true };
-  }
-  const reviews = [...link.reviews];
-  const index = reviews.findIndex((row) => row.id === review.id);
-  if (index < 0) reviews.push(decision);
-  else reviews[index] = decision;
-  return { ...link, reviews };
-}
-
-function legacyMappingStatementContent(row: LinkedContribution) {
-  const text = (
-    row.answers?.find(({ value }) => hasVisiblePlainText(value))?.value ??
-    prioritizationItemText(row.content)
-  ).trim();
-  return text.length <= MAX_LENGTH_OPINION
-    ? text
-    : Array.from(text).slice(0, MAX_LENGTH_OPINION).join("");
-}
-
-/** Custom Gatherings have no scripted examples. Extract a complete sentence
- * from the most substantive answer instead of inventing a claim or using a
- * short title/location as a voting statement. */
-function extractMappingStatement(row: LinkedContribution) {
-  let detail = "";
-  for (const { value } of row.answers ?? []) {
-    const text = value.trim();
-    if (text.length > detail.length && hasVisiblePlainText(text)) detail = text;
-  }
-  const text = row.answers
-    ? detail
-    : prioritizationItemText(row.content).trim();
-  const sentence = /^.*?(?:[.!?](?=\s|$)|[。！？])/su.exec(text)?.[0] ?? text;
-  if (sentence.length <= MAX_LENGTH_OPINION) return sentence;
-  const characters = Array.from(sentence);
-  return characters.length <= MAX_LENGTH_OPINION
-    ? sentence
-    : characters
-        .slice(0, MAX_LENGTH_OPINION - 1)
-        .join("")
-        .trimEnd() + "…";
-}
-
-/** Source wording stays live; store only the draft's baseline and decision. */
-export function storedLinkedReview({
-  id,
-  content,
-  accepted,
-  dismissed,
-  originalContent,
-}: LinkedStatementRow): LinkedContributionReview {
-  return accepted
-    ? { id, content, accepted, originalContent }
-    : { id, content, accepted, originalContent, dismissed };
-}
-
-export function linkedContributionReviews({
-  selected,
-  targetType,
-  previous,
-}: {
-  selected: readonly LinkedContribution[];
-  targetType: LinkedConversationType;
-  previous: LinkedConversation | undefined;
-}): LinkedStatementRow[] {
-  if (targetType === "gathering") return [];
-  const reviews = new Map(
-    previous?.reviews.map((review) => [review.id, review]),
-  );
-  const generated =
-    targetType === "polis" && previous?.mappingGeneration !== undefined;
-  return selected.flatMap((row): LinkedStatementRow[] => {
-    const existing = reviews.get(row.id);
-    if (generated && !existing?.content) return [];
-    const latestContent = generated
-      ? (existing?.originalContent ?? existing?.content ?? "")
-      : targetType === "polis"
-        ? legacyMappingStatementContent(row)
-        : row.content;
-    const content = existing?.content ?? latestContent;
-    // Older drafts saved the edit without its source wording. If the two
-    // differ, only the current source wording is available to restore.
-    const originalContent =
-      existing?.originalContent ??
-      (content === latestContent ? latestContent : undefined);
-    const wording = { id: row.id, content, originalContent, latestContent };
-    // Older generated batches stored selected statements pending an extra
-    // Add click. Include those statements, but honor explicit removals.
-    if (existing?.accepted === false && (!generated || isDismissed(existing)))
-      return [
-        {
-          ...wording,
-          accepted: false,
-          dismissed: existing.dismissed ?? true,
-        },
-      ];
-    if (targetType === "polis" && !existing && !previous?.mappingInputMode)
-      return [{ ...wording, accepted: false, dismissed: false }];
-    return [{ ...wording, accepted: true }];
-  });
 }
 
 type SourceSummary = Pick<
@@ -681,7 +265,7 @@ export interface LinkedConversationSuggestion {
   targetType: LinkedConversationType;
   sourceId: string;
 }
-export function nextLinkedConversationSuggestions({
+function nextLinkedConversationSuggestions({
   source,
   linkedSource,
   planDraft = false,
@@ -715,7 +299,7 @@ export function nextLinkedConversationSuggestions({
   return suggestions;
 }
 
-export function lastPublishedConversationId(
+function lastPublishedConversationId(
   sources: readonly LinkedConversationSource[],
 ) {
   for (let index = sources.length - 1; index >= 0; index--) {
@@ -724,23 +308,63 @@ export function lastPublishedConversationId(
   return undefined;
 }
 
-export function facilitatorLinkedNextOptions({
+// The signed source catalog supplies direct relationships, not the saved
+// interleaving of draft and published activities. Never infer the project tail
+// from a partial page or while the two reads disagree about membership.
+export function orderedLinkedConversations({
   sources,
-  anchorId,
-  context,
+  conversations,
 }: {
+  sources: readonly LinkedConversationSource[];
+  conversations: readonly (Pick<
+    LinkedConversationSource,
+    "prioritizationMethod"
+  > &
+    (
+      | { status: "draft"; draftSlugId: string }
+      | { status: "open" | "closed"; conversationSlugId: string }
+    ))[];
+}): LinkedConversationSource[] | undefined {
+  if (sources.length !== conversations.length) return;
+  const byId = new Map(sources.map((source) => [source.id, source]));
+  const ordered: LinkedConversationSource[] = [];
+  for (const card of conversations) {
+    const id =
+      card.status === "draft" ? card.draftSlugId : card.conversationSlugId;
+    const source = byId.get(id);
+    if (!source || (source.status === "draft") !== (card.status === "draft"))
+      return;
+    byId.delete(id);
+    ordered.push({
+      ...source,
+      prioritizationMethod: card.prioritizationMethod,
+    });
+  }
+  return ordered;
+}
+
+interface LinkedNextInput {
   sources: readonly LinkedConversationSource[];
   anchorId: string;
   context: "project" | "activity";
-}): LinkedConversationSuggestion[] {
-  const anchor = sources.find((row) => row.id === anchorId);
-  if (!anchor) return [];
+}
+
+export function facilitatorLinkedNext({
+  sources,
+  anchorId,
+  context,
+}: LinkedNextInput): {
+  suggestions: LinkedConversationSuggestion[];
+  followUps: LinkedConversationSource[];
+} {
   if (
     context === "project" &&
     sources.at(-1)?.id !== anchorId &&
     lastPublishedConversationId(sources) !== anchorId
   )
-    return [];
+    return { suggestions: [], followUps: [] };
+  const anchor = sources.find((row) => row.id === anchorId);
+  if (!anchor) return { suggestions: [], followUps: [] };
   const linkedSource = sources.find(
     (row) => row.id === anchor.linkedConversation?.sourceId,
   );
@@ -749,12 +373,19 @@ export function facilitatorLinkedNextOptions({
     linkedSource,
     planDraft: anchor.status === "draft",
   });
-  const followUpExists = suggestions.some(({ sourceId, targetType }) =>
-    sources.some(
-      (row) =>
+  // An amendment suggested on a Mapping or Prioritizing activity belongs to
+  // its direct Gathering source. Don't match siblings of other kinds or walk
+  // back through an amendment to the original collection.
+  const followUps = sources.filter((row) =>
+    suggestions.some(
+      ({ sourceId, targetType }) =>
         row.linkedConversation?.sourceId === sourceId &&
         row.conversationType === targetType,
     ),
   );
-  return followUpExists ? [] : suggestions;
+  return { suggestions: followUps.length ? [] : suggestions, followUps };
+}
+
+export function facilitatorLinkedNextOptions(input: LinkedNextInput) {
+  return facilitatorLinkedNext(input).suggestions;
 }

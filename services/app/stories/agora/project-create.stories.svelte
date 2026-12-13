@@ -2,14 +2,8 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import type { Snippet } from "svelte";
 
-  import type { ProjectsApi } from "#lib/api/agora/projects.js";
-  import civicTomorrowLogo from "#lib/assets/agora/project-creation/civic-tomorrow.svg";
+  import type { ProjectCreationApi } from "#lib/api/project-creation.js";
   import ProjectCreateDialog from "$components/agora/project-create-dialog.svelte";
-  import {
-    createProjectInputSchema,
-    type ProjectOrganization,
-    type WorkspaceProject,
-  } from "$logic/agora/project-creation.js";
   import Button from "$ui/shared/button.svelte";
 
   import FixtureState from "../fixture-state.svelte";
@@ -27,74 +21,32 @@
     dir: "ltr" | "rtl";
   }
 
-  function createStoryApi(
-    mode: Mode,
-  ): Pick<ProjectsApi, "getCreationOptions" | "create"> {
-    const organizations: ProjectOrganization[] = [
-      {
-        organizationSlug: "civic-tomorrow",
-        name: "Civic Tomorrow Collective",
-        initials: "CTC",
-        logo: { src: civicTomorrowLogo, tone: "coral" },
-      },
-      { organizationSlug: "agora", name: "Agora", initials: "A" },
-    ];
-    const publicOrganizations: ProjectOrganization[] = [
-      ...organizations,
-      {
-        organizationSlug: "riverside-trust",
-        name: "Riverside Trust",
-        initials: "RT",
-      },
-    ];
-    let projects: WorkspaceProject[] = [];
+  function createStoryApi(mode: Mode): ProjectCreationApi<undefined> {
     return {
       async getCreationOptions() {
         if (mode === "loading")
           return await new Promise<never>(() => undefined);
         if (mode === "options-error")
           throw new Error("Story organization loading failure");
+        if (mode === "empty")
+          return { organizations: [], defaultOwner: undefined };
+        const defaultOrganization = {
+          value: "civic-tomorrow",
+          label: "Civic Tomorrow Collective",
+        };
         return {
-          defaultOwnerOrganizationSlug:
-            mode === "empty"
-              ? undefined
-              : organizations.at(0)?.organizationSlug,
-          organizations: mode === "empty" ? [] : organizations,
-          publicOrganizations,
+          organizations: [
+            defaultOrganization,
+            { value: "agora", label: "Agora" },
+          ],
+          defaultOwner: defaultOrganization.value,
         };
       },
-      async create(input) {
+      async create() {
         if (mode === "create-error") throw new Error("Story creation failure");
         if (mode === "submitting")
           return await new Promise<never>(() => undefined);
-        const configuration = createProjectInputSchema.parse(input);
-        const project: WorkspaceProject = {
-          ...configuration,
-          projectId: projects.length + 1,
-          createdAt: "2026-11-17T12:00:00.000Z",
-          directoryVisibility: "unlisted",
-          ownerOrganizations: organizations.filter((organization) =>
-            configuration.ownerOrganizationSlugs.includes(
-              organization.organizationSlug,
-            ),
-          ),
-          referencedOrganizations: publicOrganizations.filter(
-            (organization) =>
-              configuration.ownerOrganizationSlugs.includes(
-                organization.organizationSlug,
-              ) ||
-              configuration.contact?.organizationSlug ===
-                organization.organizationSlug ||
-              configuration.attributions.some(
-                (attribution) =>
-                  attribution.source === "organization" &&
-                  attribution.organizationSlug ===
-                    organization.organizationSlug,
-              ),
-          ),
-        };
-        projects = [...projects, project];
-        return { success: true, project };
+        return { success: true, project: undefined };
       },
     };
   }

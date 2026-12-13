@@ -19,21 +19,26 @@
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
+  import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
+
+  import type { LinkedContributionPager } from "./view-types.js";
 
   let {
     source,
     contributions,
     selectedIds,
     ontoggle,
-    pendingStatements,
+    pager,
+    autoLoad = false,
     amendment,
   }: {
     source: LinkedConversationSource;
     contributions: readonly LinkedContribution[];
     selectedIds?: ReadonlySet<string>;
     ontoggle?: (id: string) => void;
-    pendingStatements?: ReadonlyMap<string, string>;
+    pager?: LinkedContributionPager;
+    autoLoad?: boolean;
     amendment?: {
       onremove: ((id: string) => boolean) | undefined;
       disabled: boolean;
@@ -90,6 +95,22 @@
     opener = trigger;
     readingId = id;
   }
+  async function loadManually(event: MouseEvent) {
+    const button = event.currentTarget;
+    const firstNew = visible.length;
+    const filter = needle;
+    await pager?.loadMore();
+    await tick();
+    if (
+      filter === needle &&
+      (document.activeElement === button ||
+        document.activeElement === document.body)
+    )
+      document
+        .getElementById(uid)
+        ?.querySelectorAll<HTMLLIElement>(":scope > ul > li")
+        [firstNew]?.focus();
+  }
   async function remove({ id, index }: { id: string; index: number }) {
     if (!amendment?.onremove?.(id)) return;
     await tick();
@@ -113,8 +134,10 @@
       bind:value={query}
     />{/if}
   {#key needle}
+    <!-- A remote page is already bounded; don't add a second local pager. -->
     <LinkedContributionRows
       rows={visible}
+      keepVisible={pager ? () => true : undefined}
       class="grid gap-2"
       horizontalWhenWide={amendment !== undefined}
       rowClass={`rounded-xl border border-sky-lighter bg-sky-white wrap-anywhere ${amendment ? "p-4" : "px-4 py-2"}`}
@@ -186,12 +209,6 @@
               {:else}
                 <p dir="auto" class="font-medium">{title}</p>
               {/if}
-              {#if pendingStatements?.has(id)}
-                <p class="mt-1 text-sm text-ink-light">
-                  {m.authoring_statement()}:
-                  <bdi>{pendingStatements.get(id)}</bdi>
-                </p>
-              {/if}
             </div>
             {#if gathering}
               <Button
@@ -217,6 +234,16 @@
         ? m.selector_no_results()
         : m.linked_picker_empty()}</p
     >{/if}
+  {#if pager}
+    <InfiniteScroll
+      more={pager.more}
+      busy={pager.loading}
+      failed={pager.failed}
+      auto={autoLoad && !needle}
+      loadMore={pager.loadMore}
+      onmanual={loadManually}
+    />
+  {/if}
 </div>
 {#if gathering}
   <GatheringResponseReader

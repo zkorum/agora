@@ -13,11 +13,12 @@ export type SurveyObservation = {
   | { readonly kind: "unavailable" | "suppressed" }
   | {
       readonly kind: "available";
-      readonly total: number;
+      readonly total?: number;
       readonly answers: readonly {
+        readonly id?: string;
         readonly label: string;
-        readonly count: number;
-        readonly percent: number;
+        readonly count?: number;
+        readonly percent?: number;
       }[];
     }
 );

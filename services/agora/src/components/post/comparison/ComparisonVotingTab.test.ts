@@ -4,6 +4,7 @@ import type {
 } from "src/shared/types/dto";
 import type { ExtendedConversationDisplayData } from "src/shared/types/zod";
 import type { useComparisonSaveMutation } from "src/utils/api/comparison/useComparisonQueries";
+import { participationRejectionFixture } from "src/utils/api/participation/participationTestFixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   computed,
@@ -193,7 +194,11 @@ vi.mock("src/utils/api/comparison/useComparisonQueries", () => ({
     data: ref(
       loadFailed
         ? undefined
-        : { comparisons: null, candidateSets: [initialCandidates] }
+        : {
+            revision: "a".repeat(64),
+            comparisons: null,
+            candidateSets: [initialCandidates],
+          }
     ),
     isPending: ref(false),
     isError: ref(loadFailed),
@@ -201,11 +206,17 @@ vi.mock("src/utils/api/comparison/useComparisonQueries", () => ({
   }),
   useComparisonSaveMutation: ({
     onRollback,
+    onBlocked,
     onNetworkError,
   }: Parameters<typeof useComparisonSaveMutation>[0]) => ({
     mutateAsync: async (params: Parameters<typeof mocks.save>[0]) => {
       try {
-        return await mocks.save(params);
+        const response = await mocks.save(params);
+        if (!response.success) {
+          onRollback(params.context);
+          onBlocked(response);
+        }
+        return response;
       } catch (error) {
         onRollback(params.context);
         onNetworkError();
@@ -337,7 +348,11 @@ beforeEach(() => {
   viewerId.value = "user";
   unavailableSlugId.value = undefined;
   status.value = { status: "ready" };
-  mocks.save.mockResolvedValue({ success: true, candidateSets: [["c", "d"]] });
+  mocks.save.mockResolvedValue({
+    success: true,
+    revision: "b".repeat(64),
+    candidateSets: [["c", "d"]],
+  });
 });
 afterEach(() => {
   app?.unmount();
@@ -379,5 +394,39 @@ describe("BWS voting content", () => {
       })
     );
     await vi.advanceTimersByTimeAsync(400);
+  });
+
+  it("restores a rejected pair across onboarding and waits for explicit submission", async () => {
+    initialCandidates = ["a", "b", "c", "d"];
+    const rejection = participationRejectionFixture(
+      "email_update_choice_required"
+    );
+    mocks.save.mockResolvedValueOnce(rejection);
+    const container = mount();
+    await flush();
+    const cards = container.querySelectorAll<HTMLElement>(".candidate-card");
+    cards.item(1).click();
+    await flush();
+    cards.item(2).click();
+    await flush();
+    status.value = rejection.participationStatus;
+    isVisible.value = false;
+    await vi.advanceTimersByTimeAsync(400);
+    status.value = { status: "ready" };
+    isVisible.value = true;
+    await flush();
+    expect(container.querySelector(".selected-best")).toBe(cards.item(1));
+    expect(container.querySelector(".selected-worst")).toBe(cards.item(2));
+    expect(mocks.save).toHaveBeenCalledOnce();
+    const submit = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Submit vote"
+    );
+    if (!submit) throw new Error("Missing submit action");
+    submit.click();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(mocks.save.mock.calls[1]?.[0].comparisons).toEqual([
+      { best: "b", worst: "c", set: ["a", "b", "c", "d"] },
+    ]);
   });
 });

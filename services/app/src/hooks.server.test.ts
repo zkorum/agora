@@ -1,6 +1,8 @@
 import type { init as initializeSentry } from "@sentry/sveltekit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ErrorRoute } from "#lib/sentry-options.js";
+
 const { captureException, init, runtime } = vi.hoisted(() => ({
   captureException: vi.fn(),
   init: vi.fn<typeof initializeSentry>(),
@@ -9,6 +11,8 @@ const { captureException, init, runtime } = vi.hoisted(() => ({
 
 vi.mock("@sentry/sveltekit", () => ({ captureException, init }));
 vi.mock("$app/env", () => runtime);
+
+const event: ErrorRoute = { route: { id: "/email-updates/[action]/[token]" } };
 
 beforeEach(() => {
   vi.resetModules();
@@ -32,8 +36,10 @@ describe("server error hook", () => {
     const errors = [new Error("first"), new Error("second")];
 
     for (const error of errors) {
-      handleError({ kind: "unknown", error });
-      expect(captureException).toHaveBeenCalledWith(error);
+      handleError({ kind: "unknown", error, event });
+      expect(captureException).toHaveBeenCalledWith(error, {
+        tags: { kitRoute: event.route.id },
+      });
     }
 
     expect(captureException).toHaveBeenCalledTimes(2);
@@ -46,8 +52,14 @@ describe("server error hook", () => {
       databaseQueryData: false,
       genAI: { inputs: false, outputs: false },
     });
-    expect(options?.tracesSampleRate).toBe(1.0);
-    expect(options?.traceLifecycle).toBe("stream");
+    expect(
+      options?.tracesSampler?.({
+        name: "GET /email-updates/preferences/private-token",
+        attributes: {},
+        parentSampled: true,
+        inheritOrSampleWith: () => 1,
+      }),
+    ).toBe(false);
   });
 
   it("leaves expected errors and their status codes to Kit", async () => {
@@ -55,14 +67,17 @@ describe("server error hook", () => {
     const hook = vi.fn(handleError);
 
     hook({
+      event,
       kind: "app",
       error: { status: 403, message: "Forbidden" },
     });
     hook({
+      event,
       kind: "framework",
       error: { status: 404, message: "Not found" },
     });
     hook({
+      event,
       kind: "validation",
       error: { status: 400, message: "Invalid input" },
       issues: [],
@@ -87,7 +102,11 @@ describe("server error hook", () => {
       await import("./instrumentation.server.js");
       const { handleError } = await import("./hooks.server.js");
 
-      handleError({ kind: "unknown", error: new Error("preview error") });
+      handleError({
+        kind: "unknown",
+        error: new Error("preview error"),
+        event,
+      });
       expect(init).not.toHaveBeenCalled();
       expect(captureException).not.toHaveBeenCalled();
     },

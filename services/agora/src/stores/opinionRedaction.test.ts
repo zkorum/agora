@@ -141,23 +141,7 @@ describe("current redaction of cached historical statements", () => {
     ).toBe("redacted");
   });
 
-  it("recovery removes only reversible account hiding, never explicit content deletion", () => {
-    const store = useOpinionRedactionStore();
-    store.record([{ opinionSlugId: "source01", action: "hide_account" }]);
-    store.record([{ opinionSlugId: "source01", action: "restore_account" }]);
-    const restored = opinion();
-    expect(
-      store.projectOpinion({ opinion: restored, frameMode: "live" })
-    ).toEqual(restored);
-    store.record([{ opinionSlugId: "source01", action: "redact" }]);
-    store.record([{ opinionSlugId: "source01", action: "restore_account" }]);
-    expect(
-      store.projectOpinion({ opinion: opinion(), frameMode: "checkpoint" })
-        .content.status
-    ).toBe("redacted");
-  });
-
-  it("drops reversible account projections after a replay gap but preserves explicit deletion", () => {
+  it("keeps account and content redactions across replay gaps", () => {
     const store = useOpinionRedactionStore();
     store.record([
       { opinionSlugId: "hidden", action: "hide_account" },
@@ -167,12 +151,18 @@ describe("current redaction of cached historical statements", () => {
     const before = store.resyncVersion;
     store.requireResync();
     expect(store.resyncVersion).toBe(before + 1);
-    for (const opinionSlugId of ["hidden", "seed"]) {
-      const fresh = { ...opinion(), opinionSlugId };
-      expect(store.projectOpinion({ opinion: fresh, frameMode: "live" })).toBe(
-        fresh
-      );
-    }
+    expect(
+      store.projectOpinion({
+        opinion: { ...opinion(), opinionSlugId: "hidden" },
+        frameMode: "live",
+      }).content.status
+    ).toBe("redacted");
+    expect(
+      store.projectOpinion({
+        opinion: { ...opinion(), opinionSlugId: "seed" },
+        frameMode: "live",
+      }).username
+    ).toBeUndefined();
     expect(
       store.projectOpinion({
         opinion: { ...opinion(), opinionSlugId: "deleted" },

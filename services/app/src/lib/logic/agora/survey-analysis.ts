@@ -1,7 +1,7 @@
 /** Aggregate option counts captured for one survey question at a checkpoint. */
 export interface SurveyAnalysisQuestion {
   readonly id: string;
-  /** Older demo checkpoints capture the original (first) version. */
+  /** An omitted version denotes the original question. */
   readonly semanticVersion?: number;
   readonly title: string;
   readonly choices: readonly string[];

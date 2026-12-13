@@ -5,7 +5,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.engine import make_url
 
 from agora_analysis_worker_shared.logging_utils import database_error_summary
@@ -13,9 +13,17 @@ from agora_analysis_worker_shared.logging_utils import database_error_summary
 if TYPE_CHECKING:
     import logging
 
+    from psycopg import Connection
+
 
 SleepFn = Callable[[float], None]
 ShouldContinueFn = Callable[[], bool]
+
+
+def _set_session_utc(connection: Connection[tuple[object, ...]], _record: object) -> None:
+    # Commit the session setting before checkout so a rollback cannot undo it.
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SET TIME ZONE 'UTC'")
 
 
 def create_postgres_engine(
@@ -63,7 +71,7 @@ def create_postgres_engine(
         url = url.update_query_dict(
             {"options": " ".join([*server_options, existing_options]).strip()}
         )
-    return create_engine(
+    engine = create_engine(
         url,
         pool_pre_ping=True,
         pool_size=3,
@@ -71,6 +79,8 @@ def create_postgres_engine(
         pool_timeout=10,
         hide_parameters=True,
     )
+    event.listen(engine, "connect", _set_session_utc)
+    return engine
 
 
 def check_postgres_engine_ready(engine: Engine) -> None:

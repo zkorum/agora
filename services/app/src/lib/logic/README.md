@@ -6,8 +6,9 @@ Pure TypeScript functions with colocated tests.
 
 ```
 logic/
+  agora/        # Application rules, calculations and validation
   shared/       # Shared pure functions
-  landing/      # Landing-specific logic (if needed)
+  landing/      # Public website and resource logic
 ```
 
 ## Rules
@@ -18,4 +19,4 @@ logic/
 
 ## Sharing
 
-**Usually starts in `shared/`** - pure functions have no dependencies and are easy to share.
+Keep domain-specific functions with their feature. Reserve `shared/` for reusable, domain-neutral logic.

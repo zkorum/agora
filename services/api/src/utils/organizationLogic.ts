@@ -34,3 +34,23 @@ export function resolvePublicImageUrl(
 ): string | undefined {
     return parsePublicImageUrl(imagePathToUrl(image))?.href;
 }
+
+export function managedMediaUrl({
+    origin,
+    assetSlugId,
+}: {
+    origin: string;
+    assetSlugId: string;
+}) {
+    return new URL(`/api/v1/media/images/${assetSlugId}`, origin).href;
+}
+
+export function resolveOrganizationLogoUrl({
+    logoSlugId,
+    mediaOrigin,
+    ...legacy
+}: ImagePathToUrlProps & { logoSlugId: string | null; mediaOrigin: string }) {
+    return logoSlugId
+        ? managedMediaUrl({ origin: mediaOrigin, assetSlugId: logoSlugId })
+        : resolvePublicImageUrl(legacy);
+}

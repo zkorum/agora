@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 import pytest
-from sqlalchemy import create_engine, delete, text, update
+from sqlalchemy import create_engine, delete, update
 from sqlalchemy.orm import Session
 
 import content_translation_worker.db as translation_db
@@ -68,6 +68,7 @@ def opinion_revision_session() -> Iterator[Session]:
     Conversation.metadata.create_all(
         engine,
         tables=[
+            Conversation.metadata.tables["content_translation_work"],
             Conversation.metadata.tables["conversation"],
             Conversation.metadata.tables["opinion"],
             Conversation.metadata.tables["opinion_content"],
@@ -78,40 +79,6 @@ def opinion_revision_session() -> Iterator[Session]:
             Conversation.metadata.tables["user"],
         ],
     )
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                """
-                CREATE TABLE content_translation_work (
-                    id INTEGER PRIMARY KEY,
-                    conversation_id INTEGER,
-                    source_kind TEXT NOT NULL,
-                    project_content_id INTEGER,
-                    conversation_content_id INTEGER,
-                    opinion_content_id INTEGER,
-                    survey_question_content_id INTEGER,
-                    survey_question_option_content_ids TEXT,
-                    ranking_item_content_id INTEGER,
-                    gathering_field_id TEXT,
-                    gathering_response_content_id INTEGER,
-                    display_language_code TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    priority_rank INTEGER NOT NULL,
-                    attempt_count INTEGER NOT NULL,
-                    lease_owner TEXT,
-                    lease_token TEXT,
-                    lease_expires_at DATETIME,
-                    last_error_code TEXT,
-                    last_error_message TEXT,
-                    requested_at DATETIME,
-                    completed_at DATETIME,
-                    failed_at DATETIME,
-                    created_at DATETIME NOT NULL,
-                    updated_at DATETIME NOT NULL
-                )
-                """
-            )
-        )
     now = datetime.now(UTC)
     with Session(engine) as session:
         session.add(
@@ -405,6 +372,7 @@ def _add_claimed_work(
     *,
     claim: ClaimedContentTranslationWork,
 ) -> None:
+    assert isinstance(claim.source_revision, ContentRevision)
     now = datetime.now(UTC)
     session.add(
         ContentTranslationWork(

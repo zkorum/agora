@@ -1,18 +1,16 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { type Snippet, untrack } from "svelte";
 
-  import {
-    type CreateProjectConversationDraftInput,
-    type ProjectConversationType,
-    projectConversationTypeSchema,
-  } from "#lib/api/agora/projects.js";
+  import type { DraftType } from "#lib/api/agora/projects.js";
+  import type {
+    LinkedDraftSource,
+    PublishedSelection,
+  } from "#lib/api/linked-draft.js";
   import * as m from "#lib/paraglide/messages.js";
   import {
     compatibleLinkedSource,
-    initialSelectionWithoutChoices,
     type LinkedConversationSource,
-    type LinkedConversationSuggestion,
-    type LinkedSourceSelection,
+    type LinkedConversationType,
   } from "$logic/agora/linked-conversation.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
@@ -22,28 +20,44 @@
   import Spinner from "$ui/shared/spinner.svelte";
 
   import EditorDialog from "./editor-dialog.svelte";
-  import LinkedConversationPicker from "./linked-conversation-picker.svelte";
+  import PrioritizationMethodGuide from "./prioritization-method-guide.svelte";
 
   let {
     open = $bindable(),
     direction,
     pending,
+    availableTypes = ["polis", "prioritizing", "gathering"],
     sources,
     initialSourceId,
-    oncreate,
+    initialType,
+    submit,
+    picker,
+    retrySources,
   }: {
     open: boolean;
     direction: "ltr" | "rtl";
     pending: boolean;
+    availableTypes?: readonly LinkedConversationType[];
     sources: readonly LinkedConversationSource[];
     initialSourceId?: string;
-    oncreate: (
-      input: Omit<CreateProjectConversationDraftInput, "projectSlug">,
-    ) => Promise<boolean>;
+    initialType?: DraftType;
+    submit: (
+      target: DraftType,
+      source?: LinkedDraftSource,
+    ) => Promise<boolean | undefined>;
+    picker: Snippet<
+      [
+        LinkedConversationSource,
+        "polis" | "prioritizing",
+        (selection: PublishedSelection) => Promise<boolean | undefined>,
+        () => void,
+      ]
+    >;
+    retrySources: (() => void) | undefined;
   } = $props();
 
   const id = $props.id();
-  let selected = $state<ProjectConversationType>();
+  let selected = $state(untrack(() => initialType));
   let sourceId = $state(untrack(() => initialSourceId));
   const source = $derived(sources.find((item) => item.id === sourceId));
   const availableItems = $derived(
@@ -78,20 +92,26 @@
   type SourceItem = (typeof items)[number];
   let failed = $state(false);
   let submitting = $state(false);
-  let choosing = $state.raw<LinkedConversationSuggestion>();
+  let choosing = $state.raw<{
+    sourceId: string;
+    targetType: "polis" | "prioritizing";
+  }>();
+  const choosingSource = $derived(
+    sources.find((item) => item.id === choosing?.sourceId),
+  );
   let createButton = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(
     null,
   );
   let sourceTrigger = $state.raw<HTMLButtonElement | null>(null);
   const busy = $derived(submitting || pending);
 
-  function allows(targetType: ProjectConversationType): boolean {
+  function allows(targetType: DraftType): boolean {
     return (
       sourceId === undefined ||
       (!!source &&
         compatibleLinkedSource({
           sourceType: source.conversationType,
-          targetType,
+          targetType: targetType === "qv" ? "prioritizing" : targetType,
         }))
     );
   }
@@ -103,51 +123,52 @@
     failed = false;
   }
 
-  function selectType(value: ProjectConversationType): void {
+  function selectType(value: DraftType): void {
     selected = value;
   }
 
-  async function create(
-    sourceSelection?: LinkedSourceSelection,
-  ): Promise<boolean> {
-    if (
-      !open ||
-      busy ||
-      target === undefined ||
-      sourceId !== sourceSelection?.sourceId
-    )
-      return false;
+  async function create(source?: LinkedDraftSource) {
+    if (!target || busy) return false;
     failed = false;
     submitting = true;
     try {
-      const saved = await oncreate({
-        conversationType: target,
-        sourceSelection,
-      });
+      const saved = await submit(target, source);
       if (saved) open = false;
-      else failed = true;
+      else if (saved === false) failed = true;
       return saved;
-    } catch {
-      failed = true;
-      return false;
     } finally {
       submitting = false;
     }
   }
-  function submit(event: SubmitEvent) {
+
+  function cancelChoosing() {
+    choosing = undefined;
+    const button = target ? createButton : sourceTrigger;
+    button?.focus({ preventScroll: true });
+  }
+
+  function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
     if (busy || !target) return;
     if (!sourceId) {
       void create();
-      return;
+    } else if (source?.status === "draft") {
+      void create({ kind: "draft", draftSlugId: source.id });
+    } else if (target === "gathering") {
+      void create({
+        kind: "published",
+        selection: {
+          sourceType: "gathering",
+          sourceConversationSlugId: sourceId,
+          closeSourceOnPublish: false,
+        },
+      });
+    } else {
+      choosing = {
+        sourceId,
+        targetType: target === "qv" ? "prioritizing" : target,
+      };
     }
-    if (!source) return;
-    const selection = initialSelectionWithoutChoices({
-      source,
-      targetType: target,
-    });
-    if (selection) void create(selection);
-    else choosing = { sourceId, targetType: target };
   }
 </script>
 
@@ -179,7 +200,7 @@
   <form
     class="mt-6 border-t border-sky-lighter pt-6"
     {id}
-    onsubmit={submit}
+    onsubmit={handleSubmit}
     aria-busy={busy}
   >
     {#if items.length > 0}
@@ -242,7 +263,7 @@
           max-md:grid-cols-1
         "
       >
-        {#each projectConversationTypeSchema.options as type (type)}
+        {#each availableTypes as type (type)}
           <SelectionCard
             mode="radio"
             name="conversationType"
@@ -259,31 +280,44 @@
               : m.linked_conversation_project_incompatible()}
           </SelectionCard>
         {/each}
+        <SelectionCard
+          mode="radio"
+          name="conversationType"
+          value="qv"
+          checked={target === "qv"}
+          disabled={!allows("qv")}
+          onselect={selectType}
+        >
+          {#snippet heading()}{m.draft_preview_qv()}{/snippet}
+          {allows("qv")
+            ? m.authoring_qv_help()
+            : m.linked_conversation_project_incompatible()}
+        </SelectionCard>
       </div>
     </fieldset>
+    {#if target === "prioritizing" || target === "qv"}
+      <PrioritizationMethodGuide
+        nested
+        selectedMethod={target === "qv" ? "qv" : undefined}
+        dir={direction}
+      />
+    {/if}
     {#if failed}
       <p class="mt-3 text-red-darkest" role="alert">
         {m.project_workspace_activity_create_error()}
       </p>
     {/if}
+    {#if retrySources}
+      <Button variant="neutral" onclick={retrySources}>{m.auth_retry()}</Button>
+    {/if}
   </form>
-  {#if choosing}
-    <LinkedConversationPicker
-      {sources}
-      targetType={choosing.targetType}
-      link={undefined}
-      pending={busy}
-      mode={{
-        kind: "follow-up",
-        sourceId: choosing.sourceId,
-        onconfirm: create,
-        oncancel: () => {
-          choosing = undefined;
-          const button = target ? createButton : sourceTrigger;
-          button?.focus({ preventScroll: true });
-        },
-      }}
-    />
+  {#if choosingSource && choosing}
+    {@render picker(
+      choosingSource,
+      choosing.targetType,
+      (selection) => create({ kind: "published", selection }),
+      cancelChoosing,
+    )}
   {/if}
   {#snippet footer()}
     <Button

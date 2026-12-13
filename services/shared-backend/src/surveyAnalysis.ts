@@ -1,11 +1,11 @@
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { isValidSurveySelection } from "../shared/surveyChoice.js";
+import { isValidSurveySelection } from "@/shared/surveyChoice.js";
 import {
     zodSurveyQuestionConstraints,
     type SurveyQuestionConstraints,
     type SurveyQuestionType,
-} from "../shared/types/zod.js";
+} from "@/shared/types/zod.js";
 import {
     surveyAnswerOptionTable,
     surveyAnswerTable,
@@ -189,8 +189,7 @@ export async function getEligibleParticipantIdsForAnalysis({
     db: PostgresJsDatabase;
     conversationId: number;
     candidateParticipantIds:
-        | readonly string[]
-        | (() => Promise<readonly string[]>);
+        readonly string[] | (() => Promise<readonly string[]>);
 }): Promise<Set<string> | undefined> {
     const surveyConfigRows = await db
         .select({

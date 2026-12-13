@@ -3,7 +3,6 @@ import {
     buildLocalizedConversationContent,
     buildLocalizedRankingItemContent,
     buildLocalizedSurveyQuestionContent,
-    hasCompleteSurveyQuestionTranslation,
     shouldQueueTranslationWork,
     toMissingContentTranslationStatus,
     type ConversationLocalizedContentSource,
@@ -159,30 +158,6 @@ describe("content translation pure content helpers", () => {
         expect(toMissingContentTranslationStatus("completed")).toBe(
             "not_requested",
         );
-    });
-
-    it("requires question and every current option translation", () => {
-        expect(
-            hasCompleteSurveyQuestionTranslation({
-                questionTranslationExists: false,
-                optionContentIds: [21, 22],
-                translatedOptionContentIds: new Set([21, 22]),
-            }),
-        ).toBe(false);
-        expect(
-            hasCompleteSurveyQuestionTranslation({
-                questionTranslationExists: true,
-                optionContentIds: [21, 22],
-                translatedOptionContentIds: new Set([21]),
-            }),
-        ).toBe(false);
-        expect(
-            hasCompleteSurveyQuestionTranslation({
-                questionTranslationExists: true,
-                optionContentIds: [21, 22],
-                translatedOptionContentIds: new Set([21, 22, 99]),
-            }),
-        ).toBe(true);
     });
 
     it("returns pending original content when any survey option translation is missing", () => {

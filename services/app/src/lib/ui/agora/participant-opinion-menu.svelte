@@ -8,7 +8,11 @@
 
   import type { ParticipantOpinionMenuItem } from "./view-types.js";
 
-  let { items }: { items: readonly ParticipantOpinionMenuItem[] } = $props();
+  let {
+    items,
+    label,
+  }: { items: readonly ParticipantOpinionMenuItem[]; label?: string } =
+    $props();
   let trigger = $state.raw<HTMLButtonElement | null>(null);
   let openingDialog = false;
   let open = $state(false);
@@ -18,7 +22,9 @@
       label: m.participant_statement_report,
       icon: "icon-[lucide--flag]",
     },
+    reportAccount: { label: m.abuse_user, icon: "icon-[lucide--flag]" },
     edit: { label: m.authoring_edit_statement, icon: "icon-[lucide--pencil]" },
+    withdraw: { label: m.submission_withdraw, icon: "icon-[lucide--undo-2]" },
     delete: {
       label: m.authoring_delete_statement,
       icon: "icon-[lucide--trash-2]",
@@ -30,7 +36,8 @@
   <DropdownMenu.Root bind:open dir={getTextDirection()}>
     <DropdownMenu.Trigger
       bind:ref={trigger}
-      aria-label={m.moderation_statement_actions()}
+      disabled={!trigger}
+      aria-label={label ?? m.moderation_statement_actions()}
       class="
         inline-flex size-11 shrink-0 cursor-pointer items-center justify-center
         rounded-lg bg-transparent text-ink-light
@@ -80,7 +87,9 @@
           >
             <span class={[choice.icon, "size-4 shrink-0"]} aria-hidden="true"
             ></span>
-            {choice.label()}
+            {item.kind === "copy"
+              ? choice.label()
+              : (item.label ?? choice.label())}
           </DropdownMenu.Item>
         {/each}
       </DropdownMenu.Content>

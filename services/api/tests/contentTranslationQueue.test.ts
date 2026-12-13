@@ -1,6 +1,8 @@
 import { Decoder, GlideClient, Script } from "@valkey/valkey-glide";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { enqueueEagerContentTranslationWork } from "../src/service/contentTranslation.js";
+import { VALKEY_QUEUE_KEYS } from "../src/shared-backend/valkeyQueues.js";
 import {
     buildContentTranslationQueueScore,
     CONTENT_TRANSLATION_QUEUE_PRIORITIES,
@@ -14,13 +16,13 @@ import {
 // Ryuk for this focused integration test and let afterAll stop the container.
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
-describe("content translation queue Lua script", () => {
+describe("content translation queue", () => {
     let container: StartedTestContainer;
     let client: GlideClient;
     let enqueueScript: Script;
     let rateLimitScript: Script;
 
-    const queueKey = "test:content-translation:dirty";
+    const queueKey = VALKEY_QUEUE_KEYS.CONTENT_TRANSLATION_DIRTY;
     const userRateLimitKeyPrefix = "content-translation:rate-limit:user:";
 
     beforeAll(async () => {
@@ -38,7 +40,9 @@ describe("content translation queue Lua script", () => {
             defaultDecoder: Decoder.String,
         });
         enqueueScript = new Script(ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT);
-        rateLimitScript = new Script(CONTENT_TRANSLATION_USER_RATE_LIMIT_SCRIPT);
+        rateLimitScript = new Script(
+            CONTENT_TRANSLATION_USER_RATE_LIMIT_SCRIPT,
+        );
     }, 60_000);
 
     afterAll(async () => {
@@ -111,7 +115,10 @@ describe("content translation queue Lua script", () => {
         });
 
         await enqueue({ workId: 42, score: eagerScore });
-        const result = await enqueue({ workId: 42, score: userInteractiveScore });
+        const result = await enqueue({
+            workId: 42,
+            score: userInteractiveScore,
+        });
 
         expect(result).toBe(1);
         expect(await client.zscore(queueKey, "42")).toBe(userInteractiveScore);
@@ -189,6 +196,29 @@ describe("content translation queue Lua script", () => {
             "2",
             "1",
         ]);
+    });
+
+    it("keeps the best score for every member across eager batches", async () => {
+        const score = buildContentTranslationQueueScore({
+            priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.eagerVisible,
+            enqueuedAtMs: 2_000,
+        });
+        const interactive = buildContentTranslationQueueScore({
+            priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
+            enqueuedAtMs: 3_000,
+        });
+        await enqueue({ workId: 1, score: interactive });
+        await enqueue({ workId: 2, score: score - 1 });
+        await enqueue({ workId: 501, score: score + 1 });
+        await enqueueEagerContentTranslationWork({
+            valkey: client,
+            workIds: [...Array.from({ length: 502 }, (_, i) => i + 1), 1],
+            now: new Date(2_000),
+        });
+        expect(await client.zcard(queueKey)).toBe(502);
+        expect(
+            await client.zmscore(queueKey, ["1", "2", "501", "502"]),
+        ).toEqual([interactive, score - 1, score, score]);
     });
 
     it("allows a user within the content translation request limit", async () => {

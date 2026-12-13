@@ -1,27 +1,25 @@
 import { createPinia, setActivePinia } from "pinia";
-import type { Dto } from "src/shared/types/dto";
 import { useAuthenticationStore } from "src/stores/authentication";
+import type { useBackendAccountApi } from "src/utils/api/account";
 import type { SettingsInterface } from "src/utils/component/settings/settings";
 import type { useDialog } from "src/utils/ui/dialog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, ref } from "vue";
-import type { z } from "zod";
 
 import SettingsPage from "./index.vue";
 
 const mocks = vi.hoisted(() => ({
-  remove: vi.fn<() => Promise<z.infer<typeof Dto.deleteUserAccountResponse>>>(),
+  remove: vi.fn<ReturnType<typeof useBackendAccountApi>["deleteUserAccount"]>(),
   dialog: vi.fn<ReturnType<typeof useDialog>["showDeleteAccountDialog"]>(),
   notify: vi.fn(),
   updateAuth: vi.fn(),
   navigate: vi.fn(),
-  preserveGuest: vi.fn(),
 }));
 vi.mock("src/utils/api/account", () => ({
   useBackendAccountApi: () => ({ deleteUserAccount: mocks.remove }),
 }));
-vi.mock("src/utils/api/auth", () => ({
-  useBackendAuthApi: () => ({ updateAuthState: mocks.updateAuth }),
+vi.mock("src/utils/auth/localAuthState", () => ({
+  resetLocalAuthStateIfDidMatches: mocks.updateAuth,
 }));
 vi.mock("src/utils/api/useManagementAccess", () => ({
   useManagementAccess: () => ({ data: ref(undefined) }),
@@ -31,9 +29,6 @@ vi.mock("src/utils/ui/dialog", () => ({
 }));
 vi.mock("src/utils/ui/notify", () => ({
   useNotify: () => ({ showNotifyMessage: mocks.notify }),
-}));
-vi.mock("src/utils/auth/guestRecoveryKey", () => ({
-  preserveGuestRecoveryKey: mocks.preserveGuest,
 }));
 vi.mock("src/utils/auth/phoneAuthMode", () => ({
   usePhoneAuthAvailability: () => ref({ available: false }),
@@ -135,24 +130,24 @@ describe("account deletion feedback", () => {
     );
     expect(mocks.updateAuth).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
-    expect(mocks.preserveGuest).not.toHaveBeenCalled();
   });
   it("signs out and navigates away only after deletion is accepted", async () => {
-    mocks.remove.mockResolvedValue({ success: true });
+    mocks.remove.mockResolvedValue({ success: true, didWrite: "original" });
+    mocks.updateAuth.mockResolvedValue(true);
     confirmDeletion();
     expect(mocks.dialog).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: expect.stringContaining(
-          "Withdrawing votes does not erase saved voting data."
+        message: expect.stringMatching(
+          /cannot be undone.*Withdrawing votes does not erase saved voting data\./
         ),
       })
     );
     await vi.waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith({ name: "/welcome/" })
     );
-    expect(mocks.updateAuth).toHaveBeenCalledWith({
-      partialLoginStatus: { isKnown: false },
-    });
+    expect(mocks.updateAuth).toHaveBeenCalledWith(
+      expect.objectContaining({ didWrite: "original" })
+    );
     expect(mocks.notify).toHaveBeenCalledWith("Account deleted");
   });
 });

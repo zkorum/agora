@@ -2,15 +2,22 @@
     "name": "@zkorum/agora-deletion-worker",
     "version": "0.1.0",
     "private": true,
+    "license": "AGPL-3.0-only",
     "type": "module",
     "packageManager": "pnpm@12.4.1",
     "scripts": {
+        "accounts:inspect": "tsx src/accountCleanupInspection.ts",
+        "accounts:typecheck": "tsc -p tsconfig.accounts.json",
+        "accounts:journal": "tsx src/accountWorker.ts --journal-only",
+        "accounts:purge": "tsx src/accountWorker.ts",
         "worker": "tsx src/surveyChoicesWorker.ts worker",
         "run-once": "tsx src/surveyChoicesWorker.ts run-once",
         "survey-choices": "tsx src/surveyChoicesOnce.ts",
+        "managed-images": "tsx src/managedImagesWorker.ts",
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "@aws-sdk/client-s3": "^3.1185.0",
         "drizzle-orm": "1.0.0-rc.5",
         "postgres": "^3.4.9",
         "zod": "^4.3.6"

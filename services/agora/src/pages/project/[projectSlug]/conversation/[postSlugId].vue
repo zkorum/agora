@@ -20,6 +20,7 @@
       :initial-display-content="loadedConversationDisplayContent"
       :language-options="projectConversationData.languageOptions"
       :access-document="accessProjectDocument"
+      :take-project-translation-request="takeProjectTranslationRequest"
       @conversation-deleted="handleConversationDeleted"
     >
       <template #conversation-actions>
@@ -180,12 +181,30 @@ const { changeDisplayLanguage } = languageStore;
 const pausedAnalysisActionBarStats = ref<
   ConversationActionBarStats | undefined
 >();
+// The language change can remount the view. Carry only the explicit choice
+// across that read, and consume it before sending, even if the reply is lost.
+let projectTranslationRequest: string | undefined;
+function projectTranslationIdentity(language: SupportedDisplayLanguageCodes) {
+  return JSON.stringify([
+    projectSlug.value,
+    conversationSlugId.value,
+    projectConversationData.value?.project.displayContent.sourceVersion,
+    userId.value,
+    language,
+  ]);
+}
+function takeProjectTranslationRequest() {
+  const requested = projectTranslationRequest;
+  projectTranslationRequest = undefined;
+  return requested === projectTranslationIdentity(displayLanguage.value);
+}
 const selectedLanguage = computed<SupportedDisplayLanguageCodes>({
   get: () => displayLanguage.value,
   set: (newLanguage) => {
     if (newLanguage === displayLanguage.value) {
       return;
     }
+    projectTranslationRequest = projectTranslationIdentity(newLanguage);
     void changeDisplayLanguage({ newLanguage });
   },
 });

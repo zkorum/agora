@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   castVote: vi.fn<CastVote>(),
   fetchVotes: vi.fn<FetchVotes>(),
   ensureAuth: vi.fn<EnsureParticipationAuth>(),
+  isCurrentParticipation: vi.fn(() => true),
   notify: vi.fn(),
 }));
 
@@ -66,7 +67,7 @@ vi.mock("src/composables/conversation/useParticipationGate", () => ({
         status.value = next;
       },
       captureParticipationAction: () => ({
-        isCurrent: () => true,
+        isCurrent: mocks.isCurrentParticipation,
         handleBlockedReason: vi.fn(),
       }),
     };
@@ -744,6 +745,35 @@ describe("one-at-a-time prefetching", () => {
     expect(
       container.querySelector('[data-testid="statement"]')?.textContent
     ).toContain("second");
+  });
+
+  it("restores the final unanswered statement when the email choice interrupts voting", async () => {
+    await click("agree");
+    await click("agree");
+    mocks.castVote.mockResolvedValueOnce(
+      participationRejectionFixture("email_update_choice_required")
+    );
+    await click("agree");
+    expect(container.textContent).toContain("1 remaining");
+    expect(
+      container.querySelector('[data-testid="statement"]')?.textContent
+    ).toContain("third");
+    expect(mocks.castVote).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not rewind completed onboarding when an earlier vote rejection arrives late", async () => {
+    const vote = Promise.withResolvers<CastVoteResponse>();
+    mocks.castVote.mockReturnValueOnce(vote.promise);
+    await click("agree");
+    mocks.isCurrentParticipation.mockReturnValue(false);
+    vote.resolve(participationRejectionFixture("email_update_choice_required"));
+    await settle();
+    mocks.isCurrentParticipation.mockReturnValue(true);
+    await click("agree");
+    expect(mocks.castVote).toHaveBeenCalledTimes(2);
+    expect(mocks.castVote).toHaveBeenLastCalledWith(
+      expect.objectContaining({ opinionSlugId: "first" })
+    );
   });
 
   it("keeps the next statement visible and stops further voting when the conversation closes", async () => {

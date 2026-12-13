@@ -17,6 +17,7 @@ import {
   projectConversationTypeConfig,
 } from "src/shared/utils/conversationTypeConfig";
 import { useAuthenticationStore } from "src/stores/authentication";
+import { areConversationMultilingualSettingsEqual } from "src/utils/translation/conversationMultilingualSetting";
 import { computed, ref, watch } from "vue";
 
 export type EditableConversation = Extract<
@@ -114,8 +115,30 @@ export function buildEditConversationRequest(
     emailOverride,
     originalEmailOverride,
   } = details;
+  const inherited =
+    projectTarget.kind === "project" && form.inheritProjectLanguages;
+  // An auto-provisioned project appears as “No project” in Vue. Its hidden
+  // inheritance is not a request to detach on the next save.
+  const originallyInherited =
+    original.languageSettingsSource === "project_inherited" &&
+    original.projectLanguageProject !== undefined;
+  const participationChanged =
+    form.participationMode !== original.participationMode;
   return {
     conversationSlugId: original.conversationSlugId,
+    editIntent: {
+      isIndexed: !form.isPrivate !== original.isIndexed,
+      title: form.title !== original.conversationTitle,
+      body: form.content !== (original.conversationBody ?? ""),
+      participationMode: participationChanged,
+      languages:
+        inherited !== originallyInherited ||
+        (!inherited &&
+          !areConversationMultilingualSettingsEqual({
+            left: form.multilingualSetting,
+            right: original.multilingualSetting,
+          })),
+    },
     participantStatementsChange:
       original.participantStatements.supported &&
       form.participantStatements.supported &&
@@ -142,6 +165,9 @@ export function buildEditConversationRequest(
         : form.content,
     isIndexed: !form.isPrivate,
     participationMode: form.participationMode,
+    participationModeSettingsSource: participationChanged
+      ? "conversation_override"
+      : undefined,
     multilingualSetting: {
       dynamicTranslationEnabled:
         form.multilingualSetting.dynamicTranslationEnabled,
@@ -149,10 +175,9 @@ export function buildEditConversationRequest(
         ...form.multilingualSetting.additionalLanguageCodes,
       ].sort(),
     },
-    languageSettingsSource:
-      projectTarget.kind === "project" && form.inheritProjectLanguages
-        ? "project_inherited"
-        : "conversation_override",
+    languageSettingsSource: inherited
+      ? "project_inherited"
+      : "conversation_override",
     conversationTypeConfig:
       form.conversationTypeConfig.conversationType === "polis"
         ? {

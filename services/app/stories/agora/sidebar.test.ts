@@ -119,49 +119,6 @@ test("the account menu stays personal and restores keyboard focus", async ({
   await expect(trigger).toBeFocused();
 });
 
-test("Cancel detects an edited activity subscription even from another settings section", async ({
-  page,
-}) => {
-  await page.goto(
-    "/iframe.html?id=agora-workspace-sidebar--default&viewMode=story",
-  );
-  const open = page.getByRole("button", {
-    name: messages.app_account_settings,
-  });
-  const settings = page.getByRole("dialog", {
-    name: messages.app_account_settings,
-  });
-  const cancel = settings.getByRole("button", {
-    name: messages.project_create_cancel,
-  });
-  const updates = settings.getByRole("button", {
-    name: messages.settings_email_updates,
-  });
-  const project = settings.getByRole("button", { name: "A Greener Riverside" });
-  const activity = settings.getByRole("switch", {
-    name: "Where do we agree on better journeys?",
-  });
-  await open.click();
-  await updates.click();
-  await project.click();
-  await activity.check();
-  await settings
-    .getByRole("button", { name: messages.settings_account_details })
-    .click();
-  await cancel.click();
-  await page
-    .getByRole("dialog", { name: messages.editor_discard_title })
-    .getByRole("button", { name: messages.editor_keep_editing })
-    .click();
-
-  await updates.click();
-  await project.click();
-  await expect(activity).toBeChecked();
-  await activity.uncheck();
-  await cancel.click();
-  await expect(open).toBeFocused();
-});
-
 test("account actions are enabled independently", async ({ page }) => {
   await page.goto(
     "/iframe.html?id=agora-account-menu--partial-actions&viewMode=story",

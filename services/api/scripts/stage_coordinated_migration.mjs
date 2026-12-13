@@ -1,9 +1,14 @@
 // @ts-check
 import { createHash } from "node:crypto";
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { lstat, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { reviewedMigrations } from "./reviewed_drizzle_migrations.mjs";
+import { assertDeploymentLayout } from "./copy_drizzle_v1_migrations.mjs";
+import {
+    buildCoexistencePhases,
+    isUnpublishedRecoveryOperation,
+} from "./coexistence_migration.mjs";
 import {
     equivalentIndexRebuilds,
     equivalentCheckReplacements,
@@ -90,11 +95,23 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
     let enumOperations = 0;
     let roleColumns = 0;
     let legacyDrops = 0;
+    let unpublishedChoiceOperations = 0;
+    let omittedRecovery = 0;
     for (const original of draft
         .split(delimiter)
         .map((sql) => sql.trim())
         .filter(Boolean)) {
         let sql = original;
+        if (isUnpublishedRecoveryOperation(sql)) {
+            omittedRecovery++;
+            continue;
+        }
+        // The pinned draft predates shared selections. Omit the unshipped
+        // table and its FK here, and its matching DROP in the final delta.
+        if (/^(?:CREATE|ALTER) TABLE "analysis_survey_choice" /.test(sql)) {
+            unpublishedChoiceOperations++;
+            continue;
+        }
         const dropIndex = /^DROP INDEX "(\w+)";$/.exec(sql)?.at(1);
         const createIndex =
             /^CREATE (UNIQUE )?INDEX "(\w+)" ON "(\w+)" ([^]*)$/.exec(sql);
@@ -267,6 +284,8 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         }
     }
     if (
+        unpublishedChoiceOperations !== 2 ||
+        omittedRecovery !== 18 ||
         timestampNoops !== 306 ||
         enumOperations !== 6 ||
         roleColumns !== 1 ||
@@ -274,7 +293,7 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
         enumAdditions.length !== 4 ||
         omittedIndexOperations !== 212 ||
         omittedChecks !== 119 ||
-        concurrentBuilds !== 38
+        concurrentBuilds !== 35
     ) {
         throw new Error(
             `Unexpected generated operations; refusing an incomplete deployment split: ${JSON.stringify(
@@ -286,6 +305,7 @@ export async function buildCoordinatedMigrations({ serviceDirectory }) {
                     omittedIndexOperations,
                     omittedChecks,
                     concurrentBuilds,
+                    omittedRecovery,
                 },
             )}`,
         );
@@ -447,11 +467,14 @@ $$;`,
             ].join(separator),
         }),
     ];
+    return packagePhases({ source, sourceSha256, phases });
+}
+
+/** @param {{ source: string, sourceSha256: string, phases: ReturnType<typeof phase>[] }} plan */
+function packagePhases(plan) {
     return {
-        source,
-        sourceSha256,
-        phases,
-        artifacts: phases.flatMap((item) => [
+        ...plan,
+        artifacts: plan.phases.flatMap((item) => [
             { name: item.name, sql: item.sql },
             ...(item.transactional
                 ? []
@@ -470,8 +493,38 @@ if (
     resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
     const serviceDirectory = fileURLToPath(new URL("../", import.meta.url));
-    const plan = await buildCoordinatedMigrations({ serviceDirectory });
+    const coexistence = process.argv.includes("--coexistence")
+        ? await buildCoexistencePhases({ serviceDirectory })
+        : undefined;
+    const plan = coexistence
+        ? packagePhases({
+              ...coexistence,
+              phases: coexistence.phases.map(phase),
+          })
+        : await buildCoordinatedMigrations({ serviceDirectory });
     // Never overwrite a hand-adjusted phase or an unrelated Flyway migration.
+    assertDeploymentLayout({
+        source: plan.source,
+        files: plan.artifacts,
+        existing: await readdir(join(serviceDirectory, "database/flyway")),
+    });
+    const version = plan.phases[0].name.split("__")[0];
+    const previous = reviewedMigrations.find((item) =>
+        item.files[0].name.startsWith(`${version}__`),
+    );
+    // Removing the old manifest entry while its draft is still present
+    // would let the next copy allocate a new version for the unsplit SQL.
+    if (
+        previous &&
+        previous.source !== plan.source &&
+        (await readdir(join(serviceDirectory, "drizzle"))).includes(
+            previous.source,
+        )
+    ) {
+        throw new Error(
+            `Archive superseded Drizzle source before staging: ${previous.source}`,
+        );
+    }
     for (const item of plan.artifacts) {
         try {
             const target = join(serviceDirectory, "database/flyway", item.name);
@@ -487,7 +540,10 @@ if (
                 .find((file) => file.name === item.name);
             if (
                 existing !== item.sql &&
-                !(item.name === baseName && hash(existing) === sourceSha256) &&
+                !(
+                    item.name === plan.phases[0].name &&
+                    hash(existing) === plan.sourceSha256
+                ) &&
                 (prior === undefined || hash(existing) !== prior.sha256)
             ) {
                 throw new Error(
@@ -521,8 +577,8 @@ if (
                     sha256: hash(item.sql),
                 })),
             },
-            ...reviewedMigrations.filter((item) => item.source !== plan.source),
-        ];
+            ...reviewedMigrations.filter((item) => item !== previous),
+        ].sort((a, b) => b.source.localeCompare(a.source));
         await writeFile(
             join(serviceDirectory, "scripts/reviewed_drizzle_migrations.mjs"),
             `// Generated by stage_coordinated_migration.mjs; do not edit phase hashes by hand.\nexport const reviewedMigrations = ${JSON.stringify(manifest, null, 4)};\n`,

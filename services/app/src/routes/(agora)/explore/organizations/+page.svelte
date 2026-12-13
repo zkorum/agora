@@ -1,5 +1,8 @@
 <script lang="ts">
-  import ParticipantCatalog from "$components/agora/participant-catalog.svelte";
+  import OrganizationPage from "$components/agora/explore-organization.svelte";
+
+  import type { PageProps } from "./$types.js";
+  let { data }: PageProps = $props();
 </script>
 
-<ParticipantCatalog shelf="organizations" />
+<OrganizationPage locale={data.locale} initial={data.initial} />

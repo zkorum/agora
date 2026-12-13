@@ -1,8 +1,32 @@
-import { localizeHref } from "#lib/paraglide/runtime.js";
+import { type Locale, localizeHref } from "#lib/paraglide/runtime.js";
 import { resolve } from "$app/paths";
+import type { RouteId } from "$app/types";
 
-export type ParticipantDestination =
-  { projectSlug: string } | { projectSlug: string; conversationId: string };
+const embedRoute = "/(agora)/conversation/[conversationSlugId]/embed";
+
+export function isEmbedRoute(id: RouteId | null) {
+  return id === embedRoute;
+}
+
+export function participantEmbedHref({
+  conversationSlugId,
+  locale,
+}: {
+  conversationSlugId: string;
+  locale?: Locale;
+}) {
+  return localizeHref(resolve(embedRoute, { conversationSlugId }), { locale });
+}
+
+export function isParticipantRoute(id: RouteId | null) {
+  return (
+    isEmbedRoute(id) ||
+    id === "/(agora)/project/[projectAddress]" ||
+    id ===
+      "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]" ||
+    id === "/(agora)/conversation/[conversationSlugId]"
+  );
+}
 
 export function exploreHref() {
   return localizeHref(resolve("/(agora)/explore"));
@@ -48,20 +72,19 @@ export interface ExploreShelfVisit {
   previewSize?: ExplorePreviewSize;
   organizationQuery?: string;
   landingTop?: number;
+  start?: { locale: string; token: string };
 }
 export type ExploreOrigin =
   "discovery" | { query: string; tab: ExploreSearchTab } | ExploreShelfVisit;
 
-export function exploreOriginHref(origin: ExploreOrigin | undefined) {
-  return origin && origin !== "discovery"
-    ? "shelf" in origin
-      ? exploreShelfHref(origin)
-      : exploreSearchHref(origin)
-    : exploreHref();
-}
-
 export function exploreSearchTab(value: string | null): ExploreSearchTab {
   return value === "projects" || value === "organizations" ? value : "all";
+}
+
+export function exploreSearchQuery(url: {
+  searchParams: Pick<URLSearchParams, "get">;
+}) {
+  return (url.searchParams.get("q") ?? "").slice(0, 200).trim();
 }
 
 export function exploreSearchHref({
@@ -86,23 +109,43 @@ export function historyHref() {
   return localizeHref(resolve("/(agora)/history"));
 }
 
-export function participantProjectHref(projectSlug: string) {
+export function participantProjectHref(projectAddress: string) {
   return localizeHref(
-    resolve("/(agora)/participate/[projectSlug]", { projectSlug }),
+    resolve("/(agora)/project/[projectAddress]", { projectAddress }),
   );
 }
 
 export function participantConversationHref({
-  projectSlug,
-  conversationId,
+  publicSlug,
+  conversationSlugId,
+  locale,
 }: {
-  projectSlug: string;
-  conversationId: string;
+  publicSlug?: string;
+  conversationSlugId: string;
+  locale?: Locale;
 }) {
   return localizeHref(
-    resolve("/(agora)/participate/[projectSlug]/activity/[conversationId]", {
-      projectSlug,
-      conversationId,
-    }),
+    publicSlug
+      ? resolve(
+          "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]",
+          { projectAddress: publicSlug, conversationSlugId },
+        )
+      : resolve("/(agora)/conversation/[conversationSlugId]", {
+          conversationSlugId,
+        }),
+    { locale },
   );
+}
+
+export function participantOpinionHref({
+  conversationSlugId,
+  opinionSlugId,
+  publicSlug,
+}: {
+  conversationSlugId: string;
+  opinionSlugId: string;
+  publicSlug?: string;
+}) {
+  const href = participantConversationHref({ conversationSlugId, publicSlug });
+  return `${href}?${new URLSearchParams({ opinion: opinionSlugId })}`;
 }

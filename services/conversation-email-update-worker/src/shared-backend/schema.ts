@@ -87,6 +87,13 @@ import {
 
 const MAX_LENGTH_CONVERSATION_EMAIL_UPDATE_SUBJECT = 140;
 
+// PostgreSQL 16 has standard base64. Use its URL-safe alphabet and omit padding for a 22-character ID.
+const randomUuidBase64 = sql`encode(uuid_send(gen_random_uuid()), 'base64')`;
+const randomBase64UrlId = sql`rtrim(translate(${randomUuidBase64}, '+/', '-_'), '=')`;
+function urlIdFormat(column: AnyPgColumn): SQL {
+    return sql`${column} ~ '^[A-Za-z0-9_-]{22}$'`;
+}
+
 // Drizzle's variadic and()/or() return SQL | undefined because zero arguments are allowed.
 // DDL cannot bind parameters. Inline schema-owned literals while requiring two
 // conditions to narrow Drizzle's optional return type without an assertion.
@@ -96,6 +103,12 @@ function sqlAnd(first: SQL, second: SQL, ...rest: SQL[]): SQL {
 
 function sqlOr(first: SQL, second: SQL, ...rest: SQL[]): SQL {
     return sql`${or(first, second, ...rest)}`.inlineParams();
+}
+
+// Neither a missing actor on a new record nor an account link on a detached
+// record is valid. A boolean avoids recording a shared purge timestamp.
+function actorOrPurged(actor: AnyPgColumn, purged: AnyPgColumn): SQL {
+    return eq(purged, sql`(${isNull(actor)})`);
 }
 
 function hasNonBlankText(column: AnyPgColumn): SQL {
@@ -723,6 +736,7 @@ export const contentTranslationSourceKindEnum = pgEnum(
         "conversation",
         "opinion",
         "survey_question",
+        "project_survey_question",
         "project",
         "ranking_item",
         "gathering_field",
@@ -1144,15 +1158,11 @@ export const userTable = pgTable(
             .notNull()
             .default(0),
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
-        // Legacy deletions remain unclassified; they must not gain recovery eligibility.
+        // Never infer an accepted request from a legacy tombstone or a guest merge.
         deletionReason: text("deletion_reason", {
             enum: ["account_deletion", "guest_merge"],
         }),
         deletionRequestedAt: timestamp("deletion_requested_at", {
-            mode: "date",
-            precision: 3,
-        }),
-        recoverableUntil: timestamp("recoverable_until", {
             mode: "date",
             precision: 3,
         }),
@@ -1191,29 +1201,30 @@ export const userTable = pgTable(
             gte(table.contributionRevision, 0).inlineParams(),
         ),
         check(
-            "user_recovery_lifecycle_check",
-            sqlAnd(
-                sqlOr(
-                    sqlAnd(
-                        isNull(table.deletionRequestedAt),
-                        isNull(table.recoverableUntil),
-                    ),
-                    sqlAnd(
-                        eq(table.isDeleted, true),
-                        isNotNull(table.deletionReason),
-                        eq(table.deletionReason, "account_deletion"),
-                        isNotNull(table.deletionRequestedAt),
-                        isNotNull(table.recoverableUntil),
-                        // PostgreSQL enforces the exact interval on stored DB timestamps.
-                        eq(
-                            table.recoverableUntil,
-                            sql`${table.deletionRequestedAt} + interval '15 days'`,
+            "user_account_deletion_check",
+            sqlOr(
+                sqlAnd(
+                    isNull(table.deletionRequestedAt),
+                    isNull(table.purgeStartedAt),
+                ),
+                sqlAnd(
+                    isNotNull(table.deletionReason),
+                    eq(table.deletionReason, "account_deletion"),
+                    isNotNull(table.deletionRequestedAt),
+                    sql`isfinite(${table.deletionRequestedAt})`,
+                    sqlOr(
+                        isNull(table.purgeStartedAt),
+                        sqlAnd(
+                            sql`isfinite(${table.purgeStartedAt})`,
+                            gte(table.purgeStartedAt, table.deletionRequestedAt),
                         ),
                     ),
                 ),
-                sqlOr(isNull(table.purgeStartedAt), eq(table.isDeleted, true)),
             ),
         ),
+        index("user_account_deletion_deadline_idx")
+            .on(table.deletionRequestedAt, table.id)
+            .where(isNotNull(table.deletionRequestedAt)),
         check(
             "user_auth_restriction_reason_check",
             sql`(${table.authRestrictedAt} IS NULL) = (${table.authRestrictionReason} IS NULL)`,
@@ -1235,12 +1246,105 @@ export const userTable = pgTable(
     ],
 );
 
+// The request on user is the acceptance and deadline authority. A worker
+// must check it under lock even on retries. Commit each bounded page with
+// its progress; remove the task and account together in the final transaction.
+const accountPurgePhases = [
+    "journal",
+    "participation",
+    "provenance",
+    "private_data",
+    "finalize",
+] as const;
+
+export const accountPurgeTaskTable = pgTable(
+    "account_purge_task",
+    {
+        userId: uuid("user_id")
+            .primaryKey()
+            .references(() => userTable.id),
+        // Stable across retries of an append outside the database restore domain.
+        journalEntryId: uuid("journal_entry_id")
+            .defaultRandom()
+            .notNull()
+            .unique(),
+        phase: text("phase", { enum: accountPurgePhases })
+            .notNull()
+            .default("journal"),
+        failureCount: integer("failure_count").notNull().default(0),
+        nextAttemptAt: timestamp("next_attempt_at", { precision: 3 })
+            .notNull()
+            .default(sql`(clock_timestamp() AT TIME ZONE 'UTC')`),
+        leaseToken: uuid("lease_token"),
+        leaseExpiresAt: timestamp("lease_expires_at", { precision: 3 }),
+    },
+    (t) => [
+        check(
+            "account_purge_phase_check",
+            inArray(t.phase, [...accountPurgePhases]).inlineParams(),
+        ),
+        check(
+            "account_purge_retry_check",
+            sqlAnd(gte(t.failureCount, 0), sql`isfinite(${t.nextAttemptAt})`),
+        ),
+        check(
+            "account_purge_lease_check",
+            sqlOr(
+                sqlAnd(isNull(t.leaseToken), isNull(t.leaseExpiresAt)),
+                sqlAnd(
+                    isNotNull(t.leaseToken),
+                    isNotNull(t.leaseExpiresAt),
+                    sql`isfinite(${t.leaseExpiresAt})`,
+                ),
+            ),
+        ),
+        index("account_purge_due_idx")
+            .on(t.nextAttemptAt, t.userId)
+            .where(isNull(t.leaseToken)),
+        index("account_purge_expired_lease_idx")
+            .on(t.leaseExpiresAt, t.userId)
+            .where(isNotNull(t.leaseToken)),
+    ],
+);
+
+// A signed outcome read proves possession of the original key. Keep neither
+// its DID nor a link back to the account, device, purge task or restore journal.
+export const accountDeletionReceiptTable = pgTable(
+    "account_deletion_receipt",
+    {
+        deviceDigest: varchar("device_digest", { length: 64 }).primaryKey(),
+        createdAt: timestamp("created_at", { precision: 3 })
+            .notNull()
+            .default(sql`(clock_timestamp() AT TIME ZONE 'UTC')`),
+        expiresAt: timestamp("expires_at", { precision: 3 }).notNull(),
+    },
+    (t) => [
+        check(
+            "account_deletion_receipt_digest_check",
+            sql`${t.deviceDigest} ~ '^[0-9a-f]{64}$'`,
+        ),
+        check(
+            "account_deletion_receipt_expiry_check",
+            sqlAnd(
+                sql`isfinite(${t.createdAt})`,
+                gt(t.expiresAt, t.createdAt),
+                sql`isfinite(${t.expiresAt})`,
+            ),
+        ),
+        index("account_deletion_receipt_expiry_idx").on(t.expiresAt),
+    ],
+);
+
 /** @service import-worker */
 /** @service export-worker */
 export const organizationMembershipTable = pgTable(
     "organization_membership",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
         userId: uuid("user_id")
             .references(() => userTable.id)
             .notNull(),
@@ -1263,6 +1367,7 @@ export const organizationMembershipTable = pgTable(
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
     },
     (t) => [
+        check("organization_membership_slug_id_format", urlIdFormat(t.slugId)),
         uniqueIndex("organization_membership_active_unique")
             .on(t.userId, t.organizationId)
             .where(isNull(t.deletedAt)),
@@ -1319,12 +1424,41 @@ export const userDisplayLanguageTable = pgTable("user_display_language", {
         .notNull(),
 });
 
+/** @service api, deletion-worker */
+export const mediaAssetTable = pgTable(
+    "media_asset",
+    {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        slugId: varchar("slug_id", { length: 22 }).notNull().unique(),
+        uploadedByUserId: uuid("uploaded_by_user_id").references(() => userTable.id),
+        uploaderPurged: boolean("uploader_purged").notNull().default(false),
+        organizationId: integer("organization_id").references((): AnyPgColumn => organizationTable.id),
+        projectId: integer("project_id").references((): AnyPgColumn => projectTable.id),
+        expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+        readyAt: timestamp("ready_at", { withTimezone: true }),
+        attachedAt: timestamp("attached_at", { withTimezone: true }),
+        retiredAt: timestamp("retired_at", { withTimezone: true }),
+        deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    },
+    (table) => [
+        check("media_asset_slug_id_format", urlIdFormat(table.slugId)),
+        check("media_asset_uploader_check", actorOrPurged(table.uploadedByUserId, table.uploaderPurged)),
+        check("media_asset_scope_xor", sql`num_nonnulls(${table.organizationId}, ${table.projectId}) = 1`),
+        index("media_asset_pending_cleanup_idx").on(table.expiresAt).where(isNull(table.deletedAt)),
+    ],
+);
+
 /** @service import-worker */
 /** @service export-worker */
 export const organizationTable = pgTable(
     "organization",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
+        /** Legacy writable lookup key for Vue. Deprecated for Svelte profile addresses; use organizationHandle. */
         slug: varchar("slug", { length: MAX_LENGTH_NAME_CREATOR }).notNull(),
         displayName: varchar("display_name", {
             length: MAX_LENGTH_NAME_CREATOR,
@@ -1332,7 +1466,7 @@ export const organizationTable = pgTable(
         defaultLanguageCode: displayLanguageCodeEnum(
             "default_language_code",
         ).notNull(),
-        // Controls organization-facing exposure, such as directories and "post as organization" pickers.
+        // Legacy directory, picker and lifecycle policy. Svelte profiles use active organizations.
         // Auto-provisioned personal backing orgs start unlisted; promoting one to a real org lists it.
         directoryVisibility: directoryVisibilityEnum(
             "directory_visibility",
@@ -1342,8 +1476,14 @@ export const organizationTable = pgTable(
         autoProvisionedForUserId: uuid("auto_provisioned_for_user_id")
             .references(() => userTable.id)
             .unique(),
+        // Preserve provisioning history when the original account link is removed.
+        autoProvisionedUserPurged: boolean("auto_provisioned_user_purged")
+            .notNull()
+            .default(false),
         imagePath: text("image_path"),
         isFullImagePath: boolean("is_full_image_path").notNull(),
+        logoMediaAssetId: integer("logo_media_asset_id").references(() => mediaAssetTable.id),
+        coverMediaAssetId: integer("cover_media_asset_id").references(() => mediaAssetTable.id),
         websiteUrl: text("website_url"),
         description: varchar("description", {
             length: MAX_LENGTH_DESCRIPTION_CREATOR,
@@ -1364,32 +1504,19 @@ export const organizationTable = pgTable(
             mode: "date",
             precision: 0,
         }),
-        retiredForAccountDeletionAt: timestamp(
-            "retired_for_account_deletion_at",
-            {
-                mode: "date",
-                precision: 3,
-            },
-        ),
     },
     (table) => [
         uniqueIndex("organization_active_slug_unique")
             .on(table.slug)
             .where(sql`${table.deletedAt} IS NULL`),
+        index("organization_logo_media_asset_idx").on(table.logoMediaAssetId).where(isNotNull(table.logoMediaAssetId)),
+        index("organization_cover_media_asset_idx").on(table.coverMediaAssetId).where(isNotNull(table.coverMediaAssetId)),
+        check("organization_slug_id_format", urlIdFormat(table.slugId)),
         check(
-            "organization_account_retirement_check",
+            "organization_provisioning_origin_check",
             sqlOr(
-                isNull(table.retiredForAccountDeletionAt),
-                sqlAnd(
-                    isNotNull(table.autoProvisionedForUserId),
-                    isNotNull(table.deletedAt),
-                    // Match legacy second-precision deletion timestamps without
-                    // losing the account deletion cycle's millisecond identity.
-                    eq(
-                        table.deletedAt,
-                        sql`${table.retiredForAccountDeletionAt}::timestamp(0)`,
-                    ),
-                ),
+                eq(table.autoProvisionedUserPurged, false),
+                isNull(table.autoProvisionedForUserId),
             ),
         ),
     ],
@@ -1413,6 +1540,8 @@ export const organizationLocalizationTable = pgTable(
         websiteUrl: text("website_url"),
         imagePath: text("image_path"),
         isFullImagePath: boolean("is_full_image_path").notNull().default(false),
+        logoMediaAssetId: integer("logo_media_asset_id").references(() => mediaAssetTable.id),
+        inheritDefaultLogo: boolean("inherit_default_logo").notNull().default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -1427,6 +1556,7 @@ export const organizationLocalizationTable = pgTable(
             .notNull(),
     },
     (table) => [
+        index("organization_localization_logo_media_asset_idx").on(table.logoMediaAssetId).where(isNotNull(table.logoMediaAssetId)),
         unique("organization_localization_organization_language_unique").on(
             table.organizationId,
             table.languageCode,
@@ -1440,6 +1570,15 @@ export const projectTable = pgTable(
     "project",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        // Permanent project invitation identity. Do not expose it in public payloads.
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
+        managementSlugId: varchar("management_slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
         slug: varchar("slug", { length: MAX_LENGTH_NAME_CREATOR }).notNull(),
         title: varchar("title", { length: MAX_LENGTH_TITLE }).notNull(),
         directoryVisibility: directoryVisibilityEnum(
@@ -1453,6 +1592,9 @@ export const projectTable = pgTable(
             .references((): AnyPgColumn => projectContentTable.id)
             .unique(),
         dynamicTranslationEnabled: boolean("dynamic_translation_enabled")
+            .notNull()
+            .default(false),
+        preModerationEnabled: boolean("pre_moderation_enabled")
             .notNull()
             .default(false),
         conversationEmailUpdateDefaultEnabled: boolean(
@@ -1483,37 +1625,23 @@ export const projectTable = pgTable(
             .defaultNow()
             .notNull(),
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
-        retiredForAccountDeletionAt: timestamp(
-            "retired_for_account_deletion_at",
-            {
-                mode: "date",
-                precision: 3,
-            },
-        ),
     },
     (table) => [
+        check("project_slug_id_format", urlIdFormat(table.slugId)),
+        check(
+            "project_management_slug_id_format",
+            urlIdFormat(table.managementSlugId),
+        ),
+        check(
+            "project_management_slug_not_invitation",
+            ne(table.managementSlugId, table.slugId),
+        ),
         uniqueIndex("project_active_slug_unique")
             .on(table.slug)
             .where(isNull(table.deletedAt)),
         uniqueIndex("project_active_default_organization_unique")
             .on(table.autoProvisionedForOrganizationId)
             .where(isNull(table.deletedAt)),
-        check(
-            "project_account_retirement_check",
-            sqlOr(
-                isNull(table.retiredForAccountDeletionAt),
-                sqlAnd(
-                    isNotNull(table.autoProvisionedForOrganizationId),
-                    isNotNull(table.deletedAt),
-                    // The cycle marker retains account-level precision; the
-                    // existing deleted_at column is rounded by PostgreSQL.
-                    eq(
-                        table.deletedAt,
-                        sql`${table.retiredForAccountDeletionAt}::timestamp(0)`,
-                    ),
-                ),
-            ),
-        ),
         check(
             "project_email_update_default_audit_check",
             sqlOr(
@@ -1524,8 +1652,66 @@ export const projectTable = pgTable(
     ],
 );
 
+/** @service api */
+export const organizationHandleTable = pgTable(
+    "organization_handle",
+    {
+        handle: varchar("handle", { length: MAX_LENGTH_NAME_CREATOR }).primaryKey(),
+        organizationId: integer("organization_id").notNull().references(() => organizationTable.id),
+        isCurrent: boolean("is_current").notNull(),
+    },
+    (table) => [
+        uniqueIndex("organization_one_current_handle").on(table.organizationId).where(eq(table.isCurrent, true)),
+        check("organization_handle_format", sql`${table.handle} ~ '^[a-z0-9_]+(-[a-z0-9_]+)*$' AND ${table.handle} ~ '[a-z0-9]'`),
+    ],
+);
+
+/** @service api */
+export const signupOutcomeTable = pgTable("signup_outcome", {
+    userId: uuid("user_id")
+        .primaryKey()
+        .references(() => userTable.id),
+    attemptId: uuid("attempt_id").notNull().unique(),
+    organizationId: integer("organization_id")
+        .notNull()
+        .references(() => organizationTable.id),
+    projectId: integer("project_id")
+        .notNull()
+        .unique()
+        .references(() => projectTable.id),
+    initialUsername: varchar("initial_username", {
+        length: MAX_LENGTH_USERNAME,
+    }).notNull(),
+    initialHandle: varchar("initial_handle", {
+        length: MAX_LENGTH_NAME_CREATOR,
+    }).notNull(),
+    usernameConfirmed: boolean("username_confirmed").notNull().default(false),
+});
+
+/** @service api */
+export const projectPublicSlugTable = pgTable(
+    "project_public_slug",
+    {
+        slug: varchar("slug", { length: MAX_LENGTH_NAME_CREATOR }).primaryKey(),
+        projectId: integer("project_id")
+            .notNull()
+            .references(() => projectTable.id),
+        // Unpublishing reserves the current address. Renaming retires it.
+        isCurrent: boolean("is_current").notNull(),
+    },
+    (table) => [
+        uniqueIndex("project_public_slug_one_current_per_project")
+            .on(table.projectId)
+            .where(eq(table.isCurrent, true)),
+        check(
+            "project_public_slug_format",
+            sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
+        ),
+    ],
+);
+
 // Each edit keeps the exact question definition; a null definition records removal.
-/** @service api, credit-voting-worker, shared-analysis-worker, export-worker */
+/** @service api, scoring-worker, credit-voting-worker, shared-analysis-worker, export-worker, content-translation-worker */
 export const projectSurveyRevisionTable = pgTable(
     "project_survey_revision",
     {
@@ -1554,11 +1740,72 @@ export const projectSurveyQuestionIdentityTable = pgTable(
             .notNull()
             .references(() => projectTable.id),
         questionId: uuid("question_id").notNull(),
+        // A bookmark names this identity across revisions without exposing the survey JSON's UUID.
+        slugId: varchar("slug_id", { length: 8 })
+            .notNull()
+            .default(sql`left(${randomBase64UrlId}, 8)`),
     },
-    (table) => [primaryKey({ columns: [table.projectId, table.questionId] })],
+    (table) => [
+        primaryKey({ columns: [table.projectId, table.questionId] }),
+        unique("project_survey_question_project_slug_key").on(
+            table.projectId,
+            table.slugId,
+        ),
+        check("project_survey_question_slug_format", sql`${table.slugId} ~ '^[A-Za-z0-9_-]{8}$'`),
+    ],
 );
 
-/** @service api, credit-voting-worker, shared-analysis-worker */
+// A question and all its option labels are one translation. Answer selections
+// and the language policy of any particular activity are not part of this key.
+/** @service api, content-translation-worker */
+export const projectSurveyQuestionTranslationTable = pgTable(
+    "project_survey_question_translation",
+    {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        projectId: integer("project_id").notNull(),
+        revision: integer("revision").notNull(),
+        questionId: uuid("question_id").notNull(),
+        displayLanguageCode: displayLanguageCodeEnum("display_language_code").notNull(),
+        translatedPrompt: text("translated_prompt").notNull(),
+        translatedOptions: jsonb("translated_options")
+            .$type<Record<string, string>>()
+            .notNull(),
+        sourceKind: projectContentTranslationSourceKindEnum("source_kind")
+            .notNull()
+            .default("machine"),
+        createdAt: timestamp("created_at", { precision: 0 }).defaultNow().notNull(),
+        updatedAt: timestamp("updated_at", { precision: 0 }).defaultNow().notNull(),
+        deletedAt: timestamp("deleted_at", { precision: 0 }),
+    },
+    (t) => [
+        foreignKey({
+            name: "project_survey_translation_revision_fk",
+            columns: [t.projectId, t.revision],
+            foreignColumns: [
+                projectSurveyRevisionTable.projectId,
+                projectSurveyRevisionTable.revision,
+            ],
+        }),
+        foreignKey({
+            name: "project_survey_translation_question_fk",
+            columns: [t.projectId, t.questionId],
+            foreignColumns: [
+                projectSurveyQuestionIdentityTable.projectId,
+                projectSurveyQuestionIdentityTable.questionId,
+            ],
+        }),
+        uniqueIndex("project_survey_translation_active_unique")
+            .on(t.projectId, t.revision, t.questionId, t.displayLanguageCode)
+            .where(isNull(t.deletedAt)),
+        check("project_survey_translation_prompt", ne(t.translatedPrompt, "")),
+        check(
+            "project_survey_translation_options",
+            sql`jsonb_typeof(${t.translatedOptions}) = 'object'`,
+        ),
+    ],
+);
+
+/** @service api, scoring-worker, credit-voting-worker, shared-analysis-worker */
 export const projectSurveyAnswerTable = pgTable(
     "project_survey_answer",
     {
@@ -1603,6 +1850,7 @@ export const projectContentTable = pgTable(
         body: text("body"),
         bodyPlainText: text("body_plain_text"),
         bannerPath: text("banner_path"),
+        bannerMediaAssetId: integer("banner_media_asset_id").references(() => mediaAssetTable.id),
         bannerIsFullPath: boolean("banner_is_full_path")
             .notNull()
             .default(false),
@@ -1627,6 +1875,9 @@ export const projectContentTable = pgTable(
             "project_content_source_metadata_check",
             sql`((${table.sourceLanguageProvider} IS NULL AND ${table.sourceRawLanguageCode} IS NULL) OR (${table.sourceLanguageProvider} IS NOT NULL AND ${table.sourceRawLanguageCode} IS NOT NULL))`,
         ),
+        index("project_content_banner_media_asset_idx")
+            .on(table.bannerMediaAssetId)
+            .where(isNotNull(table.bannerMediaAssetId)),
     ],
 );
 
@@ -1889,6 +2140,7 @@ export const projectExternalOrganizationTable = pgTable(
         }),
         imagePath: text("image_path"),
         isFullImagePath: boolean("is_full_image_path").notNull().default(false),
+        logoMediaAssetId: integer("logo_media_asset_id").references(() => mediaAssetTable.id),
         websiteUrl: text("website_url"),
         createdAt: timestamp("created_at", {
             mode: "date",
@@ -1905,6 +2157,9 @@ export const projectExternalOrganizationTable = pgTable(
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
     },
     (table) => [
+        index("project_external_organization_logo_media_asset_idx")
+            .on(table.logoMediaAssetId)
+            .where(isNotNull(table.logoMediaAssetId)),
         unique("project_external_organization_project_id_id_unique").on(
             table.projectId,
             table.id,
@@ -1957,6 +2212,10 @@ export const projectOrganizationAttributionTable = pgTable(
     "project_organization_attribution",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
         projectId: integer("project_id")
             .references(() => projectTable.id)
             .notNull(),
@@ -1975,6 +2234,7 @@ export const projectOrganizationAttributionTable = pgTable(
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
     },
     (table) => [
+        check("project_organization_attribution_slug_id_format", urlIdFormat(table.slugId)),
         check(
             "project_organization_attribution_source_xor_check",
             sql`num_nonnulls(${table.organizationId}, ${table.externalOrganizationId}) = 1`,
@@ -2115,6 +2375,104 @@ export const projectOrganizationOwnershipTable = pgTable(
     ],
 );
 
+export const projectOwnershipInvitationStatusEnum = pgEnum(
+    "project_ownership_invitation_status",
+    ["pending", "accepted", "declined", "revoked", "expired"],
+);
+
+/** @service api */
+export const projectOwnershipInvitationTable = pgTable(
+    "project_ownership_invitation",
+    {
+        id: uuid("id").defaultRandom().primaryKey(),
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
+        projectId: integer("project_id")
+            .notNull()
+            .references(() => projectTable.id),
+        invitingOrganizationId: integer("inviting_organization_id")
+            .notNull()
+            .references(() => organizationTable.id),
+        targetOrganizationId: integer("target_organization_id")
+            .notNull()
+            .references(() => organizationTable.id),
+        createdByUserId: uuid("created_by_user_id").references(
+            () => userTable.id,
+            { onDelete: "set null" },
+        ),
+        resolvedByUserId: uuid("resolved_by_user_id").references(
+            () => userTable.id,
+            { onDelete: "set null" },
+        ),
+        status: projectOwnershipInvitationStatusEnum("status")
+            .default("pending")
+            .notNull(),
+        // A receipt must refer to this grant, not any later grant to the same org.
+        acceptedOwnershipId: integer("accepted_ownership_id")
+            .unique()
+            .references(() => projectOrganizationOwnershipTable.id),
+        createdAt: timestamp("created_at", { precision: 3 })
+            .defaultNow()
+            .notNull(),
+        expiresAt: timestamp("expires_at", { precision: 3 }).notNull(),
+        resolvedAt: timestamp("resolved_at", { precision: 3 }),
+    },
+    (table) => [
+        check(
+            "project_ownership_invite_slug_id_format",
+            urlIdFormat(table.slugId),
+        ),
+        uniqueIndex("project_ownership_invite_pending_unique")
+            .on(table.projectId, table.targetOrganizationId)
+            .where(eq(table.status, "pending")),
+        index("project_ownership_invite_target_pending_idx")
+            .on(table.targetOrganizationId, table.createdAt)
+            .where(eq(table.status, "pending")),
+        index("project_ownership_invite_project_source_idx").on(
+            table.projectId,
+            table.invitingOrganizationId,
+        ),
+        check(
+            "project_ownership_invite_distinct_orgs",
+            ne(table.invitingOrganizationId, table.targetOrganizationId),
+        ),
+        check(
+            "project_ownership_invite_expiry_check",
+            gt(table.expiresAt, table.createdAt),
+        ),
+        check(
+            "project_ownership_invite_resolution_check",
+            sqlOr(
+                sqlAnd(
+                    eq(table.status, "pending"),
+                    isNull(table.resolvedAt),
+                    isNull(table.resolvedByUserId),
+                ),
+                sqlAnd(
+                    ne(table.status, "pending"),
+                    isNotNull(table.resolvedAt),
+                    gte(table.resolvedAt, table.createdAt),
+                ),
+            ),
+        ),
+        check(
+            "project_ownership_invite_acceptance_check",
+            sqlOr(
+                sqlAnd(
+                    eq(table.status, "accepted"),
+                    isNotNull(table.acceptedOwnershipId),
+                ),
+                sqlAnd(
+                    ne(table.status, "accepted"),
+                    isNull(table.acceptedOwnershipId),
+                ),
+            ),
+        ),
+    ],
+);
+
 /** @service api */
 export const organizationMembershipCapabilityTable = pgTable(
     "organization_membership_capability",
@@ -2250,9 +2608,6 @@ export const zkPassportTable = pgTable(
         nullifier: text("nullifier").notNull(), // Uniqueness enforced by partial index (only for non-deleted users)
         sex: varchar("sex", { length: 50 }).notNull(), // change to enum at some point
         isDeleted: boolean("is_deleted").notNull().default(false), // Denormalized from user table for partial index
-        reservedForRecovery: boolean("reserved_for_recovery")
-            .notNull()
-            .default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -2267,22 +2622,9 @@ export const zkPassportTable = pgTable(
             .notNull(),
     },
     (table) => [
-        // Pending account deletion reserves credentials until irreversible cleanup.
-        check(
-            "zk_passport_recovery_reservation_check",
-            sqlOr(
-                eq(table.reservedForRecovery, false),
-                eq(table.isDeleted, true),
-            ),
-        ),
         uniqueIndex("zk_passport_nullifier_active_unique")
             .on(table.nullifier)
-            .where(
-                sqlOr(
-                    eq(table.isDeleted, false),
-                    eq(table.reservedForRecovery, true),
-                ),
-            ),
+            .where(eq(table.isDeleted, false).inlineParams()),
         // Regular index for nullifier lookups
         index("zk_passport_nullifier_idx").on(table.nullifier),
         index("zk_passport_user_idx").on(table.userId),
@@ -2293,9 +2635,9 @@ export const eventTicketTable = pgTable(
     "event_ticket",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        userId: uuid("user_id")
-            .references(() => userTable.id)
-            .notNull(),
+        // V0119 retired ticket gating. Preserve the inactive nullifier without
+        // requiring the former account to survive alongside it.
+        userId: uuid("user_id").references(() => userTable.id),
         provider: ticketProviderEnum("provider").notNull(),
         nullifier: text("nullifier").notNull(), // ZK nullifier - event-specific identifier
         eventSlug: eventSlugEnum("event_slug").notNull(),
@@ -2322,6 +2664,10 @@ export const eventTicketTable = pgTable(
             .notNull(),
     },
     (table) => [
+        check(
+            "event_ticket_account_check",
+            sqlOr(isNotNull(table.userId), eq(table.isDeleted, true)),
+        ),
         // Legacy indexes remain with the retained, inactive ticket records.
         index("user_event_idx").on(table.userId, table.eventSlug),
         // Partial unique index: nullifier+event must be unique among non-deleted users only
@@ -2346,9 +2692,6 @@ export const phoneTable = pgTable(
         phoneHash: text("phone_hash").notNull(), // base64 encoded hash of phone + pepper
         pepperVersion: integer("pepper_version").notNull().default(0), // used pepper version - we rotate app-wide pepper one in a while
         isDeleted: boolean("is_deleted").notNull().default(false), // Denormalized from user table to enable partial unique index
-        reservedForRecovery: boolean("reserved_for_recovery")
-            .notNull()
-            .default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -2364,22 +2707,10 @@ export const phoneTable = pgTable(
     },
     (table) => [
         check("check_two_digits", sql`${table.lastTwoDigits} BETWEEN 0 and 99`),
-        check(
-            "phone_recovery_reservation_check",
-            sqlOr(
-                eq(table.reservedForRecovery, false),
-                eq(table.isDeleted, true),
-            ),
-        ),
         // Partial unique index: only enforce uniqueness for non-deleted users
         uniqueIndex("phone_hash_active_unique")
             .on(table.phoneHash)
-            .where(
-                sqlOr(
-                    eq(table.isDeleted, false),
-                    eq(table.reservedForRecovery, true),
-                ),
-            ),
+            .where(eq(table.isDeleted, false).inlineParams()),
         // Regular index for lookups
         index("phone_hash_idx").on(table.phoneHash),
         index("phone_user_idx").on(table.userId),
@@ -2552,9 +2883,6 @@ export const emailTable = pgTable(
             .notNull(),
         isDeleted: boolean("is_deleted").notNull().default(false), // Denormalized from user table to enable partial unique index
         emailReachability: emailReachabilityEnum("email_reachability"), // Reacher verification result at registration time (null = not checked)
-        reservedForRecovery: boolean("reserved_for_recovery")
-            .notNull()
-            .default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -2573,22 +2901,9 @@ export const emailTable = pgTable(
             "email_canonical_check",
             sql`${table.email} = lower(btrim(${table.email}))`,
         ),
-        // Reservations prevent another account claiming a recovery credential.
-        check(
-            "email_recovery_reservation_check",
-            sqlOr(
-                eq(table.reservedForRecovery, false),
-                eq(table.isDeleted, true),
-            ),
-        ),
         uniqueIndex("email_active_unique")
             .on(table.email)
-            .where(
-                sqlOr(
-                    eq(table.isDeleted, false),
-                    eq(table.reservedForRecovery, true),
-                ),
-            ),
+            .where(eq(table.isDeleted, false).inlineParams()),
         uniqueIndex("email_active_primary_user_unique")
             .on(table.userId)
             .where(
@@ -2610,6 +2925,10 @@ export const organizationInvitationTable = pgTable(
     "organization_invitation",
     {
         id: uuid("id").defaultRandom().primaryKey(),
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
         organizationId: integer("organization_id")
             .notNull()
             .references(() => organizationTable.id),
@@ -2631,12 +2950,13 @@ export const organizationInvitationTable = pgTable(
         acceptedMembershipId: integer("accepted_membership_id")
             .unique()
             .references(() => organizationMembershipTable.id),
+        recipientPurged: boolean("recipient_purged").notNull().default(false),
         createdAt: timestamp("created_at", { precision: 3 })
             .notNull()
             .defaultNow(),
         expiresAt: timestamp("expires_at", { precision: 3 }).notNull(),
-        // A pending invitation is its own delivery job. Null means already sent,
-        // while a future time fences a claim or schedules a retry.
+        // A pending invitation is its own delivery job. Null means no send is
+        // scheduled; a future time fences a claim or schedules a retry.
         nextDeliveryAt: timestamp("next_delivery_at", {
             precision: 3,
         }).defaultNow(),
@@ -2645,6 +2965,7 @@ export const organizationInvitationTable = pgTable(
         lastSentAt: timestamp("last_sent_at", { precision: 3 }),
     },
     (t) => [
+        check("organization_invitation_slug_id_format", urlIdFormat(t.slugId)),
         uniqueIndex("organization_invitation_pending_unique")
             .on(t.organizationId, t.recipientEmail)
             .where(eq(t.status, "pending")),
@@ -2653,6 +2974,9 @@ export const organizationInvitationTable = pgTable(
             .where(eq(t.status, "pending")),
         // Issuance budgets include resolved offers, but only in the last 24 hours.
         index("organization_invitation_created_at_idx").on(t.createdAt),
+        index("organization_invitation_expiry_idx")
+            .on(t.expiresAt, t.id)
+            .where(eq(t.status, "pending")),
         index("organization_invitation_delivery_idx")
             .on(t.nextDeliveryAt, t.id)
             .where(
@@ -2675,6 +2999,7 @@ export const organizationInvitationTable = pgTable(
             sqlOr(
                 sqlAnd(
                     eq(t.status, "pending"),
+                    eq(t.recipientPurged, false),
                     isNotNull(t.recipientEmail),
                     isNull(t.acceptedEmailId),
                     isNull(t.acceptedMembershipId),
@@ -2682,11 +3007,12 @@ export const organizationInvitationTable = pgTable(
                 sqlAnd(
                     eq(t.status, "accepted"),
                     isNull(t.recipientEmail),
-                    isNotNull(t.acceptedEmailId),
-                    isNotNull(t.acceptedMembershipId),
+                    actorOrPurged(t.acceptedEmailId, t.recipientPurged),
+                    actorOrPurged(t.acceptedMembershipId, t.recipientPurged),
                 ),
                 sqlAnd(
                     inArray(t.status, ["declined", "revoked", "expired"]),
+                    eq(t.recipientPurged, false),
                     isNull(t.recipientEmail),
                     isNull(t.acceptedEmailId),
                     isNull(t.acceptedMembershipId),
@@ -2694,6 +3020,68 @@ export const organizationInvitationTable = pgTable(
             ),
         ),
     ],
+);
+
+/** @service api */
+export const organizationInvitationEmailAttemptTable = pgTable(
+    "organization_invitation_email_attempt",
+    {
+        id: uuid("id").primaryKey(),
+        invitationId: uuid("invitation_id")
+            .notNull()
+            .references(() => organizationInvitationTable.id),
+        recipientDigest: varchar("recipient_digest", { length: 64 }),
+        createdAt: timestamp("created_at", { precision: 3 }).defaultNow().notNull(),
+    },
+    (t) => [
+        index("org_invitation_email_attempt_retention_idx")
+            .on(t.createdAt, t.id)
+            .where(isNotNull(t.recipientDigest)),
+    ],
+);
+
+export const organizationInvitationEmailFeedbackKind = pgEnum(
+    "organization_invitation_email_feedback_kind",
+    ["accepted", "rejected", "bounce", "complaint"],
+);
+
+/** @service api */
+export const organizationInvitationEmailFeedbackTable = pgTable(
+    "organization_invitation_email_feedback",
+    {
+        messageId: varchar("message_id", { length: 191 }).primaryKey(),
+        attemptId: uuid("attempt_id")
+            .notNull()
+            .references(() => organizationInvitationEmailAttemptTable.id),
+        kind: organizationInvitationEmailFeedbackKind("kind").notNull(),
+        recipientDigest: varchar("recipient_digest", { length: 64 }),
+        createdAt: timestamp("created_at", { precision: 3 }).defaultNow().notNull(),
+        processedAt: timestamp("processed_at", { precision: 3 }),
+    },
+    (t) => [
+        index("org_invitation_email_feedback_pending_idx")
+            .on(t.createdAt, t.messageId)
+            .where(isNull(t.processedAt)),
+        check("org_invitation_email_feedback_digest_check", sqlOr(
+            isNull(t.recipientDigest),
+            sqlAnd(isNull(t.processedAt), inArray(t.kind, ["bounce", "complaint"])),
+        )),
+    ],
+);
+
+export const organizationInvitationEmailSuppressionReason = pgEnum(
+    "organization_invitation_email_suppression_reason",
+    ["bounce", "complaint"],
+);
+
+/** @service api */
+export const organizationInvitationEmailSuppressionTable = pgTable(
+    "organization_invitation_email_suppression",
+    {
+        recipientDigest: varchar("recipient_digest", { length: 64 }).primaryKey(),
+        reason: organizationInvitationEmailSuppressionReason("reason").notNull(),
+        createdAt: timestamp("created_at", { precision: 3 }).defaultNow().notNull(),
+    },
 );
 
 /** @service api */
@@ -2714,6 +3102,68 @@ export const retiredDeviceKeyTable = pgTable("retired_device_key", {
         .defaultNow(),
 });
 
+/** @service api */
+export const guestSignInTable = pgTable(
+    "guest_sign_in",
+    {
+        // A later successful proof on the same device supersedes an unfinished review.
+        didWrite: varchar("did_write", { length: 1000 })
+            .primaryKey()
+            .references(() => deviceTable.didWrite),
+        attemptId: uuid("attempt_id").notNull().unique(),
+        guestUserId: uuid("guest_user_id").references(() => userTable.id),
+        userId: uuid("user_id").references(() => userTable.id),
+        method: text("method", {
+            enum: ["email", "phone", "passport"],
+        }).notNull(),
+        credentialId: integer("credential_id"),
+        state: text("state", {
+            enum: ["review", "merged", "deleted", "cancelled"],
+        }).notNull(),
+        expiresAt: timestamp("expires_at", {
+            mode: "date",
+            precision: 3,
+        }).notNull(),
+    },
+    (t) => [
+        check(
+            "guest_sign_in_method",
+            inArray(t.method, ["email", "phone", "passport"]).inlineParams(),
+        ),
+        check(
+            "guest_sign_in_state",
+            sqlOr(
+                sqlAnd(
+                    eq(t.state, "review"),
+                    isNotNull(t.credentialId),
+                    isNotNull(t.guestUserId),
+                    isNotNull(t.userId),
+                    ne(t.guestUserId, t.userId),
+                ),
+                sqlAnd(
+                    eq(t.state, "merged"),
+                    isNull(t.credentialId),
+                    isNotNull(t.guestUserId),
+                    isNotNull(t.userId),
+                    ne(t.guestUserId, t.userId),
+                ),
+                sqlAnd(
+                    eq(t.state, "deleted"),
+                    isNull(t.credentialId),
+                    isNull(t.guestUserId),
+                    isNotNull(t.userId),
+                ),
+                sqlAnd(
+                    eq(t.state, "cancelled"),
+                    isNull(t.credentialId),
+                    isNull(t.guestUserId),
+                    isNull(t.userId),
+                ),
+            ),
+        ),
+    ],
+);
+
 export const deviceTable = pgTable(
     "device",
     {
@@ -2729,6 +3179,8 @@ export const deviceTable = pgTable(
             .defaultNow()
             .notNull(),
         sessionExpiry: timestamp("session_expiry").notNull(),
+        // Only the initiating device can confirm its own logout after expiry.
+        logoutAllOperationId: uuid("logout_all_operation_id"),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,
@@ -2750,8 +3202,7 @@ export const deviceTable = pgTable(
     ],
 );
 
-// !WARNING: this contains a tuple that cannot easily be mapped to enum AuthenticateType. Change both manually.
-// TODO: use zod or something to maintain one set of type only
+// The final two labels are historical storage values, not supported sign-in actions.
 export const authType = pgEnum("auth_type", [
     "register",
     "login_known_device",
@@ -3210,7 +3661,7 @@ export const gatheringResponseTable = pgTable(
         ),
         uniqueIndex("gathering_response_author_unique")
             .on(table.conversationId, table.authorId)
-            .where(eq(table.isSeed, false)),
+            .where(sqlAnd(eq(table.isSeed, false), isNull(table.deletedAt))),
         index("gathering_response_author_idx").on(table.authorId),
         foreignKey({
             name: "gathering_response_current_fk",
@@ -3346,6 +3797,7 @@ export const gatheringModerationTable = pgTable(
             .references(() => gatheringResponseTable.id),
         action: text("action", { enum: ["hide", "move", "restore"] }).notNull(),
         moderatorId: uuid("moderator_id").references(() => userTable.id),
+        siteDecision: boolean("site_decision"),
         reason: varchar("reason", { length: 1000 }).notNull(),
         createdAt: timestamp("created_at", { mode: "date", precision: 3 })
             .notNull()
@@ -3359,6 +3811,12 @@ export const gatheringModerationTable = pgTable(
         index("gathering_moderation_response_idx").on(table.responseId),
     ],
 );
+
+export const communityResultsVisibilityValues = [
+    "everyone",
+    "while_closed",
+    "facilitators_only",
+] as const;
 
 /** @service scoring-worker, api, shared-analysis-worker, import-worker, content-translation-worker, credit-voting-worker */
 /** @service export-worker */
@@ -3396,6 +3854,7 @@ export const conversationTable = pgTable(
         dynamicTranslationEnabled: boolean("dynamic_translation_enabled")
             .notNull()
             .default(false),
+        preModerationEnabledOverride: boolean("pre_moderation_enabled_override"),
         conversationEmailUpdateEnabledOverride: boolean(
             "conversation_email_update_enabled_override",
         ),
@@ -3412,6 +3871,10 @@ export const conversationTable = pgTable(
             .notNull()
             .default("conversation_override"),
         isIndexed: boolean("is_indexed").notNull().default(true), // if true, the conversation can be fetched in the feed and search engine, else it is hidden, unless users have the link
+        // Null preserves the activity's legacy publication and collection rules.
+        communityResultsVisibility: text("community_results_visibility", {
+            enum: communityResultsVisibilityValues,
+        }),
         participationMode: participationModeEnum("participation_mode")
             .notNull()
             .default("account_required"), // Determines who can vote/post opinions: "account_required" requires any account, "strong_verification" requires phone or Rarimo passport, "email_verification" requires email credential specifically, "guest" allows anyone.
@@ -3433,6 +3896,14 @@ export const conversationTable = pgTable(
         closingTargetRevision: bigint("closing_target_revision", {
             mode: "number",
         }),
+        defaultClosedAnalysisUsesLiveInputs: boolean(
+            "default_closed_analysis_uses_live_inputs",
+        )
+            .notNull()
+            .default(false),
+        closingAnalysisUsesLiveInputs: boolean("closing_analysis_uses_live_inputs")
+            .notNull()
+            .default(false),
         closedFinalizedAt: timestamp("closed_finalized_at", {
             mode: "date",
             precision: 0,
@@ -3462,6 +3933,21 @@ export const conversationTable = pgTable(
             .notNull(),
     },
     (table) => [
+        check(
+            "conversation_community_results_visibility_check",
+            inArray(
+                table.communityResultsVisibility,
+                communityResultsVisibilityValues,
+            ),
+        ),
+        check(
+            "conversation_qv_community_results_visibility_check",
+            sqlOr(
+                isNull(table.prioritizationType),
+                ne(table.prioritizationType, "qv"),
+                ne(table.communityResultsVisibility, "everyone"),
+            ),
+        ),
         check(
             "conversation_participation_mode_settings_source_check",
             inArray(
@@ -3557,6 +4043,8 @@ export const conversationTable = pgTable(
             table.id,
             table.gatheringConfigId,
         ),
+        unique("conversation_polis_config_unique").on(table.id, table.polisConfigId),
+        unique("conversation_ranking_config_unique").on(table.id, table.rankingConfigId),
         check(
             "conversation_email_update_override_audit_check",
             sqlOr(
@@ -3564,6 +4052,39 @@ export const conversationTable = pgTable(
                 isNotNull(table.conversationEmailUpdateOverrideUpdatedAt),
             ),
         ),
+    ],
+);
+
+/** @service api */
+export const projectConversationOrderTable = pgTable("project_conversation_order", {
+    projectId: integer("project_id")
+        .primaryKey()
+        .references(() => projectTable.id, { onDelete: "cascade" }),
+    publishedRevision: integer("revision").notNull().default(0),
+    managementRevision: integer("management_revision").notNull().default(0),
+    activityOrder: text("activity_order").array().notNull().default([]),
+});
+
+/** @service api */
+export const projectConversationPositionTable = pgTable(
+    "project_conversation_position",
+    {
+        conversationId: integer("conversation_id")
+            .primaryKey()
+            .references(() => conversationTable.id, { onDelete: "cascade" }),
+        projectId: integer("project_id")
+            .notNull()
+            .references(() => projectConversationOrderTable.projectId, {
+                onDelete: "cascade",
+            }),
+        // Null for a conversation that no longer participates in the order.
+        position: integer("position"),
+    },
+    (table) => [
+        index("project_conversation_position_idx")
+            .on(table.projectId, table.position)
+            .where(isNotNull(table.position)),
+        check("project_conversation_position_nonnegative", sql`${table.position} >= 0`),
     ],
 );
 
@@ -3604,6 +4125,10 @@ export const conversationDraftTable = pgTable(
     "conversation_draft",
     {
         id: uuid("id").defaultRandom().primaryKey(),
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
         projectId: integer("project_id")
             .notNull()
             .references(() => projectTable.id, { onDelete: "cascade" }),
@@ -3627,6 +4152,7 @@ export const conversationDraftTable = pgTable(
             .unique(),
     },
     (table) => [
+        check("conversation_draft_slug_id_format", urlIdFormat(table.slugId)),
         index("conversation_draft_project_idx").on(table.projectId),
         index("conversation_draft_active_list_idx")
             .on(table.projectId, table.createdAt, table.id)
@@ -4004,6 +4530,7 @@ export const comparisonItemModerationTable = pgTable(
             .notNull()
             .references(() => rankingItemTable.id),
         moderatorId: uuid("moderator_id").references(() => userTable.id),
+        siteDecision: boolean("site_decision"),
         action: text("action", { enum: ["move", "hide", "restore"] }).notNull(),
         reason: varchar("reason", { length: 1000 }).notNull(),
         createdAt: timestamp("created_at", { mode: "date", precision: 3 })
@@ -4673,6 +5200,7 @@ export const opinionTable = pgTable(
             .notNull(),
     },
     (table) => [
+        unique("opinion_id_conversation_unique").on(table.id, table.conversationId),
         check(
             "opinion_source_owner_check",
             sqlOr(
@@ -4753,6 +5281,7 @@ export const opinionContentTable = pgTable(
             .notNull(),
     },
     (table) => [
+        unique("opinion_content_id_opinion_unique").on(table.id, table.opinionId),
         check(
             "opinion_content_edit_attribution_check",
             sqlOr(isNull(table.editedByUserId), eq(table.isEdited, true)),
@@ -4764,6 +5293,195 @@ export const opinionContentTable = pgTable(
         check(
             "opinion_content_source_metadata_check",
             sql`((${table.sourceLanguageProvider} IS NULL AND ${table.sourceRawLanguageCode} IS NULL) OR (${table.sourceLanguageProvider} IS NOT NULL AND ${table.sourceRawLanguageCode} IS NOT NULL))`,
+        ),
+    ],
+);
+
+export const contributionSubmissionStatusEnum = pgEnum(
+    "contribution_submission_status",
+    ["pending", "approved", "rejected", "withdrawn"],
+);
+
+function contributionSubmissionColumns() {
+    return {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        slugId: varchar("slug_id", { length: 22 }).notNull().unique(),
+        conversationId: integer("conversation_id").notNull(),
+        // Resolve pending submissions before unlinking their author.
+        authorId: uuid("author_id").references(() => userTable.id),
+        status: contributionSubmissionStatusEnum("status").notNull().default("pending"),
+        revision: integer("revision").notNull().default(1),
+        baseContentId: integer("base_content_id"),
+        publishedContentId: integer("published_content_id"),
+        reviewedByUserId: uuid("reviewed_by_user_id").references(() => userTable.id),
+        reviewerPurged: boolean("reviewer_purged").notNull().default(false),
+        rejectionReason: varchar("rejection_reason", { length: MAX_LENGTH_BODY }),
+        resolvedAt: timestamp("resolved_at", { mode: "date", precision: 3 }),
+        createdAt: timestamp("created_at", { mode: "date", precision: 3 })
+            .notNull().defaultNow(),
+        updatedAt: timestamp("updated_at", { mode: "date", precision: 3 })
+            .notNull().defaultNow(),
+    };
+}
+
+function contributionSubmissionConstraints(
+    name: string,
+    table: { [K in keyof ReturnType<typeof contributionSubmissionColumns>]: AnyPgColumn },
+    targetId: AnyPgColumn,
+) {
+    return [
+        check(`${name}_slug_check`, urlIdFormat(table.slugId)),
+        check(`${name}_revision_check`, gte(table.revision, 1).inlineParams()),
+        check(`${name}_pending_author_check`, sqlOr(ne(table.status, "pending"), isNotNull(table.authorId))),
+        check(`${name}_state_check`, sql`
+            (${table.status} = 'approved') = (${table.publishedContentId} IS NOT NULL)
+            AND (${table.status} = 'pending') = (${table.resolvedAt} IS NULL)
+            AND (${table.status} IN ('approved', 'rejected')) =
+                (${table.reviewedByUserId} IS NOT NULL OR ${table.reviewerPurged})
+            AND NOT (${table.reviewedByUserId} IS NOT NULL AND ${table.reviewerPurged})
+            AND (${table.status} = 'rejected' OR ${table.rejectionReason} IS NULL)
+            AND (${targetId} IS NOT NULL) =
+                (${table.baseContentId} IS NOT NULL OR ${table.publishedContentId} IS NOT NULL)
+            AND (${table.baseContentId} IS NULL OR ${table.publishedContentId} IS NULL
+                 OR ${table.baseContentId} <> ${table.publishedContentId})
+        `),
+        index(`${name}_queue_idx`).on(table.conversationId, table.status, table.id),
+        index(`${name}_receipt_idx`).on(table.authorId, table.conversationId, table.id),
+        uniqueIndex(`${name}_published_unique`).on(table.publishedContentId),
+        uniqueIndex(`${name}_pending_edit_unique`).on(targetId)
+            .where(sqlAnd(eq(table.status, "pending"), isNotNull(targetId))),
+    ];
+}
+
+export const opinionSubmissionTable = pgTable(
+    "opinion_submission",
+    {
+        ...contributionSubmissionColumns(),
+        polisConfigId: integer("polis_config_id").notNull(),
+        opinionId: integer("opinion_id"),
+        content: text("content").notNull(),
+    },
+    (t) => [
+        ...contributionSubmissionConstraints("opinion_submission", t, t.opinionId),
+        foreignKey({
+            name: "opinion_submission_polis_fk",
+            columns: [t.conversationId, t.polisConfigId],
+            foreignColumns: [conversationTable.id, conversationTable.polisConfigId],
+        }),
+        foreignKey({
+            name: "opinion_submission_target_fk",
+            columns: [t.opinionId, t.conversationId],
+            foreignColumns: [opinionTable.id, opinionTable.conversationId],
+        }),
+        foreignKey({
+            name: "opinion_submission_base_fk",
+            columns: [t.baseContentId, t.opinionId],
+            foreignColumns: [opinionContentTable.id, opinionContentTable.opinionId],
+        }),
+        foreignKey({
+            name: "opinion_submission_published_fk",
+            columns: [t.publishedContentId, t.opinionId],
+            foreignColumns: [opinionContentTable.id, opinionContentTable.opinionId],
+        }),
+        check("opinion_submission_content_size",
+            sql`octet_length(${t.content}) BETWEEN 1 AND ${sql.raw(String(MAX_BYTES_RICH_TEXT_HTML))}`,
+        ),
+    ],
+);
+
+export const prioritizationItemSubmissionTable = pgTable(
+    "prioritization_item_submission",
+    {
+        ...contributionSubmissionColumns(),
+        rankingConfigId: integer("ranking_config_id").notNull(),
+        rankingItemId: integer("ranking_item_id"),
+        content: text("content").notNull(),
+    },
+    (t) => [
+        ...contributionSubmissionConstraints("prioritization_item_submission", t, t.rankingItemId),
+        foreignKey({
+            name: "prioritization_item_submission_config_fk",
+            columns: [t.conversationId, t.rankingConfigId],
+            foreignColumns: [conversationTable.id, conversationTable.rankingConfigId],
+        }),
+        foreignKey({
+            name: "prioritization_item_submission_target_fk",
+            columns: [t.rankingItemId, t.conversationId],
+            foreignColumns: [rankingItemTable.id, rankingItemTable.conversationId],
+        }),
+        foreignKey({
+            name: "prioritization_item_submission_base_fk",
+            columns: [t.baseContentId, t.rankingItemId],
+            foreignColumns: [rankingItemContentTable.id, rankingItemContentTable.rankingItemId],
+        }),
+        foreignKey({
+            name: "prioritization_item_submission_published_fk",
+            columns: [t.publishedContentId, t.rankingItemId],
+            foreignColumns: [rankingItemContentTable.id, rankingItemContentTable.rankingItemId],
+        }),
+        check("prioritization_item_submission_content_size",
+            sql`octet_length(${t.content}) BETWEEN 1 AND ${sql.raw(String(MAX_BYTES_RICH_TEXT_HTML))}`,
+        ),
+    ],
+);
+
+export const gatheringResponseSubmissionTable = pgTable(
+    "gathering_response_submission",
+    {
+        ...contributionSubmissionColumns(),
+        configId: integer("config_id").notNull(),
+        responseId: integer("response_id"),
+    },
+    (t) => [
+        ...contributionSubmissionConstraints("gathering_response_submission", t, t.responseId),
+        unique("gathering_response_submission_config_id_unique").on(t.configId, t.id),
+        uniqueIndex("gathering_response_submission_pending_author_unique")
+            .on(t.conversationId, t.authorId).where(eq(t.status, "pending")),
+        foreignKey({
+            name: "gathering_response_submission_config_fk",
+            columns: [t.conversationId, t.configId],
+            foreignColumns: [conversationTable.id, conversationTable.gatheringConfigId],
+        }),
+        foreignKey({
+            name: "gathering_response_submission_target_fk",
+            columns: [t.configId, t.responseId],
+            foreignColumns: [gatheringResponseTable.configId, gatheringResponseTable.id],
+        }),
+        foreignKey({
+            name: "gathering_response_submission_base_fk",
+            columns: [t.responseId, t.baseContentId],
+            foreignColumns: [gatheringResponseContentTable.responseId, gatheringResponseContentTable.id],
+        }),
+        foreignKey({
+            name: "gathering_response_submission_published_fk",
+            columns: [t.responseId, t.publishedContentId],
+            foreignColumns: [gatheringResponseContentTable.responseId, gatheringResponseContentTable.id],
+        }),
+    ],
+);
+
+export const gatheringResponseSubmissionAnswerTable = pgTable(
+    "gathering_response_submission_answer",
+    {
+        configId: integer("config_id").notNull(),
+        submissionId: integer("submission_id").notNull(),
+        fieldId: uuid("field_id").notNull(),
+        value: text("value").notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.submissionId, t.fieldId] }),
+        foreignKey({
+            name: "gathering_submission_answer_submission_fk",
+            columns: [t.configId, t.submissionId],
+            foreignColumns: [gatheringResponseSubmissionTable.configId, gatheringResponseSubmissionTable.id],
+        }),
+        foreignKey({
+            name: "gathering_submission_answer_field_fk",
+            columns: [t.configId, t.fieldId],
+            foreignColumns: [gatheringFieldTable.configId, gatheringFieldTable.id],
+        }),
+        check("gathering_submission_answer_value_length",
+            sql`char_length(${t.value}) <= ${sql.raw(String(MAX_GATHERING_TEXT_LENGTH))}`,
         ),
     ],
 );
@@ -4976,6 +5694,9 @@ export const contentTranslationWorkTable = pgTable(
             () => conversationTable.id,
         ),
         sourceKind: contentTranslationSourceKindEnum("source_kind").notNull(),
+        projectId: integer("project_id"),
+        projectSurveyRevision: integer("project_survey_revision"),
+        projectSurveyQuestionId: uuid("project_survey_question_id"),
         projectContentId: integer("project_content_id").references(
             () => projectContentTable.id,
         ),
@@ -5042,6 +5763,30 @@ export const contentTranslationWorkTable = pgTable(
             .notNull(),
     },
     (table) => [
+        foreignKey({
+            name: "translation_work_project_survey_revision_fk",
+            columns: [table.projectId, table.projectSurveyRevision],
+            foreignColumns: [
+                projectSurveyRevisionTable.projectId,
+                projectSurveyRevisionTable.revision,
+            ],
+        }),
+        foreignKey({
+            name: "translation_work_project_survey_question_fk",
+            columns: [table.projectId, table.projectSurveyQuestionId],
+            foreignColumns: [
+                projectSurveyQuestionIdentityTable.projectId,
+                projectSurveyQuestionIdentityTable.questionId,
+            ],
+        }),
+        uniqueIndex("content_translation_work_project_survey_unique")
+            .on(
+                table.projectId,
+                table.projectSurveyRevision,
+                table.projectSurveyQuestionId,
+                table.displayLanguageCode,
+            )
+            .where(isNotNull(table.projectSurveyQuestionId)),
         uniqueIndex("content_translation_work_conversation_unique")
             .on(table.conversationContentId, table.displayLanguageCode)
             .where(
@@ -5123,8 +5868,30 @@ export const contentTranslationWorkTable = pgTable(
             .on(table.leaseExpiresAt, table.id)
             .where(sql`${table.status} = 'running'`),
         check(
+            "content_translation_work_project_survey_check",
+            sqlAnd(
+                // PostgreSQL cannot use a new enum literal until the migration commits.
+                eq(
+                    isNotNull(table.projectId),
+                    sql`(${table.sourceKind}::text = 'project_survey_question')`,
+                ),
+                eq(isNull(table.projectId), isNull(table.projectSurveyRevision)),
+                eq(isNull(table.projectId), isNull(table.projectSurveyQuestionId)),
+            ),
+        ),
+        check(
             "content_translation_work_source_check",
             sqlOr(
+                sqlAnd(
+                    isNotNull(table.projectId),
+                    isNull(table.conversationId),
+                    isNull(table.projectContentId),
+                    isNull(table.conversationContentId),
+                    isNull(table.opinionContentId),
+                    isNull(table.surveyQuestionContentId),
+                    isNull(table.surveyQuestionOptionContentIds),
+                    isNull(table.rankingItemContentId),
+                ),
                 sqlAnd(
                     sql`${table.sourceKind} = 'conversation'`,
                     isNotNull(table.conversationId),
@@ -5604,6 +6371,9 @@ export const qvInputSnapshotTable = pgTable(
         ruleVersion: integer("rule_version").notNull(),
         algorithmVersion: integer("algorithm_version").notNull(),
         participantCount: integer("participant_count").notNull(),
+        // Report aggregates follow this exact ballot population. Null indicates
+        // a tally captured before Survey reporting; no answer rows are retained here.
+        surveyReport: jsonb("survey_report"),
         capturedAt: timestamp("captured_at", { mode: "date", precision: 3 })
             .notNull()
             .defaultNow(),
@@ -5666,7 +6436,7 @@ export const qvInputBallotTable = pgTable(
 );
 
 /** Mutable account eligibility sits outside sealed numerical evidence.
- * Account links are private recovery data and must be cleared at permanent purge.
+ * Account links are private eligibility data and must be cleared at permanent purge.
  */
 /** @service api, credit-voting-worker */
 export const qvInputBallotEligibilityTable = pgTable(
@@ -5998,6 +6768,205 @@ export const opinionReportTable = pgTable(
     (table) => [index("opinion_id_idx").on(table.opinionId)],
 );
 
+const abuseReasons = [
+    "off_topic",
+    "duplicate",
+    "misleading",
+    "spam",
+    "inappropriate",
+    "harassment",
+    "doxing",
+    "impersonation",
+    "malicious_link",
+    "illegal",
+    "facilitator_misconduct",
+    "other",
+] as const;
+const siteReviewStates = ["received", "reviewing", "action", "closed"] as const;
+// Retained reports about a purged account keep their target kind without its ID.
+export const abuseReportTable = pgTable(
+    "abuse_report",
+    {
+        id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+        slugId: uuid("slug_id").notNull().defaultRandom().unique(),
+        reporterUserId: uuid("reporter_user_id").references(() => userTable.id),
+        opinionId: integer("opinion_id").references(() => opinionTable.id),
+        responseId: integer("response_id").references(
+            () => gatheringResponseTable.id,
+        ),
+        itemId: integer("item_id").references(() => rankingItemTable.id),
+        conversationId: integer("conversation_id").references(
+            () => conversationTable.id,
+        ),
+        projectId: integer("project_id").references(() => projectTable.id),
+        organizationId: integer("organization_id").references(
+            () => organizationTable.id,
+        ),
+        reportedUserId: uuid("reported_user_id").references(() => userTable.id),
+        reportedUserPurged: boolean("reported_user_purged").notNull().default(false),
+        targetField: text("target_field").notNull(),
+        sourceVersion: uuid("source_version"),
+        reason: text("reason", { enum: abuseReasons }).notNull(),
+        explanation: varchar("explanation", { length: 2000 }),
+        legacyReference: text("legacy_reference").unique(),
+        createdAt: timestamp("created_at", { precision: 3 })
+            .defaultNow()
+            .notNull(),
+        // Every submission reaches Agora, even when there is no local review.
+        siteStatus: text("site_status", { enum: siteReviewStates })
+            .default("received")
+            .notNull(),
+        siteResolvedAt: timestamp("site_resolved_at", { precision: 3 }),
+    },
+    (t) => [
+        // PostgreSQL's num_nonnulls supports mixed FK types.
+        check(
+            "abuse_report_one_target",
+            sql`num_nonnulls(${t.opinionId}, ${t.responseId}, ${t.itemId}, ${t.conversationId}, ${t.projectId}, ${t.organizationId}, ${t.reportedUserId}) + ${t.reportedUserPurged}::integer = 1`,
+        ),
+        check(
+            "abuse_report_reason",
+            inArray(t.reason, [...abuseReasons]).inlineParams(),
+        ),
+        check(
+            "abuse_report_site_status",
+            inArray(t.siteStatus, [...siteReviewStates]).inlineParams(),
+        ),
+        index("abuse_report_reporter").on(t.reporterUserId, t.id),
+        index("abuse_report_opinion").on(t.opinionId),
+        index("abuse_report_response").on(t.responseId),
+        index("abuse_report_item").on(t.itemId),
+    ],
+);
+
+// Keep the exact request reference even when it matched an existing submission.
+export const abuseReportRequestTable = pgTable(
+    "abuse_report_request",
+    {
+        slugId: uuid("slug_id").primaryKey(),
+        reportId: integer("report_id")
+            .notNull()
+            .references(() => abuseReportTable.id),
+        fingerprint: text("fingerprint").notNull(),
+        createdAt: timestamp("created_at", { precision: 3 })
+            .defaultNow()
+            .notNull(),
+    },
+    (t) => [
+        index("abuse_report_request_report_created_idx").on(
+            t.reportId,
+            t.createdAt,
+        ),
+    ],
+);
+
+// Only the public receipt status and closure date live on the report. Keep
+// investigation metadata, retention holds and the site reference private.
+export const abuseReportSiteReviewTable = pgTable("abuse_report_site_review", {
+    reportId: integer("report_id")
+        .primaryKey()
+        .references(() => abuseReportTable.id),
+    slugId: uuid("slug_id").notNull().defaultRandom().unique(),
+    holdReference: text("hold_reference"),
+    restrictionEndsAt: timestamp("restriction_ends_at", { precision: 3 }),
+    openedAt: timestamp("opened_at", { precision: 3 }).notNull().defaultNow(),
+});
+
+export const abuseEvidenceTable = pgTable(
+    "abuse_report_evidence",
+    {
+        reportId: integer("report_id")
+            .primaryKey()
+            .references(() => abuseReportTable.id),
+        snapshot: jsonb("snapshot").notNull(),
+        mediaAssetId: integer("media_asset_id").references(
+            () => mediaAssetTable.id,
+        ),
+        releasedAt: timestamp("released_at", { precision: 3 }),
+    },
+    (t) => [
+        index("abuse_evidence_asset")
+            .on(t.mediaAssetId)
+            .where(isNull(t.releasedAt)),
+    ],
+);
+
+// Local review can transition from open only once. The terminal row is also the audit record.
+export const facilitatorReportReviewTable = pgTable(
+    "facilitator_report_review",
+    {
+        reportId: integer("report_id")
+            .primaryKey()
+            .references(() => abuseReportTable.id),
+        slugId: uuid("slug_id").defaultRandom().notNull().unique(),
+        status: text("status", {
+            enum: ["open", "dismissed", "moderated", "unavailable"],
+        })
+            .default("open")
+            .notNull(),
+        reviewedByUserId: uuid("reviewed_by_user_id").references(
+            () => userTable.id,
+        ),
+        reviewedAt: timestamp("reviewed_at", { precision: 3 }),
+        decisionSlugId: uuid("decision_slug_id"),
+    },
+    (t) => [
+        check(
+            "facilitator_report_status",
+            sqlOr(
+                sqlAnd(
+                    eq(t.status, "open"),
+                    isNull(t.reviewedAt),
+                    isNull(t.decisionSlugId),
+                    isNull(t.reviewedByUserId),
+                ),
+                sqlAnd(
+                    inArray(t.status, [
+                        "dismissed",
+                        "moderated",
+                        "unavailable",
+                    ]),
+                    isNotNull(t.reviewedAt),
+                    isNotNull(t.decisionSlugId),
+                ),
+            ),
+        ),
+        index("facilitator_report_decision").on(t.decisionSlugId),
+    ],
+);
+
+// A later reversal does not overwrite what the facilitator originally did.
+export const abuseReportActionTable = pgTable(
+    "abuse_report_action",
+    {
+        reportId: integer("report_id")
+            .notNull()
+            .references(() => abuseReportTable.id),
+        decisionSlugId: uuid("decision_slug_id").notNull(),
+        userId: uuid("user_id").references(() => userTable.id),
+        actorPurged: boolean("actor_purged").notNull().default(false),
+        action: text("action", {
+            enum: ["dismiss", "move", "hide", "restore"],
+        }).notNull(),
+        createdAt: timestamp("created_at", { precision: 3 })
+            .notNull()
+            .defaultNow(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.reportId, t.decisionSlugId] }),
+        check("abuse_report_action_actor_check", actorOrPurged(t.userId, t.actorPurged)),
+        check(
+            "abuse_report_action_kind",
+            inArray(t.action, [
+                "dismiss",
+                "move",
+                "hide",
+                "restore",
+            ]).inlineParams(),
+        ),
+    ],
+);
+
 export const conversationModerationTable = pgTable(
     "conversation_moderation",
     {
@@ -6043,6 +7012,7 @@ export const opinionModerationTable = pgTable(
             .references(() => opinionTable.id)
             .notNull(),
         authorId: uuid("author_id").references(() => userTable.id), // null if imported data
+        siteDecision: boolean("site_decision"),
         moderationAction:
             opinionModerationActionEnum("moderation_action").notNull(),
         moderationReason: moderationReasonsEnum("moderation_reason").notNull(),
@@ -6082,7 +7052,38 @@ export const notificationTypeEnum = pgEnum("notification_type_enum", [
     "import_completed",
     "import_failed",
     "security_add_email",
+    "contribution_decision",
 ]);
+
+// Submissions identify a single review. Move/restore may recur on the same
+// contribution; pin the content revision that the facilitator actually saw.
+export const notificationContributionDecisionTable = pgTable(
+    "notification_contribution_decision",
+    {
+        notificationId: integer("notification_id").primaryKey().references(() => notificationTable.id),
+        decision: text("decision", { enum: ["approved", "rejected", "moved", "restored"] }).notNull(),
+        opinionSubmissionId: integer("opinion_submission_id").unique().references(() => opinionSubmissionTable.id),
+        prioritizationItemSubmissionId: integer("prioritization_item_submission_id").unique().references(() => prioritizationItemSubmissionTable.id),
+        gatheringResponseSubmissionId: integer("gathering_response_submission_id").unique().references(() => gatheringResponseSubmissionTable.id),
+        opinionContentId: integer("opinion_content_id").references(() => opinionContentTable.id),
+        rankingItemContentId: integer("ranking_item_content_id").references(() => rankingItemContentTable.id),
+        gatheringResponseContentId: integer("gathering_response_content_id").references(() => gatheringResponseContentTable.id),
+    },
+    (t) => [
+        check("notification_decision_target", sqlOr(
+            sqlAnd(
+                inArray(t.decision, ["approved", "rejected"]),
+                sql`num_nonnulls(${t.opinionSubmissionId}, ${t.prioritizationItemSubmissionId}, ${t.gatheringResponseSubmissionId}) = 1`,
+                isNull(t.opinionContentId), isNull(t.rankingItemContentId), isNull(t.gatheringResponseContentId),
+            ),
+            sqlAnd(
+                inArray(t.decision, ["moved", "restored"]),
+                sql`num_nonnulls(${t.opinionContentId}, ${t.rankingItemContentId}, ${t.gatheringResponseContentId}) = 1`,
+                isNull(t.opinionSubmissionId), isNull(t.prioritizationItemSubmissionId), isNull(t.gatheringResponseSubmissionId),
+            ),
+        )),
+    ],
+);
 
 export const notificationOpinionVoteTable = pgTable(
     "notification_opinion_vote",
@@ -7101,38 +8102,6 @@ export const analysisSurveyChoiceCaptureTable = pgTable(
     ],
 );
 
-/** @service api, shared-analysis-worker */
-export const analysisSurveyChoiceTable = pgTable(
-    "analysis_survey_choice",
-    {
-        surveyAggregateSnapshotId: integer("survey_aggregate_snapshot_id")
-            .notNull()
-            .references(
-                () =>
-                    analysisSurveyChoiceCaptureTable.surveyAggregateSnapshotId,
-            ),
-        participantIndex: integer("participant_index").notNull(),
-        questionSlugId: varchar("question_slug_id", { length: 8 }).notNull(),
-        optionSlugIds: text("option_slug_ids").array().notNull(),
-    },
-    (t) => [
-        primaryKey({
-            columns: [
-                t.surveyAggregateSnapshotId,
-                t.participantIndex,
-                t.questionSlugId,
-            ],
-        }),
-        check(
-            "analysis_survey_choice_bounds",
-            sqlAnd(
-                gte(t.participantIndex, 0),
-                sql`cardinality(${t.optionSlugIds}) > 0`,
-            ),
-        ),
-    ],
-);
-
 /** @service api, shared-analysis-worker, credit-voting-worker */
 /** @service export-worker */
 export const surveyAggregateQuestionTable = pgTable(
@@ -7735,6 +8704,60 @@ export const opinionGroupCandidateAssessmentTable = pgTable(
     },
 );
 
+// Only the originating facilitator can confirm an attempt, even after retirement.
+export const activitySurveySaveTable = pgTable("activity_survey_save", {
+    saveId: uuid("save_id").primaryKey(),
+    conversationId: integer("conversation_id")
+        .notNull()
+        .references(() => conversationTable.id),
+    userId: uuid("user_id")
+        .notNull()
+        .references(() => userTable.id),
+});
+
+// A signed read can confirm an entire staged save even after a later edit.
+export const mappingSetupSaveTable = pgTable("mapping_setup_save", {
+    saveId: uuid("save_id").primaryKey(),
+    conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
+    userId: uuid("user_id").notNull().references(() => userTable.id),
+});
+
+// Keep the original target after publication: a later save must not obscure
+// the outcome of an earlier request whose reply was lost.
+/** @service api */
+export const activitySaveReceiptTable = pgTable(
+    "activity_save_receipt",
+    {
+        saveId: uuid("save_id").primaryKey(),
+        userId: uuid("user_id")
+            .notNull()
+            .references(() => userTable.id),
+        draftId: uuid("draft_id").references(() => conversationDraftTable.id),
+        revision: integer("revision"),
+        conversationId: integer("conversation_id").references(
+            () => conversationTable.id,
+        ),
+    },
+    (table) => [
+        check(
+            "activity_save_receipt_target",
+            sqlOr(
+                sqlAnd(
+                    isNotNull(table.draftId),
+                    isNotNull(table.revision),
+                    gt(table.revision, 0),
+                    isNull(table.conversationId),
+                ),
+                sqlAnd(
+                    isNotNull(table.conversationId),
+                    isNull(table.draftId),
+                    isNull(table.revision),
+                ),
+            ),
+        ),
+    ],
+);
+
 /** @service api, shared-analysis-worker, import-worker, content-translation-worker */
 /** @service export-worker */
 export const conversationViewSnapshotTable = pgTable(
@@ -8296,9 +9319,7 @@ export const conversationExportRequestTable = pgTable(
         generationId: integer("generation_id")
             .references(() => conversationExportGenerationTable.id)
             .notNull(),
-        userId: uuid("user_id")
-            .references(() => userTable.id)
-            .notNull(),
+        userId: uuid("user_id").references(() => userTable.id),
         status: exportStatusEnum("status").notNull().default("processing"),
         failureReason: exportFailureReasonEnum("failure_reason"),
         cancellationReason: exportCancellationReasonEnum("cancellation_reason"),
@@ -8333,6 +9354,13 @@ export const conversationExportRequestTable = pgTable(
             .notNull(),
     },
     (t) => [
+        check(
+            "conversation_export_request_requester_check",
+            sqlOr(
+                isNotNull(t.userId),
+                sqlAnd(isNotNull(t.deletedAt), ne(t.status, "processing")),
+            ),
+        ),
         index("conversation_export_request_conversation_idx").on(
             t.conversationId,
         ),
@@ -8360,6 +9388,8 @@ export const conversationExportArtifactTable = pgTable(
         fileType: exportFileTypeEnum("file_type").notNull(),
         audience: exportFileAudienceEnum("audience").notNull(),
         subjectUserId: uuid("subject_user_id").references(() => userTable.id),
+        // A detached requester artifact must never join the shared artifact set.
+        subjectPurged: boolean("subject_purged").notNull().default(false),
         status: exportArtifactStatusEnum("status").notNull().default("queued"),
         fileName: varchar("file_name", { length: 160 }).notNull(),
         fileSize: bigint("file_size", { mode: "number" }),
@@ -8381,9 +9411,20 @@ export const conversationExportArtifactTable = pgTable(
     },
     (t) => [
         index("conversation_export_artifact_generation_idx").on(t.generationId),
+        check(
+            "conversation_export_artifact_detached_check",
+            sqlOr(
+                eq(t.subjectPurged, false),
+                sqlAnd(
+                    isNull(t.subjectUserId),
+                    isNull(t.s3Key),
+                    inArray(t.status, ["completed", "failed"]),
+                ),
+            ),
+        ),
         uniqueIndex("conversation_export_artifact_shared_unique")
             .on(t.generationId, t.fileType, t.audience)
-            .where(sql`${t.subjectUserId} IS NULL`),
+            .where(sqlAnd(isNull(t.subjectUserId), eq(t.subjectPurged, false))),
         uniqueIndex("conversation_export_artifact_requester_unique")
             .on(t.generationId, t.fileType, t.audience, t.subjectUserId)
             .where(sql`${t.subjectUserId} IS NOT NULL`),
@@ -9210,6 +10251,8 @@ export const comparisonAnswerTable = pgTable(
         bestSlugId: varchar("best_slug_id", { length: 8 }).notNull(),
         worstSlugId: varchar("worst_slug_id", { length: 8 }).notNull(),
         candidateSet: text("candidate_set").array().notNull(), // slugIds of all items shown in this comparison
+        createdByOperationId: uuid("created_by_operation_id"),
+        cancelledByOperationId: uuid("cancelled_by_operation_id"),
         createdAt: timestamp("created_at", { mode: "date", precision: 0 })
             .defaultNow()
             .notNull(),
@@ -9222,6 +10265,12 @@ export const comparisonAnswerTable = pgTable(
             foreignColumns: [comparisonResponseTable.id],
         }),
         index("comparison_answer_response_idx").on(t.comparisonResponseId),
+        uniqueIndex("comparison_answer_created_operation_unique")
+            .on(t.comparisonResponseId, t.createdByOperationId)
+            .where(isNotNull(t.createdByOperationId)),
+        uniqueIndex("comparison_answer_cancelled_operation_unique")
+            .on(t.comparisonResponseId, t.cancelledByOperationId)
+            .where(isNotNull(t.cancelledByOperationId)),
         // Only one active comparison can exist per session position.
         // Soft-deleted historical rows remain allowed for audit/history.
         uniqueIndex("comparison_answer_active_response_position_unique")
@@ -9308,6 +10357,13 @@ export const conversationEmailUpdateUserGlobalSettingTable = pgTable(
 );
 
 /** @service api */
+export const emailPreferenceReceiptTable = pgTable("email_preference_receipt", {
+    // Hash of the account or delivery capability and the caller's single-use reference.
+    digest: varchar("digest", { length: 64 }).primaryKey(),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+});
+
+/** @service api */
 export const conversationEmailUpdateUserProjectPreferenceTable = pgTable(
     "conversation_email_update_user_project_preference",
     {
@@ -9350,7 +10406,8 @@ export const conversationEmailUpdateUserConversationPreferenceTable = pgTable(
     {
         userId: uuid("user_id").notNull(),
         conversationId: integer("conversation_id").notNull(),
-        enabled: boolean("enabled").notNull(),
+        // A reset keeps its timestamp for delivery cutoffs but no longer overrides the project.
+        enabled: boolean("enabled"),
         choiceAt: timestamp("choice_at", {
             mode: "date",
             precision: 0,
@@ -9386,9 +10443,8 @@ export const conversationEmailUpdateUserComplaintSuppressionTable = pgTable(
     "conversation_email_update_user_complaint_suppression",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        userId: uuid("user_id")
-            .notNull()
-            .references(() => userTable.id),
+        userId: uuid("user_id").references(() => userTable.id),
+        userPurged: boolean("user_purged").notNull().default(false),
         sourceSnsTopicArn: text("source_sns_topic_arn").notNull(),
         sourceSnsMessageId: varchar("source_sns_message_id", {
             length: 191,
@@ -9407,6 +10463,10 @@ export const conversationEmailUpdateUserComplaintSuppressionTable = pgTable(
         ),
     },
     (table) => [
+        check(
+            "conversation_email_update_complaint_user_check",
+            actorOrPurged(table.userId, table.userPurged),
+        ),
         uniqueIndex("conversation_email_update_user_complaint_active_unique")
             .on(table.userId)
             .where(isNull(table.liftedAt)),
@@ -9493,6 +10553,7 @@ export const conversationEmailUpdateScopeSafetyBlockTable = pgTable(
         facilitatorUserId: uuid("facilitator_user_id").references(
             () => userTable.id,
         ),
+        facilitatorPurged: boolean("facilitator_purged").notNull().default(false),
         reason: conversationEmailUpdateSafetyReasonEnum("reason").notNull(),
         createdByUserId: uuid("created_by_user_id").references(
             () => userTable.id,
@@ -9534,7 +10595,18 @@ export const conversationEmailUpdateScopeSafetyBlockTable = pgTable(
             ),
         check(
             "conversation_email_update_safety_target_check",
-            sql`((${table.targetKind} = 'organization' AND ${table.organizationId} IS NOT NULL AND num_nonnulls(${table.projectId}, ${table.conversationId}, ${table.facilitatorUserId}) = 0) OR (${table.targetKind} = 'project' AND ${table.projectId} IS NOT NULL AND num_nonnulls(${table.organizationId}, ${table.conversationId}, ${table.facilitatorUserId}) = 0) OR (${table.targetKind} = 'conversation' AND ${table.conversationId} IS NOT NULL AND num_nonnulls(${table.organizationId}, ${table.projectId}, ${table.facilitatorUserId}) = 0) OR (${table.targetKind} = 'facilitator' AND ${table.facilitatorUserId} IS NOT NULL AND num_nonnulls(${table.organizationId}, ${table.projectId}, ${table.conversationId}) = 0))`,
+            sqlAnd(
+                sql`num_nonnulls(${table.organizationId}, ${table.projectId}, ${table.conversationId}, ${table.facilitatorUserId}) + ${table.facilitatorPurged}::integer = 1`,
+                sqlOr(
+                    sqlAnd(eq(table.targetKind, "organization"), isNotNull(table.organizationId)),
+                    sqlAnd(eq(table.targetKind, "project"), isNotNull(table.projectId)),
+                    sqlAnd(eq(table.targetKind, "conversation"), isNotNull(table.conversationId)),
+                    sqlAnd(
+                        eq(table.targetKind, "facilitator"),
+                        sqlOr(isNotNull(table.facilitatorUserId), eq(table.facilitatorPurged, true)),
+                    ),
+                ),
+            ),
         ),
         check(
             "conversation_email_update_safety_lift_audit_check",
@@ -9549,6 +10621,10 @@ export const conversationEmailUpdateTable = pgTable(
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
         publicId: uuid("public_id").defaultRandom().notNull().unique(),
+        slugId: varchar("slug_id", { length: 22 })
+            .default(randomBase64UrlId)
+            .notNull()
+            .unique(),
         projectId: integer("project_id").notNull(),
         scopeKind: conversationEmailUpdateScopeKindEnum("scope_kind").notNull(),
         createdByUserId: uuid("created_by_user_id").references(
@@ -9556,10 +10632,11 @@ export const conversationEmailUpdateTable = pgTable(
         ),
         authorizingOrganizationId: integer(
             "authorizing_organization_id",
-        ).notNull(),
+        ).notNull().references(() => organizationTable.id),
+        // Historical provenance only. New reviews are authorized by the organization.
         authorizingPremiumFeatureId: integer(
             "authorizing_premium_feature_id",
-        ).notNull(),
+        ),
         projectTitleSnapshot: varchar("project_title_snapshot", {
             length: MAX_LENGTH_TITLE,
         }).notNull(),
@@ -9594,6 +10671,10 @@ export const conversationEmailUpdateTable = pgTable(
             .notNull(),
     },
     (table) => [
+        check(
+            "conversation_email_update_slug_id_format",
+            urlIdFormat(table.slugId),
+        ),
         unique("conversation_email_update_project_id_id_unique").on(
             table.projectId,
             table.id,
@@ -10001,18 +11082,16 @@ export const conversationEmailUpdateRecipientTable = pgTable(
         deliveryId: integer("delivery_id")
             .notNull()
             .references(() => conversationEmailUpdateDeliveryTable.id),
-        userId: uuid("user_id")
-            .notNull()
-            .references(() => userTable.id),
+        userId: uuid("user_id").references(() => userTable.id),
         kind: conversationEmailUpdateRecipientKindEnum("kind").notNull(),
         status: conversationEmailUpdateRecipientStatusEnum("status").notNull(),
         materializedEmailCredentialId: integer(
             "materialized_email_credential_id",
-        ).notNull(),
+        ),
         materializedEmailSnapshot: varchar("materialized_email_snapshot", {
             length: 254,
-        }).notNull(),
-        displayLanguage: displayLanguageCodeEnum("display_language").notNull(),
+        }),
+        displayLanguage: displayLanguageCodeEnum("display_language"),
         attemptCount: integer("attempt_count").notNull().default(0),
         nextAttemptAt: timestamp("next_attempt_at", {
             mode: "date",
@@ -10067,6 +11146,30 @@ export const conversationEmailUpdateRecipientTable = pgTable(
             foreignColumns: [emailTable.userId, emailTable.id],
             name: "email_update_recipient_credential_owner_fk",
         }),
+        // Never leave a dispatchable recipient with a partial destination.
+        check(
+            "email_update_recipient_destination_check",
+            sqlOr(
+                sqlAnd(
+                    isNotNull(table.userId),
+                    isNotNull(table.materializedEmailCredentialId),
+                    isNotNull(table.materializedEmailSnapshot),
+                    isNotNull(table.displayLanguage),
+                ),
+                sqlAnd(
+                    isNull(table.userId),
+                    isNull(table.materializedEmailCredentialId),
+                    isNull(table.materializedEmailSnapshot),
+                    isNull(table.displayLanguage),
+                    inArray(table.status, [
+                        "provider_accepted",
+                        "skipped",
+                        "permanent_failed",
+                        "unknown",
+                    ]),
+                ),
+            ),
+        ),
         index("conversation_email_update_recipient_dispatch_idx").on(
             table.status,
             table.nextAttemptAt,
@@ -10173,8 +11276,8 @@ export const conversationEmailUpdateDeliveryAttemptTable = pgTable(
         recipientId: bigint("recipient_id", { mode: "bigint" }).notNull(),
         attemptNumber: integer("attempt_number").notNull(),
         leaseToken: uuid("lease_token").notNull(),
-        emailCredentialId: integer("email_credential_id").notNull(),
-        emailSnapshot: varchar("email_snapshot", { length: 254 }).notNull(),
+        emailCredentialId: integer("email_credential_id"),
+        emailSnapshot: varchar("email_snapshot", { length: 254 }),
         outcome:
             conversationEmailUpdateDeliveryAttemptOutcomeEnum(
                 "outcome",
@@ -10222,6 +11325,13 @@ export const conversationEmailUpdateDeliveryAttemptTable = pgTable(
         uniqueIndex("conversation_email_update_attempt_provider_message_unique")
             .on(table.providerMessageId)
             .where(isNotNull(table.providerMessageId)),
+        // MATCH SIMPLE skips the composite FK once the credential is cleared.
+        // A terminal attempt must still belong to its delivery recipient.
+        foreignKey({
+            columns: [table.recipientId],
+            foreignColumns: [conversationEmailUpdateRecipientTable.id],
+            name: "email_update_attempt_recipient_fk",
+        }),
         foreignKey({
             columns: [table.emailCredentialId, table.recipientId],
             foreignColumns: [
@@ -10230,6 +11340,17 @@ export const conversationEmailUpdateDeliveryAttemptTable = pgTable(
             ],
             name: "email_update_attempt_recipient_credential_fk",
         }),
+        check(
+            "email_update_attempt_destination_check",
+            sqlOr(
+                sqlAnd(isNotNull(table.emailCredentialId), isNotNull(table.emailSnapshot)),
+                sqlAnd(
+                    isNull(table.emailCredentialId),
+                    isNull(table.emailSnapshot),
+                    isNotNull(table.finishedAt),
+                ),
+            ),
+        ),
         check(
             "conversation_email_update_attempt_number_check",
             sql`${table.attemptNumber} BETWEEN 1 AND 3`,
@@ -10253,6 +11374,7 @@ export const conversationEmailUpdateDeliveryAttemptTable = pgTable(
 export const conversationEmailUpdateDeliveryAttemptConversationTable = pgTable(
     "conversation_email_update_delivery_attempt_conversation",
     {
+        linkIncluded: boolean("link_included").notNull().default(true),
         attemptPublicId: uuid("attempt_public_id").notNull(),
         recipientId: bigint("recipient_id", { mode: "bigint" }).notNull(),
         conversationId: integer("conversation_id").notNull(),

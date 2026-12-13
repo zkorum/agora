@@ -242,20 +242,18 @@ const requestedActivityTranslationIdentity = computed(() =>
     props.languageCode,
   ])
 );
-const submittedActivityTranslationIdentity = ref<string>();
-const requestedActivityContentRequestMode = computed(() =>
-  requestedActivityContentMode.value === "translated" &&
-  activityTranslationModePreference.value === "translated" &&
-  submittedActivityTranslationIdentity.value !==
-    requestedActivityTranslationIdentity.value
-    ? "queue_if_missing"
-    : "read_existing"
-);
+let translationRequest: string | undefined;
 const requestedActivityContentQuery = useConversationContentQuery({
   conversationSlugId: computed(() => indexedActivitySlugId.value ?? ""),
   sourceVersion: computed(() => props.activity.displayContent.sourceVersion),
   mode: requestedActivityContentMode,
-  requestMode: requestedActivityContentRequestMode,
+  requestMode: () => {
+    const requested = translationRequest;
+    translationRequest = undefined;
+    return requested === requestedActivityTranslationIdentity.value
+      ? "queue_if_missing"
+      : "read_existing";
+  },
   enabled: computed(
     () =>
       props.activity.isIndexed &&
@@ -263,19 +261,6 @@ const requestedActivityContentQuery = useConversationContentQuery({
         pendingServerTranslationMode.value !== undefined)
   ),
 });
-watch(
-  () => requestedActivityContentQuery.isFetching.value,
-  (isFetching, wasFetching) => {
-    if (
-      wasFetching &&
-      !isFetching &&
-      !requestedActivityContentQuery.isError.value
-    ) {
-      submittedActivityTranslationIdentity.value =
-        requestedActivityTranslationIdentity.value;
-    }
-  }
-);
 useContentTranslationRecovery({
   subscription: computed<ContentTranslationSubscription | undefined>(() => {
     const conversationSlugId = indexedActivitySlugId.value;
@@ -404,9 +389,17 @@ const activityTranslationMode = computed<ContentTranslationDisplayMode>({
   get: () =>
     activeActivityDisplayContent.value.status === "available"
       ? activeActivityDisplayContent.value.mode
-      : requestedActivityContentMode.value,
+      : "original",
   set: (mode) => {
+    const retry = activityTranslationModePreference.value === mode;
     activityTranslationModePreference.value = mode;
+    translationRequest =
+      mode === "translated"
+        ? requestedActivityTranslationIdentity.value
+        : undefined;
+    if (retry && props.activity.isIndexed) {
+      void requestedActivityContentQuery.refetch();
+    }
   },
 });
 
@@ -449,6 +442,7 @@ watch(
     props.activity.displayContent.status,
   ],
   () => {
+    translationRequest = undefined;
     activityTranslationModePreference.value = undefined;
   }
 );

@@ -1,6 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { and, eq, inArray } from "drizzle-orm";
-import type { PostgresTransaction } from "./db.js";
+import type { PostgresTransaction } from "./dbTypes.js";
 import {
     analysisInputParticipantEligibilityTable,
     rankingInputParticipantEligibilityTable,
@@ -11,29 +11,27 @@ import {
     qvCalculationTable,
 } from "./schema.js";
 
-/** Caller serializes account deletion/recovery with capture through the account lock.
+/** Caller serializes account deletion with capture through the account lock.
  * These mutable associations never change sealed numerical input values.
  */
 export async function setRetainedParticipantAccountHidden({
     db,
     userId,
-    isAccountHidden,
 }: {
     db: PostgresTransaction;
     userId: string;
-    isAccountHidden: boolean;
 }): Promise<void> {
     await db
         .update(analysisInputParticipantEligibilityTable)
-        .set({ isAccountHidden })
+        .set({ isAccountHidden: true })
         .where(eq(analysisInputParticipantEligibilityTable.userId, userId));
     await db
         .update(rankingInputParticipantEligibilityTable)
-        .set({ isAccountHidden })
+        .set({ isAccountHidden: true })
         .where(eq(rankingInputParticipantEligibilityTable.userId, userId));
     await db
         .update(qvInputBallotEligibilityTable)
-        .set({ isAccountHidden })
+        .set({ isAccountHidden: true })
         .where(eq(qvInputBallotEligibilityTable.userId, userId));
 }
 

@@ -8,7 +8,8 @@ import type { ConversationMetric } from "$ui/agora/view-types.js";
 import type { Metric } from "$ui/shared/view-types.js";
 
 interface MappingCountFrame extends PolisAnalysisCounts {
-  readonly opinions: readonly Pick<PolisOpinion, "votes">[];
+  readonly opinionCount?: number;
+  readonly opinions?: readonly Pick<PolisOpinion, "votes">[];
 }
 
 type ReportCounts =
@@ -19,19 +20,32 @@ type ReportCounts =
     }
   | {
       kind: "comparisons";
-      displayed: ComparisonAnalysisCounts;
+      displayed: ComparisonAnalysisCounts & { readonly itemCount?: number };
       latest: ComparisonAnalysisCounts | undefined;
     };
 
 export type ParticipantCounts =
   | ReportCounts
+  | { kind: "gathering"; participantCount: number; responseCount?: number }
   | { kind: "qv"; participantCount: number; open: boolean }
   | { kind: "unavailable" };
+
+/** Read the mounted report's admitted frame, including a pause or checkpoint. */
+export interface ParticipantReportHandle {
+  displayedCounts(): ParticipantCounts | undefined;
+}
+
+export function reportStatementCount(counts: ParticipantCounts | undefined) {
+  if (counts?.kind === "mapping") return counts.displayed.opinionCount;
+  if (counts?.kind === "comparisons") return counts.displayed.itemCount;
+  return undefined;
+}
 
 function mappingVoteBreakdown({
   voteCount,
   opinions,
 }: MappingCountFrame): readonly Metric[] {
+  if (!opinions) return [];
   let agree = 0;
   let disagree = 0;
   let unsure = 0;
@@ -66,6 +80,7 @@ export interface ParticipantCountItem {
 }
 
 const metricLabels = {
+  responses: m.authoring_responses,
   votes: m.participant_qv_votes,
   comparisons: m.comparison_analysis_comparisons,
   participants: m.authoring_participants,
@@ -124,19 +139,21 @@ function reportItem({
 }
 
 function participantItem({
+  metric = "participants",
   value,
   help,
   note,
-  rowLabel = metricLabels.participants(),
+  rowLabel = metricLabels[metric](),
 }: {
+  metric?: "participants" | "responses";
   value?: number;
   help: string;
   note?: string;
   rowLabel?: string;
 }): ParticipantCountItem {
   return {
-    metric: "participants",
-    label: metricLabels.participants(),
+    metric,
+    label: metricLabels[metric](),
     value,
     detail: () => ({
       primary: value === undefined ? undefined : { label: rowLabel, value },
@@ -200,11 +217,26 @@ export function participantCountItems(
         participants,
       ];
     }
+    case "gathering":
+      return [
+        participantItem({
+          value: counts.participantCount,
+          help: m.participant_counts_gathering_help(),
+        }),
+        ...(counts.responseCount === undefined
+          ? []
+          : [
+              participantItem({
+                metric: "responses",
+                value: counts.responseCount,
+                help: m.participant_gather_count_help(),
+              }),
+            ]),
+      ];
     case "qv":
       return [
         participantItem({
           value: counts.participantCount,
-          rowLabel: counts.open ? m.authoring_response_preview() : undefined,
           help: m.participant_counts_qv_help(),
           note: counts.open ? m.qv_analysis_open() : undefined,
         }),

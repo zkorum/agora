@@ -20,6 +20,10 @@ from sqlalchemy.orm import Session, aliased
 from agora_analysis_worker_shared.activity_survey_catalogue import (
     fetch_active_survey_configs as _fetch_active_survey_configs,
 )
+from agora_analysis_worker_shared.analysis_events import (
+    fetch_analysis_updates,
+    queue_analysis_updates,
+)
 from agora_analysis_worker_shared.analysis_lifecycle import (
     admit_analysis_publication,
     closing_retry_ready_condition,
@@ -43,7 +47,6 @@ from agora_analysis_worker_shared.generated_models import (
     AnalysisSnapshotOpinion,
     AnalysisSnapshotResult,
     AnalysisSpec,
-    AnalysisSurveyChoice,
     AnalysisSurveyChoiceCapture,
     AnalysisWorkState,
     Conversation,
@@ -71,9 +74,6 @@ from agora_analysis_worker_shared.generated_models import (
     OpinionModerationAction,
     PolisAnalysisClose,
     PolisConversationConfig,
-    PremiumFeatureEntitlement,
-    ProjectOrganizationOwnership,
-    RealtimeEventOutbox,
     SurveyAggregateOption,
     SurveyAggregateQuestion,
     SurveyAggregateResult,
@@ -88,9 +88,6 @@ from agora_analysis_worker_shared.generated_models import (
     Vote,
     VoteContent,
     VoteEnumSimple,
-)
-from agora_analysis_worker_shared.generated_models import (
-    PremiumFeature as PremiumFeatureEnum,
 )
 from agora_analysis_worker_shared.input_snapshot import (
     OpinionInputRow,
@@ -135,7 +132,6 @@ from agora_analysis_worker_shared.survey_choice_capture import (
 )
 
 PARTICIPANT_MILESTONE_SEEDS = (2,)
-PREMIUM_ANALYSIS_FEATURE = PremiumFeatureEnum.analysis_variants
 VOTE_MILESTONE_SEEDS: tuple[int, ...] = ()
 MILESTONE_MULTIPLIERS = ((1, 1), (25, 10), (5, 1))
 POSTGRES_INSERT_BIND_PARAM_LIMIT = 60_000
@@ -148,7 +144,7 @@ type _LineageDecisionReason = Literal[
 ]
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Mapping
 
     from sqlalchemy import Engine
     from sqlalchemy.sql.elements import ColumnElement
@@ -274,13 +270,8 @@ class _LineageDescriptionWorkInsertValue(TypedDict):
     source_candidate_id: int
 
 
-def _max_rows_per_insert(*, column_count: int) -> int:
+def max_rows_per_insert(*, column_count: int) -> int:
     return max(1, POSTGRES_INSERT_BIND_PARAM_LIMIT // column_count)
-
-
-def _iter_chunks[T](values: list[T], *, chunk_size: int) -> Iterator[list[T]]:
-    for start in range(0, len(values), chunk_size):
-        yield values[start : start + chunk_size]
 
 
 def _checkpoint_reason_insert_value(
@@ -503,13 +494,6 @@ class _CheckpointCandidateOption:
     selection_score: float | None
     data_generation: int
     created_at: datetime
-
-
-@dataclass(frozen=True)
-class _ArtifactCandidateOption:
-    candidate_id: int
-    group_count: int
-    selection_score: float | None
 
 
 @dataclass(frozen=True)
@@ -1357,7 +1341,7 @@ def _persist_export_vote_sources(
 ) -> None:
     # Create personal links only when the corresponding analysis result commits.
     # The numerical input can outlive a failed or superseded computation.
-    for chunk in _iter_chunks(snapshot.votes, chunk_size=_max_rows_per_insert(column_count=4)):
+    for chunk in batched(snapshot.votes, max_rows_per_insert(column_count=4), strict=False):
         revisions = [vote.revision_id for vote in chunk if vote.revision_id is not None]
         if not revisions:
             continue
@@ -2317,21 +2301,6 @@ def _select_checkpoint_candidate(
     )
 
 
-def _select_artifact_candidate(
-    candidates: list[_ArtifactCandidateOption],
-) -> _ArtifactCandidateOption | None:
-    if not candidates:
-        return None
-
-    return max(
-        candidates,
-        key=lambda candidate: (
-            candidate.selection_score if candidate.selection_score is not None else float("-inf"),
-            candidate.group_count,
-        ),
-    )
-
-
 def _select_eager_ai_candidate_ids(
     *,
     options: list[_CheckpointCandidateOption],
@@ -2372,82 +2341,24 @@ def _eager_ai_candidate_ids_by_pair(
     }
 
 
-def _fetch_premium_analysis_conversation_ids(
-    session: Session,
-    *,
-    conversation_ids: list[int],
-    now: datetime,
-) -> set[int]:
-    if not conversation_ids:
-        return set()
-
-    rows = session.execute(
-        select(Conversation.id)
-        .join(
-            ProjectOrganizationOwnership,
-            Conversation.project_id == ProjectOrganizationOwnership.project_id,
-        )
-        .join(
-            PremiumFeatureEntitlement,
-            and_(
-                PremiumFeatureEntitlement.organization_id
-                == ProjectOrganizationOwnership.organization_id,
-                PremiumFeatureEntitlement.feature == PREMIUM_ANALYSIS_FEATURE,
-                PremiumFeatureEntitlement.starts_at <= now,
-                PremiumFeatureEntitlement.revoked_at.is_(None),
-                or_(
-                    PremiumFeatureEntitlement.expires_at.is_(None),
-                    PremiumFeatureEntitlement.expires_at > now,
-                ),
-            ),
-        )
-        .where(Conversation.id.in_(sorted(set(conversation_ids))))
-        .distinct()
-    ).all()
-
-    return {row.id for row in rows}
-
-
 def artifact_candidate_ids_by_pair(
     *,
     claims: list[ClaimedWorkItem],
     bundles_by_conversation_id: dict[int, ComputedAnalysisBundle],
     candidate_id_by_conversation_variant: dict[tuple[int, int], int],
-    premium_analysis_conversation_ids: set[int],
 ) -> dict[tuple[int, int], set[int]]:
     candidate_ids_by_pair: dict[tuple[int, int], set[int]] = {}
 
     for claim in claims:
         pair = (claim.conversation_id, claim.opinion_group_spec_id)
         bundle = bundles_by_conversation_id[claim.conversation_id]
-        visible_candidates: list[_ArtifactCandidateOption] = []
-        for candidate in bundle.candidates:
-            if not _is_visible_success_candidate(candidate):
-                continue
-            visible_candidates.append(
-                _ArtifactCandidateOption(
-                    candidate_id=candidate_id_by_conversation_variant[
-                        (claim.conversation_id, candidate.opinion_group_variant_id)
-                    ],
-                    group_count=candidate.group_count,
-                    selection_score=None
-                    if candidate.assessment is None
-                    else candidate.assessment.selection_score,
-                )
-            )
-
-        if claim.conversation_id in premium_analysis_conversation_ids:
-            candidate_ids_by_pair[pair] = {
-                candidate.candidate_id for candidate in visible_candidates
-            }
-            continue
-
-        selected_candidate = _select_artifact_candidate(visible_candidates)
-        if selected_candidate is None:
-            candidate_ids_by_pair[pair] = set()
-            continue
-
-        candidate_ids_by_pair[pair] = {selected_candidate.candidate_id}
+        candidate_ids_by_pair[pair] = {
+            candidate_id_by_conversation_variant[
+                (claim.conversation_id, candidate.opinion_group_variant_id)
+            ]
+            for candidate in bundle.candidates
+            if _is_visible_success_candidate(candidate)
+        }
 
     return candidate_ids_by_pair
 
@@ -2818,7 +2729,6 @@ def _persist_conversation_view_snapshot_rows(
     counters_by_conversation_id: Mapping[int, AnalysisViewCounters],
     selected_by_pair: dict[tuple[int, int], _CheckpointCandidateOption | None],
     survey_aggregate_snapshot_id_by_conversation_id: dict[int, int],
-    premium_analysis_conversation_ids: set[int],
     ai_generation_expected: bool,
     close_replacement_generations: Mapping[int, int],
 ) -> dict[tuple[int, int], _PersistedConversationViewSnapshot]:
@@ -2849,9 +2759,7 @@ def _persist_conversation_view_snapshot_rows(
                 ),
                 "conversation_content_id": state.conversation_content_id,
                 "view_reason": ConversationViewSnapshotReasonEnum.analysis_completed,
-                "preferred_opinion_group_count": state.preferred_opinion_group_count
-                if conversation_id in premium_analysis_conversation_ids
-                else None,
+                "preferred_opinion_group_count": state.preferred_opinion_group_count,
                 "is_closed": state.is_closed,
                 "opinion_count": counters.opinion_count,
                 "vote_count": len(numerical.votes),
@@ -2909,7 +2817,6 @@ def _persist_conversation_view_snapshots(
     bundles_by_conversation_id: dict[int, ComputedAnalysisBundle],
     candidate_id_by_conversation_variant: dict[tuple[int, int], int],
     survey_aggregate_snapshot_id_by_conversation_id: dict[int, int],
-    premium_analysis_conversation_ids: set[int],
     ai_generation_expected: bool,
 ) -> tuple[
     dict[tuple[int, int], _PersistedConversationViewSnapshot],
@@ -2948,7 +2855,6 @@ def _persist_conversation_view_snapshots(
         survey_aggregate_snapshot_id_by_conversation_id=(
             survey_aggregate_snapshot_id_by_conversation_id
         ),
-        premium_analysis_conversation_ids=premium_analysis_conversation_ids,
         ai_generation_expected=ai_generation_expected,
         close_replacement_generations={
             claim.conversation_id: claim.data_generation
@@ -3015,159 +2921,23 @@ def _queue_conversation_analysis_updated_events_for_view_snapshots(
     closed_selection_changed: bool = False,
     closing_checkpoint_ids: tuple[int, ...] = (),
 ) -> None:
-    if not conversation_view_snapshot_ids:
-        return
-    displayable_group_counts_by_view_snapshot_id = (
-        _fetch_displayable_group_counts_by_view_snapshot_id(
-            session,
-            conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-        )
+    updates = fetch_analysis_updates(
+        session,
+        view_ids=conversation_view_snapshot_ids,
+        published_close_replacement=published_close_replacement,
     )
-
-    checkpoint_rows = session.execute(
-        select(ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id).where(
-            ConversationViewSnapshotCheckpointReason.conversation_view_snapshot_id.in_(
-                sorted(set(conversation_view_snapshot_ids))
-            )
-        )
-    ).all()
-    checkpoint_view_snapshot_ids = {row.conversation_view_snapshot_id for row in checkpoint_rows}
-
-    rows = session.execute(
-        select(
-            Conversation.slug_id,
-            Conversation.id.label("conversation_id"),
-            ConversationViewSnapshot.id,
-            ConversationViewSnapshot.analysis_snapshot_id,
-            ConversationViewSnapshot.opinion_count,
-            ConversationViewSnapshot.vote_count,
-            ConversationViewSnapshot.participant_count,
-            ConversationViewSnapshot.total_opinion_count,
-            ConversationViewSnapshot.total_vote_count,
-            ConversationViewSnapshot.total_participant_count,
-            ConversationViewSnapshot.moderated_opinion_count,
-            ConversationViewSnapshot.hidden_opinion_count,
-            ConversationViewSnapshot.is_closed,
-            Conversation.closed_finalized_at,
-        )
-        .join(Conversation, Conversation.id == ConversationViewSnapshot.conversation_id)
-        .where(
-            and_(
-                ConversationViewSnapshot.id.in_(sorted(set(conversation_view_snapshot_ids))),
-                ConversationViewSnapshot.close_replacement_generation.is_not(None)
-                if published_close_replacement
-                else ConversationViewSnapshot.activated_at.is_not(None),
-                ConversationViewSnapshot.analysis_snapshot_id.is_not(None),
-            )
-        )
-    ).all()
-    finalized_view_ids = [row.id for row in rows if row.closed_finalized_at is not None]
+    finalized_view_ids = [event.view_id for event in updates if event.is_finalized]
     selected_live_conversations: set[int] = (
         _advance_selected_live_results(session, view_ids=finalized_view_ids)
         if finalized_view_ids and not published_close_replacement
         else set()
     )
-    created_at = datetime.now(UTC)
-    timestamp = int(created_at.timestamp() * 1000)
-    values = [
-        {
-            "event_type": "conversation_analysis_updated",
-            "created_at": created_at,
-            "payload": {
-                "conversationSlugId": row.slug_id,
-                "conversationViewSnapshotId": row.id,
-                "analysisSnapshotId": row.analysis_snapshot_id,
-                "changeKind": "snapshot",
-                **(
-                    {"closedSelectionChanged": True}
-                    if closed_selection_changed
-                    or row.conversation_id in selected_live_conversations
-                    else {}
-                ),
-                **(
-                    {"closingCheckpointIds": list(closing_checkpoint_ids)}
-                    if closing_checkpoint_ids
-                    else {}
-                ),
-                "checkpointChanged": row.id in checkpoint_view_snapshot_ids,
-                "displayableGroupCounts": displayable_group_counts_by_view_snapshot_id.get(
-                    row.id,
-                    [],
-                ),
-                "opinionCount": row.opinion_count,
-                "voteCount": row.vote_count,
-                "participantCount": row.participant_count,
-                "totalOpinionCount": row.total_opinion_count,
-                "totalVoteCount": row.total_vote_count,
-                "totalParticipantCount": row.total_participant_count,
-                "moderatedOpinionCount": row.moderated_opinion_count,
-                "hiddenOpinionCount": row.hidden_opinion_count,
-                "isClosed": row.is_closed,
-                "timestamp": timestamp,
-            },
-        }
-        for row in rows
-        if row.analysis_snapshot_id is not None
-    ]
-    if not values:
-        return
-
-    session.execute(sqlalchemy_insert(RealtimeEventOutbox).values(values))
-
-
-def _fetch_displayable_group_counts_by_view_snapshot_id(
-    session: Session,
-    *,
-    conversation_view_snapshot_ids: list[int],
-) -> dict[int, list[int]]:
-    if not conversation_view_snapshot_ids:
-        return {}
-
-    rows = session.execute(
-        select(
-            ConversationViewSnapshot.id.label("conversation_view_snapshot_id"),
-            OpinionGroupVariant.group_count,
-        )
-        .join(
-            AnalysisSnapshotResult,
-            and_(
-                AnalysisSnapshotResult.analysis_snapshot_id
-                == ConversationViewSnapshot.analysis_snapshot_id,
-                AnalysisSnapshotResult.opinion_group_spec_id
-                == ConversationViewSnapshot.opinion_group_spec_id,
-            ),
-        )
-        .join(
-            OpinionGroupCandidate,
-            OpinionGroupCandidate.snapshot_result_id == AnalysisSnapshotResult.id,
-        )
-        .join(
-            OpinionGroupVariant,
-            OpinionGroupVariant.id == OpinionGroupCandidate.opinion_group_variant_id,
-        )
-        .join(
-            OpinionGroupCandidateAssessment,
-            OpinionGroupCandidateAssessment.candidate_id == OpinionGroupCandidate.id,
-        )
-        .where(
-            and_(
-                ConversationViewSnapshot.id.in_(sorted(set(conversation_view_snapshot_ids))),
-                AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-                OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-                OpinionGroupCandidateAssessment.selection_score.is_not(None),
-            )
-        )
-        .order_by(ConversationViewSnapshot.id, OpinionGroupVariant.group_count)
-    ).all()
-
-    group_counts_by_view_snapshot_id: dict[int, list[int]] = {}
-    for row in rows:
-        group_counts_by_view_snapshot_id.setdefault(
-            row.conversation_view_snapshot_id,
-            [],
-        ).append(row.group_count)
-    return group_counts_by_view_snapshot_id
+    for event in updates:
+        if closed_selection_changed or event.conversation_id in selected_live_conversations:
+            event.payload["closedSelectionChanged"] = True
+        if closing_checkpoint_ids:
+            event.payload["closingCheckpointIds"] = list(closing_checkpoint_ids)
+    queue_analysis_updates(session, updates)
 
 
 def _create_lineage_description_work_rows(
@@ -3733,7 +3503,7 @@ def persist_survey_aggregate_snapshots(
             # Completion survives clearing the last answer, but not withdrawal of the response.
             if response.completed:
                 answer_values.append(base)
-    for chunk in _iter_chunks(answer_values, chunk_size=_max_rows_per_insert(column_count=7)):
+    for chunk in batched(answer_values, max_rows_per_insert(column_count=7), strict=False):
         session.execute(sqlalchemy_insert(SurveyExportAnswer).values(chunk))
 
     return aggregate_ids
@@ -3809,6 +3579,10 @@ def _persist_regrouped_closing_survey(
     if frozen is None:
         return None
     original, participant_indices = frozen
+    # Pre-capture reports retain their original aggregates. They cannot
+    # describe a replacement grouping without the frozen individual choices.
+    if original.survey_choice_capture_id is None:
+        return None
     memberships = _survey_group_memberships(
         claim=claim,
         participant_key_by_local_index=dict(enumerate(participant_indices)),
@@ -3823,56 +3597,33 @@ def _persist_regrouped_closing_survey(
     question = SurveyAggregateQuestion
     option = SurveyAggregateOption
     catalogue = session.execute(
-        select(question.id, question.question_slug_id, option.id, option.option_slug_id)
+        select(question.id, option.id)
         .select_from(question)
         .join(option, option.survey_aggregate_question_id == question.id)
-        .where(
-            question.survey_aggregate_snapshot_id == original.id
-            if original.survey_choice_capture_id is None
-            else question.capture_id == original.survey_choice_capture_id
-        )
+        .where(question.capture_id == original.survey_choice_capture_id)
         .order_by(question.id, option.option_order, option.id)
     ).tuples()
     question_ids: dict[str, int] = {}
     option_slugs_by_question: dict[str, list[str]] = {}
     option_ids: dict[tuple[str, str], int] = {}
-    for question_id, question_slug, option_id, option_slug in catalogue:
-        if original.survey_choice_capture_id is not None:
-            question_slug, option_slug = str(question_id), str(option_id)
-        if question_slug is None or option_slug is None:
-            raise ValueError("Missing identity in legacy Closing survey catalogue")
+    for question_id, option_id in catalogue:
+        question_slug, option_slug = str(question_id), str(option_id)
         question_ids[question_slug] = question_id
         option_slugs_by_question.setdefault(question_slug, []).append(option_slug)
         option_ids[question_slug, f"{question_slug}:{option_slug}"] = option_id
 
-    choice = AnalysisSurveyChoice
-    answers = []
-    if original.survey_choice_capture_id is not None:
-        selection = SurveyChoiceSelection
-        grouped: dict[tuple[int, int], list[str]] = {}
-        for index, qid, oid in session.execute(
-            select(selection.participant_index, selection.question_id, selection.option_id).where(
-                selection.capture_id == original.survey_choice_capture_id
-            )
-        ).tuples():
-            grouped.setdefault((index, qid), []).append(str(oid))
-        answers = [
-            SurveyChoiceAnswer(index, str(qid), tuple(values))
-            for (index, qid), values in grouped.items()
-        ]
-    else:
-        answers = [
-            SurveyChoiceAnswer(
-                participant_key=participant_index,
-                question_slug_id=question_slug,
-                option_slug_ids=tuple(selections),
-            )
-            for participant_index, question_slug, selections in session.execute(
-                select(
-                    choice.participant_index, choice.question_slug_id, choice.option_slug_ids
-                ).where(choice.survey_aggregate_snapshot_id == original.id)
-            ).tuples()
-        ]
+    selection = SurveyChoiceSelection
+    grouped: dict[tuple[int, int], list[str]] = {}
+    for index, qid, oid in session.execute(
+        select(selection.participant_index, selection.question_id, selection.option_id).where(
+            selection.capture_id == original.survey_choice_capture_id
+        )
+    ).tuples():
+        grouped.setdefault((index, qid), []).append(str(oid))
+    answers = [
+        SurveyChoiceAnswer(index, str(qid), tuple(values))
+        for (index, qid), values in grouped.items()
+    ]
     group_results = build_suppressed_survey_choice_results(
         option_slugs_by_question=option_slugs_by_question,
         answers=answers,
@@ -3913,7 +3664,7 @@ def _persist_regrouped_closing_survey(
         }
         for row in group_results
     ]
-    for chunk in _iter_chunks(values, chunk_size=_max_rows_per_insert(column_count=12)):
+    for chunk in batched(values, max_rows_per_insert(column_count=12), strict=False):
         session.execute(sqlalchemy_insert(SurveyAggregateResult).values(chunk))
     return regrouped_id
 
@@ -4064,11 +3815,6 @@ def persist_empty_vote_matrix_results_batch(
             stored_input_snapshots_by_conversation_id=stored_input_snapshots_by_conversation_id,
             inputs_by_conversation_id=inputs_by_conversation_id,
         )
-        premium_analysis_conversation_ids = _fetch_premium_analysis_conversation_ids(
-            session,
-            conversation_ids=[claim.conversation_id for claim in claims],
-            now=computed_at,
-        )
         variants_by_spec_id = fetch_variants_by_spec_ids(
             session,
             opinion_group_spec_ids=opinion_group_spec_ids,
@@ -4135,8 +3881,7 @@ def persist_empty_vote_matrix_results_batch(
                         "opinion_group_spec_id": claim.opinion_group_spec_id,
                         "outcome": AnalysisResultOutcomeEnum.insufficient_data,
                         "outcome_reason": AnalysisInsufficientDataReasonEnum.empty_vote_matrix,
-                        "variants_enabled": claim.conversation_id
-                        in premium_analysis_conversation_ids,
+                        "variants_enabled": True,
                     }
                     for claim in claims
                 ]
@@ -4210,7 +3955,6 @@ def persist_empty_vote_matrix_results_batch(
             survey_aggregate_snapshot_id_by_conversation_id=(
                 survey_aggregate_snapshot_id_by_conversation_id
             ),
-            premium_analysis_conversation_ids=premium_analysis_conversation_ids,
             ai_generation_expected=False,
             close_replacement_generations={
                 claim.conversation_id: claim.data_generation
@@ -4331,16 +4075,6 @@ def persist_computed_analysis_results_batch(
             stored_input_snapshots_by_conversation_id=stored_input_snapshots_by_conversation_id,
             inputs_by_conversation_id=inputs_by_conversation_id,
         )
-        premium_analysis_conversation_ids = _fetch_premium_analysis_conversation_ids(
-            session,
-            conversation_ids=[claim.conversation_id for claim in claims],
-            now=computed_at,
-        )
-        log.info(
-            "[MathUpdaterDB] Premium analysis enabled for %d/%d conversation(s)",
-            len(premium_analysis_conversation_ids),
-            len(claims),
-        )
         conversation_content_id_by_conversation_id = (
             _fetch_conversation_content_id_by_conversation_id(
                 session,
@@ -4434,7 +4168,7 @@ def persist_computed_analysis_results_batch(
                 "[MathUpdaterDB] Inserting analysis_snapshot_opinion rows=%d",
                 len(snapshot_opinion_values),
             )
-            chunk_size = _max_rows_per_insert(column_count=8)
+            chunk_size = max_rows_per_insert(column_count=8)
             if len(snapshot_opinion_values) > chunk_size:
                 log.info(
                     "[MathUpdaterDB] Chunking analysis_snapshot_opinion rows=%d "
@@ -4443,7 +4177,7 @@ def persist_computed_analysis_results_batch(
                     chunk_size,
                 )
             inserted_snapshot_opinion_count = 0
-            for chunk in _iter_chunks(snapshot_opinion_values, chunk_size=chunk_size):
+            for chunk in batched(snapshot_opinion_values, chunk_size, strict=False):
                 chunk_insert = (
                     sqlalchemy_insert(AnalysisSnapshotOpinion)
                     .values(chunk)
@@ -4483,8 +4217,7 @@ def persist_computed_analysis_results_batch(
                         "outcome_reason": bundles_by_conversation_id[
                             claim.conversation_id
                         ].outcome_reason,
-                        "variants_enabled": claim.conversation_id
-                        in premium_analysis_conversation_ids,
+                        "variants_enabled": True,
                     }
                     for claim in claims
                 ]
@@ -4561,7 +4294,6 @@ def persist_computed_analysis_results_batch(
             claims=claims,
             bundles_by_conversation_id=bundles_by_conversation_id,
             candidate_id_by_conversation_variant=candidate_id_by_conversation_variant,
-            premium_analysis_conversation_ids=premium_analysis_conversation_ids,
         )
 
         candidate_opinion_metric_values: list[dict[str, object]] = []
@@ -4602,7 +4334,7 @@ def persist_computed_analysis_results_batch(
                 "[MathUpdaterDB] Inserting opinion_group_candidate_opinion_metrics rows=%d",
                 len(candidate_opinion_metric_values),
             )
-            chunk_size = _max_rows_per_insert(column_count=10)
+            chunk_size = max_rows_per_insert(column_count=10)
             if len(candidate_opinion_metric_values) > chunk_size:
                 log.info(
                     "[MathUpdaterDB] Chunking opinion_group_candidate_opinion_metrics "
@@ -4610,7 +4342,7 @@ def persist_computed_analysis_results_batch(
                     len(candidate_opinion_metric_values),
                     chunk_size,
                 )
-            for chunk in _iter_chunks(candidate_opinion_metric_values, chunk_size=chunk_size):
+            for chunk in batched(candidate_opinion_metric_values, chunk_size, strict=False):
                 session.execute(
                     sqlalchemy_insert(OpinionGroupCandidateOpinionMetrics).values(chunk)
                 )
@@ -4759,14 +4491,14 @@ def persist_computed_analysis_results_batch(
                 "[MathUpdaterDB] Inserting opinion_group_user rows=%d",
                 len(group_user_values),
             )
-            chunk_size = _max_rows_per_insert(column_count=4)
+            chunk_size = max_rows_per_insert(column_count=4)
             if len(group_user_values) > chunk_size:
                 log.info(
                     "[MathUpdaterDB] Chunking opinion_group_user rows=%d max_rows_per_chunk=%d",
                     len(group_user_values),
                     chunk_size,
                 )
-            for chunk in _iter_chunks(group_user_values, chunk_size=chunk_size):
+            for chunk in batched(group_user_values, chunk_size, strict=False):
                 session.execute(sqlalchemy_insert(OpinionGroupUser).values(chunk))
         if group_opinion_values:
             duplicates = _duplicate_group_opinion_stat_keys(group_opinion_values)
@@ -4790,7 +4522,7 @@ def persist_computed_analysis_results_batch(
                 len(duplicates),
                 invalid_representative_count,
             )
-            chunk_size = _max_rows_per_insert(column_count=9)
+            chunk_size = max_rows_per_insert(column_count=9)
             if len(group_opinion_values) > chunk_size:
                 log.info(
                     "[MathUpdaterDB] Chunking opinion_group_opinion_stats rows=%d "
@@ -4798,7 +4530,7 @@ def persist_computed_analysis_results_batch(
                     len(group_opinion_values),
                     chunk_size,
                 )
-            for chunk in _iter_chunks(group_opinion_values, chunk_size=chunk_size):
+            for chunk in batched(group_opinion_values, chunk_size, strict=False):
                 session.execute(
                     sqlalchemy_insert(OpinionGroupOpinionStats).values(
                         [dict(value) for value in chunk]
@@ -4893,7 +4625,6 @@ def persist_computed_analysis_results_batch(
                 survey_aggregate_snapshot_id_by_conversation_id=(
                     survey_aggregate_snapshot_id_by_conversation_id
                 ),
-                premium_analysis_conversation_ids=premium_analysis_conversation_ids,
                 ai_generation_expected=ai_generation_expected,
             )
         )

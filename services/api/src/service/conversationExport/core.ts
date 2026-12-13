@@ -26,6 +26,7 @@ import { enqueueExportStartedNotification } from "./notifications.js";
 import { getConversationViewAccessLevelForConversation } from "@/service/conversationAccess.js";
 import { generateRandomSlugId } from "@/crypto.js";
 import { getOpinionGroupAnalysisSelection } from "@/service/opinionGroupAnalysis.js";
+import { requirePublicCommunityResults } from "../communityResultsVisibility.js";
 
 async function hasExportableOpinion({
     db,
@@ -423,6 +424,12 @@ export async function requestConversationExport({
                 });
             const audience =
                 exportAccessLevel === "owner" ? "owner" : "redacted";
+            if (audience === "redacted") {
+                await requirePublicCommunityResults({
+                    db: tx,
+                    conversationSlugId,
+                });
+            }
             if (options.includeVotes && exportAccessLevel !== "owner") {
                 throw httpErrors.forbidden(
                     "Individual votes require owner access",

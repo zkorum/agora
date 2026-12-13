@@ -1,45 +1,12 @@
 import * as m from "#lib/paraglide/messages.js";
-import type { ProjectAttribution } from "$logic/agora/project-attribution.js";
-import type {
-  CreateProjectInput,
-  ProjectLanguageCode,
-} from "$logic/agora/project-creation.js";
+import type { ProjectAttributionRole } from "$logic/agora/project-attribution.js";
+import type { CreateProjectInput } from "$logic/agora/project-creation.js";
 import {
-  getProjectBodyStatus,
+  type getProjectBodyStatus,
   projectBodyCharacterLimit,
 } from "$logic/agora/project-rich-text.js";
 import { formatCharacterCount } from "$logic/shared/format-amount.js";
 import type { IconName } from "$ui/shared/view-types.js";
-
-export function getProjectLocalizationRows(
-  drafts: CreateProjectInput["contentLocalizations"],
-) {
-  return drafts.map((draft) => ({
-    draft,
-    status: getProjectBodyStatus(draft.body),
-  }));
-}
-
-export function getActiveProjectLocalizationDrafts({
-  drafts,
-  targetLanguageCodes,
-  dynamicTranslationEnabled,
-}: {
-  drafts: ReturnType<typeof getProjectLocalizationRows>;
-  targetLanguageCodes: readonly ProjectLanguageCode[];
-  dynamicTranslationEnabled: boolean;
-}) {
-  return drafts
-    .filter(({ draft }) => targetLanguageCodes.includes(draft.languageCode))
-    .map(({ draft, status }) => {
-      const translationRequired =
-        !dynamicTranslationEnabled ||
-        draft.projectTitle.trim() !== "" ||
-        status.html !== "" ||
-        status.failure !== undefined;
-      return { draft, status, translationRequired };
-    });
-}
 
 export function getProjectBodyEditorFeedback({
   status,
@@ -70,7 +37,7 @@ export function projectAttributionRoleLabels() {
     project_owner: m.project_create_credit_project_owner(),
     partner: m.project_create_credit_partner(),
     sponsor: m.project_create_credit_sponsor(),
-  } satisfies Record<ProjectAttribution["role"], string>;
+  } satisfies Record<ProjectAttributionRole, string>;
 }
 
 type ParticipationMode = CreateProjectInput["authentication"];

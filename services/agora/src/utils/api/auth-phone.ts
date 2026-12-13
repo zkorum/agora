@@ -34,7 +34,6 @@ interface SendSmsCodeProps {
 }
 
 interface VerifyPhoneOtpProps {
-  recoverAccount?: boolean;
   code: number;
   phoneNumber: string;
   defaultCallingCode: SupportedCountryCallingCode;
@@ -104,7 +103,6 @@ export function useAuthPhoneApi() {
     | AxiosErrorResponse;
 
   async function verifyPhoneOtp({
-    recoverAccount = false,
     code,
     phoneNumber,
     defaultCallingCode,
@@ -121,10 +119,7 @@ export function useAuthPhoneApi() {
         code: code,
         phoneNumber: phoneNumber,
         defaultCallingCode: defaultCallingCode,
-        recoverAccount,
-      } satisfies ApiV1AuthPhoneVerifyOtpPostRequest & {
-        recoverAccount: boolean;
-      };
+      } satisfies ApiV1AuthPhoneVerifyOtpPostRequest;
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1AuthPhoneVerifyOtpPost(params);
       const encodedUcan = await buildEncodedUcan(url, options);

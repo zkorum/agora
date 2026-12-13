@@ -19,7 +19,6 @@ interface PostActionTranslations {
   moderationHistory: string;
   embedLink: string;
   moderate: string;
-  userReports: string;
   exportConversation: string;
   openInAgora: string;
   syncGitHub: string;
@@ -33,7 +32,6 @@ interface PostActionTranslations {
 export function getPostActions({
   conversationCapabilities,
   reportPostCallback,
-  openUserReportsCallback,
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
@@ -51,7 +49,6 @@ export function getPostActions({
 }: {
   conversationCapabilities: ConversationCapabilities;
   reportPostCallback: () => void;
-  openUserReportsCallback: () => void | Promise<void>;
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
@@ -166,17 +163,9 @@ export function getPostActions({
         context.isSiteModerator && !context.isEmbeddedMode,
     },
     {
-      id: "userReports",
-      label: translations.userReports,
-      icon: "mdi-account-alert",
-      handler: openUserReportsCallback,
-      isVisible: (context: ContentActionContext) =>
-        context.isSiteModerator && !context.isEmbeddedMode,
-    },
-    {
       id: "report",
       label: translations.report,
-      icon: "mdi-flag",
+      icon: "mdi-flag-outline",
       handler: reportPostCallback,
       isVisible: () => true,
     },
@@ -201,7 +190,6 @@ export function getAvailablePostActions({
   context,
   conversationCapabilities,
   reportPostCallback,
-  openUserReportsCallback,
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
@@ -220,7 +208,6 @@ export function getAvailablePostActions({
   context: ContentActionContext;
   conversationCapabilities: ConversationCapabilities;
   reportPostCallback: () => void;
-  openUserReportsCallback: () => void | Promise<void>;
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
@@ -239,7 +226,6 @@ export function getAvailablePostActions({
   const allActions = getPostActions({
     conversationCapabilities,
     reportPostCallback,
-    openUserReportsCallback,
     moderatePostCallback,
     moderationHistoryCallback,
     copyEmbedLinkCallback,

@@ -28,7 +28,6 @@ type LifecycleCheckpointReason = "conversation_closed";
 interface LatestSnapshotRefs {
     analysisSnapshotId: number | null;
     surveyAggregateSnapshotId: number | null;
-    variantsEnabled: boolean;
 }
 
 export async function fetchAnalysisCheckpointsByConversationSlugId({
@@ -232,7 +231,6 @@ export async function createConversationViewSnapshotsFromCurrentState({
                 conversationViewSnapshotTable.analysisSnapshotId,
             surveyAggregateSnapshotId:
                 conversationViewSnapshotTable.surveyAggregateSnapshotId,
-            variantsEnabled: analysisSnapshotResultTable.variantsEnabled,
         })
         .from(conversationViewSnapshotTable)
         .innerJoin(
@@ -276,7 +274,6 @@ export async function createConversationViewSnapshotsFromCurrentState({
         latestSnapshotRefsBySpecId.set(row.opinionGroupSpecId, {
             analysisSnapshotId: row.analysisSnapshotId,
             surveyAggregateSnapshotId: row.surveyAggregateSnapshotId,
-            variantsEnabled: row.variantsEnabled,
         });
     }
 
@@ -296,10 +293,7 @@ export async function createConversationViewSnapshotsFromCurrentState({
                         : null,
                     conversationContentId: conversation.currentContentId,
                     viewReason,
-                    preferredOpinionGroupCount:
-                        refs?.variantsEnabled === true
-                            ? conversation.preferredOpinionGroupCount
-                            : null,
+                    preferredOpinionGroupCount: conversation.preferredOpinionGroupCount,
                     isClosed: conversation.isClosed,
                     opinionCount: counters.opinionCount,
                     voteCount: counters.voteCount,

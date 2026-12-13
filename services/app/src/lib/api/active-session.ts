@@ -1,10 +1,16 @@
 import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 import { z } from "zod";
 
-import { createBrowserSessionClient } from "./create-browser-session-client.js";
+import {
+  activeSessionPath,
+  createBrowserSessionClient,
+} from "./create-browser-session-client.js";
 import type { Client } from "./generated/client/index.js";
-import { postApiV1AuthLogout } from "./generated/sdk.gen.js";
-import { readDeviceLoginStatus } from "./read-device-login-status.js";
+import {
+  postApiV1AuthLogout,
+  postApiV1AuthSession,
+} from "./generated/sdk.gen.js";
+import type { PostApiV1AuthSessionResponse } from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
 
 const configuration = z.object({
@@ -43,6 +49,13 @@ export function createConfiguredSessionClient({
     apiOrigin,
     audience: config.data.audience,
     fetch: window.fetch.bind(window),
+    expectedUserId: () => {
+      const current =
+        queryClient.getQueryData<PostApiV1AuthSessionResponse>(sessionKey);
+      return current?.kind === "guest" || current?.kind === "signed-in"
+        ? current.userId
+        : undefined;
+    },
   });
   client.interceptors.response.use((response, request, options) => {
     // A rejected signed operation is a reason to recheck the session, not
@@ -50,7 +63,7 @@ export function createConfiguredSessionClient({
     if (
       response.status === 401 &&
       request.headers.has("Authorization") &&
-      options.url !== "/api/v1/auth/check-login-status"
+      options.url !== activeSessionPath
     ) {
       void queryClient.invalidateQueries(
         { queryKey: sessionKey, exact: true },
@@ -63,39 +76,23 @@ export function createConfiguredSessionClient({
 }
 
 const sessionKey = ["active-session"] as const;
-
-type ActiveSession =
-  | { kind: "unknown" }
-  | { kind: "guest"; userId: string }
-  | { kind: "signed-out" }
-  | {
-      kind: "signed-in";
-      userId: string;
-      email: string | undefined;
-      maskedPhone: string | undefined;
-    };
+export const deviceLogoutStorageKey = "agora:device-logout";
 
 export function activeSessionOptions({ client }: { client: Client }) {
   return queryOptions({
     queryKey: sessionKey,
-    queryFn: async ({ signal }): Promise<ActiveSession> => {
-      const status = await readDeviceLoginStatus({ client, signal });
-      if (!status.isKnown) return { kind: "unknown" };
-      if (!status.isRegistered) return { kind: "guest", userId: status.userId };
-      if (!status.isLoggedIn) return { kind: "signed-out" };
-      const phone = status.credentials.phone;
-      return {
-        kind: "signed-in",
-        userId: status.userId,
-        email: status.credentials.email ?? undefined,
-        maskedPhone: phone
-          ? `+${phone.countryCallingCode} ******${String(phone.lastTwoDigits).padStart(2, "0")}`
-          : undefined,
-      };
+    queryFn: async ({ signal }) => {
+      const { data } = await postApiV1AuthSession({
+        client,
+        signal,
+        throwOnError: true,
+      });
+      return data;
     },
     ...safeReadRetry,
     staleTime: 30_000,
-    refetchOnReconnect: true,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
   });
 }
 
@@ -121,7 +118,11 @@ export async function prepareActiveSessionSignIn({
   client,
   queryClient,
 }: {
-  client: ReturnType<typeof createBrowserSessionClient>;
+  client: Client &
+    Pick<
+      ReturnType<typeof createBrowserSessionClient>,
+      "prepareKeyReplacement"
+    >;
   queryClient: QueryClient;
 }): Promise<"ready" | "already-signed-in"> {
   let status = await readSessionForLogin({ client, queryClient });
@@ -158,6 +159,26 @@ export async function logoutActiveSession({
   queryClient,
 }: SessionContext) {
   await postApiV1AuthLogout({ client, throwOnError: true });
+  await finishLogout(queryClient);
+}
+
+export function notifyDeviceLogout(
+  outcome: "confirmed" | "unconfirmed" = "confirmed",
+) {
+  if (typeof window !== "undefined") {
+    try {
+      // Other tabs may have a private screen open without any pending read.
+      // The storage event carries no identity and leaves no session record.
+      window.localStorage.setItem(deviceLogoutStorageKey, outcome);
+      window.localStorage.removeItem(deviceLogoutStorageKey);
+    } catch {
+      // Storage is optional; the local session still needs to be retired.
+    }
+  }
+}
+
+export async function finishLogout(queryClient: QueryClient) {
+  notifyDeviceLogout();
   // Once revocation succeeds, discard the old account even if the read fails.
   await queryClient.resetQueries({ queryKey: sessionKey, exact: true });
 }

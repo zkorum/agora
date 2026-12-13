@@ -94,7 +94,6 @@
               ? {
                   selection: "specific",
                   selectedIds: initialSource.contributions.map((row) => row.id),
-                  now: 0,
                 }
               : {}),
           })

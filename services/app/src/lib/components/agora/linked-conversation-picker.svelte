@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, type Snippet, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
@@ -8,7 +8,6 @@
     compatibleLinkedSource,
     generatePendingMappingStatements,
     initialSelectionWithoutChoices,
-    linkedContributionReviews,
     type LinkedConversation,
     type LinkedConversationSource,
     type LinkedConversationType,
@@ -18,7 +17,10 @@
     selectedLinkedContributions,
     selectLinkedConversation,
   } from "$logic/agora/linked-conversation.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import {
+    formatAmount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import LinkedConversationCredit from "$ui/agora/linked-conversation-credit.svelte";
   import type { LinkedConversationCreditView } from "$ui/agora/view-types.js";
@@ -26,7 +28,6 @@
   import Combobox from "$ui/shared/combobox.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
   import type { SelectItem } from "$ui/shared/view-types.js";
 
   import {
@@ -35,14 +36,15 @@
   } from "../../../../../shared/src/languages.js";
   import EditorDialog from "./editor-dialog.svelte";
   import LinkedContributionList from "./linked-contribution-list.svelte";
+  import type { LinkedContributionPager } from "./view-types.js";
 
   let {
     sources,
     targetType,
     link,
     mode,
-    preparingMappingStatements = false,
     pending = false,
+    live,
   }: {
     sources: readonly LinkedConversationSource[];
     targetType: LinkedConversationType;
@@ -57,7 +59,7 @@
           sourceId: string;
           onconfirm: (
             selection: LinkedSourceSelection,
-          ) => boolean | Promise<boolean>;
+          ) => boolean | Promise<boolean | undefined>;
           oncancel: () => void;
         }
       | {
@@ -66,7 +68,12 @@
           credit: LinkedConversationCreditView;
         };
     pending?: boolean;
-    preparingMappingStatements?: boolean;
+    live?: LinkedContributionPager & {
+      unloadedResponseIds?: ReadonlySet<string>;
+      generationCheck?: Snippet;
+      requireChange?: boolean;
+      retryRefresh?: () => void;
+    };
   } = $props();
   const dir = $derived(getTextDirection());
   const published = $derived(mode.kind === "published");
@@ -175,7 +182,7 @@
   // regenerate from stale wording or from a response that has disappeared.
   const draftSource = $derived.by(() => {
     const shown = shownMappingIds;
-    if (!chosenSource || !shown) return chosenSource;
+    if (live || !chosenSource || !shown) return chosenSource;
     return {
       ...chosenSource,
       contributions: chosenSource.contributions.filter((row) =>
@@ -216,27 +223,20 @@
     ),
   );
   const previous = $derived(link?.sourceId === sourceId ? link : undefined);
-  // Legacy drafts may have prepared wording that the facilitator never added.
-  // Show that wording alongside its response before explicit generation.
-  const pendingStatements = $derived(
-    picking && targetType === "polis" && previous && !previous.mappingInputMode
-      ? new Map(
-          linkedContributionReviews({ selected, targetType, previous }).flatMap(
-            (row) =>
-              !row.accepted && !row.dismissed
-                ? [[row.id, row.content] as const]
-                : [],
-          ),
-        )
-      : undefined,
-  );
   const statementBaseline = $derived(
     previous ? new Set(selected.map((row) => row.id)) : availableIds,
   );
   const checkedIds = $derived.by(() => {
+    // Keep previously selected, not-yet-loaded responses in the count and
+    // let Clear remove them too. Saving must reflect the displayed selection.
     if (targetType !== "prioritizing")
       return scope === "specific"
-        ? new Set(ids.filter((id) => availableIds.has(id)))
+        ? new Set(
+            ids.filter(
+              (id) =>
+                availableIds.has(id) || live?.unloadedResponseIds?.has(id),
+            ),
+          )
         : availableIds;
     if (!statementToggles.size) return statementBaseline;
     return new Set([
@@ -278,7 +278,9 @@
       scope = "specific";
       ids =
         saved && saved.mappingInputMode !== "planned"
-          ? retainedMappingResponseIds(saved).filter((id) => shown.has(id))
+          ? retainedMappingResponseIds(saved).filter(
+              (id) => live !== undefined || shown.has(id),
+            )
           : [...shown];
       return;
     }
@@ -337,7 +339,7 @@
       const changes = [...statementToggles].filter((id) =>
         availableIds.has(id),
       );
-      if (previous && !changes.length) return true;
+      if (previous && !changes.length && !live) return true;
       // Restoring exclusions doesn't pin a live source. Choosing a subset does.
       selection =
         previous?.selection === "specific" ||
@@ -355,15 +357,17 @@
           ),
         };
     }
-    const selectedIds = selection === "specific" ? [...checkedIds] : undefined;
+    const selectedIds =
+      live || selection === "specific" ? [...checkedIds] : undefined;
     if (mode.kind === "follow-up") {
       return mode.onconfirm({
         sourceId: draftSource.id,
         selectedIds,
-        ...(targetType === "polis" && {
-          seenResponseIds: [...(shownMappingIds ?? [])],
-          mappingOutputLanguageCode: outputLanguageCode,
-        }),
+        ...(targetType === "polis" &&
+          !live && {
+            seenResponseIds: [...(shownMappingIds ?? [])],
+            mappingOutputLanguageCode: outputLanguageCode,
+          }),
       });
     }
     let value: LinkedConversation;
@@ -385,8 +389,12 @@
     return commit({ value, action: "apply" });
   }
   async function apply() {
+    failure = undefined;
     try {
-      if (await saveSelection()) {
+      const saved = await saveSelection();
+      // Cancelling a nested security check resumes editing the same choices.
+      if (saved === undefined) return;
+      if (saved) {
         picking = false;
         return;
       }
@@ -400,7 +408,6 @@
       pending ||
       picking ||
       published ||
-      preparingMappingStatements ||
       !source ||
       !link ||
       !pendingResponseIds.length
@@ -550,24 +557,18 @@
                   <bdi>{sourceTitle ?? m.linked_picker_choose()}</bdi>
                   {#if responseAction}<span
                       class="block text-sm text-primary-base"
-                      >{preparingMappingStatements
-                        ? m.linked_mapping_generation_preparing()
-                        : responseAction}</span
+                      >{responseAction}</span
                     >{/if}
                 </span>
                 {#if targetType === "polis" && source?.status === "draft"}
                   <ConversationBadge status="draft" />
                 {/if}
-                {#if preparingMappingStatements}
-                  <Spinner size={20} />
-                {:else}
-                  <span
-                    aria-hidden="true"
-                    class="
-                      icon-[lucide--chevron-down] size-4 shrink-0 text-sky-dark
-                    "
-                  ></span>
-                {/if}
+                <span
+                  aria-hidden="true"
+                  class="
+                    icon-[lucide--chevron-down] size-4 shrink-0 text-sky-dark
+                  "
+                ></span>
               </Button>
             {/if}
           </div>
@@ -587,7 +588,7 @@
             <Button
               variant="neutral"
               size="control"
-              disabled={pending || preparingMappingStatements}
+              disabled={pending}
               onclick={generateMore}>{m.linked_mapping_generate()}</Button
             >
           </div>
@@ -663,7 +664,7 @@
           </span>
         {/snippet}
       </Combobox>
-      {#if link}
+      {#if link && mode.kind === "draft"}
         <Button
           variant="quiet"
           class="justify-self-start"
@@ -691,7 +692,7 @@
           {#if scope === "all"}<p>{m.linked_picker_all_help()}</p>{/if}
         {/if}
         {#if targetType === "polis"}
-          {#if !planningMapping && draftSource.contributions.length}
+          {#if !live && !planningMapping && draftSource.contributions.length}
             <Combobox
               type="single"
               items={languageItems}
@@ -716,7 +717,7 @@
             <h3 class="font-semibold text-ink-dark"
               >{m.authoring_responses()}</h3
             >
-            {#if draftSource.status === "open" && draftSource.allowNewResponses}
+            {#if !live && draftSource.status === "open" && draftSource.allowNewResponses}
               <p class="text-sm text-ink-light"
                 >{m.linked_mapping_ongoing_help()}</p
               >
@@ -731,7 +732,10 @@
                 class="
                   rounded-full bg-primary-lightest px-2.5 py-1 text-sm
                   font-semibold text-primary-dark
-                ">{m.selector_selected_count({ count: formatAmount(count) })}</p
+                "
+                >{m.selector_selected_count({
+                  count: formatExactAmount(count),
+                })}</p
               >
               {#if targetType === "polis"}
                 <div class="flex flex-wrap items-center gap-1">
@@ -740,9 +744,9 @@
                     size="control"
                     disabled={pending ||
                       conflict ||
-                      count === availableIds.size}
+                      [...availableIds].every((id) => checkedIds.has(id))}
                     onclick={() => {
-                      ids = [...availableIds];
+                      ids = [...new Set([...checkedIds, ...availableIds])];
                       failure = undefined;
                     }}>{m.linked_mapping_select_all()}</Button
                   >
@@ -759,13 +763,28 @@
               {/if}
             </div>
           {/if}
+          <!-- When new rows are selected by default, loading more must be deliberate. -->
           {#key draftSource.id}<LinkedContributionList
               source={draftSource}
               contributions={draftSource.contributions}
               selectedIds={checkedIds}
               ontoggle={toggle}
-              {pendingStatements}
+              pager={live}
+              autoLoad={!pending &&
+                !conflict &&
+                !live?.retryRefresh &&
+                (targetType === "prioritizing"
+                  ? !!previous
+                  : scope === "specific")}
             />{/key}
+          {#if live?.retryRefresh}
+            <p role="status">{m.authoring_action_failed()}</p>
+            <Button
+              variant="neutral"
+              class="justify-self-start"
+              onclick={live.retryRefresh}>{m.auth_retry()}</Button
+            >
+          {/if}
         {/if}
       {/if}
       {#if mode.kind === "follow-up" && !draftSource}<p role="alert">
@@ -775,27 +794,32 @@
       {:else if failure}<p role="alert">{m.authoring_action_failed()}</p>{/if}
     </fieldset>
     {#snippet footer(requestClose)}
-      <Button variant="neutral" disabled={pending} onclick={requestClose}
-        >{m.project_create_cancel()}</Button
-      >
-      {#if conflict}
-        <Button variant="solid" disabled={pending} onclick={restart}
-          >{m.linked_picker_change()}</Button
+      <div class="flex w-full flex-wrap justify-end gap-2.5">
+        {@render live?.generationCheck?.()}
+        <Button variant="neutral" disabled={pending} onclick={requestClose}
+          >{m.project_create_cancel()}</Button
         >
-      {:else}
-        <Button
-          variant="solid"
-          disabled={pending || !draftSource}
-          onclick={apply}
-          >{failure === "apply"
-            ? m.auth_retry()
-            : targetType === "polis" &&
-                !planningMapping &&
-                draftSource?.contributions.length
-              ? m.linked_mapping_generate()
-              : m.linked_picker_apply()}</Button
-        >
-      {/if}
+        {#if conflict}
+          <Button variant="solid" disabled={pending} onclick={restart}
+            >{m.linked_picker_change()}</Button
+          >
+        {:else}
+          <Button
+            variant="solid"
+            disabled={pending ||
+              !draftSource ||
+              (live?.requireChange && !dirty)}
+            onclick={apply}
+            >{failure === "apply"
+              ? m.auth_retry()
+              : targetType === "polis" &&
+                  !planningMapping &&
+                  draftSource?.contributions.length
+                ? m.linked_mapping_generate()
+                : m.linked_picker_apply()}</Button
+          >
+        {/if}
+      </div>
     {/snippet}
   </EditorDialog>
 {/if}

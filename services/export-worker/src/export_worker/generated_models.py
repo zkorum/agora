@@ -7,6 +7,7 @@ from __future__ import annotations
 import uuid as uuid_pkg
 from datetime import datetime
 from enum import StrEnum
+from secrets import token_urlsafe
 from typing import Any
 
 from sqlalchemy import (
@@ -314,6 +315,7 @@ class NotificationTypeEnum(StrEnum):
     import_completed = "import_completed"
     import_failed = "import_failed"
     security_add_email = "security_add_email"
+    contribution_decision = "contribution_decision"
 
 
 class OpinionGroupCandidateHiddenReasonEnum(StrEnum):
@@ -626,6 +628,7 @@ class ConversationExportArtifact(Base):
         ),
     )
     subject_user_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    subject_purged: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     status: Mapped[ExportArtifactStatusEnum] = mapped_column(
         SaEnum(
             ExportArtifactStatusEnum,
@@ -768,7 +771,7 @@ class ConversationExportRequest(Base):
     slug_id: Mapped[str] = mapped_column(String(8))
     conversation_id: Mapped[int] = mapped_column(Integer)
     generation_id: Mapped[int] = mapped_column(Integer)
-    user_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    user_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     status: Mapped[ExportStatusEnum] = mapped_column(
         SaEnum(
             ExportStatusEnum,
@@ -828,6 +831,7 @@ class Conversation(Base):
     gathering_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     prioritization_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pre_moderation_enabled_override: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     conversation_email_update_enabled_override: Mapped[bool | None] = mapped_column(
         Boolean,
         nullable=True,
@@ -851,6 +855,7 @@ class Conversation(Base):
         ),
     )
     is_indexed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    community_results_visibility: Mapped[str | None] = mapped_column(Text, nullable=True)
     participation_mode: Mapped[ParticipationMode] = mapped_column(
         SaEnum(
             ParticipationMode,
@@ -876,6 +881,14 @@ class Conversation(Base):
     vote_buffer_epoch: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
     vote_buffer_drained: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     closing_target_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    default_closed_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
+    closing_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
     closed_finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_edited: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     requires_event_ticket: Mapped[EventSlug | None] = mapped_column(
@@ -1231,6 +1244,7 @@ class OpinionModeration(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     opinion_id: Mapped[int] = mapped_column(Integer)
     author_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    site_decision: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     moderation_action: Mapped[OpinionModerationAction] = mapped_column(
         SaEnum(
             OpinionModerationAction,
@@ -1284,6 +1298,7 @@ class OrganizationMembership(Base):
     __tablename__ = "organization_membership"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
     user_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
     organization_id: Mapped[int] = mapped_column(Integer)
     role: Mapped[OrganizationRole] = mapped_column(
@@ -1303,6 +1318,7 @@ class Organization(Base):
     __tablename__ = "organization"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
     slug: Mapped[str] = mapped_column(String(65))
     display_name: Mapped[str] = mapped_column(String(65))
     default_language_code: Mapped[DisplayLanguageCode] = mapped_column(
@@ -1322,17 +1338,19 @@ class Organization(Base):
         ),
     )
     auto_provisioned_for_user_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    auto_provisioned_user_purged: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
     image_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_full_image_path: Mapped[bool] = mapped_column(Boolean)
+    logo_media_asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cover_media_asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     website_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     description: Mapped[str | None] = mapped_column(String(280), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    retired_for_account_deletion_at: Mapped[datetime | None] = mapped_column(
-        DateTime,
-        nullable=True,
-    )
 
 
 class PolisAnalysisCloseGeneration(Base):
@@ -1392,6 +1410,7 @@ class ProjectExternalOrganization(Base):
     description: Mapped[str | None] = mapped_column(String(280), nullable=True)
     image_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_full_image_path: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    logo_media_asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     website_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
@@ -1402,6 +1421,7 @@ class ProjectOrganizationAttribution(Base):
     __tablename__ = "project_organization_attribution"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
     project_id: Mapped[int] = mapped_column(Integer)
     role: Mapped[ProjectOrganizationAttributionRole] = mapped_column(
         SaEnum(
@@ -1442,6 +1462,8 @@ class Project(Base):
     __tablename__ = "project"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
+    management_slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
     slug: Mapped[str] = mapped_column(String(65))
     title: Mapped[str] = mapped_column(String(150))
     directory_visibility: Mapped[DirectoryVisibility] = mapped_column(
@@ -1455,6 +1477,7 @@ class Project(Base):
     auto_provisioned_for_organization_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pre_moderation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     conversation_email_update_default_enabled: Mapped[bool] = mapped_column(
         Boolean,
         server_default=text("false"),
@@ -1480,10 +1503,6 @@ class Project(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    retired_for_account_deletion_at: Mapped[datetime | None] = mapped_column(
-        DateTime,
-        nullable=True,
-    )
 
 
 class RealtimeEventOutbox(Base):
@@ -1785,7 +1804,6 @@ class User(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     deletion_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    recoverable_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     purge_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     auth_restricted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     auth_restriction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

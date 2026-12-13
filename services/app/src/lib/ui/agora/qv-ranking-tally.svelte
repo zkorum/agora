@@ -9,17 +9,22 @@
     formatSignedAmount,
   } from "$logic/shared/format-amount.js";
 
+  type RawTally = Pick<
+    QvCommunityRankingItem,
+    "netUnits" | "supportUnits" | "oppositionUnits"
+  >;
   let {
     item,
     allowOpposition,
     voteScale,
     score,
   }: {
-    item: QvAnalysisItem | QvCommunityRankingItem;
-    allowOpposition: boolean;
     voteScale: number;
     score?: string;
-  } = $props();
+  } & (
+    | { item: Pick<QvAnalysisItem, "netUnits">; allowOpposition: boolean }
+    | { item: RawTally; allowOpposition?: boolean }
+  ) = $props();
 
   const breakdown = $derived("supportUnits" in item ? item : undefined);
   const support = $derived(
@@ -29,7 +34,9 @@
     breakdown?.oppositionUnits ?? Math.max(0, -item.netUnits),
   );
   const count = $derived(formatSignedAmount(item.netUnits));
-  const showNet = $derived(breakdown !== undefined && allowOpposition);
+  // A published tally supplies both sides independently of ballot controls.
+  const split = $derived(allowOpposition ?? breakdown !== undefined);
+  const showNet = $derived(breakdown !== undefined && split);
 </script>
 
 <figure
@@ -42,7 +49,7 @@
     aria-hidden="true"
     class="flex h-2 overflow-hidden rounded-full bg-sky-lighter"
   >
-    {#if allowOpposition}
+    {#if split}
       <div class="flex min-w-0 flex-1 justify-end">
         <span
           class="w-(--opposition) rounded-s-full bg-red-base"
@@ -75,12 +82,16 @@
         class="
           grid grid-cols-2 gap-x-4 text-xs wrap-anywhere text-ink-base
           sm:gap-x-6
+          @max-[14rem]/ranking:col-span-full @max-[14rem]/ranking:grid-cols-1
+          @max-[14rem]/ranking:gap-y-1
         "
       >
         <span
           class="
             flex items-baseline justify-end gap-1 text-end
             after:size-1.5 after:shrink-0 after:rounded-full after:bg-red-base
+            @max-[14rem]/ranking:justify-start @max-[14rem]/ranking:text-start
+            @max-[14rem]/ranking:after:order-first
           "
         >
           <bdi
@@ -102,8 +113,11 @@
         </span>
       </span>
     {:else if score}
-      <span class="text-xs text-ink-base"
-        >{m.qv_analysis_support({ count: formatExactAmount(support) })}</span
+      <span
+        class="
+          text-xs text-ink-base
+          @max-[14rem]/ranking:col-span-full
+        ">{m.qv_analysis_support({ count: formatExactAmount(support) })}</span
       >
     {/if}
   </figcaption>

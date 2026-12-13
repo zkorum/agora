@@ -994,6 +994,7 @@ def _update_counts_and_schedule(
                     {
                         "conversation_id": conversation_id,
                         "opinion_group_spec_id": spec_id,
+                        "uses_closing_inputs": False,
                         "dirty_since": now,
                         "updated_at": now,
                     }
@@ -1001,7 +1002,7 @@ def _update_counts_and_schedule(
                 ],
             )
             .on_conflict_do_nothing(
-                index_elements=["conversation_id", "opinion_group_spec_id"],
+                index_elements=["conversation_id", "opinion_group_spec_id", "uses_closing_inputs"],
             ),
         )
         work_state_rows = session.execute(

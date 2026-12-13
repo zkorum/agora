@@ -1,17 +1,14 @@
-<script lang="ts">
+<script lang="ts" generics="Project">
   import { onDestroy, onMount, tick } from "svelte";
 
-  import type { ProjectsApi } from "#lib/api/agora/projects.js";
+  import { hasHttpStatus } from "#lib/api/api-request-error.js";
+  import type { ProjectCreationApi } from "#lib/api/project-creation.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import {
     type CreateProjectInput,
-    createProjectInputSchema,
-    createProjectSlug,
     type ProjectLanguageCode,
-    projectLanguageSchema,
     projectTitleSchema,
-    type WorkspaceProject,
   } from "$logic/agora/project-creation.js";
   import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
   import AdaptiveSingleSelect from "$ui/shared/adaptive-single-select.svelte";
@@ -28,11 +25,7 @@
     validateProjectForm,
   } from "./project-form-validation.js";
   import ProjectLanguageFields from "./project-language-fields.svelte";
-  import {
-    getActiveProjectLocalizationDrafts,
-    getProjectBodyEditorFeedback,
-    getProjectLocalizationRows,
-  } from "./project-presentation.js";
+  import { getProjectBodyEditorFeedback } from "./project-presentation.js";
   import ProjectSectionNavigation from "./project-section-navigation.svelte";
   import ProjectValidationSummary from "./project-validation-summary.svelte";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
@@ -40,21 +33,26 @@
   let {
     api,
     oncreated,
+    onnoowner,
+    recovery,
     dir,
     open = $bindable(true),
   }: {
-    api: Pick<ProjectsApi, "getCreationOptions" | "create">;
-    oncreated: (project: WorkspaceProject) => Promise<void> | void;
+    api: ProjectCreationApi<Project>;
+    oncreated: (project: Project) => Promise<void> | void;
+    onnoowner?: (refreshOwners: () => void) => void;
+    recovery?: { checking: boolean; check: () => void; stop?: () => void };
     dir?: "ltr" | "rtl";
     open?: boolean;
   } = $props();
 
   const id = $props.id();
-  let projectTitle = $state("");
+  const defaultTitle = m.project_create_default_name();
+  let projectTitle = $state(defaultTitle);
   let body = $state("");
   const bodyStatus = $derived(getProjectBodyStatus(body));
   let attempted = $state(false);
-  let ownerOrganizationSlug = $state<string | undefined>();
+  let selectedOwner = $state<string | undefined>();
   let initialOwner = $state<string>();
   let ownerItems = $state.raw<{ value: string; label: string }[]>([]);
   let authentication = $state<CreateProjectInput["authentication"]>("guest");
@@ -63,57 +61,29 @@
   let emailTypeMismatch = $state(false);
   let targetLanguageCodes = $state<ProjectLanguageCode[]>([]);
   let dynamicTranslationEnabled = $state(false);
-  let localizationDrafts = $state(
-    projectLanguageSchema.options.map((languageCode) => ({
-      languageCode,
-      projectTitle: "",
-      body: "",
-    })),
-  );
   let optionsStatus = $state<"loading" | "ready" | "error">("loading");
-  const localizationRows = $derived(
-    getProjectLocalizationRows(localizationDrafts),
-  );
-  let activeLocalizations = $derived(
-    getActiveProjectLocalizationDrafts({
-      drafts: localizationRows,
-      targetLanguageCodes,
-      dynamicTranslationEnabled,
-    }),
-  );
   const email = $derived(emailUpdates === "ask" ? contactEmail : undefined);
   const input = $derived({
-    ownerOrganizationSlugs: ownerOrganizationSlug
-      ? [ownerOrganizationSlug]
-      : [],
     projectTitle,
     body,
     authentication,
     emailUpdates,
     contact: email === undefined ? undefined : { email },
     languageSettings: { targetLanguageCodes, dynamicTranslationEnabled },
-    contentLocalizations: activeLocalizations
-      .filter(({ translationRequired }) => translationRequired)
-      .map(({ draft }) => ({ ...draft })),
   });
   const dirty = $derived(
-    projectTitle !== "" ||
-      ownerOrganizationSlug !== initialOwner ||
+    projectTitle !== defaultTitle ||
+      selectedOwner !== initialOwner ||
       bodyStatus.html !== "" ||
       bodyStatus.failure !== undefined ||
       authentication !== "guest" ||
       emailUpdates !== "off" ||
       contactEmail !== "" ||
       targetLanguageCodes.length > 0 ||
-      dynamicTranslationEnabled ||
-      localizationRows.some(
-        ({ draft, status }) =>
-          draft.projectTitle !== "" ||
-          status.html !== "" ||
-          status.failure !== undefined,
-      ),
+      dynamicTranslationEnabled,
   );
   let submitting = $state(false);
+  const fieldsDisabled = $derived(submitting || recovery !== undefined);
   const validation = $derived.by(() => {
     if (!attempted) return undefined;
     return validateProjectForm({
@@ -125,7 +95,6 @@
       emailRequired: emailUpdates === "ask",
       emailTypeMismatch,
       emailSection: "email",
-      localizations: activeLocalizations,
       targetLanguageCodes,
     });
   });
@@ -158,20 +127,23 @@
     },
   });
 
-  async function loadOptions(): Promise<void> {
+  async function loadOptions(keepSelection = false): Promise<void> {
     optionsStatus = "loading";
     try {
       const options = await api.getCreationOptions();
-      ownerItems = options.organizations.map((org) => ({
-        value: org.organizationSlug,
-        label: org.name,
-      }));
-      ownerOrganizationSlug = options.organizations.find(
-        (organization) =>
-          organization.organizationSlug ===
-          options.defaultOwnerOrganizationSlug,
-      )?.organizationSlug;
-      initialOwner = ownerOrganizationSlug;
+      if (retired) return;
+      if (options.organizations.length === 0 && onnoowner) {
+        onnoowner(() => {
+          void loadOptions();
+        });
+        return;
+      }
+      ownerItems = [...options.organizations];
+      const nextOwner = keepSelection ? selectedOwner : options.defaultOwner;
+      selectedOwner = options.organizations.find(
+        ({ value }) => value === nextOwner,
+      )?.value;
+      if (!keepSelection) initialOwner = selectedOwner;
       optionsStatus = "ready";
     } catch {
       optionsStatus = "error";
@@ -182,46 +154,40 @@
     void loadOptions();
   });
 
-  async function focusInvalid(target: {
+  async function focusField(target: {
     section: NavigationSection;
     targetId: string;
   }) {
     await tick();
-    if (!submitting && !scroller.reveal(target))
-      scroller.reveal({ section: target.section });
+    if (retired || !open || fieldsDisabled) return;
+    if (!scroller.reveal(target)) scroller.reveal({ section: target.section });
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (
-      submitting ||
+      fieldsDisabled ||
       optionsStatus !== "ready" ||
-      ownerOrganizationSlug === undefined
+      selectedOwner === undefined
     )
       return;
     failure = undefined;
     emailTypeMismatch = getNativeEmailTypeMismatch(event.currentTarget);
     attempted = true;
     if (validation?.sections[0]) {
-      await focusInvalid(validation.sections[0]);
+      await focusField(validation.sections[0]);
       return;
     }
     const submittedInput = input;
-    let createdProject: WorkspaceProject | undefined;
     try {
-      const data = createProjectInputSchema.parse({
-        ...submittedInput,
-        projectSlug: createProjectSlug({
-          title: projectTitle,
-          uniquePart: Array.from(
-            crypto.getRandomValues(new Uint8Array(6)),
-            (byte) => byte.toString(16).padStart(2, "0"),
-          ).join(""),
-        }),
-      });
       submitting = true;
-      const result = await api.create(data);
+      const result = await api.create({
+        ...submittedInput,
+        owner: selectedOwner,
+      });
+      if (retired) return;
       if (!result.success) {
+        if (result.reason === "check") return;
         failure = {
           input: submittedInput,
           message:
@@ -231,8 +197,10 @@
         };
         return;
       }
-      createdProject = result.project;
-    } catch {
+      open = false;
+      await oncreated(result.project);
+    } catch (error) {
+      if (hasHttpStatus(error, 403)) await loadOptions(true);
       failure = { input: submittedInput, message: m.project_create_error() };
     } finally {
       submitting = false;
@@ -241,12 +209,14 @@
         document.getElementById(`${id}-save-error`)?.focus();
       }
     }
-    if (createdProject && !retired) {
-      open = false;
-      await oncreated(createdProject);
-    }
   }
 </script>
+
+<svelte:window
+  ononline={() => {
+    if (optionsStatus === "error") void loadOptions();
+  }}
+/>
 
 <EditorDialog
   {dirty}
@@ -286,7 +256,7 @@
         bg-sky-white p-7
         max-sm:w-full max-sm:px-4 max-sm:py-5
       "
-      disabled={submitting}
+      disabled={fieldsDisabled}
       {@attach scroller.attach}
     >
       <section
@@ -309,8 +279,8 @@
             placeholder={m.project_create_choose_organization()}
             hint={m.org_owner_hint()}
             items={ownerItems}
-            bind:value={ownerOrganizationSlug}
-            disabled={submitting}
+            bind:value={selectedOwner}
+            disabled={fieldsDisabled}
             required
           />
         {/if}
@@ -318,7 +288,6 @@
           label={m.project_create_name()}
           bind:value={projectTitle}
           error={validation?.errors.get(`${id}-name`)}
-          placeholder={m.project_create_name_placeholder()}
           inputProps={{
             id: `${id}-name`,
             required: true,
@@ -333,7 +302,7 @@
             body = value;
           }}
           placeholder={m.project_create_body_placeholder()}
-          disabled={submitting}
+          disabled={fieldsDisabled}
           {...getProjectBodyEditorFeedback({ status: bodyStatus })}
         />
       </section>
@@ -341,7 +310,7 @@
         {id}
         layout="creation"
         {direction}
-        disabled={submitting}
+        disabled={fieldsDisabled}
         bind:authentication
         bind:emailUpdates
         bind:contactEmail
@@ -362,12 +331,10 @@
         <ProjectLanguageFields
           {id}
           {direction}
-          disabled={submitting}
-          hasOriginalBody={bodyStatus.html !== ""}
+          disabled={fieldsDisabled}
           errors={validation?.errors}
           bind:targetLanguageCodes
           bind:dynamicTranslationEnabled
-          bind:activeLocalizations
         />
       </section>
     </fieldset>
@@ -376,8 +343,8 @@
     <div class="flex min-w-0 flex-1 flex-col gap-2">
       <ProjectValidationSummary
         sections={validation?.sections ?? []}
-        disabled={submitting}
-        onSelect={focusInvalid}
+        disabled={fieldsDisabled}
+        onSelect={focusField}
       />
       {#if error}<p
           class="m-0 text-sm leading-[1.4] text-red-darkest"
@@ -387,6 +354,30 @@
         >
           {error}
         </p>{/if}
+      {#if recovery}
+        <p role="status">{m.project_create_check_pending()}</p>
+        <Button
+          variant="neutral"
+          size="control"
+          class="self-end"
+          loading={recovery.checking}
+          onclick={recovery.check}>{m.project_create_check_again()}</Button
+        >
+        {#if recovery.stop}
+          {@const stop = recovery.stop}
+          <Button
+            variant="quiet"
+            class="self-end"
+            disabled={recovery.checking}
+            onclick={() => {
+              stop();
+              void focusField({ section: "details", targetId: `${id}-name` });
+            }}
+          >
+            {m.project_create_stop_checking()}
+          </Button>
+        {/if}
+      {/if}
       {#if optionsStatus === "loading"}
         <p
           class="
@@ -405,11 +396,13 @@
           variant="neutral"
           size="control"
           class="self-end"
-          onclick={loadOptions}>{m.project_create_retry()}</Button
+          onclick={() => loadOptions()}>{m.project_create_retry()}</Button
         >
-      {:else if ownerOrganizationSlug === undefined}
+      {:else if selectedOwner === undefined}
         <p class="m-0 text-base leading-[1.4] text-ink-light" role="status">
-          {m.project_create_no_organizations()}
+          {ownerItems.length
+            ? m.project_create_choose_organization()
+            : m.project_create_no_organizations()}
         </p>
       {/if}
       <div class="flex flex-wrap justify-end gap-3">
@@ -424,9 +417,9 @@
           size="control"
           type="submit"
           form={`${id}-form`}
-          disabled={submitting ||
+          disabled={fieldsDisabled ||
             optionsStatus !== "ready" ||
-            ownerOrganizationSlug === undefined}
+            selectedOwner === undefined}
         >
           {#if submitting}<Spinner />{/if}
           {submitting

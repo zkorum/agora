@@ -2,6 +2,7 @@
   import { tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import Button from "$ui/shared/button.svelte";
   import NumberField from "$ui/shared/number-field.svelte";
@@ -15,19 +16,28 @@
     row,
     count,
     disabled,
+    savedPosition,
     dropState,
     onmove,
   }: {
     row: ConversationOrderRow;
     count: number;
     disabled: boolean;
+    savedPosition: number | undefined;
     dropState: "normal" | "possible" | "target";
     onmove: (input: { id: string; index: number }) => boolean;
   } = $props();
   const title = $derived(
     row.source.title.trim() || m.project_workspace_activity_untitled(),
   );
-  let position = $derived<number | undefined>(row.index + 1);
+  const controlTitle = $derived(
+    row.source.draft
+      ? `${title} · ${m.project_workspace_activity_draft()}`
+      : title,
+  );
+  // A refresh can replace the row mid-edit without changing its position.
+  const stagedPosition = $derived(row.index + 1);
+  let position = $derived<number | undefined>(stagedPosition);
   const fieldId = $props.id();
   const hintId = $derived(
     row.after || row.before ? `${fieldId}-links` : undefined,
@@ -55,7 +65,7 @@
     const accepted =
       Number.isInteger(value) &&
       onmove({ id: row.source.id, index: value - 1 });
-    position = accepted ? value : row.index + 1;
+    position = accepted ? value : stagedPosition;
     input.value = String(position);
     await tick();
     // Native stepper changes also reorder the keyed row. Repair lost focus
@@ -98,7 +108,7 @@
       focus-visible:outline-2 focus-visible:outline-primary-base
       active:cursor-grabbing
     "
-    aria-label={m.project_order_move({ title })}
+    aria-label={m.project_order_move({ title: controlTitle })}
     aria-describedby={hintId}
     aria-keyshortcuts="ArrowUp ArrowDown"
     onkeydown={moveWithKeys}
@@ -113,11 +123,21 @@
     ></span></Button
   >
   <div class="grid min-w-0 flex-1 gap-1 select-none">
-    <ConversationBadge
-      kind={row.source.conversationType}
-      method={row.source.prioritizationMethod}
-    />
+    <div class="flex flex-wrap gap-1">
+      <ConversationBadge
+        kind={row.source.conversationType}
+        method={row.source.prioritizationMethod}
+      />
+      {#if row.source.draft}<ConversationBadge status="draft" />{/if}
+    </div>
     <strong dir="auto" class="min-w-0 wrap-anywhere">{title}</strong>
+    {#if savedPosition !== undefined}
+      <span class="text-xs text-ink-light">
+        {m.project_order_saved_position({
+          position: formatExactAmount(savedPosition),
+        })}
+      </span>
+    {/if}
     {#if hintId}
       <div
         id={hintId}
@@ -143,7 +163,7 @@
   >
     <NumberField
       id={fieldId}
-      label={m.project_order_position({ title })}
+      label={m.project_order_position({ title: controlTitle })}
       aria-describedby={hintId}
       {disabled}
       min={1}

@@ -1,12 +1,20 @@
 import { isAxiosError } from "axios";
 import type { ApiV1UserUsernameUpdatePostRequest } from "src/api";
-import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
+import {
+  DefaultApiAxiosParamCreator,
+  DefaultApiFactory,
+  UserApiAxiosParamCreator,
+  UserApiFactory,
+} from "src/api";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { Dto } from "src/shared/types/dto";
 import { useUserStore } from "src/stores/user";
 import type { z } from "zod";
 
-import { buildAuthorizationHeader } from "../crypto/ucan/operation";
+import {
+  buildAuthorizationHeader,
+  buildUcanForRequestWithDid,
+} from "../crypto/ucan/operation";
 import { queryClient } from "../query/client";
 import { useNotify } from "../ui/notify";
 import {
@@ -76,11 +84,16 @@ export function useBackendAccountApi() {
   }
 
   async function deleteUserAccount(): Promise<
-    z.infer<typeof Dto.deleteUserAccountResponse>
+    | { success: true; didWrite: string }
+    | Extract<z.infer<typeof Dto.deleteUserAccountResponse>, { success: false }>
   > {
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1UserDeletePost();
-    const encodedUcan = await buildEncodedUcan(url, options);
+    const { encodedUcan, didWrite } = await buildUcanForRequestWithDid({
+      keyAction: "get",
+      pathname: url,
+      method: options.method,
+    });
     try {
       const response = await DefaultApiFactory(
         undefined,
@@ -91,7 +104,8 @@ export function useBackendAccountApi() {
           ...buildAuthorizationHeader(encodedUcan),
         },
       });
-      return Dto.deleteUserAccountResponse.parse(response.data);
+      const result = Dto.deleteUserAccountResponse.parse(response.data);
+      return result.success ? { success: true, didWrite } : result;
     } catch (error) {
       if (isAxiosError<unknown>(error) && error.response?.status === 409) {
         const result = Dto.deleteUserAccountResponse.safeParse(
@@ -99,6 +113,33 @@ export function useBackendAccountApi() {
         );
         if (result.success && !result.data.success) return result.data;
       }
+      if (
+        isAxiosError<unknown>(error) &&
+        error.response &&
+        error.response.status >= 400 &&
+        error.response.status < 500 &&
+        error.response.status !== 408
+      )
+        throw error;
+      // Only a signed read on the original device can settle a lost reply.
+      const read =
+        await UserApiAxiosParamCreator().apiV1UserDeleteOutcomePost();
+      const proof = await buildUcanForRequestWithDid({
+        keyAction: "get",
+        pathname: read.url,
+        method: read.options.method,
+      });
+      if (proof.didWrite !== didWrite) throw error;
+      const outcome = await UserApiFactory(
+        undefined,
+        undefined,
+        api
+      ).apiV1UserDeleteOutcomePost(createRawAxiosRequestConfig(proof));
+      if (
+        Dto.readAccountDeletionOutcomeResponse.parse(outcome.data).kind ===
+        "deleted"
+      )
+        return { success: true, didWrite };
       throw error;
     }
   }

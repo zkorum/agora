@@ -81,6 +81,9 @@ from content_translation_worker.models import (
     PreparedContentTranslation,
     ProcessWorkResult,
     ProjectSource,
+    ProjectSurveyQuestionRevision,
+    ProjectSurveyQuestionSource,
+    ProjectSurveyTranslationBundle,
     ProjectTranslationBundle,
     RankingItemSource,
     RankingItemTranslationBundle,
@@ -88,6 +91,11 @@ from content_translation_worker.models import (
     SurveyQuestionSource,
     SurveyRevision,
     SurveyTranslationBundle,
+)
+from content_translation_worker.project_survey import (
+    fetch_project_survey_question,
+    has_project_survey_translation,
+    persist_project_survey_translation,
 )
 from content_translation_worker.translation import ContentTranslationProviderError
 from content_translation_worker.work_policy import (
@@ -116,6 +124,7 @@ SUPPORTED_SOURCE_KINDS = {
     ContentTranslationSourceKind.conversation,
     ContentTranslationSourceKind.opinion,
     ContentTranslationSourceKind.project,
+    ContentTranslationSourceKind.project_survey_question,
     ContentTranslationSourceKind.ranking_item,
     ContentTranslationSourceKind.survey_question,
     ContentTranslationSourceKind.gathering_field,
@@ -129,17 +138,23 @@ NUMERIC_CHARACTER_REFERENCE_PATTERN = re.compile(
 )
 BIDI_CHARACTER_REFERENCE_PATTERN = re.compile(r"&(?:lrm|rlm);", flags=re.IGNORECASE)
 BASIC_HTML_ENTITY_PATTERN = re.compile(
-    r"&#(?:(?P<decimal>\d+)|[xX](?P<hexadecimal>[\da-fA-F]+));?"
-    r"|&(?P<named>amp|apos|gt|lt|nbsp|quot);",
+    NUMERIC_CHARACTER_REFERENCE_PATTERN.pattern + r"|&(?P<named>amp|apos|gt|lt|nbsp|quot);",
     flags=re.IGNORECASE,
 )
-BIDI_CONTROL_CODE_POINTS = {
-    0x061C,
-    0x200E,
-    0x200F,
-    *range(0x202A, 0x202F),
-    *range(0x2066, 0x206A),
-}
+NON_DISPLAY_CONTROLS = dict.fromkeys(
+    [
+        *range(0x09),
+        0x0B,
+        0x0C,
+        *range(0x0E, 0x20),
+        *range(0x7F, 0xA0),
+        0x061C,
+        0x200E,
+        0x200F,
+        *range(0x202A, 0x202F),
+        *range(0x2066, 0x206A),
+    ]
+)
 
 
 def create_lease_token() -> uuid.UUID:
@@ -147,17 +162,7 @@ def create_lease_token() -> uuid.UUID:
 
 
 def remove_non_display_control_characters(value: str) -> str:
-    without_literal_controls = "".join(
-        character
-        for character in value
-        if not (
-            ord(character) <= 0x08
-            or 0x0B <= ord(character) <= 0x0C
-            or 0x0E <= ord(character) <= 0x1F
-            or 0x7F <= ord(character) <= 0x9F
-            or ord(character) in BIDI_CONTROL_CODE_POINTS
-        )
-    )
+    without_literal_controls = value.translate(NON_DISPLAY_CONTROLS)
 
     def remove_encoded_control(match: re.Match[str]) -> str:
         decimal = match.group("decimal")
@@ -169,15 +174,7 @@ def remove_non_display_control_characters(value: str) -> str:
         if len(normalized_code_point) > 4:
             return match.group(0)
         code_point = int(normalized_code_point, 10 if decimal is not None else 16)
-        if (
-            code_point <= 0x08
-            or 0x0B <= code_point <= 0x0C
-            or 0x0E <= code_point <= 0x1F
-            or 0x7F <= code_point <= 0x9F
-            or code_point in BIDI_CONTROL_CODE_POINTS
-        ):
-            return ""
-        return match.group(0)
+        return "" if code_point in NON_DISPLAY_CONTROLS else match.group(0)
 
     return NUMERIC_CHARACTER_REFERENCE_PATTERN.sub(
         remove_encoded_control,
@@ -232,21 +229,14 @@ def _decode_basic_html_entities(value: str) -> str:
     return BASIC_HTML_ENTITY_PATTERN.sub(decode_entity, value)
 
 
+def _counted_text_boundaries(value: str) -> str:
+    value = re.sub(r"</(?:p|li|div|h[1-6])>", "\n", value, flags=re.IGNORECASE)
+    return re.sub(r"<br\s*/?>", "\n", value, flags=re.IGNORECASE)
+
+
 def convert_html_to_counted_text(value: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        value,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
     plain_text = bleach.clean(
-        text_with_newlines,
+        _counted_text_boundaries(value),
         tags=frozenset(),
         attributes={},
         strip=True,
@@ -255,20 +245,7 @@ def convert_html_to_counted_text(value: str) -> str:
 
 
 def convert_html_to_counted_text_fallback(value: str) -> str:
-    text_with_newlines = re.sub(
-        r"</(?:p|li|div|h[1-6])>",
-        "\n",
-        value,
-        flags=re.IGNORECASE,
-    )
-    text_with_newlines = re.sub(
-        r"<br\s*/?>",
-        "\n",
-        text_with_newlines,
-        flags=re.IGNORECASE,
-    )
-    plain_text = re.sub(r"<[^>]*>", "", text_with_newlines)
-    plain_text = re.sub(r"<[^>]*$", "", plain_text)
+    plain_text = re.sub(r"<[^>]*(?:>|$)", "", _counted_text_boundaries(value))
     return _normalize_counted_text(_decode_basic_html_entities(plain_text))
 
 
@@ -459,13 +436,20 @@ class LostContentTranslationWorkLeaseError(RuntimeError):
     pass
 
 
-def recover_expired_leases(session: Session) -> int:
-    recovered_ids = session.scalars(
-        update(ContentTranslationWork)
+def recover_expired_leases(session: Session, *, limit: int | None = None) -> int:
+    expired_ids = (
+        select(ContentTranslationWork.id)
         .where(
             ContentTranslationWork.status == ContentTranslationWorkStatus.running,
-            ContentTranslationWork.lease_expires_at < func.clock_timestamp(),
+            ContentTranslationWork.lease_expires_at <= func.statement_timestamp(),
         )
+        .order_by(ContentTranslationWork.lease_expires_at, ContentTranslationWork.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    recovered_ids = session.scalars(
+        update(ContentTranslationWork)
+        .where(ContentTranslationWork.id.in_(expired_ids))
         .values(
             status=ContentTranslationWorkStatus.pending,
             lease_owner=None,
@@ -549,6 +533,19 @@ def retry_failed_eager_work(
 
 
 def _source_revision_for_work_row(row: ContentTranslationWork) -> SourceRevision | None:
+    if row.source_kind == ContentTranslationSourceKind.project_survey_question:
+        if (
+            row.project_id is None
+            or row.project_survey_revision is None
+            or row.project_survey_question_id is None
+            or row.conversation_id is not None
+        ):
+            return None
+        return ProjectSurveyQuestionRevision(
+            project_id=row.project_id,
+            revision=row.project_survey_revision,
+            question_id=row.project_survey_question_id,
+        )
     if row.source_kind == ContentTranslationSourceKind.gathering_field:
         return (
             None
@@ -603,11 +600,14 @@ def claim_content_translation_work(
     work_ids: list[int] | None,
     candidate_limit: int,
     lease_ttl_seconds: int,
+    priority_rank: int | None = None,
 ) -> ClaimedContentTranslationWork | None:
     conditions = [
         ContentTranslationWork.status == ContentTranslationWorkStatus.pending,
         ContentTranslationWork.source_kind.in_(SUPPORTED_SOURCE_KINDS),
         or_(
+            ContentTranslationWork.source_kind
+            == ContentTranslationSourceKind.project_survey_question,
             and_(
                 ContentTranslationWork.source_kind == ContentTranslationSourceKind.project,
                 ContentTranslationWork.project_content_id.is_not(None),
@@ -628,6 +628,8 @@ def claim_content_translation_work(
         if not work_ids:
             return None
         conditions.append(ContentTranslationWork.id.in_(work_ids))
+    if priority_rank is not None:
+        conditions.append(ContentTranslationWork.priority_rank == priority_rank)
 
     rows = session.execute(
         select(ContentTranslationWork, Conversation.slug_id)
@@ -653,7 +655,13 @@ def claim_content_translation_work(
         # This lock covers only the short claim transaction. Durable row leases
         # coordinate execution after commit, including requests for either script.
         if len(targets) > 1:
-            source_key = f"{source_revision.kind.value}:{source_revision.content_id}"
+            if isinstance(source_revision, ProjectSurveyQuestionRevision):
+                source_key = (
+                    f"{source_revision.kind.value}:{source_revision.project_id}:"
+                    f"{source_revision.revision}:{source_revision.question_id}"
+                )
+            else:
+                source_key = f"{source_revision.kind.value}:{source_revision.content_id}"
             if isinstance(source_revision, SurveyRevision):
                 source_key += ":" + ",".join(
                     str(content_id) for content_id in source_revision.option_content_ids
@@ -678,6 +686,9 @@ def claim_content_translation_work(
                     conversation_id=row.conversation_id,
                     source_kind=row.source_kind,
                     project_content_id=row.project_content_id,
+                    project_id=row.project_id,
+                    project_survey_revision=row.project_survey_revision,
+                    project_survey_question_id=row.project_survey_question_id,
                     conversation_content_id=row.conversation_content_id,
                     opinion_content_id=row.opinion_content_id,
                     survey_question_content_id=row.survey_question_content_id,
@@ -737,6 +748,12 @@ def claim_content_translation_work(
 
 
 def _work_source_condition(revision: SourceRevision) -> ColumnElement[bool]:
+    if isinstance(revision, ProjectSurveyQuestionRevision):
+        return and_(
+            ContentTranslationWork.project_id == revision.project_id,
+            ContentTranslationWork.project_survey_revision == revision.revision,
+            ContentTranslationWork.project_survey_question_id == revision.question_id,
+        )
     if isinstance(revision, GatheringFieldRevision):
         return ContentTranslationWork.gathering_field_id == revision.content_id
     if isinstance(revision, SurveyRevision):
@@ -794,6 +811,8 @@ def _fetch_source_for_active_claim(
     claim: ClaimedContentTranslationWork,
 ) -> TranslationSource | None:
     lifecycle_locked = claim.source_kind in {
+        ContentTranslationSourceKind.project,
+        ContentTranslationSourceKind.project_survey_question,
         ContentTranslationSourceKind.ranking_item,
         ContentTranslationSourceKind.gathering_field,
         ContentTranslationSourceKind.gathering_response,
@@ -812,6 +831,8 @@ def _fetch_claim_source(
     session: Session, *, claim: ClaimedContentTranslationWork
 ) -> TranslationSource | None:
     revision = claim.source_revision
+    if isinstance(revision, ProjectSurveyQuestionRevision):
+        return fetch_project_survey_question(session, key=revision)
     if (
         isinstance(revision, GatheringFieldRevision)
         or revision.kind == ContentTranslationSourceKind.gathering_response
@@ -854,6 +875,10 @@ def _fetch_claim_source(
 def _has_fresh_translation(
     session: Session, *, claim: ClaimedContentTranslationWork, source: TranslationSource
 ) -> bool:
+    if isinstance(source, ProjectSurveyQuestionSource):
+        return has_project_survey_translation(
+            session, key=source.key, language=claim.display_language_code
+        )
     if isinstance(source, GatheringFieldSource):
         return (
             session.scalar(
@@ -916,6 +941,8 @@ def publish_translation_bundle(
         _persist_conversation_translation(session, bundle=bundle)
     elif isinstance(bundle, ProjectTranslationBundle):
         _persist_project_translation(session, bundle=bundle)
+    elif isinstance(bundle, ProjectSurveyTranslationBundle):
+        persist_project_survey_translation(session, bundle=bundle)
     elif isinstance(bundle, OpinionTranslationBundle):
         _persist_opinion_translation(session, bundle=bundle)
     elif isinstance(bundle, RankingItemTranslationBundle):
@@ -994,8 +1021,10 @@ def fail_claimed_work(
                 _insert_ranking_item_translation_event(
                     session, source=source, target_language_code=target.value, status="failed"
                 )
-            elif isinstance(source, (GatheringFieldSource, GatheringResponseSource)):
-                # Gathering reads recover through authorized polling, not public SSE.
+            elif isinstance(
+                source, (GatheringFieldSource, GatheringResponseSource, ProjectSurveyQuestionSource)
+            ):
+                # These reads recover through authorized polling, not public SSE.
                 continue
             else:
                 _insert_survey_question_translation_event(
@@ -1066,6 +1095,9 @@ def _fetch_project_source(
             )
         )
         .limit(1)
+        # A project edit can change the text in place. Serialize the final
+        # source comparison and publish with that edit, before locking work.
+        .with_for_update(read=True, of=ProjectContent)
     ).one_or_none()
     if row is None:
         return None
@@ -2220,7 +2252,9 @@ def _update_claimed_work(
             .where(
                 and_(
                     ContentTranslationWork.id.in_(claim.work_ids),
+                    ContentTranslationWork.status == ContentTranslationWorkStatus.running,
                     ContentTranslationWork.lease_token == claim.lease_token,
+                    ContentTranslationWork.lease_expires_at > func.clock_timestamp(),
                 )
             )
             .values(**values)

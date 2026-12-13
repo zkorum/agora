@@ -1,8 +1,4 @@
-import {
-  type ApiV1ModerationConversationWithdrawPostRequest,
-  DefaultApiAxiosParamCreator,
-  DefaultApiFactory,
-} from "src/api";
+import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 import type {
@@ -372,7 +368,7 @@ export function useBackendPostApi() {
 
   async function deletePostBySlugId(postSlugId: string) {
     try {
-      const params: ApiV1ModerationConversationWithdrawPostRequest = {
+      const params = {
         conversationSlugId: postSlugId,
       };
 

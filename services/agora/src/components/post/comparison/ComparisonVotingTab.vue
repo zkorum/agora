@@ -1,5 +1,5 @@
 <template>
-  <div class="comparison-container">
+  <div ref="ballot" class="comparison-container">
     <ComparisonStatementComposer
       :key="conversationSlugId"
       :conversation-slug-id="conversationSlugId"
@@ -27,6 +27,7 @@
     <!-- Items fetch error -->
     <ErrorRetryBlock
       v-else-if="itemsQuery.isError.value"
+      class="ballot-retry"
       :title="t('loadingError')"
       :retry-label="t('retryButton')"
       compact
@@ -36,6 +37,7 @@
     <!-- Initialization error (e.g. candidate set fetch failed) -->
     <ErrorRetryBlock
       v-else-if="initError || candidateResolutionError"
+      class="ballot-retry"
       :title="t('loadingError')"
       :retry-label="t('retryButton')"
       compact
@@ -125,9 +127,15 @@
             :class="{
               'step-active':
                 selectedBest !== undefined && selectedWorst === undefined,
+              'step-done': selectedWorst !== undefined,
             }"
           >
-            <span>2</span>
+            <q-icon
+              v-if="selectedWorst !== undefined"
+              name="check"
+              size="0.8rem"
+            />
+            <span v-else>2</span>
           </div>
           <span
             class="step-label"
@@ -190,10 +198,29 @@
           <q-spinner-dots color="primary" size="2.5rem" />
         </div>
       </div>
+      <div
+        v-if="selection.kind === 'comparison' && !isActionPending"
+        class="row justify-center q-gutter-sm"
+      >
+        <q-btn
+          flat
+          no-caps
+          :label="t('cancelSelection')"
+          @click="selection = { kind: 'none' }"
+        />
+        <q-btn
+          color="primary"
+          no-caps
+          :label="t('submitVote')"
+          :disable="isParticipationDisabled || isLoadingCandidates"
+          @click="submitInterruptedVote"
+        />
+      </div>
     </div>
 
     <ErrorRetryBlock
       v-else
+      class="ballot-retry"
       :title="t('loadingError')"
       :retry-label="t('retryButton')"
       compact
@@ -340,6 +367,7 @@ const { t } = useComponentI18n<ComparisonVotingTabTranslations>(
 );
 const candidateSetSize = getComparisonCandidateSetSize("bws");
 const isActive = ref(true);
+const ballot = ref<HTMLElement>();
 
 const $q = useQuasar();
 const { showNotifyMessage } = useNotify();
@@ -503,10 +531,13 @@ const saveMutation = useComparisonSaveMutation({
   onRollback: (context: ComparisonSaveContext) => {
     instance.value = restoreComparisonEngine(context.previousState);
     candidates.value = context.previousCandidates;
-    selection.value = { kind: "none" };
     cancelTransition();
   },
   onBlocked: handleBlockedSave,
+  onConflict: async () => {
+    showNotifyMessage(t("ballotChanged"));
+    await reloadBallot();
+  },
   onNetworkError: () => {
     showNotifyMessage(t("savingError"));
   },
@@ -517,6 +548,8 @@ const saveMutation = useComparisonSaveMutation({
 
 // Comparison engine state
 const instance = shallowRef<ComparisonEngine>();
+// The revision belongs to this engine, never to a background query refresh.
+let engineRevision: string | undefined;
 const isInitializingEngine = ref(true);
 const isLoadingCandidates = ref(false);
 const isComplete = computed(
@@ -577,8 +610,7 @@ function openVotingDialog(slugId: string): void {
   dialogDisplayContent.value = item?.displayContent;
   dialogExternalUrl.value = item?.externalUrl ?? null;
 
-  if (selectedBest.value === slugId) {
-    // Card is already selected as best — clicking deselects it
+  if (selectedBest.value === slugId || selectedWorst.value === slugId) {
     dialogVoteLabel.value = t("cancelSelection");
     dialogVoteColor.value = undefined;
     dialogVoteFlat.value = true;
@@ -664,7 +696,14 @@ function resolveInitialization(): boolean {
 
   isInitializingEngine.value = true;
 
-  if (loadData !== undefined && loadData.comparisons !== null) {
+  if (!loadData) {
+    initError.value = true;
+    isInitializingEngine.value = false;
+    engineInitialized.value = true;
+    return false;
+  }
+  engineRevision = loadData.revision;
+  if (loadData.comparisons !== null) {
     // Restore from saved state
     const comparisons: ComparisonAnswer[] = loadData.comparisons.map((c) => ({
       best: c.best,
@@ -674,20 +713,13 @@ function resolveInitialization(): boolean {
     const restored = restoreComparisonEngine({ items: slugIds, comparisons });
     instance.value = restored;
   } else {
-    // No saved state or load failed — create fresh instance
+    // No saved state.
     const fresh = createComparisonEngine(slugIds);
     instance.value = fresh;
   }
 
   // Use candidate sets from load response (computed server-side)
-  if (loadData !== undefined) {
-    candidates.value = loadData.candidateSets[0] ?? [];
-  } else if (!instance.value.complete) {
-    initError.value = true;
-    isInitializingEngine.value = false;
-    engineInitialized.value = true;
-    return false;
-  }
+  candidates.value = loadData.candidateSets[0] ?? [];
 
   if (!instance.value.complete && candidates.value.length === 0) {
     candidateItems.value = [];
@@ -819,6 +851,7 @@ async function refreshCandidateRouting(): Promise<void> {
       response.data
     );
     candidates.value = nextCandidates;
+    engineRevision = response.data.revision;
   } finally {
     if (isCurrent() && refreshVersion === routingRefreshVersion)
       isLoadingCandidates.value = false;
@@ -862,6 +895,7 @@ function resetVotingSession(): void {
   routingRefreshVersion += 1;
   cancelTransition();
   instance.value = undefined;
+  engineRevision = undefined;
   engineInitialized.value = false;
   isInitializingEngine.value = true;
   isLoadingCandidates.value = false;
@@ -882,19 +916,59 @@ watch(
 );
 watch(conversationSlugId, resetVotingSession, { flush: "sync" });
 
+// A local withdrawal refreshes the private load query while voting is closed.
+watch(
+  () => loadQuery.data.value,
+  (data) => {
+    if (
+      props.conversationData.metadata.isClosed &&
+      data?.comparisons?.length === 0 &&
+      canUndo.value
+    )
+      resetVotingSession();
+  }
+);
+
+watch(
+  () => props.conversationData.metadata.isClosed,
+  (closed, wasClosed) => {
+    if (wasClosed && !closed) void reloadBallot();
+  }
+);
+
+async function reloadBallot(): Promise<void> {
+  resetVotingSession();
+  // Keep the initialization watcher from restoring stale cache during refetch.
+  engineInitialized.value = true;
+  await retryInitialize();
+}
+
 async function retryInitialize(): Promise<void> {
+  const isCurrent = actionGuard.capture();
+  const hadFocus = ballot.value?.contains(document.activeElement);
   isInitializingEngine.value = true;
   const retryResult = await retryComparisonCandidateResolution({
     refetchItems: async () => await itemsQuery.refetch(),
     refetchLoad: async () => await loadQuery.refetch(),
     resolve: () => {
+      if (!isCurrent()) return false;
       engineInitialized.value = false;
       return resolveInitialization();
     },
   });
-  if (retryResult !== "resolved") {
+  if (isCurrent() && retryResult !== "resolved") {
+    initError.value = true;
     isInitializingEngine.value = false;
   }
+  // Reload removes the focused choice or Retry. Respect navigation during the read.
+  if (!hadFocus) return;
+  await nextTick();
+  if (isCurrent() && isActive.value && document.activeElement === document.body)
+    ballot.value
+      ?.querySelector<HTMLElement>(
+        ".candidate-card, .view-ranking-btn, .ballot-retry button"
+      )
+      ?.focus({ preventScroll: true });
 }
 
 async function handleCandidateAction({
@@ -911,7 +985,27 @@ async function handleCandidateAction({
       !candidates.value.includes(slugId)
     )
       return;
-    if (participationStatus.value.status !== "ready") {
+    const status = participationStatus.value;
+    if (status.status !== "ready") {
+      // Opening the full statement is not a selection.
+      if (
+        status.status === "onboarding_required" &&
+        (!allowDialog || !needsDialog(slugId))
+      ) {
+        const current = selection.value;
+        if (
+          current.kind === "none" &&
+          status.nextStep.kind === "email_updates"
+        ) {
+          selection.value = { kind: "best", best: slugId };
+        } else if (current.kind === "best" && current.best !== slugId) {
+          selection.value = {
+            kind: "comparison",
+            best: current.best,
+            worst: slugId,
+          };
+        }
+      }
       if (isCurrent()) await openOnboarding();
       return;
     }
@@ -932,7 +1026,6 @@ async function selectCandidate({
   isCurrent: () => boolean;
 }): Promise<void> {
   const currentSelection = selection.value;
-  if (currentSelection.kind === "comparison") return;
   if (currentSelection.kind === "none") {
     selection.value = { kind: "best", best: slugId };
     return;
@@ -941,6 +1034,14 @@ async function selectCandidate({
   // Clicking the same as best = deselect
   if (currentSelection.best === slugId) {
     selection.value = { kind: "none" };
+    return;
+  }
+
+  if (currentSelection.kind === "comparison") {
+    selection.value =
+      currentSelection.worst === slugId
+        ? { kind: "best", best: currentSelection.best }
+        : { ...currentSelection, worst: slugId };
     return;
   }
 
@@ -953,6 +1054,23 @@ async function selectCandidate({
   await recordVote({ comparison, isCurrent });
 }
 
+async function submitInterruptedVote(): Promise<void> {
+  await actionGuard.run(async (isCurrent) => {
+    const comparison = selection.value;
+    if (
+      comparison.kind !== "comparison" ||
+      isParticipationDisabled.value ||
+      isLoadingCandidates.value
+    )
+      return;
+    if (participationStatus.value.status !== "ready") {
+      if (isCurrent()) await openOnboarding();
+      return;
+    }
+    await recordVote({ comparison, isCurrent });
+  });
+}
+
 function captureSaveContext({
   engine,
   isCurrent,
@@ -960,7 +1078,9 @@ function captureSaveContext({
   engine: ComparisonEngine;
   isCurrent: () => boolean;
 }): ComparisonSaveContext {
+  if (!engineRevision) throw new Error("Missing comparison revision");
   return {
+    revision: engineRevision,
     previousState: engine.exportState(),
     previousCandidates: [...candidates.value],
     isCurrent,
@@ -976,7 +1096,11 @@ async function recordVote({
   isCurrent: () => boolean;
 }): Promise<void> {
   reconcileEngineItems({ preserveCandidates: true });
-  if (candidates.value.some((id) => !itemBySlugId.value.has(id))) {
+  if (
+    !candidates.value.includes(comparison.best) ||
+    !candidates.value.includes(comparison.worst) ||
+    candidates.value.some((id) => !itemBySlugId.value.has(id))
+  ) {
     selection.value = { kind: "none" };
     reconcileEngineItems({ preserveCandidates: false });
     showNotifyMessage(t("itemsChanged"));
@@ -1014,12 +1138,17 @@ async function recordVote({
     isComplete: engine.complete,
     context,
   };
+  let interrupted = false;
   try {
     const [saveResult] = await Promise.all([
       saveMutation.mutateAsync(saveParams),
       new Promise<void>((resolve) => setTimeout(resolve, 400)),
     ]);
-    if (isCurrent() && saveResult.success) {
+    if (!saveResult.success) {
+      interrupted =
+        saveResult.participationStatus.status === "onboarding_required";
+    } else if (isCurrent()) {
+      engineRevision = saveResult.revision;
       await applySavedCandidates({
         candidateSets: saveResult.candidateSets,
         isCurrent,
@@ -1029,7 +1158,7 @@ async function recordVote({
     // The mutation has already restored the previous candidates.
   } finally {
     if (isCurrent()) {
-      selection.value = { kind: "none" };
+      if (!interrupted) selection.value = { kind: "none" };
       cancelTransition();
     }
   }
@@ -1072,12 +1201,13 @@ async function undoLastVote(isCurrent: () => boolean): Promise<void> {
       : restored.getCandidates(candidateSetSize);
 
   try {
-    await saveMutation.mutateAsync({
+    const result = await saveMutation.mutateAsync({
       ranking: restored.result ?? null,
       comparisons: restored.exportState().comparisons,
       isComplete: restored.complete,
       context,
     });
+    if (result.success && isCurrent()) engineRevision = result.revision;
   } catch {
     // The mutation restores both the history and the previous candidate set.
   }
@@ -1128,6 +1258,7 @@ async function handleRedoRanking(): Promise<void> {
         context,
       });
       if (result.success && isCurrent()) {
+        engineRevision = result.revision;
         await applySavedCandidates({
           candidateSets: result.candidateSets,
           isCurrent,

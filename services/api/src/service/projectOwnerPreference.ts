@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -11,22 +11,25 @@ interface AccountScope {
     userId: string;
 }
 
-function projectOwners(scope: AccountScope & { organizationSlug?: string }) {
-    return organizationsWithCapability({
+async function readProjectOwnerOptions({
+    scope,
+    listedOnly,
+}: {
+    scope: AccountScope;
+    listedOnly: boolean;
+}) {
+    const owner = organizationsWithCapability({
         ...scope,
         capability: "project_create",
-        listedOnly: true,
+        listedOnly,
     }).as("eligible_owner");
-}
-
-/** These are personal membership choices, never public credits or an account switch. */
-export async function getProjectOwnerPreference(scope: AccountScope) {
-    const owner = projectOwners(scope);
-    const options = await getPrimaryDatabase(scope.db)
+    return await getPrimaryDatabase(scope.db)
         .select({
             organizationId: owner.id,
+            organizationSlugId: owner.organizationSlugId,
             slug: owner.slug,
             name: owner.name,
+            autoProvisionedForUserId: owner.autoProvisionedForUserId,
             preferredOrganizationId: projectOwnerPreferenceTable.organizationId,
         })
         .from(owner)
@@ -35,6 +38,11 @@ export async function getProjectOwnerPreference(scope: AccountScope) {
             eq(projectOwnerPreferenceTable.userId, owner.userId),
         )
         .orderBy(asc(owner.createdAt), asc(owner.id));
+}
+
+/** These are personal membership choices, never public credits or an account switch. */
+export async function getProjectOwnerPreference(scope: AccountScope) {
+    const options = await readProjectOwnerOptions({ scope, listedOnly: true });
     const preferred = options.find(
         (row) => row.organizationId === row.preferredOrganizationId,
     );
@@ -42,6 +50,24 @@ export async function getProjectOwnerPreference(scope: AccountScope) {
         organizations: options.map(({ slug, name }) => ({ slug, name })),
         preferredOrganizationSlug: preferred?.slug,
         defaultOrganizationSlug: (preferred ?? options.at(0))?.slug,
+    };
+}
+
+export async function getManagedProjectCreationOptions(scope: AccountScope) {
+    const options = await readProjectOwnerOptions({ scope, listedOnly: false });
+    const preferred = options.find(
+        (row) => row.preferredOrganizationId === row.organizationId,
+    );
+    const personal = options.find(
+        (row) => row.autoProvisionedForUserId === scope.userId,
+    );
+    return {
+        organizations: options.map(({ organizationSlugId, name }) => ({
+            organizationSlugId,
+            name,
+        })),
+        defaultOwnerOrganizationSlugId: (preferred ?? personal ?? options.at(0))
+            ?.organizationSlugId,
     };
 }
 
@@ -58,7 +84,53 @@ export async function setProjectOwnerPreference({
             .where(eq(projectOwnerPreferenceTable.userId, userId));
         return;
     }
-    const owner = projectOwners({ db: primary, userId, organizationSlug });
+    await saveEligibleOwner({
+        db: primary,
+        userId,
+        organizationSlug,
+        listedOnly: true,
+    });
+}
+
+export async function getManagedProjectOwnerPreference(scope: AccountScope) {
+    const owner = organizationsWithCapability({
+        ...scope,
+        capability: "project_create",
+    }).as("eligible_owner");
+    const saved = await getPrimaryDatabase(scope.db)
+        .select({ preferredOrganizationSlugId: owner.organizationSlugId })
+        .from(owner)
+        .innerJoin(
+            projectOwnerPreferenceTable,
+            and(
+                eq(projectOwnerPreferenceTable.userId, owner.userId),
+                eq(projectOwnerPreferenceTable.organizationId, owner.id),
+            ),
+        );
+    return {
+        preferredOrganizationSlugId: saved.at(0)?.preferredOrganizationSlugId,
+    };
+}
+
+export async function setManagedProjectOwnerPreference(
+    scope: AccountScope & { organizationSlugId: string },
+) {
+    await saveEligibleOwner(scope);
+    return { preferredOrganizationSlugId: scope.organizationSlugId };
+}
+
+async function saveEligibleOwner(
+    scope: AccountScope &
+        (
+            | { organizationSlugId: string }
+            | { organizationSlug: string; listedOnly: true }
+        ),
+) {
+    const primary = getPrimaryDatabase(scope.db);
+    const owner = organizationsWithCapability({
+        ...scope,
+        capability: "project_create",
+    }).as("eligible_owner");
     const excluded = alias(projectOwnerPreferenceTable, "excluded");
     const saved = await primary
         .insert(projectOwnerPreferenceTable)

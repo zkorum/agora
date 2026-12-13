@@ -1,7 +1,5 @@
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     conversationTable,
@@ -13,39 +11,23 @@ import {
     getEffectiveConversationParticipationModeWithProjectLookup,
 } from "../src/service/conversationParticipationMode.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 describe("persisted project participation inheritance", () => {
-    let container: StartedTestContainer | undefined;
-    let client: postgres.Sql | undefined;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
+        const { client } = await pg.start();
         db = drizzle({ client });
         await db.execute(
             sql.raw(readDbFixtureSql("conversation-project-edit.sql")),
         );
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     it("defaults projects to guest and leaves configured modes unchanged when omitted from an edit", async () => {
         const projects = await db

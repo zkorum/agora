@@ -11,31 +11,6 @@ export interface MappingGroupSolution {
   readonly participantCount: number;
 }
 
-export function servedMappingSolution({
-  analysis,
-  preferred,
-}: {
-  analysis: PolisAnalysis | undefined;
-  preferred: number | null | undefined;
-}) {
-  const candidates = analysis?.current.candidates;
-  const served =
-    candidates?.find(({ count }) => count === preferred) ?? candidates?.[0];
-  if (!analysis || !served?.groups.length) return undefined;
-  return {
-    // A newer live frame need not belong to any published checkpoint.
-    checkpointName: analysis.checkpoints.find(
-      (c) => c.snapshot === analysis.current,
-    )?.name,
-    groups: served.groups.map(({ id, name, participantCount }) => ({
-      id,
-      name,
-      participantCount,
-    })),
-    participantCount: analysis.current.participantCount,
-  } satisfies MappingGroupSolution;
-}
-
 /** Aggregate results for one audience. No vote is the remainder of its participant count. */
 export interface PolisVotes {
   readonly agree: number;
@@ -49,48 +24,6 @@ export interface PolisOpinion {
   readonly text: string;
   readonly edited?: boolean;
   readonly votes: PolisVotes;
-}
-
-/** The editable setup contains seeds; the report can also contain public participant statements. */
-export function publishedMappingStatements({
-  statements,
-  opinions = [],
-  linkedGathering,
-}: {
-  statements: readonly { id: string; content: string }[];
-  opinions?: readonly PolisOpinion[];
-  linkedGathering: boolean;
-}) {
-  const setupIds = new Set(statements.map(({ id }) => id));
-  const reported = new Map(opinions.map((opinion) => [opinion.id, opinion]));
-  const configured = statements.map(({ id, content }) => {
-    const opinion = reported.get(id);
-    const matches =
-      opinion?.identity.kind === "seed" && opinion.text === content;
-    return {
-      id,
-      content,
-      identity: {
-        kind: matches || !linkedGathering ? "seed" : "configured",
-      } satisfies StatementIdentity,
-      edited: matches ? opinion.edited : undefined,
-      votes: matches ? opinion.votes : undefined,
-    };
-  });
-  const participantStatements = opinions.flatMap((opinion) =>
-    opinion.identity.kind !== "submitted" || setupIds.has(opinion.id)
-      ? []
-      : [
-          {
-            id: opinion.id,
-            content: opinion.text,
-            identity: opinion.identity,
-            edited: opinion.edited,
-            votes: opinion.votes,
-          },
-        ],
-  );
-  return [...participantStatements, ...configured];
 }
 
 export type PolisOutcome = "approved" | "rejected" | "divisive";

@@ -1,7 +1,7 @@
 # Flyway migrations
 
 `pnpm db:migrate` mounts this directory at `/flyway/sql`. Flyway executes
-versioned migrations in numeric order, including the fractional `V0120` phases.
+versioned migrations in numeric order, including the fractional `V0120` and `V0125` phases.
 Keep required `.sql.conf` sidecars beside their scripts.
 
 See [the coordinated upgrade runbook](COORDINATED_UPGRADE.md) for the backfill sequence,
@@ -29,10 +29,19 @@ choice reports and rankings also retain the identifiers they need. Project surve
 already accepted only choices. Drafts lose retired questions and write-in
 settings without losing their other content.
 
-The migration revokes hosted owner exports for activities with survey history
-and queues them for removal. A previously exported write-in may already have
+The migration marks tracked owner export objects for activities with survey
+history for removal. A previously exported write-in may already have
 been cleared from the database, so the cleanup cannot identify individual
 affected files from current answers. Owners can request a new choice-only
 export. Verify that export object cleanup drains after restart. Previously
 issued download links can work until expiry or object removal; downloaded
 files cannot be recalled.
+
+V0118.2 artifacts have no `conversation_export_object` row. The new API
+cannot sign them, and the cleanup queue cannot discover them through that
+table. Before cutover, inventory both `exports/conversations/native/` and
+`exports/conversations/v2/`, verify private access and actual bucket expiration
+(including noncurrent versions) against `EXPORT_CONVOS_EXPIRY_DAYS`, and
+verify expiry of outstanding signed links. Resolve missing lifecycle coverage
+before relying on expiration. Check replacement downloads after cutover;
+recent completed requests still count toward `EXPORT_CONVOS_COOLDOWN_SECONDS`.

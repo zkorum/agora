@@ -29,11 +29,13 @@
   let {
     fields,
     onsave,
+    oneditingchange,
     disabled = false,
     dir = "ltr",
   }: {
     fields: Readonly<GatheringResponseFormat>;
     onsave: (format: GatheringResponseFormat) => boolean;
+    oneditingchange?: (editing: boolean) => void;
     disabled?: boolean;
     dir?: "ltr" | "rtl";
   } = $props();
@@ -69,6 +71,7 @@
     openingFields = JSON.stringify(editableFields);
     attemptedSave = false;
     saveFailed = false;
+    oneditingchange?.(true);
     open = true;
   }
   async function add() {
@@ -156,6 +159,7 @@
   closeLabel={m.workspace_dialog_close()}
   contentProps={{
     onCloseAutoFocus: (event: Event) => {
+      oneditingchange?.(false);
       if (opener?.isConnected && !disabled) {
         event.preventDefault();
         opener.focus({ preventScroll: true });
@@ -286,10 +290,9 @@
         >{m.authoring_action_failed()}</p
       >{/if}
   </form>
-  {#snippet footer()}<Button
-      variant="solid"
-      {disabled}
-      type="submit"
-      form={formId}>{m.gathering_format_save()}</Button
-    >{/snippet}
+  {#snippet footer()}
+    <Button variant="solid" {disabled} type="submit" form={formId}
+      >{m.authoring_done()}</Button
+    >
+  {/snippet}
 </EditorDialog>

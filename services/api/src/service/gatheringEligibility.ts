@@ -90,6 +90,31 @@ export function gatheringProjectCapabilityCondition({
     );
 }
 
+/** Selection belongs to this round, even after its independent copy was withdrawn. */
+export async function selectedForAmendment({
+    tx,
+    conversationId,
+    userId,
+}: {
+    tx: ReplicaDatabase;
+    conversationId: number;
+    userId: string;
+}) {
+    const rows = await tx
+        .select({ id: gatheringResponseTable.id })
+        .from(gatheringResponseTable)
+        .where(
+            and(
+                eq(gatheringResponseTable.conversationId, conversationId),
+                eq(gatheringResponseTable.authorId, userId),
+                isNotNull(gatheringResponseTable.baselineContentId),
+                isNull(gatheringResponseTable.accountHiddenAt),
+            ),
+        )
+        .limit(1);
+    return rows.length > 0;
+}
+
 /** Shared by response readers and display counts; never treat detached authors as public content. */
 export function gatheringResponseEligibility(db: ReplicaDatabase) {
     return and(

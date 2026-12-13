@@ -1,0 +1,652 @@
+<script lang="ts">
+  import {
+    createQuery,
+    skipToken,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
+  import { onDestroy, tick, untrack } from "svelte";
+
+  import {
+    readSessionForLogin,
+    refreshActiveSession,
+  } from "#lib/api/active-session.js";
+  import { isUncertainWrite } from "#lib/api/api-request-error.js";
+  import {
+    postApiV1ConversationParticipantOnboardingConsentRead,
+    postApiV1ConversationParticipantOnboardingConsentSave,
+  } from "#lib/api/generated/sdk.gen.js";
+  import {
+    type ParticipationEntry,
+    type ParticipationResult,
+    type ParticipationStatus,
+    participationStatusOptions,
+  } from "#lib/api/participation-onboarding.js";
+  import { phonePolicyOptions } from "#lib/api/phone-sign-in.js";
+  import { readUncachedOutcome } from "#lib/api/safe-read-retry.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
+  import { afterNavigate } from "$app/navigation";
+  import ParticipantEmailUpdateActions from "$ui/agora/participant-email-update-actions.svelte";
+  import { emailUpdateDescription } from "$ui/agora/participant-email-update-description.js";
+  import { signInEntry } from "$ui/agora/sign-in-entry.js";
+  import Button from "$ui/shared/button.svelte";
+  import Dialog from "$ui/shared/dialog.svelte";
+  import Spinner from "$ui/shared/spinner.svelte";
+  import { dismissToast, showSuccessToast } from "$ui/shared/toast.js";
+
+  import AccountCredentialForm from "./account-credential-form.svelte";
+  import LiveParticipationSurvey from "./live-participation-survey.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
+  import SignInDialog from "./sign-in-dialog.svelte";
+
+  let {
+    conversationSlugId,
+    continuationHref,
+    locale,
+    viewerId,
+    isClosed,
+    onBlocked,
+  }: {
+    conversationSlugId: string;
+    continuationHref?: string;
+    locale: Locale;
+    viewerId: string | undefined;
+    isClosed: boolean;
+    onBlocked: () => void;
+  } = $props();
+
+  type Step = Extract<
+    ParticipationStatus,
+    { status: "onboarding_required" }
+  >["nextStep"];
+  type ConsentScope = Extract<Step, { kind: "email_updates" }>["scope"];
+  interface Visit {
+    opener: HTMLElement;
+    initialViewerId: string | undefined;
+    viewerId: string | undefined;
+    controller: AbortController;
+    settle?: (result: ParticipationResult) => void;
+    focusFallback?: () => HTMLElement | null;
+  }
+  const session = getProjectManagementSession();
+  const loginLabel = $derived(signInEntry(session.isGuest).label);
+  const cache = useQueryClient();
+  let visit = $state.raw<Visit>();
+  let status = $state.raw<ParticipationStatus>();
+  let working = $state(false);
+  let slowCheck = $state(false);
+  let showLogin = $state(false);
+  let confirmingGuest = $state(false);
+  let authenticatedUserId = $state<string>();
+  const readyToastId = $props.id();
+  let failed = $state(false);
+  let uncertainConsent = $state.raw<{
+    scope: ConsentScope;
+    enabled: boolean;
+  }>();
+  let step = $derived(
+    status?.status === "onboarding_required" ? status.nextStep : undefined,
+  );
+  const consent = $derived(
+    !isClosed && !failed && step?.kind === "email_updates" ? step : undefined,
+  );
+  const title = $derived.by(() => {
+    if (step?.kind === "email_updates")
+      return m.participant_email_updates_title();
+    if (step?.kind === "account" && step.purpose === "login") return loginLabel;
+    if (step && "purpose" in step) return m.participant_verification_title();
+    return m.participant_survey_welcome_title();
+  });
+  const owned = $derived(
+    visit !== undefined &&
+      (showLogin
+        ? authenticatedUserId === undefined || authenticatedUserId === viewerId
+        : confirmingGuest || visit.viewerId === viewerId),
+  );
+  const phonePolicy = createQuery(() =>
+    step?.kind === "identity" &&
+    step.purpose === "credential" &&
+    owned &&
+    session.client
+      ? phonePolicyOptions({ client: session.client })
+      : { queryKey: ["participation-phone-policy"], queryFn: skipToken },
+  );
+  const dir = $derived(getTextDirection());
+  let wasClosed = false;
+  let observedViewer: string | undefined;
+
+  function isCurrent(current: Visit) {
+    return visit === current && current.viewerId === viewerId;
+  }
+
+  function reset(result: ParticipationResult = { kind: "interrupted" }) {
+    visit?.settle?.(result);
+    visit?.controller.abort();
+    visit = undefined;
+    working = false;
+    slowCheck = false;
+    showLogin = false;
+    confirmingGuest = false;
+    authenticatedUserId = undefined;
+    status = undefined;
+    failed = false;
+    uncertainConsent = undefined;
+  }
+  onDestroy(() => {
+    dismissToast(readyToastId);
+    reset();
+  });
+  afterNavigate(({ from, to }) => {
+    if (from && from.url.href !== to?.url.href) {
+      dismissToast(readyToastId);
+      reset();
+    }
+  });
+
+  function observeViewer() {
+    if (viewerId !== observedViewer) {
+      observedViewer = viewerId;
+      dismissToast(readyToastId);
+    }
+    if (visit && !owned) reset();
+  }
+  $effect(observeViewer);
+
+  function observeClosure() {
+    const closed = isClosed;
+    if (closed) {
+      dismissToast(readyToastId);
+      // Reopening must not revive an initial click whose check was in flight.
+      untrack(() => {
+        if (visit && !status && !showLogin) reset();
+      });
+    }
+    if (!closed && wasClosed) {
+      untrack(() => {
+        if (visit && !showLogin) void check(visit);
+      });
+    }
+    wasClosed = closed;
+  }
+  $effect(observeClosure);
+
+  function releasePrivateReads() {
+    const identity = viewerId;
+    const slug = conversationSlugId;
+    return () => {
+      for (const key of ["participation-status", "participation-survey"]) {
+        cache.removeQueries({ queryKey: [key, slug, identity] });
+      }
+    };
+  }
+  $effect(releasePrivateReads);
+
+  async function close(
+    result?: Exclude<ParticipationResult, { kind: "ready" }>,
+  ) {
+    const opener = visit?.opener;
+    const focusFallback = visit?.focusFallback;
+    const currentViewer = viewerId;
+    // Login or the first guest answer can change the writer before a later
+    // step is cancelled. Return the confirmed owner so the editor keeps its
+    // draft. An unrelated session change still interrupts the visit.
+    const changedOwner =
+      visit && isCurrent(visit) && visit.initialViewerId !== viewerId;
+    reset(
+      result ?? (changedOwner ? { kind: "returned", viewerId } : undefined),
+    );
+    await tick();
+    // A nested editor releases its busy state only after its admission
+    // promise settles. Give it a render before focusing the submit button.
+    if (opener?.matches(":disabled"))
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+    if (viewerId !== currentViewer || visit) return;
+    if (opener?.isConnected && !opener.closest("[hidden]"))
+      opener.focus({ preventScroll: true });
+    if (document.activeElement === document.body)
+      focusFallback?.()?.focus({ preventScroll: true });
+  }
+
+  function present(next: ParticipationStatus) {
+    status = next;
+    if (next.status === "ready") {
+      if (!isClosed)
+        showSuccessToast({
+          id: readyToastId,
+          message: m.participant_onboarding_ready_notice(),
+        });
+      // Only a check that was already ready on the original click can permit
+      // a write. Completing onboarding always requires a second click.
+      void close({ kind: "returned", viewerId, completed: true });
+    } else if (next.status === "blocked") {
+      onBlocked();
+    } else if (
+      next.nextStep.kind === "account" &&
+      next.nextStep.purpose === "login" &&
+      !continuationHref
+    ) {
+      beginLogin();
+    }
+  }
+
+  async function check(current: Visit, initial?: { onpresent?: () => void }) {
+    const client = session.client;
+    if (!client || !isCurrent(current) || working) return;
+    working = true;
+    failed = false;
+    const timer = window.setTimeout(() => {
+      // An active editor shows its own busy state until it yields to a dialog.
+      if (!initial?.onpresent && isCurrent(current)) slowCheck = true;
+    }, 250);
+    try {
+      const active = await readSessionForLogin({ client, queryClient: cache });
+      if (!isCurrent(current)) return;
+      const confirmedId =
+        active.kind === "signed-in" || active.kind === "guest"
+          ? active.userId
+          : undefined;
+      if (confirmedId !== current.viewerId) {
+        await close();
+        return;
+      }
+      const next = await cache.query(
+        participationStatusOptions({
+          client,
+          conversationSlugId,
+          locale,
+          viewerId: current.viewerId,
+        }),
+      );
+      if (!isCurrent(current)) return;
+      if (initial && next.status === "ready" && !isClosed) {
+        reset({ kind: "ready", viewerId });
+        return;
+      }
+      if (isClosed) {
+        await close();
+        return;
+      }
+      initial?.onpresent?.();
+      present(next);
+    } catch (error) {
+      if (isCurrent(current)) {
+        initial?.onpresent?.();
+        session.reportSessionError(error);
+        failed = true;
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (isCurrent(current)) {
+        working = false;
+        slowCheck = false;
+      }
+    }
+  }
+
+  export const requestParticipation: ParticipationEntry["requestParticipation"] =
+    async ({ opener, focusFallback, onpresent }) =>
+      new Promise<ParticipationResult>((settle) => {
+        if (!session.client || isClosed || visit) {
+          settle({ kind: "interrupted" });
+          return;
+        }
+        const current = {
+          opener,
+          initialViewerId: viewerId,
+          viewerId,
+          controller: new AbortController(),
+          settle,
+          focusFallback,
+        };
+        dismissToast(readyToastId);
+        visit = current;
+        void check(current, { onpresent });
+      });
+
+  export const showParticipationRejection: ParticipationEntry["showParticipationRejection"] =
+    ({ status: rejection, opener }) => {
+      reset();
+      dismissToast(readyToastId);
+      visit = {
+        opener,
+        initialViewerId: viewerId,
+        viewerId,
+        controller: new AbortController(),
+      };
+      present(rejection);
+    };
+
+  function beginLogin() {
+    showLogin = true;
+  }
+
+  async function finishLogin() {
+    if (!showLogin || !visit) return;
+    const userId = authenticatedUserId;
+    if (!userId || userId !== session.userId) {
+      await close();
+      return;
+    }
+    const previous = visit;
+    // The shared session updates before the workspace's participant reader.
+    await tick();
+    if (visit !== previous || userId !== viewerId) {
+      if (visit === previous) await close();
+      return;
+    }
+    visit = { ...previous, viewerId: userId };
+    // The completed login step must not remount its dialog while the fresh
+    // status is loading; it would compete with the original action for focus.
+    status = undefined;
+    showLogin = false;
+    authenticatedUserId = undefined;
+    await check(visit);
+  }
+
+  async function recoverConsent() {
+    const current = visit;
+    const choice = uncertainConsent;
+    const client = session.client;
+    if (!current || !choice || !client || !isCurrent(current) || working)
+      return;
+    failed = false;
+    working = true;
+    const { signal } = current.controller;
+    try {
+      const result = await readUncachedOutcome({
+        signal,
+        read: async () => {
+          const { data } =
+            await postApiV1ConversationParticipantOnboardingConsentRead({
+              client,
+              body: { conversationSlugId },
+              signal,
+              cache: "no-store",
+              throwOnError: true,
+            });
+          return data;
+        },
+      });
+      if (!isCurrent(current)) return;
+      if (
+        result.state === (choice.enabled ? "enabled" : "disabled") &&
+        result.scope === choice.scope
+      ) {
+        uncertainConsent = undefined;
+        working = false;
+        await check(current);
+      }
+    } catch (error) {
+      if (isCurrent(current)) session.reportSessionError(error);
+    } finally {
+      if (isCurrent(current)) working = false;
+    }
+  }
+
+  async function saveConsent({
+    scope,
+    enabled,
+  }: {
+    scope: ConsentScope;
+    enabled: boolean;
+  }) {
+    const current = visit;
+    const client = session.client;
+    if (
+      !current ||
+      !client ||
+      !isCurrent(current) ||
+      working ||
+      uncertainConsent ||
+      isClosed
+    )
+      return;
+    working = true;
+    failed = false;
+    try {
+      const { data } =
+        await postApiV1ConversationParticipantOnboardingConsentSave({
+          client,
+          body: { conversationSlugId, scope, enabled },
+          signal: current.controller.signal,
+          throwOnError: true,
+        });
+      if (!isCurrent(current)) return;
+      present(data.participationStatus);
+      if (
+        !data.saved &&
+        data.participationStatus.status === "onboarding_required" &&
+        data.participationStatus.nextStep.kind === "email_updates" &&
+        data.participationStatus.nextStep.scope === scope
+      )
+        failed = true;
+    } catch (error) {
+      if (isCurrent(current)) {
+        session.reportSessionError(error);
+        if (isUncertainWrite(error)) uncertainConsent = { scope, enabled };
+        else failed = true;
+      }
+    } finally {
+      if (isCurrent(current)) working = false;
+    }
+    if (uncertainConsent && isCurrent(current)) await recoverConsent();
+  }
+
+  async function confirmSurveyViewer(
+    current: Visit,
+  ): Promise<Visit | undefined> {
+    if (!isCurrent(current)) return undefined;
+    const client = session.client;
+    if (current.viewerId !== undefined || !client) return current;
+    // Saving the first guest answer can create the device's guest identity.
+    confirmingGuest = true;
+    try {
+      const confirmed = await refreshActiveSession({
+        client,
+        queryClient: cache,
+      });
+      await tick();
+      if (visit !== current) return undefined;
+      if (confirmed.kind === "guest" && confirmed.userId === viewerId) {
+        visit = { ...current, viewerId: confirmed.userId };
+        return visit;
+      }
+      failed = true;
+    } catch (error) {
+      if (visit === current) {
+        session.reportSessionError(error);
+        failed = true;
+      }
+    } finally {
+      if (visit === current || visit?.controller === current.controller)
+        confirmingGuest = false;
+    }
+    return undefined;
+  }
+
+  async function surveySaved({
+    current,
+    saved,
+    next,
+  }: {
+    current: Visit;
+    saved: boolean;
+    next: ParticipationStatus;
+  }) {
+    const reader = saved ? await confirmSurveyViewer(current) : current;
+    if (reader && isCurrent(reader)) present(next);
+  }
+
+  async function surveyRecovered(current: Visit) {
+    const reader = await confirmSurveyViewer(current);
+    if (reader) await check(reader);
+  }
+</script>
+
+<div role="status" class="pointer-events-none fixed inset-x-4 bottom-6 z-110">
+  {#if slowCheck && !status && owned && !isClosed}
+    <p
+      class="
+        mx-auto flex w-fit items-center gap-2 rounded-lg bg-sky-white px-4 py-3
+        text-sm text-ink-dark shadow-md
+      "
+    >
+      <Spinner />
+      {m.auth_session_checking()}
+    </p>
+  {/if}
+</div>
+
+{#if visit && owned && showLogin && session.client}
+  <SignInDialog
+    client={session.client}
+    opener={visit.opener}
+    returnTo="current"
+    activeUserId={session.userId}
+    onverifyingchange={() => {
+      // The dialog also owns retries while reconciling a lost signup reply.
+    }}
+    onerror={session.reportSessionError}
+    onauthenticated={({ userId }: { userId: string }) => {
+      authenticatedUserId = userId;
+    }}
+    onclose={() => void finishLogin()}
+  />
+{:else if visit && owned && (status !== undefined || failed)}
+  {@const current = visit}
+  {#snippet emailUpdateActions()}
+    {#if consent}
+      {@const scope = consent.scope}
+      {#key scope}
+        <ParticipantEmailUpdateActions
+          disabled={working}
+          onchoose={(enabled: boolean) => void saveConsent({ scope, enabled })}
+        />
+      {/key}
+    {/if}
+  {/snippet}
+  {#snippet body()}
+    <div class="grid gap-3">
+      {#if isClosed || status?.status === "blocked"}
+        <p role="status">{m.moderation_submissions_closed()}</p>
+        {#if !isClosed && !failed}
+          <Button
+            variant="neutral"
+            disabled={working}
+            onclick={() => void check(current)}>{m.auth_retry()}</Button
+          >
+        {/if}
+      {/if}
+      {#if step?.kind === "survey" && session.client}
+        <LiveParticipationSurvey
+          client={session.client}
+          {conversationSlugId}
+          {locale}
+          {viewerId}
+          disabled={isClosed || working || failed}
+          resolution={step.routeResolution}
+          onstatus={(result: {
+            saved: boolean;
+            participationStatus: ParticipationStatus;
+          }) =>
+            surveySaved({
+              current,
+              saved: result.saved,
+              next: result.participationStatus,
+            })}
+          onrecheck={() => check(current)}
+          onrecovered={() => surveyRecovered(current)}
+        />
+      {/if}
+      {#if !isClosed && failed}
+        <p role="status">{m.participant_conversation_load_error()}</p>
+        <Button
+          variant="neutral"
+          disabled={working}
+          onclick={() => void check(current)}>{m.auth_retry()}</Button
+        >
+      {:else if consent && uncertainConsent}
+        <p role="status">{m.settings_change_unconfirmed()}</p>
+        <Button
+          variant="neutral"
+          disabled={working}
+          onclick={() => void recoverConsent()}>{m.org_check_again()}</Button
+        >
+      {:else if !isClosed && step && "purpose" in step && continuationHref}
+        <Button
+          variant="solid"
+          target="_blank"
+          rel="noopener noreferrer"
+          href={step.purpose === "login"
+            ? `${continuationHref}?login=1`
+            : continuationHref}
+        >
+          {step.purpose === "login" ? loginLabel : m.embed_open()} ↗
+        </Button>
+      {:else if !isClosed && step && "purpose" in step && step.purpose === "login"}
+        {#if step.kind === "identity"}
+          <p>{m.project_workspace_strong_help()}</p>
+        {/if}
+        <Button variant="solid" onclick={beginLogin}>{loginLabel}</Button>
+      {:else if !isClosed && step && "purpose" in step && session.userId && session.client}
+        {@const userId = session.userId}
+        {@const method = step.kind === "identity" ? "phone" : "email"}
+        {#if method === "email" || phonePolicy.data?.mode === "enabled"}
+          <AccountCredentialForm
+            account={{
+              userId,
+              settingsClient: session.client,
+            }}
+            {method}
+            countries={phonePolicy.data?.mode === "enabled"
+              ? phonePolicy.data.countryPolicy.registrationCountries
+              : []}
+            {dir}
+            onreturn={(fromCode) => {
+              if (!fromCode) void close();
+            }}
+            onattached={() => void check(current)}
+          />
+        {:else if phonePolicy.isError}
+          <Button variant="neutral" onclick={() => void phonePolicy.refetch()}
+            >{m.auth_retry()}</Button
+          >
+        {:else}
+          <p role="status"
+            >{phonePolicy.isPending
+              ? m.participant_conversation_loading()
+              : m.auth_login_unavailable()}</p
+          >
+        {/if}
+      {/if}
+    </div>
+  {/snippet}
+  <Dialog
+    open
+    variant={consent ? "survey" : "participant-action"}
+    headingRole="compact"
+    {title}
+    description={consent ? emailUpdateDescription(consent.scope) : undefined}
+    children={consent && !uncertainConsent ? undefined : body}
+    footer={consent && !uncertainConsent ? emailUpdateActions : undefined}
+    closeLabel={m.workspace_dialog_close()}
+    {dir}
+    closeDisabled={working}
+    rootProps={{
+      onOpenChange: (open) => {
+        if (!open && !working) void close();
+      },
+    }}
+    contentProps={{
+      onCloseAutoFocus: (event: Event) => {
+        event.preventDefault();
+      },
+      escapeKeydownBehavior: working ? "ignore" : "close",
+      interactOutsideBehavior: working ? "ignore" : "close",
+    }}
+  />
+{/if}

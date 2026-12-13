@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
-  import type { MockVerificationMethod } from "$logic/agora/participant-verification.js";
+  import type { PracticeVerificationMethod } from "$logic/agora/participant-verification.js";
   import type { parseSignInPhone } from "$logic/agora/sign-in-phone.js";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -15,16 +15,16 @@
     onverified,
   }: {
     id: string;
-    methods: readonly MockVerificationMethod[];
+    methods: readonly PracticeVerificationMethod[];
     selection:
       | {
-          method: MockVerificationMethod;
+          method: PracticeVerificationMethod;
           step: "contact" | "code";
         }
       | undefined;
     onrequestcode: () => void;
-    onchoose: (method: MockVerificationMethod) => void;
-    onverified: (method: MockVerificationMethod) => void;
+    onchoose: (method: PracticeVerificationMethod) => void;
+    onverified: (method: PracticeVerificationMethod) => void;
   } = $props();
 
   const contactPlaceholders = {

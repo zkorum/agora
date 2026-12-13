@@ -7,10 +7,10 @@ import {
 } from "fastify-type-provider-zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-    registerDiscoveryIndexingRoutes,
+    discoveryIndexingRoutes,
     type ConversationIndexingRequest,
     type ProjectIndexingRequest,
-} from "./discoveryIndexingRoutes.js";
+} from "@/controller/discoveryIndexing.js";
 
 describe("discovery indexing routes", () => {
     let server: FastifyInstance;
@@ -37,9 +37,8 @@ describe("discovery indexing routes", () => {
             },
             transform: jsonSchemaTransform,
         });
-        registerDiscoveryIndexingRoutes({
-            server,
-            apiVersion: "v1",
+        server.register(discoveryIndexingRoutes, {
+            prefix: "/api/v1",
             isConversationIndexable: isIndexable,
             isProjectIndexable,
         });

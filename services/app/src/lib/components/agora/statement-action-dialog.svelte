@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { StatementActionResult } from "#lib/api/mapping-moderation.js";
   import * as m from "#lib/paraglide/messages.js";
   import LinkedStatementOrigin from "$ui/agora/linked-statement-origin.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -12,7 +13,7 @@
   import EditorDialog from "./editor-dialog.svelte";
   import type { OpinionMove } from "./opinion-moderation.js";
 
-  type Result = boolean | Promise<boolean>;
+  type Result = StatementActionResult | Promise<StatementActionResult>;
   type StatementAction =
     | { kind: "delete"; linked: boolean; onconfirm: (() => Result) | undefined }
     | {
@@ -59,26 +60,31 @@
   let open = $state(true);
   let saving = $state(false);
   let failed = $state(false);
+  let recovery = $state.raw<Extract<StatementActionResult, object>>();
   let reason = $state<ModerationReason>();
   let explanation = $state("");
 
   async function confirm() {
-    if (!open || saving || !action.onconfirm) return;
+    if (!open || saving || (!action.onconfirm && !recovery)) return;
     saving = true;
     failed = false;
     try {
-      let saved: boolean;
-      if (action.kind === "moderate") {
-        if (!reason) return;
+      let saved: StatementActionResult;
+      if (recovery) {
+        saved = await recovery.check();
+      } else if (action.kind === "moderate") {
+        if (!reason || !action.onconfirm) return;
         saved = await action.onconfirm({
           reason,
           explanation: explanation.trim(),
         });
       } else {
+        if (!action.onconfirm) return;
         saved = await action.onconfirm();
       }
-      if (saved) open = false;
-      else failed = true;
+      recovery = typeof saved === "object" ? saved : undefined;
+      if (saved === true) open = false;
+      else if (!recovery) failed = true;
     } catch {
       failed = true;
     } finally {
@@ -129,7 +135,7 @@
         placeholder={m.opinion_feed_reason()}
         items={action.reasons}
         value={reason}
-        disabled={saving}
+        disabled={saving || !!recovery}
         onValueChange={(value: ModerationReason | undefined) => {
           reason = value;
         }}
@@ -137,12 +143,13 @@
       <Field
         label={m.opinion_feed_explanation()}
         multiline
-        readonly={saving}
+        readonly={saving || !!recovery}
         bind:value={explanation}
         textareaProps={{ maxlength: MAX_LENGTH_BODY }}
       />
     {/if}
     {#if failed}<p role="alert">{m.authoring_action_failed()}</p>{/if}
+    {#if recovery}<p role="status">{m.org_handle_uncertain()}</p>{/if}
   </div>
   {#snippet footer(requestCancel)}
     <Button variant="neutral" disabled={saving} onclick={requestCancel}
@@ -151,8 +158,12 @@
     <Button
       variant={action.kind === "delete" ? "danger" : "solid"}
       loading={saving}
-      disabled={!action.onconfirm || (action.kind === "moderate" && !reason)}
-      onclick={confirm}>{labels[action.kind].confirm()}</Button
+      disabled={!recovery &&
+        (!action.onconfirm || (action.kind === "moderate" && !reason))}
+      onclick={confirm}
+      >{recovery
+        ? m.project_create_check_again()
+        : labels[action.kind].confirm()}</Button
     >
   {/snippet}
 </EditorDialog>

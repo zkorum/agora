@@ -12,7 +12,6 @@ interface CommentActionTranslations {
   report: string;
   delete: string;
   moderate: string;
-  userReports: string;
   share: string;
 }
 
@@ -22,7 +21,6 @@ interface CommentActionTranslations {
 interface CommentActionsParams {
   deleteCommentCallback: () => void | Promise<void>;
   reportCommentCallback: () => void;
-  openUserReportsCallback: () => void | Promise<void>;
   moderateCommentCallback: () => void | Promise<void>;
   shareOpinionCallback: () => void | Promise<void>;
   translations: CommentActionTranslations;
@@ -37,7 +35,6 @@ interface CommentActionsParams {
 export function getCommentActions({
   deleteCommentCallback,
   reportCommentCallback,
-  openUserReportsCallback,
   moderateCommentCallback,
   shareOpinionCallback,
   translations,
@@ -73,19 +70,9 @@ export function getCommentActions({
         !context.isEmbeddedMode,
     },
     {
-      id: "userReports",
-      label: translations.userReports,
-      icon: "mdi-account-alert",
-      handler: openUserReportsCallback,
-      isVisible: (context: ContentActionContext) =>
-        context.targetType === "comment" &&
-        (context.isSiteModerator || management.canModerate) &&
-        !context.isEmbeddedMode,
-    },
-    {
       id: "report",
       label: translations.report,
-      icon: "mdi-flag",
+      icon: "mdi-flag-outline",
       handler: reportCommentCallback,
       isVisible: () => true,
     },

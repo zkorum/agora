@@ -16,7 +16,7 @@ import {
     projectAttributionTranslations,
 } from "@/shared/branding/projectAttributionTranslations.js";
 
-export const EMAIL_TEMPLATE_VERSION = "vue-email-v1";
+export const EMAIL_TEMPLATE_VERSION = "subscription-email-v2";
 
 interface FixedCopy {
     test: string;
@@ -273,10 +273,12 @@ export async function renderConversationEmail(
     );
     const actions: { label: string; url: string }[] = [];
     if (params.variant === "participant") {
-        actions.push({
-            label: copy.unsubscribeConversations,
-            url: textUrl(params.actions.conversationUnsubscribeUrl),
-        });
+        if (conversations.length > 0) {
+            actions.push({
+                label: copy.unsubscribeConversations,
+                url: textUrl(params.actions.conversationUnsubscribeUrl),
+            });
+        }
         if (params.actions.projectUnsubscribeUrl !== undefined) {
             actions.push({
                 label: copy.unsubscribeProject,
@@ -366,7 +368,8 @@ export async function renderConversationEmail(
                   ];
         })
         .join("\n");
-    const text = `${branding.name}${view.branding.projectUrl === undefined ? "" : `: ${view.branding.projectUrl}`}\n\n${marker === undefined ? "" : `${marker}\n\n`}${bodyPlainText.trim()}${attributionText === "" ? "" : `\n\n${attributionText}`}\n\n${copy.conversations}\n${conversationText}\n\n${explanation === undefined ? "" : `${explanation} `}${copy.reply}${actionText}\n\n${poweredByAgoraTranslations[language]} Agora: ${AGORA_WEBSITE_URL}`;
+    const links = conversationText ? `\n\n${copy.conversations}\n${conversationText}` : "";
+    const text = `${branding.name}${view.branding.projectUrl === undefined ? "" : `: ${view.branding.projectUrl}`}\n\n${marker === undefined ? "" : `${marker}\n\n`}${bodyPlainText.trim()}${attributionText === "" ? "" : `\n\n${attributionText}`}${links}\n\n${explanation === undefined ? "" : `${explanation} `}${copy.reply}${actionText}\n\n${poweredByAgoraTranslations[language]} Agora: ${AGORA_WEBSITE_URL}`;
     return {
         subject: marker === undefined ? displaySubject : `[TEST] ${subject}`,
         html,

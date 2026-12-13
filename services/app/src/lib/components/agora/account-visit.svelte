@@ -1,0 +1,45 @@
+<script lang="ts">
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { onMount } from "svelte";
+
+  import { postApiV1ParticipantHistoryRecord } from "#lib/api/generated/sdk.gen.js";
+  import type { PostApiV1ParticipantHistoryRecordData } from "#lib/api/generated/types.gen.js";
+  import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
+
+  import { getProjectManagementSession } from "./project-management-session.js";
+  let { target }: { target: PostApiV1ParticipantHistoryRecordData["body"] } =
+    $props();
+  const session = getProjectManagementSession();
+  const workspace = getWorkspaceProjects();
+  const cache = useQueryClient();
+  async function record() {
+    const { userId, client } = session;
+    if (
+      !client ||
+      !userId ||
+      !workspace.participationHistory.claimAccountVisit()
+    )
+      return;
+    try {
+      const { data } = await postApiV1ParticipantHistoryRecord({
+        client,
+        body: target,
+        throwOnError: true,
+      });
+      if (!data.confirmed || session.userId !== userId) return;
+      await cache.invalidateQueries({
+        queryKey: ["participant-history", userId],
+      });
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("participant-history");
+        channel.postMessage("refresh");
+        channel.close();
+      }
+    } catch {
+      // Recording is best effort. Never replay a visit after navigation.
+    }
+  }
+  onMount(() => {
+    void record();
+  });
+</script>

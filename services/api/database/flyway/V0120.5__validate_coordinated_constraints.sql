@@ -53,8 +53,6 @@ ALTER TABLE "conversation" VALIDATE CONSTRAINT "conversation_participation_mode_
 --> statement-breakpoint
 ALTER TABLE "conversation" VALIDATE CONSTRAINT "conversation_deletion_intent_check";
 --> statement-breakpoint
-ALTER TABLE "email" VALIDATE CONSTRAINT "email_recovery_reservation_check";
---> statement-breakpoint
 ALTER TABLE "opinion_group_user" VALIDATE CONSTRAINT "opinion_group_user_identity_check";
 --> statement-breakpoint
 ALTER TABLE "opinion" VALIDATE CONSTRAINT "opinion_source_owner_check";
@@ -63,13 +61,7 @@ ALTER TABLE "opinion" VALIDATE CONSTRAINT "opinion_vote_notification_high_water_
 --> statement-breakpoint
 ALTER TABLE "opinion" VALIDATE CONSTRAINT "opinion_deletion_intent_check";
 --> statement-breakpoint
-ALTER TABLE "organization" VALIDATE CONSTRAINT "organization_account_retirement_check";
---> statement-breakpoint
-ALTER TABLE "phone" VALIDATE CONSTRAINT "phone_recovery_reservation_check";
---> statement-breakpoint
 ALTER TABLE "project_contact" VALIDATE CONSTRAINT "project_contact_identity_or_email_check";
---> statement-breakpoint
-ALTER TABLE "project" VALIDATE CONSTRAINT "project_account_retirement_check";
 --> statement-breakpoint
 ALTER TABLE "ranking_conversation_stats_item" VALIDATE CONSTRAINT "ranking_stats_item_redacted_source_check";
 --> statement-breakpoint
@@ -97,13 +89,9 @@ ALTER TABLE "survey_aggregate_snapshot" VALIDATE CONSTRAINT "survey_aggregate_sn
 --> statement-breakpoint
 ALTER TABLE "user" VALIDATE CONSTRAINT "user_contribution_revision_check";
 --> statement-breakpoint
-ALTER TABLE "user" VALIDATE CONSTRAINT "user_recovery_lifecycle_check";
---> statement-breakpoint
 ALTER TABLE "user" VALIDATE CONSTRAINT "user_deletion_reason_check";
 --> statement-breakpoint
 ALTER TABLE "vote" VALIDATE CONSTRAINT "vote_inactive_intent_check";
---> statement-breakpoint
-ALTER TABLE "zk_passport" VALIDATE CONSTRAINT "zk_passport_recovery_reservation_check";
 --> statement-breakpoint
 ALTER TABLE "content_translation_work" VALIDATE CONSTRAINT "content_translation_work_source_check";
 --> statement-breakpoint

@@ -1,0 +1,293 @@
+<script lang="ts">
+  import {
+    createInfiniteQuery,
+    type InfiniteData,
+  } from "@tanstack/svelte-query";
+  import type { Snippet } from "svelte";
+
+  import { hasHttpStatus } from "#lib/api/api-request-error.js";
+  import { apiLanguageHeaders } from "#lib/api/create-api-client.js";
+  import type { Client } from "#lib/api/generated/client/index.js";
+  import { postApiV1ConversationParticipantFeedback } from "#lib/api/generated/sdk.gen.js";
+  import type { PostApiV1ConversationParticipantFeedbackResponse as FeedbackPage } from "#lib/api/generated/types.gen.js";
+  import type { MappingOpinion } from "#lib/api/mapping-vote.js";
+  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    isTransientReadFailure,
+    safeReadRetry,
+  } from "#lib/api/safe-read-retry.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import type { Locale } from "#lib/paraglide/runtime.js";
+  import {
+    type GatheringResponseFormat,
+    getGatheringResponseFields,
+  } from "$logic/agora/gathering-format.js";
+  import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
+  import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
+  import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
+  import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
+  import Button from "$ui/shared/button.svelte";
+  import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+
+  import AbuseMenu from "./abuse-menu.svelte";
+  import ContributionSubmissions from "./contribution-submissions.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
+  import StatementRemovalButton from "./statement-removal-button.svelte";
+
+  let {
+    view,
+    client,
+    viewerId,
+    conversationSlugId,
+    locale,
+    active = true,
+    closed = false,
+    entry,
+    allowStatements = false,
+    fields,
+    statement,
+  }: {
+    view: "mine" | "history";
+    client: Client | undefined;
+    viewerId: string | undefined;
+    conversationSlugId: string;
+    locale: Locale;
+    active?: boolean;
+    closed?: boolean;
+    entry?: ParticipationEntry;
+    allowStatements?: boolean;
+    fields?: Readonly<GatheringResponseFormat>;
+    statement?: Snippet<[MappingOpinion]>;
+  } = $props();
+
+  const session = getProjectManagementSession();
+  const query = createInfiniteQuery(() => {
+    const reader = client;
+    const slug = conversationSlugId;
+    const audience = view;
+    const language = locale;
+    return {
+      meta: statement
+        ? { participantMethodReportSlugId: conversationSlugId }
+        : undefined,
+      queryKey: [
+        "contribution-submissions",
+        viewerId,
+        slug,
+        audience,
+        language,
+      ],
+      enabled: active && !!reader && (audience === "history" || !!viewerId),
+      gcTime: 0,
+      // Private decisions have no public event. Keep checking after Load more,
+      // but let Retry take over after a failed read.
+      refetchInterval: ({ state }) =>
+        state.status === "success" ? 15_000 : false,
+      ...safeReadRetry,
+      initialPageParam: firstCursor(),
+      getNextPageParam: (page: FeedbackPage) => page.next,
+      queryFn: async ({ signal, pageParam, client: cache, queryKey }) => {
+        if (!reader) throw new Error("Missing reader");
+        try {
+          const { data } = await postApiV1ConversationParticipantFeedback({
+            client: reader,
+            headers: apiLanguageHeaders(language),
+            body: {
+              conversationSlugId: slug,
+              view: audience,
+              before: pageParam,
+            },
+            signal,
+            cache: "no-store",
+            throwOnError: true,
+          });
+          signal.throwIfAborted();
+          return data;
+        } catch (error) {
+          if (!signal.aborted) {
+            session.reportSessionError(error);
+            // A disconnected retry must not resurrect denied pages or cursors.
+            if ([401, 403, 404, 410].some((code) => hasHttpStatus(error, code)))
+              cache.setQueryData<InfiniteData<FeedbackPage>>(queryKey, {
+                pages: [],
+                pageParams: [],
+              });
+          }
+          throw error;
+        }
+      },
+    };
+  });
+  function firstCursor(): FeedbackPage["next"] {
+    return undefined;
+  }
+  function key(card: FeedbackPage["items"][number]) {
+    switch (card.kind) {
+      case "submission":
+        return card.receipt.submissionSlugId;
+      case "opinion":
+        return card.opinion.opinionSlugId;
+      case "prioritizationItem":
+        return card.itemSlugId;
+      case "gatheringResponse":
+        return card.responseSlugId;
+    }
+  }
+  const unavailable = $derived(
+    query.isError && !isTransientReadFailure(query.error),
+  );
+  const cards = $derived(
+    new Map(
+      unavailable
+        ? []
+        : query.data?.pages.flatMap((page) =>
+            page.items.map((card) => [key(card), card] as const),
+          ),
+    ),
+  );
+  const pending = $derived(
+    Array.from(cards.values()).flatMap((card) =>
+      card.kind === "submission" && card.receipt.status === "pending"
+        ? [card.receipt]
+        : [],
+    ),
+  );
+  export function opinion(slug: string) {
+    const card = cards.get(slug);
+    return card?.kind === "opinion" ? card.opinion : undefined;
+  }
+  async function refresh() {
+    await query.refetch();
+  }
+</script>
+
+<div
+  class={[
+    "grid min-w-0",
+    view === "mine" && !fields
+      ? `
+        gap-4
+        md:gap-6
+        compact-ballot:gap-2
+      `
+      : "gap-3",
+  ]}
+>
+  <!-- Pending rows lead every personal page. Keep one editor mounted even
+       when a decision removes its row while the author is typing. -->
+  {#if view === "mine" && viewerId && !unavailable}
+    {#key `${viewerId}:${conversationSlugId}`}
+      <ContributionSubmissions
+        {conversationSlugId}
+        {viewerId}
+        {entry}
+        {closed}
+        {allowStatements}
+        receipts={pending}
+        {refresh}
+      />
+    {/key}
+  {/if}
+  {#each cards as [slug, card] (slug)}
+    {#if card.kind === "opinion" && statement}
+      {@render statement(card.opinion)}
+    {:else if card.kind !== "opinion" && (card.kind !== "submission" || card.receipt.status === "rejected")}
+      <article
+        class="
+          grid min-w-0 gap-2 rounded-xl border border-sky-lighter bg-sky-white
+          p-4 wrap-anywhere
+        "
+      >
+        {#if card.kind === "submission"}
+          <strong>{m.submission_rejected()}</strong>
+          {#if card.receipt.body.kind !== "gatheringResponse"}
+            <RichTextDisplay
+              html={card.receipt.body.content}
+              presentation="statement"
+            />
+          {:else if fields}
+            <GatheringAnswerList
+              fields={getGatheringResponseFields({
+                responseFormat: fields,
+                answers: card.receipt.body.answers,
+              })}
+            />
+          {/if}
+          {#if card.receipt.rejectionReason}<p dir="auto"
+              >{card.receipt.rejectionReason}</p
+            >{/if}
+        {:else}
+          {#if card.reason !== null}<strong>{m.moderation_moderated()}</strong
+            >{/if}
+          {#if card.kind === "prioritizationItem"}
+            <AbuseMenu
+              target={{
+                kind: "prioritizationItem",
+                conversationSlugId,
+                itemSlugId: card.itemSlugId,
+                sourceVersion: card.sourceVersion,
+              }}
+              displayedText={card.content}
+            />
+            <PrioritizationItemContent content={card.content} lines={10} />
+            {#if card.canDelete && viewerId}
+              <StatementRemovalButton
+                body={{
+                  conversationSlugId,
+                  expectedViewerId: viewerId,
+                  sourceVersion: card.sourceVersion,
+                  target: {
+                    kind: "prioritizationItem",
+                    itemSlugId: card.itemSlugId,
+                  },
+                }}
+                content={card.content}
+              />
+            {/if}
+          {:else if fields}
+            <AbuseMenu
+              target={{
+                kind: "gatheringResponse",
+                conversationSlugId,
+                responseSlugId: card.responseSlugId,
+                sourceVersion: card.sourceVersion,
+              }}
+              displayedText={card.answers.map(({ value }) => value).join("\n")}
+            />
+            <GatheringAnswerList
+              fields={getGatheringResponseFields({
+                responseFormat: fields,
+                answers: card.answers,
+              })}
+            />
+          {/if}
+          {#if card.reason}<p dir="auto">{card.reason}</p>{/if}
+        {/if}
+      </article>
+    {/if}
+  {/each}
+  {#if query.isPending}
+    <ActivitySkeleton view={statement ? "statements" : "responses"} />
+  {:else if query.isError && (!query.isFetchNextPageError || !cards.size)}
+    <p role="status">{m.participant_conversation_load_error()}</p>
+    <Button variant="neutral" loading={query.isFetching} onclick={refresh}
+      >{m.auth_retry()}</Button
+    >
+  {:else if !cards.size}
+    <p role="status"
+      >{view === "mine"
+        ? m.polis_filter_empty_my_opinions()
+        : fields
+          ? m.submission_no_results()
+          : m.polis_filter_empty_moderated()}</p
+    >
+  {:else}
+    <InfiniteScroll
+      auto={false}
+      more={query.hasNextPage}
+      busy={query.isFetching}
+      failed={query.isFetchNextPageError}
+      loadMore={() => void query.fetchNextPage({ cancelRefetch: false })}
+    />
+  {/if}
+</div>

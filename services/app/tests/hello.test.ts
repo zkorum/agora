@@ -26,6 +26,8 @@ test("a hidden mobile header is immediately visible when tabbing into it", async
 }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await page.goto("/");
+  // SvelteKit mounts the route announcer after attaching the scroll handler.
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
   await page.evaluate(() => {
     window.scrollTo({ top: 600, behavior: "instant" });
   });
@@ -42,13 +44,13 @@ test("a hidden mobile header is immediately visible when tabbing into it", async
   ).toBe(0);
 });
 
-test("landing page renders hero", async ({ page }) => {
+test("the root shows the landing page and links to both audiences", async ({
+  page,
+}) => {
   await page.goto("/");
+  await expect(page).toHaveURL("/");
   await expect(page.getByText(messages.hero_tagline)).toBeVisible();
-});
-
-test("hero calls to action link to landing sections", async ({ page }) => {
-  await page.goto("/");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
   await expect(
     page.getByRole("link", { name: messages.hero_cta_primary }).first(),
   ).toHaveAttribute("href", "#facilitators");
@@ -101,14 +103,7 @@ test("landing mobile drawer traps focus, restores it and closes at desktop width
   await expect(trigger).toBeFocused();
 });
 
-test("the retired preview route is not an application page", async ({
-  request,
-}) => {
-  const response = await request.get("/dev/design-system");
-  expect(response.status()).toBe(404);
-});
-
-test("the empty app does not emit unused mock data", async () => {
+test("the production app does not emit Storybook data", async () => {
   for (const output of ["client", "server"]) {
     const manifest: unknown = JSON.parse(
       await readFile(
@@ -125,13 +120,11 @@ test("the empty app does not emit unused mock data", async () => {
     expect(
       Object.keys(manifest).filter((id) => id.includes("/lib/mock-data.")),
     ).toEqual([]);
-    expect(
-      Object.keys(manifest).filter((id) => id.includes("/api/agora/mock/")),
-    ).toEqual([]);
   }
 });
 
-test("missing resources retain their not-found status", async ({ request }) => {
-  const response = await request.get("/resources/not-a-real-resource");
-  expect(response.status()).toBe(404);
-});
+for (const path of ["/dev/design-system", "/resources/not-a-real-resource"]) {
+  test(`${path} returns 404`, async ({ request }) => {
+    expect((await request.get(path)).status()).toBe(404);
+  });
+}

@@ -426,6 +426,7 @@ export default async function rankingParticipant(
             schema: Dto.comparisonLoadResponse,
         });
         let candidateSets = loaded.candidateSets;
+        let revision = loaded.revision;
         const restoreStarted = Date.now();
         const instance = restoreComparisonEngine({
             items: itemSlugIds,
@@ -487,10 +488,12 @@ export default async function rankingParticipant(
                     ranking: instance.result ?? null,
                     comparisons,
                     isComplete: instance.complete,
+                    revision,
                 } satisfies ComparisonSaveRequest,
                 schema: successfulSave,
             });
             candidateSets = saved.candidateSets;
+            revision = saved.revision;
             savedCount++;
             comparisonsSaved.add(1, tags);
             historyLength.add(comparisons.length, tags);

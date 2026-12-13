@@ -2,6 +2,7 @@ import { httpErrors } from "@fastify/sensible";
 import { and, asc, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { OrganizationRole } from "@/shared/organizationAccess.js";
+import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { normalizeEmail, zodEmail } from "@/shared/types/zod-email.js";
 import {
     getPrimaryDatabase,
@@ -14,14 +15,20 @@ import {
     organizationTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import { organizationsWithCapability } from "./organizationAuthorization.js";
+import { organizationsWithCapability, requireOrganizationCapability } from "./organizationAuthorization.js";
+import type { OrganizationInvitationEmailCheck } from "@/shared/types/organization-roster.js";
 import { closedInvitationDelivery } from "./organizationInvitationEmail.js";
+import { invitationReference } from "./invitationReference.js";
+import { localizedOrganizations } from "./explore/organizations.js";
 
 interface AccountScope {
     db: PostgresJsDatabase;
     userId: string;
 }
-type OrganizationScope = AccountScope & { organizationSlug: string };
+type OrganizationReference =
+    | { organizationSlug: string; organizationSlugId?: never }
+    | { organizationSlug?: never; organizationSlugId: string };
+type OrganizationScope = AccountScope & OrganizationReference;
 
 /** Match the account → organization lock order used by membership changes.
  * The account lock fences a concurrent demotion before the capability check;
@@ -30,6 +37,7 @@ async function administerOrganizationInvitations<T>({
     db,
     userId,
     organizationSlug,
+    organizationSlugId,
     operation,
 }: OrganizationScope & {
     operation: (scope: {
@@ -52,6 +60,7 @@ async function administerOrganizationInvitations<T>({
                 db: tx,
                 userId,
                 organizationSlug,
+                organizationSlugId,
                 capability: "organization_manage_members",
             }).for("update", { of: organizationTable })
         ).at(0);
@@ -66,28 +75,58 @@ const currentInvitation = and(
     eq(invitation.status, "pending"),
     gt(invitation.expiresAt, wallTime),
 );
-const invitationDetails = {
-    invitationId: invitation.id,
-    organizationSlug: organizationTable.slug,
-    organizationName: organizationTable.displayName,
-    role: invitation.role,
-    expiresAt: invitation.expiresAt,
-};
 const dailyInvitationLimit = 50;
+
+export async function checkOrganizationInvitationEmail({
+    db,
+    userId,
+    organizationSlugId,
+    email,
+    checkDeliverability,
+}: AccountScope & {
+    organizationSlugId: string;
+    email: string;
+    checkDeliverability?: (
+        address: string,
+    ) => Promise<OrganizationInvitationEmailCheck>;
+}): Promise<OrganizationInvitationEmailCheck> {
+    await requireOrganizationCapability({
+        db,
+        userId,
+        organizationSlugId,
+        capability: "organization_manage_members",
+    });
+    return (await checkDeliverability?.(email)) ?? { status: "allowed" };
+}
 
 /** Reading a notification or opening an email never resolves the invitation. */
 export async function listRecipientOrganizationInvitations({
     db,
     userId,
     invitationId,
-}: AccountScope & { invitationId?: string }) {
-    return await getPrimaryDatabase(db)
-        .select(invitationDetails)
+    displayLanguage = "en",
+}: AccountScope & {
+    invitationId?: string;
+    displayLanguage?: SupportedDisplayLanguageCodes;
+}) {
+    const primary = getPrimaryDatabase(db);
+    const org = localizedOrganizations({
+        db: primary,
+        displayLanguage,
+        listedOnly: false,
+    });
+    return await primary
+        .select({
+            invitationId: invitation.id,
+            invitationSlugId: invitation.slugId,
+            organizationName: org.displayName,
+            email: emailTable.email,
+            role: invitation.role,
+            createdAt: invitation.createdAt,
+            expiresAt: invitation.expiresAt,
+        })
         .from(invitation)
-        .innerJoin(
-            organizationTable,
-            eq(organizationTable.id, invitation.organizationId),
-        )
+        .innerJoin(org, eq(org.id, invitation.organizationId))
         .innerJoin(emailTable, eq(emailTable.email, invitation.recipientEmail))
         .innerJoin(userTable, eq(userTable.id, emailTable.userId))
         .where(
@@ -95,18 +134,23 @@ export async function listRecipientOrganizationInvitations({
                 eq(userTable.id, userId),
                 eq(userTable.isDeleted, false),
                 eq(emailTable.isDeleted, false),
-                isNull(organizationTable.deletedAt),
                 currentInvitation,
                 invitationId === undefined
                     ? undefined
-                    : eq(invitation.id, invitationId),
+                    : invitationReference({
+                          table: invitation,
+                          reference: invitationId,
+                      }),
             ),
         )
         .orderBy(desc(invitation.createdAt), asc(invitation.id));
 }
 
 export async function getOrganizationInvitationReview(
-    scope: AccountScope & { invitationId: string },
+    scope: AccountScope & {
+        invitationId: string;
+        displayLanguage: SupportedDisplayLanguageCodes;
+    },
 ) {
     const pending = (await listRecipientOrganizationInvitations(scope)).at(0);
     if (pending) return { status: "pending", ...pending } as const;
@@ -123,7 +167,11 @@ async function acceptedOrganization(
 ) {
     return (
         await getPrimaryDatabase(scope.db)
-            .select({ organizationSlug: organizationTable.slug })
+            .select({
+                organizationSlug: organizationTable.slug,
+                organizationSlugId: organizationTable.slugId,
+                invitationSlugId: invitation.slugId,
+            })
             .from(invitation)
             .innerJoin(
                 membership,
@@ -139,7 +187,10 @@ async function acceptedOrganization(
             .innerJoin(userTable, eq(userTable.id, membership.userId))
             .where(
                 and(
-                    eq(invitation.id, scope.invitationId),
+                    invitationReference({
+                        table: invitation,
+                        reference: scope.invitationId,
+                    }),
                     eq(userTable.id, scope.userId),
                     eq(userTable.isDeleted, false),
                     isNull(membership.deletedAt),
@@ -153,12 +204,14 @@ export async function listPendingOrganizationInvitations({
     db,
     userId,
     organizationSlug,
+    organizationSlugId,
 }: OrganizationScope) {
     const primary = getPrimaryDatabase(db);
     const managed = organizationsWithCapability({
         db: primary,
         userId,
         organizationSlug,
+        organizationSlugId,
         capability: "organization_manage_members",
     }).as("managed");
     // A left join distinguishes an authorized empty list from missing access,
@@ -169,6 +222,7 @@ export async function listPendingOrganizationInvitations({
             organizationName: managed.name,
             offer: {
                 invitationId: invitation.id,
+                invitationSlugId: invitation.slugId,
                 role: invitation.role,
                 expiresAt: invitation.expiresAt,
                 email: invitation.recipientEmail,
@@ -197,23 +251,24 @@ export async function listPendingOrganizationInvitations({
 }
 
 export async function createOrganizationInvitation({
-    db,
-    userId,
-    organizationSlug,
     email,
     role,
-}: OrganizationScope & { email: string; role: OrganizationRole }) {
+    ...scope
+}: OrganizationScope & {
+    email: string;
+    role: OrganizationRole;
+}) {
     const recipientEmail = zodEmail.parse(normalizeEmail(email));
     return administerOrganizationInvitations({
-        db,
-        userId,
-        organizationSlug,
+        ...scope,
         operation: async ({ tx, organizationId }) => {
             const pending = (
                 await tx
                     .select({
                         invitationId: invitation.id,
+                        invitationSlugId: invitation.slugId,
                         role: invitation.role,
+                        expiresAt: invitation.expiresAt,
                         actionable: gt(invitation.expiresAt, wallTime).mapWith(
                             Boolean,
                         ),
@@ -233,7 +288,14 @@ export async function createOrganizationInvitation({
                     throw httpErrors.conflict(
                         "Cancel the pending invitation before changing its role",
                     );
-                return { invitationId: pending.invitationId, created: false };
+                return {
+                    invitationId: pending.invitationId,
+                    invitationSlugId: pending.invitationSlugId,
+                    expiresAt: pending.expiresAt,
+                    email: recipientEmail,
+                    role,
+                    created: false,
+                };
             }
             if (pending) {
                 await tx
@@ -245,7 +307,7 @@ export async function createOrganizationInvitation({
                 invitation.organizationId,
                 organizationId,
             );
-            const sameInviter = eq(invitation.createdByUserId, userId);
+            const sameInviter = eq(invitation.createdByUserId, scope.userId);
             // Count each budget separately in one scan; duplicates above are free.
             const [recent] = await tx
                 .select({
@@ -280,41 +342,99 @@ export async function createOrganizationInvitation({
                     .insert(invitation)
                     .values({
                         organizationId,
-                        createdByUserId: userId,
+                        createdByUserId: scope.userId,
                         role,
                         recipientEmail,
                         expiresAt: sql`clock_timestamp() + interval '7 days'`,
                     })
-                    .returning({ invitationId: invitation.id })
+                    .returning({
+                        invitationId: invitation.id,
+                        invitationSlugId: invitation.slugId,
+                        expiresAt: invitation.expiresAt,
+                    })
             ).at(0);
             if (!created) throw new Error("Missing inserted invitation");
-            return { ...created, created: true };
+            return { ...created, email: recipientEmail, role, created: true };
         },
     });
 }
 
 export async function revokeOrganizationInvitation({
-    db,
-    userId,
-    organizationSlug,
     invitationId,
+    ...scope
 }: OrganizationScope & { invitationId: string }) {
     return administerOrganizationInvitations({
-        db,
-        userId,
-        organizationSlug,
+        ...scope,
+        operation: async (locked) =>
+            revokePendingInvitation({ ...locked, invitationId }),
+    });
+}
+
+async function revokePendingInvitation({
+    tx,
+    organizationId,
+    invitationId,
+}: {
+    tx: PostgresTransaction;
+    organizationId: number;
+    invitationId: string;
+}) {
+    const revoked = await tx
+        .update(invitation)
+        .set({ status: "revoked", ...closedInvitationDelivery })
+        .where(
+            and(
+                eq(invitation.organizationId, organizationId),
+                invitationReference({
+                    table: invitation,
+                    reference: invitationId,
+                }),
+                currentInvitation,
+            ),
+        );
+    return revoked.count !== 0;
+}
+
+export async function resolveOrganizationInvitationStatus({
+    invitationSlugId,
+    action,
+    ...scope
+}: OrganizationScope & {
+    invitationSlugId: string;
+    action: "status" | "revoke";
+}) {
+    return administerOrganizationInvitations({
+        ...scope,
         operation: async ({ tx, organizationId }) => {
-            const revoked = await tx
-                .update(invitation)
-                .set({ status: "revoked", ...closedInvitationDelivery })
+            if (
+                action === "revoke" &&
+                (await revokePendingInvitation({
+                    tx,
+                    organizationId,
+                    invitationId: invitationSlugId,
+                }))
+            )
+                return { status: "revoked" } as const;
+            // A missing pending row alone cannot distinguish acceptance from revocation.
+            const offers = await tx
+                .select({
+                    status: invitation.status,
+                    elapsed: lte(invitation.expiresAt, wallTime).mapWith(
+                        Boolean,
+                    ),
+                })
+                .from(invitation)
                 .where(
                     and(
                         eq(invitation.organizationId, organizationId),
-                        eq(invitation.id, invitationId),
-                        currentInvitation,
+                        eq(invitation.slugId, invitationSlugId),
                     ),
                 );
-            return revoked.count !== 0;
+            const offer = offers.at(0);
+            if (!offer) return { status: "unavailable" } as const;
+            if (offer.status === "pending" && offer.elapsed)
+                return { status: "expired" } as const;
+            return { status: offer.status };
         },
     });
 }
@@ -354,7 +474,10 @@ export async function respondToOrganizationInvitation({
                 )
                 .where(
                     and(
-                        eq(invitation.id, invitationId),
+                        invitationReference({
+                            table: invitation,
+                            reference: invitationId,
+                        }),
                         currentInvitation,
                         eq(emailTable.userId, userId),
                         eq(emailTable.isDeleted, false),
@@ -370,7 +493,8 @@ export async function respondToOrganizationInvitation({
                     userId,
                     invitationId,
                 });
-                if (previous) return previous;
+                if (previous)
+                    return { organizationSlug: previous.organizationSlug };
             }
             throw httpErrors.notFound("Invitation unavailable");
         }
@@ -384,7 +508,10 @@ export async function respondToOrganizationInvitation({
                 )
                 .where(
                     and(
-                        eq(invitation.id, invitationId),
+                        invitationReference({
+                            table: invitation,
+                            reference: invitationId,
+                        }),
                         currentInvitation,
                         eq(emailTable.userId, userId),
                         eq(emailTable.isDeleted, false),
@@ -428,7 +555,15 @@ export async function respondToOrganizationInvitation({
         const resolved = await tx
             .update(invitation)
             .set({ ...resolution, ...closedInvitationDelivery })
-            .where(and(eq(invitation.id, invitationId), currentInvitation));
+            .where(
+                and(
+                    invitationReference({
+                        table: invitation,
+                        reference: invitationId,
+                    }),
+                    currentInvitation,
+                ),
+            );
         if (!resolved.count)
             throw httpErrors.notFound("Invitation unavailable");
         return { organizationSlug: org.slug };
@@ -436,22 +571,21 @@ export async function respondToOrganizationInvitation({
 }
 
 export async function requestOrganizationInvitationResend({
-    db,
-    userId,
-    organizationSlug,
     invitationId,
+    ...scope
 }: OrganizationScope & { invitationId: string }) {
     return administerOrganizationInvitations({
-        db,
-        userId,
-        organizationSlug,
+        ...scope,
         operation: async ({ tx, organizationId }) => {
             const queued = await tx
                 .update(invitation)
                 .set({ nextDeliveryAt: wallTime })
                 .where(
                     and(
-                        eq(invitation.id, invitationId),
+                        invitationReference({
+                            table: invitation,
+                            reference: invitationId,
+                        }),
                         eq(invitation.organizationId, organizationId),
                         currentInvitation,
                         isNull(invitation.nextDeliveryAt),

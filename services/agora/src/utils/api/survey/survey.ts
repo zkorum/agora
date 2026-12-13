@@ -125,7 +125,6 @@ export function useBackendSurveyApi() {
     expectedQuestionSemanticVersion,
     knownSurveyRevision,
     answer,
-    skipEmailUpdateConsent,
     isCurrent,
   }: {
     conversationSlugId: string;
@@ -133,7 +132,6 @@ export function useBackendSurveyApi() {
     expectedQuestionSemanticVersion: number;
     knownSurveyRevision: number;
     answer: SurveyAnswerSubmission | null;
-    skipEmailUpdateConsent: boolean;
     isCurrent: () => boolean;
   }): Promise<
     | AxiosSuccessResponse<SurveyAnswerSaveResponse>
@@ -147,7 +145,6 @@ export function useBackendSurveyApi() {
         expectedQuestionSemanticVersion,
         knownSurveyRevision,
         answer,
-        skipEmailUpdateConsent,
       };
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1SurveyAnswerSavePost(params);
@@ -177,13 +174,11 @@ export function useBackendSurveyApi() {
     conversationSlugId,
     projectId,
     expectedForm,
-    skipEmailUpdateConsent,
     isCurrent,
   }: {
     conversationSlugId: string;
     projectId?: number | undefined;
     expectedForm: NonNullable<SurveyResponseWithdrawRequest["expectedForm"]>;
-    skipEmailUpdateConsent: boolean;
     isCurrent: () => boolean;
   }): Promise<
     | AxiosSuccessResponse<SurveyResponseWithdrawResponse>
@@ -194,7 +189,6 @@ export function useBackendSurveyApi() {
       const params = {
         conversationSlugId,
         expectedForm,
-        skipEmailUpdateConsent,
       };
       if (projectId !== undefined) {
         const request = { projectId, activity: params };

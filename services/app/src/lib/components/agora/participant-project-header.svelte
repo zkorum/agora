@@ -16,7 +16,6 @@
     emailPreferences,
     conversationId,
     activity,
-    creditsSource = "participant-header",
     badges,
     description,
   }: {
@@ -25,7 +24,6 @@
     emailPreferences: ParticipantEmailPreferences;
     conversationId?: string;
     activity?: WorkspacePageIdentity["activity"];
-    creditsSource?: "participant-header" | "preview";
     badges?: Snippet;
     description?: Snippet;
   } = $props();
@@ -51,5 +49,5 @@
     </ParticipantPageHeading>
     {@render description?.()}
   </div>
-  <ParticipantProjectCredits credits={project.credits} source={creditsSource} />
+  <ParticipantProjectCredits credits={project.credits} source="preview" />
 </header>

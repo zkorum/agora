@@ -8,14 +8,17 @@ import { describe, expect, it } from "vitest";
 
 import { sentryOptions } from "./sentry-options.js";
 
-function createOfflineClient() {
+function createOfflineClient(envelopes: string[] = []) {
   // Exercise SDK filtering without installing global instrumentation or sending data.
   return new NodeClient({
     ...sentryOptions,
-    integrations: [],
+    integrations: [requestDataIntegration()],
     stackParser: defaultStackParser,
     transport: () => ({
-      send: () => Promise.resolve({ statusCode: 200 }),
+      send: (envelope) => {
+        envelopes.push(JSON.stringify(envelope));
+        return Promise.resolve({ statusCode: 200 });
+      },
       flush: () => Promise.resolve(true),
     }),
   });
@@ -28,36 +31,59 @@ describe("Sentry 11 privacy migration", () => {
       expect(client.getDataCollectionOptions()).toEqual({
         userInfo: false,
         cookies: false,
-        httpHeaders: {
-          request: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
-          response: { deny: ["forwarded", "-ip", "remote-", "via", "-user"] },
-        },
+        httpHeaders: { request: false, response: false },
         httpBodies: [],
-        urlQueryParams: {
-          deny: ["forwarded", "-ip", "remote-", "via", "-user"],
-        },
+        urlQueryParams: false,
         genAI: { inputs: false, outputs: false },
         mcp: { inputs: false, outputs: false },
         databaseQueryData: false,
         graphQL: { document: false, variables: false },
         queues: false,
-        stackFrameVariables: true,
-        frameContextLines: 7,
+        stackFrameVariables: false,
+        frameContextLines: 0,
       });
     } finally {
       await client.close(0);
     }
   });
 
-  it("filters request credentials and identity through the real SDK integration", async () => {
-    const client = createOfflineClient();
-    const integration = requestDataIntegration();
+  it("sends stack locations and a route template without private URLs or request data", async () => {
+    const envelopes: string[] = [];
+    const client = createOfflineClient(envelopes);
+    client.init();
+    const url =
+      "https://example.com/email-updates/preferences/private-token?q=private-query";
+    const route = "/email-updates/[action]/[token]";
     const event: Event = {
+      tags: { kitRoute: route },
+      transaction: url,
+      breadcrumbs: [{ category: "navigation", data: { to: url } }],
+      contexts: { navigation: { from: url } },
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: `Failed to load ${url}`,
+            stacktrace: {
+              frames: [
+                { filename: url },
+                {
+                  filename:
+                    "https://example.com/_app/immutable/chunks/app.js?private-query",
+                  lineno: 42,
+                  vars: { url },
+                },
+              ],
+            },
+          },
+        ],
+      },
       sdkProcessingMetadata: {
         normalizedRequest: {
           method: "GET",
-          url: "https://example.com/resources?token=private-token&x-user=private-user&view=full",
+          url,
           headers: {
+            referer: url,
             cookie: "session=private-session; theme=dark",
             authorization: "Bearer private-authorization",
             "x-forwarded-for": "198.51.100.17",
@@ -69,26 +95,14 @@ describe("Sentry 11 privacy migration", () => {
       },
     };
     try {
-      const processed = await integration.processEvent?.(event, {}, client);
-      expect(processed?.request?.headers?.accept).toBe("application/json");
-      expect(processed?.request?.cookies).toBeUndefined();
-      expect(processed?.request?.headers?.cookie).toBeUndefined();
-      expect(processed?.user?.ip_address).toBeUndefined();
-      // Processing metadata deliberately contains the synthetic source request;
-      // it is SDK-internal and is not part of the request/user event payload.
-      const collected = JSON.stringify({
-        request: processed?.request,
-        user: processed?.user,
-      });
-      for (const value of [
-        "private-token",
-        "private-user",
-        "private-session",
-        "private-authorization",
-        "198.51.100.17",
-      ]) {
-        expect(collected).not.toContain(value);
-      }
+      client.captureEvent(event);
+      await client.flush(1000);
+      const collected = envelopes.join("");
+      expect(collected).toContain(route);
+      expect(collected).toContain("TypeError");
+      expect(collected).toContain("chunks/app.js");
+      expect(collected).not.toContain("private-");
+      expect(collected).not.toContain("198.51.100.17");
     } finally {
       await client.close(0);
     }

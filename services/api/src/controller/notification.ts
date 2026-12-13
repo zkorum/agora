@@ -1,0 +1,81 @@
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
+import { Dto } from "@/shared/types/dto.js";
+import {
+    getInbox,
+    getNotifications,
+    markAllNotificationsAsRead,
+} from "@/service/notification.js";
+import { readNotificationDecision } from "@/service/notificationDecision.js";
+import type { RequestAuthenticator } from "./requestAuthentication.js";
+
+interface NotificationOptions {
+    db: PostgresJsDatabase;
+    auth: Pick<RequestAuthenticator, "requireGuestOrLoggedIn">;
+}
+
+export const notificationRoutes: FastifyPluginCallbackZod<
+    NotificationOptions
+> = (api, { db, auth }, done) => {
+    api.post(
+        "/fetch",
+        {
+            schema: {
+                body: Dto.fetchNotificationsRequest,
+                response: { 200: Dto.fetchNotificationsResponse },
+            },
+        },
+        async (request) => {
+            const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
+            return await getNotifications({
+                db,
+                userId: deviceStatus.userId,
+                lastSlugId: request.body.lastSlugId,
+            });
+        },
+    );
+
+    api.post(
+        "/decision",
+        {
+            schema: {
+                body: Dto.notificationDecisionRequest,
+                response: { 200: Dto.notificationDecisionResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
+            return await readNotificationDecision({
+                db,
+                userId: deviceStatus.userId,
+                request: request.body,
+            });
+        },
+    );
+
+    api.post(
+        "/inbox",
+        {
+            schema: {
+                body: Dto.fetchNotificationsRequest,
+                response: { 200: Dto.fetchInboxResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
+            return await getInbox({
+                db,
+                userId: deviceStatus.userId,
+                lastSlugId: request.body.lastSlugId,
+            });
+        },
+    );
+
+    api.post("/mark-all-read", { schema: {} }, async (request) => {
+        const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
+        await markAllNotificationsAsRead({ db, userId: deviceStatus.userId });
+    });
+    done();
+};

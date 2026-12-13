@@ -159,6 +159,8 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
                 )
                 .where(
                     Generation.format.is_not(None),
+                    Request.user_id.is_not(None),
+                    Artifact.subject_purged.is_(False),
                     # A generic prepared plan cannot infer the partial-index predicate from $1.
                     Generation.status == literal(status.value, literal_execute=True),
                     due_at <= func.now(),
@@ -174,6 +176,8 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
         if row is None:
             return None
         generation, request, artifact, active = row
+        if request.user_id is None:
+            raise ValueError("Detached request cannot own an export job")
         scope = ConversationExportDisclosure
         revision = session.scalars(
             select(scope.revision)

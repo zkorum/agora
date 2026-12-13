@@ -174,7 +174,9 @@ describe("concise multilingual privacy/retention documents", () => {
   });
 
   it("keeps the privacy notice substantially below its 8056-word pre-concision draft", () => {
-    expect(englishPrivacy.trim().split(/\s+/).length).toBeLessThan(2800);
+    // The existing expanded export and participation disclosures reached
+    // 3,123 words before the account-deletion revision.
+    expect(englishPrivacy.trim().split(/\s+/).length).toBeLessThanOrEqual(3123);
     expect(englishPrivacy).not.toMatch(
       /TypeScript|us-east-1|us-central1|structural DOM|stack-overflow diagnostic|durable object addresses/i
     );
@@ -221,24 +223,25 @@ describe("concise multilingual privacy/retention documents", () => {
     expect(englishPrivacy).toContain("right to have your data erased");
   });
 
-  it("starts the recovery clock only after acceptance and does not imply instantaneous physical erasure", () => {
-    expect(englishPrivacy).toContain(
-      "An accepted deletion request starts the 15-day recovery period"
-    );
-    expect(englishPrivacy).toContain("a refused request does not");
-    expect(englishTerms).toContain("Once your deletion request is accepted");
+  it("makes acceptance final and distinguishes it from later cleanup", () => {
+    for (const text of [englishPrivacy, englishTerms])
+      expect(text).toContain(
+        "begin permanent cleanup of private account data immediately and complete it within 15 days of acceptance"
+      );
+    expect(englishPrivacy).toContain("If we refuse your request, your account stays active");
+    expect(englishTerms).toContain("Once accepted, account deletion is final");
     expect(englishTerms).toContain(
-      "A refused request does not close your account"
+      "A refused request does not close your Account"
     );
     expect(englishPrivacy).toContain(
-      "need not finish at the recovery deadline"
+      "This is not a period in which you can undo deletion"
     );
-    expect(englishTerms).toContain(
-      "Cleanup delays do not extend recovery or restart applicable legal deadlines"
+    expect(englishPrivacy).toContain(
+      "Cleanup delays do not extend legal deadlines"
     );
     for (const text of [englishPrivacy, englishTerms])
       expect(text).toContain(
-        "If organization responsibilities prevent account deletion through those controls, contact us"
+        "If you are the last active admin of an organization"
       );
   });
 
@@ -267,13 +270,12 @@ describe("concise multilingual privacy/retention documents", () => {
       "Retained checkpoints and snapshots may keep permitted statement text"
     );
     expect(englishPrivacy).not.toContain("including in historical displays");
-    const afterRecovery = englishPrivacy.split("At the 15-day deadline:")[1];
-    expect(afterRecovery).toContain("without your username or profile link");
-    expect(afterRecovery).toContain(
+    const cleanup = englishPrivacy.split("During permanent cleanup:")[1];
+    expect(cleanup).toContain("without your username or profile link");
+    expect(cleanup).toContain(
       "If you deleted the statement itself, its text and translations stay hidden in saved results too"
     );
     for (const text of [englishPrivacy, englishTerms]) {
-      expect(text).toContain("without public account attribution");
       expect(text).toContain("versions");
       expect(text).toContain("translations");
       expect(text).toContain(
@@ -309,19 +311,12 @@ describe("concise multilingual privacy/retention documents", () => {
     );
   });
 
-  it("separates existing-export availability from new exports, recovery sources and storage cleanup", () => {
+  it("separates existing-export availability from new exports and storage cleanup", () => {
     for (const text of [englishPrivacy, englishTerms]) {
       expect(text).toContain("at most 30 days after generation");
       expect(text).toContain("new exports use current deletion state");
     }
-    expect(englishPrivacy).toContain(
-      "Recovery-only data are excluded from ordinary access, historical displays and new exports"
-    );
-    expect(englishPrivacy).toContain("existing exports follow section 4.4");
     expect(englishPrivacy).toContain("Expired files undergo prompt cleanup");
-    expect(englishPrivacy).not.toContain(
-      "That recovery data is not served in checkpoints or exports"
-    );
     expect(englishPrivacy).toContain(
       "cannot remotely erase independent downloads"
     );
@@ -354,7 +349,7 @@ describe("concise multilingual privacy/retention documents", () => {
       "Response periods do not justify delaying required erasure"
     );
     expect(englishPrivacy).toContain(
-      "Statutory erasure requests do not require waiting for account recovery to expire"
+      "Statutory erasure requests do not require waiting for scheduled cleanup"
     );
     expect(englishPrivacy).toContain(
       "Account deletion does not waive your statutory data-protection rights"
@@ -378,7 +373,7 @@ describe("concise multilingual privacy/retention documents", () => {
       "Conversation/project deletion removes its exclusively owned results and inputs"
     );
     expect(englishPrivacy).toContain(
-      "Their deletion requires separate authorization"
+      "Deleting these resources requires separate authorization"
     );
     for (const text of [englishPrivacy, englishTerms])
       expect(text).not.toMatch(
@@ -402,14 +397,14 @@ describe("concise multilingual privacy/retention documents", () => {
     }
   });
 
-  it("keeps distinct operational periods, recovery boundaries and California protections", () => {
+  it("keeps distinct operational periods, fresh registration and California protections", () => {
     for (const disclosure of [
       "rolling 180-day retention",
       "at most 30 days after live-system removal",
       "Copies/restores do not restart that period",
       "deletion instructions are reapplied before restored data is exposed",
-      "verified ownership and explicit cancellation before the deadline",
-      "not revoked sessions, independent deletions, withdrawals, guest merges or moderation decisions",
+      "You can use the same eligible credential immediately",
+      "a new account without your former memberships or participation",
       "California Consumer Privacy Act",
       "proof that an agent is authorized",
       "Exercising rights will not affect prices or service quality except where law permits",

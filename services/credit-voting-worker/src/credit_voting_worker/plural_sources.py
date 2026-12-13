@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, TypedDict
 from uuid import UUID
 
+from agora_analysis_worker_shared.candidate_eligibility import displayable_candidate_condition
 from agora_analysis_worker_shared.generated_models import (
     AnalysisResultOutcomeEnum,
     AnalysisSnapshotResult,
@@ -161,6 +162,7 @@ def _usable_mapping_candidates(project_id: int):
         )
         .join(candidate, candidate.snapshot_result_id == result.id)
         .join(assessment, assessment.candidate_id == candidate.id)
+        .join(OpinionGroupVariant, OpinionGroupVariant.id == candidate.opinion_group_variant_id)
         .where(
             Conversation.project_id == project_id,
             Conversation.conversation_type == ConversationType.polis,
@@ -171,10 +173,8 @@ def _usable_mapping_candidates(project_id: int):
                 view.activated_at.is_not(None) & view.close_replacement_generation.is_(None),
                 published_replacement,
             ),
-            candidate.outcome == AnalysisResultOutcomeEnum.success,
             result.outcome == AnalysisResultOutcomeEnum.success,
-            assessment.hidden_reason.is_(None),
-            assessment.selection_score.is_not(None),
+            displayable_candidate_condition(),
         )
     )
 
@@ -187,15 +187,12 @@ def preferred_mapping_candidates(
         return {}
     variant = OpinionGroupVariant
     candidate = OpinionGroupCandidate
-    preferred = AnalysisSnapshotResult.variants_enabled.is_(True) & (
-        variant.group_count == PolisConversationConfig.preferred_opinion_group_count
-    )
+    preferred = variant.group_count == PolisConversationConfig.preferred_opinion_group_count
     rows = session.execute(
         _usable_mapping_candidates(project_id)
         .with_only_columns(Conversation.id, candidate.id)
         .distinct(Conversation.id)
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
-        .join(variant, variant.id == candidate.opinion_group_variant_id)
         .where(tuple_(Conversation.id, ConversationViewSnapshot.id).in_(list(views.items())))
         .order_by(
             Conversation.id,

@@ -3,9 +3,10 @@ import type { PostApiV1GatheringResponsesListResponse } from "./generated/types.
 type ResponseRow = PostApiV1GatheringResponsesListResponse["responses"][number];
 
 type ResponseContent = Readonly<
-  Pick<ResponseRow, "responseSlugId" | "authorUsername"> & {
-    answers: readonly Readonly<ResponseRow["answers"][number]>[];
-  }
+  Pick<ResponseRow, "responseSlugId" | "authorUsername" | "moderation"> &
+    Partial<Pick<ResponseRow, "sourceVersion" | "displayContent">> & {
+      answers: readonly Readonly<ResponseRow["answers"][number]>[];
+    }
 >;
 
 export type GatheringParticipantResponse = ResponseContent &

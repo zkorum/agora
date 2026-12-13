@@ -1,8 +1,9 @@
 # Credit voting worker
 
 Python owns the current QV **participant count**, independently of calculation
-state, and processes generation-scoped closed-result work. Source/schema preparation
-is implemented; migration generation/application and deployment remain gated.
+state, and processes generation-scoped closed-result work. Follow the
+[production build and rollout instructions](../../scripts/infra/WORKERS.md#credit-voting)
+after the coordinated upgrade.
 
 ## Development
 
@@ -156,4 +157,8 @@ does not check for duplicates or decide which rankings are allowed.
 
 Processed wakeups are operational cleanup candidates, not result history. Their
 physical removal and parent-deletion cleanup belong to the separate deletion
-service. Migration generation/application and rollout remain explicitly gated.
+service. Deployment remains gated on the coordinated upgrade.
+
+## License
+
+[AGPL-3.0-only](COPYING).

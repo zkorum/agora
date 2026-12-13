@@ -18,6 +18,7 @@ import test from "node:test";
 
 const targets = ["sync-python-models", "sync-api-test-db-fixtures"];
 const models = [
+  ["export-worker", "export_worker"],
   ["scoring-worker", "scoring_worker"],
   ["shared-analysis-worker", "agora_analysis_worker_shared"],
   ["import-worker", "import_worker"],

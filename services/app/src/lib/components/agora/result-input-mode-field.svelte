@@ -7,12 +7,14 @@
   let {
     value,
     switchCurrentResult,
+    futureOnly = false,
     dir,
     disabled,
     onchange,
   }: {
     value: ResultInputMode;
     switchCurrentResult: boolean;
+    futureOnly?: boolean;
     dir: "ltr" | "rtl";
     disabled: boolean;
     onchange: (value: ResultInputMode) => void;
@@ -43,7 +45,9 @@
   placeholder={m.result_inputs_closing()}
   hint={switchCurrentResult
     ? m.result_inputs_closed_help()
-    : m.result_inputs_future_help()}
+    : futureOnly
+      ? m.result_inputs_future_only()
+      : m.result_inputs_future_help()}
   onValueChange={(next: ResultInputMode | undefined) => {
     if (next !== undefined) onchange(next);
   }}

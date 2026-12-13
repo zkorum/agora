@@ -11,8 +11,7 @@ import {
   getComparisonProgressPercent,
 } from "../../../../../shared/src/utils/comparisonPresentation.js";
 
-/** The demo routes its own offers. Vue uses the same ranking engine with
- * server-supplied offers. Only completed answers enter the ranking history. */
+/** Practice selects its own offers. Only completed answers enter the ranking history. */
 export function createParticipantComparisonSession<
   Item extends { id: string },
 >({

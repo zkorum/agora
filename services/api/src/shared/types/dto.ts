@@ -1,6 +1,19 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { readingTranslation } from "./reading-translation.js";
+import { contributionReview } from "./abuse-report.js";
+import {
+    organizationHandle,
+    readOrganizationHandleRequest,
+} from "./organization-handles.js";
 import { projectSurveySchema } from "../projectSurvey.js";
+import {
+    conversationLinkSlugIdSchema,
+    projectAddressSchema,
+    projectInvitationAddressSchema,
+    projectSlugIdSchema,
+    publicProjectSlugSchema,
+} from "./project-links.js";
 import {
     gatheringToPolisGenerationStates,
     gatheringToPolisGenerationFailures,
@@ -50,7 +63,6 @@ import {
     zodOpinionModerationProperties,
     zodUserReportReason,
     zodUserReportExplanation,
-    zodUserReportItem,
     zodRegularNotificationItem,
     zodSecurityAddEmailNotification,
     zodPolisKey,
@@ -130,7 +142,6 @@ import {
     zodGatheringResponseTranslationSubject,
 } from "./zod.js";
 import { zodEmail } from "./zod-email.js";
-import { zodPolisVoteRecord } from "./polis.js";
 import {
     PROJECT_DOCUMENT_AUDIENCES,
     PROJECT_DOCUMENT_CONTENT_TYPES,
@@ -154,6 +165,27 @@ import {
     hasVisiblePlainText,
     removeNonDisplayControlCharacters,
 } from "../shared.js";
+
+function hasDefinedChange(changes: Record<string, unknown>): boolean {
+    return Object.values(changes).some((value) => value !== undefined);
+}
+
+function hasDisjointDraftSettings({
+    change,
+    settings,
+}: {
+    change: Record<string, unknown>;
+    settings?: Record<string, unknown>;
+}): boolean {
+    if (!settings) return true;
+    return (
+        (change.preModerationEnabledOverride === undefined ||
+            settings.preModerationEnabledOverride === undefined) &&
+        (change.participation === undefined ||
+            settings.participation === undefined) &&
+        (change.languageChoice === undefined || settings.language === undefined)
+    );
+}
 
 const zodConversationEditPermissions = z
     .object({
@@ -806,6 +838,50 @@ const zodProjectPageProject = z
     })
     .strict();
 
+const participantConversationCardBase = z.object({
+    translation: readingTranslation.optional(),
+    contentVersion: z.uuid(),
+    title: z.string(),
+    bodyPlainText: z.string(),
+    isClosed: z.boolean(),
+    createdAt: z.iso.datetime(),
+    method: z.enum(["polis", "gathering", "bws", "pairwise", "qv"]),
+});
+const participantConversationCard = z.discriminatedUnion("isIndexed", [
+    participantConversationCardBase
+        .extend({
+            isIndexed: z.literal(true),
+            conversationSlugId: conversationLinkSlugIdSchema,
+            stats: zodProjectPageActivityBase.shape.stats
+                .pick({
+                    opinionCount: true,
+                    participantCount: true,
+                })
+                .optional(),
+        })
+        .strict(),
+    participantConversationCardBase
+        .extend({ isIndexed: z.literal(false) })
+        .strict(),
+]);
+const participantProjectCursor = z
+    .object({
+        position: z.int().nonnegative(),
+        revision: z.int().nonnegative(),
+    })
+    .strict();
+const participantProjectRead = z
+    .object({
+        projectAddress: projectAddressSchema,
+    })
+    .strict();
+const participantProjectConversationsPage = z
+    .object({
+        conversations: z.array(participantConversationCard),
+        nextCursor: participantProjectCursor.optional(),
+    })
+    .strict();
+
 export const CONVERSATION_EMAIL_UPDATE_SUBJECT_MAX_LENGTH = 140;
 export const CONVERSATION_EMAIL_UPDATE_HTML_MAX_BYTES =
     MAX_BYTES_CONVERSATION_EMAIL_UPDATE_HTML;
@@ -1012,6 +1088,40 @@ const zodConversationEmailUpdateHistorySummaryBase = z
             .min(1),
     })
     .strict();
+const managementEmailUpdateSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+const managementEmailScope = z
+    .object({
+        projectManagementSlugId: managementEmailUpdateSlugId,
+        conversationSlugId: zodSlugId.optional(),
+    })
+    .strict();
+const managementEmailSelection = managementEmailScope.extend({
+    conversationSlugIds: z.array(zodSlugId).min(1).max(1_000),
+});
+const managementEmailUpdate = managementEmailScope.extend({
+    updateSlugId: managementEmailUpdateSlugId,
+});
+const managementEmailScopeFailure = z
+    .object({
+        success: z.literal(false),
+        reason: z.enum(["context_not_found", "conversation_not_found"]),
+    })
+    .strict();
+const managementEmailHistoryItem = zodConversationEmailUpdateHistorySummaryBase
+    .omit({ updateId: true, scope: true, unsubscribeScope: true })
+    .extend({
+        updateSlugId: managementEmailUpdateSlugId,
+        status: z.enum([
+            "preparing",
+            "queued",
+            "sending",
+            "completed",
+            "completed_with_failures",
+            "stopping",
+            "stopped",
+            "failed",
+        ]),
+    });
 export const zodConversationEmailUpdateHistorySummary = z.discriminatedUnion(
     "status",
     [
@@ -1225,9 +1335,9 @@ const zodConversationEmailUpdateActionScope = z.discriminatedUnion("kind", [
             kind: z.literal("project"),
             projectSlug: zodProjectSlug,
             title: z.string().trim().min(1).max(MAX_LENGTH_TITLE),
-            conversations: z
-                .array(zodConversationEmailUpdateActionConversation)
-                .min(1),
+            conversations: z.array(
+                zodConversationEmailUpdateActionConversation,
+            ),
         })
         .strict(),
     z
@@ -1375,17 +1485,6 @@ export class Dto {
             topConversationSlugIdList: z.array(zodSlugId).max(FEED_HEAD_SIZE),
         })
         .strict();
-    static postFetchRequest = z
-        .object({
-            postSlugId: zodSlugId, // z.object() does not exist :(
-        })
-        .strict();
-    static postFetch200 = z
-        .object({
-            post: zodExtendedConversationData, // z.object() does not exist :(
-            comments: z.array(zodOpinionItem),
-        })
-        .strict();
     static opinionPageCursor = z.discriminatedUnion("kind", [
         zodCreatedOpinionPageCursor,
         zodDiscoverOpinionPageCursor,
@@ -1424,6 +1523,44 @@ export class Dto {
             nextCursor: Dto.opinionPageCursor.nullable(),
         })
         .strict();
+    static managedMappingOpinionsRequest = z
+        .object({
+            conversationSlugId: zodSlugId,
+            filter: z.enum(["new", "moderated", "all"]),
+            afterOpinionSlugId: zodSlugId.optional(),
+        })
+        .strict();
+    static managedMappingOpinions = z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("other") }).strict(),
+        z
+            .object({
+                kind: z.literal("mapping"),
+                title: z.string(),
+                items: z.array(
+                    zodDisplayedOpinionItem.pick({
+                        opinionSlugId: true,
+                        createdAt: true,
+                        username: true,
+                        moderation: true,
+                        isSeed: true,
+                        displayContent: true,
+                    }),
+                ),
+                nextOpinionSlugId: zodSlugId.optional(),
+            })
+            .strict(),
+    ]);
+    static managedMappingOpinionRequest = z
+        .object({ conversationSlugId: zodSlugId, opinionSlugId: zodSlugId })
+        .strict();
+    static changeManagedMappingOpinionRequest = z.discriminatedUnion("action", [
+        Dto.managedMappingOpinionRequest.extend({
+            action: z.literal("move"),
+            reason: zodModerationReason,
+            explanation: zodModerationExplanation,
+        }),
+        Dto.managedMappingOpinionRequest.extend({ action: z.literal("undo") }),
+    ]);
     static fetchHiddenOpinionPageRequest = z
         .object({
             conversationSlugId: zodSlugId,
@@ -1575,6 +1712,41 @@ export class Dto {
         })
         .strict();
     static closedAnalysisInputMode = z.enum(["closing", "live"]);
+    static communityResultsVisibility = z.enum([
+        "everyone",
+        "while_closed",
+        "facilitators_only",
+    ]);
+    static publishedMappingResultPreferenceVersion = z
+        .object({
+            lifecycleVersion: z.uuid(),
+            isClosed: z.boolean(),
+            scope: z.enum(["future", "current_and_future"]),
+            defaultInputMode: Dto.closedAnalysisInputMode,
+            selectionRevision: z.number().int().nonnegative().optional(),
+        })
+        .strict();
+    static publishedMappingResultPreference = z
+        .object({
+            version: Dto.publishedMappingResultPreferenceVersion,
+            isLocked: z.boolean(),
+            currentResult: z
+                .object({
+                    status: z.enum(["ready", "pending", "failed"]),
+                    servedInputMode: Dto.closedAnalysisInputMode,
+                    requestedInputMode: Dto.closedAnalysisInputMode,
+                })
+                .strict()
+                .optional(),
+        })
+        .strict();
+    static savePublishedMappingResultPreference = z
+        .object({
+            conversationSlugId: zodSlugId,
+            expected: Dto.publishedMappingResultPreferenceVersion,
+            inputMode: Dto.closedAnalysisInputMode,
+        })
+        .strict();
     private static closedAnalysisSelectionBase = z
         .object({
             closeId: z.number().int().positive(),
@@ -1702,6 +1874,69 @@ export class Dto {
         })
         .strict();
     static fetchAnalysisCheckpointsResponse = z.array(Dto.analysisCheckpoint);
+    static mappingReportLabelsRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        descriptionCursor: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+    });
+    static mappingReportLabelsResponse = Dto.analysisFrameGroupLabels.omit({
+        frameKey: true,
+    });
+    static mappingReportRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        analysisView: zodAnalysisView.optional(),
+        checkpointSlugId: z
+            .string()
+            .regex(/^[A-Za-z0-9_-]{22}$/)
+            .optional(),
+    });
+    static mappingReportResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("restricted"),
+            reason: z.enum(["while_closed", "facilitators_only"]),
+        }),
+        z.strictObject({
+            kind: z.literal("report"),
+            isClosed: z.boolean(),
+            checkpoints: z.array(
+                Dto.analysisCheckpoint
+                    .omit({ conversationViewSnapshotId: true })
+                    .extend({ checkpointSlugId: z.string() }),
+            ),
+            counters: Dto.analysisFrameCounters.optional(),
+            analysisView: Dto.analysisViewState
+                .pick({
+                    requestedView: true,
+                    canonicalView: true,
+                    resolvedGroupCount: true,
+                })
+                .extend({
+                    options: z.array(
+                        z.strictObject({
+                            view: zodAnalysisView,
+                            status: z.enum([
+                                "recommended",
+                                "available",
+                                "discouraged",
+                                "unavailable",
+                            ]),
+                        }),
+                    ),
+                }),
+            servedInputMode: Dto.closedAnalysisInputMode.optional(),
+            surveyFrame: z.string().optional(),
+            frame: z
+                .strictObject({
+                    descriptionCursor:
+                        Dto.mappingReportLabelsRequest.shape.descriptionCursor,
+                    groups: Dto.analysisFrameGroups.shape.clusters,
+                    labels: Dto.analysisFrameGroupLabels.shape.labels,
+                    agreements: z.array(zodAnalysisOpinionItem),
+                    disagreements: z.array(zodAnalysisOpinionItem),
+                    divisive: z.array(zodAnalysisOpinionItem),
+                })
+                .optional(),
+        }),
+    ]);
     static createNewConversationBaseRequest = z
         .object({
             conversationTitle: zodConversationTitle,
@@ -1724,6 +1959,7 @@ export class Dto {
                 .array(zodOpinionContentInput)
                 .max(MAX_SEED_OPINIONS_PER_SUBMISSION),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
+            surveyConfig: zodSurveyConfigInput.nullable().optional(),
         })
         .strict();
     private static prioritizationItemHtmlInput = gatheringText
@@ -1788,7 +2024,6 @@ export class Dto {
             aiLabelingEnabled: z.boolean().default(true),
             preferredOpinionGroupCount:
                 zodPreferredOpinionGroupCount.default(null),
-            surveyConfig: zodSurveyConfigInput.nullable().optional(),
         });
     private static createComparisonConversation =
         Dto.createNewConversationBaseRequest
@@ -1806,7 +2041,6 @@ export class Dto {
             allowOpposition: z.boolean().default(true),
             seedOpinionList: z.array(z.string()).max(0).default([]),
             seedStatements: z.array(Dto.qvItemInput).min(1),
-            surveyConfig: zodSurveyConfigInput.nullable().optional(),
         });
     static createNewConversationRequest = z.discriminatedUnion(
         "conversationType",
@@ -1828,6 +2062,7 @@ export class Dto {
         .omit({ projectSlug: true, postAsOrganization: true })
         .partial()
         .extend({
+            preModerationEnabledOverride: z.boolean().nullable().optional(),
             conversationTitle: gatheringText
                 .max(MAX_LENGTH_CONVERSATION_TITLE)
                 .optional(),
@@ -2143,6 +2378,26 @@ export class Dto {
             isClosed: z.boolean(),
         })
         .strict();
+    static publicGatheringReport = Dto.gatheringLoadResponse.extend({
+        hasConfiguredSurvey: z.boolean(),
+        collectionRestriction: z
+            .enum(["while_closed", "facilitators_only"])
+            .optional(),
+        responseCount: z.int().nonnegative(),
+        participantCount: z.int().nonnegative(),
+    });
+    static gatheringResultsVisibilityResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("standalone"),
+            visibility: Dto.communityResultsVisibility,
+        }),
+        z.strictObject({ kind: z.literal("linked") }),
+    ]);
+    static saveGatheringResultsVisibilityRequest =
+        Dto.gatheringLoadRequest.extend({
+            expected: Dto.communityResultsVisibility,
+            visibility: Dto.communityResultsVisibility,
+        });
     static gatheringListRequest = Dto.gatheringLoadRequest
         .extend({
             view: z.enum(["active", "moderation", "own"]).default("active"),
@@ -2197,6 +2452,40 @@ export class Dto {
             ]),
         })
         .strict();
+    static participantGatheringSave = Dto.gatheringLoadRequest.extend({
+        newSourceVersion: z.uuid(),
+        change: z.discriminatedUnion("action", [
+            z.strictObject({
+                action: z.literal("submit"),
+                answers: gatheringAnswers,
+            }),
+            z.strictObject({
+                action: z.literal("edit"),
+                responseSlugId: zodSlugId,
+                sourceVersion: z.uuid(),
+                answers: gatheringAnswers,
+            }),
+        ]),
+    });
+    static participantGatheringRead = Dto.gatheringLoadRequest.extend({
+        outcome: z
+            .discriminatedUnion("kind", [
+                z.strictObject({
+                    kind: z.literal("save"),
+                    newSourceVersion: z.uuid(),
+                }),
+                z.strictObject({
+                    kind: z.literal("withdraw"),
+                    responseSlugId: zodSlugId,
+                }),
+            ])
+            .optional(),
+    });
+    static participantGatheringState = z.strictObject({
+        response: Dto.gatheringResponse.optional(),
+        canStart: z.boolean(),
+        confirmed: z.boolean(),
+    });
     static gatheringDeleteRequest = Dto.gatheringReadRequest
         .extend({
             sourceVersion: z.uuid(),
@@ -2346,21 +2635,6 @@ export class Dto {
             })
             .strict(),
     ]);
-    static importCsvConversationRequest = z
-        .object({
-            postAsOrganization: z.preprocess(
-                (val) => (val === "" || val === undefined ? undefined : val),
-                zodOrganizationSlug.optional(),
-            ),
-            projectSlug: zodProjectSlug.optional(),
-            languageSettingsSource:
-                zodConversationLanguageSettingsSource.default(
-                    "conversation_override",
-                ),
-            isIndexed: z.boolean(),
-            participationMode: zodParticipationMode,
-        })
-        .strict();
     static importCsvConversationFormRequest = z
         .object({
             postAsOrganization: z.preprocess(
@@ -2521,7 +2795,6 @@ export class Dto {
                 .strict(),
         ],
     );
-    static validateCsvRequest = z.object({}).strict();
     static validateCsvResponse = z
         .object({
             summaryFile: z
@@ -2549,6 +2822,38 @@ export class Dto {
             conversationSlugId: zodSlugId,
         })
         .strict();
+    static fetchConversationPageRequest = z.strictObject({
+        conversationSlugId: conversationLinkSlugIdSchema,
+    });
+    static fetchConversationPageResponse = z.strictObject({
+        preModerationEnabled: z.boolean(),
+        participantStatements: zodParticipantStatements,
+        translation: readingTranslation.optional(),
+        conversationSlugId: conversationLinkSlugIdSchema,
+        presentation: zodConversationTypeConfig,
+        isClosed: z.boolean(),
+        projectTitle: z.string().optional(),
+        publicProjectSlug: publicProjectSlugSchema.optional(),
+        displayContent: zodConversationDisplayedContent,
+    });
+    static matchConversationProjectsRequest = z.strictObject({
+        conversationSlugIds: z
+            .array(conversationLinkSlugIdSchema)
+            .min(1)
+            .max(50),
+        projectInvitationAddresses: z
+            .array(projectInvitationAddressSchema)
+            .min(1)
+            .max(50),
+    });
+    static matchConversationProjectsResponse = z.strictObject({
+        matches: z.array(
+            z.strictObject({
+                conversationSlugId: conversationLinkSlugIdSchema,
+                projectInvitationAddress: projectInvitationAddressSchema,
+            }),
+        ),
+    });
     static getConversationResponse = z.discriminatedUnion("status", [
         z
             .object({
@@ -2645,6 +2950,17 @@ export class Dto {
     static updateConversationRequest = z
         .object({
             conversationSlugId: zodSlugId,
+            // Older editors submit a full replacement. New editors distinguish
+            // deliberate changes from the values displayed when the form opened.
+            editIntent: z
+                .strictObject({
+                    title: z.boolean(),
+                    body: z.boolean(),
+                    participationMode: z.boolean(),
+                    languages: z.boolean(),
+                    isIndexed: z.boolean().optional(),
+                })
+                .optional(),
             projectChange: z
                 .object({
                     expectedProjectSlug: zodProjectSlug,
@@ -2977,6 +3293,106 @@ export class Dto {
             Dto.conversationParticipationBlockedStatus,
         ],
     );
+    static participantOnboardingStatusRequest =
+        Dto.conversationParticipationStatusRequest.pick({
+            conversationSlugId: true,
+        });
+    static participantOnboardingQuestionId = z.union([zodSlugId, z.uuid()]);
+    static surveyReviewToken = z.string().regex(/^[a-f0-9]{64}$/);
+    static participantSurveyWithdrawal =
+        Dto.participantOnboardingStatusRequest.extend({
+            scope: z.enum(["project", "activity"]),
+            reviewToken: Dto.surveyReviewToken,
+        });
+    static participantSurveyWithdrawalResponse = z.strictObject({
+        withdrawn: z.boolean(),
+    });
+    static participantSurveyWithdrawalOutcome =
+        Dto.participantOnboardingStatusRequest.extend({
+            expectedViewerId: z.uuid(),
+            target: z.discriminatedUnion("scope", [
+                z.strictObject({
+                    scope: z.literal("project"),
+                    questionId: z.uuid(),
+                }),
+                z.strictObject({ scope: z.literal("activity") }),
+            ]),
+        });
+    static participantOnboardingSurveyResolution = z.discriminatedUnion(
+        "kind",
+        [
+            zodSurveyRouteResolution.options[0],
+            zodSurveyRouteResolution.options[1].extend({
+                questionSlugId: Dto.participantOnboardingQuestionId,
+            }),
+            zodSurveyRouteResolution.options[2],
+        ],
+    );
+    static participantOnboardingSurveyReadResponse = z.discriminatedUnion(
+        "success",
+        [
+            Dto.surveyFormFetchResponse.options[0]
+                .pick({
+                    success: true,
+                    currentRevision: true,
+                    surveyGate: true,
+                })
+                .extend({
+                    reviewToken: Dto.surveyReviewToken,
+                    canEdit: z.boolean(),
+                    isClosed: z.boolean(),
+                    questions: z.array(
+                        Dto.surveyFormFetchResponse.options[0].shape.questions.element.extend(
+                            {
+                                questionSlugId:
+                                    Dto.participantOnboardingQuestionId,
+                            },
+                        ),
+                    ),
+                }),
+            Dto.surveyFormFetchResponse.options[1],
+        ],
+    );
+    static participantOnboardingScope = z.enum(["project", "conversation"]);
+    static participantOnboardingStatusResponse = z.discriminatedUnion(
+        "status",
+        [
+            Dto.conversationParticipationStatusResponse.options[0],
+            Dto.conversationOnboardingRequiredStatus.extend({
+                nextStep: z.discriminatedUnion("kind", [
+                    Dto.conversationOnboardingStep.options[0],
+                    Dto.conversationOnboardingStep.options[2].extend({
+                        routeResolution:
+                            Dto.participantOnboardingSurveyResolution,
+                    }),
+                    z.strictObject({
+                        kind: z.literal("email_updates"),
+                        scope: Dto.participantOnboardingScope,
+                    }),
+                ]),
+            }),
+            Dto.conversationParticipationBlockedStatus,
+        ],
+    );
+    static participantOnboardingConsentSaveRequest =
+        Dto.participantOnboardingStatusRequest.extend({
+            scope: Dto.participantOnboardingScope,
+            enabled: z.boolean(),
+        });
+    static participantOnboardingConsentSaveResponse = z.strictObject({
+        saved: z.boolean(),
+        participationStatus: Dto.participantOnboardingStatusResponse,
+    });
+    static participantOnboardingConsentReadResponse = z.discriminatedUnion(
+        "state",
+        [
+            z.strictObject({ state: z.literal("unavailable") }),
+            z.strictObject({
+                state: z.enum(["enabled", "disabled", "undisclosed"]),
+                scope: Dto.participantOnboardingScope,
+            }),
+        ],
+    );
     static conversationParticipationRejection = z
         .object({
             success: z.literal(false),
@@ -3052,6 +3468,16 @@ export class Dto {
                 .strict(),
         ]),
     ]);
+    static participantOnboardingSurveySaveRequest = Dto.surveyAnswerSaveRequest
+        .omit({ skipEmailUpdateConsent: true })
+        .extend({
+            questionSlugId: Dto.participantOnboardingQuestionId,
+            reviewToken: Dto.surveyReviewToken.optional(),
+        });
+    static participantOnboardingSurveySaveResponse = z.strictObject({
+        saved: z.boolean(),
+        participationStatus: Dto.participantOnboardingStatusResponse,
+    });
     static surveyResponseWithdrawRequest = z
         .object({
             conversationSlugId: zodSlugId,
@@ -3116,6 +3542,30 @@ export class Dto {
             ),
         })
         .strict();
+    static activitySurveyReportRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        mapping: Dto.mappingReportRequest.omit({
+            conversationSlugId: true,
+        }).optional(),
+    });
+    static activitySurveyReportResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("unavailable"),
+            reason: z.enum(["no_capture", "no_tally"]),
+        }),
+        z.strictObject({
+            kind: z.literal("restricted"),
+            reason: z.enum(["while_closed", "facilitators_only"]),
+        }),
+        z.strictObject({
+            kind: z.literal("report"),
+            hasSurvey: z.boolean(),
+            basis: z.enum(["current", "captured"]),
+            surveyFrame: z.string().optional(),
+            rows: z.array(zodSurveyAggregateRow),
+            suppressionThreshold: z.number().int().positive(),
+        }),
+    ]);
     static surveyCompletionCountsRequest = z
         .object({
             conversationSlugId: zodSlugId,
@@ -3160,6 +3610,7 @@ export class Dto {
         .object({
             conversationSlugId: zodSlugId,
             statementBody: zodOpinionContentInput,
+            newSourceVersion: z.uuid().optional(),
         })
         .strict();
     static moderateRankingItemRequest = z
@@ -3176,6 +3627,37 @@ export class Dto {
             beforeId: z.number().int().positive().optional(),
         })
         .strict();
+    static moderateManagedComparisonItemRequest =
+        Dto.moderateRankingItemRequest.extend({
+            action: z.enum(["move", "restore"]),
+        });
+    static managedComparisonItemsRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        afterItemSlugId: zodSlugId.optional(),
+        itemSlugId: zodSlugId.optional(),
+    });
+    static managedComparisonItems = z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("other") }),
+        z.strictObject({
+            kind: z.literal("comparisons"),
+            title: z.string(),
+            canEditConversation: z.boolean(),
+            items: z.array(
+                z.strictObject({
+                    itemSlugId: zodSlugId,
+                    content: z.string(),
+                    state: z.discriminatedUnion("kind", [
+                        z.strictObject({ kind: z.literal("visible") }),
+                        z.strictObject({
+                            kind: z.literal("moved"),
+                            reason: z.string().optional(),
+                        }),
+                    ]),
+                }),
+            ),
+            nextItemSlugId: zodSlugId.optional(),
+        }),
+    ]);
     static rankingItemModerationHistoryResponse = z.object({
         items: z.array(
             z.object({
@@ -3272,6 +3754,183 @@ export class Dto {
             })
             .strict(),
     ]);
+    static contributionSubmissionBody = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("opinion"),
+            content: zodOpinionContentInput,
+            sourceVersion: z.uuid().optional(),
+        }),
+        z.strictObject({
+            kind: z.literal("prioritizationItem"),
+            content: zodOpinionContentInput,
+        }),
+        z.strictObject({
+            kind: z.literal("gatheringResponse"),
+            answers: gatheringAnswers,
+            sourceVersion: z.uuid().optional(),
+        }),
+    ]);
+    static submissionSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+    static contributionSubmissionSaveRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        submissionSlugId: Dto.submissionSlugId,
+        expectedRevision: z.int().nonnegative(),
+        body: Dto.contributionSubmissionBody,
+    });
+    static contributionSubmissionReadRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        audience: z.enum(["author", "facilitator"]),
+        submissionSlugId: Dto.submissionSlugId.optional(),
+        beforeSubmissionSlugId: Dto.submissionSlugId.optional(),
+    });
+    static contributionSubmissionReceipt = z.strictObject({
+        submissionSlugId: Dto.submissionSlugId,
+        revision: z.int().positive(),
+        status: z.enum(["pending", "approved", "rejected"]),
+        rejectionReason: z.string().nullable(),
+        body: Dto.contributionSubmissionBody,
+    });
+    static participantFeedbackCursor = z.strictObject({
+        pending: z.boolean(),
+        at: z.iso.datetime(),
+        slugId: z.union([zodSlugId, Dto.submissionSlugId]),
+    });
+    static participantFeedbackRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        view: z.enum(["mine", "history", "counts"]),
+        before: Dto.participantFeedbackCursor.optional(),
+    });
+    static participantFeedbackResponse = z.strictObject({
+        items: z.array(
+            z.discriminatedUnion("kind", [
+                z.strictObject({
+                    kind: z.literal("submission"),
+                    receipt: Dto.contributionSubmissionReceipt,
+                }),
+                z.strictObject({
+                    kind: z.literal("opinion"),
+                    opinion: zodDisplayedOpinionItem,
+                }),
+                z.strictObject({
+                    kind: z.literal("prioritizationItem"),
+                    itemSlugId: zodSlugId,
+                    sourceVersion: z.uuid(),
+                    canDelete: z.boolean(),
+                    content: z.string(),
+                    reason: z.string().nullable(),
+                }),
+                z.strictObject({
+                    kind: z.literal("gatheringResponse"),
+                    responseSlugId: zodSlugId,
+                    sourceVersion: z.uuid(),
+                    answers: gatheringAnswers,
+                    reason: z.string(),
+                }),
+            ]),
+        ),
+        next: Dto.participantFeedbackCursor.optional(),
+        counts: z
+            .strictObject({
+                pending: z.int().nonnegative(),
+                rejected: z.int().nonnegative(),
+                history: z.int().nonnegative(),
+            })
+            .optional(),
+    });
+    static contributionSubmissionReadResponse = z.strictObject({
+        approvalRequired: z.boolean(),
+        submissions: z.array(Dto.contributionSubmissionReceipt),
+        nextSubmissionSlugId: Dto.submissionSlugId.optional(),
+        // Only an exact lookup by the person who made the decision.
+        resolution: z
+            .strictObject({
+                revision: z.int().positive(),
+                status: z.enum(["approved", "rejected", "withdrawn"]),
+            })
+            .optional(),
+    });
+    static contributionSubmissionChangeRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        submissionSlugId: Dto.submissionSlugId,
+        expectedRevision: z.int().positive(),
+        change: z.discriminatedUnion("action", [
+            z.strictObject({ action: z.literal("approve") }),
+            z.strictObject({ action: z.literal("withdraw") }),
+            z.strictObject({
+                action: z.literal("reject"),
+                reason: z.string().trim().min(1).max(500).optional(),
+            }),
+        ]),
+    });
+    static contributionSubmissionChanged = z.strictObject({
+        revision: z.int().positive(),
+    });
+
+    static mappingVotesRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        opinionSlugIds: z.array(zodSlugId).min(1).max(100).optional(),
+    });
+    static mappingVotesResponse = z.array(
+        z.strictObject({
+            opinionSlugId: zodSlugId,
+            sourceVersion: z.uuid(),
+            votingAction: zodVotingOption,
+        }),
+    );
+    static mappingOpinionPublicationRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        newSourceVersion: z.uuidv4(),
+        opinionBody: zodOpinionContentInput,
+        target: z.discriminatedUnion("kind", [
+            z.strictObject({ kind: z.literal("create") }),
+            z.strictObject({
+                kind: z.literal("edit"),
+                opinionSlugId: zodSlugId,
+                sourceVersion: z.uuid(),
+            }),
+        ]),
+    });
+    static mappingOpinionOutcomeRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        newSourceVersion: z.uuidv4(),
+    });
+    static participantStatementRemovalRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        expectedViewerId: z.uuid(),
+        target: z.discriminatedUnion("kind", [
+            z.strictObject({
+                kind: z.literal("opinion"),
+                opinionSlugId: zodSlugId,
+            }),
+            z.strictObject({
+                kind: z.literal("prioritizationItem"),
+                itemSlugId: zodSlugId,
+            }),
+        ]),
+        sourceVersion: z.uuid(),
+    });
+    static participantStatementRemovalResponse = z.strictObject({
+        deleted: z.boolean(),
+    });
+    static mappingOpinionOutcomeResponse = z.discriminatedUnion("published", [
+        z.strictObject({ published: z.literal(false) }),
+        z.strictObject({
+            published: z.literal(true),
+            opinionSlugId: zodSlugId,
+        }),
+    ]);
+    static mappingOpinionPublicationResponse = z.discriminatedUnion("success", [
+        z.strictObject({ success: z.literal(true), opinionSlugId: zodSlugId }),
+        z.strictObject({
+            success: z.literal(false),
+            reason: z.enum([
+                "conversation_closed",
+                "unavailable",
+                "changed",
+                "has_votes",
+            ]),
+        }),
+    ]);
     static getUserVotesByConversationsRequest = z
         .object({
             conversationSlugIdList: z.array(z.string()),
@@ -3333,10 +3992,21 @@ export class Dto {
         Dto.closedVoteWithdrawalStatusRequest.extend({
             closeEpoch: z.uuid(),
             expectedViewerId: z.uuid(),
+            qvCommand: z
+                .strictObject({
+                    commandId: z.uuid(),
+                    expectedResponseRevision: z.int().nonnegative(),
+                })
+                .optional(),
         });
     static closedVoteWithdrawalResponse = z
         .object({ success: z.literal(true) })
         .strict();
+    static closedVoteWithdrawalOutcomeRequest =
+        Dto.closedVoteWithdrawalRequest.omit({ qvCommand: true });
+    static closedVoteWithdrawalOutcome = z.strictObject({
+        withdrawn: z.boolean(),
+    });
     static getUserProfileResponse = z
         .object({
             activePostCount: z.number().gte(0),
@@ -3429,6 +4099,19 @@ export class Dto {
         })
         .strict();
 
+    static readAccountDeletionResponse = z.strictObject({
+        blockingOrganizations: z.array(
+            z.strictObject({
+                organizationSlugId:
+                    readOrganizationHandleRequest.shape.organizationSlugId,
+                name: z.string(),
+            }),
+        ),
+    });
+    static readAccountDeletionOutcomeResponse = z.strictObject({
+        kind: z.enum(["deleted", "active", "unconfirmed"]),
+    });
+
     static deleteUserAccountResponse = z.discriminatedUnion("success", [
         z.object({ success: z.literal(true) }).strict(),
         z
@@ -3503,18 +4186,6 @@ export class Dto {
             reportExplanation: zodUserReportExplanation,
         })
         .strict();
-    static fetchConversationReportsRequest = z
-        .object({
-            conversationSlugId: zodSlugId,
-        })
-        .strict();
-    static fetchConversationReportsResponse = z.array(zodUserReportItem);
-    static fetchOpinionReportsRequest = z
-        .object({
-            opinionSlugId: zodSlugId,
-        })
-        .strict();
-    static fetchOpinionReportsResponse = z.array(zodUserReportItem);
     static checkUsernameInUseRequest = z
         .object({
             username: zodUsername,
@@ -3533,6 +4204,65 @@ export class Dto {
             numNewNotifications: z.number(),
             notificationList: z.array(zodRegularNotificationItem),
             stickyNotificationList: z.array(zodSecurityAddEmailNotification),
+        })
+        .strict();
+    static contributionDecision = z.enum([
+        "approved",
+        "rejected",
+        "moved",
+        "restored",
+    ]);
+    static notificationDecisionRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        notificationSlugId: zodSlugId,
+    });
+    static notificationDecisionResponse = z.strictObject({
+        decision: Dto.contributionDecision,
+        reason: z.string().optional(),
+        moderationReason: zodModerationReason.optional(),
+        body: z.discriminatedUnion("kind", [
+            z.strictObject({ kind: z.literal("opinion"), content: z.string() }),
+            z.strictObject({
+                kind: z.literal("prioritizationItem"),
+                content: z.string(),
+            }),
+            z.strictObject({
+                kind: z.literal("gatheringResponse"),
+                responseFormat: gatheringResponseFormat,
+                answers: gatheringAnswers,
+            }),
+        ]),
+    });
+    static fetchInboxResponse = z
+        .object({
+            notificationList: z.array(
+                z.union([
+                    zodRegularNotificationItem,
+                    z.strictObject({
+                        type: z.literal("contribution_decision"),
+                        slugId: zodSlugId,
+                        createdAt: z.iso.datetime(),
+                        isRead: z.boolean(),
+                        target: z
+                            .strictObject({
+                                decision: Dto.contributionDecision,
+                                conversationSlugId: zodSlugId,
+                                conversationTitle: z.string(),
+                            })
+                            .optional(),
+                    }),
+                    z
+                        .object({
+                            type: z.literal("opinion_unavailable"),
+                            slugId: zodSlugId,
+                            createdAt: z.iso.datetime(),
+                            isRead: z.boolean(),
+                        })
+                        .strict(),
+                ]),
+            ),
+            stickyNotificationList: z.array(zodSecurityAddEmailNotification),
+            nextCursor: zodSlugId.optional(),
         })
         .strict();
     static createOrganizationRequest = z
@@ -3891,11 +4621,30 @@ export class Dto {
             projectSlug: zodProjectSlug,
         })
         .strict();
-    static updateProjectRequest = Dto.projectContentSettingsRequest
-        .extend({
-            currentProjectSlug: zodProjectSlug,
-        })
-        .strict();
+    private static projectEditRevision = z.string().regex(/^[a-f0-9]{64}$/);
+    private static attributionSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+    private static editAttribution = z.discriminatedUnion("source", [
+        Dto.createProjectAttributionRequest.options[0].extend({
+            attributionSlugId: Dto.attributionSlugId.optional(),
+        }),
+        Dto.createProjectAttributionRequest.options[1].extend({
+            attributionSlugId: Dto.attributionSlugId.optional(),
+        }),
+    ]);
+    static updateProjectRequest = z.strictObject({
+        ...Dto.projectContentSettingsRequest.shape,
+        currentProjectSlug: zodProjectSlug,
+        // Old tabs must receive the existing project_conflict outcome.
+        expectedRevision: Dto.projectEditRevision.optional(),
+        subtitle: Dto.projectContentSettingsRequest.shape.subtitle.nullable(),
+        body: zodConversationBodyInput.nullable(),
+        bannerPath: zodOptionalNonEmptyText.nullable(),
+        bannerIsFullPath: z.boolean().optional(),
+        languageSettings: zodProjectLanguageSettings.optional(),
+        contentLocalizations: zodProjectContentLocalizationInputs.optional(),
+        attributions: z.array(Dto.editAttribution).optional(),
+        contact: Dto.createProjectContactRequest.nullable().optional(),
+    });
     static updateProjectResponse = z.discriminatedUnion("success", [
         z
             .object({
@@ -3943,6 +4692,1328 @@ export class Dto {
             })
             .strict(),
     ]);
+    private static managementSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+    static workspaceDeletionTarget = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("project"),
+            projectManagementSlugId: Dto.managementSlugId,
+        }),
+        z.strictObject({
+            kind: z.literal("conversation"),
+            projectManagementSlugId: Dto.managementSlugId,
+            conversationSlugId: zodSlugId,
+        }),
+        z.strictObject({
+            kind: z.literal("draft"),
+            projectManagementSlugId: Dto.managementSlugId,
+            draftSlugId: Dto.managementSlugId,
+        }),
+    ]);
+    static workspaceDeletionRead = z.strictObject({
+        target: Dto.workspaceDeletionTarget,
+    });
+    static workspaceDeletionConfirm = Dto.workspaceDeletionRead.extend({
+        reviewToken: z.string().length(64),
+    });
+    static workspaceDeletionReview = z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("removed") }),
+        z.strictObject({ kind: z.literal("blocked") }),
+        z.strictObject({
+            kind: z.literal("project"),
+            title: z.string(),
+            owners: z.array(z.string()),
+            reviewToken: z.string(),
+        }),
+        z.strictObject({
+            kind: z.literal("conversation"),
+            title: z.string(),
+            isClosed: z.boolean(),
+            reviewToken: z.string(),
+        }),
+        z.strictObject({
+            kind: z.literal("draft"),
+            title: z.string(),
+            reviewToken: z.string(),
+        }),
+    ]);
+    static workspaceDeletionResult = z.strictObject({
+        kind: z.literal("removed"),
+    });
+    static getProjectManagementSettingsRequest = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+    });
+    private static managedProjectContactFields = z.strictObject({
+        email: zodEmail.optional(),
+        firstName: zodProjectContactPersonNameInput.optional(),
+        lastName: zodProjectContactPersonNameInput.optional(),
+        roleLabel: z.string().trim().min(1).max(MAX_LENGTH_TITLE).optional(),
+        websiteUrl: zodHttpsUrl.optional(),
+    });
+    private static managedProjectContentFields = z.strictObject({
+        projectTitle: zodProjectTitle,
+        body: z.string(),
+    });
+    private static projectSettingsEditToken = z
+        .string()
+        .regex(/^[a-f0-9]{64}$/);
+    static projectManagementSettings =
+        Dto.getProjectManagementSettingsRequest.extend({
+            preModerationEnabled: z.boolean(),
+            ...Dto.managedProjectContentFields.shape,
+            editToken: Dto.projectSettingsEditToken,
+            languageSettings: zodProjectLanguageSettings,
+            participationMode: zodParticipationMode,
+            emailUpdatesEnabled: z.boolean(),
+            contact: Dto.managedProjectContactFields.optional(),
+            surveyRevision: z.int().nonnegative(),
+            survey: projectSurveySchema.optional(),
+            surveyQuestionSlugIds: z.record(
+                z.uuid(),
+                z.string().regex(/^[A-Za-z0-9_-]{8}$/),
+            ),
+        });
+    static saveManagedProjectDefaultsRequest =
+        Dto.getProjectManagementSettingsRequest.extend({
+            preModerationEnabled: z.boolean().optional(),
+            editToken: Dto.projectSettingsEditToken,
+            participationMode: zodParticipationMode,
+            languageSettings: zodProjectLanguageSettings.extend({
+                targetLanguageCodes:
+                    zodProjectLanguageSettings.shape.targetLanguageCodes.max(2),
+            }),
+        });
+    static saveManagedProjectDefaultsResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("saved"),
+            settings: Dto.projectManagementSettings,
+        }),
+        z.strictObject({
+            kind: z.literal("blocked"),
+            reason: z.literal("email_updates"),
+        }),
+    ]);
+    static saveProjectManagementSettingsRequest =
+        Dto.getProjectManagementSettingsRequest
+            .extend({
+                editToken: Dto.projectSettingsEditToken,
+                content: Dto.managedProjectContentFields.optional(),
+                contact: Dto.managedProjectContactFields
+                    .required({ email: true })
+                    .nullable()
+                    .optional(),
+                surveyEdit: z
+                    .strictObject({
+                        expectedRevision: z.int().nonnegative(),
+                        survey: projectSurveySchema.nullable(),
+                    })
+                    .optional(),
+            })
+            .refine(
+                ({ content, contact, surveyEdit }) =>
+                    content !== undefined ||
+                    contact !== undefined ||
+                    surveyEdit !== undefined,
+                "Project settings must include a change",
+            );
+    static mappingDraftBookmark = z.strictObject({
+        draftSlugId: Dto.managementSlugId,
+    });
+    static createQvDraftRequest = Dto.mappingDraftBookmark.extend({
+        projectManagementSlugId: Dto.managementSlugId,
+        conversationTitle: gatheringText
+            .trim()
+            .min(1)
+            .max(MAX_LENGTH_CONVERSATION_TITLE),
+    });
+    static createLinkedDraftRequest = Dto.createQvDraftRequest.extend({
+        method: z.enum(["polis", "comparisons", "qv", "gathering"]),
+        source: z.discriminatedUnion("kind", [
+            z.strictObject({
+                kind: z.literal("draft"),
+                draftSlugId: Dto.managementSlugId,
+            }),
+            z.strictObject({
+                kind: z.literal("published"),
+                selection: Dto.draftLinkedConversation,
+            }),
+        ]),
+    });
+    static saveLinkedDraftReviewRequest = Dto.mappingDraftBookmark.extend({
+        expectedRevision: z.int().nonnegative(),
+        change: z.discriminatedUnion("kind", [
+            z.strictObject({
+                kind: z.literal("selection"),
+                selection: Dto.draftLinkedConversation.nullable(),
+            }),
+            z.strictObject({
+                kind: z.literal("suggestion"),
+                review: Dto.draftMappingSuggestion,
+            }),
+            z.strictObject({
+                kind: z.literal("item"),
+                edit: Dto.draftLinkedPrioritizingItemEdit,
+            }),
+        ]),
+    });
+    static linkedDraftReview = z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("none") }),
+        z.strictObject({
+            kind: z.literal("planned"),
+            sourceDraftSlugId: Dto.managementSlugId,
+            sourceType: z.enum(["gathering", "polis"]).optional(),
+            sourceConversationSlugId: zodSlugId.optional(),
+            sourceTitle: z.string().optional(),
+            unavailable: z.boolean(),
+        }),
+        z.strictObject({
+            kind: z.literal("selected"),
+            sourceTitle: z.string(),
+            selection: Dto.draftLinkedConversation,
+            needsRefresh: z.boolean(),
+            mappingSuggestions: Dto.conversationDraft.shape.mappingSuggestions,
+            mappingGeneration: Dto.gatheringToPolisGeneration
+                .extend({ canRetry: z.boolean() })
+                .optional(),
+            linkedItems: Dto.conversationDraft.shape.linkedPrioritizingItems,
+        }),
+        z.strictObject({ kind: z.literal("source_unavailable") }),
+    ]);
+    static readLinkedDraftReviewResponse = Dto.mappingDraftBookmark.extend({
+        revision: z.int().nonnegative(),
+        review: Dto.linkedDraftReview,
+    });
+    static retryLinkedDraftGenerationRequest = Dto.mappingDraftBookmark.extend(
+        Dto.retryGatheringToPolisGenerationRequest.omit({ draftId: true })
+            .shape,
+    );
+    static linkedSourcePageRequest = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+        sourceConversationSlugId: zodSlugId,
+        cursor: z.string().max(512).optional(),
+    });
+    static linkedSourcePageResponse = z.discriminatedUnion("sourceType", [
+        Dto.listLinkedGatheringResponsesResponse
+            .omit({ nextBeforeId: true })
+            .extend({
+                sourceType: z.literal("gathering"),
+                nextCursor: z.string().optional(),
+            }),
+        Dto.listLinkedMappingOpinionsResponse.omit({ next: true }).extend({
+            sourceType: z.literal("polis"),
+            nextCursor: z.string().optional(),
+        }),
+    ]);
+    static linkedSourceCatalog = z.strictObject({
+        sources: z.array(
+            z.strictObject({
+                slugId: z.union([
+                    conversationLinkSlugIdSchema,
+                    Dto.managementSlugId,
+                ]),
+                conversationType: zodConversationType,
+                title: z.string(),
+                status: z.enum(["draft", "open", "closed"]),
+                sourceSlugId: z
+                    .union([conversationLinkSlugIdSchema, Dto.managementSlugId])
+                    .optional(),
+            }),
+        ),
+    });
+    static qvDraftChange = z.strictObject({
+        conversationTitle: Dto.createQvDraftRequest.shape.conversationTitle,
+        conversationBody: Dto.draftBase.shape.conversationBody,
+        allowOpposition: z.boolean(),
+        seedItems: z.array(Dto.prioritizationItemHtmlInput),
+    });
+    static draftSeedItemChange = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("save"),
+            draftSeedItemSlugId: Dto.managementSlugId,
+            content: Dto.prioritizationItemHtmlInput,
+        }),
+        z.strictObject({
+            kind: z.literal("remove"),
+            draftSeedItemSlugId: Dto.managementSlugId,
+        }),
+    ]);
+    private static draftSeedItemChanges = z.strictObject({
+        items: z.array(Dto.draftSeedItemChange).optional(),
+        itemOrder: z.array(Dto.managementSlugId).optional(),
+    });
+    private static draftRevision = Dto.mappingDraftBookmark.extend({
+        expectedRevision: z.int().nonnegative(),
+    });
+    static discardQvDraftRequest = Dto.draftRevision;
+    static discardComparisonDraftRequest = Dto.draftRevision;
+    static discardGatheringDraftRequest = Dto.draftRevision;
+    static conversationSettingsDefaults = z.strictObject({
+        directoryVisibility: zodProjectDirectoryVisibility,
+        language: zodConversationMultilingualSetting,
+        emailUpdatesEnabled: z.boolean(),
+        hasContactEmail: z.boolean(),
+        canConfigureEmailUpdates: z.boolean(),
+    });
+    static conversationDraftSettings = z.strictObject({
+        preModerationEnabledOverride: z.boolean().nullable().optional(),
+        isIndexed: z.boolean(),
+        conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
+        participation: z.discriminatedUnion("participationModeSettingsSource", [
+            z.strictObject({
+                participationModeSettingsSource: z.literal("project_inherited"),
+            }),
+            z.strictObject({
+                participationModeSettingsSource: z.literal(
+                    "conversation_override",
+                ),
+                participationMode: zodParticipationMode,
+            }),
+        ]),
+        language: z.discriminatedUnion("languageSettingsSource", [
+            z.strictObject({
+                languageSettingsSource: z.literal("project_inherited"),
+            }),
+            z.strictObject({
+                languageSettingsSource: z.literal("conversation_override"),
+                multilingualSetting: zodConversationMultilingualSetting,
+            }),
+        ]),
+        surveyConfig: zodSurveyConfigInput.nullable(),
+    });
+    static draftSaveOutcomeRequest = Dto.mappingDraftBookmark.extend({
+        saveId: z.uuid(),
+    });
+    static draftSaveOutcomeResponse = z.discriminatedUnion("saved", [
+        z.strictObject({ saved: z.literal(false) }),
+        z.strictObject({ saved: z.literal(true), revision: z.int().min(1) }),
+    ]);
+    static saveConversationDraftSettingsRequest = Dto.draftRevision.extend({
+        saveId: Dto.draftSaveOutcomeRequest.shape.saveId,
+        settings: Dto.conversationDraftSettings
+            .partial()
+            .refine(hasDefinedChange, "Draft Settings must include a change"),
+    });
+    private static draftMethodSave =
+        Dto.saveConversationDraftSettingsRequest.partial({
+            settings: true,
+        });
+    static saveQvDraftRequest = Dto.draftMethodSave.extend({
+        change: Dto.qvDraftChange
+            .omit({ seedItems: true })
+            .partial()
+            .extend({
+                ...Dto.draftSeedItemChanges.shape,
+                conversationBody:
+                    Dto.qvDraftChange.shape.conversationBody.nullable(),
+            }),
+    });
+    private static draftSettingsFields = {
+        projectParticipationMode: zodParticipationMode,
+        defaults: Dto.conversationSettingsDefaults,
+        settings: Dto.conversationDraftSettings,
+    };
+    private static draftEditor = Dto.mappingDraftBookmark.extend({
+        projectManagementSlugId: Dto.managementSlugId,
+        revision: z.int().nonnegative(),
+    });
+    private static publicationOwners = z.array(
+        z.strictObject({
+            organizationSlugId: Dto.managementSlugId,
+            name: z.string(),
+        }),
+    );
+    private static publishedDraft = z.strictObject({
+        kind: z.literal("published"),
+        conversationSlugId: conversationLinkSlugIdSchema,
+    });
+    private static unavailableDraft = z.strictObject({
+        kind: z.literal("unavailable"),
+    });
+    private static endedDrafts = [
+        Dto.publishedDraft,
+        z.strictObject({
+            kind: z.literal("discarded"),
+            revision: z.int().nonnegative(),
+        }),
+        Dto.unavailableDraft,
+    ] as const;
+    static qvDraftEditor = Dto.draftEditor.extend({
+        draftSeedItemSlugIds: z.array(Dto.managementSlugId),
+        change: Dto.qvDraftChange.extend({
+            conversationTitle: Dto.draftBase.shape.conversationTitle.unwrap(),
+            seedItems: z.array(gatheringText),
+        }),
+    });
+    private static practiceSurveyQuestion = z.strictObject({
+        prompt: z.string(),
+        required: z.boolean(),
+        isPublicAggregateSuppressionEnabled: z.boolean(),
+        options: z.array(z.string()),
+    });
+    private static practiceSurvey = z.array(
+        z.discriminatedUnion("multiple", [
+            Dto.practiceSurveyQuestion.extend({ multiple: z.literal(false) }),
+            Dto.practiceSurveyQuestion.extend({
+                multiple: z.literal(true),
+                minSelections: z.int().positive(),
+                maxSelections: z.int().positive().optional(),
+            }),
+        ]),
+    );
+    private static practiceProject = z.strictObject({
+        title: z.string(),
+        preModerationEnabled: z.boolean(),
+        emailUpdatesEnabled: z.boolean(),
+        survey: Dto.practiceSurvey.optional(),
+    });
+    private static practiceProjectPresentation = Dto.practiceProject.extend({
+        bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
+        attributions: z.array(
+            zodProjectPageAttribution.pick({
+                displayName: true,
+                initials: true,
+                imageUrl: true,
+                role: true,
+            }),
+        ),
+    });
+    static resolveQvDraftResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("draft"),
+            draft: Dto.qvDraftEditor,
+            participationMode: zodParticipationMode,
+            ...Dto.draftSettingsFields,
+            publicationOwners: Dto.publicationOwners,
+            project: Dto.practiceProject,
+            emailUpdatesEnabled: z.boolean(),
+        }),
+        ...Dto.endedDrafts,
+    ]);
+    static createComparisonDraftRequest = Dto.mappingDraftBookmark.extend({
+        projectManagementSlugId: Dto.managementSlugId,
+        conversationTitle: gatheringText
+            .trim()
+            .min(1)
+            .max(MAX_LENGTH_CONVERSATION_TITLE),
+    });
+    static comparisonDraftChange = z.strictObject({
+        preModerationEnabledOverride: z.boolean().nullable().optional(),
+        conversationTitle:
+            Dto.createComparisonDraftRequest.shape.conversationTitle,
+        conversationBody: Dto.draftBase.shape.conversationBody,
+        comparisonMethod: zodRankingMode.optional(),
+        seedItems: z.array(Dto.prioritizationItemHtmlInput),
+        allowParticipantStatements: z.boolean(),
+    });
+    static saveComparisonDraftRequest = Dto.draftMethodSave
+        .extend({
+            change: Dto.comparisonDraftChange
+                .omit({ seedItems: true })
+                .partial()
+                .extend({
+                    ...Dto.draftSeedItemChanges.shape,
+                    conversationBody:
+                        Dto.comparisonDraftChange.shape.conversationBody.nullable(),
+                }),
+        })
+        .refine(hasDisjointDraftSettings, "Conflicting draft settings");
+    static comparisonDraftEditor = Dto.draftEditor.extend({
+        draftSeedItemSlugIds: z.array(Dto.managementSlugId),
+        change: Dto.comparisonDraftChange.extend({
+            conversationTitle: Dto.draftBase.shape.conversationTitle.unwrap(),
+        }),
+    });
+    static resolveComparisonDraftResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("draft"),
+            draft: Dto.comparisonDraftEditor,
+            ...Dto.draftSettingsFields,
+            participationMode: zodParticipationMode,
+            project: Dto.practiceProject,
+            emailUpdatesEnabled: z.boolean(),
+            publicationOwners: Dto.publicationOwners,
+        }),
+        ...Dto.endedDrafts,
+    ]);
+    static createGatheringDraftRequest = Dto.mappingDraftBookmark.extend({
+        projectManagementSlugId: Dto.managementSlugId,
+        conversationTitle: gatheringText
+            .trim()
+            .min(1)
+            .max(MAX_LENGTH_CONVERSATION_TITLE),
+        responseFormat: gatheringResponseFormat,
+    });
+    static createGatheringAmendmentDraftRequest =
+        Dto.createGatheringDraftRequest
+            .omit({ responseFormat: true })
+            .extend({ sourceConversationSlugId: zodSlugId });
+    private static gatheringDraftLanguageChoice = z.discriminatedUnion(
+        "source",
+        [
+            z.strictObject({ source: z.literal("project_inherited") }),
+            z.strictObject({
+                source: z.literal("conversation_override"),
+                setting: zodConversationMultilingualSetting,
+            }),
+        ],
+    );
+    static gatheringDraftChange = z.strictObject({
+        preModerationEnabledOverride: z.boolean().nullable().optional(),
+        conversationTitle:
+            Dto.createGatheringDraftRequest.shape.conversationTitle,
+        conversationBody: Dto.draftBase.shape.conversationBody,
+        responseFormat: gatheringResponseFormat,
+        seedGatheringResponses:
+            gatheringCreation.options[0].shape.seedGatheringResponses.unwrap(),
+        allowNewResponses: z.boolean(),
+        responseVisibility: gatheringVisibility.optional(),
+        communityResultsVisibility: Dto.communityResultsVisibility.optional(),
+        closeSourceOnPublish: z.boolean().optional(),
+        participation:
+            Dto.conversationDraftSettings.shape.participation.optional(),
+        languageChoice: Dto.gatheringDraftLanguageChoice.optional(),
+    });
+    static saveGatheringDraftRequest = Dto.draftMethodSave
+        .extend({
+            change: Dto.gatheringDraftChange
+                .omit({ responseFormat: true, seedGatheringResponses: true })
+                .partial()
+                .extend({
+                    responseSetup: Dto.gatheringDraftChange
+                        .pick({
+                            responseFormat: true,
+                            seedGatheringResponses: true,
+                        })
+                        .optional(),
+                })
+                .refine((change) => Object.keys(change).length > 0),
+        })
+        .refine(hasDisjointDraftSettings, "Conflicting draft settings");
+    static gatheringDraftEditor = Dto.draftEditor.extend({
+        change: Dto.gatheringDraftChange.extend({
+            conversationTitle: gatheringText.max(MAX_LENGTH_CONVERSATION_TITLE),
+            responseVisibility: gatheringVisibility,
+            participation: Dto.conversationDraftSettings.shape.participation,
+            languageChoice: Dto.gatheringDraftLanguageChoice,
+            responseFormat: z
+                .array(
+                    gatheringFieldInput.extend({
+                        label: gatheringText.max(200),
+                    }),
+                )
+                .max(MAX_GATHERING_FIELDS),
+        }),
+    });
+    static resolveGatheringDraftResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("draft"),
+            draft: Dto.gatheringDraftEditor,
+            // Gathering already exposes project.participationMode. A second
+            // projectParticipationMode generates the same Axios enum name.
+            defaults: Dto.conversationSettingsDefaults,
+            settings: Dto.conversationDraftSettings,
+            conversationBody: z.string().optional(),
+            responseVisibility: gatheringVisibility,
+            participationMode: zodParticipationMode,
+            amendmentSource: z
+                .strictObject({
+                    conversationSlugId: zodSlugId,
+                    title: z.string(),
+                    responseVisibility: gatheringVisibility,
+                })
+                .optional(),
+            publicationOwners: Dto.publicationOwners.optional(),
+            project: Dto.practiceProject.extend({
+                participationMode: zodParticipationMode,
+            }),
+            emailUpdatesEnabled: z.boolean(),
+        }),
+        ...Dto.endedDrafts,
+    ]);
+    static duplicateMappingDraftRequest = Dto.mappingDraftBookmark.extend({
+        projectManagementSlugId: Dto.managementSlugId,
+        source: z.discriminatedUnion("kind", [
+            z.strictObject({
+                kind: z.literal("draft"),
+                draftSlugId: Dto.managementSlugId,
+            }),
+            z.strictObject({
+                kind: z.literal("published"),
+                conversationSlugId: zodSlugId,
+            }),
+        ]),
+    });
+    static duplicateGatheringDraftRequest = Dto.duplicateMappingDraftRequest;
+    static duplicateQvDraftRequest = Dto.duplicateMappingDraftRequest;
+    static duplicateComparisonDraftRequest = Dto.duplicateMappingDraftRequest;
+    static generateMappingDraftSeedSuggestionsRequest =
+        Dto.mappingDraftBookmark.extend({
+            expectedRevision: z.int().nonnegative(),
+            existingStatements:
+                Dto.generateSeedSuggestionsRequest.shape.existingStatements,
+        });
+    static useMappingDraftSeedSuggestionRequest =
+        Dto.mappingDraftBookmark.extend(
+            Dto.recordSeedSuggestionUseRequest.omit({ draftId: true }).shape,
+        );
+    static createMappingDraftRequest = Dto.mappingDraftBookmark.extend({
+        projectManagementSlugId: Dto.managementSlugId,
+        conversationTitle: z.string().min(1).max(MAX_LENGTH_CONVERSATION_TITLE),
+    });
+    static mappingDraftEditor = Dto.mappingDraftBookmark.extend({
+        preModerationEnabledOverride: z.boolean().nullable().optional(),
+        projectManagementSlugId: Dto.managementSlugId,
+        revision: z.int().nonnegative(),
+        conversationTitle: z.string(),
+        conversationBody: z.string().optional(),
+        seedOpinions: z.array(
+            z.strictObject({
+                draftSeedSlugId: Dto.managementSlugId,
+                content: z.string(),
+            }),
+        ),
+    });
+    static mappingDraftPreviewResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("draft"),
+            revision: z.int().nonnegative(),
+            conversationTitle: z.string(),
+            conversationBody: z.string().optional(),
+            seedOpinions: z.array(z.string()),
+            linkedSeedOpinions: z.array(z.string()),
+            votingPresentation: zodPolisVotingPresentation,
+            allowParticipantStatements: z.boolean(),
+            participationMode: zodParticipationMode,
+            emailUpdatesEnabled: z.boolean(),
+            activitySurvey: Dto.practiceSurvey.optional(),
+            project: Dto.practiceProjectPresentation,
+        }),
+        z.strictObject({ kind: z.literal("unavailable") }),
+    ]);
+    static publishMappingDraftRequest = Dto.mappingDraftBookmark.extend({
+        organizationSlugId: Dto.managementSlugId.optional(),
+    });
+    static publishGatheringDraftRequest = Dto.publishMappingDraftRequest;
+    static publishQvDraftRequest = Dto.publishMappingDraftRequest;
+    static publishComparisonDraftRequest = Dto.publishMappingDraftRequest;
+    static publishedComparisonSetupRequest = z.strictObject({
+        conversationSlugId: conversationLinkSlugIdSchema,
+        checkRemovedItemSlugId: conversationLinkSlugIdSchema.optional(),
+    });
+    static publishedComparisonSetup = z.strictObject({
+        kind: z.literal("comparisons"),
+        projectManagementSlugId: Dto.managementSlugId,
+        conversationTitle: z.string(),
+        conversationBody: z.string().optional(),
+        sourceVersion: z.uuid(),
+        titleEditing: z.enum(["allowed", "locked"]),
+        comparisonMethod: zodRankingMode,
+        participantStatements: zodParticipantStatements,
+        canChangeParticipantStatements: z.boolean(),
+        canManageSeedItems: z.boolean(),
+        removedItemSlugId: conversationLinkSlugIdSchema.optional(),
+        isClosed: z.boolean(),
+        seedItems: z.array(
+            z.strictObject({
+                itemSlugId: conversationLinkSlugIdSchema,
+                content: z.string(),
+                sourceVersion: z.uuid(),
+                wordingRanked: z.boolean(),
+            }),
+        ),
+    });
+    static resolvePublishedComparisonSetup = z.discriminatedUnion("kind", [
+        Dto.publishedComparisonSetup,
+        z.strictObject({ kind: z.literal("other") }),
+    ]);
+    static savePublishedComparisonSetup = z.strictObject({
+        conversationSlugId: conversationLinkSlugIdSchema,
+        change: z.discriminatedUnion("action", [
+            z.strictObject({
+                action: z.literal("add"),
+                itemSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
+                content: z.string(),
+            }),
+            z.strictObject({
+                action: z.literal("edit"),
+                itemSlugId: conversationLinkSlugIdSchema,
+                sourceVersion: z.uuid(),
+                content: z.string(),
+            }),
+            z.strictObject({
+                action: z.literal("remove"),
+                itemSlugId: conversationLinkSlugIdSchema,
+                sourceVersion: z.uuid(),
+            }),
+            z.strictObject({
+                action: z.literal("set_policy"),
+                expectedEnabled: z.boolean(),
+                enabled: z.boolean(),
+            }),
+        ]),
+    });
+    static savePublishedComparisonSetupResponse = z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("saved") }),
+        z.strictObject({
+            kind: z.literal("rejected"),
+            reason: z.enum([
+                "changed",
+                "ranked",
+                "not_allowed",
+                "invalid_content",
+                "duplicate",
+            ]),
+        }),
+    ]);
+    static publishedQvSetup = z.strictObject({
+        conversationSlugId: conversationLinkSlugIdSchema,
+        projectManagementSlugId: Dto.managementSlugId,
+        sourceVersion: z.uuid(),
+        conversationTitle: z.string(),
+        conversationBody: z.string().optional(),
+        allowOpposition: z.boolean(),
+        isClosed: z.boolean(),
+        itemSet: Dto.qvItemList,
+        surveyConfig: zodSurveyConfig.nullable(),
+    });
+    static savePublishedQvItems =
+        Dto.updateConversationRequest.shape.qvStatementUpdate.unwrap().extend({
+            conversationSlugId: conversationLinkSlugIdSchema,
+        });
+    static readPublishedActivitySurvey = z.strictObject({
+        conversationSlugId: conversationLinkSlugIdSchema,
+        checkSaveId: z.uuid().optional(),
+    });
+    static publishedActivitySurvey = z.strictObject({
+        version: z.string().regex(/^[0-9a-f]{64}$/),
+        access: z.enum(["edit", "closed", "locked"]),
+        confirmed: z.boolean(),
+        projectManagementSlugId: Dto.managementSlugId,
+        projectSurvey: projectSurveySchema.optional(),
+        surveyConfig: zodSurveyConfig.nullable(),
+        semanticVersions: z.record(z.string(), z.int().positive()),
+        counts: zodSurveyCompletionCounts.optional(),
+        affectsVotes: z.boolean(),
+    });
+    static savePublishedActivitySurvey = z.strictObject({
+        conversationSlugId: conversationLinkSlugIdSchema,
+        expectedVersion: Dto.publishedActivitySurvey.shape.version,
+        saveId: z.uuid(),
+        surveyConfig: zodSurveyConfigInput.nullable(),
+    });
+    static savePublishedQvSurvey = z.strictObject({
+        conversationSlugId: conversationLinkSlugIdSchema,
+        expectedSurveyConfig: zodSurveyConfig.nullable(),
+        surveyConfig: zodSurveyConfig.nullable(),
+    });
+    static savePublishedQvItemsResponse = z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("saved"), itemSet: Dto.qvItemList }),
+        z.strictObject({
+            kind: z.literal("rejected"),
+            reason: z.enum([
+                "closed",
+                "participation_started",
+                "version_conflict",
+                "not_found",
+                "invalid_changes",
+                "not_allowed",
+            ]),
+        }),
+    ]);
+    static publishedGatheringSetup = Dto.gatheringLoadResponse
+        .pick({
+            gatheringMode: true,
+            allowNewResponses: true,
+            responseVisibility: true,
+            responseFormat: true,
+            isClosed: true,
+        })
+        .extend({
+            kind: z.literal("gathering"),
+            sourceVersion: z.uuid(),
+            projectManagementSlugId: Dto.managementSlugId,
+            conversationTitle: z.string(),
+            conversationBody: z.string().optional(),
+        });
+    static resolvePublishedGatheringSetup = z.discriminatedUnion("kind", [
+        Dto.publishedGatheringSetup,
+        z.strictObject({ kind: z.literal("other") }),
+    ]);
+    static managedGatheringResponsesRequest = Dto.gatheringLoadRequest.extend({
+        view: z.enum(["analysis", "moderation", "moderated", "all", "seeds"]),
+        beforeResponseSlugId: zodSlugId.optional(),
+    });
+    static managedGatheringResponses = z.strictObject({
+        conversationTitle: z.string(),
+        responseFormat: gatheringResponseFormat,
+        responseVisibility: gatheringVisibility,
+        allowNewResponses: z.boolean(),
+        isClosed: z.boolean(),
+        hasConfiguredSurvey: z.boolean(),
+        responses: z.array(Dto.gatheringResponse),
+        responseCount: z.int().nonnegative(),
+        participantCount: z.int().nonnegative(),
+        nextCursor: zodSlugId.optional(),
+    });
+    static moderationSearch = z.string().trim().max(200).optional();
+    static moderationCursor = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("pending"),
+            slugId: Dto.submissionSlugId,
+        }),
+        z.strictObject({
+            kind: z.literal("rejected"),
+            slugId: Dto.submissionSlugId,
+        }),
+        z.strictObject({ kind: z.literal("published"), slugId: zodSlugId }),
+    ]);
+    static moderationFeedRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        filter: z.enum(["all", "pending", "visible", "moderated", "reported"]),
+        search: Dto.moderationSearch,
+        cursor: Dto.moderationCursor.optional(),
+    });
+    static moderationFeed = z.strictObject({
+        reviews: z.array(contributionReview),
+        isQv: z.boolean(),
+        changes: z
+            .strictObject({
+                revision: z.string(),
+                latestPendingSlugId: Dto.submissionSlugId.optional(),
+            })
+            .optional(),
+        counts: z
+            .strictObject({
+                all: z.int().nonnegative(),
+                pending: z.int().nonnegative(),
+                visible: z.int().nonnegative(),
+                moderated: z.int().nonnegative(),
+                reported: z.int().nonnegative(),
+            })
+            .optional(),
+        submissions: z.array(Dto.contributionSubmissionReceipt),
+        isClosed: z.boolean(),
+        published: z.discriminatedUnion("kind", [
+            Dto.managedMappingOpinions.options[1].omit({
+                nextOpinionSlugId: true,
+            }),
+            Dto.managedComparisonItems.options[1].omit({
+                nextItemSlugId: true,
+            }),
+            Dto.managedGatheringResponses
+                .omit({
+                    nextCursor: true,
+                    responseCount: true,
+                    participantCount: true,
+                })
+                .extend({ kind: z.literal("gathering") }),
+        ]),
+        nextCursor: Dto.moderationCursor.optional(),
+    });
+    static newSubmissionsRequest = z.strictObject({
+        sinceRevision: z.string().max(64).optional(),
+        conversationSlugId: zodSlugId,
+        search: Dto.moderationSearch,
+        afterSubmissionSlugId: Dto.submissionSlugId.optional(),
+    });
+    static newSubmissionsResponse = z.strictObject({
+        reported: z.int().nonnegative(),
+        count: z.int().nonnegative(),
+        changed: z.boolean().optional(),
+    });
+    static managedGatheringModerationRequest =
+        Dto.gatheringModerateRequest.extend({
+            expectedSourceVersion: z.uuid(),
+            expectedModeration: z.enum(["active", "move", "hide"]),
+        });
+    static managedGatheringResponseHistoryRequest =
+        Dto.gatheringHistoryRequest.extend({
+            scope: z.enum(["analysis", "moderation"]),
+        });
+    static managedGatheringResponseHistory = z.strictObject({
+        versions: Dto.gatheringHistoryResponse,
+        moderation: z.array(
+            z.strictObject({
+                action: z.enum(["hide", "move", "restore"]),
+                reason: gatheringText,
+                createdAt: zodDateTimeFlexible,
+            }),
+        ),
+    });
+    static saveManagedGatheringSeed = Dto.gatheringReadRequest.extend({
+        change: z.discriminatedUnion("action", [
+            z.strictObject({
+                action: z.literal("add"),
+                answers: gatheringAnswers,
+            }),
+            z.strictObject({
+                action: z.literal("edit"),
+                expectedSourceVersion: z.uuid(),
+                answers: gatheringAnswers,
+            }),
+            z.strictObject({
+                action: z.literal("remove"),
+                expectedSourceVersion: z.uuid(),
+            }),
+        ]),
+    });
+    static managedGatheringSeed = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("seed"),
+            response: Dto.gatheringResponse,
+        }),
+        z.strictObject({
+            kind: z.literal("removed"),
+            responseSlugId: zodSlugId,
+        }),
+        z.strictObject({ kind: z.literal("missing") }),
+    ]);
+    static ownGatheringResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("response"),
+            response: Dto.gatheringResponse,
+        }),
+        z.strictObject({ kind: z.literal("empty") }),
+    ]);
+    static resolveManagementConversationRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        section: z.enum(["setup", "analysis", "moderation"]),
+    });
+    static resolveManagementConversationResponse = z.strictObject({
+        method: z.enum(["polis", "gathering", "comparisons", "qv"]),
+        projectManagementSlugId: Dto.managementSlugId,
+    });
+    static confirmPublishedMappingSetup =
+        Dto.getConversationForEditRequest.extend({
+            saveId: z.uuid(),
+        });
+    static savePublishedMappingSetup = Dto.confirmPublishedMappingSetup
+        .extend({
+            conversationTitle: zodConversationTitle.trim().min(1).optional(),
+            description: z
+                .strictObject({
+                    expectedSourceVersion: z.uuid(),
+                    conversationBody: z
+                        .string()
+                        .max(MAX_BYTES_RICH_TEXT_HTML)
+                        .nullable(),
+                })
+                .optional(),
+            newSeedOpinionList: z
+                .array(zodOpinionContentInput)
+                .max(MAX_SEED_OPINIONS_PER_SUBMISSION)
+                .optional(),
+            seedOpinionChanges:
+                Dto.updateConversationRequest.shape.seedOpinionChanges
+                    .unwrap()
+                    .max(MAX_SEED_OPINIONS_PER_SUBMISSION)
+                    .optional(),
+            votingPresentation: z
+                .strictObject({
+                    expected: zodPolisVotingPresentation,
+                    value: zodPolisVotingPresentation,
+                })
+                .optional(),
+            allowParticipantStatements: z
+                .strictObject({ expected: z.boolean(), value: z.boolean() })
+                .optional(),
+            aiLabelingEnabled: z
+                .strictObject({ expected: z.boolean(), value: z.boolean() })
+                .optional(),
+            preferredOpinionGroupCount: z
+                .strictObject({
+                    expected: zodPreferredOpinionGroupCount,
+                    value: zodPreferredOpinionGroupCount,
+                })
+                .optional(),
+        })
+        .refine(
+            (request) =>
+                request.conversationTitle !== undefined ||
+                request.description !== undefined ||
+                (request.newSeedOpinionList?.length ?? 0) > 0 ||
+                (request.seedOpinionChanges?.length ?? 0) > 0 ||
+                request.votingPresentation !== undefined ||
+                request.allowParticipantStatements !== undefined ||
+                request.aiLabelingEnabled !== undefined ||
+                request.preferredOpinionGroupCount !== undefined,
+        );
+    static publishedMappingSuggestionTarget =
+        Dto.getConversationForEditRequest.extend({
+            expectedSourceVersion: z.uuid(),
+        });
+    static generatePublishedMappingSeedSuggestions =
+        Dto.publishedMappingSuggestionTarget.extend({
+            existingStatements:
+                Dto.generateSeedSuggestionsRequest.shape.existingStatements,
+        });
+    static usePublishedMappingSeedSuggestion =
+        Dto.publishedMappingSuggestionTarget.extend(
+            Dto.recordSeedSuggestionUseRequest.omit({ draftId: true }).shape,
+        );
+    static publishedMappingSetup = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+        conversationTitle: z.string(),
+        conversationBody: z.string().optional(),
+        isClosed: z.boolean(),
+        sourceVersion: z.uuid(),
+        votingPresentation: zodPolisVotingPresentation,
+        participantStatements: zodParticipantStatements,
+        aiLabelingEnabled: z.boolean(),
+        preferredOpinionGroupCount: zodPreferredOpinionGroupCount,
+        canRequestSeedSuggestions: z.boolean(),
+        seedOpinions: z.array(Dto.editableConversationSeedOpinion),
+        titleEditing: z.enum(["allowed", "locked"]),
+    });
+    static savePublishedMappingTitle = Dto.getConversationForEditRequest.extend(
+        {
+            conversationTitle: zodConversationTitle.trim().min(1),
+        },
+    );
+    static savePublishedMappingTitleResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("saved"),
+            conversationTitle: zodConversationTitle,
+        }),
+        z.strictObject({ kind: z.literal("locked") }),
+    ]);
+    static savePublishedQvContent = Dto.savePublishedMappingTitle.extend({
+        conversationBody: z.string().max(MAX_BYTES_RICH_TEXT_HTML).nullable(),
+        expectedSourceVersion: z.uuid(),
+    });
+    static savePublishedGatheringContent = Dto.savePublishedQvContent.extend({
+        expectedSourceVersion: z.uuid(),
+    });
+    static savePublishedComparisonContent = Dto.savePublishedGatheringContent;
+    static participationModeChoice = z.discriminatedUnion(
+        "participationModeSettingsSource",
+        [
+            z.strictObject({
+                participationModeSettingsSource: z.literal("project_inherited"),
+            }),
+            z.strictObject({
+                participationModeSettingsSource: z.literal(
+                    "conversation_override",
+                ),
+                participationMode: zodParticipationMode,
+            }),
+        ],
+    );
+    static conversationPreferences = Dto.conversationDraftSettings.pick({
+        language: true,
+        conversationEmailUpdateEnabledOverride: true,
+        isIndexed: true,
+    });
+    static conversationParticipationSettings = z.strictObject({
+        defaults: Dto.conversationSettingsDefaults,
+        preferences: Dto.conversationPreferences,
+        preModeration: z
+            .strictObject({
+                projectDefault: z.boolean(),
+                override: z.boolean().nullable(),
+            })
+            .optional(),
+        choice: Dto.participationModeChoice,
+        effectiveParticipationMode: zodParticipationMode,
+        projectParticipationMode: zodParticipationMode,
+        isLocked: z.boolean(),
+    });
+    static publishedPreviewContext = z.strictObject({
+        linkedGathering: z.boolean(),
+        project: Dto.practiceProjectPresentation,
+        emailUpdatesEnabled: z.boolean(),
+        participation: Dto.conversationParticipationSettings,
+    });
+    static saveConversationParticipationSettings =
+        Dto.getConversationForEditRequest.extend({
+            preferences: z
+                .strictObject({
+                    expected: Dto.conversationPreferences,
+                    changes: Dto.conversationPreferences
+                        .partial()
+                        .refine(hasDefinedChange),
+                })
+                .optional(),
+            preModeration: z
+                .strictObject({
+                    expected: z.boolean().nullable(),
+                    override: z.boolean().nullable(),
+                })
+                .optional(),
+            expected: Dto.participationModeChoice,
+            choice: Dto.participationModeChoice,
+        });
+    static resolveMappingDraftResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("draft"),
+            draft: Dto.mappingDraftEditor,
+            ...Dto.draftSettingsFields,
+            canRequestSeedSuggestions: z.literal(true).optional(),
+            publicationOwners: Dto.publicationOwners.optional(),
+        }),
+        Dto.publishedDraft,
+        Dto.unavailableDraft,
+    ]);
+    private static mappingSeedChange = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("seedOpinion"),
+            draftSeedSlugId: Dto.managementSlugId,
+            content: zodOpinionContentInput,
+        }),
+        z.strictObject({
+            kind: z.literal("removeSeedOpinion"),
+            draftSeedSlugId: Dto.managementSlugId,
+        }),
+    ]);
+    static saveMappingDraftRequest = Dto.draftMethodSave
+        .extend({
+            change: z.discriminatedUnion("kind", [
+                z.strictObject({
+                    kind: z.literal("title"),
+                    preModerationEnabledOverride: z
+                        .boolean()
+                        .nullable()
+                        .optional(),
+                    conversationTitle: z
+                        .string()
+                        .max(MAX_LENGTH_CONVERSATION_TITLE),
+                    conversationBody:
+                        Dto.draftBase.shape.conversationBody.nullable(),
+                }),
+                ...Dto.mappingSeedChange.options,
+                z
+                    .strictObject({
+                        kind: z.literal("batch"),
+                        conversationTitle:
+                            Dto.draftBase.shape.conversationTitle,
+                        conversationBody:
+                            Dto.draftBase.shape.conversationBody.nullable(),
+                        seeds: z
+                            .array(Dto.mappingSeedChange)
+                            .max(2 * MAX_SEED_OPINIONS_PER_SUBMISSION)
+                            .refine(
+                                (seeds) =>
+                                    new Set(
+                                        seeds.map(
+                                            (seed) => seed.draftSeedSlugId,
+                                        ),
+                                    ).size === seeds.length,
+                                "A seed can only be changed once",
+                            )
+                            .optional(),
+                    })
+                    .refine(
+                        ({ conversationTitle, conversationBody, seeds }) =>
+                            conversationTitle !== undefined ||
+                            conversationBody !== undefined ||
+                            (seeds?.length ?? 0) > 0,
+                        "A Mapping batch must include a change",
+                    ),
+            ]),
+        })
+        .refine(hasDisjointDraftSettings, "Conflicting draft settings");
+    static projectManagementCreationOptionsResponse = z.strictObject({
+        organizations: z.array(
+            z.strictObject({
+                organizationSlugId: Dto.managementSlugId,
+                name: z.string(),
+            }),
+        ),
+        defaultOwnerOrganizationSlugId: Dto.managementSlugId.optional(),
+    });
+    static setManagedProjectOwnerPreferenceRequest = z.strictObject({
+        organizationSlugId: Dto.managementSlugId,
+    });
+    static setManagedProjectOwnerPreferenceResponse = z.strictObject({
+        preferredOrganizationSlugId: Dto.managementSlugId,
+    });
+    static getManagedProjectOwnerPreferenceResponse =
+        Dto.setManagedProjectOwnerPreferenceResponse.partial();
+    static createManagedProjectRequest = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+        ownerOrganizationSlugId: Dto.managementSlugId,
+        projectTitle: zodProjectTitle,
+        body: zodConversationBodyInput,
+        participationMode: zodParticipationMode,
+        emailUpdates: z.discriminatedUnion("enabled", [
+            z.strictObject({ enabled: z.literal(false) }),
+            z.strictObject({
+                enabled: z.literal(true),
+                contactEmail: zodEmail,
+            }),
+        ]),
+        languageSettings: zodProjectLanguageSettings,
+    });
+    static createManagedProjectResponse = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+    });
+    static listProjectManagementRequest = z.strictObject({});
+    static listProjectManagementResponse = z.strictObject({
+        projects: z.array(
+            z.strictObject({
+                access: z.enum(["managing", "moderating"]),
+                projectManagementSlugId: Dto.managementSlugId,
+                title: z.string(),
+                description: z.string().optional(),
+                translation: readingTranslation.optional(),
+                coverImageUrl: z.url().optional(),
+                directoryVisibility: zodProjectDirectoryVisibility,
+                managingOrganizationNames: z.array(z.string()),
+                managementOrganizationSlugIds: z.array(Dto.managementSlugId),
+                moderationOrganizationSlugIds: z
+                    .array(Dto.managementSlugId)
+                    .optional(),
+                conversationCount: z.int().nonnegative(),
+            }),
+        ),
+    });
+    private static publishedActivityReference = z.strictObject({
+        kind: z.literal("published"),
+        conversationSlugId: conversationLinkSlugIdSchema,
+    });
+    private static draftActivityReference = z.strictObject({
+        kind: z.literal("draft"),
+        draftSlugId: Dto.managementSlugId,
+    });
+    private static projectManagementConversation = z.strictObject({
+        title: z.string(),
+        conversationType: zodConversationType,
+        prioritizationMethod: z.enum(["pairwise", "bws", "qv"]).optional(),
+    });
+    private static draftManagementCard =
+        Dto.projectManagementConversation.extend({
+            status: z.literal("draft"),
+            draftSlugId: Dto.managementSlugId,
+        });
+    private static publishedManagementCard =
+        Dto.projectManagementConversation.extend({
+            status: z.enum(["open", "closed"]),
+            conversationSlugId: conversationLinkSlugIdSchema,
+        });
+    static getProjectManagementNavigationRequest = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+    });
+    static getProjectManagementNavigationResponse = z.discriminatedUnion(
+        "access",
+        [
+            z.strictObject({
+                access: z.literal("managing"),
+                title: z.string(),
+                conversations: z.array(
+                    z.discriminatedUnion("status", [
+                        Dto.draftManagementCard,
+                        Dto.publishedManagementCard,
+                    ]),
+                ),
+            }),
+            z.strictObject({
+                access: z.literal("moderating"),
+                title: z.string(),
+                conversations: z.array(Dto.publishedManagementCard),
+            }),
+        ],
+    );
+    static getProjectManagementOverviewRequest = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+        before: participantProjectCursor.optional(),
+        limit: z.int().min(1).max(100).default(30),
+    });
+    static projectShareRequest = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+    });
+    static projectShareSettings = z.discriminatedUnion("shareable", [
+        z.strictObject({ shareable: z.literal(false) }),
+        z.strictObject({
+            shareable: z.literal(true),
+            projectSlugId: projectSlugIdSchema,
+            directoryVisibility: z.enum(["listed", "unlisted"]),
+            publicSlug: publicProjectSlugSchema.optional(),
+        }),
+    ]);
+    static changeProjectListingRequest = Dto.projectShareRequest.extend({
+        change: z.discriminatedUnion("kind", [
+            z.strictObject({
+                kind: z.literal("publish"),
+                publicSlug: publicProjectSlugSchema,
+            }),
+            z.strictObject({ kind: z.literal("unpublish") }),
+            z.strictObject({
+                kind: z.literal("rename"),
+                expectedPublicSlug: publicProjectSlugSchema,
+                publicSlug: publicProjectSlugSchema,
+            }),
+        ]),
+    });
+    static projectListingResponse = z.strictObject({
+        directoryVisibility: z.enum(["listed", "unlisted"]),
+        publicSlug: publicProjectSlugSchema.optional(),
+    });
+    static brandedConversationRequest = Dto.fetchConversationPageRequest.extend(
+        {
+            publicSlug: publicProjectSlugSchema,
+        },
+    );
+    static brandedConversationResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("branded"),
+            conversation: Dto.fetchConversationPageResponse,
+        }),
+        z.strictObject({
+            kind: z.literal("standalone"),
+            conversationSlugId: conversationLinkSlugIdSchema,
+        }),
+    ]);
+    static getProjectManagementOverviewResponse = z.strictObject({
+        title: z.string(),
+        translation: readingTranslation.optional(),
+        draftCount: z.int().nonnegative(),
+        publishedCount: z.int().nonnegative(),
+        conversations: z.array(
+            z.discriminatedUnion("status", [
+                Dto.draftManagementCard,
+                Dto.publishedManagementCard.extend({
+                    pendingSubmissionCount: z.int().nonnegative().optional(),
+                }),
+            ]),
+        ),
+        nextCursor: participantProjectCursor.optional(),
+    });
+    static getProjectConversationOrderRequest = z.strictObject({
+        projectManagementSlugId: Dto.managementSlugId,
+    });
+    // Publication history is supplied by the server, never by a reorder write.
+    private static publishedOrderReference =
+        Dto.publishedActivityReference.extend({
+            publishedFromDraftSlugId: Dto.managementSlugId.optional(),
+        });
+    private static projectOrderSource = z.discriminatedUnion("kind", [
+        Dto.publishedOrderReference,
+        Dto.draftActivityReference,
+    ]);
+    static getProjectConversationOrderResponse = z.strictObject({
+        revision: z.int().nonnegative(),
+        conversations: z.array(
+            z.discriminatedUnion("kind", [
+                Dto.projectManagementConversation.extend({
+                    ...Dto.publishedOrderReference.shape,
+                    source: Dto.projectOrderSource.optional(),
+                }),
+                Dto.projectManagementConversation.extend({
+                    ...Dto.draftActivityReference.shape,
+                    source: Dto.projectOrderSource.optional(),
+                }),
+            ]),
+        ),
+    });
+    static saveProjectConversationOrderRequest =
+        Dto.getProjectConversationOrderRequest.extend({
+            expectedRevision: z.int().nonnegative(),
+            activities: z.array(
+                z.discriminatedUnion("kind", [
+                    Dto.publishedActivityReference,
+                    Dto.draftActivityReference,
+                ]),
+            ),
+        });
     static getAllProjectsResponse = z
         .object({
             projectList: z.array(zodAdminProject),
@@ -3993,7 +6064,12 @@ export class Dto {
         .strict();
     static getProjectDetailsResponse = z
         .object({
-            project: zodAdminProject.optional(),
+            project: zodAdminProject
+                .extend({
+                    editRevision: Dto.projectEditRevision,
+                    attributions: z.array(Dto.editAttribution),
+                })
+                .optional(),
             permissions: zodProjectManagementPermissions,
         })
         .strict();
@@ -4064,6 +6140,63 @@ export class Dto {
             nextActivityCursor: zodProjectPageActivityCursor.optional(),
         })
         .strict();
+    static fetchParticipantProjectRequest = participantProjectRead;
+    static participantTranslationRequest = z.strictObject({
+        sourceVersion: readingTranslation.shape.sourceVersion,
+        subject: z.discriminatedUnion("kind", [
+            participantProjectRead.extend({ kind: z.literal("project") }),
+            Dto.fetchConversationPageRequest.extend({
+                kind: z.literal("conversation"),
+                publicSlug: publicProjectSlugSchema.optional(),
+            }),
+            z.strictObject({
+                kind: z.literal("managed_project"),
+                projectManagementSlugId: Dto.managementSlugId,
+            }),
+        ]),
+    });
+    static participantTranslationResponse = z.strictObject({
+        status: z.enum(["pending", "available"]),
+    });
+    static fetchParticipantProjectResponse = participantProjectConversationsPage
+        .extend({
+            project: z
+                .object({
+                    sourceVersion: z.uuid(),
+                    title: z.string(),
+                    subtitle: z.string().optional(),
+                    bodyHtml: z.string().optional(),
+                    translation: readingTranslation.optional(),
+                    bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
+                    attributions: z.array(
+                        zodProjectPageAttribution
+                            .pick({
+                                displayName: true,
+                                description: true,
+                                websiteUrl: true,
+                                initials: true,
+                                imageUrl: true,
+                                role: true,
+                            })
+                            .extend({
+                                organizationHandle:
+                                    organizationHandle.optional(),
+                                organizationSlugId: z.string().optional(),
+                            }),
+                    ),
+                    conversationCount: z.number().int().nonnegative(),
+                })
+                .strict(),
+        })
+        .strict();
+    static fetchParticipantProjectConversationsRequest = participantProjectRead
+        .extend({
+            cursor: participantProjectCursor.optional(),
+            search: z.string().trim().max(200).optional(),
+        })
+        .strict();
+    static fetchParticipantProjectConversationsResponse =
+        participantProjectConversationsPage;
     static projectContentFetchRequest = z
         .object({
             projectSlug: zodProjectSlug,
@@ -4187,6 +6320,11 @@ export class Dto {
     //     ],
     // );
     static verifyUserStatusAndAuthenticate200 = z.union([
+        z.strictObject({
+            success: z.literal(false),
+            reason: z.literal("guest_review"),
+            attemptId: z.uuid(),
+        }),
         // Success case: verified - includes userId and accountMerged
         z
             .object({
@@ -4213,48 +6351,9 @@ export class Dto {
             reason: z.enum([
                 "already_has_credential",
                 "associated_with_another_user",
-                "recovery_required",
-                "recovery_unavailable",
             ]),
         }),
     ]);
-
-    static recoverGuestAccountRequest = z
-        .object({
-            freshDidWrite: z
-                .string()
-                .regex(/^did:key:z[1-9A-HJ-NP-Za-km-z]+$/)
-                .max(1000),
-        })
-        .strict();
-
-    // Signed inside the original guest key's UCAN, not merely supplied in its body.
-    static recoverGuestAccountAuthorization =
-        Dto.recoverGuestAccountRequest.extend({
-            action: z.literal("recover_guest_account"),
-        });
-
-    static recoverAccountResponse = z.discriminatedUnion("success", [
-        z
-            .object({
-                success: z.literal(true),
-                accountMerged: z.literal(false),
-                userId: zodUserId,
-            })
-            .strict(),
-        z
-            .object({
-                success: z.literal(false),
-                reason: z.literal("recovery_unavailable"),
-            })
-            .strict(),
-    ]);
-
-    static zodGetMathRequest = z.object({
-        conversation_slug_id: z.string(),
-        conversation_id: z.number(),
-        votes: z.array(zodPolisVoteRecord),
-    });
 
     // Language preferences
     static getLanguagePreferencesRequest = z
@@ -4413,8 +6512,79 @@ export class Dto {
         .strict();
 
     // Comparison responses (BWS and binary pairwise).
+    static comparisonBallotRead = z.strictObject({
+        conversationSlugId: zodSlugId,
+        operationId: z.uuid().optional(),
+        statementSourceVersion: z.uuid().optional(),
+    });
+    static comparisonBallot = z.strictObject({
+        linkedGathering: z.boolean(),
+        revision: z.string(),
+        comparisonMethod: zodRankingMode,
+        items: z.array(
+            z.strictObject({
+                slugId: zodSlugId,
+                displayContent: zodRankingItemDisplayedContent,
+                mine: z.boolean(),
+                identity: z.discriminatedUnion("kind", [
+                    z.strictObject({
+                        kind: z.enum(["seed", "configured"]),
+                        createdAt: z.iso.datetime(),
+                        credit: z
+                            .strictObject({
+                                displayName: z.string(),
+                                imageUrl: z.url().optional(),
+                            })
+                            .optional(),
+                    }),
+                    z.strictObject({
+                        kind: z.literal("linked"),
+                        createdAt: z.iso.datetime(),
+                    }),
+                    z.strictObject({
+                        kind: z.literal("submitted"),
+                        createdAt: z.iso.datetime(),
+                        participant: z.xor([
+                            z.strictObject({ username: zodUsername }),
+                            z.strictObject({
+                                label: z.enum(["anonymous", "you"]),
+                            }),
+                        ]),
+                    }),
+                    z.strictObject({ kind: z.literal("redacted") }),
+                ]),
+            }),
+        ),
+        history: z.array(
+            z.strictObject({
+                position: z.int().nonnegative(),
+                answer: zodComparisonAnswer,
+            }),
+        ),
+        answerCount: z.int().nonnegative(),
+        next: z.array(zodSlugId),
+        progress: z.number(),
+        ranking: z.array(zodSlugId).nullable(),
+        operationConfirmed: z.boolean(),
+        statementConfirmed: z.boolean(),
+    });
+    static comparisonBallotChange = z.strictObject({
+        conversationSlugId: zodSlugId,
+        comparisonMethod: zodRankingMode,
+        revision: z.string().length(64),
+        operationId: z.uuid(),
+        position: z.int().nonnegative(),
+        discardCount: z.int().nonnegative(),
+        answer: zodComparisonAnswer.nullable(),
+    });
+    static comparisonBallotChanged = z.discriminatedUnion("success", [
+        z.strictObject({ success: z.literal(true) }),
+        Dto.conversationParticipationRejection,
+    ]);
+    // Deprecated Vue full-history protocol. New clients use comparisonBallotChange.
     static comparisonSaveRequest = z
         .object({
+            revision: z.string().length(64),
             conversationSlugId: z.string(),
             comparisonMethod: zodRankingMode.default("bws"),
             ...zodComparisonSessionState.shape,
@@ -4423,18 +6593,21 @@ export class Dto {
     static comparisonSaveResponse = z.discriminatedUnion("success", [
         z
             .object({
+                revision: z.string().length(64),
                 success: z.literal(true),
                 candidateSets: z.array(z.array(z.string())),
             })
             .strict(),
         Dto.conversationParticipationRejection,
     ]);
+    // Deprecated Vue full-history protocol. New clients use comparisonBallotRead.
     static comparisonLoadRequest = z
         .object({
             conversationSlugId: z.string(),
         })
         .strict();
     static comparisonLoadResponse = z.object({
+        revision: z.string().length(64),
         ranking: z.array(z.string()).nullable(),
         comparisons: z.array(zodComparisonAnswer).nullable(),
         isComplete: z.boolean(),
@@ -4558,6 +6731,47 @@ export class Dto {
     static rankingStatsCheckpointsResponse = z.array(
         Dto.rankingStatsCheckpoint,
     );
+    static comparisonReportRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        checkpointSlugId: z
+            .string()
+            .regex(/^[A-Za-z0-9_-]{22}$/)
+            .optional(),
+    });
+    static comparisonReportCounts = z.strictObject({
+        itemCount: z.int().nonnegative(),
+        comparisonCount: z.int().nonnegative(),
+        participantCount: z.int().nonnegative(),
+        totalComparisonCount: z.int().nonnegative(),
+        totalParticipantCount: z.int().nonnegative(),
+    });
+    static comparisonReportCheckpoint = z.strictObject({
+        checkpointSlugId:
+            Dto.comparisonReportRequest.shape.checkpointSlugId.unwrap(),
+        createdAt: zodDateTimeFlexible,
+        reasons: z.array(Dto.rankingStatsCheckpointReason),
+    });
+    static comparisonReportResponse = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("restricted"),
+            reason: z.enum(["while_closed", "facilitators_only"]),
+        }),
+        z.strictObject({
+            kind: z.literal("report"),
+            method: z.enum(["pairwise", "bws"]),
+            isClosed: z.boolean(),
+            checkpoints: z.array(Dto.comparisonReportCheckpoint),
+            frame: z
+                .strictObject({
+                    checkpointSlugId:
+                        Dto.comparisonReportRequest.shape.checkpointSlugId,
+                    ranking: z.array(Dto.comparisonResultItem),
+                    counts: Dto.comparisonReportCounts,
+                    servedInputMode: Dto.closedAnalysisInputMode.optional(),
+                })
+                .optional(),
+        }),
+    ]);
     // Shared prioritization items.
     static qvAllocation = z
         .object({
@@ -4591,60 +6805,228 @@ export class Dto {
     static qvResultsRequest = z
         .object({ conversationSlugId: zodSlugId })
         .strict();
+    private static readyQvResults = z
+        .object({
+            status: z.literal("ready"),
+            // Lifecycle generation of this read; calculationId remains the
+            // immutable accepted result while a later correction is pending.
+            generation: z.number().int().positive(),
+            calculationId: z.uuid(),
+            refreshStatus: z.enum(["calculating", "failed"]).optional(),
+            closedAnalysisSelection: Dto.closedAnalysisSelection.optional(),
+            capturedAt: zodDateTimeFlexible,
+            participantCount: z.number().int().nonnegative(),
+            items: z.array(
+                z
+                    .object({
+                        itemSlugId: zodSlugId,
+                        sourceVersion: z.uuid(),
+                        displayContent: zodRankingItemDisplayedContent,
+                        supportUnits: z.number().int().nonnegative(),
+                        oppositionUnits: z.number().int().nonnegative(),
+                        netUnits: z.number().int(),
+                        supportingParticipantCount: z
+                            .number()
+                            .int()
+                            .nonnegative(),
+                        opposingParticipantCount: z
+                            .number()
+                            .int()
+                            .nonnegative(),
+                        rank: z.number().int().positive(),
+                    })
+                    .strict(),
+            ),
+        })
+        .strict();
+    private static qvUnavailableResults = [
+        z.strictObject({
+            status: z.literal("open"),
+            generation: z.number().int().nonnegative(),
+        }),
+        z.strictObject({
+            status: z.literal("calculating"),
+            generation: z.number().int().positive(),
+        }),
+        z.strictObject({
+            status: z.literal("failed"),
+            generation: z.number().int().positive(),
+        }),
+    ] as const;
     static qvResultsResponse = z.discriminatedUnion("status", [
-        z
-            .object({
-                status: z.literal("open"),
-                generation: z.number().int().nonnegative(),
-            })
-            .strict(),
-        z
-            .object({
-                status: z.literal("calculating"),
-                generation: z.number().int().positive(),
-            })
-            .strict(),
-        z
-            .object({
-                status: z.literal("failed"),
-                generation: z.number().int().positive(),
-            })
-            .strict(),
-        z
-            .object({
-                status: z.literal("ready"),
-                // Lifecycle generation of this read; calculationId remains the
-                // immutable accepted result while a later correction is pending.
-                generation: z.number().int().positive(),
-                calculationId: z.uuid(),
-                refreshStatus: z.enum(["calculating", "failed"]).optional(),
-                closedAnalysisSelection: Dto.closedAnalysisSelection.optional(),
-                capturedAt: zodDateTimeFlexible,
-                participantCount: z.number().int().nonnegative(),
-                items: z.array(
-                    z
-                        .object({
-                            itemSlugId: zodSlugId,
-                            sourceVersion: z.uuid(),
-                            displayContent: zodRankingItemDisplayedContent,
-                            supportUnits: z.number().int().nonnegative(),
-                            oppositionUnits: z.number().int().nonnegative(),
-                            netUnits: z.number().int(),
-                            supportingParticipantCount: z
-                                .number()
-                                .int()
-                                .nonnegative(),
-                            opposingParticipantCount: z
-                                .number()
-                                .int()
-                                .nonnegative(),
-                            rank: z.number().int().positive(),
-                        })
-                        .strict(),
-                ),
-            })
-            .strict(),
+        ...Dto.qvUnavailableResults,
+        Dto.readyQvResults,
     ]);
+    static qvPluralQuestion = z.strictObject({
+        semanticVersion: z.int().positive(),
+        revision: z.int().positive(),
+        options: z.array(z.string()).optional(),
+    });
+    static qvPluralRanking = z.strictObject({
+        optionId: z.uuid(),
+        label: z.string(),
+        sources: z.array(
+            z.discriminatedUnion("kind", [
+                z.strictObject({ kind: z.literal("unavailable") }),
+                z.strictObject({
+                    kind: z.enum([
+                        "mapping",
+                        "project_question",
+                        "activity_question",
+                        "linked_mapping_question",
+                    ]),
+                    label: z.string(),
+                    resultStatus: z.enum(["available", "hidden", "unavailable"]),
+                    question: Dto.qvPluralQuestion.optional(),
+                    mapping: z
+                        .strictObject({
+                            checkpointAt: z.iso.datetime(),
+                            inputMode: z.enum(["live", "closing"]),
+                            groupCount: z.int().positive(),
+                            participantCount: z.int().nonnegative().optional(),
+                            groups: z
+                                .array(
+                                    z.strictObject({
+                                        key: z.string(),
+                                        participantCount: z.int().nonnegative(),
+                                    }),
+                                )
+                                .optional(),
+                        })
+                        .optional(),
+                    coverage: z
+                        .enum([
+                            "no_ballots",
+                            "no_matches",
+                            "incomplete",
+                            "complete",
+                            "undisclosed",
+                        ])
+                        .optional(),
+                }),
+            ]),
+        ),
+        items: z.array(
+            z.strictObject({
+                itemSlugId: zodSlugId,
+                rank: z.int().positive(),
+                supportHundredths: z.int().nonnegative(),
+                oppositionHundredths: z.int().nonnegative(),
+                netHundredths: z.int(),
+            }),
+        ),
+    });
+    static qvPluralSource = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("project_question"),
+            questionId: z.uuid(),
+        }),
+        z.strictObject({
+            kind: z.enum(["activity_question", "linked_mapping_question"]),
+            questionSlugId: zodSlugId,
+        }),
+        z.strictObject({
+            kind: z.literal("mapping"),
+            conversationSlugId: zodSlugId,
+        }),
+    ]);
+    static qvPluralConfiguration = z.strictObject({
+        revision: z.int().nonnegative(),
+        sourceVersion: z.string().length(64),
+        closedMappingSlugIds: z.array(zodSlugId).optional(),
+        enabled: z.boolean(),
+        defaultOptionId: z.uuid().optional(),
+        choices: z.array(
+            z.strictObject({
+                optionId: z.uuid(),
+                label: z.string(),
+                sources: z.array(
+                    z.union([
+                        Dto.qvPluralSource,
+                        z.strictObject({ kind: z.literal("unavailable") }),
+                    ]),
+                ),
+            }),
+        ),
+        availableSources: z.array(
+            z.strictObject({
+                source: Dto.qvPluralSource,
+                label: z.string(),
+                question: Dto.qvPluralQuestion.optional(),
+                mapping: z
+                    .strictObject({
+                        conversationSlugId: zodSlugId,
+                        title: z.string(),
+                        canClose: z.boolean(),
+                    })
+                    .optional(),
+            }),
+        ),
+        batchStatus: z
+            .enum(["queued", "ready", "superseded", "failed"])
+            .optional(),
+        latestRequestId: z.uuid().optional(),
+        canSubmit: z.boolean(),
+    });
+    static saveQvPluralConfiguration = Dto.qvResultsRequest.extend({
+        expectedRevision: z.int().nonnegative(),
+        expectedSourceVersion: z.string().length(64),
+        saveId: z.uuid(),
+        closeMappingSlugIds: z.array(zodSlugId).max(144),
+        enabled: z.boolean(),
+        defaultOptionId: z.uuid().optional(),
+        choices: z
+            .array(
+                z.discriminatedUnion("kind", [
+                    z.strictObject({
+                        kind: z.literal("existing"),
+                        optionId: z.uuid(),
+                        label: z.string().trim().min(1).max(120),
+                    }),
+                    z.strictObject({
+                        kind: z.literal("new"),
+                        optionId: z.uuid(),
+                        label: z.string().trim().min(1).max(120),
+                        sources: z.array(Dto.qvPluralSource).min(1).max(12),
+                    }),
+                ]),
+            )
+            .max(12),
+    });
+    static submitQvPluralCalculation = Dto.qvResultsRequest.extend({
+        expectedRevision: z.int().positive(),
+        requestId: z.uuid(),
+    });
+    static participantQvResultsResponse = z.discriminatedUnion("status", [
+        ...Dto.qvUnavailableResults,
+        Dto.readyQvResults.extend({
+            defaultPluralOptionId: z.uuid().optional(),
+            pluralRankings: z.array(Dto.qvPluralRanking).optional(),
+        }),
+        z.strictObject({
+            status: z.literal("restricted"),
+            reason: z.enum(["while_closed", "facilitators_only"]),
+        }),
+    ]);
+    static qvResultsVisibility = z.enum(["while_closed", "facilitators_only"]);
+    static qvResultsVisibilityResponse = z.strictObject({
+        visibility: Dto.qvResultsVisibility,
+    });
+    static saveQvResultsVisibilityRequest = Dto.qvResultsRequest.extend({
+        expected: Dto.qvResultsVisibility,
+        visibility: Dto.qvResultsVisibility,
+    });
+    static getCommunityResultsVisibilityRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+    });
+    static communityResultsVisibilityResponse = z.strictObject({
+        visibility: Dto.communityResultsVisibility,
+    });
+    static saveCommunityResultsVisibilityRequest =
+        Dto.getCommunityResultsVisibilityRequest.extend({
+            expected: Dto.communityResultsVisibility,
+            visibility: Dto.communityResultsVisibility,
+        });
     static qvLoadResponse = z
         .object({
             viewerId: z.uuid().optional(),
@@ -4662,6 +7044,14 @@ export class Dto {
             response: Dto.qvSavedResponse,
         })
         .strict();
+    static qvBallotReadRequest = Dto.qvLoadRequest.extend({
+        commandId: z.uuid().optional(),
+    });
+    static qvBallotReadResponse = Dto.qvLoadResponse.extend({
+        linkedGathering: z.boolean(),
+        confirmedRevision: z.int().positive().optional(),
+        participantCount: z.int().nonnegative().optional(),
+    });
     static qvWithdrawRequest = z
         .object({
             conversationSlugId: zodSlugId,
@@ -4767,51 +7157,29 @@ export class Dto {
             context: zodConversationEmailUpdateContext,
         })
         .strict();
+    private static emailWorkspace = z.strictObject({
+        success: z.literal(true),
+        resolvedContext: zodConversationEmailUpdateContext,
+        initialSelection: zodConversationEmailUpdateSelection.optional(),
+        testDestinationEmail: zodEmail.optional(),
+        scopes: z.array(zodConversationEmailUpdateScope),
+    });
+    private static emailWorkspaceFailure = z.strictObject({
+        success: z.literal(false),
+        reason: z.enum(["context_not_found", "feature_not_available"]),
+    });
     static conversationEmailUpdateWorkspaceResponse = z.discriminatedUnion(
         "success",
-        [
-            z
-                .object({
-                    success: z.literal(true),
-                    resolvedContext: zodConversationEmailUpdateContext,
-                    initialSelection:
-                        zodConversationEmailUpdateSelection.optional(),
-                    testDestinationEmail: zodEmail.optional(),
-                    scopes: z.array(zodConversationEmailUpdateScope),
-                })
-                .strict(),
-            z
-                .object({
-                    success: z.literal(false),
-                    reason: z.enum([
-                        "context_not_found",
-                        "feature_not_available",
-                    ]),
-                })
-                .strict(),
-        ],
+        [Dto.emailWorkspace, Dto.emailWorkspaceFailure],
     );
     static conversationEmailUpdateWorkspaceOpenApiResponse =
         z.discriminatedUnion("success", [
-            z
-                .object({
-                    success: z.literal(true),
-                    resolvedContext: zodConversationEmailUpdateContext,
-                    initialSelection:
-                        zodConversationEmailUpdateTransportSelection.optional(),
-                    testDestinationEmail: zodEmail.optional(),
-                    scopes: z.array(zodConversationEmailUpdateTransportScope),
-                })
-                .strict(),
-            z
-                .object({
-                    success: z.literal(false),
-                    reason: z.enum([
-                        "context_not_found",
-                        "feature_not_available",
-                    ]),
-                })
-                .strict(),
+            Dto.emailWorkspace.extend({
+                initialSelection:
+                    zodConversationEmailUpdateTransportSelection.optional(),
+                scopes: z.array(zodConversationEmailUpdateTransportScope),
+            }),
+            Dto.emailWorkspaceFailure,
         ]);
     static conversationEmailUpdateHistoryListRequest = z
         .object({
@@ -4841,15 +7209,14 @@ export class Dto {
     static conversationEmailUpdateHistoryDetailRequest = z
         .object({ updateId: z.uuid() })
         .strict();
+    private static emailHistoryRecordResponse = z.strictObject({
+        success: z.literal(true),
+        record: zodConversationEmailUpdateHistoryRecord,
+    });
     static conversationEmailUpdateHistoryDetailResponse = z.discriminatedUnion(
         "success",
         [
-            z
-                .object({
-                    success: z.literal(true),
-                    record: zodConversationEmailUpdateHistoryRecord,
-                })
-                .strict(),
+            Dto.emailHistoryRecordResponse,
             z
                 .object({
                     success: z.literal(false),
@@ -4891,20 +7258,18 @@ export class Dto {
                 })
                 .strict(),
         ]);
-    static conversationEmailUpdatePrepareDraftRequest = z
-        .object({
-            selection: zodConversationEmailUpdateSelection,
-            subject: zodConversationEmailUpdateSubject,
-            bodyHtml: zodConversationEmailUpdateBodyHtml,
-        })
-        .strict();
-    static conversationEmailUpdatePrepareDraftOpenApiRequest = z
-        .object({
-            selection: zodConversationEmailUpdateTransportSelection,
-            subject: zodConversationEmailUpdateSubject,
-            bodyHtml: zodConversationEmailUpdateBodyHtml,
-        })
-        .strict();
+    private static emailDraftContent = {
+        subject: zodConversationEmailUpdateSubject,
+        bodyHtml: zodConversationEmailUpdateBodyHtml,
+    };
+    static conversationEmailUpdatePrepareDraftRequest =
+        Dto.conversationEmailUpdateAudienceEstimateRequest.extend(
+            Dto.emailDraftContent,
+        );
+    static conversationEmailUpdatePrepareDraftOpenApiRequest =
+        Dto.conversationEmailUpdateAudienceEstimateOpenApiRequest.extend(
+            Dto.emailDraftContent,
+        );
     static conversationEmailUpdatePreview = z
         .object({
             subject: z.string(),
@@ -4912,6 +7277,15 @@ export class Dto {
             text: z.string(),
         })
         .strict();
+    private static emailDraftFailure = z.enum([
+        "scope_not_found",
+        "conversation_not_in_scope",
+        "content_invalid",
+        "missing_participant_contact_email",
+        "no_verified_test_email",
+        "no_eligible_participants",
+        "sending_disabled",
+    ]);
     static conversationEmailUpdatePrepareDraftResponse = z.discriminatedUnion(
         "success",
         [
@@ -4949,19 +7323,7 @@ export class Dto {
                 .object({
                     success: z.literal(false),
                     error: z.discriminatedUnion("reason", [
-                        z
-                            .object({
-                                reason: z.enum([
-                                    "scope_not_found",
-                                    "conversation_not_in_scope",
-                                    "content_invalid",
-                                    "missing_participant_contact_email",
-                                    "no_verified_test_email",
-                                    "no_eligible_participants",
-                                    "sending_disabled",
-                                ]),
-                            })
-                            .strict(),
+                        z.strictObject({ reason: Dto.emailDraftFailure }),
                         z
                             .object({
                                 reason: z.literal("review_rate_limited"),
@@ -5145,13 +7507,7 @@ export class Dto {
                         z
                             .object({
                                 reason: z.enum([
-                                    "scope_not_found",
-                                    "conversation_not_in_scope",
-                                    "content_invalid",
-                                    "missing_participant_contact_email",
-                                    "no_verified_test_email",
-                                    "no_eligible_participants",
-                                    "sending_disabled",
+                                    ...Dto.emailDraftFailure.options,
                                     "review_not_found",
                                     "review_required",
                                     "review_expired",
@@ -5238,12 +7594,7 @@ export class Dto {
     static conversationEmailUpdateSendResponse = z.discriminatedUnion(
         "success",
         [
-            z
-                .object({
-                    success: z.literal(true),
-                    record: zodConversationEmailUpdateHistoryRecord,
-                })
-                .strict(),
+            Dto.emailHistoryRecordResponse,
             z
                 .object({
                     success: z.literal(false),
@@ -5262,6 +7613,117 @@ export class Dto {
                     ]),
                 })
                 .strict(),
+        ],
+    );
+    static managementEmailWorkspaceRequest = managementEmailScope.extend({
+        suggestedConversationSlugId: zodSlugId.optional(),
+    });
+    static managementEmailWorkspaceResponse = z.discriminatedUnion("success", [
+        z
+            .object({
+                success: z.literal(true),
+                conversations: z.array(
+                    zodConversationEmailUpdateConversationBase.pick({
+                        conversationSlugId: true,
+                        title: true,
+                        sendingEnabled: true,
+                    }),
+                ),
+                testDestinationEmail: z.email().optional(),
+                maxSelection: z.number().int().positive(),
+            })
+            .strict(),
+        managementEmailScopeFailure,
+    ]);
+    static managementEmailEstimateRequest = managementEmailSelection;
+    static managementEmailPrepareRequest = managementEmailSelection.extend(
+        Dto.emailDraftContent,
+    );
+    static managementEmailPrepareResponse = z.discriminatedUnion("success", [
+        Dto.conversationEmailUpdatePrepareDraftResponse.options[0].extend({
+            review: Dto.conversationEmailUpdatePrepareDraftResponse.options[0].shape.review
+                .omit({ updateId: true })
+                .extend({ updateSlugId: managementEmailUpdateSlugId }),
+        }),
+        Dto.conversationEmailUpdatePrepareDraftResponse.options[1],
+    ]);
+    static managementEmailTestRequest = managementEmailUpdate.extend({
+        requestId: z.uuid(),
+    });
+    static managementEmailTestResponse = z.discriminatedUnion("success", [
+        Dto.conversationEmailUpdateSendTestResponse.options[0].omit({
+            updateId: true,
+        }),
+        Dto.conversationEmailUpdateSendTestResponse.options[1],
+    ]);
+    static managementEmailCancelRequest = managementEmailUpdate;
+    static managementEmailSendRequest = managementEmailUpdate.extend(
+        Dto.conversationEmailUpdateSendRequest.omit({ updateId: true }).shape,
+    );
+    static managementEmailSendResponse = z.discriminatedUnion("success", [
+        z
+            .object({
+                success: z.literal(true),
+                updateSlugId: managementEmailUpdateSlugId,
+            })
+            .strict(),
+        Dto.conversationEmailUpdateSendResponse.options[1],
+    ]);
+    static managementEmailHistoryListRequest = managementEmailScope.extend({
+        cursor: managementEmailUpdateSlugId.optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+    });
+    static managementEmailHistoryListResponse = z.discriminatedUnion(
+        "success",
+        [
+            z
+                .object({
+                    success: z.literal(true),
+                    items: z.array(managementEmailHistoryItem),
+                    nextCursor: managementEmailUpdateSlugId.optional(),
+                })
+                .strict(),
+            managementEmailScopeFailure.extend({
+                reason: managementEmailScopeFailure.shape.reason.or(
+                    z.literal("invalid_cursor"),
+                ),
+            }),
+        ],
+    );
+    static managementEmailHistoryDetailRequest = managementEmailUpdate;
+    static managementEmailHistoryDetailResponse = z.discriminatedUnion(
+        "success",
+        [
+            z
+                .object({
+                    success: z.literal(true),
+                    record: managementEmailHistoryItem,
+                })
+                .strict(),
+            managementEmailScopeFailure.extend({
+                reason: z.enum([
+                    "context_not_found",
+                    "conversation_not_found",
+                    "update_not_found",
+                ]),
+            }),
+        ],
+    );
+    static managementEmailHistoryPreviewRequest = managementEmailUpdate.extend({
+        language: ZodSupportedDisplayLanguageCodes,
+    });
+    static managementEmailHistoryPreviewResponse = z.discriminatedUnion(
+        "success",
+        [
+            Dto.conversationEmailUpdatePreviewResponse.options[0],
+            Dto.managementEmailHistoryDetailResponse.options[1].extend({
+                reason: z.enum([
+                    "context_not_found",
+                    "conversation_not_found",
+                    "update_not_found",
+                    "preview_unavailable",
+                ]),
+            }),
         ],
     );
     static conversationEmailUpdatePreferencesRequest = z.discriminatedUnion(
@@ -5501,15 +7963,14 @@ export class Dto {
                 .strict(),
         ],
     );
+    private static emailConfigurationSuccess = z.strictObject({
+        success: z.literal(true),
+        configuration: zodConversationEmailUpdateConfiguration,
+    });
     static conversationEmailUpdateConfigurationResponse = z.discriminatedUnion(
         "success",
         [
-            z
-                .object({
-                    success: z.literal(true),
-                    configuration: zodConversationEmailUpdateConfiguration,
-                })
-                .strict(),
+            Dto.emailConfigurationSuccess,
             z
                 .object({
                     success: z.literal(false),
@@ -5540,12 +8001,7 @@ export class Dto {
         ]);
     static conversationEmailUpdateConfigurationUpdateResponse =
         z.discriminatedUnion("success", [
-            z
-                .object({
-                    success: z.literal(true),
-                    configuration: zodConversationEmailUpdateConfiguration,
-                })
-                .strict(),
+            Dto.emailConfigurationSuccess,
             z
                 .object({
                     success: z.literal(false),
@@ -5623,6 +8079,133 @@ export class Dto {
                 .strict(),
         ],
     );
+    static participantVisit = z.discriminatedUnion("kind", [
+        z.strictObject({
+            kind: z.literal("project"),
+            projectAddress: projectAddressSchema,
+        }),
+        z.strictObject({
+            kind: z.literal("activity"),
+            conversationSlugId: zodSlugId.min(1),
+        }),
+    ]);
+    static participantHistoryRequest = z.strictObject({
+        before: z.number().int().positive().optional(),
+        language: ZodSupportedDisplayLanguageCodes.optional(),
+    });
+    static guestHistoryRequest = z.strictObject({
+        visits: z
+            .array(
+                z.discriminatedUnion("kind", [
+                    z.strictObject({
+                        kind: z.literal("activity"),
+                        conversationSlugId: zodSlugId.min(1),
+                        visitedAt: z.number().int().nonnegative(),
+                    }),
+                    z.strictObject({
+                        kind: z.literal("project"),
+                        projectAddress: projectAddressSchema,
+                        visitedAt: z.number().int().nonnegative(),
+                    }),
+                ]),
+            )
+            .max(40),
+        language: ZodSupportedDisplayLanguageCodes,
+    });
+    static participantHistoryResponse = z.strictObject({
+        next: z.number().int().positive().optional(),
+        visits: z.array(
+            z.discriminatedUnion("kind", [
+                z.strictObject({
+                    kind: z.literal("project"),
+                    projectAddress: projectAddressSchema,
+                    invitationExpiresAt: z.number().int().positive().optional(),
+                    title: z.string(),
+                    conversationCount: z.number(),
+                    participated: z.boolean(),
+                    description: z.string().optional(),
+                    organization: z.string().optional(),
+                    visitedAt: z.number(),
+                }),
+                z.strictObject({
+                    kind: z.literal("activity"),
+                    conversationSlugId: zodSlugId,
+                    title: z.string(),
+                    conversationType: z.enum([
+                        "polis",
+                        "gathering",
+                        "prioritizing",
+                    ]),
+                    closed: z.boolean(),
+                    participated: z.boolean(),
+                    method: z.enum(["pairwise", "bws", "qv"]).optional(),
+                    projectAddress: projectAddressSchema.optional(),
+                    invitationExpiresAt: z.number().int().positive().optional(),
+                    projectTitle: z.string().optional(),
+                    description: z.string().optional(),
+                    visitedAt: z.number(),
+                }),
+            ]),
+        ),
+    });
+    static emailSettingsTarget = z.union([
+        Dto.participantVisit,
+        z.strictObject({ kind: z.literal("account") }),
+        z.strictObject({
+            kind: z.literal("group"),
+            projectKey: z.string().length(64),
+        }),
+    ]);
+    static emailSettingsReadRequest = z.strictObject({
+        target: Dto.emailSettingsTarget,
+        search: z.string().trim().max(200),
+        filter: z.enum(["all", "on", "off"]),
+        language: ZodSupportedDisplayLanguageCodes,
+        cursor: z.string().length(64).optional(),
+    });
+    static emailSettingsReadResponse = z.strictObject({
+        paused: z.boolean(),
+        verified: z.boolean(),
+        next: z.string().optional(),
+        items: z.array(
+            z.strictObject({
+                key: z.string(),
+                title: z.string(),
+                choice: z.enum(["on", "off", "inherit"]),
+                enabled: z.boolean(),
+                available: z.boolean(),
+                projectTitle: z.string(),
+                projectKey: z.string(),
+                activity: z.boolean(),
+            }),
+        ),
+    });
+    static emailSettingsSaveRequest = z.strictObject({
+        target: Dto.emailSettingsTarget,
+        reference: z.uuid(),
+        resume: z.boolean(),
+        change: z.discriminatedUnion("kind", [
+            z.strictObject({ kind: z.literal("global"), paused: z.boolean() }),
+            z.strictObject({
+                kind: z.literal("project"),
+                key: z.string().length(64),
+                value: z.enum(["on", "off", "unsubscribe"]),
+            }),
+            z.strictObject({
+                kind: z.literal("activity"),
+                key: z.string().length(64),
+                value: z.enum(["on", "off", "inherit"]),
+            }),
+        ]),
+    });
+    static emailSettingsOutcomeRequest = z.strictObject({
+        reference: z.uuid(),
+    });
+    static emailActionOutcomeRequest = z.strictObject({
+        reference: z.uuid(),
+        token: zodConversationEmailUpdateActionToken,
+    });
+    static emailConfirmation = z.strictObject({ confirmed: z.boolean() });
     static conversationEmailUpdateActionResolveRequest = z
         .object({ token: zodConversationEmailUpdateActionToken })
         .strict();
@@ -5680,12 +8263,16 @@ export class Dto {
         zodConversationEmailUpdateActionUnavailable,
     ]);
     static conversationEmailUpdateActionUnsubscribeRequest = z
-        .object({ token: zodConversationEmailUpdateActionToken })
+        .object({
+            token: zodConversationEmailUpdateActionToken,
+            reference: z.uuid().optional(),
+        })
         .strict();
     static conversationEmailUpdateActionUnsubscribeResponse =
         zodConversationEmailUpdateActionMutationResponse;
     static conversationEmailUpdateActionManageOptOutRequest = z
         .object({
+            reference: z.uuid().optional(),
             token: zodConversationEmailUpdateActionToken,
             target: z.discriminatedUnion("kind", [
                 z
@@ -5707,6 +8294,7 @@ export class Dto {
         zodConversationEmailUpdateActionMutationResponse;
     static conversationEmailUpdateActionReportRequest = z
         .object({
+            reference: z.uuid().optional(),
             token: zodConversationEmailUpdateActionToken,
             reason: z.enum(["spam", "abuse", "unrelated_content", "other"]),
             details: z.string().trim().min(1).max(2_000).optional(),
@@ -5798,9 +8386,109 @@ export class Dto {
                 .strict(),
         ],
     );
+
+    static publishedActivitySaveOutcome = Dto.confirmPublishedMappingSetup;
+    private static publishedActivitySaveBase =
+        Dto.publishedActivitySaveOutcome.extend({
+            participation: Dto.saveConversationParticipationSettings
+                .omit({ conversationSlugId: true })
+                .optional(),
+            survey: Dto.savePublishedActivitySurvey
+                .omit({ conversationSlugId: true, saveId: true })
+                .optional(),
+        });
+    private static publishedVisibilityChange =
+        Dto.saveCommunityResultsVisibilityRequest
+            .omit({ conversationSlugId: true })
+            .optional();
+    private static publishedContentChange = Dto.savePublishedQvContent
+        .omit({ conversationSlugId: true })
+        .optional();
+
+    static savePublishedActivity = z
+        .discriminatedUnion("method", [
+            Dto.publishedActivitySaveBase.extend({
+                method: z.literal("polis"),
+                setup: z
+                    .strictObject(Dto.savePublishedMappingSetup.shape)
+                    .omit({ conversationSlugId: true, saveId: true })
+                    .extend({
+                        visibility: Dto.publishedVisibilityChange,
+                        resultPreference: Dto.savePublishedMappingResultPreference
+                            .omit({ conversationSlugId: true })
+                            .optional(),
+                    })
+                    .refine((setup) =>
+                        Object.values(setup).some((value) =>
+                            Array.isArray(value)
+                                ? value.length > 0
+                                : value !== undefined,
+                        ),
+                    )
+                    .optional(),
+            }),
+            Dto.publishedActivitySaveBase.extend({
+                method: z.literal("comparisons"),
+                setup: z
+                    .strictObject({
+                        content: Dto.publishedContentChange,
+                        changes: z
+                            .array(Dto.savePublishedComparisonSetup.shape.change)
+                            .min(1)
+                            .max(2 * MAX_SEED_OPINIONS_PER_SUBMISSION + 1)
+                            .optional(),
+                        visibility: Dto.publishedVisibilityChange,
+                    })
+                    .refine(hasDefinedChange)
+                    .optional(),
+            }),
+            Dto.publishedActivitySaveBase.extend({
+                method: z.literal("gathering"),
+                setup: z
+                    .strictObject({
+                        content: Dto.publishedContentChange,
+                        seeds: z
+                            .array(
+                                Dto.saveManagedGatheringSeed.omit({
+                                    conversationSlugId: true,
+                                }),
+                            )
+                            .min(1)
+                            .max(2 * MAX_SEED_OPINIONS_PER_SUBMISSION)
+                            .optional(),
+                        admission: Dto.gatheringSettingsRequest
+                            .omit({ conversationSlugId: true })
+                            .extend({ expected: z.boolean() })
+                            .optional(),
+                        visibility: Dto.publishedVisibilityChange,
+                    })
+                    .refine(hasDefinedChange)
+                    .optional(),
+            }),
+            Dto.publishedActivitySaveBase.extend({
+                method: z.literal("qv"),
+                setup: z
+                    .strictObject({
+                        content: Dto.publishedContentChange,
+                        itemSet: Dto.savePublishedQvItems
+                            .omit({ conversationSlugId: true })
+                            .optional(),
+                        visibility: Dto.saveQvResultsVisibilityRequest
+                            .omit({ conversationSlugId: true })
+                            .optional(),
+                    })
+                    .refine(hasDefinedChange)
+                    .optional(),
+                survey: Dto.savePublishedQvSurvey
+                    .omit({ conversationSlugId: true })
+                    .optional(),
+            }),
+        ])
+        .refine(({ setup, participation, survey }) =>
+            hasDefinedChange({ setup, participation, survey }),
+        );
 }
 
-export type PostFetch200 = z.infer<typeof Dto.postFetch200>;
 export type CreateNewConversationRequest = z.infer<
     typeof Dto.createNewConversationRequest
 >;
@@ -5816,23 +8504,14 @@ export type GenerateSeedSuggestionsResponse = z.infer<
 export type RecordSeedSuggestionUseRequest = z.infer<
     typeof Dto.recordSeedSuggestionUseRequest
 >;
-export type ImportConversationRequest = z.infer<
-    typeof Dto.importConversationRequest
->;
 export type ImportConversationResponse = z.infer<
     typeof Dto.importConversationResponse
->;
-export type ImportCsvConversationRequest = z.infer<
-    typeof Dto.importCsvConversationRequest
 >;
 export type ImportCsvConversationResponse = z.infer<
     typeof Dto.importCsvConversationResponse
 >;
 export type GetConversationResponse = z.infer<
     typeof Dto.getConversationResponse
->;
-export type GetConversationForEditRequest = z.infer<
-    typeof Dto.getConversationForEditRequest
 >;
 export type GetConversationForEditResponse = z.infer<
     typeof Dto.getConversationForEditResponse
@@ -5877,24 +8556,12 @@ export type FetchFeedResponse = z.infer<typeof Dto.fetchFeedResponse>;
 export type FetchFeedRequest = z.infer<typeof Dto.fetchFeedRequest>;
 export type FetchFeedHeadResponse = z.infer<typeof Dto.fetchFeedHeadResponse>;
 export type GetUserProfileResponse = z.infer<typeof Dto.getUserProfileResponse>;
-export type getUserConversationsResponse = z.infer<
-    typeof Dto.fetchUserConversationsResponse
->;
 export type LinkType = z.infer<typeof Dto.generateVerificationLink200>;
 export type GenerateVerificationLink200 = z.infer<
     typeof Dto.generateVerificationLink200
 >;
 export type VerifyUserStatusAndAuthenticate200 = z.infer<
     typeof Dto.verifyUserStatusAndAuthenticate200
->;
-export type FetchUserReportsByPostSlugIdResponse = z.infer<
-    typeof Dto.fetchConversationReportsResponse
->;
-export type FetchUserReportsByCommentSlugIdResponse = z.infer<
-    typeof Dto.fetchOpinionReportsResponse
->;
-export type GetOpinionBySlugIdListRequest = z.infer<
-    typeof Dto.getOpinionBySlugIdListRequest
 >;
 export type OpinionListFilter = z.infer<typeof zodOpinionListFilter>;
 export type OpinionTarget = z.infer<typeof Dto.opinionTarget>;
@@ -5924,9 +8591,6 @@ export type GetOrganizationDetailsResponse = z.infer<
 >;
 export type AdminNoProjectEmailUpdatesConfiguration = z.infer<
     typeof zodAdminNoProjectEmailUpdatesConfiguration
->;
-export type GetAdminNoProjectEmailUpdatesRequest = z.infer<
-    typeof Dto.getAdminNoProjectEmailUpdatesRequest
 >;
 export type GetAdminNoProjectEmailUpdatesResponse = z.infer<
     typeof Dto.getAdminNoProjectEmailUpdatesResponse
@@ -6014,9 +8678,6 @@ export type GetProjectOptionsResponse = z.infer<
 export type ConversationCreateProjectOption = z.infer<
     typeof Dto.conversationCreateProjectOption
 >;
-export type GetConversationCreateProjectOptionsRequest = z.infer<
-    typeof Dto.getConversationCreateProjectOptionsRequest
->;
 export type GetConversationCreateProjectOptionsResponse = z.infer<
     typeof Dto.getConversationCreateProjectOptionsResponse
 >;
@@ -6069,6 +8730,22 @@ export type ProjectPageActivityCursor = z.infer<
     typeof zodProjectPageActivityCursor
 >;
 export type ProjectPageActivity = z.infer<typeof zodProjectPageActivity>;
+export type ParticipantProjectCursor = z.infer<typeof participantProjectCursor>;
+export type ParticipantProjectConversationCard = z.infer<
+    typeof participantConversationCard
+>;
+export type FetchParticipantProjectRequest = z.infer<
+    typeof Dto.fetchParticipantProjectRequest
+>;
+export type FetchParticipantProjectResponse = z.infer<
+    typeof Dto.fetchParticipantProjectResponse
+>;
+export type FetchParticipantProjectConversationsRequest = z.infer<
+    typeof Dto.fetchParticipantProjectConversationsRequest
+>;
+export type FetchParticipantProjectConversationsResponse = z.infer<
+    typeof Dto.fetchParticipantProjectConversationsResponse
+>;
 export type ProjectPageAttribution = z.infer<typeof zodProjectPageAttribution>;
 export type ProjectPageContact = z.infer<typeof zodProjectPageContact>;
 export type ProjectPageDocument = z.infer<typeof zodProjectPageDocument>;
@@ -6106,7 +8783,6 @@ export type FetchProjectConversationPageResponse = z.infer<
 export type CreateProjectFailureReason = z.infer<
     typeof zodCreateProjectFailureReason
 >;
-export type GetMathRequest = z.infer<typeof Dto.zodGetMathRequest>;
 export type GetLanguagePreferencesRequest = z.infer<
     typeof Dto.getLanguagePreferencesRequest
 >;
@@ -6149,12 +8825,8 @@ export type AnalysisViewOptionCandidate = z.infer<
 >;
 export type AnalysisViewOption = z.infer<typeof Dto.analysisViewOption>;
 export type AnalysisViewState = z.infer<typeof Dto.analysisViewState>;
-export type AnalysisViewResolution = z.infer<typeof Dto.analysisViewResolution>;
 export type AnalysisConversationViewSnapshot = z.infer<
     typeof Dto.analysisConversationViewSnapshot
->;
-export type AnalysisFreshnessRequest = z.infer<
-    typeof Dto.analysisFreshnessRequest
 >;
 export type AnalysisCheckpoint = z.infer<typeof Dto.analysisCheckpoint>;
 export type FetchAnalysisCheckpointsResponse = z.infer<
@@ -6192,9 +8864,6 @@ export type GetActiveImportResponse = z.infer<
 export type GetExportReadinessResponse = z.infer<
     typeof Dto.getExportReadinessResponse
 >;
-export type GetConversationImportStatusRequest = z.infer<
-    typeof Dto.getConversationImportStatusRequest
->;
 export type GetConversationImportStatusResponse = z.infer<
     typeof Dto.getConversationImportStatusResponse
 >;
@@ -6204,18 +8873,11 @@ export type RequestConversationExportRequest = z.infer<
 export type RequestConversationExportResponse = z.infer<
     typeof Dto.requestConversationExportResponse
 >;
-export type GetConversationExportStatusRequest = z.infer<
-    typeof Dto.getConversationExportStatusRequest
->;
 export type GetConversationExportStatusResponse = z.infer<
     typeof Dto.getConversationExportStatusResponse
 >;
-export type SurveyFormFetchRequest = z.infer<typeof Dto.surveyFormFetchRequest>;
 export type SurveyFormFetchResponse = z.infer<
     typeof Dto.surveyFormFetchResponse
->;
-export type SurveyStatusCheckRequest = z.infer<
-    typeof Dto.surveyStatusCheckRequest
 >;
 export type SurveyStatusCheckResponse = z.infer<
     typeof Dto.surveyStatusCheckResponse
@@ -6240,35 +8902,17 @@ export type SurveyResultsAggregatedRequest = z.infer<
 export type SurveyResultsAggregatedResponse = z.infer<
     typeof Dto.surveyResultsAggregatedResponse
 >;
-export type SurveyCompletionCountsRequest = z.infer<
-    typeof Dto.surveyCompletionCountsRequest
->;
 export type SurveyCompletionCountsResponse = z.infer<
     typeof Dto.surveyCompletionCountsResponse
->;
-export type SurveyConfigUpdateRequest = z.infer<
-    typeof Dto.surveyConfigUpdateRequest
 >;
 export type SurveyConfigUpdateResponse = z.infer<
     typeof Dto.surveyConfigUpdateResponse
 >;
-export type SurveyConfigDeleteRequest = z.infer<
-    typeof Dto.surveyConfigDeleteRequest
->;
 export type SurveyConfigDeleteResponse = z.infer<
     typeof Dto.surveyConfigDeleteResponse
 >;
-export type GetConversationExportHistoryRequest = z.infer<
-    typeof Dto.getConversationExportHistoryRequest
->;
 export type GetConversationExportHistoryResponse = z.infer<
     typeof Dto.getConversationExportHistoryResponse
->;
-export type DeleteConversationExportRequest = z.infer<
-    typeof Dto.deleteConversationExportRequest
->;
-export type ConversationExportHistoryItem = z.infer<
-    typeof Dto.conversationExportHistoryItem
 >;
 export type ComparisonSaveRequest = z.infer<typeof Dto.comparisonSaveRequest>;
 export type ComparisonLoadResponse = z.infer<typeof Dto.comparisonLoadResponse>;

@@ -390,6 +390,12 @@ export type SSEConversationQvStatsUpdatedData = z.infer<
 >;
 
 export const zodSSEEventDataByType = {
+    conversation_results_visibility_updated: z
+        .object({ conversationSlugId: zodSlugId, timestamp: z.number() })
+        .strict(),
+    gathering_responses_updated: z
+        .object({ conversationSlugId: zodSlugId, timestamp: z.number() })
+        .strict(),
     conversation_qv_calculation_updated: z
         .object({
             conversationSlugId: zodSlugId,
@@ -431,7 +437,6 @@ export const zodSSEEventDataByType = {
                                 "redact",
                                 "unlink_author",
                                 "hide_account",
-                                "restore_account",
                             ]),
                         })
                         .strict(),
@@ -514,6 +519,8 @@ export type SSEShutdownEvent = SSEEvent<"shutdown">;
  * Union of all possible SSE events
  */
 export type AnySSEEvent =
+    | SSEEvent<"conversation_results_visibility_updated">
+    | SSEEvent<"gathering_responses_updated">
     | SSEEvent<"comparison_items_updated">
     | SSEEvent<"conversation_qv_calculation_updated">
     | SSEEvent<"opinion_source_changed">

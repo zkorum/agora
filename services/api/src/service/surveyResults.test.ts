@@ -201,14 +201,10 @@ describe("buildSurveyAggregateRows", () => {
     it("keeps public aggregate counts when question suppression is disabled", () => {
         const nonSuppressingSurveyConfig: ActiveSurveyConfigRecord = {
             ...surveyConfig,
-            questions: surveyConfig.questions.map((question) =>
-                question.questionType === "choice"
-                    ? {
-                          ...question,
-                          isPublicAggregateSuppressionEnabled: false,
-                      }
-                    : question,
-            ),
+            questions: surveyConfig.questions.map((question) => ({
+                ...question,
+                isPublicAggregateSuppressionEnabled: false,
+            })),
         };
         const context: SurveyResultsContext = {
             activeSurveyConfig: nonSuppressingSurveyConfig,

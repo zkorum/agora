@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.1",
   "packageManager": "pnpm@12.4.1",
-  "license": "MPL-2.0",
+  "license": "GPL-3.0-only",
   "type": "module",
   "imports": {
     "#lib/*": "./src/lib/*"
@@ -21,10 +21,9 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test:unit": "vitest",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test && playwright test --config playwright.participant-project.config.ts",
     "test:api-recovery": "playwright test --config playwright.api.config.ts",
     "test:storybook": "playwright test --config playwright.storybook.config.ts",
-    "test:projects": "playwright test --config playwright.projects.config.ts",
     "storybook": "STORYBOOK_DISABLE_TELEMETRY=1 storybook dev --host 127.0.0.1 --port 6006 --no-open --disable-telemetry",
     "storybook:build": "STORYBOOK_DISABLE_TELEMETRY=1 storybook build --output-dir storybook-static --disable-telemetry",
     "lint": "eslint --max-warnings 0 . && prettier --check .",

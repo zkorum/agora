@@ -1,12 +1,10 @@
 import { z } from "zod";
+import { localOrigin } from "./localOrigin.ts";
 import { rankingStrategySchema } from "./rankingStrategies.ts";
 
 const positiveInteger = z.coerce.number().int().positive();
 const seconds = z.coerce.number().min(0).max(600);
 const localApiBaseUrl = "http://127.0.0.1:8084";
-// An origin only: no credentials, paths, query parameters, or fragments.
-const apiOrigin =
-    /^https?:\/\/(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(?::[0-9]{1,5})?\/?$/;
 
 export function parseSolidagoConfig(env: Record<string, string | undefined>) {
     const config = z
@@ -44,21 +42,11 @@ export function parseSolidagoConfig(env: Record<string, string | undefined>) {
                         return z.NEVER;
                     }
                 }),
-            API_BASE_URL: z
-                .string()
-                .regex(
-                    apiOrigin,
-                    "API_BASE_URL must be an HTTP(S) origin without credentials, path, query, or fragment",
-                )
-                .default(localApiBaseUrl)
-                .transform((value) => value.replace(/\/$/, "")),
+            API_BASE_URL: localOrigin.default(localApiBaseUrl),
             BACKEND_DID: z
                 .string()
                 .regex(/^did:(?:web|key):[a-zA-Z0-9._:%-]+$/)
                 .optional(),
-            RANKING_ALLOW_INSECURE_HTTP: z
-                .enum(["true", "false"])
-                .default("false"),
             CONVERSATION_SLUG_IDS: z
                 .string()
                 .transform((value) =>
@@ -122,20 +110,6 @@ export function parseSolidagoConfig(env: Record<string, string | undefined>) {
                     path: ["BACKEND_DID"],
                     message:
                         "Set BACKEND_DID explicitly when overriding API_BASE_URL",
-                });
-            }
-            if (
-                value.API_BASE_URL.startsWith("http:") &&
-                !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/i.test(
-                    value.API_BASE_URL,
-                ) &&
-                value.RANKING_ALLOW_INSECURE_HTTP !== "true"
-            ) {
-                context.addIssue({
-                    code: "custom",
-                    path: ["API_BASE_URL"],
-                    message:
-                        "Use HTTPS outside loopback, or explicitly set RANKING_ALLOW_INSECURE_HTTP=true for a disposable private network",
                 });
             }
         })

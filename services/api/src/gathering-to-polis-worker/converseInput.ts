@@ -90,9 +90,14 @@ export type GenerationModelInput = ReturnType<typeof buildConverseInput>;
 /** A local admission estimate, not a Bedrock usage or billing measurement.
  * Include every UTF-8 byte of context, tools and history, framing headroom,
  * and the entire output allowance before each dispatch. */
-export function tokenReservation(input: GenerationModelInput) {
+export function tokenReservation(
+    input: GenerationModelInput,
+    { planning = false }: { planning?: boolean } = {},
+) {
     const inputBytes = Buffer.byteLength(JSON.stringify(input));
-    if (inputBytes > inputBudgetBytes * 2)
+    // An oversized batch will split at dispatch. Its serialized size is
+    // still a lower bound for the children, which each repeat the envelope.
+    if (!planning && inputBytes > inputBudgetBytes * 2)
         throw new GenerationError("too_large");
     return inputBytes + 256 + input.inferenceConfig.maxTokens;
 }

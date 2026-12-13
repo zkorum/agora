@@ -1,10 +1,23 @@
-import type { InboxNotification } from "#lib/api/notifications.js";
+import type { PostApiV1NotificationInboxResponse } from "#lib/api/generated/types.gen.js";
 import * as m from "#lib/paraglide/messages.js";
+import {
+  participantConversationHref,
+  participantOpinionHref,
+} from "$logic/agora/participant-paths.js";
 import { formatExactAmount } from "$logic/shared/format-amount.js";
+import type { Notifications } from "$state/agora/notifications.svelte.js";
 import type { NotificationItemProps } from "$ui/agora/view-types.js";
 
-import { invitationHref } from "./organization-links.js";
+import { exportFailureMessages } from "./conversation-export-presentation.js";
 
+type InboxNotification =
+  PostApiV1NotificationInboxResponse["notificationList"][number];
+export const decisionTitles = {
+  approved: m.notification_contribution_approved,
+  rejected: m.notification_contribution_rejected,
+  moved: m.notification_contribution_moved,
+  restored: m.notification_contribution_restored,
+};
 type FailureReason = NonNullable<
   Extract<
     InboxNotification,
@@ -12,28 +25,55 @@ type FailureReason = NonNullable<
   >["failureReason"]
 >;
 const failureMessages = {
-  timeout: m.notification_timeout,
+  ...exportFailureMessages,
   invalid_data_format: m.notification_invalid_data_format,
-  server_restart: m.notification_processing_error,
-  processing_error: m.notification_processing_error,
 } satisfies Record<FailureReason, () => string>;
+
+export function isExportNotification(
+  item: InboxNotification,
+): item is Extract<InboxNotification, { routeTarget: { type: "export" } }> {
+  return "routeTarget" in item && item.routeTarget.type === "export";
+}
+
+export function resolveExportNotification({
+  inbox,
+  token,
+}: {
+  inbox: Notifications | undefined;
+  token: string | undefined;
+}) {
+  if (!inbox || !token) return;
+  const row = inbox.resolveOpener(token);
+  const item = inbox.items.find((entry) => entry.slugId === row);
+  return item && isExportNotification(item) ? item : undefined;
+}
 
 export function presentNotification(
   item: InboxNotification,
 ): Pick<NotificationItemProps, "title" | "leading" | "detail" | "href"> {
   switch (item.type) {
-    case "organization_invitation":
+    case "contribution_decision": {
+      if (!item.target)
+        return {
+          leading: "bell",
+          title: m.notification_contribution_unavailable(),
+        };
+      const { decision, conversationTitle } = item.target;
       return {
-        leading: "mail",
-        title: m.notification_organization_invitation({
-          organization: item.organizationName,
-        }),
-        href: invitationHref(item.slugId),
+        leading:
+          decision === "approved" || decision === "restored"
+            ? "circle-check"
+            : "bell",
+        title: decisionTitles[decision](),
+        detail: conversationTitle,
+        href: `${participantConversationHref(item.target)}#decision-${encodeURIComponent(item.slugId)}`,
       };
+    }
     case "new_opinion":
       return {
         leading: { username: item.username },
         title: m.notification_new_opinion({ username: item.username }),
+        href: participantOpinionHref(item.routeTarget),
       };
     case "opinion_vote": {
       const { numVotes, isSeed } = item;
@@ -49,8 +89,11 @@ export function presentNotification(
           numVotes === 1
             ? singular()
             : plural({ count: formatExactAmount(numVotes) }),
+        href: participantOpinionHref(item.routeTarget),
       };
     }
+    case "opinion_unavailable":
+      return { leading: "bell", title: m.participant_statement_unavailable() };
     case "export_started":
       return { leading: "history", title: m.notification_export_started() };
     case "export_completed":

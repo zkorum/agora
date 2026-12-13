@@ -2,7 +2,10 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import type { QvRankingOptions } from "$logic/agora/prioritization-analysis.js";
+  import {
+    personalQvRanking,
+    type QvRankingOptions,
+  } from "$logic/agora/prioritization-analysis.js";
   import {
     type QvAllocationRow,
     restoreQvRows,
@@ -14,20 +17,31 @@
     StatementParticipant,
   } from "$logic/agora/statement-identity.js";
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
+  import { showSuccessToast } from "$ui/shared/toast.js";
 
   import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
   import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
   import type { NormalizedUserRichText } from "../../../../../shared/src/richText.js";
-  import type { AuthoringContent } from "./conversation-authoring.js";
+  import type { PreviewStatement } from "./activity-preview-input.js";
   import type { ParticipationSettings } from "./conversation-settings.js";
   import { prioritizationReport } from "./participant-activity-report.js";
   import ParticipantActivityReport from "./participant-activity-report.svelte";
   import ParticipantActivityTabs from "./participant-activity-tabs.svelte";
   import ParticipantComparisonVoting from "./participant-comparison-voting.svelte";
+  import {
+    type ParticipantCounts,
+    type ParticipantReportHandle,
+    reportStatementCount,
+  } from "./participant-count-details.js";
   import ParticipantMappingOpinions from "./participant-mapping-opinions.svelte";
   import type { EditLocalStatement } from "./participant-opinion-action.js";
   import ParticipantQv from "./participant-qv.svelte";
   import ParticipantStatementComposer from "./participant-statement-composer.svelte";
+  import {
+    previewReportFrame,
+    type PreviewVotingReportInput,
+  } from "./preview-report-input.js";
+  import PublishedPreviewReport from "./published-preview-report.svelte";
   import type {
     ComparisonVotingHandle,
     LocalStatementSubmission,
@@ -37,7 +51,10 @@
 
   let {
     participation,
+    publishedAnalysis,
+    preModerationEnabled,
     rankingOptions,
+    showQvCreditBalance,
     participationMode,
     statements,
     manualStatementCount,
@@ -49,11 +66,15 @@
     projectSurvey,
     activitySurvey,
     surveyActions,
+    exportAction,
   }: {
     participation: Exclude<ParticipationSettings, { kind: "gathering" }>;
+    preModerationEnabled: boolean;
+    publishedAnalysis?: PreviewVotingReportInput;
     rankingOptions: QvRankingOptions | undefined;
+    showQvCreditBalance: boolean;
     participationMode: ParticipationMode;
-    statements: AuthoringContent["statements"];
+    statements: PreviewStatement[];
     manualStatementCount: number | undefined;
     closed: boolean;
     linkedGathering: boolean;
@@ -66,6 +87,7 @@
     projectSurvey: ProjectSurvey | undefined;
     activitySurvey: ProjectSurvey | undefined;
     surveyActions: Snippet<[string]> | undefined;
+    exportAction?: Snippet;
   } = $props();
   let view = $state<"participate" | "analysis" | "personalRanking">(
     "participate",
@@ -77,14 +99,19 @@
   const published = $derived(
     statements.map((item, index) => ({
       ...item,
-      identity: {
-        kind:
-          manualStatementCount === undefined
-            ? "configured"
-            : index >= statements.length - manualStatementCount
-              ? "seed"
-              : "linked",
-      } satisfies StatementIdentity,
+      identity:
+        item.identity ??
+        ({
+          // Published comparisons can append participant statements to the
+          // staged items. Their position is not evidence of seed or linked origin.
+          kind:
+            manualStatementCount === undefined ||
+            (participation.kind === "prioritizing" && publishedAnalysis)
+              ? "configured"
+              : index >= statements.length - manualStatementCount
+                ? "seed"
+                : "linked",
+        } satisfies StatementIdentity),
     })),
   );
   const report = $derived(
@@ -97,6 +124,27 @@
         }),
   );
   let comparisonVoting = $state.raw<ComparisonVotingHandle>();
+  let publishedReport = $state.raw<ParticipantReportHandle>();
+  const counts = $derived.by((): ParticipantCounts => {
+    if (publishedAnalysis) {
+      const displayed =
+        tab === "analysis"
+          ? publishedReport?.displayedCounts()
+          : previewReportFrame({ analysis: publishedAnalysis }).counts;
+      return displayed ?? { kind: "unavailable" };
+    }
+    if (
+      !closed &&
+      participation.kind === "prioritizing" &&
+      participation.method === "qv"
+    )
+      return {
+        kind: "qv",
+        open: true,
+        participantCount: Number(ballot !== undefined),
+      };
+    return { kind: "unavailable" };
+  });
   const composerMethod = $derived.by(() => {
     if (closed) return undefined;
     if (participation.kind === "polis")
@@ -124,15 +172,23 @@
     const participant: StatementParticipant =
       participationMode === "guest"
         ? { label: "guest" }
-        : { username: "preview_participant" };
+        : composerMethod === "comparisons"
+          ? { label: "you" }
+          : { username: "preview_participant" };
     submissions = [
       ...submissions,
       {
         ...content,
         id: crypto.randomUUID(),
+        pendingReview: preModerationEnabled,
         identity: { kind: "submitted", participant, createdAt: Date.now() },
       },
     ];
+    if (preModerationEnabled)
+      showSuccessToast({
+        id: `${activityId}-review`,
+        message: m.submission_sent(),
+      });
     return true;
   }
   const editSubmission: EditLocalStatement = ({ id, html, content }) => {
@@ -162,12 +218,16 @@
 <ParticipantActivityTabs
   {tab}
   mapping={participation.kind === "polis"
-    ? { showPersonalFilters: true, moderatedCount: 0 }
+    ? {
+        showPersonalFilters: statements.length > 0 || submissions.length > 0,
+        moderatedCount: 0,
+      }
     : undefined}
-  statementCount={statements.length +
-    (tab === "participate" ? submissions.length : 0)}
-  destination={undefined}
-  counts={{ kind: "unavailable" }}
+  statementCount={tab === "participate"
+    ? statements.length +
+      submissions.filter(({ pendingReview }) => !pendingReview).length
+    : (reportStatementCount(counts) ?? statements.length)}
+  {counts}
   ontab={(next: typeof tab) => {
     if (next === tab) return;
     if (composer?.isOpen()) composer.requestClose(() => (view = next));
@@ -178,17 +238,34 @@
   add={composerMethod ? { open: openComposer } : undefined}
 >
   {#snippet analysis()}
-    <ParticipantActivityReport
-      allowExternalLinks={false}
-      {report}
-      {projectSurvey}
-      {activitySurvey}
-      status={closed ? "closed" : "open"}
-      personalRanking={comparisonVoting?.getPersonalRanking() ?? []}
-      personalQvAllocation={ballot ? ballotRows : []}
-      openPersonalRanking={view === "personalRanking"}
-      {surveyActions}
-    />
+    {#if publishedAnalysis}
+      <PublishedPreviewReport
+        bind:this={publishedReport}
+        analysis={publishedAnalysis}
+        mapping={participation.kind === "polis"}
+        {closed}
+        personal={participation.kind === "prioritizing" &&
+        participation.method === "qv"
+          ? personalQvRanking(ballot ? ballotRows : [])
+          : (comparisonVoting?.getPersonalRanking() ?? [])}
+        showPersonal={view === "personalRanking"}
+        {surveyActions}
+        {exportAction}
+      />
+    {:else}
+      <ParticipantActivityReport
+        allowExternalLinks={false}
+        {report}
+        {projectSurvey}
+        {activitySurvey}
+        status={closed ? "closed" : "open"}
+        personalRanking={comparisonVoting?.getPersonalRanking() ?? []}
+        personalQvAllocation={ballot ? ballotRows : []}
+        openPersonalRanking={view === "personalRanking"}
+        {surveyActions}
+        {exportAction}
+      />
+    {/if}
   {/snippet}
   {#snippet participate(filters: ParticipantBallotFilters)}
     {#if participation.kind === "polis"}
@@ -200,7 +277,7 @@
         activityOpen={!closed}
         {focusFallback}
         filter={filters.opinion}
-        display={participation.display}
+        votingPresentation={participation.votingPresentation}
         {paused}
         {onboardingRequired}
         {allowParticipation}
@@ -222,6 +299,7 @@
         open={!closed}
         {allowParticipation}
         allowOpposition={participation.allowOpposition}
+        showCreditBalance={showQvCreditBalance}
       />
     {:else}
       <ParticipantComparisonVoting
@@ -274,6 +352,7 @@
     bind:this={composer}
     method={composerMethod}
     draftScope="preview"
+    approvalRequired={preModerationEnabled}
     onsubmit={submit}
     focusTarget={() => trigger ?? undefined}
   />

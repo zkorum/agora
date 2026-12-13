@@ -12,13 +12,9 @@
   }
 }
 
-/* The live checkpoint uses the same two-wave pulse as the Vue analysis timeline. */
 @theme {
   --color-checkpoint-live: #24966d;
-  --shadow-checkpoint-live:
-    0 0 0 4px #24966d2e, 0 0 0 8px #24966d14, 0 0 14px #24966d57;
   --animate-checkpoint-beat: checkpoint-beat 2s ease-in-out infinite;
-  --animate-checkpoint-wave: checkpoint-wave 2s ease-out infinite;
 
   @keyframes checkpoint-beat {
     0%,
@@ -30,17 +26,6 @@
     }
     38% {
       transform: scale(1.08);
-    }
-  }
-  @keyframes checkpoint-wave {
-    0% {
-      opacity: 0.8;
-      transform: scale(0.6);
-    }
-    70%,
-    100% {
-      opacity: 0;
-      transform: scale(1.35);
     }
   }
 }
@@ -511,7 +496,7 @@
 /* ========================================
  * ANIMATIONS
  * ======================================== */
-/* Sheet/Drawer slide animations */
+/* Drawer and bottom-sheet slide animations */
 @keyframes slide-in-from-right {
   from {
     transform: translateX(100%);
@@ -545,24 +530,6 @@
   }
   to {
     transform: translateX(-100%);
-  }
-}
-
-@keyframes slide-in-from-top {
-  from {
-    transform: translateY(-100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes slide-out-to-top {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-100%);
   }
 }
 

@@ -580,7 +580,11 @@ describe("ConversationUpdatePreferenceSettings", () => {
     );
   });
 
-  it("shows paused delivery as off and turns it back on", async () => {
+  it("keeps delivery paused until resuming is confirmed", async () => {
+    const confirm = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
     api.getPreferences.mockResolvedValue({
       success: true,
       globalPaused: true,
@@ -602,6 +606,11 @@ describe("ConversationUpdatePreferenceSettings", () => {
     );
 
     globalSwitch.click();
+    await flushPromises();
+    expect(api.updatePreference).not.toHaveBeenCalled();
+    expect(globalSwitch.dataset.enabled).toBe("false");
+    globalSwitch.click();
+    confirm.mockRestore();
     await flushPromises();
 
     expect(api.updatePreference).toHaveBeenCalledWith({

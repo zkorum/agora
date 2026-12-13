@@ -18,7 +18,6 @@
     activity,
     status,
     description: text,
-    creditsSource,
     capture,
     children,
   }: {
@@ -30,7 +29,6 @@
     activity: NonNullable<WorkspacePageIdentity["activity"]>;
     status: "open" | "closed";
     description: string;
-    creditsSource: "participant-header" | "preview";
     capture: (event: MouseEvent) => void;
     children: Snippet;
   } = $props();
@@ -50,7 +48,6 @@
       {project}
       {title}
       {activity}
-      {creditsSource}
       {emailPreferences}
       {conversationId}
     >

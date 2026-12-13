@@ -45,6 +45,7 @@ function mountSaveMutation() {
         onRollback: rollback,
         onBlocked: blocked,
         onNetworkError: networkError,
+        onConflict: vi.fn(),
         onSessionRefreshError: sessionError,
       });
       return () => null;
@@ -76,6 +77,7 @@ function saveParams(): Parameters<
     comparisons: [{ best: "first", worst: "second", set: ["second", "first"] }],
     isComplete: false,
     context: {
+      revision: "a".repeat(64),
       previousState: createComparisonEngine([
         "first",
         "second",
@@ -102,6 +104,7 @@ describe("BWS participation handoff lifetime", () => {
         comparisons: [],
         isComplete: false,
         context: {
+          revision: "a".repeat(64),
           previousState: createComparisonEngine([
             "first",
             "second",
@@ -125,13 +128,18 @@ describe("BWS participation handoff lifetime", () => {
     const { mutation, queryClient, rollback } = mountSaveMutation();
     save.mockResolvedValue({
       status: "success",
-      data: { success: true, candidateSets: [["third", "first"]] },
+      data: {
+        success: true,
+        revision: "b".repeat(64),
+        candidateSets: [["third", "first"]],
+      },
     });
     const params = saveParams();
     await mutation.mutateAsync(params);
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
         comparisonMethod: "bws",
+        revision: "a".repeat(64),
         comparisons: params.comparisons,
       })
     );
@@ -145,6 +153,7 @@ describe("BWS participation handoff lifetime", () => {
       expect.objectContaining({
         comparisons: params.comparisons,
         candidateSets: [["third", "first"]],
+        revision: "b".repeat(64),
       }),
     ]);
     expect(rollback).not.toHaveBeenCalled();
@@ -155,7 +164,11 @@ describe("BWS participation handoff lifetime", () => {
       mountSaveMutation();
     save.mockResolvedValue({
       status: "success",
-      data: { success: true, candidateSets: [["third", "first"]] },
+      data: {
+        success: true,
+        revision: "b".repeat(64),
+        candidateSets: [["third", "first"]],
+      },
     });
     refreshSession.mockRejectedValue(new Error("Session refresh failed"));
     await expect(mutation.mutateAsync(saveParams())).resolves.toMatchObject({
@@ -174,7 +187,7 @@ describe("BWS participation handoff lifetime", () => {
       mountSaveMutation();
     save.mockResolvedValue({
       status: "success",
-      data: { success: true, candidateSets: [] },
+      data: { success: true, revision: "b".repeat(64), candidateSets: [] },
     });
     const params = saveParams();
     params.context.isCurrent = () => false;
@@ -191,7 +204,7 @@ describe("BWS participation handoff lifetime", () => {
     const { mutation, queryClient, rollback } = mountSaveMutation();
     save.mockResolvedValue({
       status: "success",
-      data: { success: true, candidateSets: [] },
+      data: { success: true, revision: "b".repeat(64), candidateSets: [] },
     });
     let current = true;
     refreshSession.mockImplementation(() => {

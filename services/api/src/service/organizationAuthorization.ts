@@ -1,4 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
+import { notAutoProvisioned } from "./organizationProvisioning.js";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -25,6 +26,30 @@ import type { ConversationProjectTarget } from "@/shared/types/zod.js";
 import { canManageOpinion } from "./opinionPermissions.js";
 import { Dto } from "@/shared/types/dto.js";
 import type { z } from "zod";
+import { isSiteOrgAdminAccount } from "./authUtil.js";
+
+// Only these management operations grant site administrators an override.
+// Other callers of the capability checks require actual membership.
+export async function authorizeOrganizationManagement(scope: {
+    db: PostgresJsDatabase;
+    userId: string;
+    organizationSlug: string;
+    capability: OrganizationAccessCapability;
+}) {
+    const capabilities = (await isSiteOrgAdminAccount(scope))
+        ? new Set(organizationRoleCapabilities.admin)
+        : await requireOrganizationCapability(scope);
+    return getOrganizationManagementPermissions(capabilities);
+}
+
+export async function authorizeProjectManagement(
+    scope: Parameters<typeof requireProjectCapabilityBySlug>[0],
+) {
+    const capabilities = (await isSiteOrgAdminAccount(scope))
+        ? new Set(projectCapabilityValues)
+        : await requireProjectCapabilityBySlug(scope);
+    return getProjectManagementPermissions(capabilities);
+}
 
 export function getOrganizationManagementPermissions(
     capabilities: ReadonlySet<OrganizationAccessCapability>,
@@ -57,12 +82,14 @@ export function organizationsWithCapability({
     db,
     userId,
     organizationSlug,
+    organizationSlugId,
     capability,
     listedOnly = false,
 }: {
     db: PostgresJsDatabase;
     userId: string;
     organizationSlug?: string;
+    organizationSlugId?: string;
     listedOnly?: boolean;
     capability: OrganizationAccessCapability;
 }) {
@@ -70,6 +97,10 @@ export function organizationsWithCapability({
         .select({
             id: organizationTable.id,
             slug: organizationTable.slug,
+            organizationSlugId: organizationTable.slugId,
+            directoryVisibility: organizationTable.directoryVisibility,
+            autoProvisionedForUserId:
+                organizationTable.autoProvisionedForUserId,
             name: organizationTable.displayName,
             createdAt: organizationTable.createdAt,
             userId: organizationMembershipTable.userId,
@@ -90,6 +121,9 @@ export function organizationsWithCapability({
         .where(
             and(
                 eq(organizationMembershipTable.userId, userId),
+                organizationSlugId === undefined
+                    ? undefined
+                    : eq(organizationTable.slugId, organizationSlugId),
                 organizationSlug === undefined
                     ? undefined
                     : eq(organizationTable.slug, organizationSlug),
@@ -107,12 +141,16 @@ export function organizationsWithCapability({
         );
 }
 
-export async function requireOrganizationCapability(scope: {
-    db: PostgresJsDatabase;
-    userId: string;
-    organizationSlug: string;
-    capability: OrganizationAccessCapability;
-}): Promise<ReadonlySet<OrganizationAccessCapability>> {
+export async function requireOrganizationCapability(
+    scope: {
+        db: PostgresJsDatabase;
+        userId: string;
+        capability: OrganizationAccessCapability;
+    } & (
+        | { organizationSlug: string; organizationSlugId?: never }
+        | { organizationSlug?: never; organizationSlugId: string }
+    ),
+): Promise<ReadonlySet<OrganizationAccessCapability>> {
     const eligible = organizationsWithCapability(scope).as("eligible");
     const org = (
         await getPrimaryDatabase(scope.db)
@@ -344,9 +382,7 @@ export async function requireConversationDestination({
                     : and(
                           eq(organizationTable.slug, target.organizationSlug),
                           or(
-                              isNull(
-                                  organizationTable.autoProvisionedForUserId,
-                              ),
+                              notAutoProvisioned(),
                               eq(
                                   organizationTable.autoProvisionedForUserId,
                                   userId,
@@ -520,7 +556,7 @@ export async function getManagementAccess({
                 isNull(organizationTable.deletedAt),
                 or(
                     eq(organizationTable.directoryVisibility, "listed"),
-                    isNull(organizationTable.autoProvisionedForUserId),
+                    notAutoProvisioned(),
                 ),
             ),
         )

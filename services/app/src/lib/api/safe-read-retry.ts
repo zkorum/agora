@@ -4,7 +4,16 @@ import { ApiRequestError } from "./api-request-error.js";
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
 
-function retryDelayMs(error: Error): number {
+export function isTransientReadFailure(error: unknown): boolean {
+  return (
+    error instanceof ApiRequestError &&
+    (error.failure.kind === "network" ||
+      (error.failure.kind === "http" &&
+        transientStatuses.has(error.failure.status)))
+  );
+}
+
+export function retryAfterMs(error: unknown): number | undefined {
   if (error instanceof ApiRequestError && error.failure.kind === "http") {
     const value = error.failure.retryAfter;
     if (value !== null) {
@@ -13,7 +22,10 @@ function retryDelayMs(error: Error): number {
       if (Number.isFinite(time)) return Math.max(0, time - Date.now());
     }
   }
-  return 500;
+}
+
+export function retryDelayMs(error: Error): number {
+  return retryAfterMs(error) ?? 500;
 }
 
 export const safeReadRetry = {
@@ -21,11 +33,33 @@ export const safeReadRetry = {
   networkMode: "always",
   retry: (failureCount: number, error: Error) =>
     failureCount === 0 &&
-    error instanceof ApiRequestError &&
-    (error.failure.kind === "network" ||
-      (error.failure.kind === "http" &&
-        transientStatuses.has(error.failure.status))) &&
+    isTransientReadFailure(error) &&
     // If the server asks for a longer wait, give control back to the section.
     retryDelayMs(error) <= 5000,
   retryDelay: (_failureCount: number, error: Error) => retryDelayMs(error),
 } satisfies Pick<CreateQueryOptions, "networkMode" | "retry" | "retryDelay">;
+
+/** Reconcile a submission whose inputs must stay out of query keys and caches. */
+export async function readUncachedOutcome<T>({
+  read,
+  signal,
+}: {
+  read: () => Promise<T>;
+  signal: AbortSignal;
+}): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (
+      signal.aborted ||
+      !(error instanceof Error) ||
+      !safeReadRetry.retry(0, error)
+    )
+      throw error;
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, retryDelayMs(error)),
+    );
+    signal.throwIfAborted();
+    return await read();
+  }
+}

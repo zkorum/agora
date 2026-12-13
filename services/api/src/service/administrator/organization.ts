@@ -1,11 +1,12 @@
+import { legacyTranslationAccess } from "../legacyFeatureAccess.js";
 import { closedInvitationDelivery } from "../organizationInvitationEmail.js";
+import { endLockedMembership } from "../organizationMemberRoster.js";
+import { authorizeOrganizationManagement } from "../organizationAuthorization.js";
 import {
-    emailTable,
     organizationInvitationTable,
     organizationLocalizationTable,
     organizationMembershipTable,
     organizationTable,
-    projectOrganizationOwnershipTable,
     projectOrganizationAttributionTable,
     projectContactTable,
     userTable,
@@ -15,7 +16,7 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { useCommonUser } from "../common.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
@@ -37,11 +38,6 @@ import { imagePathToUrl } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { setOrganizationMembershipRole } from "../projectAccess.js";
 import type { OrganizationRole } from "@/shared/organizationAccess.js";
-import { getOrganizationIdsWithActiveDynamicTranslationEntitlement } from "../premiumEntitlement.js";
-import {
-    withProjectOwnershipTransaction,
-    type ProjectOwnershipDatabase,
-} from "../projectOwnership.js";
 
 // Keep unlisted personal organizations after listed organizations in admin pickers.
 const adminOrganizationOrder = [
@@ -164,13 +160,6 @@ export async function getAllOrganizations({
                       ),
                   );
 
-    const dynamicTranslationOrganizationIds =
-        await getOrganizationIdsWithActiveDynamicTranslationEntitlement({
-            db,
-            organizationIds,
-            now: new Date(),
-        });
-
     const localizationsByOrganizationId = new Map<
         number,
         AdminOrganizationProperties["localizations"]
@@ -209,9 +198,7 @@ export async function getAllOrganizations({
             }),
             defaultLanguageCode: response.defaultLanguageCode,
             localizations: localizationsByOrganizationId.get(response.id) ?? [],
-            canUseDynamicTranslation: dynamicTranslationOrganizationIds.has(
-                response.id,
-            ),
+            ...legacyTranslationAccess,
         });
     }
 
@@ -263,23 +250,11 @@ export async function getOrganizationOptions({
         )
         .orderBy(...adminOrganizationOrder);
 
-    const organizationIds = organizationRows.map(
-        (organization) => organization.id,
-    );
-    const dynamicTranslationOrganizationIds =
-        await getOrganizationIdsWithActiveDynamicTranslationEntitlement({
-            db,
-            organizationIds,
-            now: new Date(),
-        });
-
     const organizationList: AdminOrganizationOption[] = organizationRows.map(
         (organization) => ({
             name: organization.name,
             slug: organization.slug,
-            canUseDynamicTranslation: dynamicTranslationOrganizationIds.has(
-                organization.id,
-            ),
+            ...legacyTranslationAccess,
         }),
     );
 
@@ -328,6 +303,7 @@ export async function getOrganizationMembers({
     };
 }
 
+/** Vue's legacy lookup key. Organization handle reservations are independent. */
 export async function updateOrganizationSlug({
     db,
     currentOrganizationSlug,
@@ -381,11 +357,6 @@ interface GetOrganizationsByUserIdProps {
     baseImageServiceUrl: string;
 }
 
-interface GetOrganizationIdsByUserIdProps {
-    db: PostgresJsDatabase;
-    userId: string;
-}
-
 interface GetOrganizationMembershipsByUserIdProps {
     db: PostgresJsDatabase;
     userId: string;
@@ -431,31 +402,6 @@ export async function getOrganizationsByUserId({
             (membership) => membership.organization,
         ),
     };
-}
-
-export async function getOrganizationIdsByUserId({
-    db,
-    userId,
-}: GetOrganizationIdsByUserIdProps): Promise<number[]> {
-    const organizationTableResponse = await db
-        .select({ organizationId: organizationMembershipTable.organizationId })
-        .from(organizationMembershipTable)
-        .innerJoin(
-            organizationTable,
-            eq(
-                organizationTable.id,
-                organizationMembershipTable.organizationId,
-            ),
-        )
-        .where(
-            and(
-                eq(organizationMembershipTable.userId, userId),
-                isNull(organizationMembershipTable.deletedAt),
-                isNull(organizationTable.deletedAt),
-            ),
-        );
-
-    return organizationTableResponse.map((response) => response.organizationId);
 }
 
 export async function getOrganizationMembershipsByUserId({
@@ -504,25 +450,28 @@ export async function getOrganizationMembershipsByUserId({
     }));
 }
 
-interface RemoveUserOrganizationMappingProps {
+interface MembershipEdit {
     db: PostgresJsDatabase;
+    userId: string;
     username: string;
     organizationName: string;
 }
 
 export async function removeUserOrganizationMapping({
     db,
+    userId,
     username,
     organizationName,
-}: RemoveUserOrganizationMappingProps): Promise<void> {
+}: MembershipEdit): Promise<void> {
     const primaryDb = getPrimaryDatabase(db);
     await primaryDb.transaction(async (transaction) => {
         const targetUserId = await lockMembershipAccount({
             db: transaction,
             username,
         });
-        const organizationId = await lockActiveOrganizationId({
+        const organizationId = await lockOrganizationForMembershipEdit({
             db: transaction,
+            userId,
             organizationSlug: organizationName,
         });
         const membership = (
@@ -546,68 +495,28 @@ export async function removeUserOrganizationMapping({
             throw httpErrors.notFound("Organization mapping does not exist");
         }
 
-        // An older offer to the same person must not undo their removal.
-        await transaction
-            .update(organizationInvitationTable)
-            .set({ status: "revoked", ...closedInvitationDelivery })
-            .where(
-                and(
-                    eq(
-                        organizationInvitationTable.organizationId,
-                        organizationId,
-                    ),
-                    eq(organizationInvitationTable.status, "pending"),
-                    inArray(
-                        organizationInvitationTable.recipientEmail,
-                        transaction
-                            .select({ email: emailTable.email })
-                            .from(emailTable)
-                            .where(
-                                and(
-                                    eq(emailTable.userId, targetUserId),
-                                    // A reserved address still belongs to this account
-                                    // and can become active within the invitation window.
-                                    or(
-                                        eq(emailTable.isDeleted, false),
-                                        eq(
-                                            emailTable.reservedForRecovery,
-                                            true,
-                                        ),
-                                    ),
-                                ),
-                            ),
-                    ),
-                ),
-            );
-        const now = new Date();
-        await transaction
-            .update(organizationMembershipTable)
-            .set({ deletedAt: now, updatedAt: now })
-            .where(eq(organizationMembershipTable.id, membership.id));
+        await endLockedMembership({
+            tx: transaction, organizationId, targetUserId, membershipId: membership.id,
+        });
     });
-}
-
-interface AddUserOrganizationMappingProps {
-    db: PostgresJsDatabase;
-    username: string;
-    organizationName: string;
-    role: OrganizationRole;
 }
 
 export async function addUserOrganizationMapping({
     db,
+    userId,
     username,
     organizationName,
     role,
-}: AddUserOrganizationMappingProps): Promise<void> {
+}: MembershipEdit & { role: OrganizationRole }): Promise<void> {
     const primaryDb = getPrimaryDatabase(db);
     await primaryDb.transaction(async (transaction) => {
         const targetUserId = await lockMembershipAccount({
             db: transaction,
             username,
         });
-        const organizationId = await lockActiveOrganizationId({
+        const organizationId = await lockOrganizationForMembershipEdit({
             db: transaction,
+            userId,
             organizationSlug: organizationName,
         });
         await setOrganizationMembershipRole({
@@ -719,7 +628,9 @@ export async function updateOrganizationLocalization({
                     isNull(organizationTable.deletedAt),
                 ),
             )
-            .limit(1);
+            .limit(1)
+            // Both editors lock the organization before its localization rows.
+            .for("update");
         const organization = organizationRows.at(0);
         if (organization === undefined) {
             throw httpErrors.notFound("Organization not found");
@@ -747,6 +658,8 @@ export async function updateOrganizationLocalization({
                     websiteUrl,
                     imagePath,
                     isFullImagePath: data.isFullImagePath,
+                    // A legacy logo chosen for this language replaces inheritance.
+                    inheritDefaultLogo: imagePath === null ? undefined : false,
                     updatedAt: new Date(),
                 },
             });
@@ -770,133 +683,115 @@ export async function updateOrganizationLocalization({
     return { success: true };
 }
 
-interface DeleteOrganizationProps {
-    db: ProjectOwnershipDatabase;
-    organizationName: string;
+export async function lockOrganizationForDeletion({
+    tx,
+    lookup,
+}: {
+    tx: PostgresTransaction;
+    lookup: SQL;
+}) {
+    const active = and(lookup, isNull(organizationTable.deletedAt));
+    // Membership fences write accounts before organizations. Lock those
+    // parents before deletion takes the organization/project locks too.
+    await tx
+        .select({ id: userTable.id })
+        .from(userTable)
+        .innerJoin(
+            organizationMembershipTable,
+            eq(organizationMembershipTable.userId, userTable.id),
+        )
+        .innerJoin(
+            organizationTable,
+            eq(
+                organizationTable.id,
+                organizationMembershipTable.organizationId,
+            ),
+        )
+        .where(and(active, isNull(organizationMembershipTable.deletedAt)))
+        .orderBy(userTable.id)
+        .for("update", { of: userTable });
+    const organization = (
+        await tx
+            .select({ id: organizationTable.id })
+            .from(organizationTable)
+            .where(active)
+            .for("update")
+    ).at(0);
+    if (organization === undefined)
+        throw httpErrors.notFound("Organization not found");
+    return organization.id;
 }
 
-export async function deleteOrganization({
-    db,
-    organizationName,
-}: DeleteOrganizationProps): Promise<void> {
-    await withProjectOwnershipTransaction({
-        db,
-        operation: async (tx) => {
-            // Membership fences write accounts before organizations. Lock those
-            // parents before deletion takes the organization/project locks too.
-            await tx
-                .select({ id: userTable.id })
-                .from(userTable)
-                .innerJoin(
-                    organizationMembershipTable,
-                    eq(organizationMembershipTable.userId, userTable.id),
-                )
-                .innerJoin(
-                    organizationTable,
-                    eq(
-                        organizationTable.id,
-                        organizationMembershipTable.organizationId,
-                    ),
-                )
-                .where(
-                    and(
-                        eq(organizationTable.slug, organizationName),
-                        isNull(organizationTable.deletedAt),
-                        isNull(organizationMembershipTable.deletedAt),
-                    ),
-                )
-                .orderBy(userTable.id)
-                .for("update", { of: userTable });
-            const organization = (
-                await tx
-                    .select({ id: organizationTable.id })
-                    .from(organizationTable)
-                    .where(
-                        and(
-                            eq(organizationTable.slug, organizationName),
-                            isNull(organizationTable.deletedAt),
-                        ),
-                    )
-                    .for("update")
-            ).at(0);
-            if (organization === undefined)
-                throw httpErrors.notFound("Organization not found");
-
-            const now = new Date();
-            await tx
-                .update(organizationInvitationTable)
-                .set({ status: "revoked", ...closedInvitationDelivery })
-                .where(
-                    and(
-                        eq(
-                            organizationInvitationTable.organizationId,
-                            organization.id,
-                        ),
-                        eq(organizationInvitationTable.status, "pending"),
-                    ),
-                );
-            await tx
-                .update(organizationTable)
-                .set({
-                    directoryVisibility: "unlisted",
-                    deletedAt: now,
-                    updatedAt: now,
-                })
-                .where(
-                    and(
-                        eq(organizationTable.id, organization.id),
-                        isNull(organizationTable.deletedAt),
-                    ),
-                );
-            await tx
-                .update(projectOrganizationOwnershipTable)
-                .set({ deletedAt: now })
-                .where(
-                    and(
-                        eq(
-                            projectOrganizationOwnershipTable.organizationId,
-                            organization.id,
-                        ),
-                        isNull(projectOrganizationOwnershipTable.deletedAt),
-                    ),
-                );
-            await tx
-                .update(projectOrganizationAttributionTable)
-                .set({ deletedAt: now })
-                .where(
-                    and(
-                        eq(
-                            projectOrganizationAttributionTable.organizationId,
-                            organization.id,
-                        ),
-                        isNull(projectOrganizationAttributionTable.deletedAt),
-                    ),
-                );
-            await tx
-                .update(projectContactTable)
-                .set({ organizationId: null, updatedAt: now })
-                .where(eq(projectContactTable.organizationId, organization.id));
-            await tx
-                .update(organizationMembershipTable)
-                .set({ deletedAt: now, updatedAt: now })
-                .where(
-                    and(
-                        eq(
-                            organizationMembershipTable.organizationId,
-                            organization.id,
-                        ),
-                        isNull(organizationMembershipTable.deletedAt),
-                    ),
-                );
-        },
-    });
+export async function retireOrganization({
+    tx,
+    organizationId,
+}: {
+    tx: PostgresTransaction;
+    organizationId: number;
+}) {
+    const now = new Date();
+    await tx
+        .update(organizationInvitationTable)
+        .set({ status: "revoked", ...closedInvitationDelivery })
+        .where(
+            and(
+                eq(organizationInvitationTable.organizationId, organizationId),
+                eq(organizationInvitationTable.status, "pending"),
+            ),
+        );
+    await tx
+        .update(organizationTable)
+        .set({
+            directoryVisibility: "unlisted",
+            deletedAt: now,
+            updatedAt: now,
+            logoMediaAssetId: null,
+            coverMediaAssetId: null,
+        })
+        .where(
+            and(
+                eq(organizationTable.id, organizationId),
+                isNull(organizationTable.deletedAt),
+            ),
+        );
+    await tx
+        .update(organizationLocalizationTable)
+        .set({ logoMediaAssetId: null, updatedAt: now })
+        .where(eq(organizationLocalizationTable.organizationId, organizationId));
+    await tx
+        .update(projectOrganizationAttributionTable)
+        .set({ deletedAt: now })
+        .where(
+            and(
+                eq(
+                    projectOrganizationAttributionTable.organizationId,
+                    organizationId,
+                ),
+                isNull(projectOrganizationAttributionTable.deletedAt),
+            ),
+        );
+    await tx
+        .update(projectContactTable)
+        .set({ organizationId: null, updatedAt: now })
+        .where(eq(projectContactTable.organizationId, organizationId));
+    await tx
+        .update(organizationMembershipTable)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+            and(
+                eq(organizationMembershipTable.organizationId, organizationId),
+                isNull(organizationMembershipTable.deletedAt),
+            ),
+        );
 }
 
-async function lockActiveOrganizationId({
+async function lockOrganizationForMembershipEdit({
     db,
+    userId,
     organizationSlug,
 }: {
     db: PostgresTransaction;
+    userId: string;
     organizationSlug: string;
 }): Promise<number> {
     const organizationTableResponse = await db
@@ -920,6 +815,14 @@ async function lockActiveOrganizationId({
         throw httpErrors.notFound("Organization not found");
     }
 
+    // Membership changes serialize on this parent. A separate read after the
+    // lock sees any demotion committed while this request was waiting.
+    await authorizeOrganizationManagement({
+        db,
+        userId,
+        organizationSlug,
+        capability: "organization_manage_members",
+    });
     return organization.organizationId;
 }
 

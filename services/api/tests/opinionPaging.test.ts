@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { OpinionPageCursor } from "../src/shared/types/dto.js";
 
@@ -24,6 +23,7 @@ import {
     fetchOpinionsByPostSlugId,
 } from "../src/service/comment.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
@@ -33,36 +33,18 @@ const otherAuthorId = "00000000-0000-4000-8000-000000000003";
 const conversationSlugId = "page1234";
 
 describe("opinion paging and unanswered progress", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let sqlClient: postgres.Sql;
     let db: PostgresJsDatabase;
     let opinionIds: Record<string, number>;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        sqlClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 4,
-        });
+        ({ client: sqlClient } = await pg.start({ max: 4 }));
         db = drizzle({ client: sqlClient });
         await sqlClient.unsafe(readDbFixtureSql("opinion-paging.sql"));
     }, 120_000);
 
-    afterAll(async () => {
-        await sqlClient?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await sqlClient.unsafe(`

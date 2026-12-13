@@ -6,12 +6,13 @@ Server-only code. SvelteKit enforces this cannot be imported from client.
 
 ```
 server/
+  read-*.ts     # Public API reads for SSR
   landing/      # Resources and marketing data
 ```
 
 ## Rules
 
-- Data fetching, database queries, secrets
+- Use the request's `fetch` for Fastify reads. Keep device signing in the browser.
 - Import with `$server/` alias
 - Cannot be imported in browser code (SvelteKit enforces)
 

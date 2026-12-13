@@ -1,4 +1,5 @@
-import { log } from "@/app.js";
+import { config, log } from "@/app.js";
+import { simulatedGoogleDetector } from "../runtimeProviders.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import {
     conversationContentTable,
@@ -61,9 +62,7 @@ export function buildSurveyLanguageDetectionCorpus({
     return surveyConfig.questions
         .flatMap((question) => [
             question.questionText,
-            ...(question.questionType === "choice"
-                ? question.options.map((option) => option.optionText)
-                : []),
+            ...question.options.map((option) => option.optionText),
         ])
         .join("\n");
 }
@@ -154,7 +153,10 @@ export async function resolveContentLanguageMetadata({
             googleText,
             languageHints,
             localDetector: localLanguageDetector,
-            googleDetector,
+            googleDetector:
+                useGoogleLanguageDetection && config.AGORA_SIMULATION_DETECTION
+                    ? simulatedGoogleDetector
+                    : googleDetector,
         });
         if (detectionResult === undefined) {
             return UNKNOWN_CONTENT_LANGUAGE_METADATA;
@@ -182,7 +184,12 @@ export function contentLanguageMetadataUpdateValues(
     sourceLanguageProvider: LanguageDetectionProvider | null;
     sourceLanguageConfidence: number | null;
 } {
-    return metadata;
+    return {
+        sourceLanguageCode: metadata.sourceLanguageCode,
+        sourceRawLanguageCode: metadata.sourceRawLanguageCode,
+        sourceLanguageProvider: metadata.sourceLanguageProvider,
+        sourceLanguageConfidence: metadata.sourceLanguageConfidence,
+    };
 }
 
 export async function loadCurrentConversationOwnedLanguageSources({

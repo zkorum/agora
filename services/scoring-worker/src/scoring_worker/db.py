@@ -10,11 +10,12 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from itertools import groupby
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, Protocol, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, Protocol, TypedDict
 from uuid import uuid4
 
-from sqlalchemy import and_, case, or_, select, text, update
+from sqlalchemy import ARRAY, Uuid, and_, any_, case, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -55,6 +56,7 @@ from scoring_worker.prepared_inputs import (
     PreparedConversationInputs,
     prepare_tasks,
 )
+from scoring_worker.project_survey import project_survey_eligible_users
 from scoring_worker.retained_inputs import (
     certify_retained_baseline,
     find_reusable_retained_input,
@@ -286,168 +288,124 @@ def _fetch_survey_eligible_participants_batch(
     if not conversation_ids:
         return {}
 
-    survey_configs = session.execute(
-        select(SurveyConfig.id, SurveyConfig.conversation_id).where(
-            and_(
-                SurveyConfig.conversation_id.in_(conversation_ids),
-                SurveyConfig.deleted_at.is_(None),
-            )
-        )
-    ).all()
-    if not survey_configs:
-        return {}
-
-    survey_config_ids = [row.id for row in survey_configs]
-
-    conversation_id_by_survey_config_id = {row.id: row.conversation_id for row in survey_configs}
-
+    eligible = project_survey_eligible_users(session, candidates=candidate_participant_ids_by_conv)
     question_rows = session.execute(
         select(
             SurveyQuestion.id,
-            SurveyQuestion.survey_config_id,
+            SurveyQuestion.conversation_id,
             SurveyQuestion.question_type,
             SurveyQuestion.current_semantic_version,
             SurveyQuestion.is_required,
             SurveyQuestionContent.constraints,
+            func.array_agg(SurveyQuestionOption.slug_id)
+            .filter(SurveyQuestionOption.id.is_not(None))
+            .label("option_ids"),
         )
+        .select_from(SurveyQuestion)
+        .join(SurveyConfig, SurveyConfig.id == SurveyQuestion.survey_config_id)
         .join(
             SurveyQuestionContent,
             SurveyQuestion.current_content_id == SurveyQuestionContent.id,
         )
-        .where(
+        .outerjoin(
+            SurveyQuestionOption,
             and_(
-                SurveyQuestion.survey_config_id.in_(survey_config_ids),
-                SurveyQuestion.current_content_id.is_not(None),
-            )
+                SurveyQuestionOption.survey_question_id == SurveyQuestion.id,
+                SurveyQuestionOption.current_content_id.is_not(None),
+            ),
         )
+        .where(
+            SurveyConfig.conversation_id.in_(conversation_ids),
+            SurveyConfig.deleted_at.is_(None),
+        )
+        .group_by(SurveyQuestion.id, SurveyQuestionContent.id)
         .order_by(SurveyQuestion.display_order)
-    ).all()
-
-    question_ids = [row.id for row in question_rows]
-    option_rows = cast(
-        "list[tuple[int, str]]",
-        session.execute(
-            select(
-                SurveyQuestionOption.survey_question_id,
-                SurveyQuestionOption.slug_id,
-            ).where(
-                and_(
-                    SurveyQuestionOption.survey_question_id.in_(question_ids),
-                    SurveyQuestionOption.current_content_id.is_not(None),
-                )
-            )
-        )
-        .tuples()
-        .all()
-        if question_ids
-        else [],
     )
-    option_slug_ids_by_question_id: dict[int, list[str]] = {}
-    for option_row in option_rows:
-        option_slug_ids_by_question_id.setdefault(option_row[0], []).append(option_row[1])
-
     questions_by_conversation_id: dict[int, list[SurveyQuestionAnalysisRecord]] = {}
     for question_row in question_rows:
-        conversation_id = conversation_id_by_survey_config_id[question_row.survey_config_id]
-        questions_by_conversation_id.setdefault(conversation_id, []).append(
+        questions_by_conversation_id.setdefault(question_row.conversation_id, []).append(
             SurveyQuestionAnalysisRecord(
                 question_id=question_row.id,
                 question_type=str(question_row.question_type),
                 current_semantic_version=question_row.current_semantic_version,
                 is_required=question_row.is_required,
                 constraints=dict(question_row.constraints),
-                option_slug_ids=tuple(option_slug_ids_by_question_id.get(question_row.id, [])),
+                option_slug_ids=tuple(question_row.option_ids or ()),
             )
         )
 
-    candidate_filters = [
-        and_(
-            SurveyResponse.conversation_id == conversation_id,
-            SurveyResponse.participant_id.in_(participant_ids),
-        )
-        for conversation_id, participant_ids in candidate_participant_ids_by_conv.items()
-        if participant_ids and conversation_id in questions_by_conversation_id
-    ]
+    # Missing keys mean no gate. An empty set means a survey exists but nobody
+    # qualified. Activity responses must pass both scopes when both are present.
+    candidate_filters: list[ColumnElement[bool]] = []
+    for cid in questions_by_conversation_id:
+        users = eligible.get(cid, candidate_participant_ids_by_conv[cid])
+        eligible[cid] = set()
+        if users:
+            user_ids = literal(list(users), type_=ARRAY(Uuid()))
+            candidate_filters.append(
+                and_(
+                    SurveyResponse.conversation_id == cid,
+                    SurveyResponse.participant_id == any_(user_ids),
+                )
+            )
     if not candidate_filters:
-        return {conversation_id: set() for conversation_id in questions_by_conversation_id}
+        return eligible
 
-    response_rows = session.execute(
+    # Bind one UUID array per activity. Join choices rather than round-tripping
+    # every answer ID (7,000 voters x 10 questions exceeds PostgreSQL's bind limit).
+    rows = session.execute(
         select(
-            SurveyResponse.id,
             SurveyResponse.conversation_id,
             SurveyResponse.participant_id,
-        ).where(or_(*candidate_filters), SurveyResponse.withdrawn_at.is_(None))
-    ).all()
-    if not response_rows:
-        return {conversation_id: set() for conversation_id in questions_by_conversation_id}
-
-    response_ids = [row.id for row in response_rows]
-    answer_rows = session.execute(
-        select(
-            SurveyAnswer.survey_response_id,
-            SurveyAnswer.id,
             SurveyAnswer.survey_question_id,
             SurveyAnswer.answered_question_semantic_version,
-        ).where(
+            func.array_agg(SurveyQuestionOption.slug_id)
+            .filter(SurveyQuestionOption.id.is_not(None))
+            .label("choices"),
+        )
+        .select_from(SurveyResponse)
+        .join(SurveyAnswer, SurveyAnswer.survey_response_id == SurveyResponse.id)
+        .outerjoin(
+            SurveyAnswerOption,
             and_(
-                SurveyAnswer.survey_response_id.in_(response_ids),
-                SurveyAnswer.survey_question_id.in_(question_ids),
-                SurveyAnswer.deleted_at.is_(None),
-            )
+                SurveyAnswerOption.survey_answer_id == SurveyAnswer.id,
+                SurveyAnswerOption.deleted_at.is_(None),
+            ),
         )
-    ).all()
-    answer_ids = [row.id for row in answer_rows]
-    answer_option_rows = cast(
-        "list[tuple[int, str]]",
-        session.execute(
-            select(
-                SurveyAnswerOption.survey_answer_id,
-                SurveyQuestionOption.slug_id,
-            )
-            .join(
-                SurveyQuestionOption,
-                SurveyAnswerOption.survey_question_option_id == SurveyQuestionOption.id,
-            )
-            .where(SurveyAnswerOption.survey_answer_id.in_(answer_ids))
-            # Keep retired choices in the saved answer; dropping them turns an
-            # invalid optional answer into an explicit skip.
-            .where(SurveyAnswerOption.deleted_at.is_(None))
+        # A retired choice must invalidate the answer, not become an optional skip.
+        .outerjoin(
+            SurveyQuestionOption,
+            SurveyQuestionOption.id == SurveyAnswerOption.survey_question_option_id,
         )
-        .tuples()
-        .all()
-        if answer_ids
-        else [],
+        .where(
+            or_(*candidate_filters),
+            SurveyResponse.withdrawn_at.is_(None),
+            SurveyAnswer.deleted_at.is_(None),
+        )
+        .group_by(SurveyResponse.id, SurveyAnswer.id)
+        .order_by(SurveyResponse.id)
+        .execution_options(yield_per=2000)
     )
-
-    option_slug_ids_by_answer_id: dict[int, list[str]] = {}
-    for row in answer_option_rows:
-        option_slug_ids_by_answer_id.setdefault(row[0], []).append(row[1])
-
-    answers_by_response_id: dict[int, dict[int, SurveyStoredAnswerAnalysisRecord]] = {}
-    for row in answer_rows:
-        answers_by_response_id.setdefault(row.survey_response_id, {})[row.survey_question_id] = (
-            SurveyStoredAnswerAnalysisRecord(
+    for (cid, user_id), answers in groupby(
+        rows, key=lambda r: (r.conversation_id, r.participant_id)
+    ):
+        stored = {
+            row.survey_question_id: SurveyStoredAnswerAnalysisRecord(
                 answered_question_semantic_version=row.answered_question_semantic_version,
-                option_slug_ids=tuple(option_slug_ids_by_answer_id.get(row.id, [])),
+                option_slug_ids=tuple(row.choices or ()),
             )
-        )
-
-    eligible_participant_ids_by_conv: dict[int, set[UUID]] = {
-        conversation_id: set() for conversation_id in questions_by_conversation_id
-    }
-    for response_row in response_rows:
+            for row in answers
+        }
         survey_gate_status = derive_survey_gate_status_for_analysis(
             has_survey=True,
-            questions=questions_by_conversation_id[response_row.conversation_id],
-            answers_by_question_id=answers_by_response_id.get(response_row.id, {}),
+            questions=questions_by_conversation_id[cid],
+            answers_by_question_id=stored,
             withdrawn_at=None,
         )
         if is_survey_gate_status_eligible_for_analysis(survey_gate_status=survey_gate_status):
-            eligible_participant_ids_by_conv[response_row.conversation_id].add(
-                response_row.participant_id
-            )
+            eligible[cid].add(user_id)
 
-    return eligible_participant_ids_by_conv
+    return eligible
 
 
 # --- Batch READ queries (one query per data type for all conversations) ---

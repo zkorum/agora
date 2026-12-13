@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import {
     comparisonAnswerTable,
     comparisonResponseTable,
+    projectSurveyAnswerTable,
     opinionModerationTable,
     opinionTable,
     surveyAnswerTable,
@@ -10,6 +11,8 @@ import {
     voteTable,
 } from "@/shared-backend/schema.js";
 import { PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD } from "@/shared/shared.js";
+import type { ProjectSurvey } from "@/shared/projectSurvey.js";
+import { isValidSurveySelection } from "@/shared/surveyChoice.js";
 import {
     groupSurveyAnswerOptionRows,
     loadSurveyAnswerOptionRows,
@@ -208,10 +211,12 @@ export async function loadSurveyResultsContext({
     db,
     conversationId,
     conversationType = "polis",
+    participantIds,
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
     conversationType?: ConversationType;
+    participantIds?: Set<string>;
 }): Promise<SurveyResultsContext> {
     const activeSurveyConfig = await getActiveSurveyConfigRecord({
         db,
@@ -221,16 +226,18 @@ export async function loadSurveyResultsContext({
     if (activeSurveyConfig === undefined) {
         return {
             activeSurveyConfig: undefined,
-            participantIds: new Set(),
+            participantIds: participantIds ?? new Set(),
             participantStates: [],
         };
     }
 
-    const countedParticipantIds = await loadSurveyCountedParticipantIds({
-        db,
-        conversationId,
-        conversationType,
-    });
+    const countedParticipantIds =
+        participantIds ??
+        (await loadSurveyCountedParticipantIds({
+            db,
+            conversationId,
+            conversationType,
+        }));
     if (countedParticipantIds.size === 0) {
         return {
             activeSurveyConfig,
@@ -364,7 +371,7 @@ interface SurveyAggregatePublicOptionCount {
     count: number;
 }
 
-function shouldSuppressPublicSurveyAggregateBlock({
+export function shouldSuppressPublicSurveyAggregateBlock({
     optionCounts,
     isPublicAggregateSuppressionEnabled,
 }: {
@@ -381,19 +388,28 @@ function shouldSuppressPublicSurveyAggregateBlock({
     );
 }
 
-function buildPublicSurveyAggregateBlockRows({
+export function buildPublicSurveyAggregateBlockRows({
     question,
+    surveyScope,
     optionCounts,
     denominator,
     isSuppressed,
 }: {
-    question: ActiveSurveyConfigRecord["questions"][number];
+    question: Pick<
+        ActiveSurveyConfigRecord["questions"][number],
+        | "slugId"
+        | "questionType"
+        | "questionText"
+        | "isPublicAggregateSuppressionEnabled"
+    >;
+    surveyScope?: "project" | "activity";
     optionCounts: SurveyAggregatePublicOptionCount[];
     denominator: number;
     isSuppressed: boolean;
 }): PublicSurveyAggregateRow[] {
     return optionCounts.map((optionCount) => ({
         scope: "overall",
+        ...(surveyScope === undefined ? {} : { surveyScope }),
         clusterId: "",
         clusterLabel: "",
         questionId: question.slugId,
@@ -402,6 +418,7 @@ function buildPublicSurveyAggregateBlockRows({
         optionId: optionCount.optionId,
         option: optionCount.option,
         count: isSuppressed ? undefined : optionCount.count,
+        respondentCount: isSuppressed ? undefined : denominator,
         percentage: isSuppressed
             ? undefined
             : formatPercentage({
@@ -418,9 +435,11 @@ function buildPublicSurveyAggregateBlockRows({
 export function buildSurveyAggregateResultRows({
     context,
     includeFullRows,
+    includePartialResponses = false,
 }: {
     context: SurveyResultsContext;
     includeFullRows: boolean;
+    includePartialResponses?: boolean;
 }): {
     suppressedRows: PublicSurveyAggregateRow[];
     fullRows: PublicSurveyAggregateRow[];
@@ -442,7 +461,9 @@ export function buildSurveyAggregateResultRows({
     const participantStates = getCountedParticipantStates({ context });
     const countedParticipantStates = participantStates.filter(
         (participantState) =>
-            participantState.surveyGate.status === "complete_valid",
+            includePartialResponses
+                ? participantState.surveyState.response?.withdrawnAt === null
+                : participantState.surveyGate.status === "complete_valid",
     );
     const suppressedRows: PublicSurveyAggregateRow[] = [];
     const fullRows: PublicSurveyAggregateRow[] = [];
@@ -454,12 +475,21 @@ export function buildSurveyAggregateResultRows({
         );
         let respondents = 0;
         for (const participantState of countedParticipantStates) {
+            const storedAnswer =
+                participantState.surveyState.answersByQuestionId.get(
+                    question.id,
+                );
+            // Partial reports count valid answers to this version, including
+            // optional questions whose stale answer need not block participation.
+            if (
+                includePartialResponses &&
+                storedAnswer?.answeredQuestionSemanticVersion !==
+                    question.currentSemanticVersion
+            )
+                continue;
             const formItem = deriveSurveyQuestionFormItem({
                 question,
-                storedAnswer:
-                    participantState.surveyState.answersByQuestionId.get(
-                        question.id,
-                    ),
+                storedAnswer,
             });
             if (
                 formItem.isCurrentAnswerValid &&
@@ -511,4 +541,102 @@ export function buildSurveyAggregateResultRows({
         fullRows,
         hasPublicAggregateSuppressionEnabled,
     };
+}
+
+export async function buildProjectSurveyAggregateRows({
+    db,
+    survey,
+    projectId,
+    participantIds,
+    publicAudience,
+}: {
+    db: PostgresJsDatabase;
+    survey: ProjectSurvey;
+    projectId: number;
+    participantIds: Set<string>;
+    publicAudience: boolean;
+}): Promise<PublicSurveyAggregateRow[]> {
+    const questions = new Map(
+        survey.questions.map((question) => [
+            question.id,
+            {
+                question,
+                respondentCount: 0,
+                options: new Map(
+                    question.options.map((option) => [
+                        option.id,
+                        { optionId: option.id, option: option.label, count: 0 },
+                    ]),
+                ),
+            },
+        ]),
+    );
+    if (questions.size === 0) return [];
+    const answers = await loadRowsInIdBatches({
+        ids: [...participantIds],
+        loadBatch: async (ids) =>
+            await db
+                .select({
+                    questionId: projectSurveyAnswerTable.questionId,
+                    selectedOptionIds:
+                        projectSurveyAnswerTable.selectedOptionIds,
+                    semanticVersion: projectSurveyAnswerTable.semanticVersion,
+                })
+                .from(projectSurveyAnswerTable)
+                .where(
+                    and(
+                        eq(projectSurveyAnswerTable.projectId, projectId),
+                        inArray(projectSurveyAnswerTable.userId, ids),
+                        inArray(projectSurveyAnswerTable.questionId, [
+                            ...questions.keys(),
+                        ]),
+                        isNull(projectSurveyAnswerTable.deletedAt),
+                    ),
+                ),
+    });
+    for (const answer of answers) {
+        const tally = questions.get(answer.questionId);
+        if (tally === undefined) continue;
+        const { question, options } = tally;
+        if (
+            answer.semanticVersion !== (question.semanticVersion ?? 1) ||
+            answer.selectedOptionIds.length === 0 ||
+            !isValidSurveySelection({
+                selected: answer.selectedOptionIds,
+                available: [...options.keys()],
+                minSelections: question.minSelections,
+                maxSelections: question.multiple ? question.maxSelections : 1,
+            })
+        )
+            continue;
+        tally.respondentCount += 1;
+        for (const optionId of answer.selectedOptionIds) {
+            const option = options.get(optionId);
+            if (option !== undefined) option.count += 1;
+        }
+    }
+    return [...questions.values()].flatMap(
+        ({ question, respondentCount, options }) => {
+            const optionCounts = [...options.values()];
+            return buildPublicSurveyAggregateBlockRows({
+                question: {
+                    slugId: question.id,
+                    questionText: question.prompt,
+                    questionType: "choice",
+                    isPublicAggregateSuppressionEnabled:
+                        question.isPublicAggregateSuppressionEnabled,
+                },
+                surveyScope: "project",
+                optionCounts,
+                denominator: respondentCount,
+                isSuppressed:
+                    publicAudience &&
+                    shouldSuppressPublicSurveyAggregateBlock({
+                        optionCounts,
+                        isPublicAggregateSuppressionEnabled:
+                            question.isPublicAggregateSuppressionEnabled,
+                    }),
+            });
+        },
+    );
 }

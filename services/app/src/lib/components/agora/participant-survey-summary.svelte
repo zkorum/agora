@@ -1,10 +1,7 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import type {
-    ParticipantSurveyFlow,
-    ParticipantSurveyScope,
-  } from "$state/agora/participant-surveys.svelte.js";
+  import type { ParticipantSurveyScope } from "$state/agora/participant-surveys.svelte.js";
   import Button from "$ui/shared/button.svelte";
 
   let {
@@ -15,14 +12,23 @@
     onwithdraw,
   }: {
     id: string;
-    sections: ParticipantSurveyFlow["sections"];
+    sections: {
+      scope: ParticipantSurveyScope;
+      questions: {
+        id: string;
+        prompt: string;
+        required: boolean;
+        stale?: boolean;
+        selectedOptions: { label: string }[] | undefined;
+      }[];
+    }[];
     activityOpen: boolean;
-    onedit: (options: {
+    onedit?: (options: {
       scope: ParticipantSurveyScope;
       questionId: string;
       trigger: HTMLElement;
     }) => void;
-    onwithdraw: (options: {
+    onwithdraw?: (options: {
       scope: ParticipantSurveyScope;
       trigger: HTMLElement;
     }) => void;
@@ -62,7 +68,11 @@
                 @min-[24rem]/review:grid-cols-[minmax(0,1fr)_auto]
               "
             >
-              {#if question.selectedOptions?.length}
+              {#if question.stale}
+                <p class="text-sm text-ink-light"
+                  >{m.participant_survey_stale()}</p
+                >
+              {:else if question.selectedOptions?.length}
                 <p dir="auto" class="text-sm wrap-anywhere text-ink-dark"
                   >{list.format(
                     question.selectedOptions.map(({ label }) => label),
@@ -77,7 +87,7 @@
                       : m.participant_survey_manage_unanswered()}
                 </p>
               {/if}
-              {#if activityOpen}
+              {#if activityOpen && onedit}
                 <Button
                   id={`${promptId}-edit`}
                   variant="ghost"
@@ -94,7 +104,7 @@
                     });
                   }}
                 >
-                  {question.selectedOptions
+                  {question.selectedOptions !== undefined || question.stale
                     ? m.participant_survey_manage_edit_answer()
                     : m.participant_survey_manage_answer_question()}
                 </Button>
@@ -103,7 +113,7 @@
           </li>
         {/each}
       </ul>
-      {#if questions.some((question) => question.selectedOptions !== undefined)}
+      {#if onwithdraw && questions.some((question) => question.stale === true || question.selectedOptions !== undefined)}
         <Button
           id={`${id}-${scope}-withdraw`}
           variant="quiet"

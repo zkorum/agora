@@ -1,5 +1,5 @@
 <script lang="ts">
-  import MyOrganizations from "$components/agora/my-organizations.svelte";
+  import LiveOrganizationMemberships from "$components/agora/live-organization-memberships.svelte";
 </script>
 
-<MyOrganizations />
+<LiveOrganizationMemberships />

@@ -1,9 +1,34 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, desc, eq, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { notifyContributionDecision } from "./contributionDecision.js";
+import {
+    latestSiteDecision,
+    reportedCondition,
+    reportedCount,
+    recordLocalAction,
+} from "./abuseReport/facilitatorReview.js";
+import {
+    and,
+    count,
+    desc,
+    eq,
+    exists,
+    gt,
+    inArray,
+    isNotNull,
+    isNull,
+    lt,
+    or,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
 import type { Dto } from "@/shared/types/dto.js";
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
+import {
+    matchesModerationText,
+    publishedTotals,
+    searchPageIds,
+    type PublishedCounts,
+} from "./moderationSearch.js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
@@ -12,15 +37,23 @@ import { readableRankingItemSourceCondition } from "@/shared-backend/opinionElig
 import {
     comparisonItemModerationTable as decisions,
     conversationAnalysisCloseTable as close,
+    conversationContentTable,
     conversationTable as conversation,
     rankingConversationConfigTable as config,
     qvConfigTable,
+    projectTable,
     rankingItemContentTable as content,
     rankingItemExternalSourceTable as external,
     rankingItemTable as item,
     userTable,
 } from "@/shared-backend/schema.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
+import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
+import {
+    canAccessProject,
+    eligibleOwners,
+    publishedSource,
+} from "./draftManagementAccess.js";
 import { hasProjectCapability } from "./projectAccess.js";
 import { siteModeratorViewerCondition } from "./moderationVisibility.js";
 import {
@@ -79,12 +112,14 @@ export async function moderateRankingItem({
     request,
     valkey,
     method,
+    scopeMode = "legacy",
 }: {
     db: PostgresJsDatabase;
     userId: string;
     request: z.infer<typeof Dto.moderateRankingItemRequest>;
     valkey: Valkey | undefined;
     method: RankingMethod;
+    scopeMode?: "legacy" | "project";
 }): Promise<void> {
     const { conversationSlugId, itemSlugId, action, reason } = request;
     const changed = await getPrimaryDatabase(db).transaction(async (tx) => {
@@ -111,15 +146,31 @@ export async function moderateRankingItem({
         if (scope === undefined)
             throw httpErrors.notFound("Prioritizing activity not found");
         if (method === "qv" && action === "move") throw httpErrors.forbidden();
-        if (!scope.isSiteModerator) {
+        const hasSiteAccess = scopeMode === "legacy" && scope.isSiteModerator;
+        if (!hasSiteAccess) {
             if (method === "qv" || action === "hide")
                 throw httpErrors.forbidden();
-            const canModerate = await hasProjectCapability({
-                db: tx,
-                projectId: scope.projectId,
-                userId,
-                capability: "conversation_moderate",
-            });
+            const canModerate =
+                scopeMode === "project"
+                    ? await tx.$count(
+                          projectTable,
+                          and(
+                              eq(projectTable.id, scope.projectId),
+                              canAccessProject({
+                                  db: tx,
+                                  userId,
+                                  roles: organizationRolesWithCapability(
+                                      "conversation_moderate",
+                                  ),
+                              }),
+                          ),
+                      )
+                    : await hasProjectCapability({
+                          db: tx,
+                          projectId: scope.projectId,
+                          userId,
+                          capability: "conversation_moderate",
+                      });
             if (!canModerate) throw httpErrors.forbidden();
         }
         const locked = await lockModerationConfig({
@@ -129,7 +180,12 @@ export async function moderateRankingItem({
             qvConfigId: scope.qvConfigId,
         });
         const rows = await tx
-            .select({ id: item.id, moderation: item.moderation })
+            .select({
+                id: item.id,
+                moderation: item.moderation,
+                authorId: item.authorId,
+                contentId: item.currentContentId,
+            })
             .from(item)
             .leftJoin(userTable, eq(userTable.id, item.authorId))
             .leftJoin(external, eq(external.rankingItemId, item.id))
@@ -140,7 +196,7 @@ export async function moderateRankingItem({
                     eq(item.isSeed, method === "qv"),
                     isNull(external.id),
                     readableRankingItemSourceCondition(),
-                    scope.isSiteModerator
+                    hasSiteAccess
                         ? undefined
                         : or(
                               isNull(item.moderation),
@@ -152,11 +208,37 @@ export async function moderateRankingItem({
         const target = rows.at(0);
         if (target === undefined)
             throw httpErrors.notFound("Statement not found");
+        if (
+            !hasSiteAccess &&
+            (target.authorId === userId ||
+                (target.moderation !== null &&
+                    (await latestSiteDecision({
+                        tx,
+                        table: item,
+                        id: target.id,
+                    }))))
+        )
+            throw httpErrors.forbidden();
         const next = action === "restore" ? null : action;
         if (target.moderation === next) return undefined;
+        if (
+            method !== "qv" &&
+            target.authorId &&
+            target.contentId &&
+            action !== "hide" &&
+            target.moderation !== "hide"
+        )
+            await notifyContributionDecision({
+                tx,
+                authorId: target.authorId,
+                contentId: target.contentId,
+                content: "rankingItemContentId",
+                decision: action === "move" ? "moved" : "restored",
+            });
         await tx.insert(decisions).values({
             rankingItemId: target.id,
             moderatorId: userId,
+            siteDecision: hasSiteAccess,
             action,
             reason,
         });
@@ -164,6 +246,14 @@ export async function moderateRankingItem({
             .update(item)
             .set({ moderation: next })
             .where(eq(item.id, target.id));
+        if (!hasSiteAccess)
+            await recordLocalAction({
+                tx,
+                table: item,
+                id: target.id,
+                userId,
+                action,
+            });
         await queueSourceInvalidationEvent(tx);
         // Raw QV ranks the visible subset of independent item totals at read
         // time. No new ballot capture or change to the close binding is needed.
@@ -216,6 +306,197 @@ export async function moderateRankingItem({
             conversationId: changed,
             conversationSlugId,
         });
+}
+
+export async function listManagedComparisonItems({
+    db,
+    userId,
+    request,
+    pageSize = 50,
+    metadataOnly = false,
+    feed = false,
+    reportedOnly = false,
+    search,
+    filter = "all",
+    onCounts,
+}: {
+    pageSize?: number;
+    metadataOnly?: boolean;
+    feed?: boolean;
+    reportedOnly?: boolean;
+    search?: string;
+    filter?: "visible" | "moderated" | "all";
+    onCounts?: PublishedCounts;
+    db: PostgresJsDatabase;
+    userId: string;
+    request: z.infer<typeof Dto.managedComparisonItemsRequest>;
+}): Promise<z.infer<typeof Dto.managedComparisonItems>> {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const scopes = await tx
+                .select({
+                    id: conversation.id,
+                    title: conversationContentTable.title,
+                    prioritizationType: conversation.prioritizationType,
+                    canEditConversation: exists(
+                        eligibleOwners({
+                            db: tx,
+                            userId,
+                            roles: organizationRolesWithCapability(
+                                "conversation_edit",
+                            ),
+                        }),
+                    ).mapWith(Boolean),
+                })
+                .from(conversation)
+                .innerJoin(
+                    projectTable,
+                    eq(projectTable.id, conversation.projectId),
+                )
+                .innerJoin(
+                    conversationContentTable,
+                    eq(
+                        conversationContentTable.id,
+                        conversation.currentContentId,
+                    ),
+                )
+                .where(
+                    and(
+                        eq(conversation.slugId, request.conversationSlugId),
+                        publishedSource,
+                        canAccessProject({
+                            db: tx,
+                            userId,
+                            roles: organizationRolesWithCapability(
+                                "conversation_moderate",
+                            ),
+                        }),
+                    ),
+                );
+            const scope = scopes.at(0);
+            if (!scope) throw httpErrors.notFound();
+            if (
+                scope.prioritizationType !== "comparisons" &&
+                !(feed && scope.prioritizationType === "qv")
+            )
+                return { kind: "other" };
+            const eligible = and(
+                eq(item.conversationId, scope.id),
+                feed ? undefined : eq(item.isSeed, false),
+                feed ? undefined : isNull(external.id),
+                readableRankingItemSourceCondition(),
+                or(isNull(item.moderation), eq(item.moderation, "move")),
+            );
+            const matches = search
+                ? matchesModerationText({
+                      search,
+                      text: content.contentPlainText,
+                      html: content.content,
+                  })
+                : undefined;
+            let matchedIds: number[] | undefined;
+            if (onCounts) {
+                const collect =
+                    search &&
+                    !metadataOnly &&
+                    !request.afterItemSlugId &&
+                    !request.itemSlugId &&
+                    !reportedOnly;
+                const groups = await tx
+                    .select({
+                        decision: item.moderation,
+                        reported: reportedCount({ tx, table: item }),
+                        total: count(),
+                        ...(collect
+                            ? {
+                                  ids: searchPageIds({
+                                      id: item.id,
+                                      order: item.slugId,
+                                      pageSize,
+                                  }),
+                              }
+                            : {}),
+                    })
+                    .from(item)
+                    .innerJoin(content, eq(content.id, item.currentContentId))
+                    .leftJoin(userTable, eq(userTable.id, item.authorId))
+                    .leftJoin(external, eq(external.rankingItemId, item.id))
+                    .where(and(eligible, matches))
+                    .groupBy(item.moderation);
+                onCounts(publishedTotals(groups));
+                if (collect)
+                    matchedIds = groups.flatMap((group) => group.ids ?? []);
+            }
+            const move = tx
+                .select({ reason: decisions.reason })
+                .from(decisions)
+                .where(
+                    and(
+                        eq(decisions.rankingItemId, item.id),
+                        eq(decisions.action, "move"),
+                    ),
+                )
+                .orderBy(desc(decisions.id))
+                .limit(1)
+                .as("last_move");
+            const rows = await tx
+                .select({
+                    itemSlugId: item.slugId,
+                    content: content.content,
+                    moderation: item.moderation,
+                    reason: move.reason,
+                })
+                .from(item)
+                .innerJoin(content, eq(content.id, item.currentContentId))
+                .leftJoin(userTable, eq(userTable.id, item.authorId))
+                .leftJoin(external, eq(external.rankingItemId, item.id))
+                .leftJoinLateral(move, eq(item.moderation, "move"))
+                .where(
+                    and(
+                        eligible,
+                        reportedOnly
+                            ? reportedCondition({ tx, table: item })
+                            : undefined,
+                        matchedIds ? inArray(item.id, matchedIds) : matches,
+                        filter === "visible"
+                            ? isNull(item.moderation)
+                            : filter === "moderated"
+                              ? eq(item.moderation, "move")
+                              : undefined,
+                        request.itemSlugId
+                            ? eq(item.slugId, request.itemSlugId)
+                            : undefined,
+                        request.afterItemSlugId !== undefined
+                            ? gt(item.slugId, request.afterItemSlugId)
+                            : undefined,
+                    ),
+                )
+                .orderBy(item.slugId)
+                .limit(metadataOnly ? 0 : pageSize + 1);
+            const items: Extract<
+                z.infer<typeof Dto.managedComparisonItems>,
+                { kind: "comparisons" }
+            >["items"] = rows.slice(0, pageSize).map((row) => ({
+                itemSlugId: row.itemSlugId,
+                content: requireRankingItemDocument(row.content),
+                state:
+                    row.moderation === "move"
+                        ? { kind: "moved", reason: row.reason ?? undefined }
+                        : { kind: "visible" },
+            }));
+            return {
+                kind: "comparisons",
+                title: scope.title,
+                canEditConversation: scope.canEditConversation,
+                items,
+                nextItemSlugId:
+                    rows.length > pageSize
+                        ? (items.at(-1) ?? rows[0]).itemSlugId
+                        : undefined,
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function readRankingItemModerationHistory({

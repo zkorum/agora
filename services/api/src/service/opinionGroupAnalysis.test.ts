@@ -5,10 +5,8 @@ import {
 } from "./analysisDescriptionReadiness.js";
 import {
     buildAnalysisViewOptions,
-    getCanonicalAnalysisView,
     getDisplayableGroupCounts,
     getRequestedAnalysisView,
-    shouldFallbackToAuto,
     type SnapshotCandidateOption,
 } from "./opinionGroupAnalysis.js";
 
@@ -42,32 +40,6 @@ describe("analysis view snapshot defaults", () => {
         ).toBe("3");
     });
 
-    it("canonicalizes every non-auto view to auto when variants are disabled", () => {
-        expect(
-            getCanonicalAnalysisView({
-                requestedView: "facilitator_preference",
-                variantsEnabled: false,
-            }),
-        ).toBe("auto");
-        expect(
-            getCanonicalAnalysisView({
-                requestedView: "3",
-                variantsEnabled: false,
-            }),
-        ).toBe("auto");
-        expect(
-            shouldFallbackToAuto({
-                requestedView: "facilitator_preference",
-                variantsEnabled: false,
-            }),
-        ).toBe(true);
-        expect(
-            shouldFallbackToAuto({
-                requestedView: "auto",
-                variantsEnabled: false,
-            }),
-        ).toBe(false);
-    });
 });
 
 describe("analysis description readiness", () => {
@@ -137,50 +109,6 @@ describe("analysis description readiness", () => {
 });
 
 describe("buildAnalysisViewOptions", () => {
-    it("keeps premium variants visible but locked when variants are disabled", () => {
-        const systemCandidate = candidate({
-            candidateId: 11,
-            groupCount: 2,
-        });
-
-        const options = buildAnalysisViewOptions({
-            variantsEnabled: false,
-            preferredGroupCount: 4,
-            candidates: [
-                systemCandidate,
-                candidate({ candidateId: 44, groupCount: 4 }),
-            ],
-            systemCandidate,
-        });
-
-        const systemDefault = options.find((option) => option.view === "auto");
-        const facilitatorPreference = options.find(
-            (option) => option.view === "facilitator_preference",
-        );
-        const fixedOptions = options.filter((option) =>
-            ["2", "3", "4", "5", "6"].includes(option.view),
-        );
-
-        expect(systemDefault).toMatchObject({
-            status: "recommended",
-            candidate: {
-                groupCount: 2,
-                assessment: {
-                    selectionScore: 0.8,
-                },
-            },
-        });
-        expect(facilitatorPreference).toMatchObject({
-            status: "locked",
-            reason: "analysis_variants_not_available",
-            resolvesToView: "auto",
-        });
-        expect(fixedOptions).toHaveLength(5);
-        expect(fixedOptions.every((option) => option.status === "locked")).toBe(
-            true,
-        );
-    });
-
     it("marks unavailable fixed group counts as unavailable when variants are enabled", () => {
         const systemCandidate = candidate({
             candidateId: 22,
@@ -188,7 +116,6 @@ describe("buildAnalysisViewOptions", () => {
         });
 
         const options = buildAnalysisViewOptions({
-            variantsEnabled: true,
             preferredGroupCount: null,
             candidates: [systemCandidate],
             systemCandidate,
@@ -215,7 +142,6 @@ describe("buildAnalysisViewOptions", () => {
         });
 
         const options = buildAnalysisViewOptions({
-            variantsEnabled: true,
             preferredGroupCount: 4,
             candidates: [
                 candidate({
@@ -263,7 +189,6 @@ describe("buildAnalysisViewOptions", () => {
         });
 
         const options = buildAnalysisViewOptions({
-            variantsEnabled: true,
             preferredGroupCount: 5,
             candidates: [systemCandidate],
             systemCandidate,
@@ -293,7 +218,6 @@ describe("buildAnalysisViewOptions", () => {
         });
 
         const options = buildAnalysisViewOptions({
-            variantsEnabled: true,
             preferredGroupCount: null,
             candidates: [discouragedCandidate, systemCandidate],
             systemCandidate,

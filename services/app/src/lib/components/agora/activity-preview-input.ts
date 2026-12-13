@@ -1,32 +1,48 @@
-import type { ConversationSetup } from "#lib/api/agora/conversation-setup.js";
-import { editorContent } from "#lib/api/agora/draft-authoring.js";
 import {
   gatheringResponsesArePublic,
   type ParticipantProject,
 } from "#lib/api/agora/participant-project.js";
 import type { GatheringAnalysisResponse } from "#lib/api/gathering-analysis.js";
+import type { PublishedPreviewAnalysis } from "#lib/api/published-preview-analysis.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
 import { uncalculatedQvRankingOptions } from "$logic/agora/prioritization-analysis.js";
+import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 
+import type { ChoiceDisplays } from "./activity-survey-config.js";
 import type { AuthoringContent } from "./conversation-authoring.js";
+import {
+  previewSurveyInput,
+  previewVotingReportInput,
+} from "./preview-report-input.js";
+
+export type PreviewStatement = AuthoringContent["statements"][number] & {
+  identity?: StatementIdentity;
+};
 
 /** Project the participant-visible snapshot before passing anything to the iframe.
  * Linked review notes, rejected contributions and private responses belong to the editor. */
 export function activityPreviewInput({
   settings,
   project,
-  setup,
   content,
   manualStatementCount,
   linkedSource,
   closed,
   dir,
+  linkedGathering = linkedSource?.conversationType === "gathering",
+  collectionRestriction,
+  publishedAnalysis,
+  activitySurveyDisplays,
+  preModerationEnabled = false,
+  publicSourceResponses,
+  showQvCreditBalance = true,
 }: {
   settings: ConversationEditorSettings;
   project: ParticipantProject;
-  setup: ConversationSetup | undefined;
-  content: AuthoringContent;
+  content: Omit<AuthoringContent, "statements"> & {
+    statements: PreviewStatement[];
+  };
   manualStatementCount: number | undefined;
   linkedSource:
     | Pick<
@@ -36,11 +52,18 @@ export function activityPreviewInput({
     | undefined;
   closed: boolean;
   dir: "ltr" | "rtl";
+  linkedGathering?: boolean;
+  collectionRestriction?: "while_closed";
+  publishedAnalysis?: PublishedPreviewAnalysis;
+  activitySurveyDisplays?: ChoiceDisplays;
+  preModerationEnabled?: boolean;
+  publicSourceResponses?: readonly GatheringAnalysisResponse[];
+  showQvCreditBalance?: boolean;
 }) {
   const { participation, linkedConversation } = settings;
-  const linkedSetup = linkedConversation ? setup : undefined;
   const common = {
     project,
+    preModerationEnabled,
     dir,
     closed,
     title: settings.title,
@@ -48,35 +71,54 @@ export function activityPreviewInput({
     participationMode:
       settings.settings?.authentication ?? project.authentication,
     activitySurvey: settings.settings?.activitySurvey,
+    activitySurveyDisplays,
     activityEmailUpdates: settings.settings?.emailUpdates,
   };
   if (participation.kind === "gathering") {
-    const gathering =
-      linkedSetup?.conversationType === "gathering" ? linkedSetup : undefined;
     let publicResponses: readonly GatheringAnalysisResponse[] | undefined;
     if (
+      !collectionRestriction &&
+      (!publishedAnalysis ||
+        (publishedAnalysis.kind === "gathering" &&
+          publishedAnalysis.responses !== undefined)) &&
       gatheringResponsesArePublic({
         responseVisibility: participation.responseVisibility,
         linkedSourceId: linkedConversation?.sourceId,
         source: linkedSource,
       })
     ) {
-      const responses = gathering
-        ? editorContent({ source: gathering }).responses
-        : content.responses;
-      publicResponses = responses.map(({ id, answers }) => ({
-        isSeed: true,
-        responseSlugId: id,
-        answers,
-      }));
+      const stagedIds = new Set(content.responses.map(({ id }) => id));
+      publicResponses = [
+        ...(publicSourceResponses ?? []),
+        ...(publishedAnalysis?.responses ?? []).filter(
+          ({ responseSlugId }) => !stagedIds.has(responseSlugId),
+        ),
+        ...content.responses.map(({ id, answers }) => ({
+          isSeed: true as const,
+          responseSlugId: id,
+          answers,
+        })),
+      ];
     }
     return {
       ...common,
       activity: {
         kind: "gathering" as const,
         participation,
-        format: gathering?.responseFormat ?? content.format,
+        format: content.format,
         publicResponses,
+        collectionRestriction:
+          publishedAnalysis?.kind === "restricted" &&
+          publishedAnalysis.reason === "while_closed"
+            ? publishedAnalysis.reason
+            : collectionRestriction,
+        surveyReport:
+          publishedAnalysis?.kind === "gathering"
+            ? previewSurveyInput(publishedAnalysis.survey)
+            : publishedAnalysis?.kind === "restricted" ||
+                publishedAnalysis?.kind === "unavailable"
+              ? publishedAnalysis
+              : undefined,
       },
     };
   }
@@ -84,6 +126,11 @@ export function activityPreviewInput({
     ...common,
     activity: {
       kind: "voting" as const,
+      publishedAnalysis:
+        publishedAnalysis && publishedAnalysis.kind !== "gathering"
+          ? previewVotingReportInput(publishedAnalysis)
+          : undefined,
+      showQvCreditBalance,
       rankingOptions:
         participation.kind === "prioritizing" && participation.method === "qv"
           ? uncalculatedQvRankingOptions(participation.rankingConfig)
@@ -98,11 +145,9 @@ export function activityPreviewInput({
                 participation.allowParticipantStatements,
               allowOpposition: participation.allowOpposition,
             },
-      statements: linkedSetup
-        ? editorContent({ source: linkedSetup }).statements
-        : content.statements,
+      statements: content.statements,
       manualStatementCount,
-      linkedGathering: linkedSource?.conversationType === "gathering",
+      linkedGathering,
     },
   };
 }

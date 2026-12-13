@@ -326,6 +326,9 @@ function formatMappedColumnArg({
     return `${indent}${arg},\n`;
 }
 
+const randomSlugIdSqlDefault =
+    "rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=')";
+
 export function generateSqlAlchemyModels({
     tables,
     enums,
@@ -340,6 +343,7 @@ export function generateSqlAlchemyModels({
     let needsDatetime = false;
     let needsUuid = false;
     let needsAny = false;
+    let needsTokenUrlSafe = false;
 
     for (const columns of tables.values()) {
         for (const col of columns) {
@@ -362,6 +366,8 @@ export function generateSqlAlchemyModels({
             if (pyType === "datetime") needsDatetime = true;
             if (pyType.includes("uuid_pkg")) needsUuid = true;
             if (pyType === "Any") needsAny = true;
+            if (col.defaultValue === randomSlugIdSqlDefault)
+                needsTokenUrlSafe = true;
             if (
                 col.hasDefault &&
                 (col.defaultValue === "true" || col.defaultValue === "false")
@@ -390,6 +396,7 @@ export function generateSqlAlchemyModels({
     if (needsUuid) stdlib.push("import uuid as uuid_pkg");
     if (needsDatetime) stdlib.push("from datetime import datetime");
     if (usedEnums.size > 0) stdlib.push("from enum import StrEnum");
+    if (needsTokenUrlSafe) stdlib.push("from secrets import token_urlsafe");
     if (needsAny) stdlib.push("from typing import Any");
     out += stdlib.join("\n") + "\n\n";
 
@@ -463,6 +470,10 @@ export function generateSqlAlchemyModels({
                     mcArgs.push(`server_default=text("${col.defaultValue}")`);
                 } else if (/^-?\d+$/.test(col.defaultValue)) {
                     mcArgs.push(`server_default="${col.defaultValue}"`);
+                } else if (col.defaultValue === randomSlugIdSqlDefault) {
+                    // Like UUIDs, generate the same URL-safe format for ORM
+                    // inserts into SQLite fixtures, where this SQL is unavailable.
+                    mcArgs.push("default=lambda: token_urlsafe(16)");
                 } else if (pyType === "str") {
                     // Preserve literal text defaults in schema-derived SQLite
                     // fixtures too, without treating arbitrary SQL as a literal.

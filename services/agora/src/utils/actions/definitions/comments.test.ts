@@ -6,14 +6,12 @@ function actions(edit: (() => void) | undefined) {
   return getCommentActions({
     deleteCommentCallback: vi.fn(),
     reportCommentCallback: vi.fn(),
-    openUserReportsCallback: vi.fn(),
     moderateCommentCallback: vi.fn(),
     shareOpinionCallback: vi.fn(),
     translations: {
       report: "Report",
       delete: "Delete",
       moderate: "Moderate",
-      userReports: "Reports",
       share: "Share",
     },
     management: {

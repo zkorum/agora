@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { pushSchema } from "drizzle-kit/api-postgres";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -17,6 +16,9 @@ import {
     buildQvItemSourcesQuery,
 } from "../src/service/qvQueries.js";
 import * as schema from "../src/shared-backend/schema.js";
+import { purgingAccount } from "./fixtures/purgingAccount.js";
+import { createTestPostgres } from "./testPostgres.js";
+import { waitForBlockedQueries } from "./waitForBlockedQueries.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { updateConversation } from "../src/service/postEdit.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
@@ -57,41 +59,28 @@ function first<T>(rows: T[]): T {
     return row;
 }
 
-function createBarrier() {
-    let resolve = () => {};
-    const promise = new Promise<void>((complete) => {
-        resolve = complete;
-    });
-    return { promise, resolve };
+function voteBuffer(): VoteBuffer {
+    return {
+        add: vi.fn(() => Promise.resolve(undefined)),
+        hasBlockingVotes: vi.fn(() => Promise.resolve(false)),
+        flush: vi.fn(() => Promise.resolve()),
+        shutdown: vi.fn(() => Promise.resolve()),
+    };
 }
 
 describe("QV explicit saved responses", () => {
-    let container: StartedTestContainer;
+    const databaseName = "qv_test";
+    const pg = createTestPostgres(databaseName);
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
     let recordedQueries: string[] | undefined;
     let recordedParameters: Map<string, unknown[]> | undefined;
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "qv_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        const connection = {
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            user: "postgres",
-            password: "postgres",
-            database: "qv_test",
-        };
-        client = postgres({
-            ...connection,
+        const { client: sqlClient, connection } = await pg.start({
             max: 12,
             onnotice: () => undefined,
         });
+        client = sqlClient;
         db = drizzle({
             client,
             logger: {
@@ -110,10 +99,7 @@ describe("QV explicit saved responses", () => {
             await pool.end();
         }
     }, 120_000);
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    });
+    afterAll(pg.stop);
 
     async function identity() {
         const userId = randomUUID();
@@ -144,6 +130,16 @@ describe("QV explicit saved responses", () => {
                 })
                 .returning(),
         );
+        const projectContent = first(
+            await db
+                .insert(schema.projectContentTable)
+                .values({ projectId: project.id, title: project.title })
+                .returning(),
+        );
+        await db
+            .update(schema.projectTable)
+            .set({ currentContentId: projectContent.id })
+            .where(eq(schema.projectTable.id, project.id));
         const config = first(
             await db
                 .insert(schema.qvConfigTable)
@@ -190,15 +186,16 @@ describe("QV explicit saved responses", () => {
                     })
                     .returning(),
             );
+            const title = `Proposal ${String(position)}`;
             const version = first(
                 await db
                     .insert(schema.rankingItemContentTable)
                     .values({
                         rankingItemId: item.id,
                         conversationContentId: content.id,
-                        title: `Proposal ${position}`,
-                        content: `Proposal ${position}`,
-                        contentPlainText: `Proposal ${position}`,
+                        title,
+                        content: title,
+                        contentPlainText: title,
                         sourceLanguageCode: "en",
                     })
                     .returning(),
@@ -234,10 +231,15 @@ describe("QV explicit saved responses", () => {
             expectedStatementSetRevision: 0,
             allocations: [allocation],
         });
-        const load = async (didWrite: string | undefined = actor.didWrite) =>
+        const load = async (
+            { didWrite, commandId }: { didWrite: string | undefined; commandId?: string } = actor,
+        ) =>
             await loadQvSession({
                 db,
                 didWrite,
+                ballot: commandId
+                    ? { conversationSlugId: conversation.slugId, commandId }
+                    : undefined,
                 conversationSlugId: conversation.slugId,
                 now: new Date(),
                 displayPreferences: {
@@ -247,6 +249,12 @@ describe("QV explicit saved responses", () => {
                     translationAllowed: false,
                 },
             });
+        const readConfig = async () =>
+            first(await db.select().from(schema.qvConfigTable)
+                .where(eq(schema.qvConfigTable.id, config.id)));
+        const responses = () =>
+            db.select().from(schema.qvResponseTable)
+                .where(eq(schema.qvResponseTable.conversationId, conversation.id));
         return {
             actor,
             config,
@@ -257,6 +265,10 @@ describe("QV explicit saved responses", () => {
             context,
             request,
             load,
+            readConfig,
+            responses,
+            results: () => fetchQvResults({ db, conversationSlugId: conversation.slugId }),
+            save: () => saveQvResponse({ ...context, request }),
         };
     }
 
@@ -331,7 +343,18 @@ describe("QV explicit saved responses", () => {
                     creditPricing: "quadratic",
                     allowOpposition: !allowOpposition,
                 },
-            ] satisfies Array<typeof request.conversationTypeConfig>;
+            ] satisfies (typeof request.conversationTypeConfig)[];
+            const publishedState = async () => ({
+                config: await f.readConfig(),
+                conversation: first(
+                    await db.select().from(schema.conversationTable)
+                        .where(eq(schema.conversationTable.id, f.conversation.id)),
+                ),
+                contentCount: await db.$count(
+                    schema.conversationContentTable,
+                    eq(schema.conversationContentTable.conversationId, f.conversation.id),
+                ),
+            });
             for (const phase of [
                 "before_save",
                 "saved",
@@ -340,12 +363,7 @@ describe("QV explicit saved responses", () => {
                 "reopened",
             ]) {
                 if (phase === "saved")
-                    expect(
-                        await saveQvResponse({
-                            ...f.context,
-                            request: f.request,
-                        }),
-                    ).toMatchObject({ success: true });
+                    expect((await f.save()).success).toBe(true);
                 if (phase === "withdrawn")
                     expect(
                         await withdrawQvResponse({
@@ -365,31 +383,7 @@ describe("QV explicit saved responses", () => {
                         .where(
                             eq(schema.conversationTable.id, f.conversation.id),
                         );
-                const before = first(
-                    await db
-                        .select()
-                        .from(schema.qvConfigTable)
-                        .where(eq(schema.qvConfigTable.id, f.config.id)),
-                );
-                const conversationBefore = first(
-                    await db
-                        .select()
-                        .from(schema.conversationTable)
-                        .where(
-                            eq(schema.conversationTable.id, f.conversation.id),
-                        ),
-                );
-                const contentCountBefore = first(
-                    await db
-                        .select({ value: count() })
-                        .from(schema.conversationContentTable)
-                        .where(
-                            eq(
-                                schema.conversationContentTable.conversationId,
-                                f.conversation.id,
-                            ),
-                        ),
-                );
+                const before = await publishedState();
                 for (const target of targets)
                     expect(
                         await updateConversation({
@@ -407,41 +401,7 @@ describe("QV explicit saved responses", () => {
                         success: false,
                         reason: "conversation_type_fixed",
                     });
-                expect(
-                    first(
-                        await db
-                            .select()
-                            .from(schema.qvConfigTable)
-                            .where(eq(schema.qvConfigTable.id, f.config.id)),
-                    ),
-                ).toEqual(before);
-                expect(
-                    first(
-                        await db
-                            .select()
-                            .from(schema.conversationTable)
-                            .where(
-                                eq(
-                                    schema.conversationTable.id,
-                                    f.conversation.id,
-                                ),
-                            ),
-                    ),
-                ).toEqual(conversationBefore);
-                expect(
-                    first(
-                        await db
-                            .select({ value: count() })
-                            .from(schema.conversationContentTable)
-                            .where(
-                                eq(
-                                    schema.conversationContentTable
-                                        .conversationId,
-                                    f.conversation.id,
-                                ),
-                            ),
-                    ),
-                ).toEqual(contentCountBefore);
+                expect(await publishedState()).toEqual(before);
                 expect(
                     await updateConversation({
                         db,
@@ -465,119 +425,42 @@ describe("QV explicit saved responses", () => {
         expect(
             loaded.items.map((item) => item.displayContent.sourceVersion),
         ).toEqual(f.items.map((item) => item.sourceVersion));
-        expect(
-            first(
-                await db
-                    .select()
-                    .from(schema.qvConfigTable)
-                    .where(eq(schema.qvConfigTable.id, f.config.id)),
-            ).statementsLockedAt,
-        ).toBeNull();
-        expect(
-            await db
-                .select()
-                .from(schema.qvResponseTable)
-                .where(
-                    eq(
-                        schema.qvResponseTable.conversationId,
-                        f.conversation.id,
-                    ),
-                ),
-        ).toEqual([]);
+        expect((await f.readConfig()).statementsLockedAt).toBeNull();
+        expect(await f.responses()).toEqual([]);
     });
 
     it("closes QV without buffer work or a close-time manifest, and fences reopen/re-close generations", async () => {
         const f = await fixture();
-        expect(
-            await saveQvResponse({ ...f.context, request: f.request }),
-        ).toMatchObject({ success: true });
-        const buffer: VoteBuffer = {
-            add: vi.fn(async () => undefined),
-            hasBlockingVotes: vi.fn(async () => false),
-            flush: vi.fn(async () => {}),
-            shutdown: vi.fn(async () => {}),
-        };
+        expect((await f.save()).success).toBe(true);
         const params = {
             db,
             conversationSlugId: f.conversation.slugId,
             valkey: undefined,
-            voteBuffer: buffer,
+            voteBuffer: voteBuffer(),
         };
-        expect(
-            await fetchQvResults({
-                db,
-                conversationSlugId: f.conversation.slugId,
-            }),
-        ).toEqual({ status: "open", generation: 0 });
+        const calculations = () =>
+            db.select().from(schema.qvCalculationTable)
+                .where(eq(schema.qvCalculationTable.conversationId, f.conversation.id));
+        expect(await f.results()).toEqual({ status: "open", generation: 0 });
         expect(await closeConversation(params)).toEqual({ success: true });
-        expect(buffer.flush).not.toHaveBeenCalled();
+        expect(params.voteBuffer.flush).not.toHaveBeenCalled();
+        expect(await f.results()).toEqual({ status: "calculating", generation: 1 });
+        const calculation = first(await calculations());
         expect(
-            await fetchQvResults({
-                db,
-                conversationSlugId: f.conversation.slugId,
-            }),
-        ).toEqual({ status: "calculating", generation: 1 });
-        expect(
-            await db
-                .select()
-                .from(schema.qvInputSnapshotTable)
-                .where(
-                    eq(
-                        schema.qvInputSnapshotTable.calculationId,
-                        first(
-                            await db
-                                .select()
-                                .from(schema.qvCalculationTable)
-                                .where(
-                                    eq(
-                                        schema.qvCalculationTable
-                                            .conversationId,
-                                        f.conversation.id,
-                                    ),
-                                ),
-                        ).id,
-                    ),
-                ),
-        ).toEqual([]);
+            await db.$count(
+                schema.qvInputSnapshotTable,
+                eq(schema.qvInputSnapshotTable.calculationId, calculation.id),
+            ),
+        ).toBe(0);
         expect(await closeConversation(params)).toEqual({
             success: false,
             reason: "already_closed",
         });
-        expect(
-            await saveQvResponse({
-                ...f.context,
-                request: {
-                    ...f.request,
-                    commandId: randomUUID(),
-                    expectedResponseRevision: 1,
-                },
-            }),
-        ).toMatchObject({ success: false });
         expect(await openConversation(params)).toEqual({ success: true });
-        expect(
-            await fetchQvResults({
-                db,
-                conversationSlugId: f.conversation.slugId,
-            }),
-        ).toEqual({ status: "open", generation: 2 });
+        expect(await f.results()).toEqual({ status: "open", generation: 2 });
         expect(await closeConversation(params)).toEqual({ success: true });
-        expect(
-            await fetchQvResults({
-                db,
-                conversationSlugId: f.conversation.slugId,
-            }),
-        ).toEqual({ status: "calculating", generation: 3 });
-        expect(
-            await db
-                .select()
-                .from(schema.qvCalculationTable)
-                .where(
-                    eq(
-                        schema.qvCalculationTable.conversationId,
-                        f.conversation.id,
-                    ),
-                ),
-        ).toHaveLength(2);
+        expect(await f.results()).toEqual({ status: "calculating", generation: 3 });
+        expect(await calculations()).toHaveLength(2);
     });
 
     it("keeps provisioning capability reads in the same write transaction", async () => {
@@ -603,53 +486,27 @@ describe("QV explicit saved responses", () => {
 
     it("reads calculation references in a fresh snapshot after waiting for close", async () => {
         const f = await fixture();
-        const closed = createBarrier();
-        const release = createBarrier();
-        const buffer: VoteBuffer = {
-            add: vi.fn(async () => undefined),
-            hasBlockingVotes: vi.fn(async () => false),
-            flush: vi.fn(async () => {}),
-            shutdown: vi.fn(async () => {}),
-        };
-        const closing = db.transaction(async (tx) => {
-            await closeConversation({
-                db: tx,
-                conversationSlugId: f.conversation.slugId,
-                valkey: undefined,
-                voteBuffer: buffer,
+        try {
+            const queries: string[] = [];
+            const { reading } = await db.transaction(async (tx) => {
+                await closeConversation({
+                    db: tx,
+                    conversationSlugId: f.conversation.slugId,
+                    valkey: undefined,
+                    voteBuffer: voteBuffer(),
+                });
+                recordedQueries = queries;
+                const reading = Promise.allSettled([f.results()]);
+                await waitForBlockedQueries({ db: drizzle({ client }), databaseName });
+                return { reading };
             });
-            closed.resolve();
-            await release.promise;
-        });
-        await closed.promise;
-        recordedQueries = [];
-        const reading = Promise.allSettled([
-            fetchQvResults({ db, conversationSlugId: f.conversation.slugId }),
-        ]);
-        try {
-            await vi.waitFor(() =>
-                expect(
-                    recordedQueries?.some(
-                        (query) =>
-                            query.includes('from "conversation"') &&
-                            query.includes("for share"),
-                    ),
-                ).toBe(true),
-            );
-        } finally {
-            release.resolve();
-        }
-        try {
-            await closing;
-            expect(await reading).toEqual([
-                {
-                    status: "fulfilled",
-                    value: { status: "calculating", generation: 1 },
-                },
-            ]);
-            expect(
-                recordedQueries.filter((query) => query.startsWith("select")),
-            ).toHaveLength(2);
+            expect(await reading).toEqual([{
+                status: "fulfilled",
+                value: { status: "calculating", generation: 1 },
+            }]);
+            const selects = queries.filter((query) => query.startsWith("select"));
+            expect(selects).toHaveLength(2);
+            expect(first(selects)).toMatch(/from "conversation".*for share/);
         } finally {
             recordedQueries = undefined;
         }
@@ -657,12 +514,6 @@ describe("QV explicit saved responses", () => {
 
     it("publishes lifecycle settings from the write boundary, not a lagging replica", async () => {
         const f = await fixture();
-        const buffer: VoteBuffer = {
-            add: vi.fn(async () => undefined),
-            hasBlockingVotes: vi.fn(async () => false),
-            flush: vi.fn(async () => {}),
-            shutdown: vi.fn(async () => {}),
-        };
         await db.transaction(
             async (replicaSnapshot) => {
                 await replicaSnapshot
@@ -679,7 +530,7 @@ describe("QV explicit saved responses", () => {
                 const params = {
                     db: withReplicas(db, [replicaSnapshot]),
                     conversationSlugId: f.conversation.slugId,
-                    voteBuffer: buffer,
+                    voteBuffer: voteBuffer(),
                     valkey: undefined,
                 };
                 expect(await closeConversation(params)).toEqual({
@@ -723,77 +574,83 @@ describe("QV explicit saved responses", () => {
         }
     });
 
+    async function stageReadyCalculation({
+        tx,
+        conversationId,
+        items,
+        participantCount,
+        oppositionUnits,
+    }: {
+        tx: PostgresJsDatabase;
+        conversationId: number;
+        items: { itemId: string; sourceVersion: string }[];
+        participantCount: number;
+        oppositionUnits: 0 | 1;
+    }) {
+        const [job] = await tx.insert(schema.qvCalculationTable)
+            .values({ conversationId, generation: 1 })
+            .returning();
+        const [snapshot] = await tx.insert(schema.qvInputSnapshotTable)
+            .values({
+                calculationId: job.id,
+                creditBudget: 100,
+                creditPricing: "quadratic",
+                allowOpposition: true,
+                statementSetRevision: 0,
+                ruleVersion: 1,
+                algorithmVersion: 1,
+                participantCount,
+            })
+            .returning();
+        await tx.insert(schema.qvInputItemTable).values(
+            items.map((item, position) => ({
+                snapshotId: snapshot.id,
+                itemSlugId: item.itemId,
+                sourceVersion: item.sourceVersion,
+                position,
+                title: `Frozen ${String(position)}`,
+            })),
+        );
+        await tx.insert(schema.qvResultItemTable).values(
+            items.map((item) => ({
+                snapshotId: snapshot.id,
+                itemSlugId: item.itemId,
+                supportUnits: 3,
+                oppositionUnits,
+                netUnits: 3 - oppositionUnits,
+                supportingParticipantCount: 1,
+                opposingParticipantCount: oppositionUnits,
+                rank: 1,
+            })),
+        );
+        await tx.update(schema.qvCalculationTable)
+            .set({ inputSnapshotId: snapshot.id, status: "ready", readyAt: new Date() })
+            .where(eq(schema.qvCalculationTable.id, job.id));
+        await tx.insert(schema.qvCalculationStateTable).values({
+            conversationId,
+            generation: 1,
+            currentCalculationId: job.id,
+        });
+        return job.id;
+    }
+
     it("serves only the current closed aggregate and keeps its captured count independent of account hiding", async () => {
         const f = await fixture();
-        await saveQvResponse({ ...f.context, request: f.request });
+        expect((await f.save()).success).toBe(true);
         await db.transaction(async (tx) => {
             await tx
                 .update(schema.conversationTable)
                 .set({ isClosed: true })
                 .where(eq(schema.conversationTable.id, f.conversation.id));
-            const work = first(
-                await tx
-                    .insert(schema.qvCalculationTable)
-                    .values({
-                        conversationId: f.conversation.id,
-                        generation: 1,
-                    })
-                    .returning(),
-            );
-            const snapshot = first(
-                await tx
-                    .insert(schema.qvInputSnapshotTable)
-                    .values({
-                        calculationId: work.id,
-                        creditBudget: 100,
-                        creditPricing: "quadratic",
-                        allowOpposition: true,
-                        statementSetRevision: 0,
-                        ruleVersion: 1,
-                        algorithmVersion: 1,
-                        participantCount: 2,
-                    })
-                    .returning(),
-            );
-            await tx.insert(schema.qvInputItemTable).values(
-                f.items.map((item, index) => ({
-                    snapshotId: snapshot.id,
-                    itemSlugId: item.itemId,
-                    sourceVersion: item.sourceVersion,
-                    position: index,
-                    title: `Frozen ${index}`,
-                })),
-            );
-            await tx.insert(schema.qvResultItemTable).values(
-                f.items.map((item) => ({
-                    snapshotId: snapshot.id,
-                    itemSlugId: item.itemId,
-                    supportUnits: 3,
-                    oppositionUnits: 1,
-                    netUnits: 2,
-                    supportingParticipantCount: 1,
-                    opposingParticipantCount: 1,
-                    rank: 1,
-                })),
-            );
-            await tx
-                .update(schema.qvCalculationTable)
-                .set({
-                    inputSnapshotId: snapshot.id,
-                    status: "ready",
-                    readyAt: new Date(),
-                })
-                .where(eq(schema.qvCalculationTable.id, work.id));
-            await tx.insert(schema.qvCalculationStateTable).values({
+            await stageReadyCalculation({
+                tx,
                 conversationId: f.conversation.id,
-                generation: 1,
-                currentCalculationId: work.id,
+                items: f.items,
+                participantCount: 2,
+                oppositionUnits: 1,
             });
         });
-        const result = await fetchQvResults({
-            db,
-            conversationSlugId: f.conversation.slugId,
-        });
+        const result = await f.results();
         expect(result).toMatchObject({
             status: "ready",
             generation: 1,
@@ -815,9 +672,7 @@ describe("QV explicit saved responses", () => {
                     f.conversation.id,
                 ),
             );
-        await expect(
-            fetchQvResults({ db, conversationSlugId: f.conversation.slugId }),
-        ).rejects.toMatchObject({ statusCode: 503 });
+        await expect(f.results()).rejects.toMatchObject({ statusCode: 503 });
         await db
             .update(schema.qvCalculationStateTable)
             .set({ currentCalculationId: result.calculationId })
@@ -834,41 +689,12 @@ describe("QV explicit saved responses", () => {
                 hiddenAt: new Date(),
             });
         });
-        expect(
-            await fetchQvResults({
-                db,
-                conversationSlugId: f.conversation.slugId,
-            }),
-        ).toEqual(result);
-        await openConversation({
-            db,
-            conversationSlugId: f.conversation.slugId,
-            valkey: undefined,
-        });
-        expect(
-            await fetchQvResults({
-                db,
-                conversationSlugId: f.conversation.slugId,
-            }),
-        ).toEqual({ status: "open", generation: 2 });
-        const buffer: VoteBuffer = {
-            add: vi.fn(async () => undefined),
-            hasBlockingVotes: vi.fn(async () => false),
-            flush: vi.fn(async () => {}),
-            shutdown: vi.fn(async () => {}),
-        };
-        await closeConversation({
-            db,
-            conversationSlugId: f.conversation.slugId,
-            valkey: undefined,
-            voteBuffer: buffer,
-        });
-        expect(
-            await fetchQvResults({
-                db,
-                conversationSlugId: f.conversation.slugId,
-            }),
-        ).toEqual({ status: "calculating", generation: 3 });
+        expect(await f.results()).toEqual(result);
+        const params = { db, conversationSlugId: f.conversation.slugId, valkey: undefined };
+        await openConversation(params);
+        expect(await f.results()).toEqual({ status: "open", generation: 2 });
+        await closeConversation({ ...params, voteBuffer: voteBuffer() });
+        expect(await f.results()).toEqual({ status: "calculating", generation: 3 });
     });
 
     it.each([false, true])(
@@ -933,9 +759,7 @@ describe("QV explicit saved responses", () => {
                     },
                 }),
             ).resolves.toMatchObject({ success: true });
-            await expect(
-                saveQvResponse({ ...f.context, request: f.request }),
-            ).resolves.toMatchObject({ success: true });
+            expect((await f.save()).success).toBe(true);
             await db
                 .update(schema.conversationTable)
                 .set({ isClosed: true })
@@ -946,6 +770,12 @@ describe("QV explicit saved responses", () => {
             await db
                 .insert(schema.qvCalculationTable)
                 .values({ conversationId, generation: 1 });
+            await expect(
+                withdrawSurveyResponse({
+                    ...request,
+                    didWrite: "did:key:unknown",
+                }),
+            ).rejects.toMatchObject({ statusCode: 401 });
             await expect(
                 withdrawSurveyResponse(request),
             ).resolves.toMatchObject({ success: true });
@@ -962,20 +792,14 @@ describe("QV explicit saved responses", () => {
                     ),
                 )
                 .orderBy(schema.qvCalculationTable.generation);
-            expect(jobs.map((job) => job.generation)).toEqual(
-                [1, 2],
-            );
-            await expect(
-                fetchQvResults({ db, conversationSlugId }),
-            ).resolves.toMatchObject({ status: "calculating", generation: 1 });
+            expect(jobs.map((job) => job.generation)).toEqual([1, 2]);
+            expect(await f.results()).toMatchObject({ status: "calculating", generation: 1 });
         },
     );
 
     it("withdraws a finalized QV ballot once and never replaces the original aggregate with pending work", async () => {
         const f = await fixture();
-        await expect(
-            saveQvResponse({ ...f.context, request: f.request }),
-        ).resolves.toMatchObject({ success: true });
+        expect((await f.save()).success).toBe(true);
         const {
             id: conversationId,
             slugId: conversationSlugId,
@@ -994,53 +818,12 @@ describe("QV explicit saved responses", () => {
             },
         };
         const { calculationId, closeId } = await db.transaction(async (tx) => {
-            const [job] = await tx
-                .insert(schema.qvCalculationTable)
-                .values({ conversationId, generation: 1 })
-                .returning();
-            const [snapshot] = await tx
-                .insert(schema.qvInputSnapshotTable)
-                .values({
-                    calculationId: job.id,
-                    creditBudget: 100,
-                    creditPricing: "quadratic",
-                    allowOpposition: true,
-                    statementSetRevision: 0,
-                    ruleVersion: 1,
-                    algorithmVersion: 1,
-                    participantCount: 1,
-                })
-                .returning();
-            const item = first(f.items);
-            await tx.insert(schema.qvInputItemTable).values({
-                snapshotId: snapshot.id,
-                itemSlugId: item.itemId,
-                sourceVersion: item.sourceVersion,
-                position: 0,
-                title: "Closing",
-            });
-            await tx.insert(schema.qvResultItemTable).values({
-                snapshotId: snapshot.id,
-                itemSlugId: item.itemId,
-                supportUnits: 3,
-                oppositionUnits: 0,
-                netUnits: 3,
-                supportingParticipantCount: 1,
-                opposingParticipantCount: 0,
-                rank: 1,
-            });
-            await tx
-                .update(schema.qvCalculationTable)
-                .set({
-                    inputSnapshotId: snapshot.id,
-                    status: "ready",
-                    readyAt: new Date(),
-                })
-                .where(eq(schema.qvCalculationTable.id, job.id));
-            await tx.insert(schema.qvCalculationStateTable).values({
+            const calculationId = await stageReadyCalculation({
+                tx,
                 conversationId,
-                generation: 1,
-                currentCalculationId: job.id,
+                items: [first(f.items)],
+                participantCount: 1,
+                oppositionUnits: 0,
             });
             const [closed] = await tx
                 .update(schema.conversationTable)
@@ -1064,24 +847,37 @@ describe("QV explicit saved responses", () => {
                     })
                     .returning(),
             );
-            return { calculationId: job.id, closeId: close.id };
+            return { calculationId, closeId: close.id };
         });
         await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
             available: true,
             closeEpoch: voteBufferEpoch,
         });
-        await expect(withdrawClosedVotes(action)).resolves.toEqual({
+        const qvCommand = {
+            commandId: randomUUID(),
+            expectedResponseRevision: 1,
+        };
+        const withdrawal = {
+            ...action,
+            request: { ...action.request, qvCommand },
+        };
+        await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
             success: true,
         });
+        await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
+            success: true,
+        });
+        expect(
+            (await f.load({ ...f.actor, commandId: qvCommand.commandId }))
+                .confirmedRevision,
+        ).toBe(2);
         await expect(withdrawClosedVotes(action)).resolves.toEqual({
             success: true,
         });
         await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
             available: false,
         });
-        await expect(
-            fetchQvResults({ db, conversationSlugId }),
-        ).resolves.toMatchObject({
+        expect(await f.results()).toMatchObject({
             status: "ready",
             generation: 2,
             calculationId,
@@ -1130,9 +926,7 @@ describe("QV explicit saved responses", () => {
             updated,
         );
         const expectFallback = async (status: "pending" | "failed") => {
-            await expect(
-                fetchQvResults({ db, conversationSlugId }),
-            ).resolves.toMatchObject({
+            expect(await f.results()).toMatchObject({
                 status: "ready",
                 calculationId,
                 closedAnalysisSelection: {
@@ -1164,9 +958,7 @@ describe("QV explicit saved responses", () => {
                 selectionRevision: updated.selectionRevision,
             },
         });
-        await expect(
-            fetchQvResults({ db, conversationSlugId }),
-        ).resolves.toMatchObject({
+        expect(await f.results()).toMatchObject({
             status: "ready",
             calculationId,
             closedAnalysisSelection: {
@@ -1182,10 +974,7 @@ describe("QV explicit saved responses", () => {
 
     it("saves, replaces and withdraws explicitly, preserving immutable versions and the permanent lock", async () => {
         const f = await fixture();
-        const saved = await saveQvResponse({
-            ...f.context,
-            request: f.request,
-        });
+        const saved = await f.save();
         expect(saved).toMatchObject({
             success: true,
             response: {
@@ -1239,22 +1028,18 @@ describe("QV explicit saved responses", () => {
         expect(versions.every((version) => version.deletedAt === null)).toBe(
             true,
         );
-        expect(
-            first(
-                await db
-                    .select()
-                    .from(schema.qvConfigTable)
-                    .where(eq(schema.qvConfigTable.id, f.config.id)),
-            ).statementsLockedAt,
-        ).not.toBeNull();
+        expect((await f.readConfig()).statementsLockedAt).not.toBeNull();
     });
 
-    it("replays an accepted receipt without replacing a newer response and refuses key reuse", async () => {
+    it("replays reordered allocations without replacing a newer response and refuses key reuse", async () => {
         const f = await fixture();
-        const firstSave = await saveQvResponse({
-            ...f.context,
-            request: f.request,
-        });
+        const { itemId, sourceVersion } = first(f.items.slice(1));
+        const request = {
+            ...f.request,
+            allocations: [f.allocation, { itemId, sourceVersion, votes: 2 }],
+        };
+        const firstSave = await saveQvResponse({ ...f.context, request });
+        expect(firstSave.success).toBe(true);
         const replacement = {
             ...f.request,
             commandId: randomUUID(),
@@ -1265,8 +1050,18 @@ describe("QV explicit saved responses", () => {
             ...f.context,
             request: replacement,
         });
+        const { commandId } = request;
+        expect(await f.load({ ...f.actor, commandId })).toMatchObject({
+            response: { revision: 2 },
+            confirmedRevision: 1,
+        });
+        const other = await identity();
+        expect((await f.load({ ...other, commandId })).confirmedRevision).toBeUndefined();
         expect(
-            await saveQvResponse({ ...f.context, request: f.request }),
+            await saveQvResponse({
+                ...f.context,
+                request: { ...request, allocations: [...request.allocations].reverse() },
+            }),
         ).toEqual(firstSave);
         expect((await f.load()).response).toEqual(
             newer.success ? newer.response : undefined,
@@ -1275,8 +1070,8 @@ describe("QV explicit saved responses", () => {
             await saveQvResponse({
                 ...f.context,
                 request: {
-                    ...f.request,
-                    allocations: [{ ...f.allocation, votes: 5 }],
+                    ...request,
+                    allocations: [f.allocation, { itemId, sourceVersion, votes: 5 }],
                 },
             }),
         ).toEqual({ success: false, reason: "idempotency_conflict" });
@@ -1287,26 +1082,16 @@ describe("QV explicit saved responses", () => {
             }),
         ).toEqual({ success: false, reason: "response_conflict" });
         expect(
-            first(
-                await db
-                    .select({ value: count() })
-                    .from(schema.qvStatsRefreshTable)
-                    .where(
-                        eq(
-                            schema.qvStatsRefreshTable.conversationId,
-                            f.conversation.id,
-                        ),
-                    ),
-            ).value,
+            await db.$count(
+                schema.qvStatsRefreshTable,
+                eq(schema.qvStatsRefreshTable.conversationId, f.conversation.id),
+            ),
         ).toBe(2);
     });
 
     it("serializes simultaneous saves for one participant but admits independent participants", async () => {
         const f = await fixture();
-        const same = await Promise.all([
-            saveQvResponse({ ...f.context, request: f.request }),
-            saveQvResponse({ ...f.context, request: f.request }),
-        ]);
+        const same = await Promise.all([f.save(), f.save()]);
         expect(same[0]).toEqual(same[1]);
         const actors = await Promise.all(
             Array.from({ length: 12 }, () => identity()),
@@ -1325,25 +1110,13 @@ describe("QV explicit saved responses", () => {
             ),
         );
         expect(saved.every((result) => result.success)).toBe(true);
-        expect(
-            first(
-                await db
-                    .select({ count: count() })
-                    .from(schema.qvResponseTable)
-                    .where(
-                        eq(
-                            schema.qvResponseTable.conversationId,
-                            f.conversation.id,
-                        ),
-                    ),
-            ).count,
-        ).toBe(13);
+        expect(await f.responses()).toHaveLength(13);
     });
 
     it("fences concurrent different commands against the same revision", async () => {
         const f = await fixture();
         const results = await Promise.all([
-            saveQvResponse({ ...f.context, request: f.request }),
+            f.save(),
             saveQvResponse({
                 ...f.context,
                 request: {
@@ -1360,31 +1133,24 @@ describe("QV explicit saved responses", () => {
         expect((await f.load()).response.revision).toBe(1);
     });
 
-    it("registers an unknown guest only for the explicit command and admits a sparse +7 / -6 ballot", async () => {
+    it("registers a guest for a +7 / -6 ballot, permits receipt retries and fences stale identities", async () => {
         const f = await fixture();
         const didWrite = `did:key:qv-new-${randomUUID()}`;
-        const second = first(f.items.slice(1));
-        const saved = await saveQvResponse({
-            ...f.context,
-            didWrite,
-            request: {
-                ...f.request,
-                expectedViewerId: undefined,
-                allocations: [
-                    { ...f.allocation, votes: 7 },
-                    {
-                        itemId: second.itemId,
-                        sourceVersion: second.sourceVersion,
-                        votes: -6,
-                    },
-                ],
-            },
-        });
+        const { itemId, sourceVersion } = first(f.items.slice(1));
+        const request = {
+            ...f.request,
+            expectedViewerId: undefined,
+            allocations: [
+                { ...f.allocation, votes: 7 },
+                { itemId, sourceVersion, votes: -6 },
+            ],
+        };
+        const saved = await saveQvResponse({ ...f.context, didWrite, request });
         expect(saved).toMatchObject({
             success: true,
             response: { saved: { creditsSpent: 85 } },
         });
-        const loaded = await f.load(didWrite);
+        const loaded = await f.load({ didWrite });
         expect(loaded.response.saved?.allocations).toHaveLength(2);
         if (saved.success) {
             expect(saved.loginStatus).toEqual({
@@ -1395,6 +1161,24 @@ describe("QV explicit saved responses", () => {
                 credentials: { email: null, phone: null, rarimo: null },
             });
         }
+        expect(await saveQvResponse({ ...f.context, didWrite, request })).toEqual(saved);
+        expect(
+            await saveQvResponse({
+                ...f.context,
+                didWrite,
+                request: {
+                    ...request,
+                    commandId: randomUUID(),
+                    expectedResponseRevision: 1,
+                },
+            }),
+        ).toEqual({ success: false, reason: "identity_conflict" });
+        expect(
+            await saveQvResponse({
+                ...f.context,
+                request: { ...f.request, expectedViewerId: randomUUID() },
+            }),
+        ).toEqual({ success: false, reason: "identity_conflict" });
     });
 
     it("serializes actual statement deletion against the first accepted response", async () => {
@@ -1437,7 +1221,7 @@ describe("QV explicit saved responses", () => {
                     userId: f.actor.userId,
                     now: new Date(),
                     useGoogleLanguageDetection: false,
-                    resolveLanguageMetadata: async () => {
+                    resolveLanguageMetadata: () => {
                         throw new Error("Deletion must not detect languages");
                     },
                 });
@@ -1445,7 +1229,7 @@ describe("QV explicit saved responses", () => {
         });
         const [edit, saved] = await Promise.all([
             editing,
-            saveQvResponse({ ...f.context, request: f.request }),
+            f.save(),
         ]);
         if (edit.success)
             expect(saved).toEqual({
@@ -1463,7 +1247,7 @@ describe("QV explicit saved responses", () => {
     it("seals a save wholly before close, or refuses it wholly after close", async () => {
         const f = await fixture();
         const [saved] = await Promise.all([
-            saveQvResponse({ ...f.context, request: f.request }),
+            f.save(),
             db
                 .update(schema.conversationTable)
                 .set({ isClosed: true })
@@ -1490,33 +1274,21 @@ describe("QV explicit saved responses", () => {
         "rejects %s without locking statements or persisting a response",
         async (kind) => {
             const f = await fixture({ allowOpposition: kind !== "opposition" });
-            const other = first(f.items.slice(1));
+            const { itemId, sourceVersion } = first(f.items.slice(1));
+            const allocations = {
+                duplicate: [f.allocation, f.allocation],
+                over_budget: [
+                    { ...f.allocation, votes: 8 },
+                    { itemId, sourceVersion, votes: 8 },
+                ],
+                opposition: [{ ...f.allocation, votes: -1 }],
+                foreign_item: [{ ...f.allocation, itemId: "foreign1" }],
+                content_version: [{ ...f.allocation, sourceVersion: randomUUID() }],
+                set_revision: [f.allocation],
+            };
             const request = {
                 ...f.request,
-                allocations:
-                    kind === "duplicate"
-                        ? [f.allocation, f.allocation]
-                        : kind === "over_budget"
-                          ? [
-                                { ...f.allocation, votes: 8 },
-                                {
-                                    itemId: other.itemId,
-                                    sourceVersion: other.sourceVersion,
-                                    votes: 8,
-                                },
-                            ]
-                          : [
-                                {
-                                    ...f.allocation,
-                                    ...(kind === "opposition"
-                                        ? { votes: -1 }
-                                        : kind === "foreign_item"
-                                          ? { itemId: "foreign1" }
-                                          : kind === "content_version"
-                                            ? { sourceVersion: randomUUID() }
-                                            : {}),
-                                },
-                            ],
+                allocations: allocations[kind],
                 expectedStatementSetRevision: kind === "set_revision" ? 1 : 0,
             };
             expect(await saveQvResponse({ ...f.context, request })).toEqual({
@@ -1527,25 +1299,8 @@ describe("QV explicit saved responses", () => {
                     ? "invalid_allocations"
                     : "statement_conflict",
             });
-            expect(
-                first(
-                    await db
-                        .select()
-                        .from(schema.qvConfigTable)
-                        .where(eq(schema.qvConfigTable.id, f.config.id)),
-                ).statementsLockedAt,
-            ).toBeNull();
-            expect(
-                await db
-                    .select()
-                    .from(schema.qvResponseTable)
-                    .where(
-                        eq(
-                            schema.qvResponseTable.conversationId,
-                            f.conversation.id,
-                        ),
-                    ),
-            ).toEqual([]);
+            expect((await f.readConfig()).statementsLockedAt).toBeNull();
+            expect(await f.responses()).toEqual([]);
         },
     );
 
@@ -1575,27 +1330,10 @@ describe("QV explicit saved responses", () => {
 
     it("does not expose another viewer's saved response or a logged-out registered account", async () => {
         const f = await fixture();
-        await saveQvResponse({ ...f.context, request: f.request });
+        expect((await f.save()).success).toBe(true);
         const stranger = await identity();
-        expect((await f.load(stranger.didWrite)).response).toEqual({
-            revision: 0,
-        });
-        expect(
-            (
-                await loadQvSession({
-                    db,
-                    conversationSlugId: f.conversation.slugId,
-                    didWrite: undefined,
-                    now: new Date(),
-                    displayPreferences: {
-                        displayLanguage: "en",
-                        targetLanguage: "en",
-                        spokenLanguages: ["en"],
-                        translationAllowed: false,
-                    },
-                })
-            ).response,
-        ).toEqual({ revision: 0 });
+        expect((await f.load(stranger)).response).toEqual({ revision: 0 });
+        expect((await f.load({ didWrite: undefined })).response).toEqual({ revision: 0 });
         await db.insert(schema.emailTable).values({
             userId: f.actor.userId,
             email: `${f.actor.userId}@example.org`,
@@ -1608,16 +1346,63 @@ describe("QV explicit saved responses", () => {
         expect((await f.load()).response).toEqual({ revision: 0 });
     });
 
-    it("rejects all closed writes including command retries but permits private reads", async () => {
+    it("allows an existing guest to withdraw after requirements change without admitting new votes", async () => {
         const f = await fixture();
-        await saveQvResponse({ ...f.context, request: f.request });
+        const withdrawal = {
+            conversationSlugId: f.conversation.slugId,
+            expectedViewerId: f.actor.userId,
+            commandId: randomUUID(),
+        };
+        expect(
+            await withdrawQvResponse({
+                ...f.context,
+                request: { ...withdrawal, expectedResponseRevision: 0 },
+            }),
+        ).toMatchObject({ success: false, reason: "response_conflict" });
+        expect((await f.save()).success).toBe(true);
         await db
             .update(schema.conversationTable)
-            .set({ isClosed: true })
+            .set({
+                participationMode: "email_verification",
+                participationModeSettingsSource: "conversation_override",
+            })
             .where(eq(schema.conversationTable.id, f.conversation.id));
         expect(
-            await saveQvResponse({ ...f.context, request: f.request }),
-        ).toMatchObject({ success: false, reason: "conversation_closed" });
+            await saveQvResponse({
+                ...f.context,
+                request: {
+                    ...f.request,
+                    commandId: randomUUID(),
+                    expectedResponseRevision: 1,
+                },
+            }),
+        ).toMatchObject({
+            success: false,
+            reason: "email_verification_required",
+        });
+        expect(
+            await withdrawQvResponse({
+                ...f.context,
+                request: { ...withdrawal, expectedResponseRevision: 1 },
+            }),
+        ).toMatchObject({ success: true });
+    });
+
+    it("rejects all closed writes including command retries but permits private reads", async () => {
+        const f = await fixture();
+        expect((await f.save()).success).toBe(true);
+        await closeConversation({
+            db,
+            conversationSlugId: f.conversation.slugId,
+            valkey: undefined,
+            voteBuffer: voteBuffer(),
+        });
+        const closed = { success: false, reason: "conversation_closed" };
+        expect(await f.save()).toMatchObject(closed);
+        expect(await saveQvResponse({
+            ...f.context,
+            request: { ...f.request, commandId: randomUUID(), expectedResponseRevision: 1 },
+        })).toMatchObject(closed);
         expect(
             await withdrawQvResponse({
                 ...f.context,
@@ -1627,7 +1412,7 @@ describe("QV explicit saved responses", () => {
                     expectedResponseRevision: 1,
                 },
             }),
-        ).toMatchObject({ success: false, reason: "conversation_closed" });
+        ).toMatchObject(closed);
         expect((await f.load()).response.saved?.allocations).toEqual([
             f.allocation,
         ]);
@@ -1639,9 +1424,7 @@ describe("QV explicit saved responses", () => {
             .update(schema.conversationTable)
             .set({ participationMode: "account_required" })
             .where(eq(schema.conversationTable.id, f.conversation.id));
-        expect(
-            await saveQvResponse({ ...f.context, request: f.request }),
-        ).toMatchObject({ success: false, reason: "account_required" });
+        expect(await f.save()).toMatchObject({ success: false, reason: "account_required" });
         await db
             .update(schema.conversationTable)
             .set({ participationMode: "guest" })
@@ -1653,14 +1436,12 @@ describe("QV explicit saved responses", () => {
             moderationReason: "spam",
             moderationExplanation: "Test lock",
         });
-        expect(
-            await saveQvResponse({ ...f.context, request: f.request }),
-        ).toMatchObject({ success: false, reason: "conversation_locked" });
+        expect(await f.save()).toMatchObject({ success: false, reason: "conversation_locked" });
     });
 
-    it("hides account inputs during recoverable deletion and restores only eligible responses", async () => {
+    it("hides account inputs after deletion", async () => {
         const f = await fixture();
-        await saveQvResponse({ ...f.context, request: f.request });
+        expect((await f.save()).success).toBe(true);
         await db.transaction(async (tx) => {
             await lockAccountConversations({ db: tx, userId: f.actor.userId });
             await setQvAccountHidden({
@@ -1670,148 +1451,77 @@ describe("QV explicit saved responses", () => {
             });
         });
         expect((await f.load()).response).toEqual({ revision: 0 });
-        await db.transaction(async (tx) => {
-            await lockAccountConversations({ db: tx, userId: f.actor.userId });
-            await setQvAccountHidden({
-                db: tx,
-                userId: f.actor.userId,
-                hiddenAt: null,
-            });
-        });
-        expect((await f.load()).response.saved?.allocations).toEqual([
-            f.allocation,
-        ]);
     });
 
-    it.each([true, false])(
-        "merges whole responses without combining budgets (destination saved: %s)",
-        async (destinationSaved) => {
+    async function mergeGuest({
+        guestUserId,
+        verifiedUserId,
+    }: {
+        guestUserId: string;
+        verifiedUserId: string;
+    }) {
+        await db.transaction(async (tx) => {
+            await lockAccountConversations({ db: tx, userId: guestUserId });
+            await mergeQvResponses({ db: tx, guestUserId, verifiedUserId, now: new Date() });
+        });
+    }
+
+    it.each(["saved", "withdrawn"])(
+        "merges whole responses without combining budgets when the destination has %s a ballot",
+        async (destination) => {
             const f = await fixture();
             const hard = await identity();
-            await saveQvResponse({ ...f.context, request: f.request });
-            if (destinationSaved)
-                await saveQvResponse({
-                    ...f.context,
-                    didWrite: hard.didWrite,
-                    request: {
-                        ...f.request,
-                        expectedViewerId: hard.userId,
-                        commandId: randomUUID(),
-                        allocations: [{ ...f.allocation, votes: 7 }],
-                    },
-                });
-            await db.transaction(async (tx) => {
-                await lockAccountConversations({
-                    db: tx,
-                    userId: f.actor.userId,
-                });
-                await mergeQvResponses({
-                    db: tx,
-                    guestUserId: f.actor.userId,
-                    verifiedUserId: hard.userId,
-                    now: new Date(),
-                });
-            });
-            expect(
-                (await f.load(hard.didWrite)).response.saved?.allocations,
-            ).toEqual([{ ...f.allocation, votes: destinationSaved ? 7 : 3 }]);
-            const active = await db
-                .select()
-                .from(schema.qvResponseTable)
-                .where(
-                    and(
-                        eq(
-                            schema.qvResponseTable.conversationId,
-                            f.conversation.id,
-                        ),
-                        isNull(schema.qvResponseTable.deletedAt),
-                    ),
-                );
-            expect(active).toHaveLength(1);
-        },
-    );
-
-    it("publishes only the new guest copy when the destination has withdrawn version history", async () => {
-        const f = await fixture();
-        const hard = await identity();
-        await saveQvResponse({ ...f.context, request: f.request });
-        expect(
-            (
-                await saveQvResponse({
-                    ...f.context,
-                    didWrite: hard.didWrite,
-                    request: {
-                        ...f.request,
-                        expectedViewerId: hard.userId,
-                        commandId: randomUUID(),
-                        allocations: [{ ...f.allocation, votes: 5 }],
-                    },
-                })
-            ).success,
-        ).toBe(true);
-        expect(
-            (
-                await withdrawQvResponse({
-                    ...f.context,
-                    didWrite: hard.didWrite,
+            expect((await f.save()).success).toBe(true);
+            const context = { ...f.context, didWrite: hard.didWrite };
+            const allocation = { ...f.allocation, votes: 7 };
+            await expect(saveQvResponse({
+                ...context,
+                request: {
+                    ...f.request,
+                    expectedViewerId: hard.userId,
+                    commandId: randomUUID(),
+                    allocations: [allocation],
+                },
+            })).resolves.toMatchObject({ success: true });
+            if (destination === "withdrawn") {
+                await expect(withdrawQvResponse({
+                    ...context,
                     request: {
                         conversationSlugId: f.conversation.slugId,
                         expectedViewerId: hard.userId,
                         commandId: randomUUID(),
                         expectedResponseRevision: 1,
                     },
-                })
-            ).success,
-        ).toBe(true);
-        await db.transaction(async (tx) => {
-            await lockAccountConversations({ db: tx, userId: f.actor.userId });
-            await mergeQvResponses({
-                db: tx,
-                guestUserId: f.actor.userId,
-                verifiedUserId: hard.userId,
-                now: new Date(),
-            });
-        });
-        const loaded = await f.load(hard.didWrite);
-        expect(loaded.response.revision).toBe(3);
-        expect(loaded.response.saved?.allocations).toEqual([f.allocation]);
-        expect(loaded.response.saved?.creditsSpent).toBe(9);
-    });
+                })).resolves.toMatchObject({ success: true });
+            }
+            await mergeGuest({ guestUserId: f.actor.userId, verifiedUserId: hard.userId });
+            const { response } = await f.load(hard);
+            if (destination === "withdrawn") {
+                expect(response.revision).toBe(3);
+                expect(response.saved?.allocations).toEqual([f.allocation]);
+                expect(response.saved?.creditsSpent).toBe(9);
+            } else {
+                expect(response.saved?.allocations).toEqual([allocation]);
+            }
+            expect((await f.responses()).filter((row) => row.deletedAt === null)).toHaveLength(1);
+        },
+    );
 
-    it("does not rewrite closed response pointers on merge", async () => {
+    it("transfers the working ballot while closed so it survives reopening", async () => {
         const f = await fixture();
         const hard = await identity();
-        await saveQvResponse({ ...f.context, request: f.request });
+        expect((await f.save()).success).toBe(true);
         await db
             .update(schema.conversationTable)
             .set({ isClosed: true })
             .where(eq(schema.conversationTable.id, f.conversation.id));
-        const before = await db
-            .select()
-            .from(schema.qvResponseTable)
-            .where(
-                eq(schema.qvResponseTable.conversationId, f.conversation.id),
-            );
-        await db.transaction(async (tx) => {
-            await lockAccountConversations({ db: tx, userId: f.actor.userId });
-            await mergeQvResponses({
-                db: tx,
-                guestUserId: f.actor.userId,
-                verifiedUserId: hard.userId,
-                now: new Date(),
-            });
-        });
-        expect(
-            await db
-                .select()
-                .from(schema.qvResponseTable)
-                .where(
-                    eq(
-                        schema.qvResponseTable.conversationId,
-                        f.conversation.id,
-                    ),
-                ),
-        ).toEqual(before);
+        await mergeGuest({ guestUserId: f.actor.userId, verifiedUserId: hard.userId });
+        await db
+            .update(schema.conversationTable)
+            .set({ isClosed: false })
+            .where(eq(schema.conversationTable.id, f.conversation.id));
+        expect((await f.load(hard)).response.saved?.allocations).toEqual([f.allocation]);
+        expect((await f.load()).response.saved).toBeUndefined();
     });
 
     it("marks every retained individual copy only once purge becomes irreversible", async () => {
@@ -1828,7 +1538,7 @@ describe("QV explicit saved responses", () => {
         ).toBe(0);
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.actor.userId));
         expect(
             await db.transaction(
@@ -1839,17 +1549,7 @@ describe("QV explicit saved responses", () => {
                     }),
             ),
         ).toBe(1);
-        const response = first(
-            await db
-                .select()
-                .from(schema.qvResponseTable)
-                .where(
-                    eq(
-                        schema.qvResponseTable.conversationId,
-                        f.conversation.id,
-                    ),
-                ),
-        );
+        const response = first(await f.responses());
         expect(response.currentVersionId).toBeNull();
         expect(response.deletedAt).not.toBeNull();
         expect(
@@ -1891,43 +1591,16 @@ describe("QV explicit saved responses", () => {
                     )
             ).every((a) => a.deletedAt !== null),
         ).toBe(true);
-        expect(
-            first(
-                await db
-                    .select()
-                    .from(schema.qvConfigTable)
-                    .where(eq(schema.qvConfigTable.id, f.config.id)),
-            ).statementsLockedAt,
-        ).not.toBeNull();
+        expect((await f.readConfig()).statementsLockedAt).not.toBeNull();
     });
 
     it("enforces same-conversation item/version ownership and pointer ownership in PostgreSQL", async () => {
         const left = await fixture();
         const right = await fixture();
-        await saveQvResponse({ ...left.context, request: left.request });
-        await saveQvResponse({ ...right.context, request: right.request });
-        const leftResponse = first(
-            await db
-                .select()
-                .from(schema.qvResponseTable)
-                .where(
-                    eq(
-                        schema.qvResponseTable.conversationId,
-                        left.conversation.id,
-                    ),
-                ),
-        );
-        const rightResponse = first(
-            await db
-                .select()
-                .from(schema.qvResponseTable)
-                .where(
-                    eq(
-                        schema.qvResponseTable.conversationId,
-                        right.conversation.id,
-                    ),
-                ),
-        );
+        await left.save();
+        await right.save();
+        const leftResponse = first(await left.responses());
+        const rightResponse = first(await right.responses());
         await expect(
             db
                 .update(schema.qvResponseTable)
@@ -1956,38 +1629,6 @@ describe("QV explicit saved responses", () => {
         ).rejects.toThrow();
     });
 
-    it("fences stale identity commands, while allowing an anonymous first-save receipt retry", async () => {
-        const f = await fixture();
-        const didWrite = `did:key:qv-new-${randomUUID()}`;
-        const request = { ...f.request, expectedViewerId: undefined };
-        const firstSave = await saveQvResponse({
-            ...f.context,
-            didWrite,
-            request,
-        });
-        expect(firstSave.success).toBe(true);
-        expect(
-            await saveQvResponse({ ...f.context, didWrite, request }),
-        ).toEqual(firstSave);
-        expect(
-            await saveQvResponse({
-                ...f.context,
-                didWrite,
-                request: {
-                    ...request,
-                    commandId: randomUUID(),
-                    expectedResponseRevision: 1,
-                },
-            }),
-        ).toEqual({ success: false, reason: "identity_conflict" });
-        expect(
-            await saveQvResponse({
-                ...f.context,
-                request: { ...f.request, expectedViewerId: randomUUID() },
-            }),
-        ).toEqual({ success: false, reason: "identity_conflict" });
-    });
-
     it("deduplicates simultaneous first saves from one unknown signing key", async () => {
         const f = await fixture();
         const didWrite = `did:key:qv-new-${randomUUID()}`;
@@ -1997,33 +1638,7 @@ describe("QV explicit saved responses", () => {
             saveQvResponse({ ...f.context, didWrite, request }),
         ]);
         expect(results[0]).toEqual(results[1]);
-        expect(results[0]?.success).toBe(true);
-    });
-    it("canonicalizes sparse allocation order for command retries", async () => {
-        const f = await fixture();
-        const second = first(f.items.slice(1));
-        const request = {
-            ...f.request,
-            allocations: [
-                f.allocation,
-                {
-                    itemId: second.itemId,
-                    sourceVersion: second.sourceVersion,
-                    votes: 2,
-                },
-            ],
-        };
-        const accepted = await saveQvResponse({ ...f.context, request });
-        expect(accepted.success).toBe(true);
-        expect(
-            await saveQvResponse({
-                ...f.context,
-                request: {
-                    ...request,
-                    allocations: [...request.allocations].reverse(),
-                },
-            }),
-        ).toEqual(accepted);
+        expect(results[0].success).toBe(true);
     });
 
     it("keeps Save/load query counts constant for one versus 100 allocations", async () => {
@@ -2126,7 +1741,7 @@ describe("QV explicit saved responses", () => {
         });
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.actor.userId));
         try {
             recordedQueries = [];
@@ -2148,20 +1763,13 @@ describe("QV explicit saved responses", () => {
             recordedQueries = undefined;
         }
         expect(
-            first(
-                await db
-                    .select({ value: count() })
-                    .from(schema.qvAllocationTable)
-                    .where(
-                        and(
-                            eq(
-                                schema.qvAllocationTable.conversationId,
-                                other.conversation.id,
-                            ),
-                            isNull(schema.qvAllocationTable.deletedAt),
-                        ),
-                    ),
-            ).value,
+            await db.$count(
+                schema.qvAllocationTable,
+                and(
+                    eq(schema.qvAllocationTable.conversationId, other.conversation.id),
+                    isNull(schema.qvAllocationTable.deletedAt),
+                ),
+            ),
         ).toBe(0);
     });
 
@@ -2170,6 +1778,7 @@ describe("QV explicit saved responses", () => {
         for (const conversationCount of [1, 3]) {
             const guest = await identity();
             const hard = await identity();
+            const merge = { guestUserId: guest.userId, verifiedUserId: hard.userId };
             const fixtures = [];
             for (let index = 0; index < conversationCount; index++) {
                 const f = await fixture();
@@ -2189,18 +1798,7 @@ describe("QV explicit saved responses", () => {
             }
             try {
                 recordedQueries = [];
-                await db.transaction(async (tx) => {
-                    await lockAccountConversations({
-                        db: tx,
-                        userId: guest.userId,
-                    });
-                    await mergeQvResponses({
-                        db: tx,
-                        guestUserId: guest.userId,
-                        verifiedUserId: hard.userId,
-                        now: new Date(),
-                    });
-                });
+                await mergeGuest(merge);
                 counts.push(recordedQueries.length);
                 expect(
                     recordedQueries.filter(
@@ -2225,26 +1823,16 @@ describe("QV explicit saved responses", () => {
                 recordedQueries = undefined;
             }
             for (const f of fixtures) {
-                const loaded = await f.load(hard.didWrite);
+                const loaded = await f.load(hard);
                 expect(loaded.response.revision).toBe(1);
                 expect(loaded.response.saved?.allocations).toEqual([
                     f.allocation,
                 ]);
+                expect((await f.responses()).filter((row) => row.deletedAt === null)).toHaveLength(1);
             }
-            await db.transaction(async (tx) => {
-                await lockAccountConversations({
-                    db: tx,
-                    userId: guest.userId,
-                });
-                await mergeQvResponses({
-                    db: tx,
-                    guestUserId: guest.userId,
-                    verifiedUserId: hard.userId,
-                    now: new Date(),
-                });
-            });
+            await mergeGuest(merge);
             for (const f of fixtures)
-                expect((await f.load(hard.didWrite)).response.revision).toBe(1);
+                expect((await f.load(hard)).response.revision).toBe(1);
         }
         expect(counts[0]).toBe(counts[1]);
     });
@@ -2262,17 +1850,7 @@ describe("QV explicit saved responses", () => {
                 })),
             },
         });
-        const response = first(
-            await db
-                .select()
-                .from(schema.qvResponseTable)
-                .where(
-                    eq(
-                        schema.qvResponseTable.conversationId,
-                        f.conversation.id,
-                    ),
-                ),
-        );
+        const response = first(await f.responses());
         if (response.currentVersionId === null)
             throw new Error("Missing saved version");
         const unrelated = await fixture();
@@ -2486,18 +2064,7 @@ describe("QV explicit saved responses", () => {
         try {
             recordedQueries = [];
             recordedParameters = new Map();
-            await db.transaction(async (tx) => {
-                await lockAccountConversations({
-                    db: tx,
-                    userId: f.actor.userId,
-                });
-                await mergeQvResponses({
-                    db: tx,
-                    guestUserId: f.actor.userId,
-                    verifiedUserId: hard.userId,
-                    now: new Date(),
-                });
-            });
+            await mergeGuest({ guestUserId: f.actor.userId, verifiedUserId: hard.userId });
             const publication = first(
                 recordedQueries.filter(
                     (query) =>

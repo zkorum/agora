@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { readObservation } from "$logic/agora/observation.js";
@@ -21,6 +23,7 @@
 
   let {
     participant,
+    readOpinion,
     opinion,
     triggerId,
     groups,
@@ -30,6 +33,7 @@
     compact = false,
   }: {
     participant: boolean;
+    readOpinion?: Snippet<[PolisOpinion, Snippet<[string]>]>;
     opinion: PolisOpinion;
     triggerId?: string;
     groups: readonly PolisOpinionGroup[];
@@ -41,6 +45,7 @@
   const uid = $props.id();
   let open = $state(false);
   let opener = $state.raw<HTMLElement | null>(null);
+  const redacted = $derived(opinion.identity.kind === "redacted");
   const all = $derived(
     summarize({
       label: m.polis_analysis_all_participants(),
@@ -110,11 +115,14 @@
     onclick={() => (open = true)}
   >
     <span
-      class="
-        col-start-1 row-start-1 line-clamp-3 min-w-0 text-statement
-        wrap-anywhere text-ink-base
-        @min-[30rem]/result:line-clamp-none
-      ">{opinion.text}</span
+      class={[
+        `
+          col-start-1 row-start-1 line-clamp-3 min-w-0 text-statement
+          wrap-anywhere
+          @min-[30rem]/result:line-clamp-none
+        `,
+        redacted ? "text-ink-light italic" : "text-ink-base",
+      ]}>{opinion.text}</span
     >
     <span
       class="
@@ -199,15 +207,26 @@
     }}
   >
     <article class="mt-4">
-      <StatementCardHeader
-        identity={opinion.identity}
-        edited={opinion.edited}
-      />
-      <ExpandableText
-        text={opinion.text}
-        lines={2}
-        contentClass="text-statement text-ink-base"
-      />
+      {#if redacted}
+        <p class="text-statement text-ink-light italic">{opinion.text}</p>
+      {:else}
+        <StatementCardHeader
+          identity={opinion.identity}
+          edited={opinion.edited}
+        />
+        {#snippet body(text: string)}
+          <ExpandableText
+            {text}
+            lines={2}
+            contentClass="text-statement text-ink-base"
+          />
+        {/snippet}
+        {#if readOpinion}
+          {@render readOpinion(opinion, body)}
+        {:else}
+          {@render body(opinion.text)}
+        {/if}
+      {/if}
     </article>
     <table
       class="

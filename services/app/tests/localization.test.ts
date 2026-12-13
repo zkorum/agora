@@ -146,9 +146,18 @@ test("language switching preserves the current resource, query and anchor", asyn
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("RTL pages retain their direction", async ({ page }) => {
+  test("localized pages set direction and opt out of automatic translation", async ({
+    page,
+  }) => {
     await page.goto("/ar/resources/ai-charter-workshop");
-    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    const root = page.locator("html");
+    await expect(root).toHaveAttribute("dir", "rtl");
+    await expect(root).toHaveAttribute("translate", "no");
+    await expect(root).toContainClass("notranslate");
+    await expect(page.locator('meta[name="google"]')).toHaveAttribute(
+      "content",
+      "notranslate",
+    );
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 });

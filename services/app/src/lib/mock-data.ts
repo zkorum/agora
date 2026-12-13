@@ -1,4 +1,3 @@
-import type { AccountSettingsPreview } from "$components/agora/view-types.js";
 import type { ContentAuthor } from "$logic/agora/content-author.js";
 import {
   gatheringAnswerLimits,
@@ -48,30 +47,6 @@ export const workspaceUser = {
   userId: "fixture:jamie",
   username: "jamie",
 } satisfies WorkspaceUser;
-
-export const accountSettingsPreview: AccountSettingsPreview = {
-  username: workspaceUser.username,
-  email: "jamie@example.com",
-  subscriptions: [
-    {
-      projectSlug: "riverside",
-      projectTitle: "A Greener Riverside",
-      enabled: true,
-      activities: [
-        {
-          id: "ideas",
-          title: "Share your idea for a greener Riverside",
-          enabled: true,
-        },
-        {
-          id: "polis",
-          title: "Where do we agree on better journeys?",
-          enabled: false,
-        },
-      ],
-    },
-  ],
-};
 
 export const projects: ProjectView[] = [
   {

@@ -16,7 +16,7 @@
         "universal"
     ],
     "author": "ZKorum SAS <hello@zkorum.com>",
-    "license": "MPL-2.0",
+    "license": "GPL-3.0-only",
     "dependencies": {
         "html-to-text": "9.0.5",
         "libphonenumber-js": "^1.12.41",

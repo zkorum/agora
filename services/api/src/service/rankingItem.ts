@@ -1,12 +1,8 @@
 import {
     rankingItemTable,
     rankingItemContentTable,
-    rankingItemExternalSourceTable,
-    rankingScoreEntityTable,
     conversationTable,
-    userTable,
 } from "@/shared-backend/schema.js";
-import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
     getPrimaryDatabase,
     getReplicaDatabase,
@@ -18,6 +14,7 @@ import { httpErrors } from "@fastify/sensible";
 import { generateRandomSlugId } from "@/crypto.js";
 import { useCommonPost } from "./common.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
+import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { computeItemSnapshot, lockRankingScoringConfig } from "./comparison.js";
 import type {
     PrioritizationItem,
@@ -31,16 +28,14 @@ import {
     contentLanguageMetadataUpdateValues,
     type ContentLanguageMetadata,
 } from "./contentLanguageMetadata.js";
+import type { RankingItemDisplayPreferences } from "./rankingItemDisplay.js";
 import {
-    buildRankingItemDisplayContentByContentId,
-    type RankingItemDisplaySource,
-    type RankingItemDisplayPreferences,
-} from "./rankingItemDisplay.js";
+    currentPrioritizationItemsQuery,
+    displayCurrentPrioritizationItems,
+    type PrioritizationItemLifecycleFilter,
+} from "./currentPrioritizationItems.js";
 import type { RankingItemContentSource } from "./contentTranslation.js";
-import {
-    requireRankingItemDocument,
-    type PrioritizationItemDocument,
-} from "@/shared/prioritizationItemContent.js";
+import type { PrioritizationItemDocument } from "@/shared/prioritizationItemContent.js";
 
 type RankingItemBody =
     | { bodyHtml: string; bodyPlainText: string }
@@ -106,6 +101,8 @@ interface CreateRankingItemProps {
 }
 
 interface NewRankingItem {
+    newSourceVersion?: string;
+    slugId?: string;
     position?: number;
     normalizedContent: NormalizedRankingItemContent;
     originKind?: "copy" | "adaptation";
@@ -131,7 +128,7 @@ export async function createRankingItems({
     for (let offset = 0; offset < items.length; offset += batchSize) {
         const batch = items.slice(offset, offset + batchSize).map((item) => ({
             ...item,
-            slugId: generateRandomSlugId(),
+            slugId: item.slugId ?? generateRandomSlugId(),
         }));
         const roots = await tx
             .insert(rankingItemTable)
@@ -161,13 +158,21 @@ export async function createRankingItems({
         const versions = await tx
             .insert(rankingItemContentTable)
             .values(
-                identified.map(({ id, normalizedContent, originKind }) => ({
-                    rankingItemId: id,
-                    conversationContentId,
-                    ...rankingItemVersionValues(normalizedContent),
-                    originKind,
-                    createdAt: now,
-                })),
+                identified.map(
+                    ({
+                        id,
+                        normalizedContent,
+                        originKind,
+                        newSourceVersion,
+                    }) => ({
+                        publicId: newSourceVersion,
+                        rankingItemId: id,
+                        conversationContentId,
+                        ...rankingItemVersionValues(normalizedContent),
+                        originKind,
+                        createdAt: now,
+                    }),
+                ),
             )
             .returning({
                 id: rankingItemContentTable.id,
@@ -214,6 +219,7 @@ export async function createRankingItems({
 }
 
 export async function createRankingItem({
+    newSourceVersion,
     position,
     normalizedContent,
     originKind,
@@ -221,18 +227,16 @@ export async function createRankingItem({
 }: CreateRankingItemProps & NewRankingItem) {
     const [item] = await createRankingItems({
         ...context,
-        items: [{ position, normalizedContent, originKind }],
+        items: [{ position, normalizedContent, originKind, newSourceVersion }],
     });
     return item;
 }
-
-type LifecycleFilter = RankingItemLifecycleStatus | "all";
 
 interface FetchRankingItemsProps {
     db: PostgresDatabase;
     conversationSlugId: string;
     displayPreferences: RankingItemDisplayPreferences;
-    lifecycleFilter?: LifecycleFilter;
+    lifecycleFilter?: PrioritizationItemLifecycleFilter;
 }
 
 export async function fetchRankingItems({
@@ -244,7 +248,11 @@ export async function fetchRankingItems({
     // The project admission and selected versions must not resurrect removed content.
     const db = getPrimaryDatabase(database);
     const conversations = await db
-        .select({ id: conversationTable.id })
+        .select({
+            id: conversationTable.id,
+            visibility: conversationTable.communityResultsVisibility,
+            isClosed: conversationTable.isClosed,
+        })
         .from(conversationTable)
         .where(
             and(
@@ -256,110 +264,32 @@ export async function fetchRankingItems({
     if (conversation === undefined)
         throw httpErrors.notFound("Conversation slugId not found");
     const conversationId = conversation.id;
+    const showRanking =
+        getCommunityResultsRestriction(conversation) === undefined;
 
-    const activeStatuses: RankingItemLifecycleStatus[] =
-        lifecycleFilter === "all"
-            ? ["active", "completed", "in_progress", "canceled"]
-            : lifecycleFilter === "active"
-              ? ["active", "in_progress"]
-              : [lifecycleFilter];
-
-    const rows = await db
-        .select({
-            slugId: rankingItemTable.slugId,
-            contentId: rankingItemContentTable.id,
-            publicId: rankingItemContentTable.publicId,
-            content: rankingItemContentTable.content,
-            sourceLanguageCode: rankingItemContentTable.sourceLanguageCode,
-            sourceRawLanguageCode:
-                rankingItemContentTable.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                rankingItemContentTable.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                rankingItemContentTable.sourceLanguageConfidence,
-            lifecycleStatus: rankingItemTable.lifecycleStatus,
-            externalUrl: rankingItemExternalSourceTable.externalUrl,
-            snapshotScore: rankingScoreEntityTable.displayScore,
-            snapshotRank: rankingItemTable.snapshotRank,
-            snapshotParticipantCount: rankingItemTable.snapshotParticipantCount,
-            createdAt: rankingItemTable.createdAt,
-        })
-        .from(rankingItemTable)
-        .leftJoin(userTable, eq(userTable.id, rankingItemTable.authorId))
-        .innerJoin(
-            rankingItemContentTable,
-            eq(rankingItemContentTable.id, rankingItemTable.currentContentId),
-        )
-        .leftJoin(
-            rankingItemExternalSourceTable,
-            eq(
-                rankingItemExternalSourceTable.rankingItemId,
-                rankingItemTable.id,
-            ),
-        )
-        .leftJoin(
-            rankingScoreEntityTable,
-            and(
-                eq(
-                    rankingScoreEntityTable.rankingScoreId,
-                    rankingItemTable.snapshotRankingScoreId,
-                ),
-                eq(
-                    rankingScoreEntityTable.entitySlugId,
-                    rankingItemTable.slugId,
-                ),
-            ),
-        )
-        .where(
-            and(
-                eq(rankingItemTable.conversationId, conversationId),
-                currentRankingItemSourceCondition(),
-                inArray(rankingItemTable.lifecycleStatus, activeStatuses),
-            ),
-        )
-        .orderBy(asc(rankingItemTable.position), asc(rankingItemTable.id));
-
-    const sources = rows.map(
-        (r): RankingItemDisplaySource => ({
-            conversationSlugId,
-            itemSlugId: r.slugId,
-            contentId: r.contentId,
-            publicId: r.publicId,
-            content: requireRankingItemDocument(r.content),
-            sourceLanguageCode: r.sourceLanguageCode,
-            sourceRawLanguageCode: r.sourceRawLanguageCode,
-            sourceLanguageProvider: r.sourceLanguageProvider,
-            sourceLanguageConfidence: r.sourceLanguageConfidence,
-            permitsNewTranslation: true,
-        }),
-    );
-    const displayContentByContentId =
-        await buildRankingItemDisplayContentByContentId({
-            // Only translation display for admitted immutable versions may lag.
-            // The edit preview supplies an explicit primary even for this read.
-            db: getReplicaDatabase(database),
-            sources,
-            preferences: displayPreferences,
-        });
-
-    const items: PrioritizationItem[] = rows.map((r) => {
-        const displayContent = displayContentByContentId.get(r.contentId);
-        if (displayContent === undefined) {
-            throw httpErrors.internalServerError(
-                "Failed to build ranking item display content",
-            );
-        }
-        return {
-            slugId: r.slugId,
-            displayContent,
-            lifecycleStatus: r.lifecycleStatus,
-            externalUrl: r.externalUrl,
-            snapshotScore: r.snapshotScore,
-            snapshotRank: r.snapshotRank,
-            snapshotParticipantCount: r.snapshotParticipantCount,
-            createdAt: r.createdAt.toISOString(),
-        };
+    const rows = await currentPrioritizationItemsQuery({
+        db,
+        conversationId,
+        lifecycleFilter,
+    }).orderBy(asc(rankingItemTable.position), asc(rankingItemTable.id));
+    const displayed = await displayCurrentPrioritizationItems({
+        // Only translation display for admitted immutable versions may lag.
+        // The edit preview supplies an explicit primary even for this read.
+        db: getReplicaDatabase(database),
+        rows,
+        conversationSlugId,
+        displayPreferences,
     });
+    const items: PrioritizationItem[] = displayed.map((r) => ({
+        slugId: r.slugId,
+        displayContent: r.displayContent,
+        lifecycleStatus: r.lifecycleStatus,
+        externalUrl: r.externalUrl,
+        snapshotScore: showRanking ? r.snapshotScore : null,
+        snapshotRank: showRanking ? r.snapshotRank : null,
+        snapshotParticipantCount: r.snapshotParticipantCount,
+        createdAt: r.createdAt.toISOString(),
+    }));
 
     return { items };
 }

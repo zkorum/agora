@@ -132,7 +132,7 @@ import {
   isContentTranslationEventForIdentity,
   useContentTranslationRecovery,
 } from "src/utils/translation/useContentTranslationRecovery";
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 
 import ProjectBannerImage from "./ProjectBannerImage.vue";
 import ProjectConversationHeaderCard from "./ProjectConversationHeaderCard.vue";
@@ -161,6 +161,7 @@ const props = defineProps<{
   initialDisplayContent?: ConversationContentFetchResponse;
   languageOptions: readonly ProjectLanguageOption[];
   accessDocument: ProjectDocumentAccess;
+  takeProjectTranslationRequest: () => boolean;
   bannerImageUrl?: string;
   reportLayout?: boolean;
 }>();
@@ -223,12 +224,6 @@ const projectTranslationIdentity = computed(() =>
     targetLanguageCode: displayLanguage.value,
   })
 );
-const submittedProjectTranslationIdentity = ref<string>();
-const projectTranslationRequestMode = computed(() =>
-  submittedProjectTranslationIdentity.value === projectTranslationIdentity.value
-    ? "read_existing"
-    : "queue_if_missing"
-);
 const translatedProjectContentQuery = useProjectContentQuery({
   projectSlug: computed(() => props.project.slug),
   conversationSlugId: computed(
@@ -236,22 +231,12 @@ const translatedProjectContentQuery = useProjectContentQuery({
   ),
   sourceVersion: computed(() => props.project.displayContent.sourceVersion),
   mode: "translated",
-  requestMode: projectTranslationRequestMode,
+  requestMode: () =>
+    props.takeProjectTranslationRequest()
+      ? "queue_if_missing"
+      : "read_existing",
   enabled: translateProjectToSelectedLanguage,
 });
-watch(
-  () => translatedProjectContentQuery.isFetching.value,
-  (isFetching, wasFetching) => {
-    if (
-      wasFetching &&
-      !isFetching &&
-      !translatedProjectContentQuery.isError.value
-    ) {
-      submittedProjectTranslationIdentity.value =
-        projectTranslationIdentity.value;
-    }
-  }
-);
 useContentTranslationRecovery({
   subscription: computed<ContentTranslationSubscription>(() => ({
     kind: "project",

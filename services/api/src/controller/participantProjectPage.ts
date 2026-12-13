@@ -1,0 +1,67 @@
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
+import {
+    fetchParticipantProject,
+    fetchParticipantProjectConversations,
+} from "@/service/projectPage.js";
+import { Dto } from "@/shared/types/dto.js";
+import {
+    getRequestDisplayLanguage,
+    type RequestAuthentication,
+} from "./request.js";
+
+interface ParticipantProjectPageOptions {
+    db: PostgresJsDatabase;
+    auth: Pick<RequestAuthentication, "getOptionalReaderId">;
+    baseImageServiceUrl: string;
+    mediaOrigin: string;
+}
+
+export const participantProjectPageRoutes: FastifyPluginCallbackZod<
+    ParticipantProjectPageOptions
+> = (api, { db, auth, baseImageServiceUrl, mediaOrigin }, done) => {
+    api.post(
+        "/fetch",
+        {
+            schema: {
+                security: [{ BearerAuth: [] }, {}],
+                body: Dto.fetchParticipantProjectRequest,
+                response: { 200: Dto.fetchParticipantProjectResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await fetchParticipantProject({
+                db,
+                baseImageServiceUrl,
+                mediaOrigin,
+                request: request.body,
+                currentDisplayLanguage: getRequestDisplayLanguage(request),
+                readerId: await auth.getOptionalReaderId(request),
+            });
+        },
+    );
+
+    api.post(
+        "/conversations/fetch",
+        {
+            schema: {
+                security: [{ BearerAuth: [] }, {}],
+                body: Dto.fetchParticipantProjectConversationsRequest,
+                response: {
+                    200: Dto.fetchParticipantProjectConversationsResponse,
+                },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await fetchParticipantProjectConversations({
+                db,
+                request: request.body,
+                currentDisplayLanguage: getRequestDisplayLanguage(request),
+                readerId: await auth.getOptionalReaderId(request),
+            });
+        },
+    );
+    done();
+};

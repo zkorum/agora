@@ -18,7 +18,6 @@ import {
     organizationMembershipTable,
     projectOrganizationOwnershipTable,
     userTable,
-    voteTable,
 } from "@/shared-backend/schema.js";
 import type { GetUserProfileResponse } from "@/shared/types/dto.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -43,12 +42,10 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
 import { getPostSlugIdLastCursor } from "./feed.js";
 import { getCommentSlugIdLastCursor } from "./comment.js";
+import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { createCommentModerationPropertyObject } from "./moderation.js";
 import { getOrganizationMembershipsByUserId } from "./administrator/organization.js";
 import { getProjectIdsWithCapability } from "./projectAccess.js";
-import type { ImportPolisResults } from "@/shared/types/polis.js";
-import { generateUUID } from "@/crypto.js";
-import type { UserIdPerParticipantId } from "@/utils/dataStructure.js";
 
 interface GetUserCommentsProps {
     db: PostgresJsDatabase;
@@ -122,6 +119,8 @@ export async function getFilteredUserComments({
                 username: userTable.username,
                 postId: conversationTable.id,
                 postSlugId: conversationTable.slugId,
+                visibility: conversationTable.communityResultsVisibility,
+                isClosed: conversationTable.isClosed,
                 isSeed: opinionTable.isSeed,
                 moderationAction: opinionModerationTable.moderationAction,
                 moderationExplanation:
@@ -226,6 +225,8 @@ export async function getFilteredUserComments({
             const counts = countsByOpinion.get(opinionResponse.opinionId);
             if (counts === undefined)
                 throw new Error("Missing profile opinion count snapshot");
+            // Policy comes from the primary, even when counts came from a replica.
+            const restricted = getCommunityResultsRestriction(opinionResponse);
             const moderationProperties = createCommentModerationPropertyObject(
                 opinionResponse.moderationAction,
                 opinionResponse.moderationExplanation,
@@ -241,9 +242,9 @@ export async function getFilteredUserComments({
                 createdAt: opinionResponse.createdAt,
                 updatedAt: opinionResponse.updatedAt,
                 numParticipants: counts.numParticipants,
-                numDisagrees: counts.numDisagrees ?? 0,
-                numAgrees: counts.numAgrees ?? 0,
-                numPasses: counts.numPasses ?? 0,
+                numDisagrees: restricted ? 0 : (counts.numDisagrees ?? 0),
+                numAgrees: restricted ? 0 : (counts.numAgrees ?? 0),
+                numPasses: restricted ? 0 : (counts.numPasses ?? 0),
                 username: opinionResponse.username,
                 moderation: moderationProperties,
                 isSeed: opinionResponse.isSeed,
@@ -395,65 +396,10 @@ export async function getUserPosts({
     }
 }
 
-export async function getUserVotes({
-    db,
-    userId,
-    limit,
-}: {
-    db: PostgresJsDatabase;
-    userId: string;
-    limit?: number;
-}): Promise<
-    {
-        opinionSlugId: string;
-        voteId: number;
-        conversationId: number;
-        conversationSlugId: string;
-    }[]
-> {
-    // What's the point of deleting only an arbitrary subset of votes?
-    const preparedQuery = db
-        .select({
-            opinionSlugId: opinionTable.slugId,
-            voteId: voteTable.id,
-            conversationId: conversationTable.id,
-            conversationSlugId: conversationTable.slugId,
-        })
-        .from(voteTable)
-        .innerJoin(userTable, eq(userTable.id, voteTable.authorId))
-        .innerJoin(opinionTable, eq(voteTable.opinionId, opinionTable.id))
-        .innerJoin(
-            conversationTable,
-            eq(opinionTable.conversationId, conversationTable.id),
-        )
-        .where(
-            and(
-                eq(voteTable.authorId, userId),
-                isNotNull(voteTable.currentContentId), // already deleted votes don't need to be re-deleted, nor should they be displayed
-                // votes that were cast on deleted opinions will be deleted via cascade delete later
-                // and they are already ignored for counts, so we don't cancel them
-                isNotNull(opinionTable.currentContentId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        )
-        .orderBy(desc(voteTable.updatedAt), desc(voteTable.id));
-    const results =
-        limit !== undefined
-            ? await preparedQuery.$dynamic().limit(limit)
-            : await preparedQuery;
-    return results;
-}
-
 interface GetUserProfileProps {
     db: PostgresJsDatabase;
     userId: string;
     baseImageServiceUrl: string;
-}
-
-interface GetUserIdByPolisParticipantIdsProps {
-    db: PostgresJsDatabase;
-    polisParticipantIds: number[];
 }
 
 export async function getUserProfile({
@@ -503,106 +449,4 @@ export async function getUserProfile({
             "Database error while fetching user profile",
         );
     }
-}
-
-export async function getUserIdByPolisParticipantIds({
-    db,
-    polisParticipantIds,
-}: GetUserIdByPolisParticipantIdsProps): Promise<Record<number, string>> {
-    // key == polisUid, value == userId
-    const results = await db
-        .select({
-            userId: userTable.id,
-            polisParticipantId: userTable.polisParticipantId,
-        })
-        .from(userTable)
-        .where(inArray(userTable.polisParticipantId, polisParticipantIds));
-
-    const userIdMap: Record<number, string> = {};
-    for (const row of results) {
-        userIdMap[row.polisParticipantId] = row.userId;
-    }
-
-    return userIdMap;
-}
-
-interface ParticipantData {
-    userIdPerParticipantId: UserIdPerParticipantId;
-    participantCount: number;
-    voteCount: number;
-    opinionCount: number;
-}
-
-export async function bulkInsertUsersFromExternalPolisConvo({
-    db,
-    importedPolisConversation,
-    conversationSlugId,
-}: {
-    db: PostgresJsDatabase;
-    importedPolisConversation: ImportPolisResults;
-    conversationSlugId: string;
-}): Promise<ParticipantData> {
-    const participantIdsFromComments =
-        importedPolisConversation.comments_data.map(
-            (comment) => comment.participant_id,
-        );
-    const participantIdsFromVotes = importedPolisConversation.votes_data.map(
-        (vote) => vote.participant_id,
-    );
-    const participantIds = Array.from(
-        new Set([...participantIdsFromComments, ...participantIdsFromVotes]),
-    );
-
-    const userIdPerParticipantId: Record<number, string> = {};
-
-    const users = participantIds.map((participantId) => {
-        const userId = generateUUID();
-        userIdPerParticipantId[participantId] = userId;
-        return {
-            id: userId,
-            username: `ext_${conversationSlugId}_${String(participantId)}`,
-            isImported: true,
-        };
-    });
-    await db.insert(userTable).values(users);
-
-    const moderatedStatementIds = importedPolisConversation.comments_data
-        .filter((comment) => comment.moderated === -1)
-        .map((comment) => comment.statement_id);
-    const participantIdsFromVotesToUnmoderatedComments =
-        importedPolisConversation.votes_data
-            .filter(
-                (vote) => !moderatedStatementIds.includes(vote.statement_id),
-            )
-            .map((vote) => vote.participant_id);
-
-    // we assume there are not duplicate votes (edits)
-    const voteCount = participantIdsFromVotesToUnmoderatedComments.length;
-    const opinionCount =
-        importedPolisConversation.comments_data.length -
-        moderatedStatementIds.length;
-    const participantCount = new Set(
-        participantIdsFromVotesToUnmoderatedComments,
-    ).size;
-    if (
-        participantCount !==
-        importedPolisConversation.conversation_data.participant_count
-    ) {
-        const participantIdsFromAllVotes =
-            importedPolisConversation.votes_data.map(
-                (vote) => vote.participant_id,
-            );
-
-        const participantCountForAllVotes = new Set(participantIdsFromAllVotes)
-            .size;
-        log.warn(
-            `[Import] Calculated participantCount=${String(participantCount)} but Polis returned ${String(importedPolisConversation.conversation_data.participant_count)}. ParticipantCountIncludingModerated=${String(participantCountForAllVotes)}`,
-        );
-    }
-    return {
-        userIdPerParticipantId,
-        participantCount: participantCount,
-        voteCount: voteCount,
-        opinionCount: opinionCount,
-    };
 }

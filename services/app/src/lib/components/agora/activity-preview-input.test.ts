@@ -4,13 +4,11 @@ import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 
 import { activityPreviewInput } from "./activity-preview-input.js";
+import { previewVotingReportInput } from "./preview-report-input.js";
 
 const project: ParticipantProject = {
   projectSlug: "garden",
   projectTitle: "Garden",
-  body: "",
-  contentLocalizations: [],
-  directoryVisibility: "unlisted",
   authentication: "guest",
   credits: [],
 };
@@ -53,7 +51,14 @@ test.each([
         ],
       },
       project,
-      setup: undefined,
+      publicSourceResponses: [
+        {
+          isSeed: false,
+          responseSlugId: "accepted",
+          savedAt: "2026-12-11T00:00:00Z",
+          answers: [{ fieldId: "prompt", value: "Public source copy" }],
+        },
+      ],
       closed: false,
       dir: "ltr",
       manualStatementCount: undefined,
@@ -63,6 +68,7 @@ test.each([
     const snapshot = JSON.stringify(input);
     expect(snapshot).not.toContain("Rejected wording");
     expect(snapshot.includes("Seed answer")).toBe(visible);
+    expect(snapshot.includes("Public source copy")).toBe(visible);
   },
 );
 
@@ -93,7 +99,6 @@ test("voting previews receive report choices, not the editor's source pins", () 
     },
     project,
     content: { format: [], statements: [], responses: [] },
-    setup: undefined,
     linkedSource: undefined,
     manualStatementCount: undefined,
     closed: false,
@@ -109,4 +114,47 @@ test("voting previews receive report choices, not the editor's source pins", () 
     },
   ]);
   expect(JSON.stringify(input)).not.toContain(conversationId);
+});
+
+test("the practice tally contains published scores and wording, not calculation and source identifiers", () => {
+  const report = previewVotingReportInput({
+    kind: "qv",
+    results: {
+      status: "ready",
+      generation: 8,
+      calculationId: "internal-calculation",
+      capturedAt: "2026-12-11T00:00:00Z",
+      participantCount: 14,
+      items: [
+        {
+          itemSlugId: "item123",
+          sourceVersion: "original-source",
+          displayContent: {
+            status: "available",
+            sourceVersion: "original-source",
+            mode: "original",
+            translationControl: null,
+            content: { content: "More community gardens" },
+          },
+          rank: 1,
+          netUnits: 13,
+          supportUnits: 17,
+          oppositionUnits: 4,
+          supportingParticipantCount: 9,
+          opposingParticipantCount: 5,
+        },
+      ],
+    },
+    survey: { kind: "unavailable", reason: "no_capture" },
+  });
+  expect(report).toMatchObject({
+    kind: "qv",
+    results: {
+      participantCount: 14,
+      items: [{ content: "More community gardens", rank: 1, netUnits: 13 }],
+    },
+  });
+  const snapshot = JSON.stringify(report);
+  for (const id of ["internal-calculation", "original-source", "item123"])
+    expect(snapshot).not.toContain(id);
 });

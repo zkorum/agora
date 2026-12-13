@@ -1,0 +1,68 @@
+<script lang="ts">
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import type { SurveyObservation } from "$logic/agora/survey-observations.js";
+  import Select from "$ui/shared/select.svelte";
+  import type { SelectItem } from "$ui/shared/view-types.js";
+
+  import SurveyQuestionResults from "./survey-question-results.svelte";
+
+  let {
+    groups,
+    group,
+    observations,
+    compact = false,
+    onselect,
+  }: {
+    groups: readonly SelectItem[];
+    group: SelectItem;
+    observations: {
+      project: readonly SurveyObservation[];
+      activity: readonly SurveyObservation[];
+    };
+    compact?: boolean;
+    onselect?: (value: string | undefined) => void;
+  } = $props();
+  const id = $props.id();
+  const { project, activity } = $derived(observations);
+</script>
+
+{#if !compact && onselect && groups.length > 1}
+  <Select
+    type="single"
+    variant="field"
+    dir={getTextDirection()}
+    label={m.polis_analysis_survey_filter()}
+    placeholder={m.polis_analysis_all_participants()}
+    items={groups}
+    value={group.value}
+    onValueChange={onselect}
+  />
+{/if}
+
+{#if project.length && activity.length}
+  <div class="grid min-w-0 gap-7">
+    {#each ["project", "activity"] as scope (scope)}
+      <section class="min-w-0" aria-labelledby={`${id}-${scope}`}>
+        <p id={`${id}-${scope}`} class="text-sm font-semibold text-ink-base">
+          {scope === "project"
+            ? m.participant_survey_project_questions()
+            : m.participant_survey_activity_questions()}
+        </p>
+        <SurveyQuestionResults
+          {compact}
+          results={scope === "project" ? project : activity}
+          scopeLabel={group.label}
+        />
+      </section>
+    {/each}
+  </div>
+{:else if project.length || activity.length}
+  <SurveyQuestionResults
+    {compact}
+    results={project.length ? project : activity}
+    scopeLabel={group.label}
+  />
+{:else}
+  <p>{m.polis_analysis_no_observations()}</p>
+{/if}

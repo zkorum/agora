@@ -1,6 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
-import type { PostgresTransaction } from "./db.js";
+import type { PostgresTransaction } from "./dbTypes.js";
 import {
     userTable,
     conversationTable,
@@ -280,7 +280,6 @@ export async function unlinkAccountSharedProvenance({
             .update(organizationTable)
             .set({
                 autoProvisionedForUserId: null,
-                retiredForAccountDeletionAt: null,
             })
             .where(
                 inArray(

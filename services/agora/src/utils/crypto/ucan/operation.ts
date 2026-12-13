@@ -1,9 +1,11 @@
 import * as ucans from "@ucans/ucans";
+import { getActivePinia } from "pinia";
 import { browserDeviceKeyPrefix } from "src/shared-app-api/ucan/browser-device";
 import {
   httpMethodToAbility,
   httpPathnameToResourcePointer,
 } from "src/shared-app-api/ucan/ucan";
+import { useAuthenticationStore } from "src/stores/authentication";
 import { processEnv } from "src/utils/processEnv";
 
 import {
@@ -129,12 +131,14 @@ interface BuildUcanForRequestProps {
 }
 
 interface BuildUcanProps extends Omit<BuildUcanForRequestProps, "keyAction"> {
+  expectedUserId: string | undefined;
   cryptoStore: Implementation;
   did: string;
   prefixedKey: string;
 }
 
 async function buildUcan({
+  expectedUserId,
   cryptoStore,
   did,
   prefixedKey,
@@ -142,7 +146,7 @@ async function buildUcan({
   method,
   lifetimeInSeconds = DEFAULT_UCAN_LIFETIME_SECONDS,
 }: BuildUcanProps): Promise<string> {
-  const u = await ucans.Builder.create()
+  const builder = ucans.Builder.create()
     .issuedBy({
       did: () => did,
       jwtAlg: await cryptoStore.keystore.getUcanAlgorithm(),
@@ -155,8 +159,10 @@ async function buildUcan({
     .claimCapability({
       with: httpPathnameToResourcePointer(pathname),
       can: httpMethodToAbility(method !== undefined ? method : "POST"),
-    })
-    .build();
+    });
+  const u = await (
+    expectedUserId ? builder.withFact({ expectedUserId }) : builder
+  ).build();
   const encodedUcan = ucans.encode(u);
   return encodedUcan;
 }
@@ -185,12 +191,23 @@ export async function buildUcanForRequestWithDid({
   didWrite: string;
   encodedUcan: string;
 }> {
+  const auth =
+    getActivePinia() &&
+    !pathname.endsWith("/auth/check-login-status") &&
+    !pathname.endsWith("/auth/guest/outcome") &&
+    keyAction !== "overwrite"
+      ? useAuthenticationStore()
+      : undefined;
+  // A signed-out registration starts with a replacement key. Never bind its
+  // verification request to the previous, expired device owner.
+  const expectedUserId = auth?.isGuestOrLoggedIn ? auth.userId : undefined;
   return await withWebCryptoStore(async (cryptoStore) => {
     const { did, prefixedKey } = await getDidForKeyAction({
       cryptoStore,
       keyAction,
     });
     const encodedUcan = await buildUcan({
+      expectedUserId,
       cryptoStore,
       did,
       prefixedKey,

@@ -16,12 +16,10 @@ CREATE TABLE "email" (
 	"user_id" uuid NOT NULL,
 	"is_deleted" boolean DEFAULT false NOT NULL,
 	"email_reachability" "email_reachability",
-	"reserved_for_recovery" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "email_user_id_id_unique" UNIQUE("user_id","id"),
-	CONSTRAINT "email_canonical_check" CHECK ("email" = lower(btrim("email"))),
-	CONSTRAINT "email_recovery_reservation_check" CHECK ((("reserved_for_recovery" = false) or ("is_deleted" = true)))
+	CONSTRAINT "email_canonical_check" CHECK ("email" = lower(btrim("email")))
 );
 
 CREATE TABLE "phone" (
@@ -33,11 +31,9 @@ CREATE TABLE "phone" (
 	"phone_hash" text NOT NULL,
 	"pepper_version" integer DEFAULT 0 NOT NULL,
 	"is_deleted" boolean DEFAULT false NOT NULL,
-	"reserved_for_recovery" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "check_two_digits" CHECK ("last_two_digits" BETWEEN 0 and 99),
-	CONSTRAINT "phone_recovery_reservation_check" CHECK ((("reserved_for_recovery" = false) or ("is_deleted" = true)))
+	CONSTRAINT "check_two_digits" CHECK ("last_two_digits" BETWEEN 0 and 99)
 );
 
 CREATE TABLE "user" (
@@ -52,7 +48,6 @@ CREATE TABLE "user" (
 	"deleted_at" timestamp(0),
 	"deletion_reason" text,
 	"deletion_requested_at" timestamp(3),
-	"recoverable_until" timestamp(3),
 	"purge_started_at" timestamp(3),
 	"auth_restricted_at" timestamp(0),
 	"auth_restriction_reason" text,
@@ -62,7 +57,7 @@ CREATE TABLE "user" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "user_contribution_revision_check" CHECK ("contribution_revision" >= 0),
-	CONSTRAINT "user_recovery_lifecycle_check" CHECK (((((((("deletion_requested_at" is null)) and (("recoverable_until" is null)))) or ((("is_deleted" = true) and (("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (("recoverable_until" is not null)) and ("recoverable_until" = "deletion_requested_at" + interval '15 days'))))) and (((("purge_started_at" is null)) or ("is_deleted" = true))))),
+	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
 	CONSTRAINT "user_auth_restriction_reason_check" CHECK (("auth_restricted_at" IS NULL) = ("auth_restriction_reason" IS NULL)),
 	CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge'))))))
 );
@@ -74,25 +69,25 @@ CREATE TABLE "zk_passport" (
 	"nullifier" text NOT NULL,
 	"sex" varchar(50) NOT NULL,
 	"is_deleted" boolean DEFAULT false NOT NULL,
-	"reserved_for_recovery" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
-	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "zk_passport_recovery_reservation_check" CHECK ((("reserved_for_recovery" = false) or ("is_deleted" = true)))
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL
 );
 
-CREATE UNIQUE INDEX "email_active_unique" ON "email" ("email") WHERE (("is_deleted" = false) or ("reserved_for_recovery" = true));
+CREATE UNIQUE INDEX "email_active_unique" ON "email" ("email") WHERE "is_deleted" = false;
 
 CREATE UNIQUE INDEX "email_active_primary_user_unique" ON "email" ("user_id") WHERE "type" = 'primary' AND "is_deleted" = false;
 
 CREATE INDEX "email_idx" ON "email" ("email");
 
-CREATE UNIQUE INDEX "phone_hash_active_unique" ON "phone" ("phone_hash") WHERE (("is_deleted" = false) or ("reserved_for_recovery" = true));
+CREATE UNIQUE INDEX "phone_hash_active_unique" ON "phone" ("phone_hash") WHERE "is_deleted" = false;
 
 CREATE INDEX "phone_hash_idx" ON "phone" ("phone_hash");
 
 CREATE INDEX "phone_user_idx" ON "phone" ("user_id");
 
-CREATE UNIQUE INDEX "zk_passport_nullifier_active_unique" ON "zk_passport" ("nullifier") WHERE (("is_deleted" = false) or ("reserved_for_recovery" = true));
+CREATE INDEX "user_account_deletion_deadline_idx" ON "user" ("deletion_requested_at","id") WHERE ("deletion_requested_at" is not null);
+
+CREATE UNIQUE INDEX "zk_passport_nullifier_active_unique" ON "zk_passport" ("nullifier") WHERE "is_deleted" = false;
 
 CREATE INDEX "zk_passport_nullifier_idx" ON "zk_passport" ("nullifier");
 

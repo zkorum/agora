@@ -1,4 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
+import { notAutoProvisioned } from "./organizationProvisioning.js";
 import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { checkFeatureAccess } from "@/shared-app-api/featureAccess.js";
@@ -98,7 +99,7 @@ export function createComparisonGitHubAccess({
                 and(
                     eq(conversationTable.slugId, conversationSlugId),
                     isNull(conversationTable.deletedAt),
-                    isNull(organizationTable.autoProvisionedForUserId),
+                    notAutoProvisioned(),
                     isNull(organizationTable.deletedAt),
                 ),
             );

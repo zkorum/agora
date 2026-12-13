@@ -3,7 +3,6 @@ import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { ProjectManagementPermissions } from "src/shared/organizationAccess";
 import { PROJECT_DOCUMENT_UPLOAD_FIELD_NAMES } from "src/shared/projectDocument";
 import type {
-  AdminProject,
   AdminProjectDocument,
   AdminProjectOption,
   CreateProjectFailureReason,
@@ -11,6 +10,7 @@ import type {
   DeleteProjectDocumentRequest,
   DeleteProjectRequest,
   GetProjectDetailsRequest,
+  GetProjectDetailsResponse,
   ListProjectDocumentsRequest,
   ListProjectDocumentsResponse,
   ProjectDocumentUploadMetadata,
@@ -129,7 +129,10 @@ export function useBackendAdministratorProjectApi() {
   async function getProjectDetails(
     request: GetProjectDetailsRequest
   ): Promise<
-    (AdminProject & { permissions: ProjectManagementPermissions }) | undefined
+    | (NonNullable<GetProjectDetailsResponse["project"]> & {
+        permissions: ProjectManagementPermissions;
+      })
+    | undefined
   > {
     try {
       const params = Dto.getProjectDetailsRequest.parse(request);
@@ -265,6 +268,10 @@ export function useBackendAdministratorProjectApi() {
         return data.projectSlug;
       }
 
+      if (data.reason === "project_conflict") {
+        showNotifyMessage(t("projectChanged"));
+        return undefined;
+      }
       showNotifyMessage(
         t(
           data.reason === "project_not_found"

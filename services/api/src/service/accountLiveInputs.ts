@@ -19,10 +19,6 @@ import {
 } from "./realtimeEventOutbox.js";
 import { refreshClosedQvLiveInputs } from "./qvLifecycle.js";
 
-type AccountLiveInputChange =
-    | { type: "hide"; hiddenAt: Date }
-    | { type: "restore" };
-
 interface ConversationSourceChanges {
     slugId: string;
     inputsChanged: boolean;
@@ -33,89 +29,60 @@ interface ConversationSourceChanges {
  * This boundary changes live visibility only, never numerical inputs or account links.
  * Comparison eligibility follows the locked account; QV additionally hides its root.
  */
-export async function applyAccountLiveInputChange({
+export async function excludeAccountFromLiveInputs({
     db,
     userId,
-    change,
+    hiddenAt,
 }: {
     db: PostgresTransaction;
     userId: string;
-    change: AccountLiveInputChange;
+    hiddenAt: Date;
 }): Promise<void> {
     await db
         .update(gatheringResponseTable)
         .set({
-            accountHiddenAt: change.type === "hide" ? change.hiddenAt : null,
+            accountHiddenAt: hiddenAt,
         })
         .where(
             and(
                 eq(gatheringResponseTable.authorId, userId),
                 eq(gatheringResponseTable.isSeed, false),
-                change.type === "restore"
-                    ? isNull(gatheringResponseTable.deletedAt)
-                    : undefined,
             ),
         );
     await setRetainedParticipantAccountHidden({
         db,
         userId,
-        isAccountHidden: change.type === "hide",
     });
-    if (change.type === "hide") {
-        await db
-            .update(opinionTable)
-            .set({
-                accountHiddenAt: change.hiddenAt,
-                accountHiddenContentRetained: true,
-            })
-            .where(
-                and(
-                    eq(opinionTable.authorId, userId),
-                    eq(opinionTable.isSeed, false),
-                    isNull(opinionTable.accountHiddenAt),
-                ),
-            );
-        await db
-            .update(rankingItemTable)
-            .set({
-                accountHiddenAt: change.hiddenAt,
-                accountHiddenContentRetained: true,
-            })
-            .where(
-                and(
-                    eq(rankingItemTable.authorId, userId),
-                    eq(rankingItemTable.isSeed, false),
-                    isNull(rankingItemTable.accountHiddenAt),
-                ),
-            );
-    } else {
-        await db
-            .update(opinionTable)
-            .set({ accountHiddenAt: null, accountHiddenContentRetained: false })
-            .where(
-                and(
-                    eq(opinionTable.authorId, userId),
-                    isNotNull(opinionTable.accountHiddenAt),
-                    isNull(opinionTable.deletedAt),
-                    isNotNull(opinionTable.currentContentId),
-                ),
-            );
-        await db
-            .update(rankingItemTable)
-            .set({ accountHiddenAt: null, accountHiddenContentRetained: false })
-            .where(
-                and(
-                    eq(rankingItemTable.authorId, userId),
-                    isNotNull(rankingItemTable.accountHiddenAt),
-                    isNull(rankingItemTable.deletedAt),
-                    isNotNull(rankingItemTable.currentContentId),
-                ),
-            );
-    }
+    await db
+        .update(opinionTable)
+        .set({
+            accountHiddenAt: hiddenAt,
+            accountHiddenContentRetained: true,
+        })
+        .where(
+            and(
+                eq(opinionTable.authorId, userId),
+                eq(opinionTable.isSeed, false),
+                isNull(opinionTable.accountHiddenAt),
+            ),
+        );
+    await db
+        .update(rankingItemTable)
+        .set({
+            accountHiddenAt: hiddenAt,
+            accountHiddenContentRetained: true,
+        })
+        .where(
+            and(
+                eq(rankingItemTable.authorId, userId),
+                eq(rankingItemTable.isSeed, false),
+                isNull(rankingItemTable.accountHiddenAt),
+            ),
+        );
     const qvBallotConversationIds = await setQvAccountHidden({
         db,
         userId,
-        hiddenAt: change.type === "hide" ? change.hiddenAt : null,
+        hiddenAt,
     });
     await refreshClosedQvLiveInputs({
         db,
@@ -184,12 +151,7 @@ export async function applyAccountLiveInputChange({
         };
         changes.opinions.push({
             opinionSlugId: opinion.slugId,
-            action:
-                change.type === "restore"
-                    ? "restore_account"
-                    : opinion.isSeed
-                      ? "unlink_author"
-                      : "hide_account",
+            action: opinion.isSeed ? "unlink_author" : "hide_account",
         });
         changes.inputsChanged ||=
             !opinion.isSeed && opinion.currentContentId !== null;

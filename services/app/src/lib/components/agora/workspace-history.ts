@@ -9,7 +9,6 @@ export function previousWorkspaceEntryMatches({
   fallback: boolean;
   distance?: number;
 }) {
-  if (window.history.length <= distance) return false;
   if (!("navigation" in window)) return fallback;
   const { navigation } = window;
   const current = navigation.currentEntry;

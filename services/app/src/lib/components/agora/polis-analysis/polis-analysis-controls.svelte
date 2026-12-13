@@ -82,7 +82,7 @@
 
 <div
   class="
-    grid min-w-0 items-start gap-2
+    grid min-w-0 flex-[1_1_24rem] items-start gap-2
     @min-[34rem]/report:grid-cols-[minmax(0,1fr)_auto]
   "
 >

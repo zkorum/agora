@@ -14,6 +14,7 @@ import type {
 } from "@/shared/types/dto.js";
 import type { SurveyConfig } from "@/shared/types/zod.js";
 import { toUnionUndefined } from "@/shared/shared.js";
+import { htmlToCountedText } from "@/shared/richText.js";
 import {
     buildContentBlockLanguageDetectionCorpus,
     buildSurveyLanguageDetectionCorpus,
@@ -33,15 +34,53 @@ import {
     getProjectCapabilitiesById,
     getProjectLanguageSettings,
 } from "./projectAccess.js";
-import {
-    getPremiumEntitlementSubjectForConversation,
-    getPremiumFeaturesInConversation,
-    getRestrictedPremiumFeatures,
-} from "./premiumEntitlement.js";
 import type { NormalizedUserRichText } from "./richText.js";
 import { getSurveyConfigForConversation } from "./survey.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import { prepareQvItemUpdate, type NormalizedQvItemUpdate } from "./qvItems.js";
+
+// Use the same selection for unlocked language detection and the authoritative
+// post-lock read. An absent intent is the legacy full-form contract.
+export function resolveConversationEditContent({
+    data,
+    submittedBody,
+    current,
+}: {
+    data: UpdateConversationRequest;
+    submittedBody: NormalizedUserRichText | undefined;
+    current: {
+        title: string;
+        body: string | null;
+        bodyPlainText: string | null;
+        languageSettingsSource: UpdateConversationRequest["languageSettingsSource"];
+        dynamicTranslationEnabled: boolean;
+    };
+}) {
+    const preserveBody = data.editIntent?.body === false;
+    const preserveLanguages = data.editIntent?.languages === false;
+    const title =
+        data.editIntent?.title === false
+            ? current.title
+            : data.conversationTitle;
+    const body = preserveBody
+        ? toUnionUndefined(current.body)
+        : submittedBody?.html;
+    return {
+        title,
+        body,
+        bodyPlainText: preserveBody
+            ? (current.bodyPlainText ?? htmlToCountedText(body ?? ""))
+            : (submittedBody?.plainText ?? ""),
+        contentChanged:
+            title !== current.title || body !== toUnionUndefined(current.body),
+        languageSettingsSource: preserveLanguages
+            ? current.languageSettingsSource
+            : data.languageSettingsSource,
+        overrideDynamicTranslationEnabled: preserveLanguages
+            ? current.dynamicTranslationEnabled
+            : data.multilingualSetting.dynamicTranslationEnabled,
+    };
+}
 
 export function buildConversationEditLanguageInput({
     title,
@@ -76,8 +115,7 @@ export async function prepareConversationEditLanguages({
     data,
     destinationProjectId,
     normalizedSeeds,
-    sanitizedBody,
-    bodyPlainText,
+    submittedBody,
     googleCloudCredentials,
     voteBuffer,
     qvItemUpdate,
@@ -87,8 +125,7 @@ export async function prepareConversationEditLanguages({
     data: UpdateConversationRequest;
     destinationProjectId: number | undefined;
     normalizedSeeds: readonly NormalizedUserRichText[];
-    sanitizedBody: string | undefined;
-    bodyPlainText: string;
+    submittedBody: NormalizedUserRichText | undefined;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     voteBuffer: VoteBuffer | undefined;
     qvItemUpdate: NormalizedQvItemUpdate | undefined;
@@ -109,7 +146,7 @@ export async function prepareConversationEditLanguages({
     if (googleCloudCredentials === undefined) return ready;
 
     // This is an unlocked writer-side preflight. The write transaction repeats
-    // authorization, premium policy, revision, moderation, and vote checks.
+    // authorization, revision, moderation, and vote checks.
     const source = (
         await db
             .select({
@@ -119,6 +156,9 @@ export async function prepareConversationEditLanguages({
                 conversationType: conversationTable.conversationType,
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
+                bodyPlainText: conversationContentTable.bodyPlainText,
+                languageSettingsSource:
+                    conversationTable.languageSettingsSource,
                 dynamicTranslationEnabled:
                     conversationTable.dynamicTranslationEnabled,
                 isImporting: conversationTable.isImporting,
@@ -189,27 +229,21 @@ export async function prepareConversationEditLanguages({
     )
         return { success: false, reason: "project_assignment_changed" };
 
+    const content = resolveConversationEditContent({
+        data,
+        submittedBody,
+        current: source,
+    });
     const dynamicTranslationRequested =
-        data.languageSettingsSource === "project_inherited"
+        content.languageSettingsSource === "project_inherited"
             ? (
                   await getProjectLanguageSettings({
                       db,
                       projectId: targetProjectId,
                   })
               ).dynamicTranslationEnabled
-            : data.multilingualSetting.dynamicTranslationEnabled;
+            : content.overrideDynamicTranslationEnabled;
     if (!dynamicTranslationRequested) return ready;
-    const subject = getPremiumEntitlementSubjectForConversation({
-        conversation: { projectId: targetProjectId, userId },
-    });
-    const restricted = await getRestrictedPremiumFeatures({
-        db,
-        subject,
-        features: ["dynamic_translation"],
-        mode: "creation",
-        now: new Date(),
-    });
-    if (restricted.length > 0) return ready;
 
     const changes = data.seedOpinionChanges ?? [];
     if (
@@ -249,33 +283,7 @@ export async function prepareConversationEditLanguages({
                 inputs.push({ text: change.content.document.contentPlainText });
         }
     }
-    const contentChanged =
-        data.conversationTitle !== source.title ||
-        sanitizedBody !== toUnionUndefined(source.body);
-    if (
-        !projectChanged &&
-        (contentChanged ||
-            normalizedSeeds.length > 0 ||
-            seedChanges.changes.length > 0 ||
-            qvItemUpdate !== undefined)
-    ) {
-        const features = await getPremiumFeaturesInConversation({
-            db,
-            conversation: {
-                conversationId: source.id,
-            },
-        });
-        const expired = await getRestrictedPremiumFeatures({
-            db,
-            subject,
-            features,
-            mode: "edit",
-            now: new Date(),
-        });
-        if (expired.length > 0)
-            return { success: false, reason: "premium_access_expired" };
-    }
-
+    const { contentChanged } = content;
     if (contentChanged || data.surveyConfig !== undefined) {
         const effectiveSurvey =
             data.surveyConfig === undefined
@@ -286,8 +294,8 @@ export async function prepareConversationEditLanguages({
                 : data.surveyConfig;
         inputs.push(
             buildConversationEditLanguageInput({
-                title: data.conversationTitle,
-                bodyPlainText,
+                title: content.title,
+                bodyPlainText: content.bodyPlainText,
                 surveyConfig: effectiveSurvey,
             }),
         );

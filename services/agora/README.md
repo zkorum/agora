@@ -1,4 +1,7 @@
-# Agora (@zkorum/agora-app)
+# Legacy Vue/Quasar application (`@zkorum/agora-app`)
+
+Use the [SvelteKit application](../app/README.md) for new frontend development.
+This service maintains the legacy client, including the published legal pages.
 
 ## Prepare the dependencies
 
@@ -173,9 +176,9 @@ For full documentation including variable descriptions and validation rules, see
 ## Start the app in development mode (hot-code reloading, error reporting, etc.)
 
 Start the app with:
-`pnpm dev` in the `services/agora` directory or running `make dev-app` at the root of this project.
+`pnpm dev` in `services/agora` or `make dev-legacy` at the repository root.
 
-`make dev-app` captures Quasar dev-server output in `.local/logs/latest/agora.log`. In dev mode, the frontend also forwards browser console calls, runtime errors, unhandled promise rejections, and route changes to `.local/logs/latest/agora-browser.jsonl` through the `devBrowserLogger` boot file. Use `logBrowserEvent` from `src/utils/devLogger.ts` for additional structured browser events while debugging.
+`make dev-legacy` captures Quasar dev-server output in `.local/logs/latest/agora.log`. In dev mode, the frontend also forwards browser console calls, runtime errors, unhandled promise rejections, and route changes to `.local/logs/latest/agora-browser.jsonl` through the `devBrowserLogger` boot file. Use `logBrowserEvent` from `src/utils/devLogger.ts` for additional structured browser events while debugging.
 
 Direct `pnpm dev` still works, but it does not create durable log files unless you wrap it with `scripts/dev-log-runner.mjs` from the repository root.
 
@@ -278,9 +281,7 @@ Generate the actual icons:
 
 ## License
 
-[MPL-2.0](./COPYING) - See [COPYING-README.md](../../COPYING-README.md) for details.
-
-This frontend is intended to become the basis of a cross-platform app, including distribution through Apple's App Store. It remains MPL-2.0 because [Apple's distribution terms](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) have historically conflicted with GPL-family restrictions on additional terms ([FSF analysis](https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement), [VLC precedent](https://www-test.videolan.org/news/2011-01-09-vlc-for-ios-removed-from-the-appstore/)); MPL keeps file-level copyleft while allowing compatible executable distribution ([Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)).
+[GPL-3.0-only](COPYING). See the [repository license guide](../../COPYING-README.md).
 
 ## Country Flags
 

@@ -1,6 +1,6 @@
 -- Staging source for an ordered data-only Flyway migration after the generated
 -- Stage 3 columns, with legacy writers drained. Flyway owns the transaction.
--- Unknown historical times are discovery time, never a new recovery request.
+-- Discovery time never establishes acceptance of an account deletion request.
 UPDATE "user" SET deleted_at = clock_timestamp()
 WHERE is_deleted AND deleted_at IS NULL;
 
@@ -19,7 +19,6 @@ WHERE source.author_id = account.id AND account.is_deleted
 UPDATE conversation child SET current_content_id = NULL, deleted_at = clock_timestamp()
 FROM project parent
 WHERE child.project_id = parent.id AND parent.deleted_at IS NOT NULL
-  AND parent.retired_for_account_deletion_at IS NULL
   AND child.deleted_at IS NULL;
 
 UPDATE opinion child SET current_content_id = NULL, deleted_at = clock_timestamp()
@@ -39,4 +38,4 @@ WHERE source.author_id = account.id AND account.deletion_reason = 'guest_merge'
 
 -- Active-parent rows with unexplained null content, and legacy inactive votes
 -- without merge provenance, remain unclassified and blocked from routine purge.
--- No recovery deadlines, checkpoint values, matrices or AI descriptions change.
+-- No acceptance timestamps, checkpoint values, matrices or AI descriptions change.

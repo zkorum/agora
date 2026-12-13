@@ -2,29 +2,66 @@ import type {
   SupportedDisplayLanguageCodes,
   SupportedSpokenLanguageCodes,
 } from "../../../../shared/src/languages.js";
-import { ApiRequestError, isUncertainWrite } from "./api-request-error.js";
+import { isUncertainWrite } from "./api-request-error.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1AccountGenerateUnusedRandomUsername,
-  postApiV1AccountIsUsernameInUse,
+  postApiV1AccountUsernameChange,
   postApiV1UserLanguagePreferencesGet,
   postApiV1UserLanguagePreferencesUpdate,
   postApiV1UserProfileGet,
-  postApiV1UserUsernameUpdate,
 } from "./generated/sdk.gen.js";
+import type { PostApiV1AccountUsernameChangeData } from "./generated/types.gen.js";
+import { readDeviceLoginStatus } from "./read-device-login-status.js";
+import { SessionChangedError } from "./session-changed-error.js";
+
+export async function changeSettingsUsername({
+  client,
+  signal,
+  body,
+}: {
+  client: Client;
+  signal: AbortSignal;
+  body: PostApiV1AccountUsernameChangeData["body"];
+}) {
+  try {
+    return (
+      await postApiV1AccountUsernameChange({
+        client,
+        signal,
+        body,
+        throwOnError: true,
+      })
+    ).data.outcome;
+  } catch (error) {
+    if (signal.aborted || !isUncertainWrite(error)) throw error;
+    return "unconfirmed";
+  }
+}
 
 export async function readProfileUsername({
   client,
   signal,
+  expectedUserId,
 }: {
   client: Client;
   signal: AbortSignal;
+  expectedUserId?: string;
 }) {
   const { data } = await postApiV1UserProfileGet({
     client,
     signal,
     throwOnError: true,
   });
+  if (expectedUserId !== undefined) {
+    const status = await readDeviceLoginStatus({ client, signal });
+    if (
+      !status.isRegistered ||
+      !status.isLoggedIn ||
+      status.userId !== expectedUserId
+    )
+      throw new SessionChangedError();
+  }
   return data.username;
 }
 
@@ -52,26 +89,6 @@ export function accountSetup({
     readLanguages,
     async suggestUsername() {
       return (await postApiV1AccountGenerateUnusedRandomUsername(options)).data;
-    },
-    async saveUsername(username: string): Promise<"saved" | "taken"> {
-      const body = { username };
-      try {
-        await postApiV1UserUsernameUpdate({ ...options, body });
-        return "saved";
-      } catch (error) {
-        if (isUncertainWrite(error) && (await readUsername()) === username)
-          return "saved";
-        // Validation and unavailability both return 400. Don't mislabel a
-        // validation error, and don't reissue the update after an ambiguous write.
-        if (
-          error instanceof ApiRequestError &&
-          error.failure.kind === "http" &&
-          error.failure.status === 400 &&
-          (await postApiV1AccountIsUsernameInUse({ ...options, body })).data
-        )
-          return "taken";
-        throw error;
-      }
     },
     async saveLanguages(spokenLanguages: SupportedSpokenLanguageCodes[]) {
       try {

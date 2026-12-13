@@ -1,2 +1,5 @@
-# Redirect feed requests to the main app
+# Keep published frames on this origin even after .app redirects back here.
+/feed/conversation/:id/embed  /conversation/:id/embed  301!
+/feed/conversation/:id/embed/*  /conversation/:id/embed/:splat  301!
+# Redirect remaining feed requests to the main app
 /feed/*  https://www.agoracitizen.app/:splat  301!

@@ -4,16 +4,53 @@
  * Prevents UCAN token replay attacks by tracking used token hashes.
  * Two modes:
  * - Valkey (production): Atomic SET NX with TTL — cross-instance protection
- * - In-memory (fallback): Map with periodic cleanup — single-instance only
- *
- * Same graceful degradation pattern as vote/import/export buffers.
+ * - In-memory (non-production only): single-instance fallback
  */
 
 import { createHash } from "node:crypto";
 import { TimeUnit } from "@valkey/valkey-glide";
 import type { Valkey } from "@/shared-backend/valkey.js";
 import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
-import type { ValkeyRef } from "./valkeyRef.js";
+import type { Environment } from "../app.js";
+
+// Keep a dependency outage distinct from an invalid or already-used proof.
+export class UcanReplayStoreUnavailable extends Error {}
+
+type ReplayStore = Pick<Valkey, "set">;
+
+interface UsedUcanEntry {
+    expiryUnix: number;
+    issuerDid: string;
+}
+
+function nowUnix(): number {
+    return Math.floor(Date.now() / 1000);
+}
+
+async function claimInValkey({
+    valkey,
+    ucanHash,
+    entry,
+}: {
+    valkey: ReplayStore;
+    ucanHash: string;
+    entry: UsedUcanEntry;
+}): Promise<"claimed" | "duplicate"> {
+    const key = `${VALKEY_QUEUE_KEYS.UCAN_USED_PREFIX}${ucanHash}`;
+    const ttl = Math.max(entry.expiryUnix - nowUnix(), 1);
+    try {
+        const result = await valkey.set(key, entry.issuerDid, {
+            conditionalSet: "onlyIfDoesNotExist",
+            expiry: { type: TimeUnit.Seconds, count: ttl },
+        });
+        if (result === "OK") return "claimed";
+        if (result === null) return "duplicate";
+    } catch (cause) {
+        // A timeout can mean the write committed. Never retry locally.
+        throw new UcanReplayStoreUnavailable("Replay check failed", { cause });
+    }
+    throw new UcanReplayStoreUnavailable("Unexpected replay response");
+}
 
 export interface UcanReplayGuard {
     /**
@@ -25,140 +62,69 @@ export interface UcanReplayGuard {
         expiryUnix: number;
         issuerDid: string;
     }) => Promise<boolean>;
-    syncToValkey: (params: { valkey: Valkey }) => Promise<number>;
+    syncToValkey: (params: { valkey: ReplayStore }) => Promise<number>;
     shutdown: () => void;
 }
 
 interface CreateUcanReplayGuardParams {
-    valkeyRef: ValkeyRef;
+    environment: Environment;
+    valkeyRef: { readonly current: ReplayStore | undefined };
 }
 
 export function createUcanReplayGuard({
+    environment,
     valkeyRef,
 }: CreateUcanReplayGuardParams): UcanReplayGuard {
-    interface UsedUcanEntry {
-        expiryUnix: number;
-        issuerDid: string;
-    }
+    const usedHashes =
+        environment === "production"
+            ? undefined
+            : new Map<string, UsedUcanEntry>();
 
-    // In-memory store — used as fallback when Valkey is not configured.
-    // Map<sha256hex, { expiryUnix, issuerDid }>
-    const usedHashes = new Map<string, UsedUcanEntry>();
-    const getNowUnix = (): number => Math.floor(Date.now() / 1000);
-    const getTrackedExpiryUnix = (expiryUnix: number): number => expiryUnix + 5;
-    const getTtlSeconds = ({
-        expiryUnix,
-        nowUnix,
-    }: {
-        expiryUnix: number;
-        nowUnix: number;
-    }): number => Math.max(expiryUnix - nowUnix, 1);
-    const getTrackedEntry = ({
-        ucanHash,
-        nowUnix,
-    }: {
-        ucanHash: string;
-        nowUnix: number;
-    }): UsedUcanEntry | undefined => {
-        const trackedEntry = usedHashes.get(ucanHash);
-        if (trackedEntry === undefined) {
-            return undefined;
-        }
-
-        if (trackedEntry.expiryUnix <= nowUnix) {
-            usedHashes.delete(ucanHash);
-            return undefined;
-        }
-
-        return trackedEntry;
-    };
-
-    // Always keep the cleanup loop running so the in-memory fallback stays bounded,
-    // even if Valkey becomes available after startup or temporarily unavailable later.
-    let cleanupInterval: ReturnType<typeof setInterval> | undefined =
-        setInterval(() => {
-            const nowUnix = getNowUnix();
+    let cleanupInterval: ReturnType<typeof setInterval> | undefined;
+    if (usedHashes) {
+        cleanupInterval = setInterval(() => {
+            const now = nowUnix();
             for (const [hash, entry] of usedHashes) {
-                if (entry.expiryUnix <= nowUnix) {
+                if (entry.expiryUnix <= now) {
                     usedHashes.delete(hash);
                 }
             }
         }, 10_000);
-    cleanupInterval.unref();
+        cleanupInterval.unref();
+    }
 
-    const checkAndMark = async ({
+    const checkAndMark: UcanReplayGuard["checkAndMark"] = async ({
         encodedUcan,
         expiryUnix,
         issuerDid,
-    }: {
-        encodedUcan: string;
-        expiryUnix: number;
-        issuerDid: string;
-    }): Promise<boolean> => {
+    }) => {
         const valkey = valkeyRef.current;
-
-        // SHA-256 of the raw JWT string. UCANs use deterministic base64url encoding
-        // so the same token always produces the same hash. The 64-char hex digest
-        // makes the Valkey key well-formed with no injection risk.
         const ucanHash = createHash("sha256").update(encodedUcan).digest("hex");
-        const nowUnix = getNowUnix();
+        const previous = usedHashes?.get(ucanHash);
+        if (previous && previous.expiryUnix > nowUnix()) return true;
 
-        if (getTrackedEntry({ ucanHash, nowUnix }) !== undefined) {
-            return true;
+        // Cover small clock differences between API instances.
+        const entry = { expiryUnix: expiryUnix + 5, issuerDid };
+        if (valkey) {
+            const result = await claimInValkey({ valkey, ucanHash, entry });
+            return result === "duplicate";
         }
-
-        if (valkey !== undefined) {
-            // Valkey path: atomic SET NX with TTL (cross-instance protection)
-            const ucanKey = `${VALKEY_QUEUE_KEYS.UCAN_USED_PREFIX}${ucanHash}`;
-            const ttlSeconds = getTtlSeconds({
-                expiryUnix: getTrackedExpiryUnix(expiryUnix),
-                nowUnix,
-            });
-
-            // Atomic check-and-set: returns null if key already exists (replay).
-            // Value is the issuer DID — useful for debugging replay attacks in logs.
-            const setResult = await valkey.set(ucanKey, issuerDid, {
-                conditionalSet: "onlyIfDoesNotExist",
-                expiry: { type: TimeUnit.Seconds, count: ttlSeconds },
-            });
-
-            return setResult === null; // null = key existed = replay
+        if (!usedHashes) {
+            throw new UcanReplayStoreUnavailable("Replay store unavailable");
         }
-
-        // In-memory fallback: single-instance replay protection only
-        usedHashes.set(ucanHash, {
-            expiryUnix: getTrackedExpiryUnix(expiryUnix),
-            issuerDid,
-        });
-        return false; // not a replay
+        usedHashes.set(ucanHash, entry);
+        return false;
     };
 
-    const syncToValkey = async ({
-        valkey,
-    }: {
-        valkey: Valkey;
-    }): Promise<number> => {
-        const nowUnix = getNowUnix();
+    const syncToValkey: UcanReplayGuard["syncToValkey"] = async ({ valkey }) => {
+        if (!usedHashes) return 0;
         let syncedCount = 0;
 
+        // The caller only switches stores after the whole sync succeeds.
+        // Leave local markers to expire so a partial sync cannot reopen them.
         for (const [ucanHash, entry] of usedHashes) {
-            if (entry.expiryUnix <= nowUnix) {
-                usedHashes.delete(ucanHash);
-                continue;
-            }
-
-            const ucanKey = `${VALKEY_QUEUE_KEYS.UCAN_USED_PREFIX}${ucanHash}`;
-            await valkey.set(ucanKey, entry.issuerDid, {
-                conditionalSet: "onlyIfDoesNotExist",
-                expiry: {
-                    type: TimeUnit.Seconds,
-                    count: getTtlSeconds({
-                        expiryUnix: entry.expiryUnix,
-                        nowUnix,
-                    }),
-                },
-            });
-            usedHashes.delete(ucanHash);
+            if (entry.expiryUnix <= nowUnix()) continue;
+            await claimInValkey({ valkey, ucanHash, entry });
             syncedCount += 1;
         }
 
@@ -170,7 +136,7 @@ export function createUcanReplayGuard({
             clearInterval(cleanupInterval);
             cleanupInterval = undefined;
         }
-        usedHashes.clear();
+        usedHashes?.clear();
     };
 
     return { checkAndMark, syncToValkey, shutdown };

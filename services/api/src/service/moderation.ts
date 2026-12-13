@@ -3,7 +3,9 @@ import {
     opinionModerationTable,
     conversationModerationTable,
     conversationTable,
+    userTable,
 } from "@/shared-backend/schema.js";
+import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
@@ -14,7 +16,7 @@ import type {
     ConversationModerationProperties,
     ModerationReason,
 } from "@/shared/types/zod.js";
-import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, notExists, or } from "drizzle-orm";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import { httpErrors } from "@fastify/sensible";
@@ -23,6 +25,8 @@ import { cancelPendingOpinionTranslationWorkForOpinion } from "@/shared-backend/
 import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
 import { hasProjectCapability } from "./projectAccess.js";
 import { siteModeratorViewerCondition } from "./moderationVisibility.js";
+import { recordLocalAction } from "./abuseReport/facilitatorReview.js";
+import { notifyContributionDecision } from "./contributionDecision.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 
 interface ModerateByPostSlugIdProps {
@@ -90,6 +94,7 @@ interface ModerateByCommentSlugIdProps {
     moderationReason: ModerationReason;
     moderationExplanation: string;
     userId: string;
+    managementConversationSlugId?: string;
 }
 
 async function requireOpinionModerationAccess({
@@ -97,11 +102,13 @@ async function requireOpinionModerationAccess({
     commentSlugId,
     userId,
     lock,
+    managementConversationSlugId,
 }: {
     db: PostgresJsDatabase;
     commentSlugId: string;
     userId: string;
     lock: boolean;
+    managementConversationSlugId?: string;
 }) {
     const query = db
         .select({
@@ -109,24 +116,63 @@ async function requireOpinionModerationAccess({
             projectId: conversationTable.projectId,
             isSiteModerator: siteModeratorViewerCondition({ db, userId }),
             opinionId: opinionTable.id,
+            authorId: opinionTable.authorId,
+            contentId: opinionTable.currentContentId,
+            isSeed: opinionTable.isSeed,
         })
         .from(conversationTable)
         .innerJoin(
             opinionTable,
             eq(opinionTable.conversationId, conversationTable.id),
         )
+        .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
         .where(
             and(
                 eq(opinionTable.slugId, commentSlugId),
                 isNotNull(opinionTable.currentContentId),
                 readableAnalysisConversationCondition(db),
+                managementConversationSlugId === undefined
+                    ? undefined
+                    : and(
+                          eq(
+                              conversationTable.slugId,
+                              managementConversationSlugId,
+                          ),
+                          eq(conversationTable.conversationType, "polis"),
+                          currentOpinionSourceCondition(),
+                          notExists(
+                              db
+                                  .select({ id: opinionModerationTable.id })
+                                  .from(opinionModerationTable)
+                                  .where(
+                                      and(
+                                          eq(
+                                              opinionModerationTable.opinionId,
+                                              opinionTable.id,
+                                          ),
+                                          eq(
+                                              opinionModerationTable.moderationAction,
+                                              "hide",
+                                          ),
+                                          isNull(
+                                              opinionModerationTable.deletedAt,
+                                          ),
+                                      ),
+                                  ),
+                          ),
+                      ),
             ),
         );
     const scopes = await (lock
         ? query.for("no key update", { of: conversationTable })
         : query);
-    const scope = scopes.at(0);
-    if (scope === undefined) throw httpErrors.notFound("Statement not found");
+    const row = scopes.at(0);
+    if (row === undefined) throw httpErrors.notFound("Statement not found");
+    const scope = {
+        ...row,
+        isSiteModerator:
+            managementConversationSlugId === undefined && row.isSiteModerator,
+    };
     if (
         !scope.isSiteModerator &&
         !(await hasProjectCapability({
@@ -135,10 +181,19 @@ async function requireOpinionModerationAccess({
             projectId: scope.projectId,
             capability: "conversation_moderate",
         }))
-    )
+    ) {
+        if (managementConversationSlugId !== undefined)
+            throw httpErrors.forbidden("Missing moderation capability");
         throw httpErrors.unauthorized(
             "User is not authorized to moderate this conversation",
         );
+    }
+    if (lock && !scope.isSiteModerator) {
+        if (row.isSeed)
+            throw httpErrors.conflict("Seed statements cannot be moved");
+        if (row.authorId === userId)
+            throw httpErrors.conflict("Cannot moderate your own statement");
+    }
     return scope;
 }
 
@@ -149,15 +204,23 @@ export async function moderateByCommentSlugId({
     userId,
     moderationExplanation,
     moderationAction,
+    managementConversationSlugId,
 }: ModerateByCommentSlugIdProps) {
     await getPrimaryDatabase(db).transaction(async (tx) => {
-        const { opinionId, conversationId, isSiteModerator } =
-            await requireOpinionModerationAccess({
-                db: tx,
-                commentSlugId,
-                userId,
-                lock: true,
-            });
+        const {
+            opinionId,
+            conversationId,
+            isSiteModerator,
+            authorId,
+            contentId,
+            isSeed,
+        } = await requireOpinionModerationAccess({
+            db: tx,
+            commentSlugId,
+            userId,
+            lock: true,
+            managementConversationSlugId,
+        });
         if (moderationAction === "hide" && !isSiteModerator)
             throw httpErrors.forbidden(
                 "Only site moderators can hide opinions",
@@ -166,6 +229,7 @@ export async function moderateByCommentSlugId({
         const moderationRows = await tx
             .select({
                 id: opinionModerationTable.id,
+                siteDecision: opinionModerationTable.siteDecision,
                 moderationAction: opinionModerationTable.moderationAction,
             })
             .from(opinionModerationTable)
@@ -179,8 +243,11 @@ export async function moderateByCommentSlugId({
 
         const existingModeration = moderationRows.at(0);
         if (existingModeration !== undefined) {
+            if (managementConversationSlugId !== undefined)
+                throw httpErrors.conflict("Statement moderation changed");
             if (
-                existingModeration.moderationAction === "hide" &&
+                (existingModeration.moderationAction === "hide" ||
+                    existingModeration.siteDecision !== false) &&
                 !isSiteModerator
             ) {
                 throw httpErrors.forbidden(
@@ -192,6 +259,7 @@ export async function moderateByCommentSlugId({
             await tx
                 .update(opinionModerationTable)
                 .set({
+                    siteDecision: isSiteModerator,
                     authorId: userId,
                     moderationAction: moderationAction,
                     moderationReason: moderationReason,
@@ -202,6 +270,7 @@ export async function moderateByCommentSlugId({
         } else {
             // New moderation - insert record
             await tx.insert(opinionModerationTable).values({
+                siteDecision: isSiteModerator,
                 opinionId: opinionId,
                 authorId: userId,
                 moderationAction: moderationAction,
@@ -210,7 +279,29 @@ export async function moderateByCommentSlugId({
             });
         }
 
+        if (!isSiteModerator)
+            await recordLocalAction({
+                tx,
+                table: opinionTable,
+                id: opinionId,
+                userId,
+                action: moderationAction,
+            });
         if (existingModeration?.moderationAction !== moderationAction) {
+            if (
+                moderationAction === "move" &&
+                !existingModeration &&
+                !isSeed &&
+                authorId &&
+                contentId
+            )
+                await notifyContributionDecision({
+                    tx,
+                    authorId,
+                    contentId,
+                    content: "opinionContentId",
+                    decision: "moved",
+                });
             // A cached statement or moderation-history entry can change
             // visibility before either Closing or Live finishes recalculating.
             await queueSourceInvalidationEvent(tx);
@@ -288,12 +379,14 @@ interface FetchModerationReportByCommentSlugIdProps {
     userId: string;
     commentSlugId: string;
     db: PostgresJsDatabase;
+    managementConversationSlugId?: string;
 }
 
 export async function fetchModerationReportByCommentSlugId({
     db,
     commentSlugId,
     userId,
+    managementConversationSlugId,
 }: FetchModerationReportByCommentSlugIdProps): Promise<OpinionModerationProperties> {
     const primary = getPrimaryDatabase(db);
     await requireOpinionModerationAccess({
@@ -301,6 +394,7 @@ export async function fetchModerationReportByCommentSlugId({
         commentSlugId,
         userId,
         lock: false,
+        managementConversationSlugId,
     });
     const moderationTableResponse = await primary
         .select({
@@ -326,7 +420,9 @@ export async function fetchModerationReportByCommentSlugId({
                 readableAnalysisConversationCondition(primary),
                 or(
                     eq(opinionModerationTable.moderationAction, "move"),
-                    siteModeratorViewerCondition({ db: primary, userId }),
+                    managementConversationSlugId === undefined
+                        ? siteModeratorViewerCondition({ db: primary, userId })
+                        : undefined,
                 ),
                 isNull(opinionModerationTable.deletedAt),
             ),
@@ -386,24 +482,34 @@ interface WithdrawModerationReportByCommentSlugIdProps {
     commentSlugId: string;
     db: PostgresJsDatabase;
     userId: string;
+    managementConversationSlugId?: string;
 }
 
 export async function withdrawModerationReportByCommentSlugId({
     db,
     commentSlugId,
     userId,
+    managementConversationSlugId,
 }: WithdrawModerationReportByCommentSlugIdProps) {
     await getPrimaryDatabase(db).transaction(async (tx) => {
-        const { opinionId, conversationId, isSiteModerator } =
-            await requireOpinionModerationAccess({
-                db: tx,
-                commentSlugId,
-                userId,
-                lock: true,
-            });
+        const {
+            opinionId,
+            conversationId,
+            isSiteModerator,
+            authorId,
+            contentId,
+            isSeed,
+        } = await requireOpinionModerationAccess({
+            db: tx,
+            commentSlugId,
+            userId,
+            lock: true,
+            managementConversationSlugId,
+        });
         const moderationRows = await tx
             .select({
                 id: opinionModerationTable.id,
+                siteDecision: opinionModerationTable.siteDecision,
                 moderationAction: opinionModerationTable.moderationAction,
             })
             .from(opinionModerationTable)
@@ -423,11 +529,23 @@ export async function withdrawModerationReportByCommentSlugId({
         }
 
         const moderation = moderationRows[0];
-        if (moderation.moderationAction === "hide" && !isSiteModerator) {
+        if (
+            (moderation.moderationAction === "hide" ||
+                moderation.siteDecision !== false) &&
+            !isSiteModerator
+        ) {
             throw httpErrors.forbidden(
                 "Only site moderators can withdraw hidden opinions",
             );
         }
+        if (!isSiteModerator)
+            await recordLocalAction({
+                tx,
+                table: opinionTable,
+                id: opinionId,
+                userId,
+                action: "restore",
+            });
 
         const moderationCommentsTableResponse = await tx
             .update(opinionModerationTable)
@@ -447,6 +565,19 @@ export async function withdrawModerationReportByCommentSlugId({
             );
         }
 
+        if (
+            moderation.moderationAction === "move" &&
+            !isSeed &&
+            authorId &&
+            contentId
+        )
+            await notifyContributionDecision({
+                tx,
+                authorId,
+                contentId,
+                content: "opinionContentId",
+                decision: "restored",
+            });
         await queueSourceInvalidationEvent(tx);
         // Reconcile counters (automatically enqueues math update)
         // Removing moderation affects opinionCount, voteCount, and participantCount

@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import type {
   ApiV1RankingBwsItemsLifecycleUpdatePostRequest,
   ApiV1RankingBwsResultsPostRequest,
@@ -37,6 +38,7 @@ export function useComparisonApi() {
   }
 
   type SaveComparisonResponseApi =
+    | { status: "conflict" }
     | AxiosSuccessResponse<ComparisonSaveResponse>
     | AxiosErrorResponse;
 
@@ -67,6 +69,8 @@ export function useComparisonApi() {
         data: Dto.comparisonSaveResponse.parse(response.data),
       };
     } catch (e) {
+      if (isAxiosError(e) && e.response?.status === 409)
+        return { status: "conflict" };
       return createAxiosErrorResponse(e);
     }
   }

@@ -30,10 +30,6 @@ from agora_analysis_worker_shared.description_translation import (
     merge_translation_results,
     translation_result,
 )
-from agora_analysis_worker_shared.simulation_providers import (
-    generate_simulated_description_translations,
-    generate_simulated_label_summaries,
-)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -77,6 +73,7 @@ def build_description_generator(
     secondary_detector: LanguageDetectorFunction | None,
 ) -> DescriptionGenerator | None:
     if settings.ai_description_simulation_enabled:
+        from agora_analysis_worker_shared._development import generate_simulated_label_summaries
 
         def simulate(conversation: ConversationDescriptionInput) -> DescriptionGenerationResult:
             return generate_english_descriptions(
@@ -167,6 +164,9 @@ def build_description_language_detector(settings: Settings) -> LanguageDetectorF
 
 def build_description_translator(settings: Settings) -> DescriptionTranslatorBundle | None:
     if settings.description_translation_simulation_enabled:
+        from agora_analysis_worker_shared._development import (
+            generate_simulated_description_translations,
+        )
 
         def simulate(
             *, descriptions: list[DescriptionForTranslation], target_language_codes: list[str]

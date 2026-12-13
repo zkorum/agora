@@ -9,11 +9,7 @@ import {
     validateRichTextInput,
 } from "@/shared/richText.js";
 import { Dto } from "@/shared/types/dto.js";
-import {
-    zodSurveyAnswerDraft,
-    zodSurveyConfig,
-    zodSurveyConfigInput,
-} from "@/shared/types/zod.js";
+import { zodSurveyConfig, zodSurveyConfigInput } from "@/shared/types/zod.js";
 import { normalizeUserRichTextInput } from "./richText.js";
 
 describe("rich-text normalization", () => {
@@ -399,7 +395,9 @@ describe("rich-text normalization", () => {
         };
 
         expect(zodSurveyConfig.safeParse(legacyConfig).success).toBe(false);
-        expect(zodSurveyConfigInput.safeParse(legacyConfig).success).toBe(false);
+        expect(zodSurveyConfigInput.safeParse(legacyConfig).success).toBe(
+            false,
+        );
     });
 
     it("reads a saved draft with the retired survey flag without changing its questions", () => {

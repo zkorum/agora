@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { Script } from "@valkey/valkey-glide";
 import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
 import {
     afterAll,
     beforeAll,
@@ -19,14 +19,24 @@ import {
     fetchProjectPageActivities,
     fetchConversationProjectContext,
 } from "../src/service/projectPage.js";
+import { requestParticipantTranslation } from "../src/service/participantTranslation.js";
+import {
+    requestContentTranslation,
+    withReaderAdmission,
+} from "../src/service/contentTranslation.js";
+import { ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT } from "../src/shared-backend/contentTranslationQueue.js";
+import { projectTranslationRevision } from "../src/service/readingTranslation.js";
 import {
     comparisonAnalysisCloseTable,
+    contentTranslationWorkTable,
     conversationAnalysisCloseTable,
     conversationContentTable,
     conversationContentTranslationTable,
     conversationTable,
     conversationTranslationTargetLanguageTable,
     conversationViewSnapshotTable,
+    organizationHandleTable,
+    organizationLocalizationTable,
     organizationTable,
     projectOrganizationAttributionTable,
     projectContactTable,
@@ -34,6 +44,7 @@ import {
     projectTable,
     projectContentTable,
     projectContentTranslationTable,
+    projectPublicSlugTable,
     projectTranslationTargetLanguageTable,
     rankingConversationConfigTable,
     rankingConversationStatsSnapshotTable,
@@ -47,11 +58,12 @@ import {
 import { fetchConversationDisplayCountsByConversationId } from "../src/service/conversationDisplayCounts.js";
 import { isProjectIndexable } from "../src/service/conversationIndexing.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
+import { fetchPublicExplorePage } from "../src/service/exploreProjectPages.js";
 import {
-    fetchExploreOrganization,
-    fetchExploreOrganizations,
-    searchExploreDirectory,
-} from "../src/service/exploreDirectory.js";
+    organizationDirectory,
+    organizationProfile,
+} from "../src/service/organizationHandles.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -61,44 +73,30 @@ vi.mock("../src/app.js", () => ({
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 describe("project published participation counts", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
+        ({ client } = await pg.start());
         db = drizzle({ client });
         // Intentionally no vote, participant, or survey tables: project reads
         // must depend only on the same persisted counters as conversation pages.
         await db.execute(sql.raw(readDbFixtureSql("project-page-counts.sql")));
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await db.execute(sql`TRUNCATE project_contact, project_external_organization, project_organization_attribution,
-            organization, conversation, conversation_view_snapshot,
+            organization, organization_handle, organization_localization, project_public_slug,
+            conversation, conversation_view_snapshot,
             ranking_conversation_config, ranking_conversation_stats_snapshot,
             comparison_analysis_close, conversation_analysis_close, project,
             project_content, project_content_translation,
             project_translation_target_language, conversation_content,
-            conversation_content_translation, conversation_translation_target_language
+            conversation_content_translation, conversation_translation_target_language,
+            content_translation_work
             RESTART IDENTITY CASCADE`);
         const projects = await db
             .insert(projectTable)
@@ -179,14 +177,38 @@ describe("project published participation counts", () => {
         return row.id;
     }
 
-    it("lists each publicly credited project once and keeps unlisted projects and activities out of discovery", async () => {
+    const settings = {
+        displayLanguage: "en",
+        baseImageServiceUrl: "https://images.example.org/",
+        mediaOrigin: "https://api.example.org",
+    } as const;
+
+    async function searchProjects(query: string) {
+        const page = await fetchPublicExplorePage({
+            db,
+            settings,
+            request: { kind: "search", query },
+        });
+        return page.projects;
+    }
+
+    it("counts a listed project once across multiple credits and only counts discoverable activities", async () => {
         await db.insert(organizationTable).values({
-            slug: "council",
+            slug: "legacy-council",
             displayName: "Council",
             defaultLanguageCode: "en",
-            directoryVisibility: "listed",
+            directoryVisibility: "unlisted",
             isFullImagePath: false,
         });
+        await db.insert(organizationHandleTable).values({
+            organizationId: 1,
+            handle: "council",
+            isCurrent: true,
+        });
+        await db.insert(projectPublicSlugTable).values([
+            { projectId: 1, slug: "public-project", isCurrent: true },
+            { projectId: 2, slug: "hidden-project", isCurrent: true },
+        ]);
         await db.insert(projectOrganizationAttributionTable).values([
             { projectId: 1, organizationId: 1, role: "project_owner" },
             { projectId: 1, organizationId: 1, role: "partner" },
@@ -198,52 +220,42 @@ describe("project published participation counts", () => {
             .where(eq(projectTable.id, 2));
         await addConversation({ slugId: "1" });
         await addConversation({ slugId: "2", isIndexed: false });
-        const context = {
-            db,
-            displayLanguage: "en",
-            baseImageServiceUrl: "https://example.org",
-        } as const;
-        const page = await fetchExploreOrganization({
-            ...context,
-            organizationSlug: "council",
+        const reader = { db, ...settings };
+        const page = await organizationProfile({
+            reader,
+            organizationHandle: "council",
         });
-        expect(page?.organization.projectCount).toBe(1);
-        expect(page?.projects).toMatchObject([
+        expect(page).toMatchObject({
+            found: true,
+            profile: { projectCount: 1 },
+            projects: [{ publicSlug: "public-project" }],
+        });
+        expect(await searchProjects("council")).toMatchObject([
             {
-                projectSlug: "test-project",
+                publicSlug: "public-project",
                 conversationCount: 1,
                 credits: [
-                    { organizationSlug: "council", role: "project_owner" },
-                    { organizationSlug: "council", role: "partner" },
+                    { organizationHandle: "council", role: "project_owner" },
+                    { organizationHandle: "council", role: "partner" },
                 ],
             },
         ]);
-        const results = await searchExploreDirectory({
-            ...context,
-            query: "council",
-            tab: "all",
-        });
-        expect(results.projects).toEqual(page?.projects);
         await db
             .update(organizationTable)
-            .set({ directoryVisibility: "unlisted" })
+            .set({ deletedAt: new Date() })
             .where(eq(organizationTable.id, 1));
-        expect(
-            await fetchExploreOrganization({
-                ...context,
-                organizationSlug: "council",
-            }),
-        ).toBeUndefined();
-        const hidden = await searchExploreDirectory({
-            ...context,
-            query: "council",
-            tab: "all",
-        });
-        expect(hidden.projects).toEqual([]);
-        expect(hidden.organizations).toEqual([]);
+        expect(await searchProjects("council")).toEqual([]);
+        expect((await organizationDirectory({ reader })).organizations).toEqual(
+            [],
+        );
     });
 
     it("searches only the displayed project description, including an intentionally empty translation", async () => {
+        await db.insert(projectPublicSlugTable).values({
+            projectId: 1,
+            slug: "public-project",
+            isCurrent: true,
+        });
         await db
             .update(projectContentTable)
             .set({
@@ -251,66 +263,74 @@ describe("project published participation counts", () => {
                 bodyPlainText: "Community garden",
             })
             .where(eq(projectContentTable.id, 1));
+        expect(await searchProjects("garden")).toMatchObject([
+            { publicSlug: "public-project", description: "Community garden" },
+        ]);
         await db.insert(projectContentTranslationTable).values({
             projectContentId: 1,
             displayLanguageCode: "en",
             sourceKind: "manual",
             translatedTitle: "Neighbourhood meeting",
         });
-        const context = {
-            db,
-            displayLanguage: "en",
-            baseImageServiceUrl: "https://example.org/",
-            tab: "projects",
-        } as const;
-        const byTitle = await searchExploreDirectory({
-            ...context,
-            query: "neighbourhood",
-        });
-        expect(
-            byTitle.projects.map(({ projectSlug, description }) => ({
-                projectSlug,
-                description,
-            })),
-        ).toEqual([{ projectSlug: "test-project", description: undefined }]);
-        expect(
-            (await searchExploreDirectory({ ...context, query: "garden" }))
-                .projects,
-        ).toEqual([]);
+        expect(await searchProjects("neighbourhood")).toMatchObject([
+            { publicSlug: "public-project", description: undefined },
+        ]);
+        expect(await searchProjects("garden")).toEqual([]);
     });
 
-    it("continues the organizations list in the same localized alphabetical order as its first page", async () => {
-        const names = [
-            { slug: "ecole", displayName: "École" },
-            ...Array.from({ length: 24 }, (_, i) => ({
-                slug: `zebra-${String(i).padStart(2, "0")}`,
-                displayName: "Zèbre",
-            })),
-        ];
+    it("only discovers projects with a current public address while they are listed", async () => {
+        await db.insert(projectPublicSlugTable).values([
+            { projectId: 1, slug: "old-public-address", isCurrent: false },
+            { projectId: 1, slug: "actual-public-address", isCurrent: true },
+            { projectId: 2, slug: "only-a-former-address", isCurrent: false },
+        ]);
+        expect(await searchProjects("Test project")).toMatchObject([
+            { publicSlug: "actual-public-address" },
+        ]);
+        await db
+            .update(projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(projectTable.id, 1));
+        expect(await searchProjects("Test project")).toEqual([]);
+    });
+
+    it("pages organizations by handle even when localized names sort differently", async () => {
+        const handles = Array.from(
+            { length: 25 },
+            (_, i) => `group-${String(i).padStart(2, "0")}`,
+        );
         await db.insert(organizationTable).values(
-            names.map<typeof organizationTable.$inferInsert>((name) => ({
-                ...name,
-                defaultLanguageCode: "fr",
+            handles.map<typeof organizationTable.$inferInsert>((_, i) => ({
+                slug: `legacy-${i}`,
+                displayName: "Zebra",
+                defaultLanguageCode: "en",
                 directoryVisibility: "listed",
                 isFullImagePath: false,
             })),
         );
-        const context = {
-            db,
-            displayLanguage: "fr",
-            baseImageServiceUrl: "https://example.org/",
-        } as const;
-        const first = await fetchExploreOrganizations(context);
-        expect(first.organizations[0]?.organizationSlug).toBe("ecole");
-        expect(first.nextCursor).toBeDefined();
-        const last = await fetchExploreOrganizations({
-            ...context,
-            cursor: first.nextCursor,
+        await db.insert(organizationHandleTable).values(
+            handles.map((handle, i) => ({
+                organizationId: handles.length - i,
+                handle,
+                isCurrent: true,
+            })),
+        );
+        await db.insert(organizationLocalizationTable).values({
+            organizationId: 1,
+            languageCode: "fr",
+            displayName: "École",
+            description: "École locale",
         });
-        expect(last.organizations.map((org) => org.organizationSlug)).toEqual([
-            "zebra-23",
+        const reader = { db, ...settings, displayLanguage: "fr" as const };
+        const first = await organizationDirectory({ reader });
+        expect(
+            first.organizations.map((org) => org.organizationHandle),
+        ).toEqual(handles.slice(0, 24));
+        const last = await organizationDirectory({ reader, after: first.next });
+        expect(last.organizations).toMatchObject([
+            { organizationHandle: "group-24", displayName: "École" },
         ]);
-        expect(last.nextCursor).toBeUndefined();
+        expect(last.next).toBeUndefined();
     });
 
     async function addSnapshot({
@@ -352,7 +372,7 @@ describe("project published participation counts", () => {
 
     async function addTranslatedActivity(
         languageSettingsSource: ConversationLanguageSettingsSource,
-    ): Promise<void> {
+    ) {
         const [projectContent] = await db
             .update(projectContentTable)
             .set({
@@ -361,7 +381,7 @@ describe("project published participation counts", () => {
                 sourceLanguageCode: "ky",
             })
             .where(eq(projectContentTable.projectId, 1))
-            .returning({ id: projectContentTable.id });
+            .returning();
         if (projectContent === undefined)
             throw new Error("Missing project content fixture");
         await db
@@ -400,7 +420,10 @@ describe("project published participation counts", () => {
             .update(conversationContentTable)
             .set({ title: "Кыргызча сунуш", sourceLanguageCode: "ky" })
             .where(eq(conversationContentTable.conversationId, conversationId))
-            .returning({ id: conversationContentTable.id });
+            .returning({
+                id: conversationContentTable.id,
+                publicId: conversationContentTable.publicId,
+            });
         if (content === undefined)
             throw new Error("Missing conversation content fixture");
         await db.insert(conversationContentTranslationTable).values([
@@ -417,7 +440,134 @@ describe("project published participation counts", () => {
                 sourceLanguageCode: "ky",
             },
         ]);
+        return { conversationId, content, projectContent };
     }
+
+    it("promotes inherited pending work once and only wakes the worker after commit", async () => {
+        const { conversationId, content } =
+            await addTranslatedActivity("project_inherited");
+        await db.insert(contentTranslationWorkTable).values({
+            conversationId,
+            conversationContentId: content.id,
+            sourceKind: "conversation",
+            displayLanguageCode: "ru",
+            priorityRank: 1,
+        });
+        const beforeQueue = vi.fn();
+        const enqueue = vi.fn(async (workId: number) => {
+            const rows = await db
+                .select({ priority: contentTranslationWorkTable.priorityRank })
+                .from(contentTranslationWorkTable)
+                .where(eq(contentTranslationWorkTable.id, workId));
+            expect(rows).toEqual([{ priority: 0 }]);
+        });
+        const request = () =>
+            requestParticipantTranslation({
+                db,
+                request: {
+                    subject: { kind: "conversation", conversationSlugId: "1" },
+                    sourceVersion: content.publicId,
+                },
+                userId: undefined,
+                targetLanguageCode: "ru",
+                beforeQueue,
+                enqueue,
+                log: { info: vi.fn() },
+            });
+        expect(await Promise.all([request(), request()])).toEqual([
+            { status: "pending" },
+            { status: "pending" },
+        ]);
+        expect(beforeQueue).not.toHaveBeenCalled();
+        expect(enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps manual project translations and rejects in-place edits during admission", async () => {
+        const { projectContent } =
+            await addTranslatedActivity("project_inherited");
+        await db.insert(projectPublicSlugTable).values({
+            projectId: 1,
+            slug: "public-project",
+            isCurrent: true,
+        });
+        const enqueue = vi.fn();
+        const beforeQueue = vi.fn(async () => {
+            await db
+                .update(projectContentTable)
+                .set({ title: "Edited" })
+                .where(eq(projectContentTable.id, projectContent.id));
+        });
+        const request = (targetLanguageCode: "en" | "ru") =>
+            requestParticipantTranslation({
+                db,
+                request: {
+                    subject: {
+                        kind: "project",
+                        projectAddress: "public-project",
+                    },
+                    sourceVersion: projectTranslationRevision(projectContent),
+                },
+                userId: undefined,
+                targetLanguageCode,
+                beforeQueue,
+                enqueue,
+                log: { info: vi.fn() },
+            });
+        expect(await request("en")).toEqual({ status: "available" });
+        expect(beforeQueue).not.toHaveBeenCalled();
+        await expect(request("ru")).rejects.toMatchObject({ statusCode: 409 });
+        expect(beforeQueue).toHaveBeenCalledTimes(1);
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(await db.select().from(contentTranslationWorkTable)).toEqual([]);
+    });
+
+    it("rejects a legacy project request before promoting work for edited text", async () => {
+        const { projectContent } =
+            await addTranslatedActivity("project_inherited");
+        const queueScript = new Script(ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT);
+        try {
+            await expect(
+                withReaderAdmission({
+                    admit: async () => {
+                        await db
+                            .update(projectContentTable)
+                            .set({ title: "Edited during verification" })
+                            .where(
+                                eq(projectContentTable.id, projectContent.id),
+                            );
+                        await db.insert(contentTranslationWorkTable).values({
+                            sourceKind: "project",
+                            projectContentId: projectContent.id,
+                            displayLanguageCode: "ru",
+                            priorityRank: 1,
+                        });
+                    },
+                    read: async (checks) =>
+                        await requestContentTranslation({
+                            db,
+                            subject: {
+                                kind: "project",
+                                projectSlug: "test-project",
+                                sourceVersion: projectContent.publicId,
+                            },
+                            requesterIsSiteModerator: false,
+                            targetLanguageCode: "ru",
+                            requestMode: "queue_if_missing",
+                            valkey: undefined,
+                            queueScript,
+                            log: { info: vi.fn(), error: vi.fn() },
+                            now: new Date(),
+                            ...checks,
+                        }),
+                }),
+            ).rejects.toMatchObject({ statusCode: 409 });
+            expect(
+                await db.select().from(contentTranslationWorkTable),
+            ).toMatchObject([{ priorityRank: 1, status: "pending" }]);
+        } finally {
+            queueScript.release();
+        }
+    });
 
     describe.each([
         "project_inherited",

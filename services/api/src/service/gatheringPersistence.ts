@@ -49,22 +49,31 @@ export async function readGatheringAnswersByContentId({
 }
 
 export async function saveGatheringVersion({
+    newSourceVersion,
     tx,
     response,
     answers,
 }: {
     tx: PostgresTransaction;
     response: Pick<Response, "id" | "configId">;
+    newSourceVersion?: string;
     answers: Answers;
 }) {
     const content = (
         await tx
             .insert(gatheringResponseContentTable)
-            .values({ responseId: response.id, configId: response.configId })
+            .values({
+                responseId: response.id,
+                configId: response.configId,
+                publicId: newSourceVersion,
+            })
+            .onConflictDoNothing({
+                target: gatheringResponseContentTable.publicId,
+            })
             .returning()
     ).at(0);
     if (content === undefined)
-        throw httpErrors.internalServerError("Response save failed");
+        throw httpErrors.conflict("Response version already exists");
     await tx.insert(gatheringAnswerTable).values(
         answers.map((answer) => ({
             ...answer,
@@ -215,17 +224,21 @@ export async function insertInitialGatheringResponses({
 }
 
 export async function insertGatheringResponse({
+    newSourceVersion,
     tx,
     conversationId,
     configId,
     owner,
     answers,
+    slugId = generateRandomSlugId(),
 }: {
     tx: PostgresTransaction;
     conversationId: number;
     configId: number;
     owner: GatheringResponseOwner;
     answers: Answers;
+    slugId?: string;
+    newSourceVersion?: string;
 }) {
     const response = (
         await tx
@@ -234,12 +247,17 @@ export async function insertGatheringResponse({
                 conversationId,
                 configId,
                 ...owner,
-                slugId: generateRandomSlugId(),
+                slugId,
             })
             .returning()
     ).at(0);
     if (response === undefined)
         throw httpErrors.internalServerError("Response save failed");
-    const content = await saveGatheringVersion({ tx, response, answers });
+    const content = await saveGatheringVersion({
+        tx,
+        response,
+        answers,
+        newSourceVersion,
+    });
     return { response: { ...response, currentContentId: content.id }, content };
 }

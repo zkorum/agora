@@ -13,7 +13,6 @@ import {
     MAX_LENGTH_USERNAME,
     MAX_LENGTH_NAME_CREATOR,
     MAX_LENGTH_BODY,
-    MAX_LENGTH_BODY_HTML,
     MAX_BYTES_RICH_TEXT_HTML,
     LEGACY_MAX_LENGTH_CONVERSATION_BODY_HTML_OUTPUT,
     MAX_LENGTH_USER_REPORT_EXPLANATION,
@@ -287,6 +286,7 @@ export const zodParticipationBlockedReason = z.enum([
     "account_required",
     "strong_verification_required",
     "email_verification_required",
+    "email_update_choice_required",
     "survey_required",
     "survey_outdated",
 ]);
@@ -698,14 +698,6 @@ export const zodUserReportExplanation = z
     .string()
     .max(MAX_LENGTH_USER_REPORT_EXPLANATION)
     .optional();
-export const zodUserReportItem = z.object({
-    username: z.string(),
-    reason: zodUserReportReason,
-    explanation: zodUserReportExplanation.optional(),
-    createdAt: zodDateTimeFlexible,
-    id: z.number(),
-});
-
 const zodOpinionRouteTarget = z
     .object({
         type: z.literal("opinion"),
@@ -753,6 +745,7 @@ export const zodNotificationType = z.enum([
     "import_completed",
     "import_failed",
     "security_add_email",
+    "contribution_decision",
 ]);
 
 // Base notification schema with common fields (no message - each type defines its own content)
@@ -975,7 +968,7 @@ const zodTranslatedSurveyQuestionContentVariant = z
         options: z.array(
             z
                 .object({
-                    optionSlugId: zodSlugId,
+                    optionSlugId: participantOptionId,
                     optionText: z.string(),
                 })
                 .strict(),
@@ -1137,6 +1130,7 @@ export const zodSurveyAggregateRow = z
         optionId: z.union([zodSlugId, z.uuid()]),
         option: z.string(),
         count: z.number().int().nonnegative().optional(),
+        respondentCount: z.number().int().nonnegative().optional(),
         percentage: z.number().min(0).max(100).optional(),
         isSuppressed: z.boolean(),
         isPublicAggregateSuppressionEnabled: z
@@ -2094,7 +2088,6 @@ export type CountryCodeEnum = z.infer<typeof zodCountryCodeEnum>;
 export type ModerationReason = z.infer<typeof zodModerationReason>;
 export type UserReportReason = z.infer<typeof zodUserReportReason>;
 export type UserReportExplanation = z.infer<typeof zodUserReportExplanation>;
-export type UserReportItem = z.infer<typeof zodUserReportItem>;
 export type ConversationModerationAction = z.infer<
     typeof zodConversationModerationAction
 >;

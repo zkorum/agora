@@ -1,4 +1,4 @@
-export type AccountAction = "username" | "add-email" | "add-phone";
+export type AccountAction = "username" | "add-email" | "add-phone" | "sessions";
 
 interface SettingsLocation {
   searchParams: Pick<URLSearchParams, "get">;
@@ -7,7 +7,10 @@ interface SettingsLocation {
 export function getAccountAction(url: SettingsLocation) {
   const action = url.searchParams.get("accountAction");
   return isAccountSettingsUrl(url) &&
-    (action === "username" || action === "add-email" || action === "add-phone")
+    (action === "username" ||
+      action === "add-email" ||
+      action === "add-phone" ||
+      action === "sessions")
     ? action
     : undefined;
 }

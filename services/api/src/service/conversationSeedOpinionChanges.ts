@@ -27,7 +27,11 @@ import {
     queueSourceInvalidationEvent,
 } from "./realtimeEventOutbox.js";
 import { normalizeUserRichTextInput } from "./richText.js";
-import { rankingSeedHasVotes } from "./seedOpinionEditability.js";
+import {
+    mappingSeedSourceCondition,
+    rankingSeedHasVotes,
+    type MappingSeedScope,
+} from "./seedOpinionEditability.js";
 import type { PrioritizationItemDocument } from "@/shared/prioritizationItemContent.js";
 import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
@@ -106,6 +110,7 @@ function rejection({
 }
 
 async function loadTargets({
+    mappingSeedScope,
     db,
     conversationId,
     conversationType,
@@ -116,6 +121,7 @@ async function loadTargets({
     conversationId: number;
     conversationType: ConversationType;
     slugIds: string[];
+    mappingSeedScope: MappingSeedScope;
     lockTargets: boolean;
 }): Promise<ReadonlyMap<string, Target>> {
     if (conversationType === "prioritizing") {
@@ -203,7 +209,7 @@ async function loadTargets({
                 inArray(opinionTable.slugId, slugIds),
                 eq(opinionTable.conversationId, conversationId),
                 eq(opinionTable.isSeed, true),
-                eq(userTable.isDeleted, false),
+                mappingSeedSourceCondition(mappingSeedScope),
             ),
         )
         .orderBy(asc(opinionTable.id));
@@ -323,6 +329,7 @@ export async function assertSeedOpinionEditsHaveNoVotes({
 }
 
 export async function prepareSeedOpinionChanges({
+    mappingSeedScope = "legacy_edit",
     db,
     conversationId,
     conversationType,
@@ -334,6 +341,7 @@ export async function prepareSeedOpinionChanges({
     conversationId: number;
     conversationType: ConversationType;
     changes: readonly Change[];
+    mappingSeedScope?: MappingSeedScope;
     voteBuffer: SeedVoteGuard | undefined;
     lockTargets: boolean;
 }): Promise<{ success: true; changes: PreparedChange[] } | Failure> {
@@ -349,6 +357,7 @@ export async function prepareSeedOpinionChanges({
     }
     // Lock all targets in database-ID order with one query, after the conversation lock.
     const targets = await loadTargets({
+        mappingSeedScope,
         db,
         conversationId,
         conversationType,

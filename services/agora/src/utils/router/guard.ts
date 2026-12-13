@@ -70,7 +70,6 @@ export function useRouterGuard() {
       ...onboardingRoutes,
       "/",
       "/welcome/",
-      "/recover/",
       "/conversation/[postSlugId]",
       "/conversation/[postSlugId]/",
       "/conversation/[postSlugId]/analysis",

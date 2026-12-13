@@ -25,28 +25,20 @@
 
   import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
   import { MAX_SEED_GATHERING_RESPONSES_PER_CREATION } from "../../../../../shared/src/gatheringLimits.js";
-  import {
-    getSeedOpinionComparisonKey,
-    MAX_SEED_OPINIONS_PER_SUBMISSION,
-  } from "../../../../../shared/src/seedOpinions.js";
-  import {
-    countUnicodeCodePoints,
-    hasVisiblePlainText,
-    MAX_LENGTH_OPINION,
-  } from "../../../../../shared/src/shared.js";
+  import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "../../../../../shared/src/seedOpinions.js";
+  import { countUnicodeCodePoints } from "../../../../../shared/src/shared.js";
   import type { Answers, AuthoringContent } from "./conversation-authoring.js";
   import type { ParticipationSettings } from "./conversation-settings.js";
   import EditorDialog from "./editor-dialog.svelte";
   import SeedStatementEditor from "./seed-statement-editor.svelte";
-  import SeedSuggestions from "./seed-suggestions.svelte";
   import StatementActionDialog from "./statement-action-dialog.svelte";
 
   let {
     content,
-    activityTitle,
-    activityBody,
     participation,
     comparisonSubmissionsLocked = false,
+    reorderable = false,
+    createStatementId = () => crypto.randomUUID(),
     linkedSourceId,
     linkedItems,
     preparingMappingStatements,
@@ -55,12 +47,13 @@
     dir,
     onchange,
     onparticipation,
+    oneditingchange,
   }: {
     content: AuthoringContent;
-    activityTitle: string;
-    activityBody: string;
     participation: ParticipationSettings;
     comparisonSubmissionsLocked?: boolean;
+    reorderable?: boolean;
+    createStatementId?: () => string;
     linkedSourceId: string | undefined;
     preparingMappingStatements: boolean;
     linkedItems?: {
@@ -73,6 +66,7 @@
     dir: "ltr" | "rtl";
     onchange: (next: AuthoringContent) => boolean;
     onparticipation: (next: ParticipationSettings) => boolean;
+    oneditingchange?: (editing: boolean) => void;
   } = $props();
   const gathering = $derived(participation.kind === "gathering");
   const prioritizing = $derived(participation.kind === "prioritizing");
@@ -99,12 +93,6 @@
     })),
   );
   const statements = $derived([...linkedStatements, ...manualStatements]);
-  const seedKeys = $derived(
-    new Set(statements.map((row) => getSeedOpinionComparisonKey(row.content))),
-  );
-  function isDuplicateSuggestion(content: string) {
-    return seedKeys.has(getSeedOpinionComparisonKey(content));
-  }
   type SeedRow =
     (typeof statements)[number] | AuthoringContent["responses"][number];
   const rows = $derived<readonly SeedRow[]>(
@@ -141,13 +129,6 @@
     (hasLinkedRows || preparingMappingStatements) &&
       manualStatements.length > 0,
   );
-  const showSuggestions = $derived(
-    participation.kind === "polis" && !linked && count <= 20,
-  );
-  const suggestionContext = $derived(
-    JSON.stringify([activityTitle, activityBody, status]),
-  );
-  const existingStatements = $derived(statements.map((row) => row.content));
   const deleteAllowed = $derived(
     !qv || status === "draft" || (status !== "closed" && (linked || count > 1)),
   );
@@ -173,6 +154,7 @@
   }>();
   let addButton = $state.raw<HTMLElement | null>(null);
   let responsePolicy = $state.raw<HTMLButtonElement | null>(null);
+  let moveNotice = $state("");
   let values = $state<Record<string, string>>({});
   let openingAnswers = $state.raw<Record<string, string>>({});
   const id = $props.id();
@@ -203,6 +185,7 @@
       answers.map((a) => [a.fieldId, a.value]),
     );
     values = { ...openingAnswers };
+    oneditingchange?.(true);
     editing = true;
   }
   const parseAnswers = $derived(createGatheringAnswerParser(content.format));
@@ -275,6 +258,7 @@
         restoreEditorFocus(neighbor);
       }
     } else {
+      oneditingchange?.(true);
       deleting = {
         id: row.id,
         text,
@@ -296,7 +280,7 @@
     if (pending || readOnly) return false;
     if (id === undefined) {
       if (!canAdd) return false;
-      const row = { id: crypto.randomUUID(), content: value };
+      const row = { id: createStatementId(), content: value };
       const saved = onchange({
         ...content,
         statements: [...content.statements, row],
@@ -340,16 +324,33 @@
     if (saved && !row.wording) addedRowIds.delete(row.originalId);
     return saved;
   }
-  function addSuggestion(plainText: string) {
-    if (!showSuggestions) return false;
-    const text = plainText.trim();
-    if (
-      !hasVisiblePlainText(text) ||
-      countUnicodeCodePoints(text) > MAX_LENGTH_OPINION ||
-      isDuplicateSuggestion(text)
-    )
-      return false;
-    return saveStatement({ id: undefined, content: text });
+  async function moveStatement({
+    rowId,
+    text,
+    offset,
+  }: {
+    rowId: string;
+    text: string;
+    offset: -1 | 1;
+  }) {
+    if (!reorderable || pending || readOnly) return;
+    const index = content.statements.findIndex((item) => item.id === rowId);
+    const position = index + offset;
+    if (index < 0 || position < 0 || position >= content.statements.length)
+      return;
+    const next = [...content.statements];
+    [next[index], next[position]] = [next[position], next[index]];
+    if (!commitContent({ ...content, statements: next })) return;
+    // Keep the focused row visible if moved over the edge of a paginated list.
+    addedRowIds.add(rowId);
+    moveNotice = m.project_order_moved({
+      title: text,
+      position: formatAmount(position + 1),
+    });
+    await tick();
+    const repeat = position + offset >= 0 && position + offset < next.length;
+    const direction = (repeat ? offset : -offset) < 0 ? "up" : "down";
+    document.getElementById(`${id}-move-${direction}-${rowId}`)?.focus();
   }
   const panelTitle = $derived.by(() => {
     if (gathering) return m.authoring_responses();
@@ -505,6 +506,12 @@
               ? plainRowText(row)
               : prioritizationItemText(richContent)}
           {@const wording = "wording" in row ? row.wording : undefined}
+          {@const seedIndex =
+            reorderable && !fromLink && "originalId" in row
+              ? content.statements.findIndex(
+                  (item) => item.id === row.originalId,
+                )
+              : -1}
           {@const richLabelId =
             richContent === undefined
               ? undefined
@@ -566,6 +573,41 @@
               </div>
             {/if}
           </div>
+          {#if seedIndex >= 0 && "originalId" in row}
+            <div class="flex items-center gap-1">
+              <Button
+                id={`${id}-move-up-${row.originalId}`}
+                variant="quiet"
+                size="icon"
+                disabled={pending || seedIndex === 0}
+                aria-label={m.authoring_move_statement_up({ name: text })}
+                onclick={() =>
+                  void moveStatement({
+                    rowId: row.originalId,
+                    text,
+                    offset: -1,
+                  })}
+                ><span class="icon-[lucide--arrow-up]" aria-hidden="true"
+                ></span></Button
+              >
+              <Button
+                id={`${id}-move-down-${row.originalId}`}
+                variant="quiet"
+                size="icon"
+                disabled={pending ||
+                  seedIndex === content.statements.length - 1}
+                aria-label={m.authoring_move_statement_down({ name: text })}
+                onclick={() =>
+                  void moveStatement({
+                    rowId: row.originalId,
+                    text,
+                    offset: 1,
+                  })}
+                ><span class="icon-[lucide--arrow-down]" aria-hidden="true"
+                ></span></Button
+              >
+            </div>
+          {/if}
           {#if deleteAllowed}<Button
               disabled={pending}
               variant="quiet"
@@ -599,6 +641,7 @@
     {#if activityRows.length}
       {@render rowList(activityRows, false)}
     {/if}
+    {#if reorderable}<p class="sr-only" role="status">{moveNotice}</p>{/if}
     {#if !readOnly}
       <div class="flex flex-wrap items-center gap-2">
         <Button
@@ -613,20 +656,6 @@
             ? m.authoring_add_response()
             : m.authoring_add_statement()}</Button
         >
-        {#if showSuggestions}
-          {#key suggestionContext}
-            <SeedSuggestions
-              title={activityTitle}
-              body={activityBody}
-              {existingStatements}
-              disabled={pending || !canAdd}
-              onadd={addSuggestion}
-              returnFocus={() => {
-                restoreEditorFocus(undefined);
-              }}
-            />
-          {/key}
-        {/if}
       </div>
     {/if}
   </div>
@@ -648,7 +677,10 @@
           ? () => removeStatement(row)
           : undefined,
     }}
-    onclose={() => (deleting = undefined)}
+    onclose={() => {
+      deleting = undefined;
+      oneditingchange?.(false);
+    }}
     returnFocus={() => {
       restoreEditorFocus(
         target.opener.isConnected ? target.opener : target.neighbor,
@@ -671,7 +703,10 @@
       {canAdd}
       {dir}
       onsave={saveStatement}
-      onclose={() => (editing = false)}
+      onclose={() => {
+        editing = false;
+        oneditingchange?.(false);
+      }}
       returnFocus={() => {
         restoreEditorFocus(opener);
       }}
@@ -696,6 +731,7 @@
     closeLabel={m.workspace_dialog_close()}
     contentProps={{
       onCloseAutoFocus: (event: Event) => {
+        oneditingchange?.(false);
         event.preventDefault();
         restoreEditorFocus(opener);
       },
@@ -729,7 +765,8 @@
         >
       {:else}<Button variant="neutral" disabled={pending} onclick={requestClose}
           >{m.project_create_cancel()}</Button
-        ><Button
+        >
+        <Button
           variant="solid"
           type="submit"
           form={id}

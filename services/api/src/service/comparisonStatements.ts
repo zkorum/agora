@@ -69,20 +69,13 @@ export async function createComparisonStatement({
         userAgent,
         now,
         currentDisplayLanguage,
-        persist: async ({
-            tx,
-            conversationId,
-            conversationContentId,
-            participantId,
-        }) => {
-            await lockRankingScoringConfig({ db: tx, conversationId });
-            const item = await createRankingItem({
-                tx,
-                conversationId,
-                conversationSlugId: request.conversationSlugId,
-                conversationContentId,
+        persist: async ({ participantId, ...context }) =>
+            await publishComparisonStatement({
+                ...context,
+                newSourceVersion: request.newSourceVersion,
                 authorId: participantId,
-                isSeed: false,
+                conversationSlugId: request.conversationSlugId,
+                now,
                 normalizedContent: nativeRankingItemContent({
                     document: {
                         content: normalized.content.html,
@@ -90,30 +83,7 @@ export async function createComparisonStatement({
                     },
                     sourceLanguageMetadata,
                 }),
-            });
-            await tx
-                .update(rankingConversationConfigTable)
-                .set({
-                    itemCount: sql`${rankingConversationConfigTable.itemCount} + 1`,
-                    totalItemCount: sql`${rankingConversationConfigTable.totalItemCount} + 1`,
-                    updatedAt: now,
-                })
-                .from(conversationTable)
-                .where(
-                    and(
-                        eq(conversationTable.id, conversationId),
-                        eq(
-                            rankingConversationConfigTable.id,
-                            conversationTable.rankingConfigId,
-                        ),
-                    ),
-                );
-            await queueComparisonItemsUpdatedEvent({
-                db: tx,
-                conversationSlugId: request.conversationSlugId,
-            });
-            return { item, conversationId };
-        },
+            }),
     });
     if (!result.success) return result;
     markRankingScoringDirty({
@@ -127,4 +97,35 @@ export async function createComparisonStatement({
         sourceVersion: result.value.item.contentSource.publicId,
         loginStatus: result.loginStatus,
     };
+}
+
+export async function publishComparisonStatement({
+    now,
+    ...input
+}: Omit<Parameters<typeof createRankingItem>[0], "isSeed"> & { now: Date }) {
+    const { tx, conversationId, conversationSlugId } = input;
+    await lockRankingScoringConfig({ db: tx, conversationId });
+    const item = await createRankingItem({ ...input, isSeed: false });
+    await tx
+        .update(rankingConversationConfigTable)
+        .set({
+            itemCount: sql`${rankingConversationConfigTable.itemCount} + 1`,
+            totalItemCount: sql`${rankingConversationConfigTable.totalItemCount} + 1`,
+            updatedAt: now,
+        })
+        .from(conversationTable)
+        .where(
+            and(
+                eq(conversationTable.id, conversationId),
+                eq(
+                    rankingConversationConfigTable.id,
+                    conversationTable.rankingConfigId,
+                ),
+            ),
+        );
+    await queueComparisonItemsUpdatedEvent({
+        db: tx,
+        conversationSlugId,
+    });
+    return { item, conversationId };
 }

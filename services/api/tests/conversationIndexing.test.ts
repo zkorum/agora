@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isConversationIndexable } from "../src/service/conversationIndexing.js";
 import { getReplicaDatabase } from "../src/shared-backend/db.js";
@@ -12,6 +11,7 @@ import {
     projectTable,
 } from "../src/shared-backend/schema.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
@@ -66,41 +66,20 @@ async function createConversations(db: PostgresJsDatabase): Promise<void> {
 }
 
 describe("conversation indexing database policy", () => {
-    let container: StartedTestContainer;
-    let client: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
     let replicaClient: postgres.Sql;
     let replicaDb: PostgresJsDatabase;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
+        const { client, connection } = await pg.start();
         db = drizzle({ client });
         await client.unsafe(readDbFixtureSql("feed-pagination.sql"));
         await createConversations(db);
         // Independent databases let the replica retain the old visibility without
         // requiring a replication cluster for this routing regression test.
         await client.unsafe('CREATE DATABASE "agora_replica"');
-        replicaClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_replica",
-            username: "postgres",
-            password: "postgres",
-        });
+        replicaClient = postgres({ ...connection, database: "agora_replica" });
         replicaDb = drizzle({ client: replicaClient });
         await replicaClient.unsafe(readDbFixtureSql("feed-pagination.sql"));
         await createConversations(replicaDb);
@@ -108,8 +87,7 @@ describe("conversation indexing database policy", () => {
 
     afterAll(async () => {
         await replicaClient?.end({ timeout: 5 });
-        await client?.end({ timeout: 5 });
-        await container?.stop();
+        await pg.stop();
     }, 120_000);
 
     it.each(["unlisted", "deleted", "import", "missing"])(

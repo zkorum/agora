@@ -1,9 +1,16 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import type { Snippet } from "svelte";
+
+  import type { PublishedSelection } from "#lib/api/linked-draft.js";
+  import LinkedConversationPicker from "$components/agora/linked-conversation-picker.svelte";
   import ProjectConversationPicker from "$components/agora/project-conversation-picker.svelte";
-  import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
+  import type {
+    LinkedConversationSource,
+    LinkedSourceSelection,
+  } from "$logic/agora/linked-conversation.js";
   import Button from "$ui/shared/button.svelte";
+
   import FixtureState from "../fixture-state.svelte";
   import type { FixtureStateView } from "../view-types.js";
 
@@ -30,7 +37,10 @@
       title: "Where do neighbours agree?",
       conversationType: "polis",
       status: "closed",
-      contributions: [],
+      contributions: [
+        { id: "shade", content: "We need more shade in the market square." },
+        { id: "seating", content: "Public seating should be free to use." },
+      ],
     },
   ];
   interface Args {
@@ -47,6 +57,50 @@
   });
 </script>
 
+{#snippet picker(
+  source: LinkedConversationSource,
+  targetType: "polis" | "prioritizing",
+  onconfirm: (selection: PublishedSelection) => Promise<boolean | undefined>,
+  oncancel: () => void,
+)}
+  <LinkedConversationPicker
+    sources={[source]}
+    {targetType}
+    link={undefined}
+    live={{
+      more: false,
+      loading: false,
+      failed: false,
+      loadMore: () => Promise.resolve(),
+    }}
+    mode={{
+      kind: "follow-up",
+      sourceId: source.id,
+      oncancel,
+      onconfirm: ({ selectedIds = [] }: LinkedSourceSelection) =>
+        onconfirm(
+          source.conversationType === "polis"
+            ? {
+                sourceType: "polis",
+                sourceConversationSlugId: source.id,
+                selectedOpinions: selectedIds.map((opinionSlugId) => ({
+                  opinionSlugId,
+                  sourceVersion: `${opinionSlugId}-v1`,
+                })),
+              }
+            : {
+                sourceType: "gathering",
+                sourceConversationSlugId: source.id,
+                selectedResponses: selectedIds.map((responseSlugId) => ({
+                  responseSlugId,
+                  sourceVersion: `${responseSlugId}-v1`,
+                })),
+              },
+        ),
+    }}
+  />
+{/snippet}
+
 {#snippet template({ dir, empty }: Args)}
   <FixtureState initial={() => true}>
     {#snippet children({ value: open, set }: FixtureStateView<boolean>)}
@@ -61,7 +115,9 @@
           pending={false}
           sources={empty ? [] : sources}
           bind:open={() => open, set}
-          oncreate={() => Promise.resolve(true)}
+          submit={() => Promise.resolve(true)}
+          {picker}
+          retrySources={undefined}
         />
       {/if}
     {/snippet}

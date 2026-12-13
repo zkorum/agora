@@ -11,24 +11,16 @@ import type {
     FetchUserVotesForPostSlugIdsResponse,
     CastVoteResponse,
 } from "@/shared/types/dto.js";
-import type { ImportPolisResults } from "@/shared/types/polis.js";
-import type { VotingAction, VotingOption } from "@/shared/types/zod.js";
+import type { VotingAction } from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import { nowZeroMs } from "@/shared/util.js";
-import type {
-    OpinionContentIdPerOpinionId,
-    OpinionIdPerStatementId,
-    UserIdPerParticipantId,
-} from "@/utils/dataStructure.js";
-import { and, eq, inArray, isNotNull, isNull, sql, SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { buildVoteSourceQuery } from "./voteQueries.js";
 import type { VoteBufferInput } from "./voteBufferTypes.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { useCommonComment } from "./common.js";
 import { isUserInSelectedOpinionGroup } from "./opinionGroupAnalysis.js";
 import {
     checkConversationParticipation,
-    lockConversationForVoteAdmission,
+    lockMappingForVoteAdmission,
 } from "./participationGate.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -94,222 +86,6 @@ export async function getUserVotesForPostSlugIds({
     }));
 }
 
-// TODO: remove when this is merged: https://github.com/drizzle-team/drizzle-orm/pull/3816
-function chunkArray<T>(array: T[], chunkSize: number): T[][] {
-    const chunks: T[][] = [];
-    for (let i = 0; i < array.length; i += chunkSize) {
-        chunks.push(array.slice(i, i + chunkSize));
-    }
-    return chunks;
-}
-
-export async function bulkInsertVotesFromExternalPolisConvo({
-    db,
-    importedPolisConversation,
-    opinionIdPerStatementId,
-    opinionContentIdPerOpinionId,
-    userIdPerParticipantId,
-    conversationSlugId,
-}: {
-    db: PostgresJsDatabase;
-    importedPolisConversation: ImportPolisResults;
-    opinionIdPerStatementId: OpinionIdPerStatementId;
-    opinionContentIdPerOpinionId: OpinionContentIdPerOpinionId;
-    userIdPerParticipantId: UserIdPerParticipantId;
-    conversationSlugId: string;
-}): Promise<void> {
-    const votesToAdd: {
-        authorId: string;
-        opinionId: number;
-        currentContentId: number | null;
-        polisVoteId: number;
-    }[] = [];
-    const voteContentsToModifyBeforeAdd: {
-        opinionId: number;
-        opinionContentId: number;
-        vote: VotingOption;
-        polisVoteId: number;
-    }[] = [];
-    const voteContentsToAdd: {
-        voteId: number;
-        opinionContentId: number;
-        vote: VotingOption;
-    }[] = [];
-    for (let i = 0; i < importedPolisConversation.votes_data.length; i++) {
-        const voteData = importedPolisConversation.votes_data[i];
-        const userId = userIdPerParticipantId[voteData.participant_id];
-        const opinionId = opinionIdPerStatementId[voteData.statement_id];
-        const opinionContentId = opinionContentIdPerOpinionId[opinionId];
-        votesToAdd.push({
-            authorId: userId,
-            opinionId: opinionId,
-            currentContentId: null,
-            polisVoteId: i,
-        });
-        voteContentsToModifyBeforeAdd.push({
-            polisVoteId: i,
-            opinionId: opinionId,
-            opinionContentId: opinionContentId,
-            vote:
-                voteData.vote === 1
-                    ? "agree"
-                    : voteData.vote === -1
-                      ? "disagree"
-                      : "pass",
-        });
-    }
-    async function doImportVotes(db: PostgresJsDatabase): Promise<void> {
-        // We assume the aren't any duplicate votes
-        // Reduced chunk size to 1000 to prevent blocking the event loop during large imports
-        const CHUNK_SIZE = 1000;
-        // Small delay between chunks to allow other requests to be processed
-        const yieldToEventLoop = (): Promise<void> =>
-            new Promise((resolve) => setTimeout(resolve, 5));
-        let insertVoteResponse: {
-            voteId: number;
-            polisVoteId: number | null;
-        }[] = [];
-        // TODO: remove when this is merged: https://github.com/drizzle-team/drizzle-orm/pull/3816
-        if (votesToAdd.length > CHUNK_SIZE) {
-            const voteChunks = chunkArray(votesToAdd, CHUNK_SIZE);
-            for (const chunk of voteChunks) {
-                await yieldToEventLoop();
-                const result = await db
-                    .insert(voteTable)
-                    .values(chunk)
-                    .returning({
-                        voteId: voteTable.id,
-                        polisVoteId: voteTable.polisVoteId,
-                    });
-
-                insertVoteResponse.push(...result);
-            }
-        } else {
-            insertVoteResponse = await db
-                .insert(voteTable)
-                .values(votesToAdd)
-                .returning({
-                    voteId: voteTable.id,
-                    polisVoteId: voteTable.polisVoteId,
-                });
-        }
-
-        // NOTE: Thanks to the introduction of polisVoteId, this does NOT assume that PostgreSQL and drizzle/returning preserve order
-        const voteContentMap = new Map(
-            voteContentsToModifyBeforeAdd.map((v) => [v.polisVoteId, v]),
-        );
-        for (const insertedVote of insertVoteResponse) {
-            const voteContentToModify = voteContentMap.get(
-                insertedVote.polisVoteId ?? -1,
-            );
-            if (voteContentToModify === undefined) {
-                throw new Error(
-                    `[Import] Data is out of sync while importing voteId=${String(insertedVote.voteId)}, polisVoteId=${String(insertedVote.polisVoteId)} with conversationSlugId=${conversationSlugId}`,
-                );
-            }
-            voteContentsToAdd.push({
-                voteId: insertedVote.voteId,
-                opinionContentId: voteContentToModify.opinionContentId,
-                vote: voteContentToModify.vote,
-            });
-        }
-        let voteContentTableResponse: {
-            voteContentTableId: number;
-            voteId: number;
-        }[] = [];
-        // TODO: remove when this is merged: https://github.com/drizzle-team/drizzle-orm/pull/3816
-        if (voteContentsToAdd.length > CHUNK_SIZE) {
-            const voteChunks = chunkArray(voteContentsToAdd, CHUNK_SIZE);
-            for (const chunk of voteChunks) {
-                await yieldToEventLoop();
-                const result = await db
-                    .insert(voteContentTable)
-                    .values(chunk)
-                    .returning({
-                        voteContentTableId: voteContentTable.id,
-                        voteId: voteContentTable.voteId,
-                    });
-                voteContentTableResponse.push(...result);
-            }
-            const voteContentChunks = chunkArray(
-                voteContentTableResponse,
-                CHUNK_SIZE,
-            );
-
-            for (const chunk of voteContentChunks) {
-                await yieldToEventLoop();
-                const sqlChunksVoteCurrentId: SQL[] = [];
-                sqlChunksVoteCurrentId.push(sql`(CASE`);
-
-                for (const voteContentResponse of chunk) {
-                    sqlChunksVoteCurrentId.push(
-                        sql`WHEN ${voteTable.id} = ${voteContentResponse.voteId}::int THEN ${voteContentResponse.voteContentTableId}::int`,
-                    );
-                }
-
-                sqlChunksVoteCurrentId.push(sql`ELSE current_content_id`);
-                sqlChunksVoteCurrentId.push(sql`END)`);
-
-                const finalSqlVoteCurrentContentId = sql.join(
-                    sqlChunksVoteCurrentId,
-                    sql.raw(" "),
-                );
-                const setClauseVoteCurrentContentId = {
-                    currentContentId: finalSqlVoteCurrentContentId,
-                };
-
-                const voteIdsInChunk = chunk.map((v) => v.voteId);
-
-                await db
-                    .update(voteTable)
-                    .set({
-                        ...setClauseVoteCurrentContentId,
-                        updatedAt: nowZeroMs(),
-                    })
-                    .where(inArray(voteTable.id, voteIdsInChunk));
-            }
-        } else {
-            voteContentTableResponse = await db
-                .insert(voteContentTable)
-                .values(voteContentsToAdd)
-                .returning({
-                    voteContentTableId: voteContentTable.id,
-                    voteId: voteContentTable.voteId,
-                });
-            const sqlChunksVoteCurrentId: SQL[] = [];
-            sqlChunksVoteCurrentId.push(sql`(CASE`);
-            for (const voteContentResponse of voteContentTableResponse) {
-                sqlChunksVoteCurrentId.push(
-                    sql`WHEN ${voteTable.id} = ${voteContentResponse.voteId}::int THEN ${voteContentResponse.voteContentTableId}::int`,
-                );
-            }
-            sqlChunksVoteCurrentId.push(sql`ELSE current_content_id`);
-            sqlChunksVoteCurrentId.push(sql`END)`);
-
-            const finalSqlVoteCurrentContentId = sql.join(
-                sqlChunksVoteCurrentId,
-                sql.raw(" "),
-            );
-            const setClauseVoteCurrentContentId = {
-                currentContentId: finalSqlVoteCurrentContentId,
-            };
-            const insertVoteIds = voteContentsToAdd.map(
-                (insertedVote) => insertedVote.voteId,
-            );
-            await db
-                .update(voteTable)
-                .set({
-                    ...setClauseVoteCurrentContentId,
-                    updatedAt: nowZeroMs(),
-                })
-                .where(inArray(voteTable.id, insertVoteIds));
-        }
-    }
-
-    // we don't use transactions because it's too heavy
-    await doImportVotes(db);
-}
-
 interface CheckUserIsClusteredProps {
     db: PostgresJsDatabase;
     userId: string;
@@ -350,28 +126,21 @@ export async function castVoteForOpinionSlugId({
     sourceVersion,
     clientAction,
 }: CastVoteForOpinionSlugIdProps): Promise<CastVoteResponse> {
-    const { conversationSlugId, conversationId } =
-        await useCommonComment().getOpinionMetadataFromOpinionSlugId({
-            opinionSlugId: opinionSlugId,
-            db: db,
-        });
     const accepted = await getPrimaryDatabase(db).transaction(
         async (
             tx,
         ): Promise<
             | Extract<CastVoteResponse, { success: false }>
-            | { success: true; participantId: string }
+            | { success: true; participantId: string; conversationId: number }
         > => {
-            const conversation = await lockConversationForVoteAdmission({
+            const conversation = await lockMappingForVoteAdmission({
                 db: tx,
                 didWrite,
-                conversationSlugId,
+                opinionSlugId,
             });
-            if (
-                conversation?.conversationType !== "polis" ||
-                conversation.id !== conversationId
-            )
+            if (!conversation)
                 return { success: false, reason: "statement_changed" };
+            const { conversationSlugId, id: conversationId } = conversation;
             const participationCheck = await checkConversationParticipation({
                 db: tx,
                 conversationSlugId,
@@ -461,6 +230,7 @@ export async function castVoteForOpinionSlugId({
             return {
                 success: true,
                 participantId: participationCheck.participantId,
+                conversationId,
             };
         },
     );
@@ -472,7 +242,7 @@ export async function castVoteForOpinionSlugId({
         userIsClustered = await checkUserIsClustered({
             db,
             userId: accepted.participantId,
-            conversationId,
+            conversationId: accepted.conversationId,
         });
     }
 

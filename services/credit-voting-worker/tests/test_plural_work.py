@@ -179,7 +179,7 @@ def _mapping(session, *, project_id, user_id):
         selection_policy="silhouette_size_balance",
         min_clusterable_participants=2,
         min_votes_per_participant=1,
-        max_group_count=3,
+        max_group_count=4,
     )
     inputs = add(
         analysis.AnalysisInputSnapshot,
@@ -224,10 +224,11 @@ def _mapping(session, *, project_id, user_id):
         analysis_snapshot_id=snapshot,
         opinion_group_spec_id=spec,
         outcome="success",
-        variants_enabled=True,
+        # A historical result still has evidence for the preferred count.
+        variants_enabled=False,
     )
     candidates = {}
-    for n in (2, 3):
+    for n in (2, 3, 4):
         variant = add(analysis.OpinionGroupVariant, opinion_group_spec_id=spec, group_count=n)
         scope = add(
             analysis.OpinionGroupLineageScope,
@@ -242,15 +243,23 @@ def _mapping(session, *, project_id, user_id):
             outcome="success",
         )
         add(analysis.OpinionGroupCandidateAssessment, candidate_id=candidate, selection_score=n / 4)
-        group = add(
-            analysis.OpinionGroup,
-            candidate_id=candidate,
-            scope_id=scope,
-            key="north",
-            external_id=1,
-            num_users=1,
-        )
-        add(analysis.OpinionGroupUser, candidate_id=candidate, group_id=group, user_id=user_id)
+        # Older runs could score k=4 highest despite only forming three groups.
+        for number in range(min(n, 3)):
+            group = add(
+                analysis.OpinionGroup,
+                candidate_id=candidate,
+                scope_id=scope,
+                key=str(number),
+                external_id=number,
+                num_users=1,
+            )
+            if number == 0:
+                add(
+                    analysis.OpinionGroupUser,
+                    candidate_id=candidate,
+                    group_id=group,
+                    user_id=user_id,
+                )
         candidates[n] = candidate
     return conversation, view, config, candidates
 

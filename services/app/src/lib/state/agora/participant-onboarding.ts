@@ -1,11 +1,10 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import {
-  type MockVerificationMethod,
-  type ParticipantAccountStatus,
+  type PracticeVerificationMethod,
   requiredParticipantVerification,
 } from "$logic/agora/participant-verification.js";
-import type { WorkspaceProject } from "$logic/agora/project-creation.js";
+import type { CreateProjectInput } from "$logic/agora/project-creation.js";
 
 import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
 import { createParticipantSurveys } from "./participant-surveys.svelte.js";
@@ -28,17 +27,15 @@ interface ConversationScope {
 const conversationKey = ({ projectSlug, conversationId }: ConversationScope) =>
   `${projectSlug}/${conversationId}`;
 
-/** One local provider per participant session, or per facilitator preview. */
-export function createParticipantOnboarding(owner: {
-  readonly accountStatus: ParticipantAccountStatus;
-}) {
-  const verifiedMethods = new SvelteSet<MockVerificationMethod>();
+/** Practice credentials and answers belong only to the current facilitator Preview. */
+export function createParticipantOnboarding() {
+  const verifiedMethods = new SvelteSet<PracticeVerificationMethod>();
   const projectConsent = new SvelteMap<string, boolean>();
   const conversationConsent = new SvelteMap<
     string,
     ConversationEmailPreference
   >();
-  function confirmMockVerification(method: MockVerificationMethod) {
+  function confirmVerification(method: PracticeVerificationMethod) {
     verifiedMethods.add(method);
   }
   const emailPreferences = {
@@ -46,7 +43,7 @@ export function createParticipantOnboarding(owner: {
       return verifiedMethods.has("email");
     },
     confirmEmail() {
-      confirmMockVerification("email");
+      confirmVerification("email");
     },
     projectEnabled: (projectSlug: string) =>
       projectConsent.get(projectSlug) ?? false,
@@ -83,13 +80,12 @@ export function createParticipantOnboarding(owner: {
       mode: ParticipationMode;
       projectSlug: string;
       conversationId: string;
-      projectEmailUpdates: WorkspaceProject["emailUpdates"] | undefined;
-      activityEmailUpdates: WorkspaceProject["emailUpdates"] | undefined;
+      projectEmailUpdates: CreateProjectInput["emailUpdates"] | undefined;
+      activityEmailUpdates: CreateProjectInput["emailUpdates"] | undefined;
       surveyRequired: boolean;
     }): ParticipantOnboardingStep {
       const requirement = requiredParticipantVerification({
         mode,
-        accountStatus: owner.accountStatus,
         verifiedMethods,
       });
       if (requirement) return { kind: "verification", requirement };
@@ -120,7 +116,7 @@ export function createParticipantOnboarding(owner: {
       }
       return surveyRequired ? { kind: "survey" } : { kind: "ready" };
     },
-    confirmMockVerification,
+    confirmVerification,
     surveys: createParticipantSurveys(),
   };
 }

@@ -147,6 +147,7 @@ function mountConsents({
           "div",
           scopeKinds.map((scopeKind) =>
             h(ConversationUpdateOnboardingConsent, {
+              disabled: false,
               modelValue: false,
               scopeKind,
             })

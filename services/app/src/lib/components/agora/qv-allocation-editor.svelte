@@ -1,7 +1,6 @@
 <script lang="ts">
   import { SvelteMap } from "svelte/reactivity";
 
-  import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
   import {
     canChangeAllocation,
     getRemainingCredits,
@@ -16,15 +15,18 @@
 
   let {
     rows,
+    live,
     totalCredits = QV_CREDIT_BUDGET,
+    showCreditBalance,
     voteLimit,
     allowOpposition = true,
     mode,
     onread,
+    readingId,
   }: QvAllocationEditorProps = $props();
 
-  // Closure discards outstanding edits. A completed practice example keeps
-  // its allocations on display, but no longer accepts changes.
+  // Practice owns temporary overrides. Live drafts belong to the participant
+  // session so closing the ballot or changing views cannot erase them.
   const locked = $derived(mode.kind === "closed");
   const overrides = $derived(
     locked
@@ -32,7 +34,7 @@
       : new SvelteMap<string, Pick<QvAllocationRow, "content" | "votes">>(),
   );
   const allocations = $derived.by(() => {
-    if (!overrides?.size) return rows;
+    if (live || !overrides?.size) return rows;
     return rows.map((row) => {
       const edit = overrides.get(row.id);
       return edit?.content === row.content
@@ -40,11 +42,15 @@
         : row;
     });
   });
-  const editable = $derived(mode.kind === "editing" || mode.kind === "saved");
+  const editable = $derived(
+    !live?.blocked && (mode.kind === "editing" || mode.kind === "saved"),
+  );
   const dirty = $derived(
-    allocations.some((item, index) => item.votes !== rows[index].votes),
+    live?.dirty ??
+      allocations.some((item, index) => item.votes !== rows[index].votes),
   );
   export function resetDraft() {
+    live?.change(undefined);
     overrides?.clear();
   }
   const remainingCredits = $derived(
@@ -53,20 +59,11 @@
   const policy = $derived({ remainingCredits, voteLimit, allowOpposition });
   // With no allowance, even one outstanding vote fills the cost square.
   const squareScale = $derived(100 / Math.sqrt(Math.max(1, totalCredits)));
-  // Parsing statement documents need not run on each vote.
-  const items = $derived(
-    rows.map((row) => ({
-      id: row.id,
-      content: row.content,
-      text: prioritizationItemText(row.content),
-    })),
-  );
   const displayRows = $derived(
-    items.map((item, index): QvAllocationView => {
-      // The draft retains the source order; edits only replace vote counts.
-      const { votes } = allocations[index];
+    allocations.map(({ id, content, votes }): QvAllocationView => {
       return {
-        ...item,
+        id,
+        content,
         votes,
         squarePercent: Math.min(100, Math.abs(votes) * squareScale),
         fewerDisabled:
@@ -103,6 +100,12 @@
       return;
     }
     const votes = row.votes + (direction === "more" ? 1 : -1);
+    if (live) {
+      live.change(
+        allocations.map((item) => (item.id === id ? { ...item, votes } : item)),
+      );
+      return;
+    }
     if (votes === rows[index].votes) draft.delete(id);
     else draft.set(id, { content: row.content, votes });
   }
@@ -138,10 +141,16 @@
 </script>
 
 <QvBallot
+  blocked={live?.blocked}
+  withdrawalBlocked={live?.withdrawalBlocked}
+  feedback={live?.feedback}
+  itemReading={live?.itemReading}
   rows={displayRows}
   {remainingCredits}
   {totalCredits}
+  {showCreditBalance}
   mode={ballotMode}
   {onread}
+  {readingId}
   onallocationchange={changeAllocation}
 />

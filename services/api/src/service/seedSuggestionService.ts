@@ -1,6 +1,13 @@
+import { httpErrors } from "@fastify/sensible";
 import type { BaseLogger } from "pino";
+import type { z } from "zod";
 import { logApiError } from "@/logging/privacy.js";
-import { checkFeatureAccess } from "@/shared-app-api/featureAccess.js";
+import { htmlToCountedText } from "@/shared/richText.js";
+import {
+    Dto,
+    MAX_LENGTH_SEED_SUGGESTION_EXISTING_STATEMENT,
+    MAX_SEED_SUGGESTION_EXISTING_STATEMENTS,
+} from "@/shared/types/dto.js";
 import type {
     GenerateSeedSuggestionsRequest,
     GenerateSeedSuggestionsResponse,
@@ -17,6 +24,108 @@ import type {
     SeedSuggestionRateLimitOperation,
 } from "./seedSuggestionRateLimit.js";
 import type { SeedSuggestionUsageTracker } from "./seedSuggestionUsage.js";
+import type { createConversationDraftService } from "./conversationDraft.js";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { readPublishedMappingSetup } from "./managementLinks.js";
+
+export function createPublishedMappingSeedSuggestionService({
+    db,
+    suggestions,
+}: {
+    db: PostgresJsDatabase;
+    suggestions: ReturnType<typeof createSeedSuggestionService>;
+}) {
+    async function read({
+        userId,
+        request,
+    }: {
+        userId: string;
+        request: z.infer<typeof Dto.publishedMappingSuggestionTarget>;
+    }) {
+        const setup = await readPublishedMappingSetup({
+            db,
+            userId,
+            conversationSlugId: request.conversationSlugId,
+        });
+        if (!setup) throw httpErrors.notFound();
+        if (setup.titleEditing !== "allowed") throw httpErrors.forbidden();
+        if (
+            setup.isClosed ||
+            setup.sourceVersion !== request.expectedSourceVersion
+        )
+            throw httpErrors.conflict("Mapping changed");
+        return setup;
+    }
+    return {
+        async generate({
+            userId,
+            request,
+            signal,
+            turnstileToken,
+        }: {
+            userId: string;
+            request: z.infer<
+                typeof Dto.generatePublishedMappingSeedSuggestions
+            >;
+            signal: AbortSignal;
+            turnstileToken: string | undefined;
+        }) {
+            const setup = await read({ userId, request });
+            const result = await suggestions.generate({
+                userId,
+                signal,
+                turnstileToken,
+                request: {
+                    draftId: setup.sourceVersion,
+                    conversationType: "polis",
+                    conversationTitle: setup.conversationTitle,
+                    conversationBody: setup.conversationBody,
+                    existingStatements: [
+                        ...new Set([
+                            ...request.existingStatements,
+                            ...setup.seedOpinions.map(({ content }) =>
+                                htmlToCountedText(content).slice(
+                                    0,
+                                    MAX_LENGTH_SEED_SUGGESTION_EXISTING_STATEMENT,
+                                ),
+                            ),
+                        ]),
+                    ].slice(0, MAX_SEED_SUGGESTION_EXISTING_STATEMENTS),
+                },
+            });
+            if (result.success) {
+                const latest = await read({ userId, request });
+                if (
+                    latest.seedOpinions.length !== setup.seedOpinions.length ||
+                    latest.seedOpinions.some(
+                        (seed, i) =>
+                            seed.sourceVersion !==
+                            setup.seedOpinions[i].sourceVersion,
+                    )
+                )
+                    throw httpErrors.conflict("Statements changed");
+            }
+            return result;
+        },
+        async recordAcceptance({
+            userId,
+            request,
+        }: {
+            userId: string;
+            request: z.infer<typeof Dto.usePublishedMappingSeedSuggestion>;
+        }) {
+            const setup = await read({ userId, request });
+            return await suggestions.recordAcceptance({
+                userId,
+                request: {
+                    draftId: setup.sourceVersion,
+                    suggestionId: request.suggestionId,
+                    generationId: request.generationId,
+                },
+            });
+        },
+    };
+}
 
 export type SeedSuggestionServiceFailure =
     | {
@@ -24,7 +133,6 @@ export type SeedSuggestionServiceFailure =
           reason:
               | GenerateSeedSuggestionsFailureReason
               | "disabled"
-              | "not_available"
               | "organization_not_available"
               | "security_challenge_failed";
       }
@@ -36,7 +144,6 @@ export type GenerateSeedSuggestionsServiceResult =
 
 export function createSeedSuggestionService({
     source,
-    access,
     isOrganizationMember,
     consumeRateLimit,
     verifyChallenge,
@@ -44,7 +151,6 @@ export function createSeedSuggestionService({
     logger,
 }: {
     source: SeedSuggestionSource | undefined;
-    access: { orgOnly: boolean; allowedOrgs: string; allowedUsers: string };
     isOrganizationMember: (params: {
         userId: string;
         organizationSlug: string;
@@ -71,17 +177,6 @@ export function createSeedSuggestionService({
         signal: AbortSignal;
     }): Promise<GenerateSeedSuggestionsServiceResult> => {
         if (source === undefined) return { success: false, reason: "disabled" };
-        const accessCheck = checkFeatureAccess({
-            featureEnabled: true,
-            isOrgOnly: access.orgOnly,
-            allowedOrgs: access.allowedOrgs,
-            allowedUsers: access.allowedUsers,
-            postAsOrganization: request.postAsOrganization !== undefined,
-            organizationName: request.postAsOrganization ?? "",
-            userId,
-        });
-        if (!accessCheck.allowed)
-            return { success: false, reason: "not_available" };
         if (
             request.postAsOrganization !== undefined &&
             !(await isOrganizationMember({
@@ -190,4 +285,92 @@ export function createSeedSuggestionService({
         return { success: true };
     };
     return { generate, recordAcceptance };
+}
+
+export function createMappingDraftSeedSuggestionService({
+    drafts,
+    suggestions,
+}: {
+    drafts: Pick<
+        ReturnType<typeof createConversationDraftService>,
+        "readMappingSeedSuggestionDraft"
+    >;
+    suggestions: ReturnType<typeof createSeedSuggestionService>;
+}) {
+    return {
+        async generate({
+            userId,
+            request,
+            turnstileToken,
+            signal,
+        }: {
+            userId: string;
+            request: z.infer<typeof Dto.generateMappingDraftSeedSuggestionsRequest>;
+            turnstileToken: string | undefined;
+            signal: AbortSignal;
+        }) {
+            async function readCurrentDraft() {
+                const draft = await drafts.readMappingSeedSuggestionDraft({
+                    userId,
+                    request,
+                });
+                if (draft.revision !== request.expectedRevision)
+                    throw httpErrors.conflict("Draft revision changed");
+                return draft;
+            }
+            const draft = await readCurrentDraft();
+            const existingStatements = [
+                ...new Set([
+                    ...(draft.content.seedOpinionList ?? []).map((html) =>
+                        htmlToCountedText(html).slice(
+                            0,
+                            MAX_LENGTH_SEED_SUGGESTION_EXISTING_STATEMENT,
+                        ),
+                    ),
+                    ...request.existingStatements,
+                ]),
+            ].slice(0, MAX_SEED_SUGGESTION_EXISTING_STATEMENTS);
+            const input = Dto.generateSeedSuggestionsRequest.safeParse({
+                draftId: draft.id,
+                conversationType: "polis",
+                conversationTitle: draft.content.conversationTitle,
+                conversationBody: draft.content.conversationBody,
+                existingStatements,
+            });
+            if (!input.success)
+                throw httpErrors.badRequest(
+                    "Draft needs a valid title and description",
+                );
+            const result = await suggestions.generate({
+                userId,
+                request: input.data,
+                turnstileToken,
+                signal,
+            });
+            // Model latency leaves time for an edit, publication or membership
+            // change. Reauthorize before returning text derived from the draft.
+            if (result.success) await readCurrentDraft();
+            return result;
+        },
+        async recordAcceptance({
+            userId,
+            request,
+        }: {
+            userId: string;
+            request: z.infer<typeof Dto.useMappingDraftSeedSuggestionRequest>;
+        }) {
+            const { id } = await drafts.readMappingSeedSuggestionDraft({
+                userId,
+                request,
+            });
+            return await suggestions.recordAcceptance({
+                userId,
+                request: {
+                    draftId: id,
+                    generationId: request.generationId,
+                    suggestionId: request.suggestionId,
+                },
+            });
+        },
+    };
 }

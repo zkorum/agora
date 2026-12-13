@@ -1,16 +1,15 @@
+import { legacyTranslationAccess } from "./legacyFeatureAccess.js";
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
-    conversationTable,
     organizationLocalizationTable,
     organizationMembershipTable,
     organizationTable,
-    premiumFeatureEntitlementTable,
     projectContactTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
@@ -20,7 +19,6 @@ import {
 } from "@/shared-backend/schema.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { GetConversationCreateProjectOptionsResponse } from "@/shared/types/dto.js";
-import type { PremiumFeature } from "@/shared/types/zod.js";
 import {
     organizationRoleHasCapability,
     organizationRolesWithCapability,
@@ -30,9 +28,9 @@ import type { InheritableProjectLanguageSettingsInput } from "@/service/translat
 import {
     type AllProjectCapability,
     getConversationCreateEmailUpdateConfiguration,
-    hasActivePremiumFeatureEntitlement,
 } from "@/service/projectAccessLogic.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
+import { projectListedForDiscovery } from "./conversationDiscovery.js";
 import { sourceLanguageToDisplayLanguage } from "./translationLanguageSetting.js";
 
 type ConversationCreateProjectTargetFailureReason = Extract<
@@ -529,6 +527,15 @@ export async function resolveConversationCreateTargetResult({
     };
 }
 
+// Vue offers No Project separately. Recheck the picker rule for stale selections
+// on direct creation and import; Svelte drafts resolve their own managed target.
+function selectableConversationProject() {
+    return and(
+        isNull(projectTable.autoProvisionedForOrganizationId),
+        projectListedForDiscovery(),
+    );
+}
+
 async function resolveExplicitConversationCreateTarget({
     db,
     userId,
@@ -577,8 +584,7 @@ async function resolveExplicitConversationCreateTarget({
         .where(
             and(
                 eq(projectTable.slug, projectSlug),
-                isNull(projectTable.autoProvisionedForOrganizationId),
-                isNull(projectTable.deletedAt),
+                selectableConversationProject(),
                 eq(organizationTable.slug, postAsOrganizationSlug),
                 isNull(organizationTable.deletedAt),
                 eq(organizationMembershipTable.userId, userId),
@@ -668,7 +674,6 @@ export async function getConversationCreateProjectOptions({
             db,
             userId,
             organizationId: organization.organizationId,
-            now: new Date(),
         }),
         db
             .select({
@@ -716,8 +721,7 @@ export async function getConversationCreateProjectOptions({
                 and(
                     eq(organizationTable.id, organization.organizationId),
                     isNull(organizationTable.deletedAt),
-                    isNull(projectTable.autoProvisionedForOrganizationId),
-                    isNull(projectTable.deletedAt),
+                    selectableConversationProject(),
                 ),
             ),
         db
@@ -771,72 +775,6 @@ export async function getConversationCreateProjectOptions({
         };
     }
     const projectIds = availableProjectRows.map((project) => project.projectId);
-    const dynamicTranslationProjectIds =
-        projectIds.length === 0
-            ? []
-            : await db
-                  .selectDistinct({
-                      projectId: projectOrganizationOwnershipTable.projectId,
-                  })
-                  .from(projectOrganizationOwnershipTable)
-                  .innerJoin(
-                      organizationTable,
-                      and(
-                          eq(
-                              organizationTable.id,
-                              projectOrganizationOwnershipTable.organizationId,
-                          ),
-                          isNull(organizationTable.deletedAt),
-                      ),
-                  )
-                  .innerJoin(
-                      organizationMembershipTable,
-                      and(
-                          eq(
-                              organizationMembershipTable.organizationId,
-                              organizationTable.id,
-                          ),
-                          eq(organizationMembershipTable.userId, userId),
-                          isNull(organizationMembershipTable.deletedAt),
-                      ),
-                  )
-                  .innerJoin(
-                      premiumFeatureEntitlementTable,
-                      and(
-                          eq(
-                              premiumFeatureEntitlementTable.organizationId,
-                              organizationTable.id,
-                          ),
-                          eq(
-                              premiumFeatureEntitlementTable.feature,
-                              "dynamic_translation",
-                          ),
-                          lte(
-                              premiumFeatureEntitlementTable.startsAt,
-                              new Date(),
-                          ),
-                          isNull(premiumFeatureEntitlementTable.revokedAt),
-                          or(
-                              isNull(premiumFeatureEntitlementTable.expiresAt),
-                              gt(
-                                  premiumFeatureEntitlementTable.expiresAt,
-                                  new Date(),
-                              ),
-                          ),
-                      ),
-                  )
-                  .where(
-                      and(
-                          inArray(
-                              projectOrganizationOwnershipTable.projectId,
-                              projectIds,
-                          ),
-                          isNull(projectOrganizationOwnershipTable.deletedAt),
-                      ),
-                  );
-    const canUseDynamicTranslation = new Set(
-        dynamicTranslationProjectIds.map((row) => row.projectId),
-    );
     const targetLanguageRows =
         projectIds.length === 0
             ? []
@@ -883,9 +821,7 @@ export async function getConversationCreateProjectOptions({
                 noProject?.conversationEmailUpdateDefaultEnabled,
         }),
         projectList: availableProjectRows.map((project) => ({
-            canUseDynamicTranslation: canUseDynamicTranslation.has(
-                project.projectId,
-            ),
+            ...legacyTranslationAccess,
             projectSlug: project.projectSlug,
             projectTitle: project.projectTitle,
             defaultLanguageCode:
@@ -912,15 +848,13 @@ export async function canConfigureConversationEmailUpdatesForOrganization({
     db,
     userId,
     organizationId,
-    now,
 }: {
     db: PostgresDatabase;
     userId: string;
     organizationId: number;
-    now: Date;
 }): Promise<boolean> {
     const rows = await db
-        .select({ entitlementId: premiumFeatureEntitlementTable.id })
+        .select({ id: organizationTable.id })
         .from(organizationMembershipTable)
         .innerJoin(
             organizationTable,
@@ -937,25 +871,6 @@ export async function canConfigureConversationEmailUpdatesForOrganization({
             and(
                 eq(userTable.id, organizationMembershipTable.userId),
                 eq(userTable.isDeleted, false),
-            ),
-        )
-        .innerJoin(
-            premiumFeatureEntitlementTable,
-            and(
-                eq(
-                    premiumFeatureEntitlementTable.organizationId,
-                    organizationMembershipTable.organizationId,
-                ),
-                eq(
-                    premiumFeatureEntitlementTable.feature,
-                    "conversation_email_update",
-                ),
-                lte(premiumFeatureEntitlementTable.startsAt, now),
-                isNull(premiumFeatureEntitlementTable.revokedAt),
-                or(
-                    isNull(premiumFeatureEntitlementTable.expiresAt),
-                    gt(premiumFeatureEntitlementTable.expiresAt, now),
-                ),
             ),
         )
         .where(
@@ -1249,80 +1164,4 @@ export async function getProjectIdsWithCapability({
         );
 
     return rows.map((row) => row.projectId);
-}
-
-export async function hasConversationCapability({
-    db,
-    userId,
-    conversationId,
-    capability,
-}: {
-    db: PostgresDatabase;
-    userId: string;
-    conversationId: number;
-    capability: AllProjectCapability;
-}): Promise<boolean> {
-    const rows = await db
-        .select({ projectId: conversationTable.projectId })
-        .from(conversationTable)
-        .where(eq(conversationTable.id, conversationId))
-        .limit(1);
-    const conversation = rows.at(0);
-    if (conversation === undefined) {
-        throw httpErrors.notFound("Conversation not found");
-    }
-
-    return await hasProjectCapability({
-        db,
-        userId,
-        projectId: conversation.projectId,
-        capability,
-    });
-}
-
-export async function isPremiumFeatureEnabledForProject({
-    db,
-    projectId,
-    feature,
-    now,
-}: {
-    db: PostgresDatabase;
-    projectId: number;
-    feature: PremiumFeature;
-    now: Date;
-}): Promise<boolean> {
-    const rows = await db
-        .select({
-            organizationId: premiumFeatureEntitlementTable.organizationId,
-            feature: premiumFeatureEntitlementTable.feature,
-            expiresAt: premiumFeatureEntitlementTable.expiresAt,
-        })
-        .from(projectOrganizationOwnershipTable)
-        .innerJoin(
-            premiumFeatureEntitlementTable,
-            eq(
-                premiumFeatureEntitlementTable.organizationId,
-                projectOrganizationOwnershipTable.organizationId,
-            ),
-        )
-        .where(
-            and(
-                eq(projectOrganizationOwnershipTable.projectId, projectId),
-                isNull(projectOrganizationOwnershipTable.deletedAt),
-                eq(premiumFeatureEntitlementTable.feature, feature),
-                lte(premiumFeatureEntitlementTable.startsAt, now),
-                isNull(premiumFeatureEntitlementTable.revokedAt),
-                or(
-                    isNull(premiumFeatureEntitlementTable.expiresAt),
-                    gt(premiumFeatureEntitlementTable.expiresAt, now),
-                ),
-            ),
-        )
-        .limit(1);
-
-    return hasActivePremiumFeatureEntitlement({
-        grants: rows.map((row) => ({ ...row, feature })),
-        feature,
-        now,
-    });
 }

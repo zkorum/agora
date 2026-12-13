@@ -58,9 +58,11 @@
     ballotPreview,
     reader,
     detailsHeader,
+    translation,
   }: {
     content: string;
     contentId?: string;
+    translation?: Snippet;
   } & (
     | BallotPreview
     | {
@@ -103,16 +105,32 @@
 </script>
 
 {#snippet formattedContent()}
-  <div class="agora-rich-text whitespace-normal">{@html sanitizedHtml}</div>
+  <div dir="auto" class="agora-rich-text text-start whitespace-normal">
+    {@html sanitizedHtml}
+  </div>
 {/snippet}
+
+{#snippet fullText(forVote: boolean, id?: string)}
+  <div
+    {id}
+    class={[
+      "min-w-0 wrap-anywhere text-ink-base",
+      forVote ? "text-statement-vote" : "text-statement",
+    ]}
+  >
+    {@render formattedContent()}
+  </div>
+{/snippet}
+
 {#if previewLines}
+  <!-- The clamp measures the voting type, not the smaller disclosure label. -->
   <ExpandableText
-    class="text-statement text-ink-base"
+    class="text-ink-base"
     contentClass={preview?.contentClass ??
-      (voting ? "text-statement-vote" : undefined)}
+      (voting ? "text-statement-vote" : "text-statement")}
     toggleClass={preview
-      ? "compact-ballot:mt-0 compact-ballot:min-h-11"
-      : undefined}
+      ? "text-statement compact-ballot:mt-0 compact-ballot:min-h-11"
+      : "text-statement"}
     {contentId}
     lines={previewLines}
     reader={hasStatementReader
@@ -124,17 +142,10 @@
     children={formattedContent}
   />
 {:else}
-  <div
-    id={contentId}
-    class={[
-      "min-w-0 text-ink-base",
-      voting ? "text-statement-vote" : "text-statement",
-    ]}
-  >
-    {@render formattedContent()}
-  </div>
+  {@render fullText(voting, contentId)}
 {/if}
 
+{#if !open}{@render translation?.()}{/if}
 {#if hasStatementReader}
   <Dialog
     bind:open
@@ -156,9 +167,8 @@
   >
     <div id={readerBodyId} tabindex="-1" class="p-1">
       {@render detailsHeader?.()}
-      <div class="text-statement-vote wrap-anywhere text-ink-base">
-        {@render formattedContent()}
-      </div>
+      {@render fullText(true)}
+      {#if open}{@render translation?.()}{/if}
     </div>
     {#snippet footer()}
       <Button

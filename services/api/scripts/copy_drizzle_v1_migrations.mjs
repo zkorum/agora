@@ -46,6 +46,47 @@ async function readRegularFile(path) {
     return await readFile(path);
 }
 
+// Flyway compares numeric versions, ignoring leading and trailing zeroes.
+/** @param {string} name */
+function flywayVersion(name) {
+    const version = /^V(\d+(?:[._]\d+)*)__.+\.sql$/.exec(name)?.[1];
+    return version
+        ?.split(/[._]/)
+        .map((part) => part.replace(/^0+(?=\d)/, ""))
+        .join(".")
+        .replace(/(?:\.0)+$/, "");
+}
+
+// A matching phase hash alone cannot detect an extra script or a sidecar
+// that silently turns a transactional constraint/index swap into autocommit.
+/** @param {{ source: string, files: readonly {name: string}[], existing: string[] }} options */
+export function assertDeploymentLayout({ source, files, existing }) {
+    const expected = new Set(files.map((file) => file.name));
+    const versions = new Set(
+        files
+            .filter((file) => file.name.endsWith(".sql"))
+            .map((file) => flywayVersion(file.name)),
+    );
+    for (const name of existing) {
+        if (expected.has(name)) continue;
+        if (
+            name.endsWith(".sql.conf") &&
+            expected.has(name.replace(/\.conf$/, ""))
+        ) {
+            throw new Error(`Unexpected Flyway sidecar: ${name}`);
+        }
+        const version = flywayVersion(name);
+        if (
+            version !== undefined &&
+            (versions.has(version) || name.endsWith(`__${source}.sql`))
+        ) {
+            throw new Error(
+                `Conflicting Flyway migration for ${source}: ${name}`,
+            );
+        }
+    }
+}
+
 /**
  * @param {{ sourceDirectory: string, flywayDirectory: string, baseline?: Baseline, dryRun?: boolean, reviewed?: readonly { source: string, sourceSha256: string, files: readonly { name: string, sha256: string }[] }[] }} options
  */
@@ -111,6 +152,15 @@ export async function copyV1Migrations({
     await mkdir(lock);
     try {
         const files = await readdir(target, { withFileTypes: true });
+        const existingNames = files.map((file) => file.name);
+        for (const deployment of reviewed) {
+            if (!migrations.some((item) => item.name === deployment.source)) {
+                throw new Error(
+                    `Missing reviewed Drizzle source: ${deployment.source}`,
+                );
+            }
+            assertDeploymentLayout({ ...deployment, existing: existingNames });
+        }
         let version = 0;
         /** @type {Map<string, string[]>} */
         const copies = new Map();
@@ -140,8 +190,9 @@ export async function copyV1Migrations({
             const deployment = reviewed.find(
                 (item) => item.source === migration.name,
             );
+            const sourceHash = sha256(migration.sql);
             if (deployment !== undefined) {
-                if (sha256(migration.sql) !== deployment.sourceSha256) {
+                if (sourceHash !== deployment.sourceSha256) {
                     throw new Error(
                         `Reviewed Drizzle source changed: ${migration.name}`,
                     );
@@ -158,6 +209,11 @@ export async function copyV1Migrations({
                     }
                 }
                 continue;
+            }
+            if (reviewed.some((item) => item.sourceSha256 === sourceHash)) {
+                throw new Error(
+                    `Unrecognized copy of reviewed Drizzle source: ${migration.name}`,
+                );
             }
             const existingName = existing.at(0);
             if (existingName !== undefined) {

@@ -74,10 +74,12 @@ function location(file) {
   const layer = parts.at(0);
   const feature = parts.at(1);
   if (layer === undefined || !layers.has(layer)) return undefined;
-  // Assets also have content categories such as team/partners, not feature names.
+  // The generated HTTP client is shared infrastructure, like the unscoped API modules.
+  // Asset content categories such as team/partners aren't feature names either.
   const featureFolder =
     feature !== undefined &&
     !feature.includes(".") &&
+    !(layer === "api" && feature === "generated") &&
     (layer !== "assets" || assetFeatures.has(feature));
   return { layer, feature: featureFolder ? feature : undefined };
 }
@@ -207,20 +209,6 @@ const moduleBoundaries = {
         return;
       }
       const destination = location(target);
-      if (
-        destination?.layer === "api" &&
-        /(?:^|\/)mock\//.test(
-          portable(relative(resolve(appRoot, "src/lib/api"), target)),
-        ) &&
-        source?.layer !== "api"
-      ) {
-        context.report({
-          node,
-          messageId: "layer",
-          data: { from: source?.layer ?? "routes", to: "mock implementation" },
-        });
-        return;
-      }
       if (source === undefined) return;
       const routeTarget = contains({
         directory: resolve(appRoot, "src/routes"),

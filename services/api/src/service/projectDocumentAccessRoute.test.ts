@@ -8,9 +8,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccessProjectDocumentRequest } from "@/shared/types/dto.js";
 import {
-    registerProjectDocumentAccessRoute,
-    type ProjectDocumentAccessRouteService,
-} from "./projectDocumentAccessRoute.js";
+    projectDocumentAccessRoutes,
+    type ProjectDocumentAccessOptions,
+} from "@/controller/projectDocumentAccess.js";
 
 const USER_ID = "00000000-0000-4000-8000-000000000001";
 const DOCUMENT_ID = "00000000-0000-4000-8000-000000000101";
@@ -29,7 +29,8 @@ function request(
 
 describe("project document access route", () => {
     let server: FastifyInstance;
-    let service: ProjectDocumentAccessRouteService;
+    let access: ProjectDocumentAccessOptions["access"];
+    let requireAuthenticatedUserId: ProjectDocumentAccessOptions["auth"]["requireAuthenticatedUserId"];
 
     beforeEach(async () => {
         server = Fastify({ logger: false });
@@ -41,32 +42,29 @@ describe("project document access route", () => {
         server.setValidatorCompiler(validatorCompiler);
         server.setSerializerCompiler(serializerCompiler);
 
-        const access = vi.fn<ProjectDocumentAccessRouteService["access"]>();
-        access.mockImplementation(({ request: accessRequest }) =>
-            Promise.resolve({
-                url: "https://documents.example.com/report.html",
-                expiresAt: new Date("2099-01-01"),
-                downloadFileName: "report.html",
-                contentType: "text/html",
-                audience: accessRequest.audience,
-                htmlScriptsEnabled: true,
-            }),
+        access = vi.fn<ProjectDocumentAccessOptions["access"]>(
+            ({ request: accessRequest }) =>
+                Promise.resolve({
+                    url: "https://documents.example.com/report.html",
+                    expiresAt: new Date("2099-01-01"),
+                    downloadFileName: "report.html",
+                    contentType: "text/html",
+                    audience: accessRequest.audience,
+                    htmlScriptsEnabled: true,
+                }),
         );
-        const authenticateFacilitator =
-            vi.fn<
-                ProjectDocumentAccessRouteService["authenticateFacilitator"]
-            >();
-        authenticateFacilitator.mockImplementation(({ request }) => {
+        requireAuthenticatedUserId = vi.fn<
+            ProjectDocumentAccessOptions["auth"]["requireAuthenticatedUserId"]
+        >((request) => {
             if (request.headers.authorization !== "Bearer valid") {
                 throw server.httpErrors.unauthorized();
             }
-            return Promise.resolve({ userId: USER_ID });
+            return Promise.resolve(USER_ID);
         });
-        service = { access, authenticateFacilitator };
-        registerProjectDocumentAccessRoute({
-            server,
-            service,
-            apiVersion: "v1",
+        server.register(projectDocumentAccessRoutes, {
+            prefix: "/api/v1/project/document",
+            access,
+            auth: { requireAuthenticatedUserId },
         });
         await server.ready();
     });
@@ -84,8 +82,8 @@ describe("project document access route", () => {
 
         expect(response.statusCode).toBe(200);
         expect(response.headers["cache-control"]).toBe("no-store");
-        expect(service.authenticateFacilitator).not.toHaveBeenCalled();
-        expect(service.access).toHaveBeenCalledExactlyOnceWith({
+        expect(requireAuthenticatedUserId).not.toHaveBeenCalled();
+        expect(access).toHaveBeenCalledExactlyOnceWith({
             request: request("participant"),
             authorization: { type: "public" },
             acceptedEncodings: ["gzip", "identity"],
@@ -99,7 +97,7 @@ describe("project document access route", () => {
             payload: request("owner"),
         });
         expect(anonymousResponse.statusCode).toBe(401);
-        expect(service.access).not.toHaveBeenCalled();
+        expect(access).not.toHaveBeenCalled();
 
         const authenticatedResponse = await server.inject({
             method: "POST",
@@ -109,7 +107,7 @@ describe("project document access route", () => {
         });
         expect(authenticatedResponse.statusCode).toBe(200);
         expect(authenticatedResponse.headers["cache-control"]).toBe("no-store");
-        expect(service.access).toHaveBeenCalledExactlyOnceWith({
+        expect(access).toHaveBeenCalledExactlyOnceWith({
             request: request("owner"),
             authorization: { type: "facilitator", userId: USER_ID },
             acceptedEncodings: ["gzip", "identity"],
@@ -134,7 +132,7 @@ describe("project document access route", () => {
         });
 
         expect(blocked.statusCode).toBe(429);
-        expect(service.access).toHaveBeenCalledTimes(60);
+        expect(access).toHaveBeenCalledTimes(60);
     });
 
     it("permits a crowd behind the same IP without returning 429 or authenticating participant files", async () => {
@@ -153,9 +151,9 @@ describe("project document access route", () => {
         expect(responses.every((response) => response.statusCode === 200)).toBe(
             true,
         );
-        expect(service.access).toHaveBeenCalledTimes(200);
-        expect(service.authenticateFacilitator).not.toHaveBeenCalled();
-        expect(service.access).toHaveBeenLastCalledWith({
+        expect(access).toHaveBeenCalledTimes(200);
+        expect(requireAuthenticatedUserId).not.toHaveBeenCalled();
+        expect(access).toHaveBeenLastCalledWith({
             request: request("participant"),
             authorization: { type: "public" },
             acceptedEncodings: ["br", "gzip", "identity"],

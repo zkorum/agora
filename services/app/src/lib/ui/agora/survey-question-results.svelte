@@ -44,14 +44,23 @@
       <article class="min-w-0">
         <h3 class="text-lg font-semibold wrap-anywhere">{result.title}</h3>
         {#if result.kind === "available"}
-          <p class="mt-1 text-sm wrap-anywhere text-ink-base">
-            {m.polis_analysis_answers({
-              count: fmt(result.total),
-              group: scopeLabel,
-            })}
-          </p>
+          {@const empty =
+            (result.total === undefined || result.total === 0) &&
+            result.answers.length > 0 &&
+            result.answers.every(
+              ({ count, percent }) => count === 0 && percent === undefined,
+            )}
+          {@const total = result.total ?? (empty ? 0 : undefined)}
+          {#if total !== undefined}
+            <p class="mt-1 text-sm wrap-anywhere text-ink-base">
+              {m.polis_analysis_answers({
+                count: fmt(total),
+                group: scopeLabel,
+              })}
+            </p>
+          {/if}
           <dl class="mt-3 grid gap-3">
-            {#each result.answers as answer, i (`${i}:${answer.label}`)}
+            {#each result.answers as answer, i (answer.id ?? `${i}:${answer.label}`)}
               <div
                 class="
                   grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3
@@ -59,23 +68,41 @@
                 "
               >
                 <dt class="wrap-anywhere">{answer.label}</dt>
-                <dd class="contents"
-                  ><span class="font-medium whitespace-nowrap tabular-nums"
-                    >{fmt(answer.count)} · {fmt(answer.percent)}%</span
-                  ><span
-                    class="
-                      col-span-2 h-1.5 overflow-hidden rounded-full
-                      bg-sky-lighter
-                    "
-                    aria-hidden="true"
-                    ><span
+                <dd class="contents">
+                  <span class="font-medium whitespace-nowrap tabular-nums"
+                    >{#if answer.count !== undefined && answer.percent !== undefined}
+                      {fmt(answer.count)} · {fmt(answer.percent)}%
+                    {:else if answer.count !== undefined}
+                      {fmt(answer.count)}
+                    {:else if answer.percent !== undefined}
+                      {fmt(answer.percent)}%
+                    {:else}
+                      <span aria-hidden="true">—</span>
+                      <span class="sr-only"
+                        >{m.polis_analysis_no_observations()}</span
+                      >
+                    {/if}</span
+                  >
+                  {#if empty || answer.percent !== undefined}
+                    <span
                       class="
-                        block h-full w-(--share) rounded-full bg-primary-base
+                        col-span-2 h-1.5 overflow-hidden rounded-full
+                        bg-sky-lighter
                       "
-                      style:--share={`${answer.percent}%`}
-                    ></span></span
-                  ></dd
-                >
+                      aria-hidden="true"
+                    >
+                      {#if answer.percent !== undefined}
+                        <span
+                          class="
+                            block h-full w-(--share) rounded-full
+                            bg-primary-base
+                          "
+                          style:--share={`${answer.percent}%`}
+                        ></span>
+                      {/if}
+                    </span>
+                  {/if}
+                </dd>
               </div>
             {/each}
           </dl>

@@ -1,7 +1,6 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 
 import {
     contentTranslationWorkTable,
@@ -12,43 +11,26 @@ import {
 } from "../src/shared-backend/schema.js";
 import { fetchConversationFeedDisplayContentBySlugId } from "../src/service/conversationFeedDisplayContent.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 const conversationSlugId = "conv1234";
 
 describe("conversation feed display content", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let sqlClient: postgres.Sql;
     let db: PostgresJsDatabase;
     let conversationId: number;
     let conversationContentId: number;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        sqlClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-            max: 4,
-        });
+        ({ client: sqlClient } = await pg.start({ max: 4 }));
         db = drizzle({ client: sqlClient });
         await sqlClient.unsafe(readDbFixtureSql("content-translation.sql"));
     }, 120_000);
 
-    afterAll(async () => {
-        await sqlClient?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await sqlClient.unsafe(`

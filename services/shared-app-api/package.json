@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "packageManager": "pnpm@12.4.1",
     "type": "module",
-    "description": "Shared code for frontend (agora) and API only",
+    "description": "Authentication contracts shared by both frontends and the API",
     "main": "index.js",
     "scripts": {
         "sync": "bash scripts/rsync_and_sed.sh",
@@ -14,7 +14,7 @@
     },
     "keywords": [],
     "author": "ZKorum SAS <hello@zkorum.com>",
-    "license": "MPL-2.0",
+    "license": "GPL-3.0-only",
     "dependencies": {
         "cborg": "^5.0.1",
         "countries-list": "^3.3.0",

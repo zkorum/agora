@@ -8,15 +8,12 @@ import {
   readSessionForLogin,
 } from "./active-session.js";
 import { createApiClient } from "./create-api-client.js";
-import type { PostApiV1AuthCheckLoginStatusResponse } from "./generated/types.gen.js";
+import type { PostApiV1AuthSessionResponse } from "./generated/types.gen.js";
 
 const signedIn = {
-  isKnown: true,
-  isRegistered: true,
-  isLoggedIn: true,
+  kind: "signed-in",
   userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
-  credentials: { email: "first@example.org", phone: null, rarimo: null },
-} satisfies PostApiV1AuthCheckLoginStatusResponse["loggedInStatus"];
+} satisfies PostApiV1AuthSessionResponse;
 
 it("a fresh result avoids another read unless the last refresh failed", async () => {
   const queryClient = new QueryClient();
@@ -28,7 +25,7 @@ it("a fresh result avoids another read unless the last refresh failed", async ()
       reads++;
       return Promise.resolve(
         reachable
-          ? Response.json({ loggedInStatus: signedIn })
+          ? Response.json(signedIn)
           : new Response(null, { status: 503 }),
       );
     },
@@ -43,11 +40,7 @@ it("a fresh result avoids another read unless the last refresh failed", async ()
     await expect(
       queryClient.query({ ...options, staleTime: 0, retry: false }),
     ).rejects.toThrow();
-    expect(queryClient.getQueryData(options.queryKey)).toEqual({
-      kind: "signed-in",
-      userId: signedIn.userId,
-      email: signedIn.credentials.email,
-    });
+    expect(queryClient.getQueryData(options.queryKey)).toEqual(signedIn);
     reachable = true;
     await readSessionForLogin(context);
     expect(reads).toBe(3);
@@ -70,11 +63,11 @@ it("a code request waits for an in-flight session refresh that discovers an acti
     },
   );
   const options = activeSessionOptions({ client });
-  queryClient.setQueryData(options.queryKey, { kind: "unknown" });
+  queryClient.setQueryData(options.queryKey, { kind: "visitor" });
   try {
     const read = queryClient.query({ ...options, staleTime: 0 });
     const preparation = prepareActiveSessionSignIn({ client, queryClient });
-    refresh.resolve(Response.json({ loggedInStatus: signedIn }));
+    refresh.resolve(Response.json(signedIn));
     await read;
     await expect(preparation).resolves.toBe("already-signed-in");
   } finally {
@@ -96,7 +89,7 @@ it("a session read that finishes after logout cannot restore the previous accoun
       }
       if (initialRead) {
         initialRead = false;
-        return Response.json({ loggedInStatus: signedIn });
+        return Response.json(signedIn);
       }
       started.resolve(true);
       return await late.promise;
@@ -104,17 +97,13 @@ it("a session read that finishes after logout cannot restore the previous accoun
   });
   const options = activeSessionOptions({ client });
   try {
-    await expect(queryClient.query(options)).resolves.toEqual({
-      kind: "signed-in",
-      userId: signedIn.userId,
-      email: signedIn.credentials.email,
-    });
+    await expect(queryClient.query(options)).resolves.toEqual(signedIn);
     const read = Promise.allSettled([
       queryClient.query({ ...options, staleTime: 0 }),
     ]);
     await started.promise;
     await logoutActiveSession({ client, queryClient });
-    late.resolve(Response.json({ loggedInStatus: signedIn }));
+    late.resolve(Response.json(signedIn));
     await read;
     expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
   } finally {

@@ -9,6 +9,7 @@ export const load: PageServerLoad = () => {
   const locale = getLocale();
   const posts = getResourcePosts({ locale });
   const seo: SeoData = {
+    canonicalPath: "/resources",
     title: `${m.nav_casestudies()} · ${m.brand_name()}`,
     description: m.meta_description(),
     ogType: "website",

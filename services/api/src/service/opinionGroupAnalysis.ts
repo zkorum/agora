@@ -36,9 +36,9 @@ import { hasSwitchablePolisCloseEvidence } from "@/shared-backend/analysisSchedu
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
 import type {
-    AnalysisViewOption,
+    AnalysisViewOption as LegacyAnalysisViewOption,
     AnalysisViewOptionCandidate,
-    AnalysisViewState,
+    AnalysisViewState as LegacyAnalysisViewState,
     ClosedAnalysisSelection,
 } from "@/shared/types/dto.js";
 import type { AnalysisView } from "@/shared/types/zod.js";
@@ -57,9 +57,16 @@ import {
     readableAnalysisConversationCondition,
 } from "./closedAnalysisQueries.js";
 import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
-import { isPremiumFeatureEnabledForProject } from "./projectAccess.js";
 
-export type { AnalysisViewState };
+// Only the Vue wire schema still describes commercially locked selections.
+type AnalysisViewOption = Exclude<LegacyAnalysisViewOption, { status: "locked" }>;
+type AnalysisViewState = Omit<
+    LegacyAnalysisViewState,
+    "variantsEnabled" | "options" | "resolvedBy"
+> & {
+    options: AnalysisViewOption[];
+    resolvedBy: Exclude<LegacyAnalysisViewState["resolvedBy"], "locked_fallback">;
+};
 
 function activatedPolisLiveViewCondition() {
     return and(
@@ -175,9 +182,7 @@ type PolisSurveySource =
 
 export interface LatestOpinionGroupResultRow {
     conversationId: number;
-    projectId: number;
     preferredOpinionGroupCount: number | null;
-    variantsEnabled: boolean;
     aiLabelingEnabled: boolean;
     viewSnapshotId: number;
     surveyAggregateSnapshotId: number | null;
@@ -226,7 +231,6 @@ type GetSelectedOpinionGroupCandidateParams = {
 const FIXED_ANALYSIS_VIEWS: AnalysisView[] = ["2", "3", "4", "5", "6"];
 
 interface EmptyAnalysisSelectionContext {
-    variantsEnabled: boolean;
     preferredGroupCount: number | null;
     conversationFound: boolean;
 }
@@ -278,26 +282,6 @@ export function getRequestedAnalysisView({
     return analysisView ?? "facilitator_preference";
 }
 
-export function getCanonicalAnalysisView({
-    requestedView,
-    variantsEnabled,
-}: {
-    requestedView: AnalysisView;
-    variantsEnabled: boolean;
-}): AnalysisView {
-    return variantsEnabled ? requestedView : "auto";
-}
-
-export function shouldFallbackToAuto({
-    requestedView,
-    variantsEnabled,
-}: {
-    requestedView: AnalysisView;
-    variantsEnabled: boolean;
-}): boolean {
-    return !variantsEnabled && requestedView !== "auto";
-}
-
 async function getEmptyAnalysisSelectionContext({
     db,
     checkpointViewSnapshotId,
@@ -317,7 +301,6 @@ async function getEmptyAnalysisSelectionContext({
         checkpointViewSnapshotId === undefined
             ? await db
                   .select({
-                      projectId: conversationTable.projectId,
                       preferredGroupCount:
                           polisConversationConfigTable.preferredOpinionGroupCount,
                   })
@@ -333,7 +316,6 @@ async function getEmptyAnalysisSelectionContext({
                   .limit(1)
             : await db
                   .select({
-                      projectId: conversationTable.projectId,
                       preferredGroupCount:
                           conversationViewSnapshotTable.preferredOpinionGroupCount,
                   })
@@ -358,19 +340,12 @@ async function getEmptyAnalysisSelectionContext({
     const conversation = rows.at(0);
     if (conversation === undefined) {
         return {
-            variantsEnabled: false,
             preferredGroupCount: null,
             conversationFound: false,
         };
     }
 
     return {
-        variantsEnabled: await isPremiumFeatureEnabledForProject({
-            db,
-            projectId: conversation.projectId,
-            feature: "analysis_variants",
-            now: new Date(),
-        }),
         preferredGroupCount: conversation.preferredGroupCount,
         conversationFound: true,
     };
@@ -624,6 +599,18 @@ export async function fetchSnapshotCandidateOptions({
                 eq(opinionGroupCandidateTable.snapshotResultId, resultId),
                 eq(opinionGroupCandidateTable.outcome, "success"),
                 isNull(opinionGroupCandidateAssessmentTable.hiddenReason),
+                // Older runs could score k-means results with empty clusters.
+                // Exclude them before resolving Auto, preferences or fixed views.
+                eq(
+                    opinionGroupVariantTable.groupCount,
+                    db.$count(
+                        opinionGroupTable,
+                        eq(
+                            opinionGroupTable.candidateId,
+                            opinionGroupCandidateTable.id,
+                        ),
+                    ),
+                ),
             ),
         )
         .orderBy(asc(opinionGroupVariantTable.groupCount));
@@ -824,18 +811,11 @@ export async function getOpinionGroupAnalysisSelection({
 
         const checkpoint = checkpointRows.at(0);
         if (checkpoint === undefined) {
-            const variantsEnabled = false;
             const requestedView = getRequestedAnalysisView({
                 analysisView,
             });
             return createEmptyAnalysisViewSelection({
                 requestedView,
-                canonicalView: getCanonicalAnalysisView({
-                    requestedView,
-                    variantsEnabled,
-                }),
-                variantsEnabled,
-                resolvedBy: "no_analysis",
                 emptyReason: "Checkpoint is not available.",
             });
         }
@@ -881,7 +861,6 @@ export async function getOpinionGroupAnalysisSelection({
                 conversationId: sql<number>`${conversationTable.id}`.as(
                     "conversation_id",
                 ),
-                projectId: conversationTable.projectId,
                 preferredOpinionGroupCount:
                     checkpointViewSnapshotId === undefined
                         ? polisConversationConfigTable.preferredOpinionGroupCount
@@ -912,7 +891,6 @@ export async function getOpinionGroupAnalysisSelection({
                     "result_id",
                 ),
                 outcome: analysisSnapshotResultTable.outcome,
-                variantsEnabled: analysisSnapshotResultTable.variantsEnabled,
                 closeId: sql<number | null>`${currentClose.id}`.as("close_id"),
                 selectedInputMode: currentClose.selectedInputMode,
                 servedInputMode: currentClose.servedInputMode,
@@ -1102,22 +1080,14 @@ export async function getOpinionGroupAnalysisSelection({
             checkpointViewSnapshotId,
             ...selector,
         });
-        const variantsEnabled = emptyContext.variantsEnabled;
         const requestedView = getRequestedAnalysisView({
             analysisView,
         });
         return createEmptyAnalysisViewSelection({
             requestedView,
-            canonicalView: getCanonicalAnalysisView({
-                requestedView,
-                variantsEnabled,
-            }),
-            variantsEnabled,
-            resolvedBy: "no_analysis",
             emptyReason: "No analysis is available yet.",
             options: emptyContext.conversationFound
                 ? buildAnalysisViewOptions({
-                      variantsEnabled,
                       preferredGroupCount: emptyContext.preferredGroupCount,
                       candidates: [],
                       systemCandidate: undefined,
@@ -1165,18 +1135,11 @@ export async function getOpinionGroupAnalysisSelection({
               ? { kind: "closing_replacement" }
               : undefined;
     if (latestResult.outcome !== "success") {
-        const variantsEnabled = latestResult.variantsEnabled;
         const requestedView = getRequestedAnalysisView({
             analysisView,
         });
         return createEmptyAnalysisViewSelection({
             requestedView,
-            canonicalView: getCanonicalAnalysisView({
-                requestedView,
-                variantsEnabled,
-            }),
-            variantsEnabled,
-            resolvedBy: "no_analysis",
             conversationViewSnapshot:
                 createAnalysisConversationViewSnapshot(latestResult),
             closedAnalysisSelection,
@@ -1187,7 +1150,6 @@ export async function getOpinionGroupAnalysisSelection({
 
     const conversationViewSnapshot =
         createAnalysisConversationViewSnapshot(latestResult);
-    const variantsEnabled = latestResult.variantsEnabled;
     const requestedView = getRequestedAnalysisView({
         analysisView,
     });
@@ -1209,10 +1171,6 @@ export async function getOpinionGroupAnalysisSelection({
         ]),
     );
     const fixedGroupCount = getFixedGroupCount(requestedView);
-    const canonicalView = getCanonicalAnalysisView({
-        requestedView,
-        variantsEnabled,
-    });
     const preferredGroupCount = latestResult.preferredOpinionGroupCount;
     const facilitatorCandidate =
         preferredGroupCount === null
@@ -1228,21 +1186,14 @@ export async function getOpinionGroupAnalysisSelection({
             : candidatesByGroupCount.get(fixedGroupCount);
 
     const resolved = (() => {
-        if (shouldFallbackToAuto({ requestedView, variantsEnabled })) {
-            return {
-                candidate: selectedCandidate,
-                resolvedBy: "locked_fallback" as const,
-            };
-        }
-
-        if (canonicalView === "auto") {
+        if (requestedView === "auto") {
             return {
                 candidate: selectedCandidate,
                 resolvedBy: "auto" as const,
             };
         }
 
-        if (canonicalView === "facilitator_preference") {
+        if (requestedView === "facilitator_preference") {
             if (facilitatorCandidate !== undefined) {
                 return {
                     candidate: facilitatorCandidate,
@@ -1288,15 +1239,13 @@ export async function getOpinionGroupAnalysisSelection({
         requestedExpected: descriptionReadiness.requested.expected,
     });
 
-    const viewState: AnalysisViewState = {
+    const viewState: OpinionGroupAnalysisSelection["viewState"] = {
         requestedView,
-        canonicalView,
+        canonicalView: requestedView,
         resolvedGroupCount: resolved.candidate?.groupCount ?? null,
         resolvedCandidateId: resolved.candidate?.candidateId ?? null,
         resolvedBy: resolved.resolvedBy,
-        variantsEnabled,
         options: buildAnalysisViewOptions({
-            variantsEnabled,
             preferredGroupCount,
             candidates: candidateRows,
             systemCandidate: selectedCandidate,
@@ -1339,9 +1288,6 @@ export async function getOpinionGroupAnalysisSelection({
 
 function createEmptyAnalysisViewSelection({
     requestedView,
-    canonicalView,
-    variantsEnabled,
-    resolvedBy,
     conversationViewSnapshot,
     closedAnalysisSelection,
     surveySource,
@@ -1349,9 +1295,6 @@ function createEmptyAnalysisViewSelection({
     options = [],
 }: {
     requestedView: AnalysisView;
-    canonicalView: AnalysisView;
-    variantsEnabled: boolean;
-    resolvedBy: AnalysisViewState["resolvedBy"];
     conversationViewSnapshot?: AnalysisConversationViewSnapshot;
     closedAnalysisSelection?: ClosedAnalysisSelection;
     surveySource?: PolisSurveySource;
@@ -1367,24 +1310,21 @@ function createEmptyAnalysisViewSelection({
         displayableGroupCounts: [],
         viewState: {
             requestedView,
-            canonicalView,
+            canonicalView: requestedView,
             resolvedGroupCount: null,
             resolvedCandidateId: null,
-            resolvedBy,
-            variantsEnabled,
+            resolvedBy: "no_analysis",
             options,
         },
     };
 }
 
 export function buildAnalysisViewOptions({
-    variantsEnabled,
     preferredGroupCount,
     candidates,
     systemCandidate,
     facilitatorResolvesToView,
 }: {
-    variantsEnabled: boolean;
     preferredGroupCount: number | null;
     candidates: SnapshotCandidateOption[];
     systemCandidate: SnapshotCandidateOption | undefined;
@@ -1412,15 +1352,6 @@ export function buildAnalysisViewOptions({
             : (getAnalysisViewForGroupCount(preferredGroupCount) ?? "auto"));
 
     const facilitatorOption: AnalysisViewOption = (() => {
-        if (!variantsEnabled) {
-            return {
-                view: "facilitator_preference",
-                status: "locked",
-                reason: "analysis_variants_not_available",
-                resolvesToView: "auto",
-            };
-        }
-
         if (
             preferredGroupCount !== null &&
             facilitatorCandidate === undefined
@@ -1475,14 +1406,6 @@ export function buildAnalysisViewOptions({
         (view): AnalysisViewOption => {
             const groupCount = Number(view);
             const candidate = candidatesByGroupCount.get(groupCount);
-            if (!variantsEnabled) {
-                return {
-                    view,
-                    status: "locked",
-                    reason: "analysis_variants_not_available",
-                };
-            }
-
             if (candidate === undefined) {
                 return {
                     view,

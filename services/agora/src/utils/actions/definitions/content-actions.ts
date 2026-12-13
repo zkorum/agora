@@ -76,7 +76,6 @@ export function useContentActions() {
     callbacks: {
       deleteCommentCallback: () => void | Promise<void>;
       reportCommentCallback: () => void;
-      openUserReportsCallback: () => void | Promise<void>;
       moderateCommentCallback: () => void | Promise<void>;
       shareOpinionCallback: () => void | Promise<void>;
       edit: (() => void) | undefined;
@@ -96,7 +95,6 @@ export function useContentActions() {
       report: t("report"),
       delete: t("delete"),
       moderate: t("moderate"),
-      userReports: t("userReports"),
       share: t("share"),
     };
 
@@ -131,7 +129,6 @@ export function useContentActions() {
     conversationCapabilities: ConversationCapabilities;
     callbacks: {
       reportPostCallback: () => void;
-      openUserReportsCallback: () => void | Promise<void>;
       moderatePostCallback: () => void | Promise<void>;
       moderationHistoryCallback: () => void | Promise<void>;
       copyEmbedLinkCallback: () => void | Promise<void>;
@@ -172,7 +169,6 @@ export function useContentActions() {
       moderationHistory: t("moderationHistory"),
       embedLink: t("embedLink"),
       moderate: t("moderate"),
-      userReports: t("userReports"),
       exportConversation: t("exportConversation"),
       openInAgora: t("openInAgora"),
       syncGitHub: t("syncGitHub"),
@@ -184,7 +180,6 @@ export function useContentActions() {
       context,
       conversationCapabilities,
       reportPostCallback: callbacks.reportPostCallback,
-      openUserReportsCallback: callbacks.openUserReportsCallback,
       moderatePostCallback: callbacks.moderatePostCallback,
       moderationHistoryCallback: callbacks.moderationHistoryCallback,
       copyEmbedLinkCallback: callbacks.copyEmbedLinkCallback,

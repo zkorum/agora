@@ -95,7 +95,7 @@
             isComposerDisabled
           "
           :loading="isSubmissionLoading"
-          @click="submitPostClicked()"
+          @click="submitPostClicked"
         />
       </div>
     </div>
@@ -293,6 +293,7 @@ const innerFocus = ref(false);
 
 const target = useTemplateRef<HTMLElement>("target");
 onClickOutside(target, () => {
+  if (target.value?.closest("[inert]")) return;
   if (editingOpinion.value === undefined) innerFocus.value = false;
 });
 
@@ -498,6 +499,7 @@ onMounted(() => {
 });
 
 watch(yScroll, () => {
+  if (target.value?.closest("[inert]")) return;
   if (disableAutocollapse === false && editingOpinion.value === undefined) {
     innerFocus.value = false;
     dummyInput.value?.focus();
@@ -542,12 +544,8 @@ function isSameConversationTabRoute(to: RouteGuardDestination): boolean {
   return postSlugId === props.postSlugId;
 }
 
-async function openOnboarding(): Promise<void> {
-  // Save draft before any async operations
+function preserveDraftForOnboarding(): void {
   saveOpinionDraft(props.postSlugId, opinionBody.value);
-
-  unlockRoute();
-  await openParticipationOnboarding();
 }
 
 function discardDraft(): void {
@@ -608,14 +606,16 @@ function onCharacterCountUpdate(count: number) {
   characterCount.value = count;
 }
 
-async function submitPostClicked() {
+async function submitPostClicked(event: MouseEvent) {
+  const postButton = event.currentTarget;
   if (!creationEnabled.value) {
     showNotifyMessage(participantT("disabled"));
     return;
   }
   const participation = captureParticipationAction();
   if (participationStatus.value.status !== "ready") {
-    await openOnboarding();
+    preserveDraftForOnboarding();
+    await openParticipationOnboarding();
     return;
   }
 
@@ -646,29 +646,31 @@ async function submitPostClicked() {
     } else {
       isSubmissionLoading.value = false;
       if (!participation.isCurrent()) return;
+      if ("participationStatus" in response) {
+        const status = response.participationStatus;
+        if (status.status === "onboarding_required") {
+          preserveDraftForOnboarding();
+          // A disabled Post button loses keyboard focus during the write.
+          // Restore it before the routed sheet captures its return target.
+          await nextTick();
+          if (!participation.isCurrent()) return;
+          if (postButton instanceof HTMLButtonElement)
+            postButton.focus({ preventScroll: true });
+          await participation.handleBlockedReason(response);
+        } else if (status.reason === "conversation_locked") {
+          showNotifyMessage(t("conversationLockedError"));
+        } else {
+          showNotifyMessage(t("conversationClosedError"));
+          invalidateConversation(props.postSlugId);
+        }
+        return;
+      }
       // Business logic failure
       switch (response.reason) {
         case "participant_statements_disabled":
         case "participant_statements_unsupported":
           showNotifyMessage(participantT("disabled"));
           invalidateConversation(props.postSlugId);
-          break;
-        case "conversation_locked":
-          showNotifyMessage(t("conversationLockedError"));
-          break;
-        case "conversation_closed":
-          // Show error message but keep text so user can copy it
-          showNotifyMessage(t("conversationClosedError"));
-          // Invalidate conversation to refresh UI and show disabled state
-          invalidateConversation(props.postSlugId);
-          // Don't clear opinionBody or unlock route - preserve the text
-          break;
-        case "account_required":
-        case "strong_verification_required":
-        case "email_verification_required":
-        case "survey_required":
-        case "survey_outdated":
-          await participation.handleBlockedReason(response);
           break;
         case "plain_text_empty":
         case "plain_text_too_long":

@@ -694,8 +694,7 @@ export function createVoteBuffer({
                 const persistVoteBatch = async (
                     tx: PostgresTransaction,
                 ): Promise<VoteNotificationDelivery[]> => {
-                    // Match account deletion/merge lock order. The revision check
-                    // also rejects pre-deletion actions after successful recovery.
+                    // Match account deletion/merge lock order and fence stale actions.
                     const voters = await tx
                         .select({
                             id: userTable.id,

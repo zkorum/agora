@@ -4,8 +4,6 @@ import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
 import eslintConfigPrettier from "eslint-config-prettier";
 import { noReplicaRowLocks } from "./eslint/replica-routing.mjs";
-// import json from "@eslint/json";
-// import markdown from "@eslint/markdown";
 
 export default tseslint.config(
     eslint.configs.recommended,
@@ -15,7 +13,7 @@ export default tseslint.config(
         languageOptions: {
             parserOptions: {
                 projectService: {
-                    allowDefaultProject: [],
+                    allowDefaultProject: ["src/buildRelease.mjs"],
                 },
                 tsconfigRootDir: import.meta.dirname,
             },
@@ -53,19 +51,6 @@ export default tseslint.config(
             ],
         },
     },
-    // {
-    //     files: ["**/*.json"],
-    //     ignores: ["package-lock.json"],
-    //     ...json.configs["recommended"],
-    // },
-    // {
-    //     files: ["**/*.jsonc"],
-    //     ...json.configs.recommended,
-    // },
-    // {
-    //     files: ["**/*.json5"],
-    //     ...json.configs.recommended,
-    // },
     {
         files: ["src/**"],
         rules: {
@@ -82,13 +67,13 @@ export default tseslint.config(
     },
     {
         ignores: [
+            ".local/",
             "**/dist/",
             ".email-build/",
             "src/generated/email/",
             "src/shared-backend/email/",
             "eslint.config.mjs",
             "eslint/**/*.mjs",
-            "jest.config.js",
             "scripts/**/*.mjs",
             "tests/**/*",
             "drizzle.config.ts",

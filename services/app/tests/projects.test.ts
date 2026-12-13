@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import messages from "../messages/en.json" with { type: "json" };
 
-test("project creation is unavailable without an explicitly enabled adapter", async ({
+test("signed-out Projects invites login without opening a dialog or creating a project", async ({
   page,
 }) => {
   await page.goto("/projects");
@@ -14,18 +14,15 @@ test("project creation is unavailable without an explicitly enabled adapter", as
     }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const create = page.getByRole("button", {
-    name: messages.project_create_title,
-    exact: true,
-  });
-  await expect(create.first()).toBeVisible();
-  for (const button of await create.all()) {
-    await expect(button).toBeDisabled();
-  }
+  const main = page.getByRole("main");
   await expect(
-    page.getByText("Civic Tomorrow Collective", { exact: true }),
-  ).toHaveCount(0);
-  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+    main.getByRole("button", {
+      name: messages.project_list_create,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(main.getByRole("article")).toHaveCount(0);
+  await expect(main).toContainText(messages.project_list_sign_in_description);
 });
 
 test("visitors can open general settings from mobile navigation before login", async ({
@@ -34,12 +31,11 @@ test("visitors can open general settings from mobile navigation before login", a
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/projects");
   const navigation = page.getByRole("button", { name: messages.nav_open_menu });
-  await expect(async () => {
-    await navigation.click();
-    await expect(
-      page.getByRole("dialog", { name: messages.app_nav_workspace }),
-    ).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await navigation.click();
+  await expect(
+    page.getByRole("dialog", { name: messages.app_nav_workspace }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: messages.app_account_settings, exact: true })
     .click();
@@ -80,12 +76,11 @@ test("visitors can switch display language from the collapsed workspace sidebar"
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/projects?source=invite");
-  await expect(async () => {
-    await page.getByRole("button", { name: messages.app_nav_collapse }).click();
-    await expect(
-      page.getByRole("button", { name: messages.app_nav_expand }),
-    ).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await page.getByRole("button", { name: messages.app_nav_collapse }).click();
+  await expect(
+    page.getByRole("button", { name: messages.app_nav_expand }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: messages.app_account_settings, exact: true })
     .click();
@@ -99,27 +94,6 @@ test("visitors can switch display language from the collapsed workspace sidebar"
   await expect(language).toHaveValue("English");
   await language.fill("fran");
   await page.getByRole("option", { name: "Français", exact: true }).click();
-  await expect(page).toHaveURL(/\/fr\/projects\?source=invite$/);
+  await expect(page).toHaveURL(/\/fr\/manage\?source=invite$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-});
-
-test.describe("project SSR", () => {
-  test.use({ javaScriptEnabled: false });
-
-  test("renders the project shell before browser mock data is available", async ({
-    page,
-  }) => {
-    await page.goto("/projects");
-    await expect(
-      page.getByRole("heading", {
-        level: 1,
-        name: messages.project_create_projects_heading,
-        exact: true,
-      }),
-    ).toBeVisible();
-    await expect(page.getByRole("main")).toBeVisible();
-    await expect(
-      page.getByText("Civic Tomorrow Collective", { exact: true }),
-    ).toHaveCount(0);
-  });
 });

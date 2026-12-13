@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 
 import { createParticipantOnboarding } from "./participant-onboarding.js";
 
-const owner = { accountStatus: "visitor" } as const;
 const scope = { projectSlug: "river", conversationId: "paths" };
 const ask = {
   ...scope,
@@ -13,7 +12,7 @@ const ask = {
 } as const;
 
 it("shares project onboarding consent with the bell, without overwriting an activity override", () => {
-  const session = createParticipantOnboarding(owner);
+  const session = createParticipantOnboarding();
   const prefs = session.emailPreferences;
   prefs.confirmEmail();
   const step = session.nextStep(ask);
@@ -31,15 +30,15 @@ it("shares project onboarding consent with the bell, without overwriting an acti
   expect(session.nextStep({ ...ask, conversationId: "sibling" }).kind).toBe(
     "ready",
   );
-  const other = createParticipantOnboarding(owner).emailPreferences;
+  const other = createParticipantOnboarding().emailPreferences;
   expect(other.verified).toBe(false);
   expect(other.projectEnabled(scope.projectSlug)).toBe(false);
   expect(other.conversationChoice(scope)).toBe("inherit");
 });
 
 it("honors an explicit follow-project choice without answering for siblings or other projects", () => {
-  const session = createParticipantOnboarding(owner);
-  session.confirmMockVerification("email");
+  const session = createParticipantOnboarding();
+  session.confirmVerification("email");
   const activityAsk = {
     ...ask,
     projectEmailUpdates: "off",
@@ -67,7 +66,7 @@ it("honors an explicit follow-project choice without answering for siblings or o
 it.each([false, true])(
   "does not ask for an activity override when a participant already set the project default to %s",
   (enabled) => {
-    const session = createParticipantOnboarding(owner);
+    const session = createParticipantOnboarding();
     session.emailPreferences.confirmEmail();
     session.emailPreferences.saveProject({
       projectSlug: scope.projectSlug,

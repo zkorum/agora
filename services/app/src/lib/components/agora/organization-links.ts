@@ -20,11 +20,19 @@ export const profileHref = (organizationSlug: string) =>
       organizationSlug,
     }),
   );
-export const invitationHref = (invitationId: string) =>
+export const organizationSettingsHref = (organizationSlug: string) =>
   localizeHref(
-    resolve("/(agora)/invitations/[invitationId]", {
-      invitationId,
+    resolve("/(agora)/organizations/[organizationSlug]/settings", {
+      organizationSlug,
     }),
+  );
+export const organizationInvitationHref = (invitationId: string) =>
+  localizeHref(
+    resolve("/(agora)/invitations/[invitationId]", { invitationId }),
+  );
+export const projectOwnershipOfferHref = (offerId: string) =>
+  localizeHref(
+    resolve("/(agora)/invitations/project-ownership/[offerId]", { offerId }),
   );
 export const roleLabel = {
   admin: m.org_admin,

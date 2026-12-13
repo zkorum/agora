@@ -1,205 +1,414 @@
 <script lang="ts">
+  import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
+  import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
+  import {
+    type ExploreProjectPageInput,
+    exploreProjectPagesOptions,
+    exploreProjectShelvesOptions,
+    type InitialExploreProjects,
+  } from "#lib/api/explore-projects.js";
+  import {
+    type OrganizationInitialPage,
+    organizationPages,
+    organizationsFromPages,
+  } from "#lib/api/organization-pages.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import { goto } from "$app/navigation";
+  import { browser } from "$app/env";
+  import { goto, snapshot } from "$app/navigation";
   import { page } from "$app/state";
+  import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import {
     exploreHref,
     exploreSearchHref,
+    exploreSearchQuery,
     type ExploreSearchTab,
     exploreSearchTab,
     type ExploreShelf,
     exploreShelfHref,
-    exploreShelves,
     newShelfPreviewSize,
   } from "$logic/agora/participant-paths.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
-  import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
+  import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
+  import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Tabs from "$ui/shared/tabs.svelte";
 
-  import {
-    exploreDirectory,
-    searchExplore,
-    shelfTitle,
-  } from "./explore-directory.js";
   import ExploreOrganizations from "./explore-organizations.svelte";
-  import ExploreShelfSection from "./explore-shelf.svelte";
-  import ParticipantProjectCollection from "./participant-project-collection.svelte";
-  import ProjectWorkspaceStatus from "./project-workspace-status.svelte";
+  import {
+    exploreProjectRows,
+    projectShelfTitle,
+  } from "./explore-project-rows.js";
+  import ExploreProjectSection from "./explore-project-section.svelte";
+  import { loadMoreLinks } from "./load-more-links.js";
+  import { previousScreenState } from "./organization-navigation.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
+  type ProjectShelf = Exclude<ExploreShelf, "organizations">;
   let {
     searching = false,
     shelf,
-  }: { searching?: boolean; shelf?: ExploreShelf } = $props();
-  const { projects: workspace } = getWorkspaceProjects();
+    initial,
+    initialProjects,
+  }: {
+    searching?: boolean;
+    shelf?: ProjectShelf;
+    initial?: OrganizationInitialPage;
+    initialProjects?: InitialExploreProjects;
+  } = $props();
+
   const layout = createCollectionLayout("explore");
-  const desktop = new MediaQuery(desktopMediaQueries.md);
-  const previewSize = $derived(
-    shelf
-      ? newShelfPreviewSize(page.url.searchParams.get("previews"))
-      : desktop.current
-        ? 4
-        : 2,
-  );
-  const directory = $derived(
-    exploreDirectory({
-      exploreProjects: workspace.exploreProjects,
-      exploreOrganizations: workspace.exploreOrganizations,
-      previewSize,
-    }),
-  );
-  const query = $derived(
-    searching ? (page.url.searchParams.get("q") ?? "") : "",
-  );
-  const organizationQuery = $derived(
-    (page.shallow?.url ?? page.url).searchParams.get("q") ?? "",
-  );
-  let draft = $derived(query);
+  const desktop = new MediaQuery(desktopMediaQueries.md, true);
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+  const previewSize = $derived(mounted && !desktop.current ? 2 : 4);
+  const landing = $derived(!searching && !shelf);
+  const locale = $derived(getDisplayLocale());
+  const query = $derived(searching ? exploreSearchQuery(page.url) : "");
   const tab = $derived(exploreSearchTab(page.url.searchParams.get("tab")));
-  const results = $derived(searchExplore({ directory, query }));
+  const shelfSize = $derived(
+    newShelfPreviewSize(page.url.searchParams.get("previews")),
+  );
+  const visit = $derived(page.state.exploreShelf);
+  const start = $derived(
+    shelf && visit?.shelf === shelf && visit.start?.locale === locale
+      ? visit.start.token
+      : undefined,
+  );
+  const pageInput = $derived.by<ExploreProjectPageInput>(() => {
+    if (searching) return { kind: "search", query };
+    if (shelf === "newest")
+      return start
+        ? { kind: "new", after: start }
+        : { kind: "new", previewSize: shelfSize };
+    return start ? { kind: "active", after: start } : { kind: "active" };
+  });
+  const shelves = createQuery(() => ({
+    ...exploreProjectShelvesOptions({
+      locale,
+      previewSize,
+      initial: initialProjects,
+    }),
+    enabled: browser && landing,
+  }));
+  const projects = createInfiniteQuery(() => ({
+    ...exploreProjectPagesOptions({
+      locale,
+      body: pageInput,
+      initial: initialProjects,
+    }),
+    enabled:
+      browser && (!!shelf || (searching && !!query && tab !== "organizations")),
+  }));
+  const organizations = createInfiniteQuery(() => ({
+    ...organizationPages({ locale, query }, initial),
+    enabled: browser && !shelf && (!searching || tab !== "projects"),
+  }));
+  const organizationRows = $derived(
+    organizationsFromPages(organizations.data?.pages),
+  );
+  const organizationsFailed = $derived(
+    organizations.isError || organizations.data?.pages.length === 0,
+  );
+  const rows = $derived(exploreProjectRows(projects.data?.pages));
+  const active = $derived(shelves.data?.active);
+  const newest = $derived(shelves.data?.newest);
+  const activeRows = $derived(exploreProjectRows(active ? [active] : []));
+  const newestRows = $derived(exploreProjectRows(newest ? [newest] : []));
   const tabs = $derived([
     { value: "all", label: m.resources_filter_all() },
-    {
-      value: "projects",
-      label: m.app_nav_projects(),
-      count: formatAmount(results.projects.length),
-    },
-    {
-      value: "organizations",
-      label: m.explore_organizations(),
-      count: formatAmount(results.organizations.length),
-    },
+    { value: "projects", label: m.app_nav_projects() },
+    { value: "organizations", label: m.explore_organizations() },
   ] as const);
   const title = $derived(
     searching
       ? m.explore_results({ query })
       : shelf
-        ? shelfTitle[shelf]()
+        ? projectShelfTitle[shelf]()
         : m.app_nav_explore(),
   );
+  let draft = $derived(query);
+  let appendPending = $state(false);
+  let restore = $state<{ pages: number; top: number }>();
+  const catalogId = "explore-project-catalog";
+
+  snapshot({
+    id: "explore-search-draft",
+    capture: () => draft,
+    restore: (saved) => {
+      draft = saved;
+    },
+  });
+  snapshot({
+    id: catalogId,
+    capture: () =>
+      shelf
+        ? {
+            pages: projects.data?.pages.length ?? 1,
+            top:
+              document.getElementById(catalogId)?.closest("main")?.scrollTop ??
+              0,
+          }
+        : undefined,
+    restore: (saved) => {
+      restore = saved;
+    },
+    reset: () => {
+      restore = visit?.shelf === shelf ? visit : undefined;
+    },
+  });
+
+  function restoreShelf(element: HTMLElement) {
+    if (
+      !restore ||
+      !shelf ||
+      !projects.data ||
+      projects.isFetching ||
+      projects.isError
+    )
+      return;
+    if (projects.hasNextPage && projects.data.pages.length < restore.pages) {
+      void projects.fetchNextPage({ cancelRefetch: false });
+      return;
+    }
+    const saved = restore;
+    const main = element.closest("main");
+    void finishRestore();
+
+    async function finishRestore() {
+      await tick();
+      if (restore !== saved || !main?.isConnected) return;
+      main.scrollTop = saved.top;
+      restore = undefined;
+    }
+  }
 
   function submit() {
-    const term = draft.trim();
+    const term = draft.slice(0, 200).trim();
     void goto(
       term ? exploreSearchHref({ query: term, tab: "all" }) : exploreHref(),
+      {
+        state: previousScreenState(page.route.id),
+      },
     );
   }
+
   function selectTab(next: ExploreSearchTab) {
     if (tab !== next)
-      void goto(exploreSearchHref({ query, tab: next }), { reset: false });
+      void goto(exploreSearchHref({ query, tab: next }), {
+        reset: false,
+        replace: true,
+        state: page.state,
+      });
   }
-  function filterOrganizations(organizationQuery: string) {
-    void goto(exploreShelfHref({ shelf: "organizations", organizationQuery }), {
-      shallow: true,
-      replace: true,
-      persistState: true,
-      state: {
-        ...page.state,
-        exploreShelf: {
-          ...page.state.exploreShelf,
-          shelf: "organizations",
-          pages: 1,
-          top: 0,
-        },
+
+  function viewAll({
+    section,
+    token,
+  }: {
+    section: ProjectShelf;
+    token: string;
+  }) {
+    const href = exploreShelfHref({ shelf: section, previewSize });
+    return {
+      href,
+      follow: (main: HTMLElement | null) => {
+        void goto(href, {
+          persistState: true,
+          state: {
+            ...previousScreenState(page.route.id),
+            exploreShelf: {
+              shelf: section,
+              top: 0,
+              pages: 1,
+              landingTop: main?.scrollTop,
+              start: { locale, token },
+            },
+          },
+        });
       },
-    });
+    };
+  }
+
+  async function loadMore() {
+    if (appendPending || projects.isFetching || !projects.hasNextPage) return;
+    appendPending = true;
+    const input = pageInput;
+    const loadedLocale = locale;
+    const before = new Set(rows.map(({ href }) => href));
+    try {
+      const result = await projects.fetchNextPage({ cancelRefetch: false });
+      if (result.isError || input !== pageInput || loadedLocale !== locale)
+        return;
+      return exploreProjectRows(result.data?.pages).find(
+        ({ href }) => !before.has(href),
+      )?.href;
+    } finally {
+      appendPending = false;
+    }
+  }
+
+  async function retryProjects() {
+    if (projects.isFetchNextPageError) return await loadMore();
+    await projects.refetch();
+    return undefined;
+  }
+
+  function loadOrganizations() {
+    return organizations.fetchNextPage({ cancelRefetch: false });
+  }
+
+  async function retryShelves() {
+    await shelves.refetch();
+    return undefined;
   }
 </script>
 
-<svelte:head><title>{title} · Agora</title></svelte:head>
+{#snippet organizationSection()}
+  <section class="grid gap-3" aria-label={m.explore_organizations()}>
+    <h2 class="text-lg font-semibold">
+      <a
+        href={exploreShelfHref({
+          shelf: "organizations",
+          organizationQuery: query,
+        })}
+      >
+        {m.explore_organizations()}
+      </a>
+    </h2>
+    {#if organizationRows.length}
+      <ExploreOrganizations
+        organizations={searching
+          ? organizationRows
+          : organizationRows.slice(0, previewSize)}
+        layout={layout.value}
+      />
+    {:else if organizations.isPending}
+      <p role="status">{m.project_create_options_loading()}</p>
+    {:else if !organizationsFailed}
+      <p role="status" class="text-ink-light">{m.explore_no_organizations()}</p>
+    {/if}
+    {#if organizationsFailed}
+      <p role="status">{m.authoring_action_failed()}</p>
+    {/if}
+    {#if organizationsFailed && (!searching || !organizations.isFetchNextPageError)}
+      <Button
+        variant="neutral"
+        loading={organizations.isFetching}
+        onclick={() => void organizations.refetch()}>{m.auth_retry()}</Button
+      >
+    {:else if searching}
+      <InfiniteScroll
+        more={organizations.hasNextPage}
+        busy={organizations.isFetching}
+        failed={organizations.isFetchNextPageError}
+        auto={tab === "organizations"}
+        loadMore={loadOrganizations}
+        onmanual={(event: MouseEvent) =>
+          void loadMoreLinks({ event, load: loadOrganizations })}
+      />
+    {/if}
+  </section>
+{/snippet}
+
+{#snippet projectPage(label: string, full: boolean)}
+  <ExploreProjectSection
+    title={label}
+    {rows}
+    layout={layout.value}
+    pending={(!searching || !!query) && projects.isPending}
+    busy={projects.isFetching || appendPending}
+    interactive={mounted}
+    failed={projects.isError || projects.data?.pages[0] === null}
+    retry={retryProjects}
+    refresh={() => projects.refetch({ cancelRefetch: false })}
+    readScope={JSON.stringify(["explore-page", pageInput])}
+    loadMore={projects.hasNextPage ? loadMore : undefined}
+    autoLoad={full && !restore}
+    showWeekly={shelf === "active"}
+    showHeading={!full}
+  />
+{/snippet}
+
+<svelte:head
+  ><title>{searching ? m.explore_search() : title} · Agora</title></svelte:head
+>
 
 <div
+  id={catalogId}
+  {@attach restoreShelf}
   class="
     @container grid min-w-0 grid-cols-1 content-start gap-6 p-4
     md:p-10
   "
 >
   <WorkspacePageHeading {title} />
-  {#if !searching && !shelf}<p class="text-base text-ink-light"
-      >{m.explore_intro()}</p
-    >{/if}
-  {#if workspace.status.kind !== "ready"}
-    <ProjectWorkspaceStatus {workspace} />
+  {#if landing}<p class="text-base text-ink-light">{m.explore_intro()}</p>{/if}
+  <CollectionToolbar
+    label={m.explore_search_hint()}
+    searchSubmit={{ label: m.explore_search(), onsubmit: submit }}
+    bind:query={draft}
+    layout={layout.value}
+    onlayoutchange={layout.set}
+  />
+  {#if searching}
+    <Tabs
+      value={tab}
+      onValueChange={selectTab}
+      {tabs}
+      label={m.explore_search()}
+      rootProps={{ dir: getTextDirection() }}
+    >
+      {#snippet panel(selected)}
+        <div class="grid min-w-0 gap-6 pt-6">
+          {#if selected !== "projects"}{@render organizationSection()}{/if}
+          {#if selected !== "organizations"}{@render projectPage(
+              m.app_nav_projects(),
+              false,
+            )}{/if}
+        </div>
+      {/snippet}
+    </Tabs>
+  {:else if shelf}
+    {@render projectPage(title, true)}
   {:else}
-    {#if shelf === "organizations"}
-      <CollectionToolbar
-        label={m.explore_search_organizations()}
-        bind:query={() => organizationQuery, filterOrganizations}
-        layout={layout.value}
-        onlayoutchange={layout.set}
-      />
-    {:else}
-      <CollectionToolbar
-        label={m.explore_search_hint()}
-        searchSubmit={{ label: m.explore_search(), onsubmit: submit }}
-        bind:query={draft}
-        layout={layout.value}
-        onlayoutchange={layout.set}
-      />
-    {/if}
-    {#if searching}
-      <Tabs
-        value={tab}
-        onValueChange={selectTab}
-        {tabs}
-        label={m.explore_search()}
-        rootProps={{ dir: getTextDirection() }}
-      >
-        {#snippet panel(selected)}
-          <div class="grid min-w-0 gap-6 pt-6">
-            {#if selected !== "projects" && results.organizations.length}
-              <section class="grid gap-3"
-                ><h2 class="text-lg font-semibold"
-                  >{m.explore_organizations()}</h2
-                >
-                <ExploreOrganizations
-                  organizations={results.organizations}
-                  layout={layout.value}
-                />
-              </section>
-            {/if}
-            {#if selected !== "organizations" && results.projects.length}
-              <section class="grid gap-3"
-                ><h2 class="text-lg font-semibold">{m.app_nav_projects()}</h2>
-                <ParticipantProjectCollection
-                  rows={results.projects}
-                  layout={layout.value}
-                />
-              </section>
-            {/if}
-            {#if (selected === "projects" || !results.organizations.length) && (selected === "organizations" || !results.projects.length)}
-              <p role="status" class="text-ink-light"
-                >{m.explore_no_results()}</p
-              >
-            {/if}
-          </div>
-        {/snippet}
-      </Tabs>
-    {:else if shelf}
-      <ExploreShelfSection
-        {shelf}
-        {directory}
-        {previewSize}
-        full
-        {organizationQuery}
-        layout={layout.value}
-      />
-    {:else}
-      {#each exploreShelves as section (section)}
-        <ExploreShelfSection
-          shelf={section}
-          {directory}
-          {previewSize}
-          full={false}
-          layout={layout.value}
-        />
-      {/each}
-    {/if}
+    <ExploreProjectSection
+      title={projectShelfTitle.active()}
+      rows={activeRows}
+      layout={layout.value}
+      pending={shelves.isPending}
+      busy={shelves.isFetching}
+      interactive={mounted}
+      failed={false}
+      showEmpty={false}
+      retry={retryShelves}
+      refresh={() => shelves.refetch({ cancelRefetch: false })}
+      readScope={JSON.stringify(["explore-shelves", previewSize])}
+      viewAll={active?.start
+        ? viewAll({ section: "active", token: active.start })
+        : undefined}
+      showWeekly
+    />
+    <ExploreProjectSection
+      title={projectShelfTitle.newest()}
+      rows={newestRows}
+      layout={layout.value}
+      pending={shelves.isPending}
+      busy={shelves.isFetching}
+      interactive={mounted}
+      failed={shelves.isError || shelves.data === null}
+      retry={retryShelves}
+      refresh={() => shelves.refetch({ cancelRefetch: false })}
+      readScope={JSON.stringify(["explore-shelves", previewSize])}
+      viewAll={newest?.start
+        ? viewAll({ section: "newest", token: newest.start })
+        : undefined}
+    />
+    {@render organizationSection()}
   {/if}
 </div>

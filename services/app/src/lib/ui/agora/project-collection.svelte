@@ -1,10 +1,14 @@
-<script lang="ts" generics="Row extends { project: ProjectView; href: string }">
+<script
+  lang="ts"
+  generics="Row extends { project: ProjectView; href: string | undefined }"
+>
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
   import CollectionTable from "$ui/shared/collection-table.svelte";
+  import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import { collectionGrid } from "./directory-grid.js";
   import ProjectCard from "./project-card.svelte";
@@ -18,6 +22,7 @@
     compact?: boolean;
     organization: Snippet<[Row]>;
     details?: Snippet<[Row]>;
+    reading?: Snippet<[Row, CollectionTextSnippet]>;
     listColumn?: { label: string; content: Snippet<[Row]> };
   } = $props();
   const showCredits = $derived(
@@ -55,19 +60,28 @@
         {@const hasCredit = Boolean(row.project.organization.trim())}
         <tr>
           <td>
-            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <CollectionPrimaryLink href={row.href}
-                ><bdi class="line-clamp-2">{row.project.title}</bdi
-                ></CollectionPrimaryLink
-              >
-              {#if row.project.directoryVisibility === "unlisted"}<ProjectUnlistedLabel
-                />{/if}
-            </div>
-            {#if row.project.description}<p
-                dir="auto"
-                class="line-clamp-2 wrap-anywhere text-ink-light"
-                >{row.project.description}</p
-              >{/if}
+            {#snippet text(title: string, description?: string)}
+              <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {#if row.href}<CollectionPrimaryLink href={row.href}
+                    ><bdi class="line-clamp-2">{title}</bdi
+                    ></CollectionPrimaryLink
+                  >{:else}<bdi>{title}</bdi>{/if}
+                {#if row.project.directoryVisibility === "unlisted"}<ProjectUnlistedLabel
+                  />{/if}
+              </div>
+              {#if description}<p
+                  dir="auto"
+                  class="line-clamp-2 wrap-anywhere text-ink-light"
+                  >{description}</p
+                >{/if}
+            {/snippet}
+            {#if props.reading}{@render props.reading(
+                row,
+                text,
+              )}{:else}{@render text(
+                row.project.title,
+                row.project.description,
+              )}{/if}
           </td>
           {#if showCredits}
             <td class={{ "@max-3xl/collection:sr-only": !hasCredit }}>
@@ -95,10 +109,14 @@
     {#each props.rows as row (row.project.id)}
       {#snippet rowDetails()}{@render props.details?.(row)}{/snippet}
       {#snippet rowOrganization()}{@render props.organization(row)}{/snippet}
+      {#snippet rowReading(
+        text: CollectionTextSnippet,
+      )}{@render props.reading?.(row, text)}{/snippet}
       <ProjectCard
         project={row.project}
         href={row.href}
         compact={props.compact}
+        reading={props.reading && rowReading}
         details={props.details && rowDetails}
         organization={row.project.organization.trim()
           ? rowOrganization

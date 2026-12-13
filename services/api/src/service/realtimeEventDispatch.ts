@@ -20,16 +20,23 @@ export async function initializeRealtimeDispatch(
 export async function dispatchRealtimeEventBatch(
     db: PostgresJsDatabase,
 ): Promise<number> {
+    const result = await tryDispatchRealtimeEventBatch(db);
+    return result === "busy" ? 0 : result;
+}
+
+async function tryDispatchRealtimeEventBatch(
+    db: PostgresJsDatabase,
+): Promise<number | "busy"> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
-        // Only dispatchers serialize here. Business transactions never update
-        // this record and can append events while a delivery batch is prepared.
+        // Replay and pruning also lock this row. Unlike an assignment, their
+        // commit won't notify the bridge that pending events need another pass.
         const states = await tx
             .select()
             .from(realtimeEventDispatchStateTable)
             .where(eq(realtimeEventDispatchStateTable.id, 1))
             .for("update", { skipLocked: true });
         const state = states.at(0);
-        if (state === undefined) return 0;
+        if (state === undefined) return "busy";
 
         const pending = await tx
             .select({ id: realtimeEventOutboxTable.id })
@@ -69,9 +76,15 @@ export async function dispatchRealtimeEventBatch(
 export async function fetchDeliveredEventUpperBound(
     db: PostgresJsDatabase,
 ): Promise<number> {
+    return (await fetchRealtimeDispatchProgress(db)).upperBound;
+}
+
+export async function fetchRealtimeDispatchProgress(
+    db: PostgresJsDatabase,
+): Promise<{ upperBound: number; contended: boolean }> {
     // Delivery notifications schedule the next bounded batch. Do not drain an
     // unbounded backlog before the listeners can broadcast already-ready events.
-    await dispatchRealtimeEventBatch(db);
+    const result = await tryDispatchRealtimeEventBatch(db);
     const states = await getPrimaryDatabase(db)
         .select({ id: realtimeEventDispatchStateTable.lastDeliveryId })
         .from(realtimeEventDispatchStateTable)
@@ -79,5 +92,5 @@ export async function fetchDeliveredEventUpperBound(
     const state = states.at(0);
     if (state === undefined)
         throw new Error("Realtime dispatch state is not initialized");
-    return state.id;
+    return { upperBound: state.id, contended: result === "busy" };
 }

@@ -13,6 +13,7 @@ export interface AdministratorProjectApiTranslations {
   deletedProject: string;
   failedToDeleteProject: string;
   projectNotFound: string;
+  projectChanged: string;
   unknownOrganizationSlug: string;
   organizationNotListed: string;
   projectSlugAlreadyExists: string;
@@ -35,6 +36,8 @@ const en: AdministratorProjectApiTranslations = {
   deletedProject: "Deleted project",
   failedToDeleteProject: "Failed to delete project",
   projectNotFound: "Project not found",
+  projectChanged:
+    "The project changed. Copy your edits, then reload to review the latest version.",
   unknownOrganizationSlug: "Unknown organization slug: {organizationSlugs}",
   organizationNotListed: "Organization must be listed: {organizationSlugs}",
   projectSlugAlreadyExists: "A project with this slug already exists",
@@ -58,6 +61,8 @@ const ar: AdministratorProjectApiTranslations = {
   deletedProject: "تم حذف المشروع",
   failedToDeleteProject: "فشل حذف المشروع",
   projectNotFound: "لم يتم العثور على المشروع",
+  projectChanged:
+    "تغيّر المشروع. انسخ تعديلاتك ثم أعد تحميل الصفحة لمراجعة أحدث نسخة.",
   unknownOrganizationSlug: "معرّف مختصر غير معروف للمؤسسة: {organizationSlugs}",
   organizationNotListed: "يجب أن تكون المؤسسة مدرجة: {organizationSlugs}",
   projectSlugAlreadyExists: "يوجد مشروع بهذا المعرّف المختصر بالفعل",
@@ -83,6 +88,8 @@ const es: AdministratorProjectApiTranslations = {
   deletedProject: "Proyecto eliminado",
   failedToDeleteProject: "No se pudo eliminar el proyecto",
   projectNotFound: "Proyecto no encontrado",
+  projectChanged:
+    "El proyecto ha cambiado. Copia tus cambios y recarga la página para revisar la última versión.",
   unknownOrganizationSlug:
     "Slug de organización desconocido: {organizationSlugs}",
   organizationNotListed:
@@ -110,6 +117,8 @@ const fa: AdministratorProjectApiTranslations = {
   deletedProject: "پروژه حذف شد",
   failedToDeleteProject: "حذف پروژه ناموفق بود",
   projectNotFound: "پروژه یافت نشد",
+  projectChanged:
+    "پروژه تغییر کرده است. ویرایش‌هایتان را کپی کنید و صفحه را دوباره بارگیری کنید تا آخرین نسخه را ببینید.",
   unknownOrganizationSlug: "اسلاگ سازمان ناشناخته است: {organizationSlugs}",
   organizationNotListed: "سازمان باید در فهرست باشد: {organizationSlugs}",
   projectSlugAlreadyExists: "پروژه‌ای با این اسلاگ از قبل وجود دارد",
@@ -135,6 +144,8 @@ const fr: AdministratorProjectApiTranslations = {
   deletedProject: "Projet supprimé",
   failedToDeleteProject: "Échec de la suppression du projet",
   projectNotFound: "Projet introuvable",
+  projectChanged:
+    "Le projet a changé. Copiez vos modifications, puis rechargez la page pour consulter la dernière version.",
   unknownOrganizationSlug: "Slug d’organisation inconnu : {organizationSlugs}",
   organizationNotListed:
     "L’organisation doit être répertoriée : {organizationSlugs}",
@@ -160,6 +171,8 @@ const he: AdministratorProjectApiTranslations = {
   deletedProject: "הפרויקט נמחק",
   failedToDeleteProject: "מחיקת הפרויקט נכשלה",
   projectNotFound: "הפרויקט לא נמצא",
+  projectChanged:
+    "הפרויקט השתנה. יש להעתיק את השינויים שלך ולטעון מחדש את הדף כדי לראות את הגרסה העדכנית.",
   unknownOrganizationSlug: "מזהה מקוצר לא מוכר של ארגון: {organizationSlugs}",
   organizationNotListed: "הארגון חייב להופיע ברשימה: {organizationSlugs}",
   projectSlugAlreadyExists: "כבר קיים פרויקט עם המזהה המקוצר הזה",
@@ -184,6 +197,8 @@ const ja: AdministratorProjectApiTranslations = {
   deletedProject: "プロジェクトを削除しました",
   failedToDeleteProject: "プロジェクトを削除できませんでした",
   projectNotFound: "プロジェクトが見つかりません",
+  projectChanged:
+    "プロジェクトが変更されました。編集内容をコピーしてからページを再読み込みし、最新版を確認してください。",
   unknownOrganizationSlug: "不明な組織スラッグ: {organizationSlugs}",
   organizationNotListed:
     "組織が一覧に掲載されている必要があります: {organizationSlugs}",
@@ -209,6 +224,8 @@ const ky: AdministratorProjectApiTranslations = {
   deletedProject: "Долбоор өчүрүлдү",
   failedToDeleteProject: "Долбоорду өчүрүү ишке ашкан жок",
   projectNotFound: "Долбоор табылган жок",
+  projectChanged:
+    "Долбоор өзгөрдү. Өзгөртүүлөрүңүздү көчүрүп, акыркы нускасын көрүү үчүн баракты кайра жүктөңүз.",
   unknownOrganizationSlug: "Уюмдун белгисиз слагы: {organizationSlugs}",
   organizationNotListed: "Уюм тизмеде болушу керек: {organizationSlugs}",
   projectSlugAlreadyExists: "Мындай слагы бар долбоор мурунтан эле бар",
@@ -233,6 +250,8 @@ const ru: AdministratorProjectApiTranslations = {
   deletedProject: "Проект удален",
   failedToDeleteProject: "Не удалось удалить проект",
   projectNotFound: "Проект не найден",
+  projectChanged:
+    "Проект изменился. Скопируйте свои правки и перезагрузите страницу, чтобы увидеть последнюю версию.",
   unknownOrganizationSlug: "Неизвестный слаг организации: {organizationSlugs}",
   organizationNotListed:
     "Организация должна быть указана в списке: {organizationSlugs}",
@@ -257,6 +276,7 @@ const zhHans: AdministratorProjectApiTranslations = {
   deletedProject: "项目已删除",
   failedToDeleteProject: "删除项目失败",
   projectNotFound: "未找到项目",
+  projectChanged: "项目已更改。请先复制你的修改，再刷新页面查看最新版本。",
   unknownOrganizationSlug: "未知的组织网址别名：{organizationSlugs}",
   organizationNotListed: "组织必须已列出：{organizationSlugs}",
   projectSlugAlreadyExists: "已存在使用此网址别名的项目",
@@ -280,6 +300,7 @@ const zhHant: AdministratorProjectApiTranslations = {
   deletedProject: "專案已刪除",
   failedToDeleteProject: "刪除專案失敗",
   projectNotFound: "找不到專案",
+  projectChanged: "專案已變更。請先複製你的修改，再重新載入頁面查看最新版本。",
   unknownOrganizationSlug: "未知的組織網址代稱：{organizationSlugs}",
   organizationNotListed: "組織必須已列出：{organizationSlugs}",
   projectSlugAlreadyExists: "已有專案使用此網址代稱",
@@ -312,6 +333,8 @@ export const administratorProjectApiTranslations: Record<
     deletedProject: "Projekt gelöscht",
     failedToDeleteProject: "Es ist fehlgeschlagen, das Projekt zu löschen",
     projectNotFound: "Projekt nicht gefunden",
+    projectChanged:
+      "Das Projekt wurde geändert. Kopiere deine Änderungen und lade die Seite neu, um die aktuelle Version zu prüfen.",
     unknownOrganizationSlug:
       "Unbekannter Organisations-Slug: {organizationSlugs}",
     organizationNotListed:
@@ -338,6 +361,8 @@ export const administratorProjectApiTranslations: Record<
     deletedProject: "परियोजना हटा दी गई",
     failedToDeleteProject: "परियोजना हटाने में विफल",
     projectNotFound: "परियोजना नहीं मिली",
+    projectChanged:
+      "परियोजना बदल गई है। अपने बदलाव कॉपी करें, फिर नया संस्करण देखने के लिए पेज दोबारा लोड करें।",
     unknownOrganizationSlug: "अज्ञात संगठन स्लग: {organizationSlugs}",
     organizationNotListed: "संगठन सूचीबद्ध होना चाहिए: {organizationSlugs}",
     projectSlugAlreadyExists: "इस स्लग का एक प्रोजेक्ट पहले से मौजूद है",

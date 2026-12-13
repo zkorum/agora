@@ -51,7 +51,7 @@
         : m.participant_survey_saved()}
     </p>
     {#if saved}{@render action(m.participant_survey_review(), review)}{/if}
-    {#if required}{@render action(
+    {#if required && begin}{@render action(
         saved
           ? m.participant_survey_manage_continue()
           : m.participant_survey_complete(),

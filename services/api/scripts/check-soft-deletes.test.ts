@@ -98,16 +98,21 @@ describe("database hard-delete source policy", () => {
         ).toEqual(["Drizzle delete", "Drizzle delete"]);
     });
 
-    it.each([
-        `const query = "DELE" + "TE FROM ranking_score";`,
-        `const prefix = "DELE"; const query = prefix + "TE FROM ranking_score";`,
-        'const query = `DELE${"TE"} FROM ranking_score`;',
-        "const query = `DELETE FROM ${table}`;",
-    ])("detects SQL constructed from literals: %s", (source) => {
+    it("detects constructed SQL and executed literals, not a string used only for comparison", () => {
+        const findings = analyzeTypeScript(`
+            const prefix = "DELE";
+            const statements = [
+                "DELE" + "TE FROM ranking_score",
+                prefix + "TE FROM ranking_score",
+                \`DELE\${"TE"} FROM ranking_score\`,
+                \`DELETE FROM \${table}\`,
+            ];
+            if (input === "DROP TABLE retired;") throw new Error();
+            const match = execute("DELETE FROM ranking_score") === true;
+        `);
+        expect(findings).toHaveLength(5);
         expect(
-            analyzeTypeScript(source).some(
-                (finding) => finding.operation === "SQL DELETE",
-            ),
+            findings.every(({ operation }) => operation === "SQL DELETE"),
         ).toBe(true);
     });
 
@@ -164,6 +169,7 @@ queue.delete("queue:imports")
         ["services/api/src/drizzle/live.ts", true],
         ["services/app/build/_app/immutable/app.js", false],
         ["services/app/.netlify/functions/handler.js", false],
+        ["services/app/.local/vite/deps/localforage.js", false],
         ["services/app/storybook-static/assets/preview.js", false],
         ["services/app/playwright-report/trace/index.js", false],
         ["services/app/src/lib/build/cleanup.ts", true],

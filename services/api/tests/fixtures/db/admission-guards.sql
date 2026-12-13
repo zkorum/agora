@@ -58,7 +58,7 @@ CREATE TABLE "conversation_export_request" (
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"conversation_id" integer NOT NULL,
 	"generation_id" integer NOT NULL,
-	"user_id" uuid NOT NULL,
+	"user_id" uuid,
 	"status" "export_status_enum" DEFAULT 'processing'::"export_status_enum" NOT NULL,
 	"failure_reason" "export_failure_reason_enum",
 	"cancellation_reason" "export_cancellation_reason_enum",
@@ -68,7 +68,8 @@ CREATE TABLE "conversation_export_request" (
 	"completed_notified_at" timestamp(0),
 	"failed_notified_at" timestamp(0),
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
-	"updated_at" timestamp(0) DEFAULT now() NOT NULL
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "conversation_export_request_requester_check" CHECK (((("user_id" is not null)) or (((("deleted_at" is not null)) and ("status" <> 'processing')))))
 );
 
 CREATE TABLE "conversation_import" (
@@ -98,11 +99,13 @@ CREATE TABLE "conversation" (
 	"gathering_config_id" integer UNIQUE,
 	"prioritization_type" text,
 	"dynamic_translation_enabled" boolean DEFAULT false NOT NULL,
+	"pre_moderation_enabled_override" boolean,
 	"conversation_email_update_enabled_override" boolean,
 	"conversation_email_update_override_updated_at" timestamp(0),
 	"conversation_email_update_override_updated_by_user_id" uuid,
 	"language_settings_source" "conversation_language_settings_source" DEFAULT 'conversation_override'::"conversation_language_settings_source" NOT NULL,
 	"is_indexed" boolean DEFAULT true NOT NULL,
+	"community_results_visibility" text,
 	"participation_mode" "participation_mode" DEFAULT 'account_required'::"participation_mode" NOT NULL,
 	"participation_mode_settings_source" text DEFAULT 'conversation_override' NOT NULL,
 	"conversation_type" "conversation_type" DEFAULT 'polis'::"conversation_type" NOT NULL,
@@ -111,6 +114,8 @@ CREATE TABLE "conversation" (
 	"vote_buffer_epoch" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"vote_buffer_drained" boolean DEFAULT true NOT NULL,
 	"closing_target_revision" bigint,
+	"default_closed_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
+	"closing_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
 	"closed_finalized_at" timestamp(0),
 	"is_edited" boolean DEFAULT false NOT NULL,
 	"requires_event_ticket" "event_slug",
@@ -119,6 +124,10 @@ CREATE TABLE "conversation" (
 	"last_reacted_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "conversation_project_id_id_unique" UNIQUE("project_id","id"),
 	CONSTRAINT "conversation_gathering_config_unique" UNIQUE("id","gathering_config_id"),
+	CONSTRAINT "conversation_polis_config_unique" UNIQUE("id","polis_config_id"),
+	CONSTRAINT "conversation_ranking_config_unique" UNIQUE("id","ranking_config_id"),
+	CONSTRAINT "conversation_community_results_visibility_check" CHECK ("community_results_visibility" in ('everyone', 'while_closed', 'facilitators_only')),
+	CONSTRAINT "conversation_qv_community_results_visibility_check" CHECK (((("prioritization_type" is null)) or ("prioritization_type" <> 'qv') or ("community_results_visibility" <> 'everyone'))),
 	CONSTRAINT "conversation_participation_mode_settings_source_check" CHECK ("participation_mode_settings_source" in ('project_inherited', 'conversation_override')),
 	CONSTRAINT "conversation_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null)))),
 	CONSTRAINT "conversation_closing_state_check" CHECK (("is_closed" OR ("closing_target_revision" IS NULL AND "closed_finalized_at" IS NULL)) AND ("closed_finalized_at" IS NULL OR "closing_target_revision" IS NOT NULL)),

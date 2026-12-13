@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
@@ -24,13 +25,24 @@
     getRichTextCharacterLimit,
   } from "../../../../../shared/src/shared.js";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import { rememberWritingPosition } from "./opinion-writing-screen.js";
   import OpinionWritingTips from "./opinion-writing-tips.svelte";
+  import type { StatementAdmission } from "./view-types.js";
+
+  interface Recovery {
+    check: () => Promise<boolean>;
+  }
 
   let {
     method,
     draftScope,
     focusTarget,
     onsubmit,
+    original,
+    closed = false,
+    canSubmit = true,
+    approvalRequired = false,
+    notice,
   }: {
     method: "polis" | "comparisons";
     draftScope:
@@ -39,14 +51,41 @@
       | "cleanup-failed"
       | { owner: StatementDraftOwner; conversationId: string };
     focusTarget: () => HTMLElement | undefined;
-    onsubmit: (content: NormalizedUserRichText) => boolean;
+    // An interrupted admission did not attempt a write. Only false is a failure.
+    onsubmit: (
+      content: NormalizedUserRichText,
+      admission: StatementAdmission,
+    ) => boolean | Promise<boolean | Recovery | undefined>;
+    original?: string;
+    closed?: boolean;
+    canSubmit?: boolean;
+    approvalRequired?: boolean;
+    notice?: string;
   } = $props();
 
   const formId = $props.id();
   let editor = $state.raw<{ focus: () => boolean }>();
+  let dismissTips = $state<() => void>();
   let open = $state(false);
-  let saved = $state<string>();
+  let busy = $state(false);
+  let suspended = $state(false);
+  const slot = $derived(
+    typeof draftScope === "object"
+      ? `${draftScope.owner.kind === "user" ? draftScope.owner.userId : "visitor"}:${draftScope.conversationId}`
+      : draftScope,
+  );
+  // Signing in can change the storage owner while keeping the editor open.
+  // The visitor's previous save is not a save in the new account.
+  let stored = $state.raw<{ slot: string; body: string }>();
+  const saved = $derived(stored?.slot === slot ? stored.body : undefined);
   let draft = $state("");
+  // A saved draft can be reopened after editing another statement. Only the
+  // exact submitted text in the same editor slot can resume its outcome check.
+  const recoveries = new SvelteMap<string, Recovery & { body: string }>();
+  const recovery = $derived(recoveries.get(slot));
+  const oncheck = $derived(
+    recovery?.body === draft ? recovery.check : undefined,
+  );
   let failure = $state<"submit" | "storage" | "session" | "cleanup">();
   const cleanupPending = $derived(failure === "cleanup");
   const storageError = $derived(
@@ -69,7 +108,9 @@
   const body = $derived(
     !result.success && result.reason === "plain_text_empty" ? "" : draft,
   );
-  const dirty = $derived(open && !cleanupPending && body !== (saved ?? ""));
+  const dirty = $derived(
+    open && !cleanupPending && body !== (saved ?? original ?? ""),
+  );
   const countLabel = $derived(
     !result.success && result.reason === "html_too_long"
       ? ""
@@ -97,14 +138,19 @@
       failure = undefined;
       return;
     }
-    if (typeof draftScope !== "object") return;
+    if (typeof draftScope !== "object") {
+      draft = original ?? "";
+      return;
+    }
     try {
-      saved = readStatementDraft(draftScope);
-      draft = saved;
+      const restored = readStatementDraft(draftScope);
+      stored = restored ? { slot, body: restored } : undefined;
+      draft = saved ?? original ?? "";
       failure = undefined;
     } catch {
       // Unknown is not the same as a successfully read, empty draft.
-      saved = undefined;
+      stored = undefined;
+      draft = original ?? "";
       failure = "storage";
     }
   }
@@ -119,14 +165,14 @@
         // slot. Recovery must not replace a draft we never showed the writer.
         if (
           typeof draftScope !== "object" ||
-          (saved === undefined && readStatementDraft(draftScope) !== "")
+          readStatementDraft(draftScope) !== (saved ?? "")
         ) {
           failure = draftScope === "unavailable" ? "session" : "storage";
           return false;
         }
         saveStatementDraft({ ...draftScope, body: next });
       }
-      saved = next;
+      stored = next ? { slot, body: next } : undefined;
       failure = undefined;
       return true;
     } catch {
@@ -136,13 +182,14 @@
   }
 
   function close(afterClose?: () => void) {
+    if (recovery && recovery.body !== saved) recoveries.delete(slot);
     open = false;
     draft = "";
     // Keep only the removal receipt if a submitted draft is still on disk.
     // Reopening then retries cleanup instead of offering that draft again.
     if (!cleanupPending) {
       // In preview this component owns the draft; there is no storage slot.
-      if (draftScope !== "preview") saved = undefined;
+      if (draftScope !== "preview") stored = undefined;
       failure = undefined;
     }
     decision = undefined;
@@ -150,13 +197,14 @@
   }
 
   function requestDecision(request: CloseDecision) {
-    if (!open || decision) return;
+    if (!open || decision || busy) return;
     if (dirty) decision = request;
     else close(request.afterClose);
   }
 
   export function requestClose(afterClose?: () => void) {
-    requestDecision({ mode: "statement-draft", afterClose });
+    if (dismissTips) dismissTips();
+    else requestDecision({ mode: "statement-draft", afterClose });
   }
 
   function resolveDecision(action: "save" | "discard") {
@@ -175,17 +223,21 @@
     });
   }
 
-  function focusEditor(event: Event) {
+  function focusEditor(event?: Event) {
     if (!open || editor?.focus()) {
-      event.preventDefault();
+      event?.preventDefault();
       return;
     }
     const form = document.getElementById(formId);
     form?.focus({ preventScroll: true });
-    if (form && document.activeElement === form) event.preventDefault();
+    if (form && document.activeElement === form) event?.preventDefault();
   }
 
   async function restoreTriggerFocus(event: Event) {
+    if (suspended) {
+      event.preventDefault();
+      return;
+    }
     // A route or account change can unmount the entire editor. Its new
     // screen, rather than a disappearing trigger, owns focus then.
     if (open) return;
@@ -203,17 +255,49 @@
       trigger.focus({ preventScroll: true });
   }
 
-  function submit(event: SubmitEvent): void {
+  async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (!open || cleanupPending || !result.success || decision) return;
+    if (!open || busy || cleanupPending || decision || dismissTips) return;
+    const opener = event.currentTarget;
+    if (
+      !(opener instanceof HTMLFormElement) ||
+      (!oncheck && (!canSubmit || closed || !result.success))
+    )
+      return;
+    const sent = draft;
+    const restorePosition = rememberWritingPosition(opener);
+    if (failure === "submit") failure = undefined;
+    busy = true;
     try {
-      if (!onsubmit(result.content)) {
+      const completed = oncheck
+        ? await oncheck()
+        : result.success &&
+          (await onsubmit(result.content, {
+            opener,
+            onpresent: () => {
+              suspended = true;
+            },
+          }));
+      if (completed === undefined) return;
+      if (typeof completed === "object") {
+        recoveries.set(slot, { body: sent, check: completed.check });
+        return;
+      }
+      if (!completed) {
         failure = "submit";
         return;
       }
+      if (sent !== draft) return;
+      recoveries.delete(slot);
     } catch {
       failure = "submit";
       return;
+    } finally {
+      busy = false;
+      if (suspended) {
+        suspended = false;
+        await restorePosition(focusEditor);
+      }
     }
     // A successful submission is final. Retrying a failed storage removal
     // must not submit the same statement a second time.
@@ -225,16 +309,21 @@
 
 <Dialog
   bind:open={
-    () => open,
+    () => open && !suspended,
     (next) => {
       if (!next) requestClose();
     }
   }
   dir={getTextDirection()}
-  title={m.participant_statement_add()}
+  title={original === undefined
+    ? m.participant_statement_add()
+    : m.authoring_edit_statement()}
   closeLabel={m.workspace_dialog_close()}
   variant="composer"
   contentProps={{
+    // Close the overlay and focus scope, but keep TipTap's DOM and undo history.
+    forceMount: open,
+    class: suspended ? "invisible" : undefined,
     onOpenAutoFocus: focusEditor,
     onCloseAutoFocus: (event: Event) => void restoreTriggerFocus(event),
   }}
@@ -252,8 +341,9 @@
     {#if !cleanupPending}
       {#snippet writingTips()}
         <OpinionWritingTips
-          dir={getTextDirection()}
-          onclosefocus={focusEditor}
+          bind:dismiss={dismissTips}
+          disabled={busy}
+          onreturn={focusEditor}
         />
       {/snippet}
       <RichTextEditor
@@ -269,7 +359,7 @@
           draft = value;
           if (failure === "submit") failure = undefined;
         }}
-        disabled={false}
+        disabled={busy || !!oncheck}
         placeholder={method === "polis"
           ? m.opinion_placeholder()
           : m.participant_statement_placeholder()}
@@ -279,8 +369,15 @@
           ? m.participant_statement_too_large()
           : undefined}
       />
-      {#if failure === "submit"}<p role="alert" class="text-red-darkest"
-          >{m.participant_statement_failed()}</p
+      {#if closed}<p role="status">{m.moderation_submissions_closed()}</p>{/if}
+      {#if oncheck}<p role="status">{m.settings_change_unconfirmed()}</p>
+      {:else if notice}<p role="status">{notice}</p>
+      {:else if failure === "submit" && !closed}<p
+          role="alert"
+          class="text-red-darkest">{m.participant_statement_failed()}</p
+        >{/if}
+      {#if approvalRequired && !oncheck}<p role="status"
+          >{m.submission_hint()}</p
         >{/if}
     {/if}
     {#if !decision && storageError}
@@ -305,27 +402,45 @@
     onresolve={resolveDecision}
     onclosefocus={focusEditor}
   />
-
   {#snippet footer()}
     <Button
       variant="neutral"
       size="control"
+      disabled={busy}
       onclick={() => {
         requestDecision({ mode: "discard" });
       }}
       >{cleanupPending
-        ? m.workspace_dialog_close()
+        ? m.participant_activity_close_survey()
         : m.project_create_cancel()}</Button
     >
     {#if !cleanupPending}
+      {#if closed && dirty}
+        <Button
+          variant="neutral"
+          size="control"
+          disabled={busy}
+          onclick={() => {
+            if (persist(body)) close();
+          }}>{m.participant_statement_draft_save()}</Button
+        >
+      {/if}
       <Button
         variant="solid"
         size="control"
         type="submit"
         form={formId}
-        disabled={!result.success}
+        loading={busy && !suspended}
+        disabled={!oncheck &&
+          (!result.success || closed || !canSubmit || original === body)}
       >
-        {m.participant_statement_submit()}
+        {oncheck
+          ? m.project_create_check_again()
+          : approvalRequired
+            ? m.submission_send()
+            : original === undefined
+              ? m.participant_statement_submit()
+              : m.conversation_settings_save()}
       </Button>
     {:else}
       <Button

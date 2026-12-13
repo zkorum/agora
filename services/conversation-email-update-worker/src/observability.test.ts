@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeError, safeErrorSchema } from "./observability.js";
+import {
+    normalizeError,
+    safeErrorSchema,
+    storedFailureCode,
+} from "./observability.js";
 import { createLogErrorProjector } from "./shared-backend/logPrivacy.js";
 
 describe("safe error causes", () => {
@@ -46,6 +50,7 @@ describe("safe error causes", () => {
         const driverError = Object.assign(new Error("private host"), { code });
         const expected = { name: "DatabaseError", code, category };
         expect(normalizeError(driverError)).toMatchObject(expected);
+        expect(storedFailureCode(driverError)).toBe(code);
         const wrapped = new Error("private query", { cause: driverError });
         expect(normalizeError(wrapped)).toMatchObject({
             name: "ApplicationError",
@@ -65,6 +70,7 @@ describe("safe error causes", () => {
                 cause: { code: "private-nested-code@example.com" },
             },
         });
+        expect(storedFailureCode(error)).toBe("ApplicationError");
         expect(normalizeError(error)).toMatchObject({
             name: "ApplicationError",
             code: "UnknownError",

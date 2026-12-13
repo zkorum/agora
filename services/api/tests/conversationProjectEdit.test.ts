@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { eq, inArray, isNull, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import { createTestPostgres } from "./testPostgres.js";
 import {
     afterAll,
     beforeAll,
@@ -17,11 +16,11 @@ vi.mock("@/app.js", () => ({
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock("@/service/contentTranslation.js", () => ({
-    createEagerContentTranslationWorkForKnownConversation: vi.fn(
-        async () => [],
+    createEagerContentTranslationWorkForKnownConversation: vi.fn(() =>
+        Promise.resolve([]),
     ),
-    fetchCurrentSurveyQuestionSources: async () => [],
-    fetchSeedOpinionSources: async () => [],
+    fetchCurrentSurveyQuestionSources: () => Promise.resolve([]),
+    fetchSeedOpinionSources: () => Promise.resolve([]),
 }));
 
 import { Dto } from "../src/shared/types/dto.js";
@@ -33,7 +32,6 @@ import {
     conversationModerationTable,
     conversationProjectAssignmentTable,
     conversationTable,
-    organizationMembershipAllProjectCapabilityTable,
     organizationMembershipTable,
     organizationTable,
     polisConversationConfigTable,
@@ -45,7 +43,6 @@ import {
     conversationTranslationTargetLanguageTable,
     realtimeEventOutboxTable,
     userTable,
-    premiumFeatureEntitlementTable,
     projectContactTable,
 } from "../src/shared-backend/schema.js";
 import { getConversationProjectOptions } from "../src/service/conversationProject.js";
@@ -62,75 +59,56 @@ import {
     updateConversation,
 } from "../src/service/postEdit.js";
 import { getEffectiveConversationParticipationMode } from "../src/service/conversationParticipationMode.js";
-import {
-    requireConversationCapabilityBySlug,
-    requireConversationDestination,
-} from "../src/service/organizationAuthorization.js";
 import { createEagerContentTranslationWorkForKnownConversation } from "../src/service/contentTranslation.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 
-process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 const userId = "00000000-0000-4000-8000-000000000001";
 
 describe("conversation project editing", () => {
-    let container: StartedTestContainer;
-    let client: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
     let conversationId: number;
     let sourceProjectId: number;
     let destinationProjectId: number;
-    let membershipId: number;
+    const enqueueTranslationWork =
+        vi.fn<(workIds: number[]) => Promise<void>>();
+
+    function save(data: ReturnType<typeof request>) {
+        const service = createConversationWriteService({
+            db,
+            googleCloudCredentials: undefined,
+            valkeyRef: { current: undefined },
+            realtimeSSEManager: new RealtimeSSEManager(),
+            voteBuffer: undefined,
+            assertComparisonGitHubAllowed: () => undefined,
+            enqueueTranslationWork,
+        });
+        return service.update({ userId, request: data, displayLanguage: "en" });
+    }
+
+    function migration(name: string) {
+        return readFileSync(
+            new URL(`../database/flyway/${name}.sql`, import.meta.url),
+            "utf8",
+        );
+    }
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
+        const { client } = await pg.start({
             max: 8,
+            onnotice: () => undefined,
         });
         db = drizzle({ client });
         await db.execute(
             sql.raw(readDbFixtureSql("conversation-project-edit.sql")),
         );
+        await db.execute(sql.raw(migration("V0100__strange_wildside")));
         await db.execute(
             sql.raw(
-                readFileSync(
-                    new URL(
-                        "../database/flyway/V0100__strange_wildside.sql",
-                        import.meta.url,
-                    ),
-                    "utf8",
-                ),
+                migration("V0100.1__record_conversation_project_assignments"),
             ),
         );
-        await db.execute(
-            sql.raw(
-                readFileSync(
-                    new URL(
-                        "../database/flyway/V0100.1__record_conversation_project_assignments.sql",
-                        import.meta.url,
-                    ),
-                    "utf8",
-                ),
-            ),
-        );
-        const scopeConstraint = readFileSync(
-            new URL(
-                "../database/flyway/V0101__special_lady_deathstrike.sql",
-                import.meta.url,
-            ),
-            "utf8",
-        )
+        const scopeConstraint = migration("V0101__special_lady_deathstrike")
             .split("--> statement-breakpoint")
             .find((statement) =>
                 statement.includes(
@@ -142,52 +120,78 @@ describe("conversation project editing", () => {
         await db.execute(sql.raw(scopeConstraint));
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
+
+    async function addConversation({
+        slugId,
+        projectId,
+    }: {
+        slugId: string;
+        projectId: number;
+    }) {
+        const [config] = await db
+            .insert(polisConversationConfigTable)
+            .values({})
+            .returning();
+        const [conversation] = await db
+            .insert(conversationTable)
+            .values({ slugId, projectId, polisConfigId: config.id })
+            .returning({ id: conversationTable.id });
+        const [content] = await db
+            .insert(conversationContentTable)
+            .values({ conversationId: conversation.id, title: "Conversation" })
+            .returning({ id: conversationContentTable.id });
+        await db
+            .update(conversationTable)
+            .set({ currentContentId: content.id })
+            .where(eq(conversationTable.id, conversation.id));
+        return conversation.id;
+    }
+
+    async function addOrganization({
+        slug,
+        autoProvisionedForUserId,
+        role,
+    }: {
+        slug: string;
+        autoProvisionedForUserId?: string;
+        role?: "admin" | "moderator";
+    }) {
+        const [organization] = await db
+            .insert(organizationTable)
+            .values({
+                slug,
+                displayName: slug,
+                autoProvisionedForUserId,
+                directoryVisibility: autoProvisionedForUserId
+                    ? "unlisted"
+                    : "listed",
+                defaultLanguageCode: "en",
+                isFullImagePath: false,
+            })
+            .returning({ id: organizationTable.id });
+        if (role)
+            await db
+                .insert(organizationMembershipTable)
+                .values({ organizationId: organization.id, userId, role });
+        return organization.id;
+    }
 
     beforeEach(async () => {
+        enqueueTranslationWork.mockReset();
         vi.mocked(
             createEagerContentTranslationWorkForKnownConversation,
         ).mockClear();
         await db.execute(
-            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation_translation_target_language, conversation, polis_conversation_config, project_content, project_contact, project_translation_target_language, project_organization_ownership, project, premium_feature_entitlement, organization_membership_all_project_capability, organization_membership_capability, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
+            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation_translation_target_language, conversation, polis_conversation_config, project_content, project_contact, project_survey_revision, project_translation_target_language, project_organization_ownership, project, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
         );
         await db
             .insert(userTable)
             .values({ id: userId, username: "facilitator" });
-        const [organization] = await db
-            .insert(organizationTable)
-            .values({
-                slug: "owner",
-                displayName: "Owner",
-                defaultLanguageCode: "en",
-                directoryVisibility: "listed",
-                isFullImagePath: false,
-            })
-            .returning({ id: organizationTable.id });
-        if (organization === undefined)
-            throw new Error("Missing organization fixture");
-        const [membership] = await db
-            .insert(organizationMembershipTable)
-            .values({ organizationId: organization.id, userId, role: "admin" })
-            .returning({ id: organizationMembershipTable.id });
-        if (membership === undefined)
-            throw new Error("Missing membership fixture");
-        membershipId = membership.id;
-        await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values([
-                {
-                    organizationMembershipId: membershipId,
-                    capability: "conversation_create",
-                },
-                {
-                    organizationMembershipId: membershipId,
-                    capability: "conversation_edit",
-                },
-            ]);
+        const organizationId = await addOrganization({
+            slug: "owner",
+            role: "admin",
+        });
         const [source, destination] = await db
             .insert(projectTable)
             .values([
@@ -203,52 +207,26 @@ describe("conversation project editing", () => {
                 },
             ])
             .returning({ id: projectTable.id, title: projectTable.title });
-        if (source === undefined || destination === undefined)
-            throw new Error("Missing project fixtures");
         sourceProjectId = source.id;
         destinationProjectId = destination.id;
         await db.insert(projectOrganizationOwnershipTable).values([
-            { organizationId: organization.id, projectId: source.id },
-            { organizationId: organization.id, projectId: destination.id },
+            { organizationId, projectId: source.id },
+            { organizationId, projectId: destination.id },
         ]);
         for (const project of [source, destination]) {
             const [content] = await db
                 .insert(projectContentTable)
                 .values({ projectId: project.id, title: project.title })
                 .returning({ id: projectContentTable.id });
-            if (content === undefined)
-                throw new Error("Missing project content fixture");
             await db
                 .update(projectTable)
                 .set({ currentContentId: content.id })
                 .where(eq(projectTable.id, project.id));
         }
-        const [config] = await db
-            .insert(polisConversationConfigTable)
-            .values({})
-            .returning({ id: polisConversationConfigTable.id });
-        if (config === undefined)
-            throw new Error("Missing configuration fixture");
-        const [conversation] = await db
-            .insert(conversationTable)
-            .values({
-                slugId: "conv1234",
-                projectId: source.id,
-                polisConfigId: config.id,
-            })
-            .returning({ id: conversationTable.id });
-        if (conversation === undefined)
-            throw new Error("Missing conversation fixture");
-        conversationId = conversation.id;
-        const [content] = await db
-            .insert(conversationContentTable)
-            .values({ conversationId, title: "Conversation" })
-            .returning({ id: conversationContentTable.id });
-        if (content === undefined) throw new Error("Missing content fixture");
-        await db
-            .update(conversationTable)
-            .set({ currentContentId: content.id })
-            .where(eq(conversationTable.id, conversationId));
+        conversationId = await addConversation({
+            slugId: "conv1234",
+            projectId: source.id,
+        });
     });
 
     function request() {
@@ -270,6 +248,15 @@ describe("conversation project editing", () => {
                 target: { kind: "project", projectSlug: "destination" },
             },
         });
+    }
+
+    function noProject(organizationSlug?: string) {
+        const data = request();
+        data.projectChange = {
+            expectedProjectSlug: "source",
+            target: { kind: "no_project", organizationSlug },
+        };
+        return data;
     }
 
     it.each([true, false])(
@@ -377,15 +364,11 @@ describe("conversation project editing", () => {
     ] as const)("$name", async (scenario) => {
         await db
             .update(projectTable)
-            .set({
-                participationMode: "email_verification",
-            })
+            .set({ participationMode: "email_verification" })
             .where(eq(projectTable.id, sourceProjectId));
         await db
             .update(projectTable)
-            .set({
-                participationMode: "strong_verification",
-            })
+            .set({ participationMode: "strong_verification" })
             .where(eq(projectTable.id, destinationProjectId));
         await db
             .update(conversationTable)
@@ -450,6 +433,106 @@ describe("conversation project editing", () => {
         ]);
     });
 
+    it("moves an inherited activity using current settings, not the editor's opening snapshot", async () => {
+        const data = request();
+        data.editIntent = {
+            title: false,
+            body: false,
+            participationMode: false,
+            languages: false,
+        };
+        await db
+            .update(projectTable)
+            .set({
+                participationMode: "strong_verification",
+                dynamicTranslationEnabled: true,
+            })
+            .where(eq(projectTable.id, destinationProjectId));
+        await db
+            .insert(projectTranslationTargetLanguageTable)
+            .values({ projectId: destinationProjectId, languageCode: "fr" });
+        await db.update(conversationTable).set({
+            participationModeSettingsSource: "project_inherited",
+            languageSettingsSource: "project_inherited",
+        });
+        await db.update(conversationContentTable).set({
+            title: "Newer title",
+            body: "<p>Newer description</p>",
+            bodyPlainText: "Newer description",
+        });
+
+        expect(await updateConversation({ db, userId, data })).toMatchObject({
+            success: true,
+        });
+        expect(
+            await getConversationForEdit({
+                db,
+                userId,
+                conversationSlugId: data.conversationSlugId,
+            }),
+        ).toMatchObject({
+            currentProjectSlug: "destination",
+            conversationTitle: "Newer title",
+            conversationBody: "<p>Newer description</p>",
+            participationModeSettingsSource: "project_inherited",
+            participationMode: "strong_verification",
+            languageSettingsSource: "project_inherited",
+        });
+        expect(await db.select().from(conversationTable)).toMatchObject([
+            { dynamicTranslationEnabled: true },
+        ]);
+        expect(await activeTargets()).toEqual(["en", "fr"]);
+        expect(
+            vi.mocked(createEagerContentTranslationWorkForKnownConversation)
+                .mock.lastCall?.[0].targetLanguagePolicy
+                .manualTargetLanguageCodes,
+        ).toEqual(["fr"]);
+    });
+
+    it("preserves newer activity overrides on an unrelated full-form save", async () => {
+        const data = request();
+        data.projectChange = undefined;
+        data.languageSettingsSource = "project_inherited";
+        data.isIndexed = false;
+        data.editIntent = {
+            title: false,
+            body: false,
+            participationMode: false,
+            languages: false,
+        };
+        await db.update(conversationTable).set({
+            participationMode: "email_verification",
+            dynamicTranslationEnabled: true,
+        });
+        await db.insert(conversationTranslationTargetLanguageTable).values({
+            conversationId,
+            languageCode: "fr",
+        });
+        expect(await updateConversation({ db, userId, data })).toMatchObject({
+            success: true,
+        });
+        expect(
+            await getConversationForEdit({
+                db,
+                userId,
+                conversationSlugId: data.conversationSlugId,
+            }),
+        ).toMatchObject({
+            currentProjectSlug: "source",
+            isIndexed: false,
+            participationMode: "email_verification",
+            participationModeSettingsSource: "conversation_override",
+            languageSettingsSource: "conversation_override",
+            multilingualSetting: {
+                dynamicTranslationEnabled: true,
+                additionalLanguageCodes: ["fr"],
+            },
+        });
+        expect(
+            await db.select().from(conversationProjectAssignmentTable),
+        ).toHaveLength(1);
+    });
+
     it("advances the participant form revision when moving to an older project survey or back", async () => {
         const survey = () =>
             projectSurveySchema.parse({
@@ -508,23 +591,10 @@ describe("conversation project editing", () => {
         vi.mocked(
             createEagerContentTranslationWorkForKnownConversation,
         ).mockResolvedValueOnce([42]);
-        const enqueueTranslationWork = vi
-            .fn<(workIds: number[]) => Promise<void>>()
-            .mockRejectedValue(new Error("Queue unavailable"));
-        const service = createConversationWriteService({
-            db,
-            googleCloudCredentials: undefined,
-            valkeyRef: { current: undefined },
-            realtimeSSEManager: new RealtimeSSEManager(),
-            voteBuffer: undefined,
-            assertComparisonGitHubAllowed: () => {},
-            enqueueTranslationWork,
-        });
-        const response = await service.update({
-            userId,
-            request: request(),
-            displayLanguage: "en",
-        });
+        enqueueTranslationWork.mockRejectedValueOnce(
+            new Error("Queue unavailable"),
+        );
+        const response = await save(request());
         expect(response).toMatchObject({
             success: true,
             projectAssignment: {
@@ -532,14 +602,9 @@ describe("conversation project editing", () => {
                 projectSlug: "destination",
             },
         });
-        expect(
-            (
-                await db
-                    .select()
-                    .from(conversationTable)
-                    .where(eq(conversationTable.id, conversationId))
-            ).at(0)?.projectId,
-        ).toBe(destinationProjectId);
+        expect(await db.select().from(conversationTable)).toMatchObject([
+            { projectId: destinationProjectId },
+        ]);
         expect(
             await db.select().from(conversationProjectAssignmentTable),
         ).toHaveLength(2);
@@ -611,22 +676,10 @@ describe("conversation project editing", () => {
             assertComparisonGitHubAllowedForConversation(request),
         ).rejects.toMatchObject({ statusCode: 403 });
 
-        const [eligibleOwner] = await db
-            .insert(organizationTable)
-            .values({
-                slug: "eligible",
-                displayName: "Eligible co-owner",
-                defaultLanguageCode: "en",
-                directoryVisibility: "listed",
-                isFullImagePath: false,
-            })
-            .returning({ id: organizationTable.id });
-        if (eligibleOwner === undefined)
-            throw new Error("Missing eligible owner");
-        await db.insert(projectOrganizationOwnershipTable).values({
-            organizationId: eligibleOwner.id,
-            projectId: sourceProjectId,
-        });
+        const eligible = await addOrganization({ slug: "eligible" });
+        await db
+            .insert(projectOrganizationOwnershipTable)
+            .values({ organizationId: eligible, projectId: sourceProjectId });
         await expect(
             assertComparisonGitHubAllowedForConversation(request),
         ).resolves.toBeUndefined();
@@ -635,16 +688,7 @@ describe("conversation project editing", () => {
             .update(projectOrganizationOwnershipTable)
             .set({ deletedAt: new Date() })
             .where(
-                and(
-                    eq(
-                        projectOrganizationOwnershipTable.projectId,
-                        sourceProjectId,
-                    ),
-                    eq(
-                        projectOrganizationOwnershipTable.organizationId,
-                        eligibleOwner.id,
-                    ),
-                ),
+                eq(projectOrganizationOwnershipTable.organizationId, eligible),
             );
         await expect(
             assertComparisonGitHubAllowedForConversation(request),
@@ -658,13 +702,7 @@ describe("conversation project editing", () => {
             target: { kind: "project", projectSlug: "destination" },
         };
         data.conversationTitle = "Changed";
-        expect(
-            await updateConversation({
-                db,
-                userId,
-                data,
-            }),
-        ).toMatchObject({
+        expect(await updateConversation({ db, userId, data })).toMatchObject({
             success: false,
             reason: "project_assignment_changed",
         });
@@ -678,21 +716,16 @@ describe("conversation project editing", () => {
 
     it("serializes concurrent moves so a stale save cannot win", async () => {
         const results = await Promise.all([
-            updateConversation({
-                db,
-                userId,
-                data: request(),
-            }),
-            updateConversation({
-                db,
-                userId,
-                data: request(),
-            }),
+            updateConversation({ db, userId, data: request() }),
+            updateConversation({ db, userId, data: request() }),
         ]);
-        expect(results.filter((result) => result.success)).toHaveLength(1);
-        expect(results.filter((result) => !result.success)).toEqual([
-            { success: false, reason: "project_assignment_changed" },
-        ]);
+        expect(results).toContainEqual(
+            expect.objectContaining({ success: true }),
+        );
+        expect(results).toContainEqual({
+            success: false,
+            reason: "project_assignment_changed",
+        });
     });
 
     it("rejects a deleted destination", async () => {
@@ -701,11 +734,7 @@ describe("conversation project editing", () => {
             .set({ deletedAt: new Date() })
             .where(eq(projectTable.id, destinationProjectId));
         expect(
-            await updateConversation({
-                db,
-                userId,
-                data: request(),
-            }),
+            await updateConversation({ db, userId, data: request() }),
         ).toMatchObject({ success: false, reason: "project_not_available" });
     });
 
@@ -717,11 +746,7 @@ describe("conversation project editing", () => {
             moderationReason: "spam",
         });
         expect(
-            await updateConversation({
-                db,
-                userId,
-                data: request(),
-            }),
+            await updateConversation({ db, userId, data: request() }),
         ).toMatchObject({ success: false, reason: "conversation_locked" });
     });
 
@@ -743,11 +768,7 @@ describe("conversation project editing", () => {
                 acceptedAt: new Date(),
             });
             expect(
-                await updateConversation({
-                    db,
-                    userId,
-                    data: request(),
-                }),
+                await updateConversation({ db, userId, data: request() }),
             ).toMatchObject({
                 success: false,
                 reason: "active_delivery_conflict",
@@ -756,247 +777,113 @@ describe("conversation project editing", () => {
     );
 
     it("requires destination creation permission even when the source is editable", async () => {
-        const [destinationOwner] = await db
-            .insert(organizationTable)
-            .values({
-                slug: "destination-only",
-                displayName: "Destination",
-                defaultLanguageCode: "en",
-                directoryVisibility: "listed",
-                isFullImagePath: false,
-            })
-            .returning({ id: organizationTable.id });
-        if (destinationOwner === undefined)
-            throw new Error("Missing destination owner");
-        await db.insert(organizationMembershipTable).values({
-            organizationId: destinationOwner.id,
-            userId,
+        const organizationId = await addOrganization({
+            slug: "destination-only",
             role: "moderator",
         });
         await db
             .update(projectOrganizationOwnershipTable)
-            .set({ organizationId: destinationOwner.id })
+            .set({ organizationId })
             .where(
                 eq(
                     projectOrganizationOwnershipTable.projectId,
                     destinationProjectId,
                 ),
             );
-        await requireConversationCapabilityBySlug({
-            db,
-            userId,
-            conversationSlugId: request().conversationSlugId,
-            capability: "conversation_edit",
+        await expect(save(request())).rejects.toMatchObject({
+            statusCode: 403,
         });
-        await expect(
-            requireConversationDestination({
-                db,
-                userId,
-                target: { kind: "project", projectSlug: "destination" },
-            }),
-        ).rejects.toMatchObject({ statusCode: 403 });
-    });
-
-    it("keeps the assignment when a survey/details save omits a move", async () => {
-        const data = request();
-        data.projectChange = undefined;
-        expect(
-            await updateConversation({
-                db,
-                userId,
-                data,
-            }),
-        ).toMatchObject({ success: true });
-        expect(
-            (await db.select().from(conversationTable)).at(0)?.projectId,
-        ).toBe(sourceProjectId);
-        expect(
-            await db.select().from(conversationProjectAssignmentTable),
-        ).toHaveLength(1);
-    });
-
-    it("offers authorized destinations and an explicit organization No Project scope", async () => {
-        const options = await getConversationProjectOptions({ db, userId });
-        expect(options.map((option) => option.target)).toEqual(
-            expect.arrayContaining([
-                { kind: "project", projectSlug: "destination" },
-                { kind: "no_project", organizationSlug: "owner" },
-            ]),
-        );
-        expect(options).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    target: { kind: "project", projectSlug: "destination" },
-                    organizationSlugs: ["owner"],
-                }),
-                expect.objectContaining({
-                    target: { kind: "no_project", organizationSlug: "owner" },
-                }),
-            ]),
-        );
+        expect(await db.select().from(conversationTable)).toMatchObject([
+            { projectId: sourceProjectId },
+        ]);
     });
 
     it("derives Email Update permissions through any owner rather than the displayed organization", async () => {
-        const [owner] = await db
-            .insert(organizationTable)
-            .values({
-                slug: "email-owner",
-                displayName: "Email owner",
-                defaultLanguageCode: "en",
-                directoryVisibility: "listed",
-                isFullImagePath: false,
-            })
-            .returning({ id: organizationTable.id });
-        if (owner === undefined)
-            throw new Error("Missing additional owner fixture");
-        const [membership] = await db
-            .insert(organizationMembershipTable)
-            .values({ organizationId: owner.id, userId, role: "admin" })
-            .returning({ id: organizationMembershipTable.id });
-        if (membership === undefined)
-            throw new Error("Missing additional membership fixture");
-        await db.insert(projectOrganizationOwnershipTable).values({
-            projectId: destinationProjectId,
-            organizationId: owner.id,
+        await db.update(organizationMembershipTable).set({ role: "moderator" });
+        const organizationId = await addOrganization({
+            slug: "email-owner",
+            role: "admin",
         });
         await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values([
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_edit",
-                },
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_email_update",
-                },
-            ]);
-        await db.insert(premiumFeatureEntitlementTable).values({
-            organizationId: owner.id,
-            feature: "conversation_email_update",
-            startsAt: new Date(Date.now() - 60_000),
-        });
+            .insert(projectOrganizationOwnershipTable)
+            .values({ projectId: destinationProjectId, organizationId });
         const options = await getConversationProjectOptions({ db, userId });
-        expect(
-            options.find(
-                (option) =>
-                    option.target.kind === "project" &&
-                    option.target.projectSlug === "destination",
-            )?.emailUpdates.canConfigure,
-        ).toBe(true);
-        expect(options).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    target: { kind: "project", projectSlug: "destination" },
-                    organizationSlugs: expect.arrayContaining([
-                        "owner",
-                        "email-owner",
-                    ]),
-                }),
-            ]),
+        const projects = options.filter(
+            (option) => "organizationSlugs" in option,
+        );
+        expect(projects).toMatchObject([
+            {
+                target: { kind: "project", projectSlug: "destination" },
+                emailUpdates: { canConfigure: true },
+            },
+        ]);
+        expect(new Set(projects[0].organizationSlugs)).toEqual(
+            new Set(["owner", "email-owner"]),
         );
     });
 
-    it("provisions the authenticated user's personal scope only when saving the move", async () => {
+    async function expectOwnScopes() {
         const options = await getConversationProjectOptions({ db, userId });
-        expect(options).toEqual(
+        const scopes = options.filter(
+            (option) => option.target.kind === "no_project",
+        );
+        expect(scopes).toHaveLength(2);
+        expect(scopes.map((option) => option.target)).toEqual(
             expect.arrayContaining([
-                expect.objectContaining({
-                    target: { kind: "no_project", organizationSlug: undefined },
-                }),
+                { kind: "no_project", organizationSlug: undefined },
+                { kind: "no_project", organizationSlug: "owner" },
             ]),
         );
+    }
+
+    it("provisions one personal scope only on save, even on concurrent first moves", async () => {
+        await expectOwnScopes();
         expect(await db.select().from(organizationTable)).toHaveLength(1);
-        const data = request();
-        data.projectChange = {
-            expectedProjectSlug: "source",
-            target: { kind: "no_project" },
-        };
-        const response = await updateConversation({ db, userId, data });
-        expect(response).toMatchObject({
+        const results = await Promise.all([
+            save(noProject()),
+            save(noProject()),
+        ]);
+        expect(results).toContainEqual({
+            success: false,
+            reason: "project_assignment_changed",
+        });
+        expect(results.find((result) => result.success)).toMatchObject({
             success: true,
             projectAssignment: { target: { kind: "no_project" } },
         });
-        const [personal] = await db
+        expect(await db.select().from(realtimeEventOutboxTable)).toMatchObject([
+            {
+                eventType: "conversation_settings_updated",
+                payload: { settings: { isIndexed: true } },
+            },
+        ]);
+        const personal = await db
             .select()
             .from(organizationTable)
             .where(eq(organizationTable.autoProvisionedForUserId, userId));
-        if (personal === undefined)
-            throw new Error("Missing personal organization");
-        const [personalProject] = await db
+        expect(personal).toHaveLength(1);
+        await expectPersonalAssignment(personal[0].id);
+        await expectOwnScopes();
+    });
+
+    async function expectPersonalAssignment(organizationId: number) {
+        const projects = await db
             .select()
             .from(projectTable)
             .where(
-                eq(projectTable.autoProvisionedForOrganizationId, personal.id),
+                eq(
+                    projectTable.autoProvisionedForOrganizationId,
+                    organizationId,
+                ),
             );
-        expect(personalProject).toBeDefined();
-        expect(
-            (await db.select().from(conversationTable)).at(0)?.projectId,
-        ).toBe(personalProject?.id);
-        const refreshedOptions = await getConversationProjectOptions({
-            db,
-            userId,
-        });
-        expect(
-            refreshedOptions.filter(
-                (option) =>
-                    option.target.kind === "no_project" &&
-                    option.target.organizationSlug === undefined,
-            ),
-        ).toHaveLength(1);
-    });
-
-    it("serializes concurrent first-time personal moves without duplicate scopes", async () => {
-        const data = request();
-        data.projectChange = {
-            expectedProjectSlug: "source",
-            target: { kind: "no_project" },
-        };
-        const responses = await Promise.all([
-            updateConversation({ db, userId, data }),
-            updateConversation({ db, userId, data }),
+        expect(projects).toHaveLength(1);
+        expect(await db.select().from(conversationTable)).toMatchObject([
+            { projectId: projects[0].id },
         ]);
-        expect(responses.filter((response) => response.success)).toHaveLength(
-            1,
-        );
-        expect(responses.filter((response) => !response.success)).toEqual([
-            { success: false, reason: "project_assignment_changed" },
-        ]);
-        expect(
-            await db
-                .select()
-                .from(organizationTable)
-                .where(eq(organizationTable.autoProvisionedForUserId, userId)),
-        ).toHaveLength(1);
-    });
-
-    it("does not provision a personal scope for an unauthorized source editor", async () => {
-        await db
-            .update(organizationMembershipTable)
-            .set({ role: "moderator" })
-            .where(eq(organizationMembershipTable.id, membershipId));
-        const data = request();
-        data.projectChange = {
-            expectedProjectSlug: "source",
-            target: { kind: "no_project" },
-        };
-        await expect(
-            requireConversationCapabilityBySlug({
-                db,
-                userId,
-                conversationSlugId: data.conversationSlugId,
-                capability: "conversation_edit",
-            }),
-        ).rejects.toMatchObject({ statusCode: 403 });
-        expect(await db.select().from(organizationTable)).toHaveLength(1);
-    });
+    }
 
     it("coordinates personal moves with personal organization creation from other flows", async () => {
-        const data = request();
-        data.projectChange = {
-            expectedProjectSlug: "source",
-            target: { kind: "no_project" },
-        };
+        const data = noProject();
         const [organization, response] = await Promise.all([
             getOrCreatePersonalOrganization({
                 db,
@@ -1012,63 +899,7 @@ describe("conversation project editing", () => {
                 .from(organizationTable)
                 .where(eq(organizationTable.autoProvisionedForUserId, userId)),
         ).toHaveLength(1);
-        const [personalProject] = await db
-            .select()
-            .from(projectTable)
-            .where(
-                eq(
-                    projectTable.autoProvisionedForOrganizationId,
-                    organization.organizationId,
-                ),
-            );
-        expect(personalProject).toBeDefined();
-        expect(
-            (await db.select().from(conversationTable)).at(0)?.projectId,
-        ).toBe(personalProject?.id);
-    });
-
-    it("identifies the personal No project scope separately from organizations", async () => {
-        const [organization] = await db
-            .insert(organizationTable)
-            .values({
-                slug: "personal-scope",
-                displayName: "Facilitator",
-                autoProvisionedForUserId: userId,
-                defaultLanguageCode: "en",
-                directoryVisibility: "unlisted",
-                isFullImagePath: false,
-            })
-            .returning({ id: organizationTable.id });
-        if (organization === undefined)
-            throw new Error("Missing personal scope");
-        const [membership] = await db
-            .insert(organizationMembershipTable)
-            .values({ organizationId: organization.id, userId, role: "admin" })
-            .returning({ id: organizationMembershipTable.id });
-        if (membership === undefined)
-            throw new Error("Missing personal membership");
-        await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values([
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_create",
-                },
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_edit",
-                },
-            ]);
-        const options = await getConversationProjectOptions({ db, userId });
-        const personalScope = options.find(
-            (option) =>
-                option.target.kind === "no_project" &&
-                option.target.organizationSlug === undefined,
-        );
-        expect(personalScope).toBeDefined();
-        expect(
-            options.filter((option) => option.target.kind === "no_project"),
-        ).toHaveLength(2);
+        await expectPersonalAssignment(organization.organizationId);
     });
 
     it("does not expose or move into another user's personal scope through an organization slug", async () => {
@@ -1076,124 +907,31 @@ describe("conversation project editing", () => {
         await db
             .insert(userTable)
             .values({ id: otherUserId, username: "other-user" });
-        const [personal] = await db
-            .insert(organizationTable)
-            .values({
-                slug: "other-personal",
-                displayName: "Other personal",
-                autoProvisionedForUserId: otherUserId,
-                defaultLanguageCode: "en",
-                directoryVisibility: "unlisted",
-                isFullImagePath: false,
-            })
-            .returning({ id: organizationTable.id });
-        if (personal === undefined)
-            throw new Error("Missing other personal organization");
-        const [membership] = await db
-            .insert(organizationMembershipTable)
-            .values({ organizationId: personal.id, userId, role: "admin" })
-            .returning({ id: organizationMembershipTable.id });
-        if (membership === undefined)
-            throw new Error("Missing other personal membership");
-        await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values([
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_create",
-                },
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_edit",
-                },
-            ]);
-        const options = await getConversationProjectOptions({ db, userId });
-        expect(
-            options.filter(
-                (option) =>
-                    option.target.kind === "no_project" &&
-                    option.target.organizationSlug === undefined,
-            ),
-        ).toHaveLength(1);
-        const data = request();
-        data.projectChange = {
-            expectedProjectSlug: "source",
-            target: { kind: "no_project", organizationSlug: "other-personal" },
-        };
-        await expect(
-            requireConversationDestination({
-                db,
-                userId,
-                target: {
-                    kind: "no_project",
-                    organizationSlug: "other-personal",
-                },
-            }),
-        ).rejects.toMatchObject({ statusCode: 403 });
-        expect(
-            (await db.select().from(conversationTable)).at(0)?.projectId,
-        ).toBe(sourceProjectId);
+        await addOrganization({
+            slug: "other-personal",
+            autoProvisionedForUserId: otherUserId,
+            role: "admin",
+        });
+        await expectOwnScopes();
+        await expect(save(noProject("other-personal"))).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        expect(await db.select().from(conversationTable)).toMatchObject([
+            { projectId: sourceProjectId },
+        ]);
     });
 
-    it("does not provision destination defaults for an unauthorized source editor", async () => {
-        await db
-            .update(organizationMembershipTable)
-            .set({ role: "moderator" })
-            .where(eq(organizationMembershipTable.id, membershipId));
-        const [organization] = await db
-            .insert(organizationTable)
-            .values({
-                slug: "other-owner",
-                displayName: "Other",
-                directoryVisibility: "listed",
-                defaultLanguageCode: "en",
-                isFullImagePath: false,
-            })
-            .returning({ id: organizationTable.id });
-        if (organization === undefined)
-            throw new Error("Missing organization fixture");
-        const [membership] = await db
-            .insert(organizationMembershipTable)
-            .values({ organizationId: organization.id, userId, role: "admin" })
-            .returning({ id: organizationMembershipTable.id });
-        if (membership === undefined)
-            throw new Error("Missing membership fixture");
-        await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values([
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_create",
-                },
-                {
-                    organizationMembershipId: membership.id,
-                    capability: "conversation_edit",
-                },
-            ]);
-        const data = request();
-        data.projectChange = {
-            expectedProjectSlug: "source",
-            target: { kind: "no_project", organizationSlug: "other-owner" },
-        };
-        await expect(
-            requireConversationCapabilityBySlug({
-                db,
-                userId,
-                conversationSlugId: data.conversationSlugId,
-                capability: "conversation_edit",
-            }),
-        ).rejects.toMatchObject({ statusCode: 403 });
-        expect(
-            await db
-                .select()
-                .from(projectTable)
-                .where(
-                    eq(
-                        projectTable.autoProvisionedForOrganizationId,
-                        organization.id,
-                    ),
-                ),
-        ).toHaveLength(0);
+    it("refuses personal and organization defaults before provisioning for an unauthorized source editor", async () => {
+        await db.update(organizationMembershipTable).set({ role: "moderator" });
+        await addOrganization({ slug: "other-owner", role: "admin" });
+        await expect(save(noProject())).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        await expect(save(noProject("other-owner"))).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        expect(await db.select().from(organizationTable)).toHaveLength(2);
+        expect(await db.select().from(projectTable)).toHaveLength(2);
     });
 
     it("loads destination options in a bounded number of queries", async () => {
@@ -1204,8 +942,8 @@ describe("conversation project editing", () => {
                     { length: 12 },
                     (_, index) =>
                         ({
-                            slug: `project-${index}`,
-                            title: `Project ${index}`,
+                            slug: `project-${String(index)}`,
+                            title: `Project ${String(index)}`,
                             directoryVisibility: "listed",
                         }) satisfies typeof projectTable.$inferInsert,
                 ),
@@ -1221,31 +959,27 @@ describe("conversation project editing", () => {
         expect(
             options.filter((option) => option.target.kind === "project"),
         ).toHaveLength(14);
-        expect(selects).toHaveBeenCalledTimes(5);
+        expect(selects.mock.calls.length).toBeLessThanOrEqual(4);
         selects.mockRestore();
     });
 
-    it("allows turning off inherited/explicit Email Updates while moving to a scope without the feature", async () => {
+    it("turns off an explicit Email Updates override during a move", async () => {
         await db
             .update(conversationTable)
             .set({ conversationEmailUpdateEnabledOverride: true })
             .where(eq(conversationTable.id, conversationId));
         const data = request();
         data.conversationEmailUpdateEnabledOverride = false;
-        expect(
-            await updateConversation({
-                db,
-                userId,
-                data,
-            }),
-        ).toMatchObject({ success: true });
+        expect(await updateConversation({ db, userId, data })).toMatchObject({
+            success: true,
+        });
         expect(
             (await db.select().from(conversationTable)).at(0)
                 ?.conversationEmailUpdateEnabledOverride,
         ).toBe(false);
     });
 
-    it("preserves an unchanged analysis preference when ordinary settings are saved after entitlement expiry", async () => {
+    it("preserves an unchanged analysis preference on an ordinary save", async () => {
         await db
             .update(polisConversationConfigTable)
             .set({ preferredOpinionGroupCount: 3 });
@@ -1253,154 +987,52 @@ describe("conversation project editing", () => {
         data.projectChange = undefined;
         if (data.conversationTypeConfig.conversationType === "polis")
             data.conversationTypeConfig.preferredOpinionGroupCount = 3;
-        expect(
-            await updateConversation({
-                db,
-                userId,
-                data,
-            }),
-        ).toMatchObject({ success: true });
+        expect(await updateConversation({ db, userId, data })).toMatchObject({
+            success: true,
+        });
         expect(
             (await db.select().from(polisConversationConfigTable)).at(0)
                 ?.preferredOpinionGroupCount,
         ).toBe(3);
     });
 
-    it.each([false, true])(
-        "preserves unchanged translation settings in ordinary edits without access (translation=%s)",
-        async (dynamicTranslationEnabled) => {
-            await db
-                .update(conversationTable)
-                .set({ dynamicTranslationEnabled })
-                .where(eq(conversationTable.id, conversationId));
-            await db
-                .update(conversationContentTable)
-                .set({ sourceLanguageCode: "en" })
-                .where(
-                    eq(conversationContentTable.conversationId, conversationId),
-                );
-            await db.insert(conversationTranslationTargetLanguageTable).values([
-                { conversationId, languageCode: "en" },
-                { conversationId, languageCode: "fr" },
-            ]);
-            const data = request();
-            data.projectChange = undefined;
-            data.isIndexed = false;
-            data.multilingualSetting = {
-                dynamicTranslationEnabled,
-                additionalLanguageCodes: ["fr"],
-            };
-            expect(
-                await updateConversation({ db, userId, data }),
-            ).toMatchObject({
-                success: true,
-                eagerContentTranslationWorkIds: [],
-            });
-            const [conversation] = await db
-                .select()
-                .from(conversationTable)
-                .where(eq(conversationTable.id, conversationId));
-            expect(conversation?.dynamicTranslationEnabled).toBe(
-                dynamicTranslationEnabled,
+    async function activeTargets() {
+        const targets = await db
+            .select()
+            .from(conversationTranslationTargetLanguageTable)
+            .where(
+                isNull(conversationTranslationTargetLanguageTable.deletedAt),
             );
-            expect(conversation?.isIndexed).toBe(false);
-            expect(
-                vi.mocked(createEagerContentTranslationWorkForKnownConversation)
-                    .mock.lastCall?.[0].targetLanguagePolicy
-                    .dynamicTranslationEnabled,
-            ).toBe(false);
-            expect(
-                await db.select().from(conversationContentTable),
-            ).toHaveLength(1);
-        },
-    );
+        return targets.map((target) => target.languageCode).sort();
+    }
 
-    it.each([false, true])(
-        "avoids translation-history reads when no grandfathering is needed (access=%s)",
-        async (hasAccess) => {
-            if (hasAccess) {
-                await db.insert(premiumFeatureEntitlementTable).values({
-                    organizationId: 1,
-                    feature: "dynamic_translation",
-                    startsAt: new Date(Date.now() - 60_000),
-                });
-            }
-            const queries: string[] = [];
-            const tracedDb = drizzle({
-                client,
-                logger: {
-                    logQuery: (query) => {
-                        queries.push(query);
-                    },
-                },
-            });
-            const data = request();
-            data.projectChange = undefined;
-            data.isIndexed = false;
-            data.multilingualSetting.additionalLanguageCodes = hasAccess
-                ? ["fr"]
-                : [];
-            expect(
-                await updateConversation({ db: tracedDb, userId, data }),
-            ).toMatchObject({ success: true });
-            expect(
-                queries.filter(
-                    (query) =>
-                        query.startsWith("select ") &&
-                        query.includes(
-                            '"conversation_translation_target_language"',
-                        ),
-                ),
-            ).toHaveLength(0);
-        },
-    );
-
-    it("rejects newly requested languages without access and leaves the conversation unchanged", async () => {
+    it("saves new translation targets and carries the override through a move", async () => {
         const data = request();
-        data.projectChange = undefined;
-        data.isIndexed = false;
-        data.multilingualSetting.additionalLanguageCodes = ["fr"];
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
-            success: false,
-            reason: "premium_access_required",
-        });
+        data.multilingualSetting = {
+            dynamicTranslationEnabled: true,
+            additionalLanguageCodes: ["fr"],
+        };
+        await expect(
+            save({ ...data, projectChange: undefined, isIndexed: false }),
+        ).resolves.toMatchObject({ success: true });
+        expect(await activeTargets()).toEqual(["fr"]);
+        await expect(save(data)).resolves.toMatchObject({ success: true });
+        expect(await db.select().from(conversationTable)).toMatchObject([
+            {
+                projectId: destinationProjectId,
+                languageSettingsSource: "conversation_override",
+                dynamicTranslationEnabled: true,
+            },
+        ]);
+        expect(await activeTargets()).toEqual(["fr"]);
         expect(
-            (await db.select().from(conversationTable)).at(0)?.isIndexed,
+            vi.mocked(createEagerContentTranslationWorkForKnownConversation)
+                .mock.lastCall?.[0].targetLanguagePolicy
+                .dynamicTranslationEnabled,
         ).toBe(true);
     });
 
-    it("does not carry existing premium languages into an unentitled destination", async () => {
-        await db
-            .insert(conversationTranslationTargetLanguageTable)
-            .values({ conversationId, languageCode: "fr" });
-        const data = request();
-        data.multilingualSetting.additionalLanguageCodes = ["fr"];
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
-            success: false,
-            reason: "premium_access_required",
-        });
-        expect(
-            (await db.select().from(conversationTable)).at(0)?.projectId,
-        ).toBe(sourceProjectId);
-    });
-
-    it("authorizes inherited destination settings from the database rather than the submitted override", async () => {
-        await db
-            .update(projectTable)
-            .set({ dynamicTranslationEnabled: true })
-            .where(eq(projectTable.id, destinationProjectId));
-        const data = request();
-        data.languageSettingsSource = "project_inherited";
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
-            success: false,
-            reason: "premium_access_required",
-        });
-        expect(
-            (await db.select().from(conversationTable)).at(0)?.projectId,
-        ).toBe(sourceProjectId);
-    });
-
-    it("does not authorize content edits merely because expired translation settings can be preserved", async () => {
+    it("allows content edits with previously configured languages", async () => {
         await db
             .update(conversationContentTable)
             .set({ sourceLanguageCode: "en" })
@@ -1412,20 +1044,16 @@ describe("conversation project editing", () => {
         const data = request();
         data.projectChange = undefined;
         data.multilingualSetting.additionalLanguageCodes = ["fr"];
-        data.conversationTitle = "Unauthorized content change";
+        data.conversationTitle = "Edited title";
         expect(await updateConversation({ db, userId, data })).toMatchObject({
-            success: false,
-            reason: "premium_access_expired",
+            success: true,
         });
         expect(await db.select().from(conversationContentTable)).toHaveLength(
-            1,
+            2,
         );
-        expect(
-            (await db.select().from(conversationContentTable)).at(0)?.title,
-        ).toBe("Conversation");
     });
 
-    it("allows disabling translation and reducing existing targets without access", async () => {
+    it("disables translation and removes only deselected targets, keeping the detected language", async () => {
         await db
             .update(conversationTable)
             .set({ dynamicTranslationEnabled: true })
@@ -1453,66 +1081,15 @@ describe("conversation project editing", () => {
             (await db.select().from(conversationTable)).at(0)
                 ?.dynamicTranslationEnabled,
         ).toBe(false);
-        const targets = await db
-            .select({
-                languageCode:
-                    conversationTranslationTargetLanguageTable.languageCode,
-            })
-            .from(conversationTranslationTargetLanguageTable)
-            .where(
-                and(
-                    eq(
-                        conversationTranslationTargetLanguageTable.conversationId,
-                        conversationId,
-                    ),
-                    isNull(
-                        conversationTranslationTargetLanguageTable.deletedAt,
-                    ),
-                ),
-            );
-        expect(targets.map((target) => target.languageCode).sort()).toEqual([
-            "en",
-            "fr",
-        ]);
-    });
-
-    it("preserves expired inherited settings without mistaking the project primary language for a manual target", async () => {
-        await db
-            .update(projectTable)
-            .set({ dynamicTranslationEnabled: true })
-            .where(eq(projectTable.id, sourceProjectId));
-        await db
-            .insert(projectTranslationTargetLanguageTable)
-            .values({ projectId: sourceProjectId, languageCode: "fr" });
-        await db
-            .update(conversationTable)
-            .set({
-                dynamicTranslationEnabled: true,
-                languageSettingsSource: "project_inherited",
-            })
-            .where(eq(conversationTable.id, conversationId));
-        await db
-            .update(conversationContentTable)
-            .set({ sourceLanguageCode: "bs" })
-            .where(eq(conversationContentTable.conversationId, conversationId));
-        await db.insert(conversationTranslationTargetLanguageTable).values([
-            { conversationId, languageCode: "en" },
-            { conversationId, languageCode: "fr" },
-        ]);
-        const data = request();
-        data.projectChange = undefined;
-        data.languageSettingsSource = "project_inherited";
-        data.isIndexed = false;
-        expect(await updateConversation({ db, userId, data })).toMatchObject({
-            success: true,
-            eagerContentTranslationWorkIds: [],
-        });
-        const [conversation] = await db
-            .select()
-            .from(conversationTable)
-            .where(eq(conversationTable.id, conversationId));
-        expect(conversation?.dynamicTranslationEnabled).toBe(true);
-        expect(conversation?.languageSettingsSource).toBe("project_inherited");
+        expect(await activeTargets()).toEqual(["en", "fr"]);
+        expect(await db.select().from(conversationContentTable)).toHaveLength(
+            1,
+        );
+        expect(
+            vi.mocked(createEagerContentTranslationWorkForKnownConversation)
+                .mock.lastCall?.[0].targetLanguagePolicy
+                .dynamicTranslationEnabled,
+        ).toBe(false);
     });
 
     it("does not upgrade shared authorization locks during concurrent Email Update-enabled moves", async () => {
@@ -1532,52 +1109,16 @@ describe("conversation project editing", () => {
             ])
             .returning({ id: projectTable.id });
         const [otherSource, otherDestination] = otherProjects;
-        if (otherSource === undefined || otherDestination === undefined)
-            throw new Error("Missing project fixtures");
         await db.insert(projectOrganizationOwnershipTable).values(
             otherProjects.map((project) => ({
                 projectId: project.id,
                 organizationId: 1,
             })),
         );
-        const [config] = await db
-            .insert(polisConversationConfigTable)
-            .values({})
-            .returning({ id: polisConversationConfigTable.id });
-        if (config === undefined) throw new Error("Missing config fixture");
-        const [otherConversation] = await db
-            .insert(conversationTable)
-            .values({
-                slugId: "conv5678",
-                projectId: otherSource.id,
-                polisConfigId: config.id,
-            })
-            .returning({ id: conversationTable.id });
-        if (otherConversation === undefined)
-            throw new Error("Missing conversation fixture");
-        const [content] = await db
-            .insert(conversationContentTable)
-            .values({
-                conversationId: otherConversation.id,
-                title: "Conversation",
-            })
-            .returning({ id: conversationContentTable.id });
-        if (content === undefined) throw new Error("Missing content fixture");
-        await db
-            .update(conversationTable)
-            .set({ currentContentId: content.id })
-            .where(eq(conversationTable.id, otherConversation.id));
-        await db.insert(premiumFeatureEntitlementTable).values({
-            organizationId: 1,
-            feature: "conversation_email_update",
-            startsAt: new Date(Date.now() - 60_000),
+        await addConversation({
+            slugId: "conv5678",
+            projectId: otherSource.id,
         });
-        await db
-            .insert(organizationMembershipAllProjectCapabilityTable)
-            .values({
-                organizationMembershipId: membershipId,
-                capability: "conversation_email_update",
-            });
         await db
             .update(projectTable)
             .set({ conversationEmailUpdateDefaultEnabled: true })
@@ -1606,11 +1147,7 @@ describe("conversation project editing", () => {
             target: { kind: "project", projectSlug: "other-destination" },
         };
         const results = await Promise.all([
-            updateConversation({
-                db,
-                userId,
-                data: request(),
-            }),
+            updateConversation({ db, userId, data: request() }),
             updateConversation({
                 db,
                 userId,
@@ -1621,52 +1158,13 @@ describe("conversation project editing", () => {
     });
 
     it("resolves No Project to the selected organization's default", async () => {
-        const data = request();
-        data.projectChange = {
-            expectedProjectSlug: "source",
-            target: { kind: "no_project", organizationSlug: "owner" },
-        };
-        const response = await updateConversation({
-            db,
-            userId,
-            data,
-        });
+        const response = await save(noProject("owner"));
         expect(response).toMatchObject({
             success: true,
             projectAssignment: {
                 target: { kind: "no_project", organizationSlug: "owner" },
             },
         });
-    });
-
-    it("uses destination inherited languages and rejects unavailable entitlements", async () => {
-        await db
-            .insert(projectTranslationTargetLanguageTable)
-            .values({ projectId: destinationProjectId, languageCode: "fr" });
-        const data = request();
-        data.languageSettingsSource = "project_inherited";
-        expect(
-            await updateConversation({
-                db,
-                userId,
-                data,
-            }),
-        ).toMatchObject({ success: false, reason: "premium_access_required" });
-        expect(
-            (await db.select().from(conversationTable)).at(0)?.projectId,
-        ).toBe(sourceProjectId);
-    });
-    it("validates the resulting language policy rather than the source project's old targets", async () => {
-        await db
-            .insert(conversationTranslationTargetLanguageTable)
-            .values({ conversationId, languageCode: "fr" });
-        expect(
-            await updateConversation({
-                db,
-                userId,
-                data: request(),
-            }),
-        ).toMatchObject({ success: true });
     });
 
     it("retains historical scope while enforcing current scope for new Email Updates", async () => {
@@ -1686,8 +1184,6 @@ describe("conversation project editing", () => {
                 bodyPlainText: "Update",
             })
             .returning({ id: conversationEmailUpdateTable.id });
-        if (update === undefined)
-            throw new Error("Missing Email Update fixture");
         const snapshot = {
             updateId: update.id,
             projectId: sourceProjectId,
@@ -1699,11 +1195,7 @@ describe("conversation project editing", () => {
             .insert(conversationEmailUpdateConversationTable)
             .values(snapshot);
         expect(
-            await updateConversation({
-                db,
-                userId,
-                data: request(),
-            }),
+            await updateConversation({ db, userId, data: request() }),
         ).toMatchObject({ success: true });
         expect(
             (

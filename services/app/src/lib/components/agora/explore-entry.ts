@@ -3,6 +3,7 @@ import { page } from "$app/state";
 import {
   type ExploreOrigin,
   exploreSearchTab,
+  isParticipantRoute,
   newShelfPreviewSize,
   shelfForRoute,
 } from "$logic/agora/participant-paths.js";
@@ -50,8 +51,8 @@ export function exploreEntryState({
     return { exploreLandingTop: page.state.exploreShelf.landingTop };
   const toOrganization = to.route.id === organizationRoute;
   const followParticipantLink =
-    to.route.id?.startsWith("/(agora)/participate/") &&
-    (fromExplore || from.route.id?.startsWith("/(agora)/participate/"));
+    isParticipantRoute(to.route.id) &&
+    (fromExplore || isParticipantRoute(from.route.id));
   if (!toOrganization && !followParticipantLink) return;
   const sourceUrl = page.shallow?.url ?? from.url;
   const exploreOrigin: ExploreOrigin | undefined = fromShelf

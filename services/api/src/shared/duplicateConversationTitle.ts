@@ -27,7 +27,7 @@ export function duplicateConversationTitle({
     displayLanguage: SupportedDisplayLanguageCodes;
 }): string {
     const [untitled, pattern] = copyTitles[displayLanguage];
-    let base = title?.trim() || untitled;
+    let base = title?.trim() ?? "";
     const budget =
         MAX_LENGTH_CONVERSATION_TITLE - pattern.replace("{title}", "").length;
     if (base.length > budget) {
@@ -39,7 +39,7 @@ export function duplicateConversationTitle({
             if (end + segment.length > budget) break;
             end += segment.length;
         }
-        base = base.slice(0, end).trimEnd() || untitled;
+        base = base.slice(0, end).trimEnd();
     }
-    return pattern.replace("{title}", () => base);
+    return pattern.replace("{title}", () => base || untitled);
 }

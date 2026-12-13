@@ -28,7 +28,6 @@ interface SendEmailCodeProps {
 }
 
 interface VerifyEmailOtpProps {
-  recoverAccount?: boolean;
   code: number;
   email: string;
 }
@@ -87,7 +86,6 @@ export function useAuthEmailApi() {
     | AxiosErrorResponse;
 
   async function verifyEmailOtp({
-    recoverAccount = false,
     code,
     email,
   }: VerifyEmailOtpProps): Promise<VerifyEmailOtpResponse> {
@@ -104,10 +102,7 @@ export function useAuthEmailApi() {
       const params = {
         code: code,
         email: canonicalEmail,
-        recoverAccount,
-      } satisfies ApiV1AuthEmailVerifyOtpPostRequest & {
-        recoverAccount: boolean;
-      };
+      } satisfies ApiV1AuthEmailVerifyOtpPostRequest;
       const { url, options } =
         await DefaultApiAxiosParamCreator().apiV1AuthEmailVerifyOtpPost(params);
       const encodedUcan = await buildEncodedUcan(url, options);

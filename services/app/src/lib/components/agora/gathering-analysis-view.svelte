@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { type Snippet, tick } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import type { GatheringAnalysisResponse } from "#lib/api/gathering-analysis.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import {
     type GatheringResponseFormat,
+    getGatheringResponseFields,
     normalizeGatheringSearch,
   } from "$logic/agora/gathering-format.js";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
@@ -18,31 +20,49 @@
   import SearchField from "$ui/shared/search-field.svelte";
   import Select from "$ui/shared/select.svelte";
 
+  import AbuseMenu from "./abuse-menu.svelte";
+  import ContributionTranslation from "./contribution-translation.svelte";
   import {
     type GatheringResponseSort,
+    type GatheringRow,
     prepareGatheringRows,
     sortGatheringRows,
   } from "./gathering-response-presentation.js";
 
   let {
+    conversationSlugId,
     responseFormat,
     responses,
+    paging,
     emptyDescription,
     headingId,
   }: {
     responseFormat: Readonly<GatheringResponseFormat>;
+    conversationSlugId?: string;
     responses: readonly GatheringAnalysisResponse[];
+    paging?: {
+      count: number;
+      hasMore: boolean;
+      failed: boolean;
+      request: (count: number) => Promise<void>;
+    };
     emptyDescription: string;
     headingId: string;
   } = $props();
 
   const dir = $derived(getTextDirection());
   const locale = $derived(getLocale());
+  // The list cursor orders response identities, not the last saved edits.
+  // Both saved-date sorts and search must include rows beyond that cursor.
   const sortOptions = $derived([
+    ...(paging
+      ? [{ value: "added", label: m.gathering_analysis_added() } as const]
+      : []),
     { value: "newest", label: m.gathering_analysis_newest() },
     { value: "oldest", label: m.gathering_analysis_oldest() },
   ] as const);
-  let sort = $state<GatheringResponseSort>("newest");
+  let selectedSort = $state<GatheringResponseSort | "added">();
+  const sort = $derived(selectedSort ?? (paging ? "added" : "newest"));
   let query = $state("");
   const cardsPerPage = 24;
   let requestedPage = $state(0);
@@ -50,7 +70,9 @@
   const rows = $derived(
     prepareGatheringRows({ responses, responseFormat, locale }),
   );
-  const sortedRows = $derived(sortGatheringRows({ rows, sort }));
+  const sortedRows = $derived(
+    sort === "added" ? rows : sortGatheringRows({ rows, sort }),
+  );
   const needle = $derived(
     normalizeGatheringSearch({ text: query.trim(), locale }),
   );
@@ -61,23 +83,136 @@
         )
       : sortedRows,
   );
-  const pageCount = $derived(Math.ceil(matchingRows.length / cardsPerPage));
-  const page = $derived(Math.min(requestedPage, Math.max(0, pageCount - 1)));
-  const cards = $derived(
-    matchingRows.slice(page * cardsPerPage, (page + 1) * cardsPerPage),
+  const needsAll = $derived(sort !== "added" || !!needle);
+  const total = $derived(
+    paging && !needsAll ? paging.count : matchingRows.length,
   );
+  const pageCount = $derived(Math.ceil(total / cardsPerPage));
+  const page = $derived(Math.min(requestedPage, Math.max(0, pageCount - 1)));
+  const pageEnd = $derived((page + 1) * cardsPerPage);
+  const incomplete = $derived(
+    paging?.hasMore && (needsAll || rows.length < pageEnd),
+  );
+  const cards = $derived(matchingRows.slice(page * cardsPerPage, pageEnd));
 
   let readingId = $state<string>();
+  // The dialog can navigate past the current grid page. Reuse mounted cards'
+  // readings so opening one keeps its language and never needs a second request.
+  const readers = new SvelteMap<string, Snippet>();
+  function registerReader({ id, reader }: { id: string; reader: Snippet }) {
+    return () => {
+      readers.set(id, reader);
+      return () => readers.delete(id);
+    };
+  }
   const listId = $props.id();
   let opener: HTMLElement | undefined;
+  function selectResponse(id: string | undefined) {
+    readingId = id;
+    if (!paging || needsAll) return;
+    // The reader can move beyond the grid's page, including through rows
+    // already cached by a previous search. Keep both in the next refresh.
+    const position = id
+      ? matchingRows.findIndex((row) => row.id === id) + 1
+      : 0;
+    void paging.request(Math.max(pageEnd, position));
+  }
+  function resetPage() {
+    requestedPage = 0;
+    void paging?.request(needsAll ? Infinity : cardsPerPage);
+  }
   async function goToPage(next: number) {
     requestedPage = next;
+    void paging?.request(needsAll ? Infinity : pageEnd);
     await tick();
     const list = document.getElementById(listId);
     list?.focus({ preventScroll: true });
     list?.scrollIntoView({ block: "start" });
   }
 </script>
+
+{#snippet response(row: GatheringRow, position?: number)}
+  {@const { sourceVersion, displayContent, moderation } = row.source}
+  {#if conversationSlugId && !moderation && sourceVersion && displayContent?.status === "available" && displayContent.sourceVersion === sourceVersion}
+    <ContributionTranslation
+      {locale}
+      subject={{
+        kind: "gathering_response",
+        conversationSlugId,
+        responseSlugId: row.id,
+        sourceVersion,
+      }}
+      {displayContent}
+    >
+      {#snippet answers(
+        displayedAnswers: GatheringAnalysisResponse["answers"],
+        control: Snippet,
+      )}
+        {@render content(
+          row,
+          getGatheringResponseFields({
+            responseFormat,
+            answers: displayedAnswers,
+          }),
+          position,
+          control,
+        )}
+      {/snippet}
+    </ContributionTranslation>
+  {:else}
+    {@render content(row, row.fields, position)}
+  {/if}
+{/snippet}
+
+{#snippet content(
+  row: GatheringRow,
+  fields: GatheringRow["fields"],
+  position: number | undefined,
+  control?: Snippet,
+)}
+  {#snippet report()}
+    {#if conversationSlugId && row.source.sourceVersion}
+      <AbuseMenu
+        target={{
+          kind: "gatheringResponse",
+          conversationSlugId,
+          responseSlugId: row.id,
+          sourceVersion: row.source.sourceVersion,
+        }}
+        username={row.source.isSeed ? undefined : row.source.authorUsername}
+        displayedText={fields.map((field) => field.value).join("\n")}
+      />
+    {/if}
+  {/snippet}
+  {#snippet reader()}
+    <div class="flex items-center justify-between gap-2">
+      <ContentAuthor author={row.author} />
+      {@render report()}
+    </div>
+    <GatheringAnswerList {fields} />
+    {@render control?.()}
+  {/snippet}
+  {#if position !== undefined}
+    <div
+      class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1"
+      {@attach control && registerReader({ id: row.id, reader })}
+    >
+      <ContentCard
+        author={row.author}
+        {fields}
+        position={{ current: position, total }}
+        translation={readingId === row.id ? undefined : control}
+        onread={(trigger: HTMLElement) => {
+          opener = trigger;
+          selectResponse(row.id);
+        }}
+      />
+      {@render report()}
+    </div>
+  {:else}
+    {@render reader()}
+  {/if}
+{/snippet}
 
 <AnalysisReportSection {headingId} title={m.gathering_analysis_all()}>
   {#if rows.length}
@@ -90,7 +225,7 @@
             () => query,
             (value: string) => {
               query = value;
-              requestedPage = 0;
+              resetPage();
             }
           }
           label={m.authoring_search_responses()}
@@ -106,8 +241,8 @@
           triggerProps={{ "aria-label": m.gathering_analysis_sort() }}
           onValueChange={(next: typeof sort | undefined) => {
             if (next) {
-              sort = next;
-              requestedPage = 0;
+              selectedSort = next;
+              resetPage();
             }
           }}
         />
@@ -124,7 +259,13 @@
       md:gap-3
     "
   >
-    {#if !rows.length}
+    {#if incomplete}
+      <p role="status" class="text-sm text-ink-light">
+        {paging?.failed
+          ? m.participant_conversation_load_error()
+          : m.participant_conversation_loading()}
+      </p>
+    {:else if !rows.length}
       <EmptyState
         icon="message"
         title={m.gathering_analysis_empty()}
@@ -132,18 +273,7 @@
       />
     {:else}
       {#each cards as card, index (card.id)}
-        <ContentCard
-          author={card.author}
-          fields={card.fields}
-          position={{
-            current: page * cardsPerPage + index + 1,
-            total: matchingRows.length,
-          }}
-          onread={(trigger: HTMLElement) => {
-            opener = trigger;
-            readingId = card.id;
-          }}
-        />
+        {@render response(card, page * cardsPerPage + index + 1)}
       {:else}
         <p role="status" class="text-sm text-ink-light"
           >{m.authoring_no_matching_responses()}</p
@@ -162,12 +292,19 @@
 
 <GatheringResponseReader
   rows={matchingRows}
-  bind:readingId
+  {total}
+  onrequest={paging?.request}
+  pageFailed={paging?.failed}
+  bind:readingId={() => readingId, selectResponse}
   focusTarget={() =>
     opener?.isConnected ? opener : document.getElementById(listId)}
 >
   {#snippet children(row: (typeof matchingRows)[number])}
-    <ContentAuthor author={row.author} />
-    <GatheringAnswerList fields={row.fields} />
+    {@const reader = readers.get(row.id)}
+    {#if reader}
+      {@render reader()}
+    {:else}
+      {@render response(row)}
+    {/if}
   {/snippet}
 </GatheringResponseReader>

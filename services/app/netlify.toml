@@ -1,13 +1,35 @@
 [build]
 command = "pnpm build"
 publish = "build"
-ignore = 'if [ "$CONTEXT" = "production" ]; then git diff --quiet "$COMMIT_REF^" "$COMMIT_REF" -- .; else test -n "$CACHED_COMMIT_REF" && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- .; fi'
+# Build hooks bypass this Git check. Fall back to the production branch if
+# only Git metadata is available when Netlify evaluates the ignore command.
+ignore = '''
+case "${CONTEXT:-$BRANCH}" in production|main) exit 0 ;; esac
+test -n "$CACHED_COMMIT_REF" && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- .
+'''
 
 [build.environment]
 NODE_VERSION = "26.13.1"
 
 [context.production.environment]
 VITE_SENTRY_ENABLED = "true"
+
+# Netlify applies these to static files only. SSR sets its own headers and
+# allows third-party framing only on the dedicated conversation embed route.
+[[headers]]
+for = "/*"
+  [headers.values]
+  Content-Security-Policy = "frame-ancestors 'self'"
+  X-Content-Type-Options = "nosniff"
+  Referrer-Policy = "strict-origin-when-cross-origin"
+
+# RFC 8058 clients POST to the reviewed site. Proxy only this production
+# capability route, preserving the method and form body without a redirect.
+[[redirects]]
+from = "https://www.agoracitizen.network/api/v1/conversation/email-update/action/one-click/:token"
+to = "https://agoracitizen.app/api/v1/conversation/email-update/action/one-click/:token"
+status = 200
+force = true
 
 # Preserve old blog URLs after resources replaced the blog section.
 [[redirects]]

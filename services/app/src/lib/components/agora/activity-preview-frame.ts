@@ -21,7 +21,7 @@ export function connectActivityPreviewFrame({
   unavailable,
 }: {
   frame: HTMLIFrameElement;
-  getInput: () => ActivityPreviewInput;
+  getInput: () => ActivityPreviewInput | undefined;
   exit: () => void;
   ready: () => void;
   unavailable: () => void;
@@ -78,8 +78,13 @@ export function connectActivityPreviewFrame({
         doc.head.append(script);
       });
       if (!current()) return;
+      const input = getInput();
+      if (!input) {
+        fail();
+        return;
+      }
       mount({
-        input: getInput(),
+        input,
         exit: () => {
           if (current()) exit();
         },

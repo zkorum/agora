@@ -1,9 +1,11 @@
 <template>
-  <div>
-    <AccountRecoveryNotice
-      v-if="recoveryReason !== undefined"
-      :unavailable="recoveryReason === 'recovery_unavailable'"
-    />
+  <GuestReview
+    v-if="guestAttempt"
+    :attempt-id="guestAttempt"
+    @cancel="emit('changeIdentifier')"
+    @signed-in="completeGuest"
+  />
+  <div v-else>
     <div>
       {{ t("instructions") }}
       <span class="emailStyle">{{ displayedVerificationEmail }}</span
@@ -68,18 +70,16 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import ZKButton from "../ui-library/ZKButton.vue";
 import ZKInputOtp from "../ui-library/ZKInputOtp.vue";
-import AccountRecoveryNotice from "./AccountRecoveryNotice.vue";
 import {
   type EmailOtpFormTranslations,
   emailOtpFormTranslations,
 } from "./EmailOtpForm.i18n";
+import GuestReview from "./GuestReview.vue";
 
-const props = defineProps<{ recoverAccount: boolean }>();
 const emit = defineEmits<{
   verified: [accountMerged: boolean];
   changeIdentifier: [];
 }>();
-const recoveryReason = ref<"recovery_required" | "recovery_unavailable">();
 const { t } = useComponentI18n<EmailOtpFormTranslations>(
   emailOtpFormTranslations
 );
@@ -168,7 +168,6 @@ async function nextButtonClicked() {
 
   try {
     const response = await verifyEmailOtp({
-      recoverAccount: props.recoverAccount,
       code: validatedCode,
       email: displayedVerificationEmail,
     });
@@ -190,9 +189,8 @@ async function nextButtonClicked() {
         await finishVerification();
       } else {
         switch (data.reason) {
-          case "recovery_required":
-          case "recovery_unavailable":
-            recoveryReason.value = data.reason;
+          case "guest_review":
+            guestAttempt.value = data.attemptId;
             codeExpired();
             break;
           case "expired_code":
@@ -295,6 +293,13 @@ async function finishVerification(): Promise<void> {
   } catch {
     showNotifyMessage(t("somethingWrong"));
   }
+}
+const guestAttempt = ref<string>();
+async function completeGuest({ kind }: { kind: "merged" | "deleted" }) {
+  guestAttempt.value = undefined;
+  requestGate.terminate();
+  emit("verified", kind === "merged");
+  await finishVerification();
 }
 </script>
 

@@ -8,6 +8,7 @@ export default defineConfig({
         globals: true,
         environment: "node",
         exclude: [
+            ".local/**",
             "dist/**",
             "node_modules/**",
             "scripts/*.test.mjs",

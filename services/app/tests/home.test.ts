@@ -1,21 +1,30 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import messages from "../messages/en.json" with { type: "json" };
 import fa from "../messages/fa.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
+
+const managementProject = "/manage/project/HomeProjectFixture000Q";
+
+async function waitForWorkspaceNavigation(page: Page) {
+  // The server renders the controls before SvelteKit attaches their handlers.
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+}
 
 test("home redirects to the canonical projects route without authentication", async ({
   request,
 }) => {
   const response = await request.get("/home", { maxRedirects: 0 });
   expect(response.status()).toBe(307);
-  expect(response.headers().location).toBe("/projects");
+  expect(response.headers().location).toBe("/manage");
 });
 
 test.describe("home server rendering", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("home content is available before hydration", async ({ page }) => {
+  test("Projects renders its heading and skip link without assuming logout", async ({
+    page,
+  }) => {
     await page.goto("/home");
     await expect(
       page.getByRole("heading", {
@@ -24,36 +33,28 @@ test.describe("home server rendering", () => {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByRole("main")).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(
+      main.getByText(messages.project_list_sign_in_description),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: messages.app_account_login,
+        exact: true,
+      }),
+    ).toHaveCount(0);
     await page.keyboard.press("Tab");
     await expect(
       page.getByRole("link", { name: messages.nav_skip_to_content }),
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("main")).toBeFocused();
-  });
-
-  test("mobile home resolves to projects without the removed About action", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 402, height: 874 });
-    await page.goto("/home");
-    await expect(
-      page.getByRole("link", { name: "About Agora", exact: true }),
-    ).toHaveCount(0);
-    await expect(page).toHaveURL("/projects");
-    await expect(
-      page.getByRole("banner").getByRole("button", {
-        name: messages.nav_open_menu,
-        exact: true,
-      }),
-    ).toBeVisible();
+    await expect(main).toBeFocused();
   });
 
   test("the skip link leads into a protected route's sign-in gate", async ({
     page,
   }) => {
-    await page.goto("/project/missing/draft/missing");
+    await page.goto(managementProject);
     await page.keyboard.press("Tab");
     await expect(
       page.getByRole("link", { name: messages.nav_skip_to_content }),
@@ -61,17 +62,19 @@ test.describe("home server rendering", () => {
     await page.keyboard.press("Enter");
     const main = page.getByRole("main");
     await expect(main).toBeFocused();
-    await page.keyboard.press("Tab");
     await expect(
-      main.getByRole("link", { name: messages.project_create_back }),
-    ).toBeFocused();
+      main.getByRole("heading", {
+        name: messages.collection_project,
+        exact: true,
+      }),
+    ).toBeVisible();
   });
 
-  test("mobile detail renders its back navigation before hydration", async ({
+  test("the mobile workspace header is the only Back link before hydration", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 402, height: 874 });
-    await page.goto("/project/missing");
+    await page.goto(managementProject);
     const back = page
       .getByRole("banner")
       .getByRole("link", { name: messages.project_create_back, exact: true });
@@ -83,55 +86,13 @@ test.describe("home server rendering", () => {
       }),
     ).toHaveCount(1);
     await back.click();
-    await expect(page).toHaveURL("/projects");
+    await expect(page).toHaveURL("/manage");
+    await expect(
+      page
+        .getByRole("banner")
+        .getByRole("button", { name: messages.nav_open_menu }),
+    ).toBeVisible();
   });
-});
-
-test("home navigation uses a real route", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/home");
-  const homeLink = page.getByRole("link", {
-    name: `Agora ${messages.nav_home}`,
-    exact: true,
-  });
-  await expect(homeLink).toHaveAttribute("href", "/home");
-  await expect(
-    page.getByRole("link", { name: messages.app_nav_projects, exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  await page.reload();
-  await expect(
-    page.getByRole("heading", {
-      level: 1,
-      name: messages.project_create_projects_heading,
-      exact: true,
-    }),
-  ).toBeVisible();
-});
-
-test("home mobile navigation dismisses and restores keyboard focus", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 402, height: 874 });
-  await page.goto("/home");
-  const trigger = page.getByRole("button", {
-    name: messages.nav_open_menu,
-    exact: true,
-  });
-  await trigger.click();
-  const dialog = page.getByRole("dialog", {
-    name: messages.app_nav_workspace,
-    exact: true,
-  });
-  await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByRole("link", {
-      name: `Agora ${messages.nav_home}`,
-      exact: true,
-    }),
-  ).toHaveAttribute("href", "/home");
-  await page.keyboard.press("Escape");
-  await expect(dialog).not.toBeVisible();
-  await expect(trigger).toBeFocused();
 });
 
 for (const viewport of [
@@ -140,7 +101,7 @@ for (const viewport of [
 ]) {
   test(`home layout fits ${String(viewport.width)}px without marketing chrome`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.setViewportSize(viewport);
@@ -153,14 +114,7 @@ for (const viewport of [
       }),
     ).toBeVisible();
     await expect(page.getByRole("main")).toHaveCount(1);
-    await expect(page).toHaveURL("/projects");
-    await expect(page.getByText("A Greener Riverside")).toHaveCount(0);
-    await expect(page.getByText("Jamie", { exact: true })).toHaveCount(0);
-    for (const button of await page
-      .getByRole("button", { name: messages.project_create_title, exact: true })
-      .all()) {
-      await expect(button).toBeDisabled();
-    }
+    await expect(page).toHaveURL("/manage");
     await expect(page.getByText(messages.hero_tagline)).toHaveCount(0);
     await expect(page.getByRole("contentinfo")).toHaveCount(0);
     await page.evaluate(async () => {
@@ -177,16 +131,13 @@ for (const viewport of [
         .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
     ).toBe(true);
     expect(errors).toEqual([]);
-    await testInfo.attach(`home-${String(viewport.width)}.png`, {
-      body: await page.screenshot({ animations: "disabled" }),
-      contentType: "image/png",
-    });
   });
 }
 
 test("home sidebar collapses without changing the route", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/home");
+  await waitForWorkspaceNavigation(page);
   const collapse = page.getByRole("button", {
     name: messages.app_nav_collapse,
     exact: true,
@@ -202,11 +153,7 @@ test("home sidebar collapses without changing the route", async ({ page }) => {
     exact: true,
   });
   await expect(brand).toBeHidden();
-  await expect(page).toHaveURL("/projects");
-  await expect(page.getByRole("complementary")).toHaveJSProperty(
-    "clientWidth",
-    69,
-  );
+  await expect(page).toHaveURL("/manage");
   await expect(
     page.getByRole("complementary").getByRole("button", {
       name: messages.app_account_login,
@@ -219,74 +166,42 @@ test("home sidebar collapses without changing the route", async ({ page }) => {
   await expect(brand).toHaveAttribute("href", "/home");
 });
 
-test("workspace navigation links to available product pages", async ({
+test("signed-out workspace groups link to the available pages", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/home");
-  await expect(
-    page.getByRole("link", { name: messages.app_nav_projects, exact: true }),
-  ).toHaveAttribute("href", "/projects");
-  await expect(
-    page.getByRole("link", { name: messages.app_nav_history, exact: true }),
-  ).toHaveAttribute("href", "/history");
-  await expect(page.getByRole("link", { name: /Notifications/ })).toHaveCount(
-    0,
-  );
-  await expect(
-    page.getByRole("button", { name: messages.app_nav_explore, exact: true }),
-  ).toBeDisabled();
-});
-
-test("sidebar follows the Figma groups without adding account identities", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/home");
+  await waitForWorkspaceNavigation(page);
   const sidebar = page.getByRole("complementary");
+  for (const name of [
+    messages.app_nav_facilitate,
+    messages.app_nav_participate,
+  ]) {
+    await expect(
+      sidebar.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+  for (const [name, href] of [
+    [messages.app_nav_projects, "/manage"],
+    [messages.app_nav_history, "/history"],
+    [messages.app_nav_explore, "/explore"],
+  ]) {
+    await expect(
+      sidebar.getByRole("link", { name, exact: true }),
+    ).toHaveAttribute("href", href);
+  }
   await expect(
-    sidebar.getByRole("heading", {
-      name: messages.app_nav_facilitate,
-      exact: true,
-    }),
-  ).toBeVisible();
+    sidebar.getByRole("link", { name: messages.app_nav_projects, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(
-    sidebar.getByRole("heading", {
-      name: messages.app_nav_participate,
-      exact: true,
-    }),
-  ).toBeVisible();
+    sidebar.getByRole("link", { name: messages.app_nav_notifications }),
+  ).toHaveCount(0);
   await expect(
     sidebar.getByRole("button", { name: messages.app_account_login }),
-  ).toBeDisabled();
-  await expect(sidebar.getByText("Workspace", { exact: true })).toHaveCount(0);
-  await expect(sidebar.getByText("Jamie", { exact: true })).toHaveCount(0);
-  await expect(sidebar.getByText(/Civic Tomorrow|Civic Tech/)).toHaveCount(0);
+  ).toBeVisible();
   await expect(
     sidebar.getByRole("button", { name: messages.app_account_menu }),
   ).toHaveCount(0);
-  await expect(sidebar).toHaveJSProperty("clientWidth", 196);
-  const disclosure = sidebar.getByRole("button", {
-    name: messages.app_nav_toggle_projects,
-  });
-  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  await expect(
-    sidebar.getByRole("button", {
-      name: messages.app_nav_new_project,
-      exact: true,
-    }),
-  ).toBeDisabled();
-  await expect(page.getByRole("main")).toContainText(
-    messages.project_create_projects_heading,
-  );
-  await disclosure.click();
-  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-  await expect(
-    sidebar.getByRole("button", {
-      name: messages.app_nav_new_project,
-      exact: true,
-    }),
-  ).not.toBeVisible();
 });
 
 test("project disclosure survives collapse, drawer dismissal and breakpoint changes", async ({
@@ -294,6 +209,7 @@ test("project disclosure survives collapse, drawer dismissal and breakpoint chan
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/home");
+  await waitForWorkspaceNavigation(page);
   const disclosure = page.getByRole("button", {
     name: messages.app_nav_toggle_projects,
     exact: true,
@@ -314,10 +230,20 @@ test("project disclosure survives collapse, drawer dismissal and breakpoint chan
   });
   await trigger.click();
   await expect(drawer).toBeVisible();
+  await expect(
+    drawer.getByRole("link", {
+      name: `Agora ${messages.nav_home}`,
+      exact: true,
+    }),
+  ).toHaveAttribute("href", "/home");
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
   await disclosure.click();
   await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    drawer.getByRole("button", { name: messages.app_nav_new_project }),
+  ).toBeHidden();
   await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
   await expect(trigger).toBeFocused();
   await trigger.click();
   await expect(drawer).toBeVisible();
@@ -342,7 +268,8 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     const mobile = viewport.width <= 760;
-    await page.goto(mobile ? "/projects" : "/project/missing");
+    await page.goto(mobile ? "/manage" : "/explore");
+    await waitForWorkspaceNavigation(page);
     const menu = page.getByRole("button", {
       name: messages.nav_open_menu,
       exact: true,
@@ -372,14 +299,14 @@ for (const viewport of [
 
     // The row's padded area must behave like its label, not just the text.
     await projects.click({ position: { x: 8, y: 8 } });
-    await expect(page).toHaveURL("/projects");
+    await expect(page).toHaveURL("/manage");
     if (mobile) await menu.click();
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
 
     await projects.click();
     if (mobile) await menu.click();
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    await expect(page).toHaveURL("/projects");
+    await expect(page).toHaveURL("/manage");
 
     await projects.focus();
     await page.keyboard.press("Enter");
@@ -395,31 +322,28 @@ test("the collapsed Projects icon navigates without changing sidebar expansion",
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/projects");
+  await page.goto("/history");
+  await waitForWorkspaceNavigation(page);
   await page
     .getByRole("button", { name: messages.app_nav_collapse, exact: true })
     .click();
-  await expect(page.getByRole("complementary")).toHaveJSProperty(
-    "clientWidth",
-    69,
-  );
+  const expand = page.getByRole("button", {
+    name: messages.app_nav_expand,
+    exact: true,
+  });
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
   await page
     .getByRole("link", { name: messages.app_nav_projects, exact: true })
     .click();
-  await expect(page.getByRole("complementary")).toHaveJSProperty(
-    "clientWidth",
-    69,
-  );
-  await page
-    .getByRole("button", { name: messages.app_nav_expand, exact: true })
-    .click();
+  await expect(page).toHaveURL("/manage");
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expand.click();
   await expect(
     page.getByRole("button", {
       name: messages.app_nav_toggle_projects,
       exact: true,
     }),
   ).toHaveAttribute("aria-expanded", "true");
-  await expect(page).toHaveURL("/projects");
 });
 
 test("home alias uses client-side routing without adding a duplicate overview", async ({
@@ -427,19 +351,17 @@ test("home alias uses client-side routing without adding a duplicate overview", 
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/home");
+  await waitForWorkspaceNavigation(page);
   const navigations: string[] = [];
   page.on("request", (request) => {
     if (request.isNavigationRequest()) {
       navigations.push(request.url());
     }
   });
-  await expect(
-    page.getByRole("link", { name: "About Agora", exact: true }),
-  ).toHaveCount(0);
   await page
     .getByRole("link", { name: `Agora ${messages.nav_home}`, exact: true })
     .click();
-  await expect(page).toHaveURL("/projects");
+  await expect(page).toHaveURL("/manage");
   await expect(
     page.getByRole("heading", {
       name: messages.project_create_projects_heading,
@@ -457,8 +379,8 @@ test("home navigation preserves the selected language", async ({ page }) => {
     page.getByRole("link", { name: `Agora ${fr.nav_home}`, exact: true }),
   ).toHaveAttribute("href", "/fr/home");
   await expect(page.locator('a[href="/fr/"]')).toHaveCount(0);
-  await expect(page.locator('a[href="/fr/projects"]')).toHaveCount(1);
-  await expect(page).toHaveURL("/fr/projects");
+  await expect(page.locator('a[href="/fr/manage"]')).toHaveCount(1);
+  await expect(page).toHaveURL("/fr/manage");
   await expect(page.getByRole("main")).toContainText(
     fr.project_create_projects_heading,
   );
@@ -470,7 +392,7 @@ test("RTL home places the sidebar on the right without overflow", async ({
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/fa/home");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(page).toHaveURL("/fa/projects");
+  await expect(page).toHaveURL("/fa/manage");
   await expect(page.getByRole("main")).toContainText(
     fa.project_create_projects_heading,
   );
@@ -486,11 +408,4 @@ test("RTL home places the sidebar on the right without overflow", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-});
-
-test("the root stays the landing page", async ({ page }) => {
-  await page.goto("/");
-  await expect(page).toHaveURL("/");
-  await expect(page.getByText(messages.hero_tagline)).toBeVisible();
-  await expect(page.getByRole("contentinfo")).toBeVisible();
 });

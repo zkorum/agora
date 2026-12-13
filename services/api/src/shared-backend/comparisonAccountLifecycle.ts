@@ -1,6 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { and, eq, inArray, isNotNull, isNull, notExists } from "drizzle-orm";
-import type { PostgresTransaction } from "./db.js";
+import type { PostgresTransaction } from "./dbTypes.js";
 import {
     comparisonAnswerTable,
     comparisonResponseTable,

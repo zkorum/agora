@@ -5,12 +5,9 @@ export function determineAuthType({
     credentialOwner,
     deviceStatus,
 }: {
-    credentialOwner: { userId: string; isDeleted: boolean } | undefined;
+    credentialOwner: { userId: string } | undefined;
     deviceStatus: DeviceStatus;
 }): AuthResult {
-    if (credentialOwner?.isDeleted) {
-        return { type: "restore_deleted", userId: credentialOwner.userId };
-    }
     const credentialOwnerId = credentialOwner?.userId;
     if (!deviceStatus.isKnown) {
         return credentialOwnerId === undefined

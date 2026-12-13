@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, create_engine, func, select
+from sqlalchemy import String, create_engine, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 if TYPE_CHECKING:
+    from psycopg import Connection as PgConnection
     from sqlalchemy.engine import Connection, Engine
 
 
@@ -21,6 +22,11 @@ def use_psycopg_driver(connection_string: str) -> str:
     if connection_string.startswith("postgres://"):
         return connection_string.replace("postgres://", "postgresql+psycopg://", 1)
     return connection_string
+
+
+def _set_session_utc(connection: PgConnection[tuple[object, ...]], _record: object) -> None:
+    with connection.transaction(), connection.cursor() as cursor:
+        cursor.execute("SET TIME ZONE 'UTC'")
 
 
 def _is_transaction_read_only(connection: Connection) -> bool:
@@ -42,6 +48,7 @@ def create_primary_engine(connection_string: str) -> Engine:
         pool_timeout=10,
     )
     try:
+        event.listen(engine, "connect", _set_session_utc)
         with engine.connect() as connection:
             if _is_transaction_read_only(connection):
                 msg = (

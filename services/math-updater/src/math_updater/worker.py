@@ -5,6 +5,7 @@ import signal
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from threading import Event, Lock, Thread
 from typing import TYPE_CHECKING, cast
 
@@ -113,6 +114,8 @@ from psycopg.errors import NotNullViolation
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+
+from math_updater.followup import fetch_ready_sibling_conversation_ids
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -1219,6 +1222,12 @@ def _is_expected_simulated_retryable_error(error: BaseException) -> bool:
 
 
 def _run_worker_once() -> None:
+    with ExitStack() as resources:
+        _run_worker(resources)
+    log.info("[MathUpdater] Shutdown complete")
+
+
+def _run_worker(resources: ExitStack) -> None:
     settings = Settings()
     configure_worker_logging(log_level=settings.effective_log_level)
 
@@ -1251,41 +1260,64 @@ def _run_worker_once() -> None:
 
     vk = _connect_to_valkey_with_retry(settings)
     if vk is None:
-        log.info("[MathUpdater] Shutdown complete")
         return
+    resources.callback(vk.close)
 
-    primary_engine = create_ready_postgres_engine(
-        connection_string=settings.connection_string,
-        role="primary",
-        statement_timeout_seconds=settings.db_statement_timeout_seconds,
-        idle_transaction_timeout_seconds=settings.db_idle_transaction_timeout_seconds,
-        logger=log,
-        log_prefix="[MathUpdater]",
-        retry_interval_seconds=settings.valkey_retry_interval_seconds,
-        should_continue=lambda: _running,
-        sleep_fn=_sleep_before_retry,
-    )
+    def connect(role: str, dsn: str) -> Engine | None:
+        engine = create_ready_postgres_engine(
+            connection_string=dsn,
+            role=role,
+            statement_timeout_seconds=settings.db_statement_timeout_seconds,
+            idle_transaction_timeout_seconds=settings.db_idle_transaction_timeout_seconds,
+            logger=log,
+            log_prefix="[MathUpdater]",
+            retry_interval_seconds=settings.valkey_retry_interval_seconds,
+            should_continue=lambda: _running,
+            sleep_fn=_sleep_before_retry,
+        )
+        if engine is not None:
+            resources.callback(engine.dispose)
+        return engine
+
+    primary_engine = connect("primary", settings.connection_string)
     if primary_engine is None:
-        vk.close()
-        log.info("[MathUpdater] Shutdown complete")
         return
 
-    read_engine = create_ready_postgres_engine(
-        connection_string=settings.read_dsn,
-        role="read",
-        statement_timeout_seconds=settings.db_statement_timeout_seconds,
-        idle_transaction_timeout_seconds=settings.db_idle_transaction_timeout_seconds,
-        logger=log,
-        log_prefix="[MathUpdater]",
-        retry_interval_seconds=settings.valkey_retry_interval_seconds,
-        should_continue=lambda: _running,
-        sleep_fn=_sleep_before_retry,
-    )
+    read_engine = connect("read", settings.read_dsn)
     if read_engine is None:
-        primary_engine.dispose()
-        vk.close()
-        log.info("[MathUpdater] Shutdown complete")
         return
+
+    def enqueue_followups(claims: list[ClaimedWorkItem], pending: Sequence[int]) -> None:
+        # A single Valkey key covers both modes. The next claim still checks
+        # leases and freshness, even if another worker wins the race here.
+        ids = set(pending)
+        try:
+            ids.update(
+                fetch_ready_sibling_conversation_ids(
+                    primary_engine,
+                    claims=[claim for claim in claims if claim.conversation_id not in ids],
+                    analysis_engine_epoch=settings.analysis_engine_epoch,
+                )
+            )
+        except SQLAlchemyError as error:
+            # The prior commit succeeded. Leave missed wakeups to reconciliation.
+            log_database_error(
+                logger=log,
+                message="[MathUpdater] Failed to check sibling analysis work",
+                error=error,
+                context={"claims": _format_claims(claims)},
+            )
+        _enqueue_conversations_for_math_work(vk, conversation_ids=sorted(ids))
+
+    def complete_live_work(claims: list[ClaimedWorkItem]) -> list[int]:
+        live = [claim for claim in claims if not claim.uses_closing_inputs]
+        if not live:
+            return []
+        newer = complete_computed_analysis_work_items_batch(
+            primary_engine, claims=live, require_display_safe_activation=True
+        )
+        enqueue_followups(live, newer)
+        return newer
 
     log.info(
         "[MathUpdater] PostgreSQL connected (analysis_dirty_depth=%d)",
@@ -1320,6 +1352,7 @@ def _run_worker_once() -> None:
         lease_ttl_seconds=settings.lease_ttl_seconds,
         interval_seconds=settings.heartbeat_interval_seconds,
     )
+    resources.callback(stop_lease_heartbeat)
 
     monotonic_start = time.monotonic()
     last_reconcile = monotonic_start - settings.reconciliation_interval_seconds
@@ -1588,15 +1621,7 @@ def _run_worker_once() -> None:
                 ready_to_complete_persisted_claims = False
             if ready_to_complete_persisted_claims:
                 try:
-                    persisted_newer_generation_ids = complete_computed_analysis_work_items_batch(
-                        primary_engine,
-                        claims=persisted_claims,
-                        require_display_safe_activation=True,
-                    )
-                    _enqueue_conversations_for_math_work(
-                        vk,
-                        conversation_ids=persisted_newer_generation_ids,
-                    )
+                    complete_live_work(persisted_claims)
                 except SQLAlchemyError as error:
                     log_database_error(
                         logger=log,
@@ -1773,10 +1798,7 @@ def _run_worker_once() -> None:
                             enqueue_released=False,
                         )
                     )
-            _enqueue_conversations_for_math_work(
-                vk,
-                conversation_ids=empty_newer_generation_ids,
-            )
+            enqueue_followups(empty_claims, empty_newer_generation_ids)
             log.info(
                 "[MathUpdater] Completed empty-matrix math work completed=%d "
                 "newer_generation=%d conversations=%s",
@@ -1901,10 +1923,13 @@ def _run_worker_once() -> None:
                         bundles_by_conversation_id=bundles_by_conversation_id,
                         ai_generation_expected=True,
                     )
-                    _enqueue_conversations_for_math_work(
-                        vk, conversation_ids=list(completed_result.pending_close_conversation_ids)
-                    )
                     did_persist_computed_results = True
+                    # Closing releases its lease in the persistence transaction,
+                    # before the rest of this batch runs first-pass enrichment.
+                    enqueue_followups(
+                        [claim for claim in completed_claims if claim.uses_closing_inputs],
+                        completed_result.pending_close_conversation_ids,
+                    )
                     log.info(
                         "[MathUpdater] Persisted computed results count=%d ai_work=%d "
                         "ai_view_snapshots=%d persist_ms=%.1f",
@@ -1932,15 +1957,7 @@ def _run_worker_once() -> None:
                     )
                     computed_newer_generation_ids: list[int] = []
                     if ready_to_complete_computed_claims:
-                        computed_newer_generation_ids = complete_computed_analysis_work_items_batch(
-                            primary_engine,
-                            claims=completed_claims,
-                            require_display_safe_activation=True,
-                        )
-                        _enqueue_conversations_for_math_work(
-                            vk,
-                            conversation_ids=computed_newer_generation_ids,
-                        )
+                        computed_newer_generation_ids = complete_live_work(completed_claims)
                         log.info(
                             "[MathUpdater] Completed non-empty math work completed=%d "
                             "newer_generation=%d conversations=%s",
@@ -1973,17 +1990,7 @@ def _run_worker_once() -> None:
                         isolated_complete_failed_claims: list[ClaimedWorkItem] = []
                         for claim in completed_claims:
                             try:
-                                isolated_completion_newer_generation_ids = (
-                                    complete_computed_analysis_work_items_batch(
-                                        primary_engine,
-                                        claims=[claim],
-                                        require_display_safe_activation=True,
-                                    )
-                                )
-                                _enqueue_conversations_for_math_work(
-                                    vk,
-                                    conversation_ids=isolated_completion_newer_generation_ids,
-                                )
+                                complete_live_work([claim])
                             except SQLAlchemyError as isolated_error:
                                 log_database_error(
                                     logger=log,
@@ -2021,12 +2028,10 @@ def _run_worker_once() -> None:
                                     bundles_by_conversation_id=bundles_by_conversation_id,
                                     ai_generation_expected=True,
                                 )
-                                _enqueue_conversations_for_math_work(
-                                    vk,
-                                    conversation_ids=list(
-                                        isolated_result.pending_close_conversation_ids
-                                    ),
-                                )
+                                if claim.uses_closing_inputs:
+                                    enqueue_followups(
+                                        [claim], isolated_result.pending_close_conversation_ids
+                                    )
                             except (
                                 SQLAlchemyError,
                                 AnalysisWorkStatePersistenceError,
@@ -2069,17 +2074,7 @@ def _run_worker_once() -> None:
                                     )
                                 )
                                 if ready_to_complete_isolated_claim:
-                                    isolated_persist_newer_generation_ids = (
-                                        complete_computed_analysis_work_items_batch(
-                                            primary_engine,
-                                            claims=[claim],
-                                            require_display_safe_activation=True,
-                                        )
-                                    )
-                                    _enqueue_conversations_for_math_work(
-                                        vk,
-                                        conversation_ids=isolated_persist_newer_generation_ids,
-                                    )
+                                    complete_live_work([claim])
                             except (
                                 SQLAlchemyError,
                                 AnalysisWorkStatePersistenceError,
@@ -2203,12 +2198,6 @@ def _run_worker_once() -> None:
                         work_items=non_retryable_failed_claims,
                     ),
                 )
-
-    stop_lease_heartbeat()
-    primary_engine.dispose()
-    read_engine.dispose()
-    vk.close()
-    log.info("[MathUpdater] Shutdown complete")
 
 
 def main() -> None:

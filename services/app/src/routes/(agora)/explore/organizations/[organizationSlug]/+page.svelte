@@ -3,7 +3,11 @@
 
   import type { PageProps } from "./$types.js";
 
-  let { params }: PageProps = $props();
+  let { params, data }: PageProps = $props();
 </script>
 
-<ExploreOrganization organizationSlug={params.organizationSlug} />
+<ExploreOrganization
+  organizationHandle={params.organizationSlug}
+  locale={data.locale}
+  initial={data.initial}
+/>

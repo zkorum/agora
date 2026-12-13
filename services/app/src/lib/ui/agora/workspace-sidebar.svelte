@@ -26,9 +26,12 @@
     collapsed,
     projectsExpanded = $bindable(true),
     mobile = false,
+    toggleRef = $bindable(null),
     ontoggle,
     onfollow,
-  }: WorkspaceSidebarProps = $props();
+  }: WorkspaceSidebarProps & {
+    toggleRef?: HTMLButtonElement | HTMLAnchorElement | null;
+  } = $props();
 
   const groups = $derived([
     {
@@ -93,6 +96,7 @@
     {/if}
     {#if !mobile}
       <Button
+        bind:ref={toggleRef}
         variant="unstyled"
         class={[
           `

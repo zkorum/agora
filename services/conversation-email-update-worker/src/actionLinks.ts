@@ -8,8 +8,8 @@ type Action =
 const actionDefinitions = {
     unsubscribe_conversation: { path: "unsubscribe", expiresInDays: 365 },
     unsubscribe_project: { path: "unsubscribe", expiresInDays: 365 },
-    manage_preferences: { path: "preferences", expiresInDays: 90 },
-    report: { path: "report", expiresInDays: 90 },
+    manage_preferences: { path: "preferences", expiresInDays: 365 },
+    report: { path: "report", expiresInDays: 365 },
 } satisfies Record<Action, { path: string; expiresInDays: number }>;
 
 interface ActionToken<Purpose extends Action = Action> {

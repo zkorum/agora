@@ -352,7 +352,7 @@ export async function runDevExercise({
                 console.info(
                     [
                         `Cleaned exercise-owned database rows for "${plan.namespace}".`,
-                        "The project, conversation, facilitator, entitlement, capability, database marker, and local report artifacts were preserved.",
+                        "The project, conversation, facilitator, capability, database marker, and local report artifacts were preserved.",
                     ].join("\n"),
                 );
             } finally {

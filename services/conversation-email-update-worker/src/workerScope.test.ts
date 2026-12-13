@@ -34,7 +34,15 @@ const storeMocks = vi.hoisted(() => ({
     finalizeTestAttempt: vi.fn(() => Promise.resolve(undefined)),
     getUpdateConversationLinks: vi.fn<
         () => Promise<{ conversationId: number; title: string; url: string }[]>
-    >(() => Promise.resolve([])),
+    >(() =>
+        Promise.resolve([
+            {
+                conversationId: 42,
+                title: "Test",
+                url: "https://reviewed.example/conversation/test/",
+            },
+        ]),
+    ),
     markTestAttempting: vi.fn(() => Promise.resolve(false)),
     materializeOneDeliveryPage: vi.fn<
         () => Promise<MaterializationResult | undefined>
@@ -87,6 +95,7 @@ function config(enabled: boolean): ConversationEmailWorkerConfig {
         leaseSeconds: 120,
         requestTimeoutMs: 20_000,
         siteBaseUrl: "http://127.0.0.1:8080",
+        managementSiteBaseUrl: "https://reviewed.example",
     };
 }
 
@@ -820,12 +829,12 @@ describe("conversation-scoped worker", () => {
                 {
                     action: "manage_preferences",
                     tokenHash: "b".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
                 {
                     action: "report",
                     tokenHash: "c".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
             ],
         });
@@ -1064,12 +1073,12 @@ describe("conversation-scoped worker", () => {
                 {
                     action: "manage_preferences",
                     tokenHash: "e".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
                 {
                     action: "report",
                     tokenHash: "f".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
             ],
         });
@@ -1181,7 +1190,7 @@ describe("conversation-scoped worker", () => {
                 {
                     action: "report",
                     tokenHash: "c".repeat(64),
-                    expiresInDays: 90,
+                    expiresInDays: 365,
                 },
             ],
         });

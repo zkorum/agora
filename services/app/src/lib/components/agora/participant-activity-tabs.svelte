@@ -3,10 +3,10 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import type { ParticipantDestination } from "$logic/agora/participant-paths.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import Tabs from "$ui/shared/tabs.svelte";
 
+  import MappingEmptyState from "./mapping-empty-state.svelte";
   import ParticipantActionBar from "./participant-action-bar.svelte";
   import { participantComparisonFilters } from "./participant-comparison-filter.js";
   import type { ParticipantCounts } from "./participant-count-details.js";
@@ -24,7 +24,6 @@
     ontab,
     mapping,
     statementCount,
-    destination,
     counts,
     add,
     composerTrigger = $bindable(null),
@@ -36,7 +35,6 @@
     ontab: (next: Tab) => void;
     mapping: Parameters<typeof participantOpinionFilters>[0] | undefined;
     statementCount: number;
-    destination: ParticipantDestination | undefined;
     counts: ParticipantCounts;
     add: ParticipantStatementControls["add"];
     filterOpen?: boolean;
@@ -60,6 +58,19 @@
       comparisonFilters.find(({ value }) => value === selectedFilter)?.value ??
       "voting",
   });
+  const emptyMapping = $derived(
+    mapping &&
+      tab === "participate" &&
+      statementCount === 0 &&
+      filters.opinion === "discover",
+  );
+  const showControls = $derived(
+    tab === "participate" &&
+      items.length > 1 &&
+      (!emptyMapping ||
+        !!mapping?.showPersonalFilters ||
+        !!mapping?.moderatedCount),
+  );
   let tabBarHeight = $state(0);
   const tabs = $derived([
     {
@@ -86,23 +97,18 @@
     rootProps={{ dir: getTextDirection() }}
   >
     {#snippet layout(list: Snippet, panels: Snippet)}
-      <ParticipantActionBar
-        {list}
-        {destination}
-        {counts}
-        bind:pinnedHeight={tabBarHeight}
-      />
+      <ParticipantActionBar {list} {counts} bind:pinnedHeight={tabBarHeight} />
       <ParticipantStatementLayout
         {panels}
         dir={getTextDirection()}
         {tabBarHeight}
-        controls={tab === "participate" && items.length > 1
+        controls={showControls
           ? {
               items,
               value: mapping ? filters.opinion : filters.comparison,
               onfilter: (value: ParticipantStatementFilter) =>
                 (selectedFilter = value),
-              add,
+              add: emptyMapping ? undefined : add,
             }
           : undefined}
         bind:filterOpen
@@ -112,7 +118,11 @@
     {#snippet panel(value: Tab)}
       {#if value === "participate"}
         <section aria-label={m.app_nav_participate()} class="min-w-0">
-          {@render participate(filters)}
+          {#if emptyMapping}
+            <MappingEmptyState {add} bind:composerTrigger />
+          {:else}
+            {@render participate(filters)}
+          {/if}
         </section>
       {:else}
         {@render analysis()}

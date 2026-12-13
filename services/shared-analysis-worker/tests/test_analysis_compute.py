@@ -434,6 +434,35 @@ def test_projection_failure_preserves_valid_smaller_group_count() -> None:
     )
 
 
+def test_success_with_fewer_populated_clusters_preserves_only_the_valid_variant() -> None:
+    # K-means can return success with fewer populated clusters than requested.
+    def collapsed_runner(**_kwargs: object) -> FakeRedDwarfSuccess:
+        return FakeRedDwarfSuccess(
+            FakeRedDwarfCandidatesResult(
+                candidates=[
+                    FakeRedDwarfCandidateSuccess(group_count=2, result=_fake_result(2)),
+                    FakeRedDwarfCandidateSuccess(group_count=3, result=_fake_result(2)),
+                ],
+            ),
+        )
+
+    bundle = compute_analysis_bundle(
+        snapshot=prepare_input_snapshot(
+            conversation_id=10, data_generation=3, rows=_snapshot_rows()
+        ),
+        config=_config(),
+        run_red_dwarf_pipeline=collapsed_runner,
+    )
+
+    valid, collapsed = bundle.candidates
+    assert bundle.outcome == AnalysisResultOutcomeEnum.success
+    assert len(valid.groups) == 2
+    assert collapsed.outcome == AnalysisResultOutcomeEnum.insufficient_data
+    assert collapsed.outcome_reason == AnalysisInsufficientDataReasonEnum.not_enough_unique_points
+    assert not collapsed.groups
+    assert collapsed.assessment is None
+
+
 def test_unrelated_compute_errors_are_not_reported_as_insufficient_data() -> None:
     snapshot = prepare_input_snapshot(conversation_id=10, data_generation=3, rows=_snapshot_rows())
 

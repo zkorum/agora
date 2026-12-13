@@ -161,6 +161,12 @@ function summarizeError(error: unknown): z.infer<typeof errorSummarySchema> {
     return { name: "ApplicationError", code, category: "application" };
 }
 
+// Stored retry details must not include driver messages, SQL or parameters.
+export function storedFailureCode(error: unknown): string {
+    const { code, name } = summarizeError(error);
+    return code === "UnknownError" ? name : code;
+}
+
 export function normalizeError(
     error: unknown,
 ): SafeError & { diagnostics: { kind: "exception"; error: LogError } } {

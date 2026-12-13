@@ -29,6 +29,7 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, aliased
@@ -132,7 +133,6 @@ class ServedFrame:
     analysis_snapshot_id: int
     survey_aggregate_snapshot_id: int | None
     result_id: int
-    variants_enabled: bool
     outcome: m.AnalysisResultOutcomeEnum
     report_participant_count: int
     participant_count: int
@@ -175,7 +175,6 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
                 snap.id,
                 func.coalesce(view.survey_aggregate_snapshot_id, original_survey),
                 result.id,
-                result.variants_enabled,
                 result.outcome,
                 view.participant_count,
                 inputs.participant_count,
@@ -425,6 +424,10 @@ def variant_statement_scores(
         )
 
 
+def variant_key(group_count: int) -> str:
+    return f"k{group_count}"
+
+
 def group_results(
     session: Session,
     *,
@@ -438,6 +441,10 @@ def group_results(
     assessment = m.OpinionGroupCandidateAssessment
     if frame.outcome != "success":
         return {}
+    # Match the report: older scored variants can have missing groups.
+    stored_groups = (
+        select(func.count(group.id)).where(group.candidate_id == candidate.id).scalar_subquery()
+    )
     candidate_rows = session.execute(
         select(
             candidate.id,
@@ -454,6 +461,7 @@ def group_results(
             candidate.outcome == "success",
             assessment.hidden_reason.is_(None),
             assessment.selection_score.is_not(None),
+            variant.group_count == stored_groups,
         )
         .order_by(variant.group_count)
     ).tuples()
@@ -461,10 +469,8 @@ def group_results(
     if not candidates:
         return {}
     auto = max(candidates, key=lambda row: (row.selection_score, row.group_count))
-    if not frame.variants_enabled:
-        candidates = [auto]
     default = next((row for row in candidates if row.group_count == preference), auto)
-    variant_ids = {row.id: f"k{row.group_count}" for row in candidates}
+    variant_ids = {row.id: variant_key(row.group_count) for row in candidates}
     groups: dict[int, tuple[str, int]] = {}
     group_keys: set[tuple[str, int]] = set()
     sizes = dict.fromkeys(variant_ids, 0)
@@ -593,11 +599,11 @@ def surveys(
     capture_survey_aggregates(
         session,
         out=out,
-        conversation_id=job.conversation_id,
+        frame=frame,
+        survey=survey,
         config_id=config_id,
         owner=job.owner,
         groups=groups,
-        snapshot_id=survey.id,
         unprotected_project_questions=[
             UUID(question["id"])
             for question in (project_definition or {}).get("questions", [])
@@ -615,18 +621,119 @@ def surveys(
         capture_individual_answers(session, out=out, roster=roster, snapshot_id=answers.id)
 
 
+def legacy_survey_groups(
+    session: Session,
+    *,
+    frame: ServedFrame,
+    survey: m.SurveyAggregateSnapshot,
+    groups: dict[int, tuple[str, int]],
+) -> tuple[int, dict[int, int]] | None:
+    """Return the saved candidate and its group mapping only for an identical partition."""
+    if (
+        not groups
+        or survey.analysis_snapshot_id != frame.analysis_snapshot_id
+        or survey.survey_choice_capture_id is not None
+        or survey.source_survey_aggregate_snapshot_id is not None
+    ):
+        return None
+
+    # Match the API's legacySurveyGroups.ts. A released worker could save only
+    # the winning candidate's rows even when it produced fewer groups than asked.
+    result, candidate = m.SurveyAggregateResult, m.OpinionGroupCandidate
+    variant, assessment = m.OpinionGroupVariant, m.OpinionGroupCandidateAssessment
+    saved = (
+        session.execute(
+            select(candidate.id, variant.group_count, NotNullable(result.group_id))
+            .select_from(result)
+            .join(candidate, candidate.id == result.candidate_id)
+            .join(variant, variant.id == candidate.opinion_group_variant_id)
+            .join(assessment, assessment.candidate_id == candidate.id)
+            .where(
+                result.survey_aggregate_snapshot_id == survey.id,
+                result.scope == "opinion_group",
+                candidate.snapshot_result_id == frame.result_id,
+                candidate.outcome == "success",
+                assessment.hidden_reason.is_(None),
+                assessment.selection_score.is_not(None),
+            )
+            .distinct()
+        )
+        .tuples()
+        .all()
+    )
+    if not saved:
+        return None
+    source_id, requested, _ = saved[0]
+    if requested <= len(saved) or any(cid != source_id or gid in groups for cid, _, gid in saved):
+        return None
+
+    # Only one visible variant can have this count within a result. Compare
+    # complete identity pairs in PostgreSQL, including unlinked participants.
+    group, member = m.OpinionGroup, m.OpinionGroupUser
+    target = variant_key(len(saved))
+    displayed_ids = {gid for gid, (key, _) in groups.items() if key == target}
+    if len(displayed_ids) != len(saved):
+        return None
+    identities = func.array_agg(
+        aggregate_order_by(
+            func.row(member.participant_id, member.user_id), member.participant_id, member.user_id
+        )
+    )
+    partition = (
+        select(group.id, identities.label("identities"))
+        .select_from(group)
+        .join(member, and_(member.group_id == group.id, member.candidate_id == group.candidate_id))
+        .where(group.num_users > 0)
+        .group_by(group.id)
+        .having(func.count() == group.num_users)
+    )
+    original = partition.where(group.candidate_id == source_id).subquery()
+    displayed = partition.where(group.id.in_(displayed_ids)).subquery()
+    matches = (
+        session.execute(
+            select(original.c.id, displayed.c.id)
+            .join(displayed, displayed.c.identities == original.c.identities)
+            .where(
+                select(func.count(group.id))
+                .where(group.candidate_id == source_id)
+                .scalar_subquery()
+                == len(saved)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    if (
+        len(matches) != len(saved)
+        or {old for old, _ in matches} != {gid for _, _, gid in saved}
+        or {new for _, new in matches} != displayed_ids
+    ):
+        return None
+    return source_id, dict(matches)
+
+
 def capture_survey_aggregates(
     session: Session,
     *,
     out: Capture,
-    conversation_id: int,
+    frame: ServedFrame,
+    survey: m.SurveyAggregateSnapshot,
     config_id: int | None,
     owner: bool,
-    snapshot_id: int,
     groups: dict[int, tuple[str, int]],
     unprotected_project_questions: list[UUID],
 ) -> None:
     result, q, opt = m.SurveyAggregateResult, m.SurveyAggregateQuestion, m.SurveyAggregateOption
+    # Remap only survey rows, never statements, individual answers or memberships.
+    legacy = legacy_survey_groups(session, frame=frame, survey=survey, groups=groups)
+    displayed_group: SQLColumnExpression[int | None]
+    if legacy is None:
+        displayed_group = result.group_id
+        group_filter = result.group_id.in_(groups)
+    else:
+        source_id, remap = legacy
+        displayed_group = case(remap, value=result.group_id)
+        group_filter = and_(result.candidate_id == source_id, result.group_id.in_(remap))
     current = m.SurveyQuestion
     # Match the report: current privacy settings override the snapshot setting.
     enforce = (
@@ -643,29 +750,33 @@ def capture_survey_aggregates(
             ),
         )
     )
-    suppressed = and_(enforce, result.is_suppressed)
-    aggregate = m.SurveyAggregateSnapshot
-    overall = (
-        select(func.coalesce(aggregate.source_survey_aggregate_snapshot_id, aggregate.id))
-        .where(aggregate.id == snapshot_id)
-        .scalar_subquery()
+    # A legacy capture may flag just one option. As in the report, disclosing
+    # sibling counts or the denominator could reveal that option by subtraction.
+    suppressed = and_(
+        enforce,
+        func.bool_or(result.is_suppressed).over(partition_by=(q.id, result.group_id)),
     )
+    overall = survey.source_survey_aggregate_snapshot_id or survey.id
     query = (
         select(
-            result.group_id,
+            displayed_group,
             func.coalesce(q.question_slug_id, cast(q.project_question_id, String)),
             func.coalesce(opt.option_slug_id, cast(opt.project_option_id, String)),
             q.question_text,
             opt.option_text,
-            case((enforce, result.suppressed_count), else_=result.full_count),
+            case((suppressed, None), (enforce, result.suppressed_count), else_=result.full_count),
             case((suppressed, None), else_=result.respondent_count),
-            case((enforce, result.suppressed_percentage), else_=result.full_percentage),
+            case(
+                (suppressed, None),
+                (enforce, result.suppressed_percentage),
+                else_=result.full_percentage,
+            ),
             suppressed,
         )
         .select_from(result)
         .join(q, q.id == result.survey_aggregate_question_id)
         .join(opt, opt.id == result.survey_aggregate_option_id)
-        .join(m.Conversation, m.Conversation.id == conversation_id)
+        .join(m.Conversation, m.Conversation.id == frame.conversation_id)
         .join(m.Project, m.Project.id == m.Conversation.project_id)
         .outerjoin(m.SurveyChoiceCaptureSource, m.SurveyChoiceCaptureSource.id == q.source_id)
         .outerjoin(
@@ -686,12 +797,10 @@ def capture_survey_aggregates(
             ),
             or_(
                 and_(result.group_id.is_(None), result.survey_aggregate_snapshot_id == overall),
-                and_(
-                    result.group_id.in_(groups), result.survey_aggregate_snapshot_id == snapshot_id
-                ),
+                and_(group_filter, result.survey_aggregate_snapshot_id == survey.id),
             ),
         )
-        .order_by(q.question_order, opt.option_order, q.id, opt.id, result.group_id)
+        .order_by(q.question_order, opt.option_order, q.id, opt.id, displayed_group)
     )
     previous_key = None
     for group_id, question_id, option_id, *values in session.execute(

@@ -97,9 +97,10 @@ describe("ranking response ingress", () => {
     "uses the shared save contract and preserves the requested method (%s)",
     async (comparisonMethod) => {
       mocks.save.mockResolvedValue({
-        data: { success: true, candidateSets: [] },
+        data: { success: true, revision: "b".repeat(64), candidateSets: [] },
       });
       const response = await useComparisonApi().saveComparisonResponse({
+        revision: "a".repeat(64),
         conversationSlugId: "ranking",
         comparisonMethod,
         ranking: null,
@@ -121,6 +122,7 @@ describe("ranking response ingress", () => {
 
   it("does not send malformed or obsolete-session answers", async () => {
     const request = {
+      revision: "a".repeat(64),
       conversationSlugId: "ranking",
       ranking: null,
       isComplete: false,
@@ -146,6 +148,7 @@ describe("ranking response ingress", () => {
       data: {
         ranking: null,
         comparisons: null,
+        revision: "a".repeat(64),
         isComplete: false,
         candidateSets: [],
         perUserScores: null,

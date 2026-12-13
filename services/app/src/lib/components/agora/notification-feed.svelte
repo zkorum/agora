@@ -2,17 +2,63 @@
   import { onMount, tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { getProjectBodyExcerpt } from "$logic/agora/project-rich-text.js";
   import type { Notifications } from "$state/agora/notifications.svelte.js";
   import NotificationItem from "$ui/agora/notification-item.svelte";
   import Button from "$ui/shared/button.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
+  import { showStatusToast } from "$ui/shared/toast.js";
 
-  import { presentNotification } from "./notification-presentation.js";
+  import NotificationExportDialog from "./notification-export-dialog.svelte";
+  import {
+    isExportNotification,
+    presentNotification,
+  } from "./notification-presentation.js";
 
   let { inbox }: { inbox: Notifications } = $props();
   const instance = $props.id();
+  let opening = false;
+  async function openExport({
+    row,
+    trigger,
+  }: {
+    row: string;
+    trigger: HTMLElement;
+  }) {
+    if (opening) return;
+    opening = true;
+    try {
+      // Capture the exact control even on browsers that don't focus pointer clicks.
+      trigger.focus({ preventScroll: true });
+      // Analysis can replace this entry with a different route. Kit shares
+      // a navigation index across shallow entries, so Back after such a
+      // replacement would change the URL without restoring the inbox route.
+      const pane = trigger.closest("main");
+      const top = pane?.scrollTop;
+      const token = inbox.captureOpener(row);
+      await goto(page.url.href, {
+        reset: false,
+        state: { ...page.state, notificationExport: token },
+      });
+      // The workspace resets its scroll pane on a new non-shallow entry.
+      if (
+        pane?.isConnected &&
+        top !== undefined &&
+        page.state.notificationExport === token
+      )
+        pane.scrollTop = top;
+    } catch {
+      showStatusToast({
+        id: "notification-export",
+        message: m.authoring_action_failed(),
+      });
+    } finally {
+      opening = false;
+    }
+  }
   let canObserveEnd = $state(false);
   onMount(() => {
     canObserveEnd = typeof IntersectionObserver === "function";
@@ -119,7 +165,15 @@
             : "conversationTitle" in item
               ? item.conversationTitle
               : undefined}
+        {@const dialog = isExportNotification(item)
+          ? {
+              row: item.slugId,
+              open: (trigger: HTMLElement) =>
+                void openExport({ row: item.slugId, trigger }),
+            }
+          : undefined}
         <li
+          data-notification-row={dialog ? undefined : item.slugId}
           tabindex="-1"
           class="
             focus-visible:outline-2 focus-visible:-outline-offset-2
@@ -128,6 +182,7 @@
         >
           <NotificationItem
             {...presentNotification(item)}
+            {dialog}
             {excerpt}
             createdAt={item.createdAt}
             unread={!item.isRead}
@@ -150,7 +205,7 @@
         </div>
       {/each}
     </div>
-  {:else if !inbox.loadError && !inbox.hasEmailWarning}
+  {:else if !inbox.loadError && !inbox.hasEmailWarning && !inbox.hasMore}
     <p
       role="status"
       class="
@@ -198,3 +253,4 @@
     </div>
   {/if}
 </section>
+<NotificationExportDialog />

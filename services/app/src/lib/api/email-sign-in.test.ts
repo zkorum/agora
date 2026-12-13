@@ -5,18 +5,12 @@ import { text } from "node:stream/consumers";
 import { expect, it } from "vitest";
 
 import { createApiClient } from "./create-api-client.js";
-import {
-  checkEmailSignIn,
-  requestEmailCode,
-  verifyEmailCode,
-} from "./email-sign-in.js";
+import { checkEmailSignIn, requestEmailCode } from "./email-sign-in.js";
 import type { PostApiV1AuthCheckLoginStatusResponse } from "./generated/types.gen.js";
 
 const email = "person@example.org";
 const userId = "09c2a7e3-aa70-49fd-bec1-74ab970850b9";
-const code = 302841;
 const sendPath = "/api/v1/auth/email/authenticate";
-const verifyPath = "/api/v1/auth/email/verify-otp";
 const statusPath = "/api/v1/auth/check-login-status";
 
 function session(credential: string): PostApiV1AuthCheckLoginStatusResponse {
@@ -31,10 +25,9 @@ function session(credential: string): PostApiV1AuthCheckLoginStatusResponse {
   };
 }
 
-it("restores a committed sign-in after the verification socket closes, without sending the code twice", async () => {
+it("normalizes the sign-in destination and checks the signed-in email credential", async () => {
   const calls: { path?: string; payload: unknown }[] = [];
   let challengeSent = false;
-  let verified = false;
   const server = createServer((req, res) => {
     async function handle() {
       if (
@@ -62,10 +55,7 @@ it("restores a committed sign-in after the verification socket closes, without s
             nextCodeSoonestTime: "2026-11-24T12:01:00Z",
           }),
         );
-      } else if (req.url === verifyPath && challengeSent) {
-        verified = true;
-        res.destroy();
-      } else if (req.url === statusPath && verified) {
+      } else if (req.url === statusPath && challengeSent) {
         res.end(JSON.stringify(session(email)));
       } else {
         res.writeHead(400).end();
@@ -90,15 +80,12 @@ it("restores a committed sign-in after the verification socket closes, without s
         body: { email: " Person@Example.org ", isRequestingNewCode: false },
       }),
     ).resolves.toMatchObject({ success: true });
-    await expect(
-      verifyEmailCode({ client, body: { email, code } }),
-    ).resolves.toEqual({
+    await expect(checkEmailSignIn({ client, email })).resolves.toEqual({
       kind: "session-restored",
       userId,
     });
     expect(calls).toEqual([
       { path: sendPath, payload: { email, isRequestingNewCode: false } },
-      { path: verifyPath, payload: { email, code } },
       { path: statusPath, payload: null },
     ]);
   } finally {
@@ -106,26 +93,17 @@ it("restores a committed sign-in after the verification socket closes, without s
   }
 });
 
-it("a failed session check stays unconfirmed; checking again cannot submit another OTP", async () => {
+it("a signed-in account with a different email cannot confirm the submitted destination", async () => {
   const paths: string[] = [];
   const client = createApiClient({
     apiOrigin: new URL("https://api.example"),
     fetch: (input) => {
       paths.push(new URL(new Request(input).url).pathname);
-      if (paths.length === 1)
-        return Promise.resolve(Response.json({ success: true }));
-      if (paths.length === 2)
-        return Promise.resolve(new Response(null, { status: 503 }));
       return Promise.resolve(Response.json(session("other@example.org")));
     },
-  });
-  await expect(
-    verifyEmailCode({ client, body: { email, code } }),
-  ).resolves.toEqual({
-    kind: "unconfirmed",
   });
   await expect(checkEmailSignIn({ client, email })).resolves.toEqual({
     kind: "unconfirmed",
   });
-  expect(paths).toEqual([verifyPath, statusPath, statusPath]);
+  expect(paths).toEqual([statusPath]);
 });

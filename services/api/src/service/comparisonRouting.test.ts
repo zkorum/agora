@@ -131,7 +131,7 @@ describe("generateCandidateSets", () => {
         expect(result).toEqual([]);
     });
 
-    it("never returns a fully resolved task while other pairs remain unresolved", () => {
+    it("offers only cross-chain pairs when each chain is already ordered", () => {
         const items = ["A", "B", "C", "D", "E", "F"];
         const userComparisons = [
             { best: "A", worst: "C", set: ["A", "B", "C"] },
@@ -152,21 +152,36 @@ describe("generateCandidateSets", () => {
         expect(result).not.toHaveLength(0);
         for (const set of result) {
             // A > B > C > D and E > F; only pairs across the chains are unresolved.
-            expect(set.some((item) => ["A", "B", "C", "D"].includes(item))).toBe(
-                true,
-            );
+            expect(set).toHaveLength(2);
+            expect(
+                set.some((item) => ["A", "B", "C", "D"].includes(item)),
+            ).toBe(true);
             expect(set.some((item) => ["E", "F"].includes(item))).toBe(true);
         }
     });
 
-    it("does not consider a task's middle pair resolved merely because it co-appeared", () => {
+    it("offers a three-item task rather than including a settled pair", () => {
+        const result = generateCandidateSets({
+            userComparisons: [{ best: "C", worst: "A", set: ["C", "A"] }],
+            items: ["A", "B", "C", "D"],
+            globalUncertainty: new Map(),
+            bufferSize: 1,
+        });
+        expect(result).toHaveLength(1);
+        const [set] = result;
+        expect(set).toHaveLength(3);
+        expect(set).toEqual(expect.arrayContaining(["B", "D"]));
+        expect(set.includes("A") && set.includes("C")).toBe(false);
+    });
+
+    it("offers the unresolved middle pair just once in a buffer", () => {
         const result = generateCandidateSets({
             userComparisons: [
                 { best: "A", worst: "D", set: ["A", "B", "C", "D"] },
             ],
             items: ["A", "B", "C", "D"],
             globalUncertainty: new Map(),
-            bufferSize: 1,
+            bufferSize: 3,
         });
         expect(result).toHaveLength(1);
         expect(new Set(result[0])).toEqual(new Set(["B", "C"]));
@@ -445,62 +460,33 @@ describe("pair coverage", () => {
 // --- pairwise information gain ---
 
 describe("pairwise information gain", () => {
-    it("candidate set items have unresolved pairwise relationships", () => {
-        const items = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
-        // After this comparison: A>B, A>C, A>J, B>J, C>J (+ transitive)
-        const comparisons = [
-            { best: "A", worst: "J", set: ["A", "B", "C", "J"] },
-        ];
+    it("fills a four-item task when an equally exposed choice would stop it at two", () => {
+        const items = ["A", "B", "C", "D", "E"];
+        // A can go with anyone. B is already ordered against C, D and E.
         const result = generateCandidateSets({
-            userComparisons: comparisons,
+            userComparisons: ["C", "D", "E"].map((worst) => ({
+                best: "B",
+                worst,
+                set: ["B", worst],
+            })),
             items,
-            globalUncertainty: new Map(items.map((id) => [id, 1.0])),
+            globalUncertainty: new Map(items.map((id) => [id, 1])),
             bufferSize: 1,
             candidateSetSize: 4,
         });
-        expect(result).toHaveLength(1);
-        expect(result[0].length).toBe(4);
+        expect(result.map((set) => set.toSorted())).toEqual([
+            ["A", "C", "D", "E"],
+        ]);
+    });
 
-        // Verify: build the comparison matrix and check that items in the
-        // candidate set have at least some unresolved pairs between them
-        const { applyComparison, getUnorderedPairs } = buildComparisonMatrix({
-            items,
-        });
-        for (const c of comparisons) {
-            applyComparison(c);
-        }
-        const unorderedSet = new Set(
-            getUnorderedPairs().map(([a, b]) => `${a}|${b}`),
+    it("favors the group with more unresolved pairs at equal uncertainty", () => {
+        const upper = ["A", "B", "C", "D"];
+        const lower = ["E", "F"];
+        const items = [...lower, ...upper];
+        // All cross-group pairs are resolved, but no pair within either group is.
+        const comparisons = upper.flatMap((best) =>
+            lower.map((worst) => ({ best, worst, set: [best, worst] })),
         );
-        const isUnordered = (a: string, b: string): boolean =>
-            unorderedSet.has(`${a}|${b}`) || unorderedSet.has(`${b}|${a}`);
-
-        let unorderedCount = 0;
-        const set = result[0];
-        for (let i = 0; i < set.length; i++) {
-            for (let j = i + 1; j < set.length; j++) {
-                if (isUnordered(set[i], set[j])) {
-                    unorderedCount++;
-                }
-            }
-        }
-        // With 4 items, max 6 pairs — should have several unresolved
-        expect(unorderedCount).toBeGreaterThan(0);
-    });
-
-    it("prefers items with unresolved pairs over isolated items", () => {
-        // 6 items: A-D are all unresolved, E and F are only unresolved with each other
-        // (A>E, A>F, B>E, B>F, C>E, C>F, D>E, D>F already ordered)
-        const items = ["A", "B", "C", "D", "E", "F"];
-        const comparisons = [
-            { best: "A", worst: "E", set: ["A", "B", "E", "F"] },
-            { best: "C", worst: "F", set: ["C", "D", "E", "F"] },
-            { best: "B", worst: "F", set: ["B", "E", "F"] },
-            { best: "D", worst: "E", set: ["D", "E"] },
-        ];
-
-        // With uniform uncertainty, pairwise bonus should favor grouping
-        // A,B,C,D together (many unresolved pairs between them)
         const result = generateCandidateSets({
             userComparisons: comparisons,
             items,
@@ -508,44 +494,25 @@ describe("pairwise information gain", () => {
             bufferSize: 1,
             candidateSetSize: 4,
         });
-        expect(result).toHaveLength(1);
-
-        // A,B,C,D should be favored over E,F since they share many
-        // unresolved pairs. Check that at least 3 of A-D are present.
-        const abcdCount = result[0].filter((id) =>
-            ["A", "B", "C", "D"].includes(id),
-        ).length;
-        expect(abcdCount).toBeGreaterThanOrEqual(3);
+        expect(result.map((set) => [...set].sort())).toEqual([upper]);
     });
 
-    it("still respects global uncertainty with pairwise bonus active", () => {
+    it("still favors underexposed items when building a buffer", () => {
         const manyItems = ["A", "B", "C", "D", "E", "F", "G", "H"];
         // H has much higher uncertainty
         const biasedUnc = new Map(
             manyItems.map((id) => [id, id === "H" ? 10.0 : 0.1]),
         );
-        const counts = new Map(manyItems.map((id) => [id, 0]));
-        for (let trial = 0; trial < 10; trial++) {
-            const result = generateCandidateSets({
-                userComparisons: [],
-                items: manyItems,
-                globalUncertainty: biasedUnc,
-                bufferSize: 3,
-                candidateSetSize: 4,
-            });
-            for (const set of result) {
-                for (const item of set) {
-                    counts.set(item, (counts.get(item) ?? 0) + 1);
-                }
-            }
-        }
-        const hCount = counts.get("H") ?? 0;
-        const totalAppearances = [...counts.values()].reduce(
-            (a, b) => a + b,
-            0,
-        );
-        const avgCount = totalAppearances / manyItems.length;
-        expect(hCount).toBeGreaterThanOrEqual(avgCount);
+        const sets = generateCandidateSets({
+            userComparisons: [],
+            items: manyItems,
+            globalUncertainty: biasedUnc,
+            bufferSize: 3,
+            candidateSetSize: 4,
+        });
+        // Twelve slots for eight items: H should be offered at least twice.
+        const setsWithH = sets.filter((set) => set.includes("H"));
+        expect(setsWithH.length).toBeGreaterThanOrEqual(2);
     });
 
     it("still produces shuffled orderings (randomness preserved)", () => {

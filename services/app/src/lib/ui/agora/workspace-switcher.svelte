@@ -15,7 +15,6 @@
 
   let {
     current,
-    visibleTitle,
     dir,
     heading,
     popupLabel = heading,
@@ -24,7 +23,6 @@
     icon,
   }: {
     current: Item;
-    visibleTitle: string | undefined;
     dir: "ltr" | "rtl";
     heading: string;
     popupLabel?: string;
@@ -32,32 +30,43 @@
     items: readonly Item[];
     icon: Snippet<[Item]>;
   } = $props();
+
+  const identityClass =
+    "inline-flex min-w-0 max-w-89.5 items-center gap-1.5 text-sm max-md:[--conversation-icon-padding:3px] md:gap-2 md:text-base/6";
   const itemClass =
     "flex w-full items-center gap-3 rounded-[9px] p-2.5 text-start text-sm/5 text-ink-dark no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-light [@media(max-height:360px)]:py-1";
-
   const searchable = $derived(shouldShowSelectionSearch(items.length));
-  // A menu owns printable keys for typeahead. A search field and normal links
-  // belong in a dialog instead; Bits supplies the matching trigger and focus behavior.
+  // Menus reserve printable keys for typeahead. Use a dialog with native
+  // links instead when the list includes a search input.
   const Popup = $derived(searchable ? Popover : DropdownMenu);
   let open = $state(false);
-  let trigger = $state<HTMLButtonElement | null>(null);
+  let trigger = $state.raw<HTMLButtonElement | null>(null);
+
+  function followLink() {
+    // Let the workspace snapshot (and any dirty editor) remember a visible
+    // opener, not a link in the about-to-close portal.
+    open = false;
+    trigger?.focus({ preventScroll: true });
+  }
+
+  function preserveModifiedLink(event: MouseEvent | KeyboardEvent) {
+    if (event instanceof KeyboardEvent && event.key !== "Enter") return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      event.stopPropagation();
+  }
 </script>
 
 {#snippet identity()}
   {@render icon(current)}
-  {#if visibleTitle}
-    <span class="max-w-70 min-w-0 truncate" dir="auto">{visibleTitle}</span>
-  {/if}
+  <bdi class="min-w-0 truncate">{current.label}</bdi>
 {/snippet}
 
 {#snippet row(item: Item)}
-  {@render icon(item)}
+  <span aria-hidden="true">{@render icon(item)}</span>
   <span class="grid min-w-0 flex-1 justify-items-start gap-0.5">
-    <span dir="auto" class="max-w-full truncate" title={item.label}
-      >{item.label}</span
-    >
+    <bdi class="max-w-full truncate" title={item.label}>{item.label}</bdi>
     {#if item.description}
-      <span aria-hidden="true" class="text-xs text-ink-light"
+      <span class="text-xs wrap-anywhere text-ink-light"
         >{item.description}</span
       >
     {/if}
@@ -66,53 +75,29 @@
 {/snippet}
 
 {#if items.length <= 1}
-  {#if visibleTitle}
-    <span
-      class="
-        inline-flex min-w-0 items-center gap-1.5 text-sm
-        max-md:[--conversation-icon-padding:3px]
-        md:gap-3 md:text-base/6
-      "
-      title={visibleTitle}
-    >
-      {@render identity()}
-    </span>
-  {/if}
+  <span class={identityClass} title={current.label}>{@render identity()}</span>
 {:else}
   <Popup.Root {...searchable ? {} : { dir }} bind:open>
     <Popup.Trigger
       bind:ref={trigger}
       class={[
-        visibleTitle ? "min-w-0" : "shrink-0",
+        identityClass,
         `
-          group inline-flex min-h-10 max-w-89.5 cursor-pointer items-center
-          gap-1 rounded-[9px] border border-transparent bg-transparent px-1
-          py-1.75 text-start text-sm font-normal transition-colors
+          min-h-10 cursor-pointer rounded-[9px] border border-transparent
+          bg-transparent px-1 text-start font-normal transition-colors
           hover:border-sky-lighter hover:bg-sky-lighter
           focus-visible:outline-2 focus-visible:outline-offset-2
           focus-visible:outline-primary-base
           aria-expanded:border-sky-lighter aria-expanded:bg-sky-lighter
           motion-reduce:transition-none
-          max-md:[--conversation-icon-padding:3px]
-          md:px-2 md:text-base/6
+          md:px-2
         `,
       ]}
       aria-label={triggerLabel}
       title={triggerLabel}
     >
       {@render identity()}
-      <span
-        class={[
-          `
-            inline-flex shrink-0 transition-opacity
-            group-hover:opacity-100
-            group-focus-visible:opacity-100
-            group-aria-expanded:opacity-100
-            motion-reduce:transition-none
-          `,
-          visibleTitle && "md:pointer-fine:opacity-0",
-        ]}><Icon name="chevron" size={16} /></span
-      >
+      <Icon name="chevron" size={16} />
     </Popup.Trigger>
     <Popup.Portal>
       <AnchoredPopupOverlay
@@ -120,8 +105,6 @@
         anchor={trigger}
         kind={searchable ? "popover" : "menu"}
       />
-      <!-- Only the results normally scroll. If collision space cannot fit the
-           controls plus one result, the panel itself must remain scrollable. -->
       <Popup.Content
         {dir}
         align="start"
@@ -171,7 +154,8 @@
                 <a
                   href={item.href}
                   class={[itemClass, "hover:bg-sky-lightest"]}
-                  onclick={() => (open = false)}
+                  onclickcapture={preserveModifiedLink}
+                  onclick={followLink}
                 >
                   {@render row(item)}
                 </a>
@@ -187,16 +171,25 @@
               {#if item.value === current.value}
                 <DropdownMenu.Item
                   aria-current="page"
+                  textValue={item.label}
                   class={[itemClass, "bg-primary-lightest"]}
                 >
                   {@render row(item)}
                 </DropdownMenu.Item>
               {:else}
                 <DropdownMenu.Item
+                  textValue={item.label}
+                  onSelect={followLink}
                   class={[itemClass, "data-highlighted:bg-sky-lightest"]}
                 >
                   {#snippet child({ props })}
-                    <a {...props} href={item.href}>{@render row(item)}</a>
+                    <a
+                      {...props}
+                      href={item.href}
+                      onclickcapture={preserveModifiedLink}
+                      onkeydowncapture={preserveModifiedLink}
+                      >{@render row(item)}</a
+                    >
                   {/snippet}
                 </DropdownMenu.Item>
               {/if}

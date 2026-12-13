@@ -1,10 +1,55 @@
-import { GlideClient } from "@valkey/valkey-glide";
-import { GenericContainer } from "testcontainers";
-import { expect, test } from "vitest";
 import {
+    visitIndex,
+    visitKey,
+} from "../src/shared-backend/participantVisits.js";
+import { GlideClient } from "@valkey/valkey-glide";
+import { randomUUID } from "node:crypto";
+import { pushSchema } from "drizzle-kit/api-postgres";
+import { eq } from "drizzle-orm";
+import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { Pool } from "pg";
+import postgres from "postgres";
+import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import {
+    accountVisits,
     listParticipantVisits,
     recordParticipantVisit,
+    saveAccountVisit,
 } from "../src/service/participantHistory.js";
+import * as schema from "../src/shared-backend/schema.js";
+
+let db: PostgresJsDatabase;
+let sqlClient: postgres.Sql | undefined;
+let postgresContainer: StartedTestContainer | undefined;
+
+beforeAll(async () => {
+    postgresContainer = await new GenericContainer("postgres:16-alpine")
+        .withEnvironment({ POSTGRES_PASSWORD: "postgres" })
+        .withExposedPorts(5432)
+        .start();
+    const connection = {
+        host: postgresContainer.getHost(),
+        port: postgresContainer.getMappedPort(5432),
+        user: "postgres",
+        password: "postgres",
+        database: "postgres",
+    };
+    const pool = new Pool(connection);
+    try {
+        await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+    } finally {
+        await pool.end();
+    }
+    sqlClient = postgres(connection);
+    db = drizzle({ client: sqlClient });
+}, 120_000);
+
+afterAll(async () => {
+    await sqlClient?.end();
+    await postgresContainer?.stop();
+}, 120_000);
 
 const it = test.extend<{ valkey: GlideClient }>({
     valkey: async ({}, use) => {
@@ -32,14 +77,23 @@ const it = test.extend<{ valkey: GlideClient }>({
 it("expires each private visit independently, even when other visits are refreshed", async ({
     valkey,
 }) => {
-    const owner = { valkey, userId: "visitor" };
-    const project = { projectSlug: "riverside" };
-    const activity = { ...project, conversationSlugId: "sample" };
+    const owner = { db, valkey, userId: "visitor" };
+    const project = {
+        kind: "project",
+        projectId: 1,
+        projectAddress: "riverside",
+    } as const;
+    const activity = {
+        kind: "activity",
+        conversationSlugId: "sample",
+    } as const;
     await recordParticipantVisit({ ...owner, destination: project });
     // Inspect this isolated database before adding the second destination.
     // Shortening the first TTL makes the 30-day boundary testable today.
-    const projectKey = await valkey.randomKey();
-    if (!projectKey) throw new Error("Missing stored visit");
+    const projectKey = visitKey({
+        userId: owner.userId,
+        destination: "project:1",
+    });
     const ttl = await valkey.ttl(projectKey);
     expect(ttl).toBeGreaterThan(2_591_990);
     expect(ttl).toBeLessThanOrEqual(2_592_000);
@@ -51,7 +105,7 @@ it("expires each private visit independently, even when other visits are refresh
     expect(await valkey.ttl(projectKey)).toBeLessThanOrEqual(60);
     expect((await listParticipantVisits(owner)).visits).toHaveLength(2);
     expect(
-        (await listParticipantVisits({ valkey, userId: "another" })).visits,
+        (await listParticipantVisits({ db, valkey, userId: "another" })).visits,
     ).toEqual([]);
     await recordParticipantVisit({ ...owner, destination: project });
     expect(await valkey.ttl(projectKey)).toBeGreaterThan(2_591_990);
@@ -61,36 +115,416 @@ it("expires each private visit independently, even when other visits are refresh
     ]);
 }, 60_000);
 
-it("orders and evicts by visit order when the clock ties or goes backwards", async ({
+it("pages beyond fifty destinations without eviction and keeps the cursor stable on refresh", async ({
     valkey,
 }) => {
-    const owner = { valkey, userId: "visitor" };
-    // Two entries from the timestamp-only format share the same millisecond.
-    // Moving the clock backwards makes relying on wall time fail deterministically.
-    const previousTime = Date.now() + 60_000;
-    await valkey.mset({
-        "participant-history:{visitor}:0": JSON.stringify({
-            projectSlug: "first",
-            visitedAt: previousTime,
-        }),
-        "participant-history:{visitor}:1": JSON.stringify({
-            projectSlug: "second",
-            visitedAt: previousTime,
-        }),
+    const owner = { db, valkey, userId: "visitor" };
+    const projects = Array.from({ length: 85 }, (_, i) => ({
+        kind: "project" as const,
+        projectId: i + 1,
+        projectAddress: `item-${String(i)}`,
+    }));
+    for (const destination of projects)
+        await recordParticipantVisit({ ...owner, destination });
+    const first = await listParticipantVisits(owner);
+    await recordParticipantVisit({
+        ...owner,
+        destination: {
+            kind: "project",
+            projectId: 85,
+            projectAddress: "renamed",
+        },
     });
-    const names = Array.from({ length: 49 }, (_, i) => `item-${String(i)}`);
-    for (const projectSlug of ["first", ...names]) {
-        await recordParticipantVisit({
-            ...owner,
-            destination: { projectSlug },
-        });
-    }
-    const { visits } = await listParticipantVisits(owner);
-    expect(visits.map(({ projectSlug }) => projectSlug)).toEqual([
-        ...names.toReversed(),
-        "first",
-    ]);
-    expect(visits.every(({ visitedAt }) => visitedAt < previousTime)).toBe(
-        true,
+    const second = await listParticipantVisits({
+        ...owner,
+        before: first.next,
+    });
+    const last = await listParticipantVisits({ ...owner, before: second.next });
+    expect(
+        [...first.visits, ...second.visits, ...last.visits].map(
+            (v) => v.kind === "project" && v.projectAddress,
+        ),
+    ).toEqual(projects.map((p) => p.projectAddress).toReversed());
+    expect(last.next).toBeUndefined();
+    expect(await valkey.zcard(visitIndex(owner.userId))).toBe(85);
+}, 60000);
+
+async function createMappingVisit({
+    valkey,
+    slugId,
+}: {
+    valkey: GlideClient;
+    slugId: string;
+}) {
+    const userId = randomUUID();
+    await db
+        .insert(schema.userTable)
+        .values({ id: userId, username: `visitor_${slugId}` });
+    const [parent] = await db
+        .insert(schema.projectTable)
+        .values({
+            slug: `visits-${slugId}`,
+            title: "Park",
+            directoryVisibility: "unlisted",
+        })
+        .returning();
+    if (!parent) throw new Error("Missing parent");
+    const projectId = parent.id;
+    const [overview] = await db
+        .insert(schema.projectContentTable)
+        .values({ projectId, title: parent.title })
+        .returning();
+    const [config] = await db
+        .insert(schema.polisConversationConfigTable)
+        .values({})
+        .returning();
+    if (!overview || !config)
+        throw new Error("Missing overview or configuration");
+    await db
+        .update(schema.projectTable)
+        .set({ currentContentId: overview.id })
+        .where(eq(schema.projectTable.id, projectId));
+    const [child] = await db
+        .insert(schema.conversationTable)
+        .values({ projectId, slugId, polisConfigId: config.id })
+        .returning();
+    if (!child) throw new Error("Missing activity");
+    const [content] = await db
+        .insert(schema.conversationContentTable)
+        .values({ conversationId: child.id, title: "Park ideas" })
+        .returning();
+    if (!content) throw new Error("Missing activity content");
+    await db
+        .update(schema.conversationTable)
+        .set({ currentContentId: content.id })
+        .where(eq(schema.conversationTable.id, child.id));
+    const owner = { db, userId, valkey };
+    const read = async () =>
+        (await accountVisits({ ...owner, request: { language: "en" } })).visits;
+    await saveAccountVisit({
+        ...owner,
+        target: { kind: "activity", conversationSlugId: child.slugId },
+    });
+    return {
+        read,
+        owner,
+        userId,
+        projectId,
+        parent,
+        conversationId: child.id,
+        polisConfigId: config.id,
+        conversationContentId: content.id,
+    };
+}
+
+it("distinguishes a pending statement from rejection, seeds and moderation of published content", async ({
+    valkey,
+}) => {
+    const {
+        read,
+        userId,
+        conversationId,
+        polisConfigId,
+        conversationContentId,
+    } = await createMappingVisit({ valkey, slugId: "park456" });
+    const reviewer = randomUUID();
+    await db
+        .insert(schema.userTable)
+        .values({ id: reviewer, username: "park_reviewer" });
+    const author = { authorId: userId, conversationId };
+    await db.insert(schema.opinionSubmissionTable).values({
+        ...author,
+        polisConfigId,
+        slugId: "abcdefghijklmnopqrstuv",
+        content: "Extend the river path",
+    });
+    expect(await read()).toMatchObject([{ participated: true }]);
+    await db
+        .update(schema.opinionSubmissionTable)
+        .set({
+            status: "rejected",
+            reviewedByUserId: reviewer,
+            resolvedAt: new Date(),
+        })
+        .where(eq(schema.opinionSubmissionTable.authorId, userId));
+    expect(await read()).toMatchObject([{ participated: false }]);
+    const [statement] = await db
+        .insert(schema.opinionTable)
+        .values({ ...author, slugId: "river456", isSeed: true })
+        .returning();
+    const [content] = await db
+        .insert(schema.opinionContentTable)
+        .values({
+            conversationContentId,
+            opinionId: statement.id,
+            content: "Improve the river path",
+        })
+        .returning();
+    const sameStatement = eq(schema.opinionTable.id, statement.id);
+    await db
+        .update(schema.opinionTable)
+        .set({ currentContentId: content.id })
+        .where(sameStatement);
+    expect(await read()).toMatchObject([{ participated: false }]);
+    await db
+        .update(schema.opinionTable)
+        .set({ isSeed: false })
+        .where(sameStatement);
+    await db.insert(schema.opinionModerationTable).values({
+        opinionId: statement.id,
+        authorId: reviewer,
+        moderationAction: "hide",
+        moderationReason: "off_topic",
+    });
+    expect(await read()).toMatchObject([{ participated: true }]);
+    await db
+        .update(schema.opinionModerationTable)
+        .set({ moderationAction: "move" })
+        .where(eq(schema.opinionModerationTable.opinionId, statement.id));
+    expect(await read()).toMatchObject([{ participated: true }]);
+    await db
+        .update(schema.opinionTable)
+        .set({ deletedAt: new Date(), currentContentId: null })
+        .where(sameStatement);
+    expect(await read()).toMatchObject([{ participated: false }]);
+}, 60_000);
+
+it("keeps project survey answers and invitation links scoped to a real overview visit", async ({
+    valkey,
+}) => {
+    const { read, owner, userId, projectId, parent } = await createMappingVisit(
+        { valkey, slugId: "park123" },
     );
+    const questionId = randomUUID();
+    await db
+        .insert(schema.projectSurveyQuestionIdentityTable)
+        .values({ projectId, questionId });
+    await db.insert(schema.projectSurveyAnswerTable).values({
+        projectId,
+        userId,
+        questionId,
+        semanticVersion: 1,
+        selectedOptionIds: [],
+    });
+    const invitation = `p_${parent.slugId}`;
+    const openOverview = async () =>
+        await saveAccountVisit({
+            ...owner,
+            target: { kind: "project", projectAddress: invitation },
+        });
+    await openOverview();
+    const opened = await read();
+    expect(opened).toMatchObject([
+        { kind: "project", participated: false },
+        {
+            kind: "activity",
+            participated: false,
+            projectAddress: invitation,
+            invitationExpiresAt: opened[0].visitedAt + 30 * 86_400_000,
+        },
+    ]);
+    await valkey.expire(
+        visitKey({ userId, destination: `project:${String(projectId)}` }),
+        0,
+    );
+    await valkey.expire(
+        visitKey({ userId, destination: `invitation:${String(projectId)}` }),
+        0,
+    );
+    await db
+        .update(schema.projectSurveyAnswerTable)
+        .set({ selectedOptionIds: [randomUUID()] })
+        .where(eq(schema.projectSurveyAnswerTable.userId, userId));
+    expect(await read()).toMatchObject([
+        { kind: "activity", participated: false, projectAddress: undefined },
+    ]);
+    await openOverview();
+    expect(await read()).toMatchObject([
+        { kind: "project", participated: true },
+        { kind: "activity", participated: false, projectAddress: invitation },
+    ]);
+    // A public revisit outlives the older invitation. Share the public
+    // address while listed and retain the independent proof for unlisting.
+    await db.insert(schema.projectPublicSlugTable).values({
+        projectId,
+        slug: "park-public",
+        isCurrent: true,
+    });
+    await db
+        .update(schema.projectTable)
+        .set({ directoryVisibility: "listed" })
+        .where(eq(schema.projectTable.id, projectId));
+    await saveAccountVisit({
+        ...owner,
+        target: { kind: "project", projectAddress: "park-public" },
+    });
+    expect(await read()).toMatchObject([
+        { kind: "project", projectAddress: "park-public" },
+        { kind: "activity", projectAddress: "park-public" },
+    ]);
+    await db
+        .update(schema.projectTable)
+        .set({ directoryVisibility: "unlisted" })
+        .where(eq(schema.projectTable.id, projectId));
+    expect(await read()).toMatchObject([
+        { kind: "project", projectAddress: invitation },
+        { kind: "activity", projectAddress: invitation },
+    ]);
+}, 60_000);
+
+it("removes visits to deleted projects and activities without erasing a concurrent refresh", async ({
+    valkey,
+}) => {
+    const owner = { db, valkey, userId: "visitor" };
+    const deletedAt = new Date();
+    const projects = await db
+        .insert(schema.projectTable)
+        .values([
+            {
+                slug: "deleted-project",
+                title: "Deleted",
+                directoryVisibility: "listed",
+            },
+            {
+                slug: "unlisted-project",
+                title: "Unlisted",
+                directoryVisibility: "unlisted",
+            },
+            {
+                slug: "unlisted-project",
+                title: "Former holder of the same slug",
+                directoryVisibility: "unlisted",
+                deletedAt,
+            },
+        ])
+        .returning();
+    const [parent, unlisted, former] = projects;
+    if (!parent || !unlisted || !former)
+        throw new Error("Missing test projects");
+    const deletedProject = {
+        kind: "project",
+        projectId: parent.id,
+        projectAddress: parent.slug,
+    } as const;
+    const unlistedProject = {
+        kind: "project",
+        projectId: unlisted.id,
+        projectAddress: `p_${unlisted.slugId}`,
+    } as const;
+    const child = {
+        kind: "activity",
+        conversationSlugId: "child123",
+    } as const;
+    const deletedActivity = {
+        kind: "activity",
+        conversationSlugId: "gone1234",
+    } as const;
+    const [childConfig, deletedConfig] = await db
+        .insert(schema.polisConversationConfigTable)
+        .values([{}, {}])
+        .returning();
+    if (childConfig === undefined || deletedConfig === undefined)
+        throw new Error("Missing test activity configurations");
+    const [childRow] = await db
+        .insert(schema.conversationTable)
+        .values([
+            {
+                projectId: parent.id,
+                slugId: child.conversationSlugId,
+                polisConfigId: childConfig.id,
+            },
+            {
+                projectId: unlisted.id,
+                slugId: deletedActivity.conversationSlugId,
+                polisConfigId: deletedConfig.id,
+                deletedAt,
+            },
+        ])
+        .returning();
+    if (childRow === undefined) throw new Error("Missing test activity");
+    const [content] = await db
+        .insert(schema.conversationContentTable)
+        .values({ conversationId: childRow.id, title: "Still has content" })
+        .returning();
+    if (content === undefined) throw new Error("Missing activity content");
+    await db
+        .update(schema.conversationTable)
+        .set({ currentContentId: content.id })
+        .where(eq(schema.conversationTable.id, childRow.id));
+    // Simulate a deleted parent with a child row the deletion did not touch.
+    await db
+        .update(schema.projectTable)
+        .set({ deletedAt })
+        .where(eq(schema.projectTable.id, parent.id));
+    for (const destination of [
+        deletedProject,
+        {
+            kind: "project" as const,
+            projectId: former.id,
+            projectAddress: `p_${former.slugId}`,
+        },
+        child,
+        deletedActivity,
+        unlistedProject,
+    ]) {
+        await recordParticipantVisit({ ...owner, destination });
+    }
+
+    const historyKey = visitKey({
+        userId: owner.userId,
+        destination: `project:${String(parent.id)}`,
+    });
+    const beforeCheck = await valkey.get(historyKey);
+    const databaseError = new Error("PostgreSQL unavailable");
+    const select = vi.spyOn(db, "select").mockImplementationOnce(() => {
+        throw databaseError;
+    });
+    try {
+        await expect(listParticipantVisits(owner)).rejects.toBe(databaseError);
+        expect(await valkey.get(historyKey)).toBe(beforeCheck);
+    } finally {
+        select.mockRestore();
+    }
+
+    const nextVisit = { ...deletedProject, visitedAt: Date.now() + 1000 };
+    const invokeScript = valkey.invokeScript.bind(valkey);
+    const cleanup = vi.spyOn(valkey, "invokeScript");
+    cleanup.mockRejectedValueOnce(new Error("Valkey cleanup unavailable"));
+    const visibleVisits = [
+        { ...unlistedProject, visitedAt: expect.any(Number) },
+    ];
+    expect((await listParticipantVisits(owner)).visits).toEqual(visibleVisits);
+    expect(await valkey.get(historyKey)).toBe(beforeCheck);
+
+    cleanup.mockImplementationOnce(async (script, options) => {
+        // The value changed after History read it.
+        await valkey.set(historyKey, JSON.stringify(nextVisit));
+        return await invokeScript(script, options);
+    });
+    expect((await listParticipantVisits(owner)).visits).toEqual(visibleVisits);
+    expect(await valkey.get(historyKey)).toBe(JSON.stringify(nextVisit));
+    expect(
+        await valkey.get(
+            visitKey({
+                userId: owner.userId,
+                destination: `project:${String(former.id)}`,
+            }),
+        ),
+    ).toBeNull();
+    expect(
+        await valkey.get(
+            visitKey({
+                userId: owner.userId,
+                destination: "activity:child123",
+            }),
+        ),
+    ).toBeNull();
+    expect(
+        await valkey.get(
+            visitKey({
+                userId: owner.userId,
+                destination: "activity:gone1234",
+            }),
+        ),
+    ).toBeNull();
 }, 60_000);

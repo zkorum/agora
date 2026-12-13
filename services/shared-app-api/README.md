@@ -1,8 +1,10 @@
 # Shared App-API
 
-Shared TypeScript code for the `agora` frontend and `api` backend.
+Authentication and browser/API contracts shared by both frontends and Fastify.
 
-This package contains app/API boundary code such as UCAN, DID, client-side crypto, and app-specific utilities that are needed by both the browser application and the backend API. It is synced to TypeScript services only; Python workers do not consume this package directly.
+SvelteKit imports selected UCAN and phone policy modules directly. The legacy
+Vue application and API receive generated copies of the package, including
+DID and client-side cryptography utilities.
 
 After modifying code in `services/shared-app-api/src/`, run from the repository root:
 
@@ -18,4 +20,4 @@ make dev-sync-app-api
 
 ## License
 
-See [COPYING](./COPYING).
+[GPL-3.0-only](COPYING).

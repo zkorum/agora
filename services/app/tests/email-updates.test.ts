@@ -1,0 +1,196 @@
+import { expect, test } from "@playwright/test";
+import { z } from "zod";
+
+import type {
+  PostApiV1ProjectManageEmailUpdateHistoryDetailResponse,
+  PostApiV1ProjectManageEmailUpdateHistoryListResponse,
+  PostApiV1ProjectManageEmailUpdateWorkspaceResponse,
+} from "#lib/api/generated/types.gen.js";
+
+import fr from "../messages/fr.json" with { type: "json" };
+import {
+  expectBearerToken,
+  provisionSignedInDevice,
+} from "./scenarios/workspace-session.js";
+
+const projectManagementSlugId = "rZf4Wsd_NyrS2b6omL-QTw";
+const activity = { conversationSlugId: "budgetQ1", title: "Budget commun" };
+const other = { conversationSlugId: "budgetQ2", title: "Budget suivant" };
+const path = `/fr/manage/project/${projectManagementSlugId}/email-updates`;
+const scoped = `?activity=${activity.conversationSlugId}`;
+const api = "**/api/v1/project/manage/email-update";
+const scopeRequest = z.object({
+  projectManagementSlugId: z.string(),
+  conversationSlugId: z.string().optional(),
+});
+const detailRequest = scopeRequest.extend({ updateSlugId: z.string() });
+const record = {
+  updateSlugId: "EmailUpdateFixture000Q",
+  subject: "Résultats de la consultation",
+  acceptedAt: "2026-10-20T09:00:00.000Z",
+  audienceEstimate: 1,
+  ownerCopyCount: 1,
+  conversations: [activity],
+  status: "completed",
+} satisfies Extract<
+  PostApiV1ProjectManageEmailUpdateHistoryDetailResponse,
+  { success: true }
+>["record"];
+
+test.beforeEach(async ({ page }) => {
+  await provisionSignedInDevice(page);
+  await page.route(`${api}/workspace`, (route) => {
+    const request = route.request();
+    expectBearerToken(request);
+    expect(request.headers()["accept-language"]).toBe("fr");
+    const body = scopeRequest.parse(request.postDataJSON());
+    expect(body.projectManagementSlugId).toBe(projectManagementSlugId);
+    const conversations = [activity, other].filter(
+      (row) =>
+        !body.conversationSlugId ||
+        row.conversationSlugId === body.conversationSlugId,
+    );
+    return route.fulfill({
+      json: {
+        success: true,
+        conversations: conversations.map((row) => ({
+          ...row,
+          sendingEnabled: true,
+        })),
+        maxSelection: 1000,
+      } satisfies PostApiV1ProjectManageEmailUpdateWorkspaceResponse,
+    });
+  });
+  await page.route(`${api}/history/list`, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        items:
+          scopeRequest.parse(route.request().postDataJSON())
+            .conversationSlugId === activity.conversationSlugId
+            ? [record]
+            : [],
+      } satisfies PostApiV1ProjectManageEmailUpdateHistoryListResponse,
+    }),
+  );
+  await page.route(`${api}/estimate`, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        estimatedEligibleRecipientCount: 1,
+        requiredOwnerCopyCount: 1,
+      },
+    }),
+  );
+});
+
+test("localized sent detail preserves fixed activity and restores the list link on Back", async ({
+  page,
+}) => {
+  const detail = `${path}/sent/${record.updateSlugId}`;
+  await page.route(`${api}/history/detail`, (route) => {
+    expectBearerToken(route.request());
+    const request = detailRequest.parse(route.request().postDataJSON());
+    expect(request).toMatchObject({
+      projectManagementSlugId,
+      updateSlugId: record.updateSlugId,
+    });
+    expect([activity.conversationSlugId, other.conversationSlugId]).toContain(
+      request.conversationSlugId,
+    );
+    return route.fulfill({
+      json: (request.conversationSlugId === activity.conversationSlugId
+        ? { success: true, record }
+        : {
+            success: false,
+            reason: "update_not_found",
+          }) satisfies PostApiV1ProjectManageEmailUpdateHistoryDetailResponse,
+    });
+  });
+  await page.goto(`${detail}${scoped}`);
+  const heading = page.getByRole("heading", {
+    name: record.subject,
+    exact: true,
+  });
+  await expect(heading).toBeVisible();
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await page
+    .getByRole("link", { name: fr.email_update_workspace_back_to_sent })
+    .click();
+  await expect(page).toHaveURL(path + scoped);
+  const link = page.getByRole("link", {
+    name: new RegExp(record.subject, "u"),
+  });
+  await expect(link).toHaveAttribute("href", detail + scoped);
+  await link.press("Enter");
+  await expect(heading).toBeVisible();
+  await page.goBack();
+  await expect(link).toBeFocused();
+  await page.goForward();
+  await expect(heading).toBeVisible();
+
+  const wrongScope = `?activity=${other.conversationSlugId}`;
+  await page.goto(detail + wrongScope);
+  await expect(page).toHaveURL(path + wrongScope);
+  await expect(heading).toHaveCount(0);
+  await expect(link).toHaveCount(0);
+});
+
+test("fixed activity stays fixed while a composer suggestion is editable after reload", async ({
+  page,
+}) => {
+  const choose = page.getByRole("button", { name: fr.email_update_choose });
+  await page.goto(`${path}/new${scoped}`);
+  await expect(
+    page.getByRole("textbox", { name: fr.email_update_compose_subject }),
+  ).toBeVisible();
+  await expect(choose).toHaveCount(0);
+
+  await page.goto(`${path}/new?suggest=${activity.conversationSlugId}`);
+  await page.reload();
+  await choose.click();
+  const selected = page.getByRole("checkbox", { name: activity.title });
+  await expect(selected).toBeChecked();
+  await selected.uncheck();
+  await expect(selected).not.toBeChecked();
+  const search = page.getByRole("searchbox");
+  await search.fill(other.title);
+  await search.press("ArrowDown");
+  const matchingActivity = page.getByRole("checkbox", { name: other.title });
+  await expect(matchingActivity).toBeFocused();
+  await matchingActivity.press("Space");
+  await expect(matchingActivity).toBeChecked();
+});
+
+test("leaving a fixed composer asks before discarding and keeps the sent scope", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  await page.route(/\/email-update\/(prepare|test|send)$/u, (route) => {
+    writes.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto(`${path}/new${scoped}`);
+  const subject = page.getByRole("textbox", {
+    name: fr.email_update_compose_subject,
+  });
+  await subject.fill("Un brouillon non envoyé");
+  const sent = page.getByRole("link", {
+    name: fr.email_update_sent,
+    exact: true,
+  });
+  await sent.click();
+  const discard = page.getByRole("dialog", { name: fr.editor_discard_title });
+  await discard.getByRole("button", { name: fr.editor_keep_editing }).click();
+  await expect(subject).toHaveValue("Un brouillon non envoyé");
+  await expect(page).toHaveURL(`${path}/new${scoped}`);
+  await sent.click();
+  await discard
+    .getByRole("button", { name: fr.editor_discard_changes })
+    .click();
+  await expect(page).toHaveURL(path + scoped);
+  await page.goBack();
+  await expect(subject).toBeEmpty();
+  expect(writes).toEqual([]);
+});

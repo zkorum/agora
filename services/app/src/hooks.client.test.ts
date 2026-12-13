@@ -1,16 +1,22 @@
 import type { init as initializeSentry } from "@sentry/sveltekit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { captureException, init, recover } = vi.hoisted(() => ({
+import type { ErrorRoute } from "#lib/sentry-options.js";
+
+const { captureException, init, recover, page } = vi.hoisted(() => ({
   captureException: vi.fn(),
   init: vi.fn<typeof initializeSentry>(),
   recover: vi.fn(() => false),
+  page: { route: { id: "/" } },
 }));
 
+vi.mock("$app/state", () => ({ page }));
 vi.mock("@sentry/sveltekit", () => ({ captureException, init }));
 vi.mock("$logic/shared/dynamic-import-error", () => ({
   recoverFromDynamicImportError: recover,
 }));
+
+const event: ErrorRoute = { route: { id: "/email-updates/[action]/[token]" } };
 
 beforeEach(() => {
   vi.resetModules();
@@ -19,6 +25,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_SENTRY_ENABLED", "true");
   vi.stubEnv("VITE_STAGING", "false");
   recover.mockReturnValue(false);
+  page.route.id = "/";
 });
 
 afterEach(() => {
@@ -33,7 +40,7 @@ describe("client error hook", () => {
     const errors = [new Error("first"), new Error("second")];
 
     for (const error of errors) {
-      hook({ kind: "unknown", error });
+      hook({ kind: "unknown", error, event });
     }
 
     expect(hook.mock.results).toEqual(
@@ -51,10 +58,12 @@ describe("client error hook", () => {
       databaseQueryData: false,
       genAI: { inputs: false, outputs: false },
     });
-    expect(options?.tracesSampleRate).toBe(0.1);
-    expect(options?.traceLifecycle).toBe("stream");
+    expect(options?.tracesSampleRate).toBeUndefined();
+    expect(options?.tracesSampler).toBeUndefined();
     for (const error of errors)
-      expect(captureException).toHaveBeenCalledWith(error);
+      expect(captureException).toHaveBeenCalledWith(error, {
+        tags: { kitRoute: event.route.id },
+      });
   });
 
   it("preserves expected errors without initializing telemetry", async () => {
@@ -62,10 +71,12 @@ describe("client error hook", () => {
     const hook = vi.fn(handleError);
 
     hook({
+      event,
       kind: "app",
       error: { status: 403, message: "Forbidden" },
     });
     hook({
+      event,
       kind: "framework",
       error: { status: 404, message: "Not found" },
     });
@@ -79,10 +90,27 @@ describe("client error hook", () => {
     const { handleError } = await import("./hooks.client.js");
 
     handleError({
+      event,
       kind: "unknown",
       error: new TypeError("chunk unavailable"),
     });
     expect(init).not.toHaveBeenCalled();
+  });
+
+  it("does not reload an active ballot when a different route fails to preload", async () => {
+    page.route.id = "/(agora)/conversation/[conversationSlugId]";
+    const { handleError } = await import("./hooks.client.js");
+    handleError({
+      event,
+      kind: "unknown",
+      error: new TypeError(
+        "Failed to fetch dynamically imported module: /chunk.js",
+      ),
+    });
+    expect(recover).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(captureException).toHaveBeenCalledOnce();
+    });
   });
 
   it.each(["development", "staging", "opted-out production"])(
@@ -97,7 +125,11 @@ describe("client error hook", () => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const { handleError } = await import("./hooks.client.js");
 
-      handleError({ kind: "unknown", error: new Error("preview error") });
+      handleError({
+        kind: "unknown",
+        error: new Error("preview error"),
+        event,
+      });
       expect(init).not.toHaveBeenCalled();
       expect(captureException).not.toHaveBeenCalled();
     },
@@ -112,7 +144,7 @@ describe("client error hook", () => {
       .mockImplementation(() => undefined);
     const { handleError } = await import("./hooks.client.js");
 
-    handleError({ kind: "unknown", error: new Error("original") });
+    handleError({ kind: "unknown", error: new Error("original"), event });
     await vi.waitFor(() => {
       expect(diagnostic).toHaveBeenCalledOnce();
     });
@@ -128,15 +160,17 @@ describe("client error hook", () => {
       .mockImplementation(() => undefined);
     const { handleError } = await import("./hooks.client.js");
 
-    handleError({ kind: "unknown", error: new Error("first") });
+    handleError({ kind: "unknown", error: new Error("first"), event });
     await vi.waitFor(() => {
       expect(diagnostic).toHaveBeenCalledOnce();
     });
 
     const error = new Error("after recovery");
-    handleError({ kind: "unknown", error });
+    handleError({ kind: "unknown", error, event });
     await vi.waitFor(() => {
-      expect(captureException).toHaveBeenCalledWith(error);
+      expect(captureException).toHaveBeenCalledWith(error, {
+        tags: { kitRoute: event.route.id },
+      });
     });
     expect(init).toHaveBeenCalledTimes(2);
   });
@@ -150,15 +184,17 @@ describe("client error hook", () => {
       .mockImplementation(() => undefined);
     const { handleError } = await import("./hooks.client.js");
 
-    handleError({ kind: "unknown", error: new Error("first") });
+    handleError({ kind: "unknown", error: new Error("first"), event });
     await vi.waitFor(() => {
       expect(diagnostic).toHaveBeenCalledOnce();
     });
 
     const error = new Error("second");
-    handleError({ kind: "unknown", error });
+    handleError({ kind: "unknown", error, event });
     await vi.waitFor(() => {
-      expect(captureException).toHaveBeenCalledWith(error);
+      expect(captureException).toHaveBeenCalledWith(error, {
+        tags: { kitRoute: event.route.id },
+      });
     });
     expect(init).toHaveBeenCalledOnce();
   });

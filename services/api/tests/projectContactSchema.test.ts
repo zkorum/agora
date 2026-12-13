@@ -1,8 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import {
     afterAll,
     beforeAll,
@@ -22,6 +20,7 @@ import {
 } from "../src/shared-backend/schema.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -52,33 +51,16 @@ describe("contact constraint SQL serialization", () => {
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
 describe("contact constraint predicates in PostgreSQL", () => {
-    let container: StartedTestContainer;
-    let client: postgres.Sql;
+    const pg = createTestPostgres();
     let db: PostgresJsDatabase;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
+        const { client } = await pg.start();
         db = drizzle({ client });
         await db.execute(sql.raw(readDbFixtureSql("project-page-counts.sql")));
     }, 120_000);
 
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    }, 120_000);
+    afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
         await db.execute(sql`TRUNCATE project_contact RESTART IDENTITY`);

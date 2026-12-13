@@ -34,6 +34,7 @@ from credit_voting_worker.inputs import (
     project_live_ballot,
     survey_eligible_accounts,
 )
+from credit_voting_worker.survey_report import new_survey_report
 from credit_voting_worker.work import Claim, lock_claim, renew_claim
 
 if TYPE_CHECKING:
@@ -168,6 +169,11 @@ def capture_inputs(
         surveys = load_participation_surveys(
             session=session, conversation_id=claim.conversation_id, project_id=project_id
         )
+        survey_report = new_survey_report(
+            session,
+            conversation_id=claim.conversation_id,
+            project=surveys.project if surveys is not None else None,
+        )
         candidates = session.execute(
             eligible_response_query(conversation_id=claim.conversation_id)
             .order_by(User.id)
@@ -238,6 +244,11 @@ def capture_inputs(
             if ballots:
                 session.execute(insert(QvInputBallot).values(ballots))
                 session.execute(insert(QvInputBallotEligibility).values(eligibility))
+                survey_report.add_ballots(
+                    session,
+                    conversation_id=claim.conversation_id,
+                    account_ids=[row["user_id"] for row in eligibility],
+                )
             for offset in range(0, len(copied_allocations), 1000):
                 session.execute(
                     insert(QvInputAllocation).values(copied_allocations[offset : offset + 1000])
@@ -245,7 +256,7 @@ def capture_inputs(
         session.execute(
             update(QvInputSnapshot)
             .where(QvInputSnapshot.id == snapshot_id)
-            .values(participant_count=participant_count)
+            .values(participant_count=participant_count, survey_report=survey_report.report())
         )
         if target.closed_finalized_at is None:
             capture_closing_questions(

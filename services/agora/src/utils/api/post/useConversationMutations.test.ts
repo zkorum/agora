@@ -672,6 +672,43 @@ describe("conversation presentation edits", () => {
     expect(queryClient.getQueryData(key)).toEqual(original);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
+  it("keeps a newer read when an unrelated edit loses its reply", async () => {
+    const config = {
+      conversationType: "polis",
+      votingPresentation: "list",
+    } satisfies ConversationTypeConfig;
+    const { mutation, queryClient, legacy } = mountMutation(config);
+    const response = Promise.withResolvers<UpdateConversationResponse>();
+    mocks.save.mockReturnValue(response.promise);
+    const saving = mutation.mutateAsync({
+      ...request(config),
+      isIndexed: false,
+      editIntent: {
+        title: false,
+        body: false,
+        languages: false,
+        participationMode: false,
+      },
+    });
+    await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+    const latest = conversation(config);
+    latest.conversationData.metadata.participationMode = "email_verification";
+    latest.conversationData.metadata.multilingualSetting.additionalLanguageCodes =
+      ["fr"];
+    queryClient.setQueryData(key, latest);
+    const updatedLegacy: ExtendedConversation = {
+      ...legacy,
+      metadata: latest.conversationData.metadata,
+      payload: { title: "New title", body: "New body" },
+    };
+    queryClient.setQueryData(legacyKey, updatedLegacy);
+    const rejected = expect(saving).rejects.toThrow("Offline");
+    response.reject(new Error("Offline"));
+    await rejected;
+    expect(queryClient.getQueryData(key)).toEqual(latest);
+    expect(queryClient.getQueryData(legacyKey)).toEqual(updatedLegacy);
+  });
+
   it("preserves a remotely updated participant policy when rolling back an unrelated edit", async () => {
     const { mutation, queryClient, target } = mountMutation({
       conversationType: "polis",

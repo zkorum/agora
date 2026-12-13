@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pushSchema } from "drizzle-kit/api-postgres";
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
-import { pgSchema, text } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
 import postgres from "postgres";
@@ -32,15 +31,18 @@ import {
     projectTable,
     userTable,
 } from "../src/shared-backend/schema.js";
-import { Dto } from "../src/shared/types/dto.js";
-import { deleteOrganization } from "../src/service/administrator/organization.js";
+import { Dto, type UpdateProjectRequest } from "../src/shared/types/dto.js";
+import {
+    confirmWorkspaceDeletion,
+    readWorkspaceDeletion,
+} from "../src/service/workspaceDeletion.js";
 import {
     getAdminNoProjectEmailUpdates,
     updateAdminNoProjectEmailUpdates,
 } from "../src/service/administrator/organizationEmailUpdates.js";
 import {
     createProject,
-    deleteProject,
+    getProjectDetails,
     updateProject,
 } from "../src/service/administrator/project.js";
 import {
@@ -50,8 +52,10 @@ import {
     resolveConversationCreateTargetResult,
 } from "../src/service/projectAccess.js";
 import { getGovernanceConstraint } from "../src/service/organizationIntegrity.js";
+import { createOrganizationDeletion } from "../src/service/organizationDeletion.js";
 import { lockListedProjectOrganizations } from "../src/service/projectOwnership.js";
 import { accessProjectDocument } from "../src/service/projectDocument.js";
+import { waitForBlockedQueries } from "./waitForBlockedQueries.js";
 
 vi.mock("../src/app.js", () => ({
     config: {},
@@ -67,14 +71,6 @@ process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 const OWNER = "00000000-0000-4000-8000-000000000001";
 const OTHER_OWNER = "00000000-0000-4000-8000-000000000002";
 const NOW = new Date("2026-10-29T12:00:00Z");
-
-// Read-only system-view mapping for concurrency instrumentation; no test DDL.
-const pgStatActivity = pgSchema("pg_catalog")
-    .view("pg_stat_activity", {
-        databaseName: text("datname"),
-        waitEventType: text("wait_event_type"),
-    })
-    .existing();
 
 function hasOwnerConstraint(error: unknown): boolean {
     return getGovernanceConstraint(error) === "project_active_owner_required";
@@ -95,6 +91,7 @@ function createBarrier() {
 }
 
 describe("project and organization deletion", () => {
+    const databaseName = "agora_test";
     let container: StartedTestContainer | undefined;
     let client: postgres.Sql | undefined;
     let db: PostgresJsDatabase;
@@ -108,7 +105,7 @@ describe("project and organization deletion", () => {
             .withEnvironment({
                 POSTGRES_USER: "postgres",
                 POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
+                POSTGRES_DB: databaseName,
             })
             .withExposedPorts(5432)
             .start();
@@ -117,7 +114,7 @@ describe("project and organization deletion", () => {
             port: container.getMappedPort(5432),
             user: "postgres",
             password: "postgres",
-            database: "agora_test",
+            database: databaseName,
         };
         client = postgres({ ...connection, max: 8, onnotice: () => undefined });
         db = drizzle({ client });
@@ -125,7 +122,9 @@ describe("project and organization deletion", () => {
         // this disposable container, never the development/production database.
         const pool = new Pool(connection);
         try {
-            await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+            await (
+                await pushSchema(schema, drizzlePg({ client: pool }))
+            ).apply();
         } finally {
             await pool.end();
         }
@@ -249,6 +248,80 @@ describe("project and organization deletion", () => {
             .values({ projectId, organizationId: otherOrganizationId });
     }
 
+    async function removeActivity() {
+        await db
+            .update(conversationTable)
+            .set({ currentContentId: null, deletedAt: NOW, updatedAt: NOW })
+            .where(eq(conversationTable.id, conversationId));
+    }
+
+    async function reviewProject(userId = OWNER) {
+        const project = first(
+            await db
+                .select()
+                .from(projectTable)
+                .where(eq(projectTable.id, projectId)),
+        );
+        const scope = {
+            db,
+            userId,
+            displayLanguage: "en",
+            target: {
+                kind: "project",
+                projectManagementSlugId: project.managementSlugId,
+            },
+        } satisfies Parameters<typeof readWorkspaceDeletion>[0];
+        const review = await readWorkspaceDeletion(scope);
+        if (review.kind !== "project")
+            throw new Error("Expected an empty project");
+        return (database = db) =>
+            confirmWorkspaceDeletion({
+                ...scope,
+                db: database,
+                reviewToken: review.reviewToken,
+                discard: async () => {
+                    throw new Error("Unexpected draft discard");
+                },
+            });
+    }
+
+    async function removeEmptyProject(userId = OWNER) {
+        await removeActivity();
+        const confirm = await reviewProject(userId);
+        await confirm();
+    }
+
+    async function reviewOrganization() {
+        const organization = first(
+            await db
+                .select()
+                .from(organizationTable)
+                .where(eq(organizationTable.id, organizationId)),
+        );
+        const deletion = createOrganizationDeletion({
+            db,
+            signingKey: "01".repeat(32),
+        });
+        const scope = {
+            userId: OWNER,
+            organizationSlugId: organization.slugId,
+        };
+        const review = await deletion.review(scope);
+        if (review.kind !== "ready")
+            throw new Error("Expected no owned project");
+        return () =>
+            deletion.confirm({ ...scope, reviewProof: review.reviewProof });
+    }
+
+    // Exercise the database's last-owner constraint independently of the
+    // stricter API rule that refuses even co-owned projects.
+    function retireOwner(id: number) {
+        return db
+            .update(organizationTable)
+            .set({ deletedAt: NOW })
+            .where(eq(organizationTable.id, id));
+    }
+
     async function activeOwners(): Promise<number[]> {
         const owners = await db
             .select({ id: organizationTable.id })
@@ -270,8 +343,11 @@ describe("project and organization deletion", () => {
         return owners.map((owner) => owner.id);
     }
 
-    function projectRequest(ownerOrganizationSlugs: string[]) {
+    async function projectRequest(ownerOrganizationSlugs: string[]) {
+        const { project } = await getProjectDetails({ db, userId: OWNER, projectSlug: "test-project" });
+        if (!project) throw new Error("Missing project");
         return Dto.updateProjectRequest.parse({
+            expectedRevision: project.editRevision,
             currentProjectSlug: "test-project",
             projectSlug: "test-project",
             projectTitle: "Test",
@@ -279,27 +355,7 @@ describe("project and organization deletion", () => {
         });
     }
 
-    async function waitForBlockedQueries(minimumCount: number): Promise<void> {
-        await expect
-            .poll(
-                async () => {
-                    const result = await db
-                        .select({ count: count() })
-                        .from(pgStatActivity)
-                        .where(
-                            and(
-                                eq(pgStatActivity.databaseName, "agora_test"),
-                                eq(pgStatActivity.waitEventType, "Lock"),
-                            ),
-                        );
-                    return first(result).count;
-                },
-                { timeout: 5_000 },
-            )
-            .toBeGreaterThanOrEqual(minimumCount);
-    }
-
-    it("hides a deleted project's conversations and documents while retaining its owned history", async () => {
+    it("hides an empty project's documents while retaining its owned history", async () => {
         const document = first(
             await db
                 .insert(projectDocumentTable)
@@ -311,7 +367,7 @@ describe("project and organization deletion", () => {
                 })
                 .returning(),
         );
-        await deleteProject({ db, projectSlug: "test-project" });
+        await removeEmptyProject();
         const project = first(await db.select().from(projectTable));
         expect(project.deletedAt).not.toBeNull();
         expect(project.currentContentId).not.toBeNull();
@@ -348,20 +404,22 @@ describe("project and organization deletion", () => {
     });
 
     it("does not reset the deletion time on repeated deletion", async () => {
-        await deleteProject({ db, projectSlug: "test-project" });
+        await removeActivity();
+        const confirm = await reviewProject();
+        await confirm();
         const deletedAt = first(await db.select().from(projectTable)).deletedAt;
-        await expect(
-            deleteProject({ db, projectSlug: "test-project" }),
-        ).rejects.toThrow("Project not found");
+        await expect(confirm()).rejects.toMatchObject({ statusCode: 409 });
         expect(first(await db.select().from(projectTable)).deletedAt).toEqual(
             deletedAt,
         );
     });
 
-    it("rolls back the parent and child visibility changes together", async () => {
+    it("rolls back the project deletion without restoring a retired child", async () => {
+        await removeActivity();
+        const confirm = await reviewProject();
         await expect(
             db.transaction(async (tx) => {
-                await deleteProject({ db: tx, projectSlug: "test-project" });
+                await confirm(tx);
                 throw new Error("Roll back deletion");
             }),
         ).rejects.toThrow("Roll back deletion");
@@ -370,18 +428,15 @@ describe("project and organization deletion", () => {
         ).toBeNull();
         expect(
             first(await db.select().from(conversationTable)).currentContentId,
-        ).not.toBeNull();
+        ).toBeNull();
     });
 
     it("does not alter an already deleted conversation's timestamp during parent deletion", async () => {
-        await db
-            .update(conversationTable)
-            .set({ currentContentId: null, updatedAt: NOW })
-            .where(eq(conversationTable.id, conversationId));
-        await deleteProject({ db, projectSlug: "test-project" });
-        expect(
-            first(await db.select().from(conversationTable)).updatedAt,
-        ).toEqual(NOW);
+        await removeEmptyProject();
+        expect(first(await db.select().from(conversationTable))).toMatchObject({
+            deletedAt: NOW,
+            updatedAt: NOW,
+        });
     });
 
     it("provisions a new default without restoring the deleted project's conversations or content", async () => {
@@ -389,7 +444,7 @@ describe("project and organization deletion", () => {
             .update(projectTable)
             .set({ autoProvisionedForOrganizationId: organizationId });
         const original = first(await db.select().from(projectTable));
-        await deleteProject({ db, projectSlug: "test-project" });
+        await removeEmptyProject();
         const replacement = await getOrCreateDefaultProjectForOrganization({
             db,
             organizationId,
@@ -414,7 +469,9 @@ describe("project and organization deletion", () => {
         ).resolves.toHaveLength(2);
     });
 
-    it("waits for an authorized creation and hides its committed child before deletion returns", async () => {
+    it("waits for an authorized creation and refuses to cascade into the committed child", async () => {
+        await removeActivity();
+        const confirm = await reviewProject();
         const locked = createBarrier();
         const release = createBarrier();
         const creation = db.transaction(async (tx) => {
@@ -458,9 +515,11 @@ describe("project and organization deletion", () => {
                 .where(eq(conversationTable.id, conversation.id));
         });
         await locked.promise;
-        const deletion = deleteProject({ db, projectSlug: "test-project" });
+        const deletion = expect(confirm()).rejects.toMatchObject({
+            statusCode: 409,
+        });
         try {
-            await waitForBlockedQueries(1);
+            await waitForBlockedQueries({ db, databaseName });
         } finally {
             release.resolve();
         }
@@ -468,16 +527,18 @@ describe("project and organization deletion", () => {
         const conversations = await db.select().from(conversationTable);
         expect(conversations).toHaveLength(2);
         expect(
-            conversations.every(
-                (conversation) => conversation.currentContentId === null,
-            ),
-        ).toBe(true);
+            conversations.find((row) => row.slugId === "conv5678")
+                ?.currentContentId,
+        ).toBeTypeOf("number");
+        expect(
+            first(await db.select().from(projectTable)).deletedAt,
+        ).toBeNull();
     });
 
     it("rejects organization deletion with a solely owned project atomically", async () => {
-        await expect(
-            deleteOrganization({ db, organizationName: "first-org" }),
-        ).rejects.toSatisfy(hasOwnerConstraint);
+        await expect(retireOwner(organizationId)).rejects.toSatisfy(
+            hasOwnerConstraint,
+        );
         expect(
             first(
                 await db
@@ -493,9 +554,41 @@ describe("project and organization deletion", () => {
         await db
             .update(projectTable)
             .set({ autoProvisionedForOrganizationId: organizationId });
-        await expect(
-            deleteOrganization({ db, organizationName: "first-org" }),
-        ).rejects.toSatisfy(hasOwnerConstraint);
+        await expect(retireOwner(organizationId)).rejects.toSatisfy(
+            hasOwnerConstraint,
+        );
+    });
+
+    it("blocks Svelte deletion when the organization becomes a co-owner after review", async () => {
+        const organization = first(
+            await db
+                .select({ slugId: organizationTable.slugId })
+                .from(organizationTable)
+                .where(eq(organizationTable.id, otherOrganizationId)),
+        );
+        const deletion = createOrganizationDeletion({
+            db,
+            signingKey: "01".repeat(32),
+        });
+        const scope = {
+            userId: OTHER_OWNER,
+            organizationSlugId: organization.slugId,
+        };
+        const review = await deletion.review(scope);
+        if (review.kind !== "ready")
+            throw new Error("Expected an eligible organization");
+        await addCoOwner();
+        const confirmation = { ...scope, reviewProof: review.reviewProof };
+        await expect(deletion.confirm(confirmation)).resolves.toEqual({
+            kind: "blocked",
+            projectCount: 1,
+        });
+        await expect(deletion.outcome(confirmation)).resolves.toEqual({
+            kind: "unconfirmed",
+        });
+        expect(
+            (await activeOwners()).sort((left, right) => left - right),
+        ).toEqual([organizationId, otherOrganizationId]);
     });
 
     it.each(["deleted organization", "removed ownership"])(
@@ -517,14 +610,23 @@ describe("project and organization deletion", () => {
                             otherOrganizationId,
                         ),
                     );
-            await expect(
-                deleteOrganization({ db, organizationName: "first-org" }),
-            ).rejects.toSatisfy(hasOwnerConstraint);
+            await expect(retireOwner(organizationId)).rejects.toSatisfy(
+                hasOwnerConstraint,
+            );
         },
     );
 
-    it("preserves co-owned projects and surviving access while removing organization relationships", async () => {
+    it("preserves a transferred project and surviving access while removing organization relationships", async () => {
         await addCoOwner();
+        await db
+            .update(projectOrganizationOwnershipTable)
+            .set({ deletedAt: NOW })
+            .where(
+                eq(
+                    projectOrganizationOwnershipTable.organizationId,
+                    organizationId,
+                ),
+            );
         await db.insert(projectOrganizationAttributionTable).values({
             projectId,
             organizationId,
@@ -537,7 +639,8 @@ describe("project and organization deletion", () => {
             firstName: "Contact",
             email: "contact@example.com",
         });
-        await deleteOrganization({ db, organizationName: "first-org" });
+        const confirm = await reviewOrganization();
+        await expect(confirm()).resolves.toEqual({ kind: "deleted" });
         expect(
             first(await db.select().from(projectTable)).deletedAt,
         ).toBeNull();
@@ -571,8 +674,13 @@ describe("project and organization deletion", () => {
     });
 
     it("allows deleting an organization once its remaining projects have been deleted", async () => {
-        await deleteProject({ db, projectSlug: "test-project" });
-        await deleteOrganization({ db, organizationName: "first-org" });
+        await removeEmptyProject();
+        const confirm = await reviewOrganization();
+        await expect(confirm()).resolves.toEqual({ kind: "deleted" });
+        expect(
+            first(await db.select().from(projectOrganizationOwnershipTable))
+                .deletedAt,
+        ).toBeNull();
         expect(
             first(
                 await db
@@ -583,14 +691,70 @@ describe("project and organization deletion", () => {
         ).not.toBeNull();
     });
 
+    it("rejects unversioned edits and stale edits that would silently remove a new co-owner", async () => {
+        const data = await projectRequest(["first-org"]);
+        const edit = { db, userId: OWNER, googleCloudCredentials: undefined };
+        const conflict = { success: false, reason: "project_conflict" };
+        expect(await updateProject({
+            ...edit,
+            data: { ...data, expectedRevision: undefined },
+        })).toEqual(conflict);
+        await addCoOwner();
+        expect(await updateProject({ ...edit, data })).toEqual(conflict);
+        expect(new Set(await activeOwners())).toEqual(new Set([organizationId, otherOrganizationId]));
+    });
+
+    it("keeps hidden text and artwork when a language returns, but allows removing visible variants", async () => {
+        const french = {
+            languageCode: "fr",
+            projectTitle: "Consultation",
+            bannerPath: "https://example.org/fr.png",
+            bannerIsFullPath: true,
+        } satisfies NonNullable<UpdateProjectRequest["contentLocalizations"]>[number];
+        const save = async ({
+            targetLanguageCodes,
+            contentLocalizations,
+        }: {
+            targetLanguageCodes: "fr"[];
+            contentLocalizations: (typeof french)[];
+        }) => {
+            const result = await updateProject({
+                db,
+                userId: OWNER,
+                googleCloudCredentials: undefined,
+                data: {
+                    ...(await projectRequest(["first-org"])),
+                    languageSettings: {
+                        targetLanguageCodes,
+                        dynamicTranslationEnabled: true,
+                    },
+                    contentLocalizations,
+                },
+            });
+            expect(result.success).toBe(true);
+            const { project } = await getProjectDetails({
+                db,
+                userId: OWNER,
+                projectSlug: "test-project",
+            });
+            return project?.contentLocalizations;
+        };
+        await save({ targetLanguageCodes: ["fr"], contentLocalizations: [french] });
+        expect(await save({ targetLanguageCodes: [], contentLocalizations: [] })).toEqual([]);
+        expect(await save({ targetLanguageCodes: ["fr"], contentLocalizations: [] })).toEqual([french]);
+        expect(await save({ targetLanguageCodes: ["fr"], contentLocalizations: [] })).toEqual([]);
+    });
+
     it("allows transfer through the project update service before organization deletion", async () => {
         const result = await updateProject({
             db,
-            data: projectRequest(["second-org"]),
+            userId: OWNER,
+            data: await projectRequest(["second-org"]),
             googleCloudCredentials: undefined,
         });
         expect(result.success).toBe(true);
-        await deleteOrganization({ db, organizationName: "first-org" });
+        const confirm = await reviewOrganization();
+        await expect(confirm()).resolves.toEqual({ kind: "deleted" });
         expect(await activeOwners()).toEqual([otherOrganizationId]);
     });
 
@@ -601,7 +765,8 @@ describe("project and organization deletion", () => {
             .where(eq(organizationTable.id, otherOrganizationId));
         const update = await updateProject({
             db,
-            data: projectRequest(["second-org"]),
+            userId: OWNER,
+            data: await projectRequest(["second-org"]),
             googleCloudCredentials: undefined,
         });
         expect(update).toMatchObject({
@@ -625,11 +790,13 @@ describe("project and organization deletion", () => {
     });
 
     it("does not let project updates mutate a deleted project", async () => {
-        await deleteProject({ db, projectSlug: "test-project" });
+        const data = await projectRequest(["second-org"]);
+        await removeEmptyProject();
         await expect(
             updateProject({
                 db,
-                data: projectRequest(["second-org"]),
+                userId: OWNER,
+                data,
                 googleCloudCredentials: undefined,
             }),
         ).resolves.toEqual({ success: false, reason: "project_not_found" });
@@ -643,7 +810,17 @@ describe("project and organization deletion", () => {
             ),
         ).resolves.toBe(true);
         await addCoOwner();
-        await deleteOrganization({ db, organizationName: "first-org" });
+        await db
+            .update(projectOrganizationOwnershipTable)
+            .set({ deletedAt: NOW })
+            .where(
+                eq(
+                    projectOrganizationOwnershipTable.organizationId,
+                    organizationId,
+                ),
+            );
+        const confirm = await reviewOrganization();
+        await expect(confirm()).resolves.toEqual({ kind: "deleted" });
         await expect(
             db.transaction((tx) =>
                 lockConversationCreateTarget({ db: tx, userId: OWNER, target }),
@@ -662,7 +839,7 @@ describe("project and organization deletion", () => {
                 }),
             ),
         ).resolves.toBe(true);
-        await deleteProject({ db, projectSlug: "test-project" });
+        await removeEmptyProject(OTHER_OWNER);
         await expect(
             db.transaction((tx) =>
                 lockConversationCreateTarget({
@@ -703,7 +880,7 @@ describe("project and organization deletion", () => {
         );
         const results = Promise.allSettled([lifecycle, creation]);
         try {
-            await waitForBlockedQueries(1);
+            await waitForBlockedQueries({ db, databaseName });
         } finally {
             probe.resolve();
         }
@@ -750,7 +927,7 @@ describe("project and organization deletion", () => {
         });
         const completion = Promise.all([firstCreation, secondCreation]);
         try {
-            await waitForBlockedQueries(1);
+            await waitForBlockedQueries({ db, databaseName });
         } finally {
             release.resolve();
         }
@@ -889,13 +1066,14 @@ describe("project and organization deletion", () => {
         const changes = Promise.allSettled([
             updateProject({
                 db,
-                data: projectRequest(["first-org"]),
+                userId: OWNER,
+                data: await projectRequest(["first-org"]),
                 googleCloudCredentials: undefined,
             }),
-            deleteOrganization({ db, organizationName: "first-org" }),
+            retireOwner(organizationId),
         ]);
         try {
-            await waitForBlockedQueries(2);
+            await waitForBlockedQueries({ db, databaseName, minimumCount: 2 });
         } finally {
             release.resolve();
         }
@@ -921,11 +1099,11 @@ describe("project and organization deletion", () => {
         });
         await locked.promise;
         const deletions = Promise.allSettled([
-            deleteOrganization({ db, organizationName: "first-org" }),
-            deleteOrganization({ db, organizationName: "second-org" }),
+            retireOwner(organizationId),
+            retireOwner(otherOrganizationId),
         ]);
         try {
-            await waitForBlockedQueries(2);
+            await waitForBlockedQueries({ db, databaseName, minimumCount: 2 });
         } finally {
             release.resolve();
         }
@@ -938,7 +1116,8 @@ describe("project and organization deletion", () => {
     });
 
     it("serializes new default-project ownership against organization deletion", async () => {
-        await deleteProject({ db, projectSlug: "test-project" });
+        await removeEmptyProject();
+        const confirm = await reviewOrganization();
         await db
             .update(projectOrganizationOwnershipTable)
             .set({ deletedAt: NOW });
@@ -958,13 +1137,10 @@ describe("project and organization deletion", () => {
             db,
             organizationId,
         });
-        await waitForBlockedQueries(1);
-        const changes = Promise.allSettled([
-            provisioning,
-            deleteOrganization({ db, organizationName: "first-org" }),
-        ]);
+        await waitForBlockedQueries({ db, databaseName });
+        const changes = Promise.allSettled([provisioning, confirm()]);
         try {
-            await waitForBlockedQueries(2);
+            await waitForBlockedQueries({ db, databaseName, minimumCount: 2 });
         } finally {
             release.resolve();
         }
@@ -972,8 +1148,8 @@ describe("project and organization deletion", () => {
         const results = await changes;
         expect(results.at(0)?.status).toBe("fulfilled");
         expect(results.at(1)).toMatchObject({
-            status: "rejected",
-            reason: { statusCode: 409 },
+            status: "fulfilled",
+            value: { kind: "blocked", projectCount: 1 },
         });
         const organization = first(
             await db
@@ -1043,7 +1219,7 @@ describe("project and organization deletion", () => {
         });
         const results = Promise.allSettled([transfer, provisioning]);
         try {
-            await waitForBlockedQueries(1);
+            await waitForBlockedQueries({ db, databaseName });
         } finally {
             release.resolve();
         }
@@ -1079,7 +1255,6 @@ describe("project and organization deletion", () => {
         const before = await getAdminNoProjectEmailUpdates({
             db,
             organizationSlug: "first-org",
-            now: NOW,
         });
         expect(before).toMatchObject({
             success: true,
@@ -1097,7 +1272,6 @@ describe("project and organization deletion", () => {
         const after = await getAdminNoProjectEmailUpdates({
             db,
             organizationSlug: "first-org",
-            now: NOW,
         });
         expect(after).toMatchObject({
             success: true,

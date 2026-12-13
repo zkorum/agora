@@ -1,7 +1,7 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import type { PostgresTransaction } from "./db.js";
+import type { PostgresTransaction } from "./dbTypes.js";
 import { scheduleQvStatsRefresh } from "./qvStatsRefresh.js";
 import {
     conversationParticipantTable,
@@ -16,7 +16,7 @@ import {
 const MERGE_RESPONSE_BATCH_SIZE = 100;
 const ALLOCATION_INSERT_BATCH_SIZE = 1000;
 
-/** Account/conversation locks are held by the account lifecycle caller. Recovery does not resurrect retired responses. */
+/** Account/conversation locks are held by the account lifecycle caller. */
 export async function setQvAccountHidden({
     db,
     userId,
@@ -24,7 +24,7 @@ export async function setQvAccountHidden({
 }: {
     db: PostgresTransaction;
     userId: string;
-    hiddenAt: Date | null;
+    hiddenAt: Date;
 }): Promise<number[]> {
     const participants = db
         .select({ id: conversationParticipantTable.id })
@@ -184,11 +184,10 @@ export async function mergeQvResponses({
     guestUserId: string;
     verifiedUserId: string;
     now: Date;
-}): Promise<void> {
+}): Promise<number[]> {
     const sources = await db
         .select({
             response: qvResponseTable,
-            isClosed: conversationTable.isClosed,
         })
         .from(qvResponseTable)
         .innerJoin(
@@ -206,19 +205,15 @@ export async function mergeQvResponses({
             ),
         )
         .orderBy(qvResponseTable.conversationId);
-    // Closed input is sealed; merge never changes its numerical set or pointers.
-    const openSources = sources
-        .filter((source) => !source.isClosed)
-        .map(({ response }) => response);
+    // Working ballots survive a reopen. Closing calculations own independent
+    // immutable inputs, so changing working ownership never edits a capture.
+    const working = sources.map(({ response }) => response);
     for (
         let offset = 0;
-        offset < openSources.length;
+        offset < working.length;
         offset += MERGE_RESPONSE_BATCH_SIZE
     ) {
-        const batch = openSources.slice(
-            offset,
-            offset + MERGE_RESPONSE_BATCH_SIZE,
-        );
+        const batch = working.slice(offset, offset + MERGE_RESPONSE_BATCH_SIZE);
         await copyQvResponseBatch({ db, sources: batch, verifiedUserId });
         await retireResponses({
             db,
@@ -226,12 +221,12 @@ export async function mergeQvResponses({
             now,
         });
     }
-    // Closed source pointers are untouched, but the guest's eligibility can still
-    // change in the surrounding merge. Live counts never represent frozen evidence.
+    const conversationIds = working.map((row) => row.conversationId);
     await scheduleQvStatsRefresh({
         db,
-        conversationIds: sources.map(({ response }) => response.conversationId),
+        conversationIds,
     });
+    return conversationIds;
 }
 
 /** Caller holds both accounts and the source conversation scope. Bound every

@@ -12,15 +12,22 @@
 
   let {
     url,
+    title,
     open,
     variant,
     onclose,
+    onqr,
+    onembed,
   }: {
     url: string | undefined;
+    title?: string;
     open: boolean;
-    variant: "participant" | "workspace" | "project-card";
     onclose: () => void;
-  } = $props();
+  } & (
+    | { variant: "participant"; onqr: () => void; onembed?: () => void }
+    | { variant: "workspace"; onqr: () => void; onembed?: never }
+    | { variant: "card" | "qr"; onqr?: never; onembed?: never }
+  ) = $props();
   const nativeData = $derived.by(() => {
     if (!browser || !url || typeof navigator.share !== "function")
       return undefined;
@@ -35,10 +42,21 @@
     open ? "ready" : "closed",
   );
   let manualLabel = $state.raw<HTMLElement | null>(null);
-  let qrOpen = $state(false);
+  let afterClose: (() => void) | undefined;
   onDestroy(() => {
     actionState = "closed";
+    // The trigger regains focus before the menu finishes sliding away.
+    // Wait for its content to unmount so two surfaces never overlap.
+    if (!open) afterClose?.();
   });
+
+  function handoff(show: () => void) {
+    return () => {
+      if (!open || !url) return;
+      afterClose = show;
+      onclose();
+    };
+  }
 
   async function copy() {
     if (!open || !url) return;
@@ -59,18 +77,16 @@
       id: "clipboard-copy",
       message: m.participant_share_copied(),
     });
-    if (!qrOpen) onclose();
+    if (variant !== "qr") onclose();
   }
   async function share() {
     if (!open || !nativeData) return;
     const request = Symbol();
     actionState = request;
     try {
-      // The routed page sets its title from the record on screen, including
-      // forwarded previews. Don't look up a same-slug workspace record.
       await navigator.share({
         ...nativeData,
-        title: document.title || m.brand_name(),
+        title: title ?? (document.title || m.brand_name()),
       });
     } catch (error) {
       if (actionState !== request) return;
@@ -86,37 +102,40 @@
     const svg = await QRCode.toString(link, { type: "svg", margin: 4 });
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
-  function showQr(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
-    if (!open || !url) return;
-    // Safari doesn't focus tapped buttons. Give the dialog a return target.
-    event.currentTarget.focus({ preventScroll: true });
-    setQrOpen(true);
-  }
-  function setQrOpen(open: boolean) {
-    actionState = "ready";
-    qrOpen = open;
+  function setQrOpen(next: boolean) {
+    if (!next) onclose();
   }
   const actions = $derived([
     {
       id: "copy",
       icon: "icon-[lucide--copy]",
       label:
-        variant === "project-card"
+        variant === "card"
           ? m.project_conversation_actions_copy()
           : m.project_workspace_copy_link(),
       run: copy,
     },
-    ...(variant !== "project-card"
+    ...(onqr
       ? [
           {
             id: "qr",
             icon: "icon-[lucide--qr-code]",
             label: m.project_workspace_show_qr_code(),
-            run: showQr,
+            run: handoff(onqr),
           },
         ]
       : []),
-    ...(variant !== "project-card" && (nativeData || !url)
+    ...(onembed
+      ? [
+          {
+            id: "embed",
+            icon: "icon-[lucide--code-xml]",
+            label: m.embed_activity(),
+            run: handoff(onembed),
+          },
+        ]
+      : []),
+    ...(variant !== "card" && (nativeData || !url)
       ? [
           {
             id: "native",
@@ -146,54 +165,52 @@
   {/if}
 {/snippet}
 
-{#each actions as action (action.id)}
-  <Button
-    variant="quiet"
-    size="control"
-    class={[
-      "w-full justify-start gap-3 text-start whitespace-normal",
-      variant === "project-card"
-        ? "min-h-11 px-3"
-        : variant === "workspace"
-          ? "min-h-[34px] px-1 py-0.5"
-          : "min-h-12 px-2",
-      !url && "disabled:text-ink-light disabled:opacity-100",
-    ]}
-    disabled={!url}
-    aria-haspopup={action.id === "qr" ? "dialog" : undefined}
-    aria-expanded={action.id === "qr" ? qrOpen : undefined}
-    onclick={action.run}
-  >
-    <span
+{#if variant !== "qr"}
+  {#each actions as action (action.id)}
+    <Button
+      variant="quiet"
+      size="control"
       class={[
-        "grid flex-none place-items-center",
-        variant !== "project-card" && "size-7",
+        "w-full justify-start gap-3 text-start whitespace-normal",
         variant === "workspace"
-          ? "rounded-md bg-sky-lightest"
-          : "text-ink-light",
+          ? "min-h-[34px] px-1 py-0.5"
+          : variant === "card"
+            ? "min-h-11 px-3"
+            : "min-h-12 px-2",
+        !url && "disabled:text-ink-light disabled:opacity-100",
       ]}
-      aria-hidden="true"
-      ><span
-        class={[action.icon, variant === "project-card" ? "size-4" : "size-5"]}
-      ></span></span
+      disabled={!url}
+      aria-haspopup={action.id === "qr" || action.id === "embed"
+        ? "dialog"
+        : undefined}
+      onclick={action.run}
     >
-    <span class={[variant === "participant" && "text-ink-base"]}
-      >{action.label}</span
-    >
-  </Button>
-{/each}
-{#if !qrOpen}
+      <span
+        class={[
+          "grid flex-none place-items-center",
+          variant === "card" ? "size-4" : "size-7",
+          variant === "workspace"
+            ? "rounded-md bg-sky-lightest"
+            : "text-ink-light",
+        ]}
+        aria-hidden="true"
+        ><span class={[action.icon, variant === "card" ? "size-4" : "size-5"]}
+        ></span></span
+      >
+      <span class={[variant === "participant" && "text-ink-base"]}
+        >{action.label}</span
+      >
+    </Button>
+  {/each}
   {@render manualCopy()}
-{/if}
-{#if actionState === "failed"}
-  <p role="alert" class="p-2 text-sm text-red-darkest"
-    >{m.participant_share_failed()}</p
-  >
-{/if}
-
-{#if variant !== "project-card"}
+  {#if actionState === "failed"}
+    <p role="alert" class="p-2 text-sm text-red-darkest"
+      >{m.participant_share_failed()}</p
+    >
+  {/if}
+{:else}
   <Dialog
-    bind:open={() => qrOpen, setQrOpen}
+    bind:open={() => open, setQrOpen}
     variant="help"
     title={m.participant_share_qr_title()}
     description={m.participant_share_qr_description()}
@@ -216,7 +233,7 @@
           shadow-sm
         "
       >
-        {#if qrOpen && url}
+        {#if open && url}
           {#await encodeQr(url)}
             <span role="status" aria-label={m.selector_loading()}
               ><Spinner /></span

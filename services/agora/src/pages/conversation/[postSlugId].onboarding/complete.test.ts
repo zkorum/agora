@@ -22,10 +22,11 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn<
     ReturnType<typeof useSaveOnboardingPreference>["savePreference"]
   >(),
+  check:
+    vi.fn<ReturnType<typeof useSaveOnboardingPreference>["checkPreference"]>(),
   replace: vi.fn<() => Promise<void>>(),
   exit: vi.fn(),
   notify: vi.fn(),
-  skip: vi.fn(),
   refetch: vi.fn(),
   removeSummaries: vi.fn(),
 }));
@@ -59,11 +60,6 @@ vi.mock("src/composables/conversation/useConversationOnboardingRoute", () => ({
 vi.mock("src/composables/conversation/useConversationOnboardingExit", () => ({
   useConversationOnboardingExit: () => ({ exitToConversation: mocks.exit }),
 }));
-vi.mock("src/stores/conversationOnboarding", () => ({
-  useConversationOnboardingStore: () => ({
-    markEmailUpdateConsentSkipped: mocks.skip,
-  }),
-}));
 vi.mock("src/utils/api/participation/useParticipationStatusQuery", () => ({
   useParticipationStatusQuery: () => ({
     participationStatus: snapshot,
@@ -71,7 +67,10 @@ vi.mock("src/utils/api/participation/useParticipationStatusQuery", () => ({
   }),
 }));
 vi.mock("src/utils/api/participation/useSaveOnboardingPreference", () => ({
-  useSaveOnboardingPreference: () => ({ savePreference: mocks.save }),
+  useSaveOnboardingPreference: () => ({
+    savePreference: mocks.save,
+    checkPreference: mocks.check,
+  }),
 }));
 vi.mock(
   "src/utils/api/conversationUpdates/useConversationEmailUpdateQueries",
@@ -114,13 +113,8 @@ vi.mock(
         showConversationUpdatesPreference: Boolean,
         scopeKind: { type: String, required: true },
         isSaving: Boolean,
-        continueWithoutSavingLabel: { type: String, default: undefined },
       },
-      emits: [
-        "continue",
-        "continueWithoutSaving",
-        "update:conversationUpdatesChecked",
-      ],
+      emits: ["continue", "update:conversationUpdatesChecked"],
       setup(props, { emit }) {
         return () =>
           h(
@@ -150,13 +144,6 @@ vi.mock(
                 },
                 "Toggle"
               ),
-              props.continueWithoutSavingLabel === undefined
-                ? undefined
-                : h(
-                    "button",
-                    { onClick: () => emit("continueWithoutSaving") },
-                    "Skip"
-                  ),
             ]
           );
       },
@@ -186,6 +173,7 @@ beforeEach(() => {
   route.fullPath = "/conversation/example/onboarding/complete";
   snapshot.value = projectStatus;
   mocks.save.mockResolvedValue(successResponse());
+  mocks.refetch.mockResolvedValue({ isError: false });
   mocks.replace.mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -308,12 +296,12 @@ describe("backend-owned email preference step", () => {
     );
   });
 
-  it("does not submit or mark consent skipped when dismissed", async () => {
+  it("does not submit or advance when dismissed", async () => {
     const { click } = mountComplete();
     await click("Close");
     expect(mocks.exit).toHaveBeenCalledOnce();
     expect(mocks.save).not.toHaveBeenCalled();
-    expect(mocks.skip).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 
   it("prevents duplicate saves and dismissal while saving", async () => {
@@ -330,12 +318,13 @@ describe("backend-owned email preference step", () => {
     await vi.waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
   });
 
-  it("keeps a refused write retryable and permits explicit skipping", async () => {
+  it("keeps a refused opt-out retryable without advancing", async () => {
     mocks.save.mockResolvedValue({
       success: false,
       reason: "feature_not_available",
     });
-    const { click } = mountComplete();
+    const { click, target } = mountComplete();
+    await click("Toggle");
     await click("Continue");
     await vi.waitFor(() =>
       expect(mocks.notify).toHaveBeenCalledExactlyOnceWith({
@@ -344,18 +333,50 @@ describe("backend-owned email preference step", () => {
       })
     );
     expect(mocks.replace).not.toHaveBeenCalled();
-    await click("Skip");
-    expect(mocks.skip).toHaveBeenCalledOnce();
+    expect(target.querySelector("section")?.dataset.checked).toBe("false");
+    expect(mocks.save).toHaveBeenCalledOnce();
+  });
+
+  it("returns to the common resolver after confirming a lost reply", async () => {
+    mocks.save.mockResolvedValue("confirmed");
+    const { click } = mountComplete();
+    await click("Continue");
     await vi.waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
     expect(mocks.save).toHaveBeenCalledOnce();
   });
 
-  it("reports a real request failure once", async () => {
-    mocks.save.mockRejectedValue(new Error("network failure"));
+  it("checks an uncertain opt-out again without resubmitting it", async () => {
+    mocks.save.mockResolvedValue("unconfirmed");
+    mocks.check.mockResolvedValue("confirmed");
+    const { click } = mountComplete();
+    await click("Toggle");
+    await click("Continue");
+    expect(mocks.replace).not.toHaveBeenCalled();
+    await click("Retry");
+    expect(mocks.check).toHaveBeenCalledExactlyOnceWith({
+      operation: "set_project_preference",
+      projectSlug: "project",
+      conversationSlugId: "example",
+      enabled: false,
+    });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
+  });
+
+  it("rechecks admission when updates are disabled during the choice", async () => {
+    mocks.save.mockResolvedValue({
+      success: false,
+      reason: "feature_not_available",
+    });
+    mocks.refetch.mockImplementation(() => {
+      snapshot.value = { status: "ready" };
+      return Promise.resolve({ isError: false });
+    });
     const { click } = mountComplete();
     await click("Continue");
-    await vi.waitFor(() => expect(mocks.notify).toHaveBeenCalledOnce());
-    expect(mocks.replace).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mocks.replace).toHaveBeenCalledOnce());
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.notify).not.toHaveBeenCalled();
   });
 
   it("silently ignores an expected cancellation", async () => {
@@ -374,13 +395,15 @@ describe("backend-owned email preference step", () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
-  it("can retry a failed snapshot or explicitly skip the optional choice", async () => {
+  it("offers retry and dismissal when the snapshot is unavailable", async () => {
     snapshot.value = { status: "unavailable" };
-    const { click } = mountComplete();
+    const { click, target } = mountComplete();
+    expect(target.querySelector("section")).toBeNull();
     await click("Retry");
     expect(mocks.refetch).toHaveBeenCalledOnce();
-    await click("Skip");
-    expect(mocks.skip).toHaveBeenCalledOnce();
+    await click("Close");
+    expect(mocks.exit).toHaveBeenCalledOnce();
+    expect(mocks.replace).not.toHaveBeenCalled();
     expect(mocks.save).not.toHaveBeenCalled();
   });
 

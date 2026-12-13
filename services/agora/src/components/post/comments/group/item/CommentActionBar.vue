@@ -244,13 +244,7 @@ async function castPersonalVote({
       } else if (result.reason === "conversation_locked") {
         await participation.handleBlockedReason(result);
         if (participation.isCurrent()) showNotifyMessage(t("voteFailed"));
-      } else if (
-        result.reason === "account_required" ||
-        result.reason === "strong_verification_required" ||
-        result.reason === "email_verification_required" ||
-        result.reason === "survey_required" ||
-        result.reason === "survey_outdated"
-      ) {
+      } else if ("participationStatus" in result) {
         await participation.handleBlockedReason(result);
       } else {
         showNotifyMessage(t("voteFailed"));

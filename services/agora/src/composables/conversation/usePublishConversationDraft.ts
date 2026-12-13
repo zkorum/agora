@@ -26,22 +26,16 @@ import type { z } from "zod";
 
 interface PublishConversationDraftParams {
   conversationDraft: ConversationDraft;
-  surveyConfig: SurveyConfig | null;
   invalidSurveyMessage: string;
   defaultErrorMessage: string;
-  onInvalidSurvey?: () => void;
-  onSeedOpinionFailure?: (failure: SeedOpinionCreateFailure) => void;
-  beforeSuccessNavigation?: () => void;
+  onInvalidSurvey: () => void;
+  beforeSuccessNavigation: () => void;
 }
 
 type CreateConversationFailure = Extract<
   CreateNewConversationResponse,
   { success: false }
 >["failure"];
-export type SeedOpinionCreateFailure = Extract<
-  CreateConversationFailure,
-  { target: "seed_opinion" }
->;
 type ProjectCreateFailureReason = Extract<
   CreateConversationFailure,
   { target: "project" }
@@ -59,11 +53,14 @@ type BuildCreateConversationRequestResult =
 function buildBaseCreateConversationRequest({
   conversationDraft,
   postAsOrganizationSlug,
+  surveyConfig,
 }: {
   conversationDraft: ConversationDraft;
   postAsOrganizationSlug: string | undefined;
+  surveyConfig: SurveyConfig | null;
 }): z.input<typeof Dto.createNewConversationBaseRequest> {
   return {
+    surveyConfig,
     conversationTitle: conversationDraft.title,
     conversationBody:
       conversationDraft.content === "" ? undefined : conversationDraft.content,
@@ -85,17 +82,20 @@ function buildBaseCreateConversationRequest({
 
 function buildCreateConversationRequest({
   conversationDraft,
-  surveyConfig,
   postAsOrganizationSlug,
 }: {
   conversationDraft: ConversationDraft;
-  surveyConfig: SurveyConfig | null;
   postAsOrganizationSlug: string | undefined;
 }): BuildCreateConversationRequestResult {
   if (!isVueConversationType(conversationDraft)) return { success: false };
+  const survey = buildSurveyConfigForSave({
+    surveyConfig: conversationDraft.surveyConfig,
+  });
+  if (!survey.success) return { success: false };
   const baseCreateRequest = buildBaseCreateConversationRequest({
     conversationDraft,
     postAsOrganizationSlug,
+    surveyConfig: survey.surveyConfig,
   });
 
   if (conversationDraft.conversationType === "prioritizing") {
@@ -113,16 +113,6 @@ function buildCreateConversationRequest({
     };
   }
 
-  const normalizedSurveyConfigResult = buildSurveyConfigForSave({
-    surveyConfig,
-  });
-
-  if (!normalizedSurveyConfigResult.success) {
-    return {
-      success: false,
-    };
-  }
-
   return {
     success: true,
     request: Dto.createNewConversationRequest.parse({
@@ -133,7 +123,6 @@ function buildCreateConversationRequest({
         conversationDraft.participantStatements.enabled,
       aiLabelingEnabled: conversationDraft.aiLabelingEnabled,
       preferredOpinionGroupCount: conversationDraft.preferredOpinionGroupCount,
-      surveyConfig: normalizedSurveyConfigResult.surveyConfig,
     } satisfies z.input<typeof Dto.createNewConversationRequest>),
   };
 }
@@ -154,11 +143,9 @@ export function usePublishConversationDraft() {
 
   async function publishConversationDraft({
     conversationDraft,
-    surveyConfig,
     invalidSurveyMessage,
     defaultErrorMessage,
     onInvalidSurvey,
-    onSeedOpinionFailure,
     beforeSuccessNavigation,
   }: PublishConversationDraftParams): Promise<boolean> {
     try {
@@ -175,13 +162,12 @@ export function usePublishConversationDraft() {
 
       const createRequestResult = buildCreateConversationRequest({
         conversationDraft,
-        surveyConfig,
         postAsOrganizationSlug: publicationIdentity.organizationSlug,
       });
 
       if (!createRequestResult.success) {
         showNotifyMessage(invalidSurveyMessage);
-        onInvalidSurvey?.();
+        onInvalidSurvey();
         return false;
       }
 
@@ -198,14 +184,7 @@ export function usePublishConversationDraft() {
       if (!response.data.success) {
         const failure = response.data.failure;
         switch (failure.target) {
-          case "seed_opinion": {
-            if (onSeedOpinionFailure !== undefined) {
-              onSeedOpinionFailure(failure);
-            } else {
-              showNotifyMessage(defaultErrorMessage);
-            }
-            break;
-          }
+          case "seed_opinion":
           case "conversation_body": {
             showNotifyMessage(defaultErrorMessage);
             break;
@@ -231,7 +210,7 @@ export function usePublishConversationDraft() {
       invalidateFeedTab("new");
       navigationStore.setConversationCreationContext(true);
       newConversationDraftsStore.resetDraft();
-      beforeSuccessNavigation?.();
+      beforeSuccessNavigation();
 
       await router.replace({
         name: "/conversation/[postSlugId]/",

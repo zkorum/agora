@@ -600,20 +600,6 @@ declare module 'vue-router/auto-routes' {
       { projectSlug: ParamValue<false>, postSlugId: ParamValue<false> },
       | never
     >,
-    '/recover/': RouteRecordInfo<
-      '/recover/',
-      '/recover',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
-    '/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]': RouteRecordInfo<
-      '/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]',
-      '/reports/:reportType/:conversationSlugId/:opinionSlugId?',
-      { reportType: ParamValue<true>, conversationSlugId: ParamValue<true>, opinionSlugId?: ParamValueZeroOrOne<true> },
-      { reportType: ParamValue<false>, conversationSlugId: ParamValue<false>, opinionSlugId?: ParamValueZeroOrOne<false> },
-      | never
-    >,
     '/settings/': RouteRecordInfo<
       '/settings/',
       '/settings',
@@ -1277,18 +1263,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/project/[projectSlug]/conversation/[postSlugId]/report.vue': {
       routes:
         | '/project/[projectSlug]/conversation/[postSlugId]/report'
-      views:
-        | never
-    }
-    'src/pages/recover/index.vue': {
-      routes:
-        | '/recover/'
-      views:
-        | never
-    }
-    'src/pages/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]].vue': {
-      routes:
-        | '/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]'
       views:
         | never
     }

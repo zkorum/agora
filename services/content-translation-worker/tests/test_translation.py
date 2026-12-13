@@ -11,6 +11,7 @@ from content_translation_worker.translation import (
     ContentTranslationResult,
     GoogleTranslationConfig,
     GoogleTranslationService,
+    translate_plain_fields_for_claim_target,
     translate_text_for_claim_target,
     translate_texts,
 )
@@ -210,6 +211,46 @@ def test_translate_text_for_claim_target_stores_both_chinese_scripts() -> None:
             model=("projects/test-project/locations/global/models/general/translation-llm"),
         )
     ]
+
+
+def test_plain_fields_batch_by_hint_and_restore_both_scripts_in_source_order() -> None:
+    client = FakeTranslationClient()
+    fields = translate_plain_fields_for_claim_target(
+        translation_service=_service(client),
+        fields=[("Question", "en"), ("汉字", "zh-CN"), ("Oui", None), ("No", "en")],
+        target_language_code=DisplayLanguageCode.zh_hans,
+        check_active=lambda: None,
+    )
+
+    assert [(call.contents, call.source_language_code) for call in client.calls] == [
+        (["Question", "No"], "en"),
+        (["Oui"], None),
+    ]
+    assert all(call.target_language_code == "zh-TW" for call in client.calls)
+    assert [field[DisplayLanguageCode.zh_hant].translated_text for field in fields] == [
+        "translated:Question",
+        "漢字",
+        "translated:Oui",
+        "translated:No",
+    ]
+    assert fields[1][DisplayLanguageCode.zh_hans] == ContentTranslationResult("汉字", "zh-CN", None)
+
+
+def test_plain_fields_stop_on_lease_loss_between_provider_chunks() -> None:
+    client = FakeTranslationClient()
+
+    def check_active() -> None:
+        if client.calls:
+            raise RuntimeError("lease lost")
+
+    with pytest.raises(RuntimeError, match="lease lost"):
+        translate_plain_fields_for_claim_target(
+            translation_service=_service(client),
+            fields=[("a" * 15_000, None), ("b" * 15_000, None)],
+            target_language_code=DisplayLanguageCode.fr,
+            check_active=check_active,
+        )
+    assert [call.contents for call in client.calls] == [["a" * 15_000]]
 
 
 def test_large_document_preserves_all_text_blocks_spaces_and_literal_markup() -> None:

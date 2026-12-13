@@ -89,7 +89,6 @@ def test_export_ranks_use_participation_and_flags_use_raw_scores(postgres_db, tm
         analysis_snapshot_id=1,
         survey_aggregate_snapshot_id=None,
         result_id=1,
-        variants_enabled=True,
         outcome=m.AnalysisResultOutcomeEnum.success,
         report_participant_count=1000,
         participant_count=100,

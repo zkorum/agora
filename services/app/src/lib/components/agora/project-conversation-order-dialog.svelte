@@ -1,44 +1,80 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
 
+  import type { ConversationOrderSaveResult } from "#lib/api/project-conversation-order.js";
   import * as m from "#lib/paraglide/messages.js";
-  import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
-  import {
-    conversationOrderViolation,
-    type ProjectConversationOrder,
-  } from "$logic/agora/project-conversation-order.js";
+  import { conversationOrderViolation } from "$logic/agora/project-conversation-order.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
-  import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import Button from "$ui/shared/button.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import EditorDialog from "./editor-dialog.svelte";
   import { attachConversationOrderDrag } from "./project-conversation-order-drag.js";
-  import { projectConversationOrderRows } from "./project-conversation-order-presentation.js";
+  import {
+    type ConversationOrderSnapshot,
+    type ConversationOrderSource,
+    projectConversationOrderRows,
+  } from "./project-conversation-order-presentation.js";
   import ProjectConversationOrderRow from "./project-conversation-order-row.svelte";
 
   let {
-    projectSlug,
     dir,
     disabled,
-  }: { projectSlug: string; dir: "ltr" | "rtl"; disabled: boolean } = $props();
-  const { projects: workspace } = getWorkspaceProjects();
+    getCachedOrder,
+    loadOrder,
+    saveOrder,
+  }: {
+    dir: "ltr" | "rtl";
+    disabled: boolean;
+    getCachedOrder: () => ConversationOrderSnapshot | undefined;
+    loadOrder: () => Promise<ConversationOrderSnapshot | undefined>;
+    saveOrder: (input: {
+      expectedRevision: number;
+      ids: string[];
+    }) => Promise<ConversationOrderSaveResult>;
+  } = $props();
   let open = $state(false);
-  let busy = $state(false);
-  let conflict = $state(false);
+  // An opening read may finish after Cancel and a subsequent Reorder.
+  let opening = 0;
+  let operation = $state<"reading" | "saving">();
+  let refreshFailed = $state(false);
+  let review = $state<"conflict" | "uncertain">();
+  let latest = $state.raw<ConversationOrderSnapshot>();
+  let membershipChanged = $state(false);
   let error = $state("");
   let announcement = $state("");
-  let sourceList = $state.raw<readonly LinkedConversationSource[]>([]);
-  let original = $state.raw<ProjectConversationOrder>({ ids: [], revision: 0 });
+  let original = $state.raw<ConversationOrderSnapshot>();
   let ids = $state.raw<string[]>([]);
+  const base = $derived(latest ?? original);
+  const sourceList = $derived(base?.sources ?? []);
   const sources = $derived(new Map(sourceList.map((row) => [row.id, row])));
   const rows = $derived(projectConversationOrderRows({ ids, sources }));
-  const changed = $derived(ids.some((id, index) => id !== original.ids[index]));
+  const savedPositions = $derived(
+    new Map(latest?.sources.map(({ id }, index) => [id, index + 1])),
+  );
+  const changed = $derived(
+    base !== undefined && !sameOrder({ candidate: ids, snapshot: base }),
+  );
+  const needsRead = $derived(
+    refreshFailed || !original || (review !== undefined && !latest),
+  );
+  const busy = $derived(operation !== undefined);
+  const closeBlocked = $derived(
+    operation === "saving" || (operation === "reading" && review !== undefined),
+  );
+  const moveBlocked = $derived(
+    !original || closeBlocked || (review !== undefined && needsRead),
+  );
+  const violation = $derived(
+    constraintError({ candidate: ids, rows: sourceList }),
+  );
+  const saveBlocked = $derived(busy || needsRead || disabled || !!violation);
   let draggedId = $state<string>();
   let targetId = $state<string>();
   const dropBounds = $derived.by(() => {
     const id = draggedId;
     if (id === undefined) return undefined;
+    if (violation) return { first: 0, end: ids.length };
     // Moving one row in a valid order can cross only its own source or children.
     const parent = sources.get(id)?.linkedConversation?.sourceId;
     const firstChild = ids.findIndex(
@@ -54,20 +90,39 @@
     alive = false;
   });
 
-  function readOrder() {
-    original = workspace.getConversationOrder(projectSlug);
-    ids = original.ids;
-    sourceList = workspace.getLinkedConversationSources(projectSlug);
-    conflict = false;
+  function sameOrder({
+    candidate,
+    snapshot,
+  }: {
+    candidate: string[];
+    snapshot: ConversationOrderSnapshot;
+  }) {
+    return (
+      candidate.length === snapshot.sources.length &&
+      candidate.every((id, index) => id === snapshot.sources[index].id)
+    );
+  }
+
+  function setOrder(snapshot: ConversationOrderSnapshot | undefined) {
+    original = snapshot;
+    ids = snapshot?.sources.map(({ id }) => id) ?? [];
+    latest = undefined;
+    review = undefined;
+    membershipChanged = false;
+    refreshFailed = false;
     error = "";
     announcement = "";
   }
 
-  function start(event: MouseEvent) {
+  async function start(event: MouseEvent) {
+    if (open || disabled) return;
     if (event.currentTarget instanceof HTMLButtonElement)
       event.currentTarget.focus({ preventScroll: true });
-    readOrder();
+    opening++;
+    operation = undefined;
+    setOrder(getCachedOrder());
     open = true;
+    await refresh();
   }
 
   function constraintError({
@@ -75,7 +130,7 @@
     rows,
   }: {
     candidate: string[];
-    rows: readonly LinkedConversationSource[];
+    rows: readonly ConversationOrderSource[];
   }) {
     const violation = conversationOrderViolation({
       ids: candidate,
@@ -93,8 +148,7 @@
 
   function move({ id, index }: { id: string; index: number }): boolean {
     if (
-      busy ||
-      conflict ||
+      moveBlocked ||
       !ids.includes(id) ||
       !Number.isInteger(index) ||
       index < 0 ||
@@ -107,9 +161,13 @@
     }
     const next = ids.filter((value) => value !== id);
     next.splice(index, 0, id);
-    const violation = constraintError({ candidate: next, rows: sourceList });
-    error = violation ?? "";
-    if (violation) {
+    const nextViolation = constraintError({
+      candidate: next,
+      rows: sourceList,
+    });
+    error = "";
+    if (nextViolation && !violation) {
+      error = nextViolation;
       announcement = "";
       return false;
     }
@@ -124,7 +182,7 @@
   function attachDrag(list: HTMLOListElement) {
     return attachConversationOrderDrag({
       list,
-      enabled: () => !busy && !conflict,
+      enabled: () => !moveBlocked,
       highlight: (drag) => {
         draggedId = drag?.draggedId;
         targetId = drag?.targetId;
@@ -134,59 +192,122 @@
   }
 
   async function save() {
-    if (busy || disabled || conflict) return false;
-    if (!changed) return true;
-    busy = true;
+    if (saveBlocked || !base) return false;
+    if (!review && sameOrder({ candidate: ids, snapshot: base })) return true;
+    operation = "saving";
     error = "";
     try {
-      const result = await workspace.saveConversationOrder({
-        projectSlug,
+      const result = await saveOrder({
         ids,
-        expectedRevision: original.revision,
+        expectedRevision: base.revision,
       });
       if (!alive) return false;
       if (result === "saved") {
         showSuccessToast({
-          id: `project-order-${projectSlug}`,
+          id: "project-conversation-order",
           message: m.project_order_saved(),
         });
         return true;
-      } else if (result === "conflict") {
-        conflict = true;
-      } else if (result === "invalid") {
-        error =
-          constraintError({
-            candidate: ids,
-            rows: workspace.getLinkedConversationSources(projectSlug),
-          }) ?? "";
-        conflict = true;
+      } else if (result === "unavailable") {
+        setOrder(undefined);
+        open = false;
+      } else if (
+        result === "conflict" ||
+        result === "uncertain" ||
+        result === "invalid"
+      ) {
+        review = result === "uncertain" ? "uncertain" : "conflict";
+        // Retain every reviewed row if the next reconciliation read fails.
+        original = base;
+        latest = undefined;
+        return await readLatest();
       } else {
         error = m.project_order_save_failed();
       }
     } catch {
-      error = m.project_order_save_failed();
+      error = review
+        ? m.project_order_reload_failed()
+        : m.project_order_save_failed();
     } finally {
-      busy = false;
+      operation = undefined;
     }
     return false;
   }
 
-  async function reload() {
-    if (busy) return;
-    busy = true;
-    try {
-      if (!(await workspace.reloadConversationOrder(projectSlug))) {
-        error = m.project_order_reload_failed();
-        return;
+  async function readLatest() {
+    const requestOpening = opening;
+    const snapshot = await loadOrder();
+    if (!alive || !open || opening !== requestOpening) return false;
+    refreshFailed = false;
+    if (!snapshot) {
+      setOrder(undefined);
+      open = false;
+      return false;
+    }
+    // A cached order is editable while the opening read is in flight.
+    // Keep those moves and require review if their baseline has changed.
+    if (!review && changed && original) {
+      if (snapshot.revision === original.revision) {
+        original = snapshot;
+        return false;
       }
-      readOrder();
+      review = "conflict";
+    }
+    if (review === undefined) {
+      setOrder(snapshot);
+      return false;
+    }
+    if (review === "uncertain" && sameOrder({ candidate: ids, snapshot })) {
+      showSuccessToast({
+        id: "project-conversation-order",
+        message: m.project_order_confirmed(),
+      });
+      setOrder(snapshot);
+      return true;
+    }
+    // A cached move may have reported a constraint or position for a draft
+    // that has since been published. Only the new snapshot can describe it.
+    error = "";
+    announcement = "";
+    const previous = new Set(ids);
+    const current = new Set(snapshot.sources.map(({ id }) => id));
+    membershipChanged =
+      membershipChanged ||
+      ids.length !== current.size ||
+      ids.some((id) => !current.has(id));
+    ids = [
+      ...ids.filter((id) => current.has(id)),
+      ...snapshot.sources.map(({ id }) => id).filter((id) => !previous.has(id)),
+    ];
+    latest = snapshot;
+    return false;
+  }
+
+  async function refresh() {
+    if (busy) return;
+    const requestOpening = opening;
+    operation = "reading";
+    try {
+      error = "";
+      if (await readLatest()) open = false;
     } catch {
-      error = m.project_order_reload_failed();
+      if (alive && open && opening === requestOpening) {
+        refreshFailed = true;
+        error = m.project_order_reload_failed();
+      }
     } finally {
-      busy = false;
+      if (opening === requestOpening) operation = undefined;
     }
   }
+
+  function recheckPendingRead() {
+    if (open && needsRead && !busy && document.visibilityState === "visible")
+      void refresh();
+  }
 </script>
+
+<svelte:window ononline={recheckPendingRead} />
+<svelte:document onvisibilitychange={recheckPendingRead} />
 
 <Button
   variant="neutral"
@@ -207,8 +328,14 @@
 
 <EditorDialog
   dirty={changed}
-  saveOnExit={{ save, disabled: disabled || conflict }}
-  {busy}
+  saveOnExit={{
+    save: async () => {
+      const saved = await save();
+      return review ? undefined : saved;
+    },
+    disabled: saveBlocked || review !== undefined,
+  }}
+  busy={closeBlocked}
   title={m.project_order_title()}
   description={m.project_order_instructions()}
   closeLabel={m.workspace_dialog_close()}
@@ -216,13 +343,31 @@
   footerInset="action"
   bind:open
 >
+  {#if review}
+    <p role="alert" class="mb-3 text-sm text-ink-light">
+      {review === "uncertain"
+        ? m.project_order_unconfirmed()
+        : m.project_order_review()}
+    </p>
+  {/if}
+  {#if membershipChanged}
+    <p role="status" class="mb-3 text-sm text-ink-light"
+      >{m.project_order_membership_changed()}</p
+    >
+  {/if}
+  {#if !original && busy}
+    <p role="status">{m.project_create_loading()}</p>
+  {/if}
   <ol class="grid min-w-0 gap-2 p-1" {@attach attachDrag}>
     {#each rows as row (row.source.id)}
       {@const id = row.source.id}
       <ProjectConversationOrderRow
         {row}
         count={ids.length}
-        disabled={busy || conflict}
+        disabled={moveBlocked}
+        savedPosition={savedPositions.get(id) === row.index + 1
+          ? undefined
+          : savedPositions.get(id)}
         dropState={dropBounds &&
         id !== draggedId &&
         row.index >= dropBounds.first &&
@@ -238,33 +383,51 @@
   <p role="status" class="sr-only">{announcement}</p>
   {#snippet footer(requestClose)}
     <div class="grid w-full gap-3">
-      {#if conflict}
-        <div class="grid justify-items-start gap-2">
-          <p role="alert">{m.project_order_conflict()}</p>
+      {#if error || violation}<p role="alert" class="text-red-darkest"
+          >{error || violation}</p
+        >{/if}
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button
+          size="control"
+          variant="neutral"
+          disabled={closeBlocked}
+          onclick={requestClose}>{m.project_create_cancel()}</Button
+        >
+        {#if latest}
           <Button
             size="control"
             variant="neutral"
             disabled={busy}
-            onclick={reload}>{m.project_order_reload()}</Button
+            onclick={() => {
+              setOrder(latest);
+            }}
           >
-        </div>
-      {/if}
-      {#if error}<p role="alert" class="text-red-darkest">{error}</p>{/if}
-      <div class="flex justify-end gap-2">
-        <Button
-          size="control"
-          variant="neutral"
-          disabled={busy}
-          onclick={requestClose}>{m.project_create_cancel()}</Button
-        >
-        <Button
-          size="control"
-          variant="solid"
-          disabled={busy || disabled || conflict}
-          onclick={async () => {
-            if (await save()) open = false;
-          }}>{m.project_order_save()}</Button
-        >
+            {m.project_order_use_saved()}
+          </Button>
+        {/if}
+        {#if needsRead}
+          <Button
+            size="control"
+            variant="solid"
+            disabled={busy}
+            onclick={refresh}
+          >
+            {m.project_create_check_again()}
+          </Button>
+        {:else}
+          <Button
+            size="control"
+            variant="solid"
+            loading={operation === "saving"}
+            disabled={saveBlocked}
+            onclick={async () => {
+              if (await save()) open = false;
+            }}
+            >{review
+              ? m.project_order_save_mine()
+              : m.project_order_save()}</Button
+          >
+        {/if}
       </div>
     </div>
   {/snippet}

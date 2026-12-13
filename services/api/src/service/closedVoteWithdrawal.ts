@@ -1,5 +1,14 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, exists, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import {
+    and,
+    count,
+    eq,
+    exists,
+    inArray,
+    isNotNull,
+    isNull,
+    or,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
 import { log } from "@/app.js";
@@ -26,6 +35,7 @@ import {
 import type { Dto } from "@/shared/types/dto.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
 import { getDeviceStatus } from "./authUtil.js";
+import { lockGatheringIdentity } from "./gatheringAccess.js";
 import {
     currentAnalysisCloseCondition,
     readableAnalysisConversationCondition,
@@ -177,6 +187,84 @@ export async function getClosedVoteWithdrawalStatus({
         : { available: false };
 }
 
+// Display reads omit deleted statements and invalid comparisons. Only the
+// underlying ballot can prove withdrawal for the reviewed close epoch.
+export async function readClosedVoteWithdrawalOutcome({
+    db,
+    didWrite,
+    request,
+}: {
+    db: PostgresJsDatabase;
+    didWrite: string;
+    request: z.infer<typeof Dto.closedVoteWithdrawalOutcomeRequest>;
+}) {
+    return await getPrimaryDatabase(db).transaction(async (tx) => {
+        const owner = await lockGatheringIdentity({ tx, didWrite });
+        if (!owner) throw httpErrors.unauthorized();
+        if (owner.userId !== request.expectedViewerId)
+            throw httpErrors.conflict("Viewer changed");
+        const scopes = await tx
+            .select({
+                id: conversationTable.id,
+                type: conversationTable.conversationType,
+                method: conversationTable.prioritizationType,
+            })
+            .from(conversationTable)
+            .where(
+                and(
+                    finalizedVoteWithdrawalCondition({
+                        db: tx,
+                        conversationSlugId: request.conversationSlugId,
+                    }),
+                    eq(conversationTable.voteBufferEpoch, request.closeEpoch),
+                ),
+            )
+            .for("share");
+        const scope = scopes.at(0);
+        if (!scope) throw httpErrors.conflict("Conversation close changed");
+        const ballot = { conversationId: scope.id, userId: owner.userId };
+        if (scope.type === "polis") {
+            const [votes] = await tx
+                .select({
+                    active: count(voteTable.currentContentId),
+                    withdrawn: count(voteTable.withdrawnAt),
+                })
+                .from(voteTable)
+                .innerJoin(
+                    opinionTable,
+                    eq(opinionTable.id, voteTable.opinionId),
+                )
+                .where(
+                    and(
+                        eq(opinionTable.conversationId, scope.id),
+                        eq(voteTable.authorId, owner.userId),
+                    ),
+                );
+            return { withdrawn: votes.active === 0 && votes.withdrawn > 0 };
+        }
+        if (scope.method !== "comparisons") throw httpErrors.conflict();
+        const [answers] = await tx
+            .select({
+                total: count(),
+                removed: count(comparisonAnswerTable.deletedAt),
+            })
+            .from(comparisonResponseTable)
+            .innerJoin(
+                comparisonAnswerTable,
+                eq(
+                    comparisonAnswerTable.comparisonResponseId,
+                    comparisonResponseTable.id,
+                ),
+            )
+            .where(comparisonResponseOwner(ballot));
+        return {
+            withdrawn:
+                answers.total > 0 &&
+                answers.total === answers.removed,
+        };
+    });
+}
+
 async function withdrawComparisonAnswers({
     tx,
     conversationId,
@@ -293,6 +381,8 @@ export async function withdrawClosedVotes({
                     "Conversation close changed; confirm withdrawal again",
                 );
             const owner = { conversationId: scope.id, userId };
+            if (request.qvCommand && scope.prioritizationType !== "qv")
+                throw httpErrors.conflict("Voting method changed");
             if (scope.conversationType === "polis") {
                 // The vote buffer is sealed and drained. There is no older write
                 // that can revive these pointers, and no sealed input is touched.
@@ -329,7 +419,7 @@ export async function withdrawClosedVotes({
                 const bound = bindings.at(0);
                 if (bound === undefined)
                     throw httpErrors.conflict("No complete closing result");
-                if (await clearClosedQvBallot({ tx, ...owner })) {
+                if (await clearClosedQvBallot({ tx, ...owner, request, now })) {
                     await transitionQvCalculation({
                         db: tx,
                         conversationId: scope.id,

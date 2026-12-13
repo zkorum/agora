@@ -1,18 +1,21 @@
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
     dispatchRealtimeEventBatch,
     fetchDeliveredEventUpperBound,
 } from "../src/service/realtimeEventDispatch.js";
 import { readWithinRealtimeReplayWindow } from "../src/service/realtimeReplayWindow.js";
+import { createRealtimeEventOutboxBridge } from "../src/service/realtimeEventOutbox.js";
+import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
+import { sharedConfigSchema } from "../src/shared-backend/config.js";
 import {
     realtimeEventDispatchStateTable,
     realtimeEventOutboxTable,
 } from "../src/shared-backend/schema.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 function latch() {
     let release: () => void = () => undefined;
@@ -23,26 +26,16 @@ function latch() {
 }
 
 describe("realtime delivery migration and dispatch", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
+    let connectionString: string;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            database: "agora_test",
-            username: "postgres",
-            password: "postgres",
-        });
+        const started = await pg.start();
+        client = started.client;
+        const { user, password, host, port, database } = started.connection;
+        connectionString = `postgres://${user}:${password}@${host}:${String(port)}/${database}`;
         db = drizzle({ client });
         // Exercise the real generated migration against the previous table shape.
         await client.unsafe(`
@@ -92,10 +85,7 @@ describe("realtime delivery migration and dispatch", () => {
             ALTER TABLE realtime_event_dispatch_state ADD COLUMN replay_floor_delivery_id integer NOT NULL DEFAULT 0;
         `);
     }, 120_000);
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    });
+    afterAll(pg.stop);
 
     it("bootstraps existing history and starts after its highest delivery number", async () => {
         const rows = await db
@@ -241,6 +231,55 @@ describe("realtime delivery migration and dispatch", () => {
         } finally {
             release.release();
             await reading;
+        }
+    });
+
+    it("delivers pending work after a replay lock clears without another notification", async () => {
+        const realtimeSSEManager = new RealtimeSSEManager();
+        const broadcast = vi.spyOn(
+            realtimeSSEManager,
+            "broadcastToConversationSubscribers",
+        );
+        const bridge = createRealtimeEventOutboxBridge({
+            db,
+            config: sharedConfigSchema.parse({
+                NODE_ENV: "test",
+                CONNECTION_STRING: connectionString,
+            }),
+            log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
+            realtimeSSEManager,
+        });
+        const conversationSlugId = "replay01";
+        const lastEventId = await fetchDeliveredEventUpperBound(db);
+        // Commit before LISTEN so the bridge has only its initial dispatch
+        // attempt, which must skip the replay lock and schedule a retry.
+        await db.insert(realtimeEventOutboxTable).values({
+            eventType: "conversation_survey_updated",
+            payload: { conversationSlugId, configChanged: true, timestamp: 1 },
+        });
+        try {
+            await readWithinRealtimeReplayWindow({
+                db,
+                lastEventId,
+                read: async () => {
+                    await bridge.start();
+                    expect(broadcast).not.toHaveBeenCalled();
+                },
+            });
+            await vi.waitFor(
+                () => {
+                    expect(broadcast).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            conversationSlugId,
+                            id: lastEventId + 1,
+                        }),
+                    );
+                },
+                { timeout: 3000 },
+            );
+        } finally {
+            await bridge.shutdown();
+            await realtimeSSEManager.shutdown();
         }
     });
 

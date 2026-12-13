@@ -4,6 +4,7 @@ import { SvelteSet } from "svelte/reactivity";
 interface EditorNavigation {
   needsDecision: () => boolean;
   requestClose: (afterClose?: () => void) => void;
+  skipWhenClean?: boolean;
 }
 
 type Register = (editor: EditorNavigation) => () => void;
@@ -17,7 +18,9 @@ export function provideEditorNavigation() {
   });
   // An untouched child must still close before we can ask its dirty parent.
   return (pageNeedsDecision: boolean) => {
-    const open = [...editors];
+    const open = [...editors].filter(
+      (editor) => !editor.skipWhenClean || editor.needsDecision(),
+    );
     return pageNeedsDecision || open.some((editor) => editor.needsDecision())
       ? open.at(-1)
       : undefined;

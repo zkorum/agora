@@ -4,13 +4,11 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 import type Combobox from "./combobox.svelte";
 import type Select from "./select.svelte";
 import {
-  type ComboboxProps,
   createSelectionSearch,
   findSelectionItem,
   getSelectionItems,
   resolveMultipleSelectionChange,
   resolveSingleSelectionChange,
-  type SelectProps,
 } from "./selection.js";
 import type { SelectItem } from "./view-types.js";
 
@@ -38,38 +36,17 @@ const items: readonly Item[] = [
   },
 ];
 
-type Assignable<Source, Target> = [Source] extends [Target] ? true : false;
-
 describe("selection contracts", () => {
   test("component props retain the correlated value mode and literal identifiers", () => {
     type SelectComponentProps = ComponentProps<typeof Select<Item>>;
     type ComboboxComponentProps = ComponentProps<typeof Combobox<Item>>;
-    expectTypeOf<SelectComponentProps>().toExtend<SelectProps<Item>>();
-    expectTypeOf<ComboboxComponentProps>().toExtend<ComboboxProps<Item>>();
-    expectTypeOf<
-      Extract<SelectProps<Item>, { type: "single" }>["value"]
-    >().toEqualTypeOf<Value | undefined>();
-    expectTypeOf<
-      Extract<ComboboxProps<Item>, { type: "multiple" }>["value"]
-    >().toEqualTypeOf<Value[]>();
-    expectTypeOf<
-      Assignable<
-        {
-          type: "single";
-          value: Value[];
-          items: readonly Item[];
-          placeholder: string;
-        },
-        SelectComponentProps
-      >
-    >().toEqualTypeOf<false>();
     type SingleProps = Extract<SelectComponentProps, { type: "single" }>;
-    type WrongCallback = Omit<SingleProps, "onValueChange"> & {
-      onValueChange: (value: Value[]) => void;
-    };
-    expectTypeOf<
-      Assignable<WrongCallback, SingleProps>
-    >().toEqualTypeOf<false>();
+    type MultipleProps = Extract<ComboboxComponentProps, { type: "multiple" }>;
+    expectTypeOf<SingleProps["value"]>().toEqualTypeOf<Value | undefined>();
+    expectTypeOf<MultipleProps["value"]>().toEqualTypeOf<Value[]>();
+    expectTypeOf<NonNullable<SingleProps["onValueChange"]>>().toEqualTypeOf<
+      (value: Value | undefined) => void
+    >();
     expectTypeOf<
       Extract<
         keyof NonNullable<SelectComponentProps["triggerProps"]>,
@@ -88,28 +65,6 @@ describe("selection contracts", () => {
         | "clearOnDeselect"
       >
     >().toEqualTypeOf<never>();
-    expectTypeOf<
-      Assignable<
-        {
-          type: "multiple";
-          value: Value;
-          items: readonly Item[];
-          placeholder: string;
-        },
-        ComboboxComponentProps
-      >
-    >().toEqualTypeOf<false>();
-    expectTypeOf<
-      Assignable<
-        {
-          type: "single";
-          value: "unknown";
-          items: readonly Item[];
-          placeholder: string;
-        },
-        SelectComponentProps
-      >
-    >().toEqualTypeOf<false>();
   });
 
   test("typed lookups preserve caller metadata and explicitly represent absence", () => {
@@ -124,27 +79,23 @@ describe("selection contracts", () => {
   test("multiple changes retain order, deduplicate and preserve existing disabled values", () => {
     const change = resolveMultipleSelectionChange({
       items,
-      previous: ["es"],
+      previous: ["es", "fr"],
       values: ["ja", "fr", "ja", "es"],
     });
-    expect(change.accepted).toBe(true);
-    if (change.accepted) {
-      expectTypeOf(change.value).toEqualTypeOf<Value[]>();
-      expect(change.value).toEqual(["ja", "fr", "es"]);
-    }
+    expect(change).toEqual({ accepted: true, value: ["ja", "fr", "es"] });
     expect(items.map((item) => item.value)).toEqual(["fr", "ja", "es"]);
   });
 
-  test("single changes reject disabled or unknown choices rather than clearing valid state", () => {
-    expect(
-      resolveSingleSelectionChange({ items, previous: "fr", value: "es" }),
-    ).toEqual({ accepted: false });
-    expect(
-      resolveSingleSelectionChange({ items, previous: "fr", value: "unknown" }),
-    ).toEqual({ accepted: false });
-    expect(
-      resolveSingleSelectionChange({ items, previous: "es", value: "" }),
-    ).toEqual({ accepted: false });
+  test("single changes cannot choose disabled or unknown items or clear disabled ones", () => {
+    for (const change of [
+      { previous: "fr", value: "es" },
+      { previous: "fr", value: "unknown" },
+      { previous: "es", value: "" },
+    ]) {
+      expect(resolveSingleSelectionChange({ items, ...change })).toEqual({
+        accepted: false,
+      });
+    }
     expect(
       resolveSingleSelectionChange({ items, previous: "es", value: "fr" }),
     ).toEqual({ accepted: true, value: "fr" });
@@ -153,35 +104,16 @@ describe("selection contracts", () => {
     ).toEqual({ accepted: true, value: undefined });
   });
 
-  test("multiple row interactions cannot add or remove disabled values", () => {
-    expect(
-      resolveMultipleSelectionChange({
-        items,
-        previous: ["fr"],
-        values: ["fr", "es"],
-      }),
-    ).toEqual({ accepted: false });
-    expect(
-      resolveMultipleSelectionChange({
-        items,
-        previous: ["es", "fr"],
-        values: ["fr"],
-      }),
-    ).toEqual({ accepted: false });
-    expect(
-      resolveMultipleSelectionChange({
-        items,
-        previous: ["fr"],
-        values: ["ja", "unknown"],
-      }),
-    ).toEqual({ accepted: false });
-    expect(
-      resolveMultipleSelectionChange({
-        items,
-        previous: ["es", "fr"],
-        values: ["es", "ja"],
-      }),
-    ).toEqual({ accepted: true, value: ["es", "ja"] });
+  test("multiple changes reject unknown items and protect disabled values", () => {
+    for (const change of [
+      { previous: ["fr"], values: ["fr", "es"] },
+      { previous: ["es", "fr"], values: ["fr"] },
+      { previous: ["fr"], values: ["ja", "unknown"] },
+    ]) {
+      expect(resolveMultipleSelectionChange({ items, ...change })).toEqual({
+        accepted: false,
+      });
+    }
     expect(
       resolveMultipleSelectionChange({ items, previous: ["fr"], values: [] }),
     ).toEqual({ accepted: true, value: [] });

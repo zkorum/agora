@@ -10,52 +10,51 @@ import {
 } from "drizzle-orm";
 import {
     projectContentTable as content,
+    projectPublicSlugTable as address,
     projectTable as project,
 } from "@/shared-backend/schema.js";
 import { weeklyContributors } from "./activity.js";
 import {
     directoryProject,
+    currentProjectAddress,
     olderProject,
     type ExploreReader,
     type ProjectPosition,
 } from "./directory.js";
 import { readExploreProjects, type ProjectCursor } from "./projects.js";
 
-export interface ActiveProjectCursor extends ProjectPosition {
+interface ActiveProjectCursor extends ProjectPosition {
     asOf: Date;
     weeklyParticipantCount: number;
-}
-
-export interface NewProjectCursor {
-    project: ProjectCursor;
-    activePreviewIds: number[];
 }
 
 export async function rankActiveProjects({
     reader,
     limit,
     cursor,
+    asOf = cursor?.asOf ?? new Date(),
 }: {
     reader: ExploreReader;
     limit: number;
     cursor?: ActiveProjectCursor;
+    asOf?: Date;
 }) {
     // Keep the seven-day window fixed while the reader pages through it.
-    const asOf = cursor?.asOf ?? new Date();
     const weekly = weeklyContributors({ db: reader.db, asOf });
     const participantCount = countDistinct(weekly.userId);
     const rows = await reader.db
         .select({
             id: project.id,
-            slug: project.slug,
+            publicSlug: address.slug,
             createdAt: project.createdAt,
             weeklyParticipantCount: participantCount,
         })
         .from(weekly)
         .innerJoin(project, eq(project.id, weekly.projectId))
         .innerJoin(content, eq(content.id, project.currentContentId))
+        .innerJoin(address, currentProjectAddress)
         .where(directoryProject())
-        .groupBy(project.id, project.slug, project.createdAt)
+        .groupBy(project.id, project.createdAt, address.slug)
         .having(
             cursor &&
                 or(
@@ -83,7 +82,7 @@ export async function rankActiveProjects({
                   projectId: last.id,
               }
             : undefined;
-    return { ranked, nextCursor };
+    return { ranked, nextCursor, asOf };
 }
 
 export async function readRankedCards({
@@ -102,9 +101,9 @@ export async function readRankedCards({
         ),
         limit: ranked.length,
     });
-    const bySlug = new Map(projects.map((row) => [row.projectSlug, row]));
+    const bySlug = new Map(projects.map((row) => [row.publicSlug, row]));
     return ranked.flatMap((row) => {
-        const card = bySlug.get(row.slug);
+        const card = bySlug.get(row.publicSlug);
         return card
             ? [{ ...card, weeklyParticipantCount: row.weeklyParticipantCount }]
             : [];
@@ -128,12 +127,8 @@ export async function readNewProjects({
         cursor,
         limit,
     });
-    // Preserve the initial preview exclusions even if weekly participation changes.
     return {
         projects: page.projects,
-        nextCursor: page.nextCursor && {
-            project: page.nextCursor,
-            activePreviewIds,
-        },
+        nextCursor: page.nextCursor && { project: page.nextCursor },
     };
 }

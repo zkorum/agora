@@ -197,14 +197,17 @@ def test_postgres_statement_timeout_allows_next_transaction(
         assert connection.execute(text("SELECT 1")).scalar_one() == 1
 
 
-def test_postgres_idle_transaction_timeout_invalidates_and_reconnects(
+def test_postgres_idle_transaction_timeout_invalidates_and_reconnects_in_utc(
     timeout_postgres_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Give libpq a non-UTC default even when the test server runs in UTC.
+    monkeypatch.setenv("PGTZ", "Asia/Tokyo")
     with timeout_postgres_engine.connect() as connection:
-        connection.execute(text("SELECT 1"))
+        assert connection.execute(text("SHOW TIME ZONE")).scalar_one() == "UTC"
         time.sleep(1.5)
         with pytest.raises(DBAPIError) as error:
             connection.execute(text("SELECT 1"))
         assert error.value.connection_invalidated
     with timeout_postgres_engine.connect() as connection:
-        assert connection.execute(text("SELECT 1")).scalar_one() == 1
+        assert connection.execute(text("SHOW TIME ZONE")).scalar_one() == "UTC"

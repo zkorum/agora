@@ -18,6 +18,27 @@ export class ApiRequestError extends Error {
   }
 }
 
+export class InvitationEmailRejectedError extends ApiRequestError {
+  constructor(readonly status: "invalid" | "disposable") {
+    super({ kind: "http", status: 422, retryAfter: null });
+  }
+}
+
+export function httpStatus(error: unknown): number | undefined {
+  if (error instanceof ApiRequestError && error.failure.kind === "http")
+    return error.failure.status;
+}
+
+export function hasHttpStatus(
+  error: unknown,
+  expected: number | readonly number[],
+): boolean {
+  const status = httpStatus(error);
+  return typeof expected === "number"
+    ? status === expected
+    : status !== undefined && expected.includes(status);
+}
+
 // A successful but unreadable response, a disconnect, or a server error
 // cannot tell the caller whether the write committed.
 export function isUncertainWrite(error: unknown): boolean {

@@ -15,9 +15,14 @@
         dismissPolicy?: "confirm-if-dirty";
         saveOnExit?: {
           // A nested confirmation can return undefined to resume editing.
-          save: () => boolean | Promise<boolean | undefined>;
+          save: (
+            exitingThroughNavigation: boolean,
+          ) => boolean | Promise<boolean | undefined>;
           disabled?: boolean;
           description?: string;
+          navigationOnly?: boolean;
+          includeCancel?: boolean;
+          getErrorMessage?: () => string | undefined;
           validate?: () => boolean;
           focusInvalid?: () => void;
         };
@@ -31,7 +36,9 @@
     dismissPolicy = "confirm-if-dirty",
     saveOnExit,
     saveConfirmation,
+    onNavigationDiscard,
     backOnDismiss,
+    onLocalClose,
     children,
     footer: editorFooter,
     ...dialog
@@ -42,8 +49,10 @@
       busy?: boolean;
       guardNavigation?: boolean;
       backOnDismiss?: () => void;
+      onLocalClose?: () => void;
       children: Snippet;
       saveConfirmation?: Snippet;
+      onNavigationDiscard?: () => void;
       footer?: Snippet<[requestCancel: () => void]>;
     } = $props();
 
@@ -75,14 +84,25 @@
       dirty
     ) {
       decision = {
-        mode: intent === "dismiss" && saveOnExit ? "save-changes" : "discard",
+        mode:
+          saveOnExit &&
+          (afterClose || intent === "dismiss" || saveOnExit.includeCancel) &&
+          (!saveOnExit.navigationOnly || afterClose)
+            ? "save-changes"
+            : "discard",
         afterClose,
         status: "ready",
       };
     } else {
-      open = false;
-      afterClose?.();
+      finishClose(afterClose);
     }
+  }
+  function finishClose(afterClose?: () => void) {
+    open = false;
+    // The navigation guard already owns the destination when it supplies
+    // afterClose; the dialog's own close action must not navigate as well.
+    if (afterClose) afterClose();
+    else onLocalClose?.();
   }
   function requestCancel() {
     requestClose({ intent: "cancel" });
@@ -127,7 +147,7 @@
           decision = undefined;
           return;
         }
-        saved = await handler.save();
+        saved = await handler.save(request.afterClose !== undefined);
       } catch {
         saved = false;
       }
@@ -140,10 +160,9 @@
         decision = { ...request, status: "failed" };
         return;
       }
-    }
+    } else if (request.afterClose) onNavigationDiscard?.();
     decision = undefined;
-    open = false;
-    request.afterClose?.();
+    finishClose(request.afterClose);
   }
 </script>
 
@@ -153,6 +172,7 @@
 
 <Dialog
   {...dialog}
+  variant={dialog.variant ?? (dialog.wide ? "editor" : undefined)}
   footer={editorFooter ? footer : undefined}
   contentProps={{ ...dialog.contentProps, [registrationKey]: registerContent }}
   closeDisabled={pending}
@@ -187,7 +207,7 @@
       }
     }}
     errorMessage={decision?.status === "failed"
-      ? m.authoring_action_failed()
+      ? (saveOnExit?.getErrorMessage?.() ?? m.authoring_action_failed())
       : undefined}
     oncancel={() => {
       if (!pending) decision = undefined;

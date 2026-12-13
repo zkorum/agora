@@ -19,8 +19,8 @@ export function changeDisplayLocale(locale: Locale) {
     // The explicit locale URL still works when storage is unavailable.
   }
   if (locale !== getDisplayLocale()) {
-    window.location.assign(
-      localizeUrl(page.shallow?.url ?? page.url, { locale }).href,
-    );
+    // A native fragment change can be newer than Kit's last shallow URL.
+    const url = localizeUrl(window.location.href, { locale });
+    window.location.assign(url.href);
   }
 }

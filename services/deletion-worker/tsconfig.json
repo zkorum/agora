@@ -1,5 +1,5 @@
 {
-    "include": ["src/surveyChoices*.ts"],
+    "include": ["src/surveyChoices*.ts", "src/account*.ts"],
     "compilerOptions": {
         "target": "ES2022",
         "module": "Node16",

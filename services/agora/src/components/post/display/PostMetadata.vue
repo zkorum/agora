@@ -232,27 +232,6 @@ async function reportContentCallback() {
   }
 }
 
-async function openUserReportsCallback() {
-  if (props.projectSlug !== undefined) {
-    openRegularAppRouteInNewTab({
-      name: "/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]",
-      params: {
-        reportType: "conversation",
-        conversationSlugId: props.postSlugId,
-      },
-    });
-    return;
-  }
-
-  await router.push({
-    name: "/reports/[reportType]/[conversationSlugId]/[[opinionSlugId]]",
-    params: {
-      reportType: "conversation",
-      conversationSlugId: props.postSlugId,
-    },
-  });
-}
-
 async function moderatePostCallback() {
   if (props.projectSlug !== undefined) {
     openRegularAppRouteInNewTab({
@@ -420,7 +399,6 @@ async function clickedMoreIcon(): Promise<void> {
       reportPostCallback: () => {
         void reportContentCallback();
       },
-      openUserReportsCallback,
       moderatePostCallback,
       moderationHistoryCallback,
       copyEmbedLinkCallback,
@@ -706,7 +684,6 @@ const regularAppToolActionIds = new Set([
   "edit",
   "exportConversation",
   "moderate",
-  "userReports",
 ]);
 
 function openRegularAppRouteInNewTab(

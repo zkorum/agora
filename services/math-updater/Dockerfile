@@ -23,8 +23,9 @@ COPY services/shared-language/ services/shared-language/
 RUN pip install --no-cache-dir services/shared-language
 COPY services/shared-analysis-worker/ services/shared-analysis-worker/
 RUN pip install --no-cache-dir "services/shared-analysis-worker[analysis]"
+RUN python -c 'from importlib.util import find_spec; assert find_spec("agora_analysis_worker_shared._development") is None'
 
-COPY services/math-updater/pyproject.toml services/math-updater/uv.lock ./
+COPY services/math-updater/pyproject.toml services/math-updater/uv.lock services/math-updater/COPYING ./
 COPY services/math-updater/src/ src/
 RUN pip install --no-cache-dir --no-deps "$PIP_INSTALL_TARGET"
 

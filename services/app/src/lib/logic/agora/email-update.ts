@@ -1,10 +1,7 @@
-import { z } from "zod";
-
 import {
   countUnicodeCodePoints,
   hasVisiblePlainText,
   MAX_LENGTH_CONVERSATION_EMAIL_UPDATE,
-  MAX_LENGTH_CONVERSATION_TITLE,
   removeNonDisplayControlCharacters,
 } from "../../../../../shared/src/shared.js";
 import type { CONVERSATION_EMAIL_UPDATE_SUBJECT_MAX_LENGTH } from "../../../../../shared/src/types/dto.js";
@@ -43,20 +40,4 @@ export function validateEmailUpdateBody(
   if (count > MAX_LENGTH_CONVERSATION_EMAIL_UPDATE)
     return { count, issue: "too-long" };
   return { count, issue: hasVisiblePlainText(body) ? undefined : "required" };
-}
-
-export const emailUpdateActivitySchema = z
-  .strictObject({
-    id: z.uuid(),
-    title: z.string().min(1).max(MAX_LENGTH_CONVERSATION_TITLE),
-  })
-  .readonly();
-export type EmailUpdateActivitySnapshot = z.infer<
-  typeof emailUpdateActivitySchema
->;
-
-export interface EmailUpdateInput {
-  readonly subject: string;
-  readonly body: string;
-  readonly activityIds: readonly string[];
 }

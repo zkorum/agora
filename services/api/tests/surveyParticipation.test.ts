@@ -16,6 +16,7 @@ import {
     vi,
 } from "vitest";
 import {
+    contentTranslationWorkTable,
     conversationContentTable,
     conversationTable,
     polisConversationConfigTable,
@@ -27,6 +28,8 @@ import {
     opinionContentTable,
     surveyAnswerOptionTable,
     surveyAnswerTable,
+    surveyQuestionContentTranslationTable,
+    surveyQuestionOptionContentTranslationTable,
     surveyResponseTable,
     userTable,
     voteTable,
@@ -61,6 +64,10 @@ const surveyModulePromise = import("../src/service/survey.js");
 const resultsModulePromise = import("../src/service/surveyResults.js");
 
 const participantId = "00000000-0000-4000-8000-000000000001";
+// This persistence fixture omits device and credential tables.
+vi.mock("../src/service/gatheringAccess.js", () => ({
+    lockGatheringIdentity: async () => ({ userId: participantId }),
+}));
 const conversationSlugId = "survey01";
 const now = new Date("2026-10-10T12:00:00Z");
 const sourceLanguageMetadata = {
@@ -140,6 +147,8 @@ describe("survey participation and persistence", () => {
 
     beforeEach(async () => {
         await db.execute(sql`TRUNCATE TABLE
+            content_translation_work, survey_question_content_translation,
+            survey_question_option_content_translation,
             survey_answer_option, survey_answer, survey_response,
             survey_question_option_content, survey_question_option,
             survey_question_content, survey_question, survey_config,
@@ -310,6 +319,131 @@ describe("survey participation and persistence", () => {
             queries.filter((query) => query.startsWith("select ")),
         ).toHaveLength(1);
         expect(replica).not.toHaveBeenCalled();
+    });
+
+    it("localizes a form in bounded primary reads using only the current option revisions", async () => {
+        const { createSurveyPresentationService } =
+            await import("../src/service/surveyPresentation.js");
+        const { fetchCurrentSurveyQuestionSources } =
+            await import("../src/service/contentTranslation.js");
+        await configure({ questionCount: 20 });
+        const readSources = async () =>
+            await fetchCurrentSurveyQuestionSources({
+                db,
+                conversationId,
+                conversationSlugId,
+            });
+        const original = await readSources();
+        const translated = original.slice(0, 4);
+        await db.insert(surveyQuestionContentTranslationTable).values(
+            translated.map<
+                typeof surveyQuestionContentTranslationTable.$inferInsert
+            >((source) => ({
+                surveyQuestionContentId: source.contentId,
+                displayLanguageCode: "fr",
+                translatedQuestionText: `Traduction ${source.questionText}`,
+            })),
+        );
+        await db.insert(surveyQuestionOptionContentTranslationTable).values(
+            translated.flatMap((source, index) =>
+                source.options.map<
+                    typeof surveyQuestionOptionContentTranslationTable.$inferInsert
+                >((option) => ({
+                    surveyQuestionOptionContentId: option.contentId,
+                    displayLanguageCode: "fr",
+                    translatedOptionText:
+                        option.optionText === "Bicycle" ? "Vélo" : "Autre",
+                    sourceLanguageCode: index === 3 ? "en" : null,
+                })),
+            ),
+        );
+        // Change just the first option of questions 2 and 3. Their new IDs
+        // now sort after the second option, unlike their display positions.
+        await editSurvey((config) => ({
+            questions: config.questions.map((question, index) =>
+                index === 1 || index === 2
+                    ? {
+                          ...question,
+                          options: question.options.map((option, position) =>
+                              position === 0
+                                  ? { ...option, optionText: "Train" }
+                                  : option,
+                          ),
+                      }
+                    : question,
+            ),
+        }));
+        const [, pending] = await readSources();
+        const [, , obsolete] = original;
+        await db.insert(contentTranslationWorkTable).values([
+            {
+                conversationId,
+                sourceKind: "survey_question",
+                displayLanguageCode: "fr",
+                surveyQuestionContentId: pending.contentId,
+                surveyQuestionOptionContentIds: [
+                    pending.options[1].contentId,
+                    pending.options[0].contentId,
+                ],
+            },
+            {
+                conversationId,
+                sourceKind: "survey_question",
+                displayLanguageCode: "fr",
+                surveyQuestionContentId: obsolete.contentId,
+                surveyQuestionOptionContentIds: obsolete.options.map(
+                    (option) => option.contentId,
+                ),
+                status: "failed",
+            },
+        ]);
+        const replica = vi.fn(() => db);
+        const service = createSurveyPresentationService({
+            db: withReplicas(db, [db], replica),
+            resolvePreferences: () =>
+                Promise.resolve({
+                    displayLanguage: "fr",
+                    targetLanguage: "fr",
+                    spokenLanguages: ["fr"],
+                    translationAllowed: true,
+                }),
+        });
+        queries.length = 0;
+        const result = Dto.surveyFormFetchResponse.parse(
+            await service.readForm({
+                conversationSlugId,
+                headerDisplayLanguage: "fr",
+                personalizationUserId: undefined,
+            }),
+        );
+        expect(replica).not.toHaveBeenCalled();
+        expect(queries.length).toBeLessThanOrEqual(10);
+        expect(queries.every((query) => /^(select|set) /i.test(query))).toBe(
+            true,
+        );
+        if (!result.success) throw new Error(result.reason);
+        expect(result.questions).toHaveLength(20);
+        expect(result.questions[0].displayContent).toMatchObject({
+            mode: "translated",
+            sourceVersion: original[0].publicId,
+            content: {
+                questionText: "Traduction Question 1",
+                options: [{ optionText: "Vélo" }, { optionText: "Autre" }],
+            },
+        });
+        expect(result.questions[1].displayContent).toMatchObject({
+            mode: "original",
+            translationControl: { status: "pending" },
+            content: {
+                options: [{ optionText: "Train" }, { optionText: "Other" }],
+            },
+        });
+        for (const question of result.questions.slice(2)) {
+            expect(question.displayContent).toMatchObject({
+                mode: "original",
+                translationControl: { status: "not_requested" },
+            });
+        }
     });
 
     it("rejects a pending save if its owner retires while it waits", async () => {

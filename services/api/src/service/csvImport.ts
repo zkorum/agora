@@ -1,32 +1,50 @@
 import {
     parseSummaryCsv,
     validateCommentsCsv,
-    parseVotesCsv,
+    validateVotesCsv,
 } from "./polisCsvParser.js";
 import { CSV_UPLOAD_FIELD_NAMES } from "@/shared-app-api/csvUpload.js";
 import type { ValidateCsvResponse } from "@/shared/types/dto.js";
 import { z } from "zod";
 
-/**
- * Zod schema for CSV file contents
- * Requires all three files with string content, rejects extra fields
- * Use .safeParse() or .parse() to convert unknown input to typed CsvFiles
- */
-export const zodCsvFiles = z
-    .object({
-        [CSV_UPLOAD_FIELD_NAMES.SUMMARY_FILE]: z.string(),
-        [CSV_UPLOAD_FIELD_NAMES.COMMENTS_FILE]: z.string(),
-        [CSV_UPLOAD_FIELD_NAMES.VOTES_FILE]: z.string(),
-    })
-    .strict();
+export const zodCsvFiles = z.strictObject({
+    [CSV_UPLOAD_FIELD_NAMES.SUMMARY_FILE]: z.string(),
+    [CSV_UPLOAD_FIELD_NAMES.COMMENTS_FILE]: z.string(),
+    [CSV_UPLOAD_FIELD_NAMES.VOTES_FILE]: z.string(),
+});
 
 export type CsvFiles = z.infer<typeof zodCsvFiles>;
 
-/**
- * Validate individual CSV files without importing
- * Accepts 1, 2, or all 3 CSV files and validates each independently
- * Returns per-file validation results with helpful error messages
- */
+const validators = [
+    { field: CSV_UPLOAD_FIELD_NAMES.SUMMARY_FILE, validate: parseSummaryCsv },
+    {
+        field: CSV_UPLOAD_FIELD_NAMES.COMMENTS_FILE,
+        validate: validateCommentsCsv,
+    },
+    { field: CSV_UPLOAD_FIELD_NAMES.VOTES_FILE, validate: validateVotesCsv },
+];
+
+// Imports fail before admission on the first invalid file, whereas the upload
+// preview below reports each supplied file independently.
+export async function validateImportCsvFiles(files: CsvFiles): Promise<void> {
+    if (validators.some(({ field }) => files[field].trim().length === 0)) {
+        throw new Error(
+            "One or more CSV files are empty. Please ensure all files contain valid data.",
+        );
+    }
+    try {
+        for (const { field, validate } of validators) {
+            await validate(files[field]);
+        }
+    } catch (error) {
+        const message =
+            error instanceof Error ? error.message : "Unknown error";
+        throw new Error(
+            `CSV validation failed: ${message}. Please ensure your CSV files match the required format.`,
+        );
+    }
+}
+
 export async function validateIndividualCsvFiles({
     files,
 }: {
@@ -34,59 +52,19 @@ export async function validateIndividualCsvFiles({
 }): Promise<ValidateCsvResponse> {
     const result: ValidateCsvResponse = {};
 
-    // Validate summary file if provided
-    const summaryContent = files[CSV_UPLOAD_FIELD_NAMES.SUMMARY_FILE];
-    if (summaryContent !== undefined) {
+    for (const { field, validate } of validators) {
+        const content = files[field];
+        if (content === undefined) continue;
         try {
-            await parseSummaryCsv(summaryContent);
-            result.summaryFile = {
-                isValid: true,
-            };
+            await validate(content);
+            result[field] = { isValid: true };
         } catch (error) {
-            result.summaryFile = {
+            result[field] = {
                 isValid: false,
                 error:
                     error instanceof Error
                         ? error.message
-                        : "Failed to parse summary file",
-            };
-        }
-    }
-
-    // Validate comments file if provided
-    const commentsContent = files[CSV_UPLOAD_FIELD_NAMES.COMMENTS_FILE];
-    if (commentsContent !== undefined) {
-        try {
-            await validateCommentsCsv(commentsContent);
-            result.commentsFile = {
-                isValid: true,
-            };
-        } catch (error) {
-            result.commentsFile = {
-                isValid: false,
-                error:
-                    error instanceof Error
-                        ? error.message
-                        : "Failed to parse comments file",
-            };
-        }
-    }
-
-    // Validate votes file if provided
-    const votesContent = files[CSV_UPLOAD_FIELD_NAMES.VOTES_FILE];
-    if (votesContent !== undefined) {
-        try {
-            await parseVotesCsv(votesContent);
-            result.votesFile = {
-                isValid: true,
-            };
-        } catch (error) {
-            result.votesFile = {
-                isValid: false,
-                error:
-                    error instanceof Error
-                        ? error.message
-                        : "Failed to parse votes file",
+                        : `Failed to parse ${field.replace("File", "")} file`,
             };
         }
     }

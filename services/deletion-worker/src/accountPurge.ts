@@ -1,0 +1,173 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { beginAccountPurge } from "@/shared-backend/accountLifecycle.js";
+import { acceptedAccountDeletion } from "@/shared-backend/accountPurgeEligibility.js";
+import type { PostgresTransaction } from "@/shared-backend/dbTypes.js";
+import {
+  accountDeletionReceiptTable as receipt,
+  accountPurgeTaskTable as task,
+  userTable as account,
+} from "@/shared-backend/schema.js";
+import { ensureJournalEntry } from "./accountJournal.js";
+import { retireParticipation } from "./accountParticipation.js";
+import { detachProvenance, erasePrivateData } from "./accountPrivateData.js";
+
+export type Page = {
+  db: PostgresTransaction;
+  userId: string;
+  limit: number;
+};
+
+const now = sql`(clock_timestamp() AT TIME ZONE 'UTC')`;
+const limit = 100;
+type Phase = typeof task.$inferSelect.phase;
+
+async function claim({ db, journalOnly }: { db: PostgresJsDatabase; journalOnly: boolean }) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({
+        userId: task.userId,
+        phase: task.phase,
+        journalEntryId: task.journalEntryId,
+        acceptedAt: account.deletionRequestedAt,
+        startedAt: account.purgeStartedAt,
+      })
+      .from(task)
+      .innerJoin(account, eq(account.id, task.userId))
+      .where(
+        and(
+          acceptedAccountDeletion(),
+          journalOnly ? eq(task.phase, "journal") : undefined,
+          lte(task.nextAttemptAt, now),
+          or(isNull(task.leaseToken), lte(task.leaseExpiresAt, now))
+        )
+      )
+      .orderBy(asc(task.nextAttemptAt), asc(task.userId))
+      .limit(1)
+      .for("update", { skipLocked: true });
+    if (!row?.acceptedAt) return undefined;
+    const leaseToken = randomUUID();
+    await tx
+      .update(task)
+      .set({
+        leaseToken,
+        leaseExpiresAt: sql`${now} + interval '2 minutes'`,
+      })
+      .where(eq(task.userId, row.userId));
+    return { ...row, acceptedAt: row.acceptedAt, leaseToken };
+  });
+}
+
+async function advance(page: Page & { phase: Phase }): Promise<Phase | "done"> {
+  switch (page.phase) {
+    case "journal":
+      return "participation";
+    case "participation":
+      return (await retireParticipation(page)) ? "participation" : "provenance";
+    case "provenance":
+      return (await detachProvenance(page)) ? "provenance" : "private_data";
+    case "private_data":
+      return (await erasePrivateData(page)) ? "private_data" : "finalize";
+    case "finalize": {
+      // The FK graph is a last fence, never cascade through an unknown owner.
+      await page.db.delete(task).where(eq(task.userId, page.userId));
+      const erased = await page.db
+        .delete(account)
+        .where(and(eq(account.id, page.userId), acceptedAccountDeletion()));
+      if (erased.count !== 1) throw new Error("Deletion was not finalized");
+      return "done";
+    }
+  }
+}
+
+export async function expireReceipts(db: PostgresJsDatabase) {
+  return (
+    await db
+      .delete(receipt)
+      .where(
+        inArray(
+          receipt.deviceDigest,
+          db
+            .select({ id: receipt.deviceDigest })
+            .from(receipt)
+            .where(lte(receipt.expiresAt, now))
+            .orderBy(receipt.expiresAt)
+            .limit(limit)
+        )
+      )
+  ).count;
+}
+
+export async function runAccountPage({
+  db,
+  directory,
+  journalId,
+  journalOnly,
+}: {
+  db: PostgresJsDatabase;
+  directory: string;
+  journalId: string;
+  journalOnly: boolean;
+}) {
+  const work = await claim({ db, journalOnly });
+  if (!work) return "idle";
+  const owned = and(eq(task.userId, work.userId), eq(task.leaseToken, work.leaseToken));
+  const release = { leaseToken: null, leaseExpiresAt: null };
+  try {
+    // Do not hold SQL locks on external I/O. Revalidate the lease on return.
+    await ensureJournalEntry({ directory, journalId, publish: work.phase === "journal", ...work });
+    return await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ id: task.userId })
+        .from(task)
+        .innerJoin(account, eq(task.userId, account.id))
+        .where(
+          and(
+            owned,
+            eq(task.phase, work.phase),
+            acceptedAccountDeletion(),
+            eq(account.deletionRequestedAt, work.acceptedAt),
+            eq(task.journalEntryId, work.journalEntryId),
+            work.startedAt === null
+              ? isNull(account.purgeStartedAt)
+              : isNotNull(account.purgeStartedAt),
+            gt(task.leaseExpiresAt, now)
+          )
+        )
+        .for("update");
+      if (!locked) return "lost";
+      if (
+        work.phase !== "journal" &&
+        !work.startedAt &&
+        !(await beginAccountPurge({ db: tx, userId: work.userId }))
+      ) {
+        throw new Error("Missing deletion acceptance");
+      }
+      const phase = await advance({ db: tx, userId: work.userId, phase: work.phase, limit });
+      if (phase !== "done") {
+        await tx
+          .update(task)
+          .set({
+            ...release,
+            phase,
+            nextAttemptAt: now,
+            failureCount: 0,
+          })
+          .where(owned);
+      }
+      return phase;
+    });
+  } catch {
+    // A lost commit response or an expired owner cannot reschedule a successor.
+    await db
+      .update(task)
+      .set({
+        ...release,
+        failureCount: sql`${task.failureCount} + 1`,
+        nextAttemptAt: sql`${now} + interval '30 seconds' * power(2, least(6, ${task.failureCount}))`,
+      })
+      .where(owned);
+    return "failed";
+  }
+}

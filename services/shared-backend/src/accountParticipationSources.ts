@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { PostgresTransaction } from "./db.js";
+import type { PostgresTransaction } from "./dbTypes.js";
 import {
     comparisonResponseTable,
     conversationParticipantTable,

@@ -4,14 +4,16 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import {
-    type MockVerificationMethod,
-    mockVerificationMethods,
+    type PracticeVerificationMethod,
+    practiceVerificationMethods,
   } from "$logic/agora/participant-verification.js";
   import type { ParticipantOnboardingStep } from "$state/agora/participant-onboarding.js";
   import type {
     ParticipantSurveyFlow,
     ParticipantSurveyScope,
   } from "$state/agora/participant-surveys.svelte.js";
+  import ParticipantEmailUpdateActions from "$ui/agora/participant-email-update-actions.svelte";
+  import { emailUpdateDescription } from "$ui/agora/participant-email-update-description.js";
   import Button from "$ui/shared/button.svelte";
   import ConfirmationActions from "$ui/shared/confirmation-actions.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
@@ -20,6 +22,7 @@
   import type { DialogProps } from "$ui/shared/view-types.js";
 
   import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
+  import type { ChoiceDisplays } from "./activity-survey-config.js";
   import ParticipantOnboardingVerification from "./participant-onboarding-verification.svelte";
   import { participantSurveyHeading } from "./participant-survey-heading.js";
   import type { ParticipantSurveyNavigation } from "./participant-survey-navigation.js";
@@ -33,6 +36,7 @@
     navigation,
     dir = getTextDirection(),
     activityOpen,
+    activitySurveyDisplays,
     step,
     onverified,
     focusAfterFinish,
@@ -41,8 +45,9 @@
     navigation: ParticipantSurveyNavigation;
     dir?: "ltr" | "rtl";
     activityOpen: boolean;
+    activitySurveyDisplays?: ChoiceDisplays;
     step: ParticipantOnboardingStep;
-    onverified: (method: MockVerificationMethod) => void;
+    onverified: (method: PracticeVerificationMethod) => void;
     focusAfterFinish: () => HTMLElement | null | undefined;
   } = $props();
   const id = $props.id();
@@ -75,13 +80,13 @@
   );
   let choice = $state.raw<{
     requirement: Exclude<ParticipationMode, "guest">;
-    method: MockVerificationMethod;
+    method: PracticeVerificationMethod;
     step: "contact" | "code";
   }>();
   const verificationStep = $derived.by(() => {
     if (!verification) return undefined;
     if (choice?.requirement === verification) return choice;
-    const methods = mockVerificationMethods[verification];
+    const methods = practiceVerificationMethods[verification];
     if (methods.length === 1)
       return {
         requirement: verification,
@@ -96,7 +101,7 @@
   let leavingEntry: typeof entry;
   const busy = () =>
     navigating || (entry !== undefined && entry === leavingEntry);
-  let lastMethod: MockVerificationMethod | undefined;
+  let lastMethod: PracticeVerificationMethod | undefined;
   let opener: HTMLElement | undefined;
   let intent:
     | {
@@ -135,12 +140,7 @@
     if (emailUpdates)
       return {
         title: m.participant_email_updates_title(),
-        description: [
-          emailUpdates.scope === "project"
-            ? m.participant_email_project()
-            : m.participant_email_conversation(),
-          m.participant_email_updates_optional(),
-        ].join(" · "),
+        description: emailUpdateDescription(emailUpdates.scope),
         footer: emailUpdateActions,
         focus: () => focusFirst([`${id}-decline-email-updates`]),
       };
@@ -345,7 +345,7 @@
         message: m.participant_onboarding_ready_notice(),
       });
   }
-  function verified(value: MockVerificationMethod) {
+  function verified(value: PracticeVerificationMethod) {
     if (
       verificationStep?.step !== "code" ||
       value !== verificationStep.method ||
@@ -360,7 +360,7 @@
     emailUpdates.choose(enabled);
     if (flow.withoutQuestions && step.kind === "ready") finish();
   }
-  function chooseMethod(method: MockVerificationMethod) {
+  function chooseMethod(method: PracticeVerificationMethod) {
     if (!verification || busy()) return;
     lastMethod = method;
     choice = { requirement: verification, method, step: "contact" };
@@ -379,7 +379,9 @@
     if (verificationStep.step === "code") {
       choice = { ...verificationStep, step: "contact" };
       await focusAfterRender();
-    } else if (mockVerificationMethods[verificationStep.requirement].length > 1)
+    } else if (
+      practiceVerificationMethods[verificationStep.requirement].length > 1
+    )
       choice = undefined;
     else close();
   }
@@ -410,7 +412,7 @@
       <div {@attach focusOnMount}>
         <ParticipantOnboardingVerification
           {id}
-          methods={mockVerificationMethods[verification]}
+          methods={practiceVerificationMethods[verification]}
           selection={verificationStep}
           onrequestcode={requestCode}
           onchoose={chooseMethod}
@@ -451,27 +453,10 @@
 {/snippet}
 
 {#snippet emailUpdateActions()}
-  <div class="contents" {@attach focusOnMount}>
-    <Button
-      id={`${id}-decline-email-updates`}
-      variant="neutral"
-      size="control"
-      onclick={() => {
-        chooseEmailUpdates(false);
-      }}
-    >
-      {m.participant_email_updates_decline()}
-    </Button>
-    <Button
-      variant="solid"
-      size="control"
-      onclick={() => {
-        chooseEmailUpdates(true);
-      }}
-    >
-      {m.participant_email_updates_accept()}
-    </Button>
-  </div>
+  <ParticipantEmailUpdateActions
+    declineId={`${id}-decline-email-updates`}
+    onchoose={chooseEmailUpdates}
+  />
 {/snippet}
 
 {#snippet summaryActions()}
@@ -513,6 +498,9 @@
     {#key stage.scope}
       <div {@attach focusOnMount}>
         <ProjectSurveyPreview
+          displays={stage.scope === "activity"
+            ? activitySurveyDisplays
+            : undefined}
           {id}
           {dir}
           question={stage.question}

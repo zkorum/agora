@@ -1,0 +1,398 @@
+<script lang="ts">
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { onDestroy, tick } from "svelte";
+
+  import { hasHttpStatus } from "#lib/api/api-request-error.js";
+  import type { Client } from "#lib/api/generated/client/index.js";
+  import {
+    postApiV1ConversationParticipantSurveyWithdraw,
+    postApiV1ConversationParticipantSurveyWithdrawStatus,
+  } from "#lib/api/generated/sdk.gen.js";
+  import { participationSurveyOptions } from "#lib/api/participation-onboarding.js";
+  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    boundedBallotRequest,
+    confirmWrite,
+  } from "#lib/api/write-recovery.js";
+  import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import Button from "$ui/shared/button.svelte";
+  import Dialog from "$ui/shared/dialog.svelte";
+
+  import LiveParticipationSurvey from "./live-participation-survey.svelte";
+  import ParticipantReportSurveyActions from "./participant-report-survey-actions.svelte";
+  import ParticipantSurveySummary from "./participant-survey-summary.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
+  import { getSurveyEntry } from "./survey-entry.js";
+
+  let {
+    client,
+    conversationSlugId,
+    locale,
+    viewerId,
+    resultsHeadingId,
+  }: {
+    client: Client;
+    conversationSlugId: string;
+    locale: Locale;
+    viewerId: string | undefined;
+    resultsHeadingId: string;
+  } = $props();
+  const entry = getSurveyEntry();
+  const session = getProjectManagementSession();
+  const id = $derived(`${resultsHeadingId}-my-answers`);
+  const cache = useQueryClient();
+  const controller = new AbortController();
+  onDestroy(() => {
+    controller.abort();
+  });
+  const query = createQuery(() =>
+    participationSurveyOptions({
+      client,
+      conversationSlugId,
+      locale,
+      viewerId,
+    }),
+  );
+  const form = $derived(
+    query.data?.success &&
+      (!query.isError || isTransientReadFailure(query.error))
+      ? query.data
+      : undefined,
+  );
+  type Scope = "project" | "activity";
+  const scopes: Scope[] = ["project", "activity"];
+  const sections = $derived(
+    scopes
+      .map((scope) => ({
+        scope,
+        questions: (form?.questions ?? [])
+          .filter((q) => q.scope === scope)
+          .map((q) => {
+            const display =
+              q.displayContent.status === "available"
+                ? q.displayContent.content
+                : undefined;
+            return {
+              id: q.questionSlugId,
+              prompt: display?.questionText ?? q.questionText,
+              required: q.isRequired,
+              stale:
+                q.isStale || (!!q.currentAnswer && !q.isCurrentAnswerValid),
+              selectedOptions: q.isPassed
+                ? []
+                : q.currentAnswer
+                  ? q.options
+                      .filter((o) =>
+                        q.currentAnswer?.optionSlugIds.includes(o.optionSlugId),
+                      )
+                      .map((o) => ({
+                        label:
+                          display?.options.find(
+                            (item) => item.optionSlugId === o.optionSlugId,
+                          )?.optionText ?? o.optionText,
+                      }))
+                  : undefined,
+            };
+          }),
+      }))
+      .filter((section) => section.questions.length),
+  );
+  const started = $derived(
+    sections.some((section) =>
+      section.questions.some((q) => q.stale || q.selectedOptions !== undefined),
+    ),
+  );
+  const incomplete = $derived(
+    form?.questions.some((q) => !q.isCurrentAnswerValid && !q.isPassed),
+  );
+  type Action =
+    | { kind: "edit"; questionId: string }
+    | {
+        kind: "withdraw";
+        target:
+          { scope: "activity" } | { scope: "project"; questionId: string };
+        reviewToken: string;
+      };
+  let summary = $state<string>();
+  let child = $state.raw<{
+    visit: string;
+    action: Action;
+    focus: string;
+    finished?: boolean;
+  }>();
+  const action = $derived(
+    child && page.state.surveyVisit === child.visit ? child.action : undefined,
+  );
+  const open = $derived(
+    !!summary && (summary === page.state.surveyVisit || !!action),
+  );
+  let busy = $state(false);
+  let uncertain = $state(false);
+  let notice = $state("");
+  async function visit(surveyVisit: string) {
+    try {
+      await goto((page.shallow?.url ?? page.url).href, {
+        shallow: true,
+        state: { ...page.state, surveyVisit },
+      });
+    } catch {
+      notice = m.authoring_action_failed();
+    }
+  }
+  function review() {
+    notice = "";
+    child = undefined;
+    summary = crypto.randomUUID();
+    return visit(summary);
+  }
+  function begin(next: Action, trigger: HTMLElement) {
+    notice = "";
+    uncertain = false;
+    child = { visit: crypto.randomUUID(), action: next, focus: trigger.id };
+    void visit(child.visit);
+  }
+  function withdraw({
+    scope,
+    trigger,
+  }: {
+    scope: Scope;
+    trigger: HTMLElement;
+  }) {
+    const saved = sections
+      .find((s) => s.scope === scope)
+      ?.questions.find((q) => q.selectedOptions !== undefined || q.stale);
+    if (!saved || !form) return;
+    begin(
+      {
+        kind: "withdraw",
+        reviewToken: form.reviewToken,
+        target:
+          scope === "project" ? { scope, questionId: saved.id } : { scope },
+      },
+      trigger,
+    );
+  }
+  function focusSummary() {
+    if (!open || action || !child) return;
+    const focus = child.focus;
+    if (child.finished) child = undefined;
+    void restoreFocus(focus);
+  }
+  async function restoreFocus(focus: string) {
+    await tick();
+    if (open && !action)
+      (
+        document.getElementById(focus) ??
+        document.getElementById(`${id}-summary`)
+      )?.focus();
+  }
+  $effect(focusSummary);
+  async function refresh() {
+    await cache.invalidateQueries({ queryKey: ["participation-survey"] });
+    void cache.invalidateQueries({ queryKey: ["participation-status"] });
+    void cache.invalidateQueries({ queryKey: ["activity-survey-report"] });
+  }
+  async function finish(changed = false) {
+    const current = action;
+    await refresh();
+    if (controller.signal.aborted || action !== current) return;
+    notice = changed ? m.participant_survey_changed() : "";
+    if (action && child) {
+      child = { ...child, finished: true };
+      history.back();
+    }
+  }
+  async function remove() {
+    if (action?.kind !== "withdraw" || busy || !viewerId) return;
+    const expectedViewerId = viewerId;
+    const current = action;
+    const { target, reviewToken } = current;
+    const request = {
+      client,
+      signal: controller.signal,
+      throwOnError: true,
+    } as const;
+    busy = true;
+    try {
+      const confirmed = await confirmWrite({
+        signal: controller.signal,
+        write: uncertain
+          ? undefined
+          : () =>
+              boundedBallotRequest({
+                signal: controller.signal,
+                request: (signal) =>
+                  postApiV1ConversationParticipantSurveyWithdraw({
+                    ...request,
+                    signal,
+                    body: {
+                      conversationSlugId,
+                      scope: target.scope,
+                      reviewToken,
+                    },
+                  }),
+              }),
+        read: async () =>
+          (
+            await boundedBallotRequest({
+              signal: controller.signal,
+              request: (signal) =>
+                postApiV1ConversationParticipantSurveyWithdrawStatus({
+                  ...request,
+                  signal,
+                  body: { conversationSlugId, target, expectedViewerId },
+                  cache: "no-store",
+                }),
+            })
+          ).data.withdrawn,
+        onReadError: (error) => {
+          session.reportSessionError(error);
+          notice = m.settings_change_unconfirmed();
+        },
+      });
+      if (action !== current || controller.signal.aborted) return;
+      uncertain = !confirmed;
+      if (confirmed) await finish();
+      else notice = m.settings_change_unconfirmed();
+    } catch (error) {
+      if (controller.signal.aborted || action !== current) return;
+      session.reportSessionError(error);
+      if (hasHttpStatus(error, 409)) await finish(true);
+      else notice = m.participant_conversation_load_error();
+    } finally {
+      busy = false;
+    }
+  }
+  function focusTarget() {
+    // Review is first when present. Withdrawing the last answer may leave
+    // only Answer survey, or remove the entire row on a closed activity.
+    return (
+      document.getElementById(`${id}-actions`)?.querySelector("button") ??
+      document.getElementById(resultsHeadingId)
+    );
+  }
+  async function start({ trigger }: { trigger: HTMLElement }) {
+    await entry()?.requestParticipation({
+      action: "survey",
+      opener: trigger,
+      focusFallback: focusTarget,
+    });
+    if (!controller.signal.aborted) await query.refetch();
+  }
+</script>
+
+{#if (query.isError && !hasHttpStatus(query.error, 404)) || query.data?.success === false}
+  <Button
+    variant="neutral"
+    disabled={query.isFetching}
+    onclick={() => void query.refetch()}>{m.auth_retry()}</Button
+  >
+{/if}
+{#if sections.length && (started || (incomplete && !form?.isClosed))}
+  <ParticipantReportSurveyActions
+    headingId={id}
+    id={`${id}-actions`}
+    required={!!incomplete}
+    saved={started}
+    {review}
+    begin={form?.isClosed ? undefined : start}
+  />
+{/if}
+{#if open}
+  <Dialog
+    open
+    variant="participant-action"
+    title={m.participant_survey_my_answers()}
+    dir={getTextDirection()}
+    closeLabel={m.workspace_dialog_close()}
+    closeDisabled={busy}
+    rootProps={{
+      onOpenChange: (value) => {
+        if (!value && !busy) history.go(action ? -2 : -1);
+      },
+    }}
+    contentProps={{
+      onCloseAutoFocus: (event: Event) => {
+        event.preventDefault();
+        focusTarget()?.focus();
+      },
+    }}
+  >
+    <div class="grid gap-3">
+      {#if notice}<p role="status">{notice}</p>{/if}
+      {#if action}<Button
+          variant="quiet"
+          disabled={busy}
+          onclick={() => {
+            history.back();
+          }}
+          >{action.kind === "withdraw"
+            ? m.project_create_cancel()
+            : m.participant_activity_back()}</Button
+        >{/if}
+      {#if action?.kind === "withdraw"}
+        {@const scope = action.target.scope}
+        {@const stale = !uncertain && form?.reviewToken !== action.reviewToken}
+        {#if stale && !busy}
+          <p role="status">{m.participant_survey_changed()}</p>
+        {:else if !uncertain}
+          <ParticipantSurveySummary
+            {id}
+            sections={sections.filter((section) => section.scope === scope)}
+            activityOpen={false}
+          />
+        {/if}
+        <p
+          >{action.target.scope === "project"
+            ? m.participant_survey_withdraw_project_help()
+            : m.participant_survey_withdraw_activity_help()}</p
+        >
+        <Button
+          variant="danger"
+          loading={busy}
+          disabled={stale}
+          onclick={() => void remove()}
+          >{uncertain
+            ? m.org_check_again()
+            : action.target.scope === "project"
+              ? m.participant_survey_manage_withdraw_project()
+              : m.participant_survey_manage_withdraw_activity()}</Button
+        >
+      {:else if action?.kind === "edit"}
+        <LiveParticipationSurvey
+          {client}
+          {conversationSlugId}
+          {locale}
+          {viewerId}
+          reviewing
+          disabled={!form?.canEdit}
+          resolution={{ kind: "question", questionSlugId: action.questionId }}
+          onstatus={({ saved }) => finish(!saved)}
+          onrecovered={() => finish()}
+          onrecheck={() => finish(true)}
+        />
+      {:else}
+        <div id={`${id}-summary`} tabindex="-1">
+          <ParticipantSurveySummary
+            {id}
+            {sections}
+            activityOpen={!!form?.canEdit}
+            onedit={({
+              questionId,
+              trigger,
+            }: {
+              questionId: string;
+              trigger: HTMLElement;
+            }) => {
+              begin({ kind: "edit", questionId }, trigger);
+            }}
+            onwithdraw={withdraw}
+          />
+        </div>
+      {/if}
+    </div>
+  </Dialog>
+{/if}

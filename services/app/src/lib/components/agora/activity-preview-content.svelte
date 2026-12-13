@@ -7,7 +7,6 @@
   import Toaster from "$ui/shared/toaster.svelte";
 
   import type { ActivityPreviewSession } from "./activity-preview-frame.js";
-  import { participantProjectContent } from "./participant-project-presentation.js";
   import ParticipantSetupPreview from "./participant-setup-preview.svelte";
   import { provideWorkspaceTitleObserver } from "./workspace-page-header.js";
 
@@ -18,7 +17,7 @@
     getPane: () => pane,
     onChange: (page) => (compactPage = page),
   });
-  const projectTitle = $derived(participantProjectContent(input.project).title);
+  const projectTitle = $derived(input.project.projectTitle);
 </script>
 
 <svelte:window

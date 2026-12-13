@@ -1,7 +1,6 @@
 import type { DeviceLoginStatusExtended } from "@/shared/types/zod.js";
 
 export type AuthResult =
-    | { readonly type: "restore_deleted"; readonly userId: string }
     | { readonly type: "register"; readonly userId: string }
     | { readonly type: "login_known_device"; readonly userId: string }
     | { readonly type: "login_new_device"; readonly userId: string }

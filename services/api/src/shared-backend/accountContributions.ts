@@ -1,8 +1,11 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
-import { eq, inArray } from "drizzle-orm";
-import type { PostgresTransaction } from "./db.js";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import type { PostgresTransaction } from "./dbTypes.js";
 import {
     conversationTable,
+    gatheringResponseSubmissionTable,
+    opinionSubmissionTable,
+    prioritizationItemSubmissionTable,
     gatheringResponseTable,
     conversationParticipantTable,
     comparisonResponseTable,
@@ -10,6 +13,7 @@ import {
     opinionContentTable,
     rankingItemTable,
     surveyResponseTable,
+    projectSurveyAnswerTable,
     voteTable,
     analysisInputParticipantEligibilityTable,
     analysisInputSnapshotTable,
@@ -25,16 +29,44 @@ export async function lockAccountConversations({
     db,
     userId,
     limit,
+    projectSurveyDestinationId,
 }: {
     db: PostgresTransaction;
     userId: string;
     limit?: number;
+    projectSurveyDestinationId?: string;
 }): Promise<readonly number[]> {
     const contributions = db
         .select({ conversationId: opinionTable.conversationId })
         .from(voteTable)
         .innerJoin(opinionTable, eq(opinionTable.id, voteTable.opinionId))
         .where(eq(voteTable.authorId, userId))
+        .unionAll(
+            db
+                .select({
+                    conversationId: opinionSubmissionTable.conversationId,
+                })
+                .from(opinionSubmissionTable)
+                .where(eq(opinionSubmissionTable.authorId, userId)),
+        )
+        .unionAll(
+            db
+                .select({
+                    conversationId:
+                        prioritizationItemSubmissionTable.conversationId,
+                })
+                .from(prioritizationItemSubmissionTable)
+                .where(eq(prioritizationItemSubmissionTable.authorId, userId)),
+        )
+        .unionAll(
+            db
+                .select({
+                    conversationId:
+                        gatheringResponseSubmissionTable.conversationId,
+                })
+                .from(gatheringResponseSubmissionTable)
+                .where(eq(gatheringResponseSubmissionTable.authorId, userId)),
+        )
         .unionAll(
             db
                 .select({
@@ -144,7 +176,50 @@ export async function lockAccountConversations({
     const query = db
         .select({ id: conversationTable.id })
         .from(conversationTable)
-        .where(inArray(conversationTable.id, contributions))
+        .where(
+            or(
+                inArray(conversationTable.id, contributions),
+                // A transferred project survey can change eligibility even where
+                // only the destination participated. Lock once in activity order.
+                projectSurveyDestinationId === undefined
+                    ? undefined
+                    : and(
+                          inArray(
+                              conversationTable.projectId,
+                              db
+                                  .select({
+                                      id: projectSurveyAnswerTable.projectId,
+                                  })
+                                  .from(projectSurveyAnswerTable)
+                                  .where(
+                                      and(
+                                          eq(
+                                              projectSurveyAnswerTable.userId,
+                                              userId,
+                                          ),
+                                          isNull(
+                                              projectSurveyAnswerTable.deletedAt,
+                                          ),
+                                      ),
+                                  ),
+                          ),
+                          inArray(
+                              conversationTable.id,
+                              db
+                                  .select({
+                                      id: conversationParticipantTable.conversationId,
+                                  })
+                                  .from(conversationParticipantTable)
+                                  .where(
+                                      eq(
+                                          conversationParticipantTable.userId,
+                                          projectSurveyDestinationId,
+                                      ),
+                                  ),
+                          ),
+                      ),
+            ),
+        )
         .orderBy(conversationTable.id)
         .for("no key update");
     const conversations =

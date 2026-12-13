@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { z } from "zod";
@@ -49,8 +49,8 @@ export function isProductionSource(path: string): boolean {
     const normalized = path.replaceAll("\\", "/");
     return (
         !normalized.split("/").some((part) => ignoredDirectories.has(part)) &&
-        // App builds and browser reports can contain large bundled JS copies.
-        !/^services\/app\/(?:\.netlify|build|storybook-static|playwright-report|test-results)(?:\/|$)/.test(
+        // Local Vite caches, app builds and browser reports contain bundled JS.
+        !/^services\/app\/(?:\.local|\.netlify|build|storybook-static|playwright-report|test-results)(?:\/|$)/.test(
             normalized,
         ) &&
         !/\.(test|spec)\./.test(normalized) &&
@@ -233,6 +233,18 @@ export function inspectTypeScript({
             !isCompoundString(node.parent) &&
             !ts.isLiteralTypeNode(node.parent)
         ) {
+            // A literal compared to a statement (e.g. to reject it during
+            // migration packaging) only produces a boolean. Still inspect
+            // calls and constructed SQL on either side of the comparison.
+            if (
+                ts.isStringLiteral(node) &&
+                ts.isBinaryExpression(node.parent) &&
+                (node.parent.operatorToken.kind ===
+                    ts.SyntaxKind.EqualsEqualsEqualsToken ||
+                    node.parent.operatorToken.kind ===
+                        ts.SyntaxKind.ExclamationEqualsEqualsToken)
+            )
+                return;
             const literal = getStringExpression({
                 node,
                 checker,
@@ -349,19 +361,7 @@ async function collectSources(directory: string): Promise<string[]> {
     return paths;
 }
 
-export async function checkRepository(): Promise<PolicyFinding[]> {
-    const paths = [
-        ...(await collectSources(resolve(repositoryRoot, "services"))),
-        ...(await collectSources(resolve(repositoryRoot, "scripts"))),
-    ];
-    const sources = await Promise.all(
-        paths.map(
-            async (path): Promise<PolicySource> => ({
-                path,
-                source: await readFile(path, "utf8"),
-            }),
-        ),
-    );
+function compilerOptions(): ts.CompilerOptions {
     const config = ts.readConfigFile(
         resolve(repositoryRoot, "services/api/tsconfig.json"),
         (path) => ts.sys.readFile(path),
@@ -384,7 +384,7 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
                 )
                 .join("\n"),
         );
-    const options: ts.CompilerOptions = {
+    return {
         ...parsed.options,
         allowJs: true,
         noEmit: true,
@@ -393,39 +393,41 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
             "*": [resolve(repositoryRoot, "services/api/node_modules/*")],
         },
     };
-    const scripts = sources
-        .filter((source) =>
-            /\.(ts|tsx|js|mjs|cjs|vue|svelte)$/.test(source.path),
-        )
-        .map((source) => ({
-            ...source,
-            virtualPath: /\.(vue|svelte)$/.test(source.path)
-                ? `${source.path}.ts`
-                : source.path,
-            script: /\.(vue|svelte)$/.test(source.path)
-                ? embeddedScript(source.source)
-                : source.source,
-        }));
-    const virtualSources = new Map(
-        scripts.map((source) => [source.virtualPath, source.script]),
+}
+
+function inspectScripts({
+    sources,
+    options,
+}: {
+    sources: PolicySource[];
+    options: ts.CompilerOptions;
+}): PolicyFinding[] {
+    const scripts = new Map(
+        sources.map(({ path, source }) => {
+            const component = /\.(vue|svelte)$/.test(path);
+            return [
+                component ? `${path}.ts` : path,
+                { path, script: component ? embeddedScript(source) : source },
+            ];
+        }),
     );
     const host = ts.createCompilerHost(options);
     const getSourceFile = host.getSourceFile.bind(host);
     host.getSourceFile = (path, version, onError, fresh) => {
-        const source = virtualSources.get(path);
+        const source = scripts.get(path);
         return source === undefined
             ? getSourceFile(path, version, onError, fresh)
-            : ts.createSourceFile(path, source, version, true);
+            : ts.createSourceFile(path, source.script, version, true);
     };
     const program = ts.createProgram({
-        rootNames: scripts.map((source) => source.virtualPath),
+        rootNames: [...scripts.keys()],
         options,
         host,
     });
     const checker = program.getTypeChecker();
     const findings: PolicyFinding[] = [];
-    for (const script of scripts) {
-        const sourceFile = program.getSourceFile(script.virtualPath);
+    for (const [virtualPath, script] of scripts) {
+        const sourceFile = program.getSourceFile(virtualPath);
         if (sourceFile === undefined)
             throw new Error(`Policy check could not parse ${script.path}`);
         const errors = program.getSyntacticDiagnostics(sourceFile);
@@ -440,6 +442,39 @@ export async function checkRepository(): Promise<PolicyFinding[]> {
             })),
         );
     }
+    return findings;
+}
+
+export async function checkRepository(): Promise<PolicyFinding[]> {
+    const paths = [
+        ...(await collectSources(resolve(repositoryRoot, "services"))),
+        ...(await collectSources(resolve(repositoryRoot, "scripts"))),
+    ];
+    const sources = await Promise.all(
+        paths.map(
+            async (path): Promise<PolicySource> => ({
+                path,
+                source: await readFile(path, "utf8"),
+            }),
+        ),
+    );
+    // TypeScript retains inferred types for the lifetime of a program. Analyze
+    // each service with its imports rather than keeping all client SDKs alive.
+    const services = new Map<string, PolicySource[]>();
+    for (const source of sources) {
+        if (/\.(py|sql)$/.test(source.path)) continue;
+        const [root, service] = relative(repositoryRoot, source.path).split(
+            sep,
+        );
+        const key = root === "services" ? service : root;
+        const group = services.get(key);
+        if (group) group.push(source);
+        else services.set(key, [source]);
+    }
+    const options = compilerOptions();
+    const findings = [...services.values()].flatMap((sources) =>
+        inspectScripts({ sources, options }),
+    );
     findings.push(
         ...inspectPython(
             sources.filter((source) => source.path.endsWith(".py")),

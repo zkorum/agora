@@ -11,7 +11,8 @@ import {
 import { eligibleGatheringResponseVersions } from "./gatheringEligibility.js";
 import { materializeLinkedPrioritizingItems } from "./draftLinkedPrioritizingItems.js";
 import { eligibleMappingOpinions } from "./linkedMappingOpinions.js";
-import { generateMockMappingSuggestions } from "./draftMappingSuggestions.js";
+import { extractMappingSuggestions } from "./draftMappingSuggestions.js";
+import type { GenerationRow } from "./gatheringToPolisGeneration.js";
 
 function orderSelectedVersions<T extends { sourceVersion: string }>({
     selected,
@@ -122,7 +123,7 @@ export async function resolveDraftLinkedConversation({
     previous,
     sourceTitle,
     targetTitle,
-    reuseGeneration,
+    generationStatus,
     generateAsynchronously,
 }: {
     tx: PostgresTransaction;
@@ -132,7 +133,7 @@ export async function resolveDraftLinkedConversation({
     previous: ReturnType<typeof splitDraftDocument> | undefined;
     sourceTitle: string;
     targetTitle: string | undefined;
-    reuseGeneration: boolean;
+    generationStatus: GenerationRow["status"] | undefined;
     generateAsynchronously: boolean;
 }) {
     if (selection.sourceType === "polis" && targetType !== "prioritizing")
@@ -164,10 +165,13 @@ export async function resolveDraftLinkedConversation({
         const sameVersions =
             versions.size === pins.length &&
             pins.every((pin) => versions.has(pin.sourceVersion));
+        const reusable =
+            generationStatus !== undefined &&
+            generationStatus !== "needs_refresh";
         if (
             sameVersions &&
             previous &&
-            (previous.mappingSuggestions !== undefined || reuseGeneration)
+            (previous.mappingSuggestions !== undefined || reusable)
         ) {
             return {
                 generationAction: "keep" as const,
@@ -176,10 +180,15 @@ export async function resolveDraftLinkedConversation({
                 linkedPrioritizingItems: undefined,
             };
         }
-        const enqueue = generateAsynchronously && pins.length > 0;
+        // Historical pin-only drafts hydrate on ordinary saves. Use excerpts
+        // for the original selection, even if AI was enabled since it was saved.
+        const enqueue =
+            generateAsynchronously &&
+            pins.length > 0 &&
+            (!sameVersions || generationStatus === "needs_refresh");
         const mappingSuggestions = enqueue
             ? undefined
-            : await generateMockMappingSuggestions({
+            : await extractMappingSuggestions({
                   tx,
                   pins,
                   conversationId,

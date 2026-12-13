@@ -16,6 +16,7 @@ import type { GetConversationExportStatusResponse } from "@/shared/types/dto.js"
 import type { ExportBundleInfo } from "@/shared/types/zod.js";
 import { getConversationViewAccessLevelForConversation } from "../conversationAccess.js";
 import { generatePresignedUrl } from "../s3.js";
+import { getCommunityResultsRestriction } from "../communityResultsVisibility.js";
 
 interface GetConversationExportStatusParams {
     db: PostgresDatabase;
@@ -36,6 +37,8 @@ async function getRequestStatusRecord({
             status: conversationExportRequestTable.status,
             conversationSlugId: conversationTable.slugId,
             conversationProjectId: conversationTable.projectId,
+            visibility: conversationTable.communityResultsVisibility,
+            isClosed: conversationTable.isClosed,
             failureReason: conversationExportRequestTable.failureReason,
             cancellationReason:
                 conversationExportRequestTable.cancellationReason,
@@ -147,6 +150,7 @@ async function getRequestBundle({
                 eq(conversationExportRequestFileTable.fileType, "bundle"),
                 eq(conversationExportArtifactTable.fileType, "bundle"),
                 eq(conversationExportArtifactTable.status, "completed"),
+                eq(conversationExportArtifactTable.subjectPurged, false),
                 isNotNull(conversationExportObjectTable.uploadFinishedAt),
                 isNull(conversationExportObjectTable.cleanupRequestedAt),
                 isNull(conversationExportObjectTable.objectDeletedAt),
@@ -222,15 +226,14 @@ async function loadExportStatusSnapshot({
                     if (artifact === undefined)
                         return { ...baseResponse, status: "completed" };
                     const permitted =
-                        artifact.audience === "redacted" ||
-                        (artifact.audience === "owner" &&
-                            (await getConversationViewAccessLevelForConversation(
-                                {
-                                    db: tx,
-                                    userId,
-                                    projectId: request.conversationProjectId,
-                                },
-                            )) === "owner");
+                        (artifact.audience === "redacted" &&
+                            getCommunityResultsRestriction(request) ===
+                                undefined) ||
+                        (await getConversationViewAccessLevelForConversation({
+                            db: tx,
+                            userId,
+                            projectId: request.conversationProjectId,
+                        })) === "owner";
                     return {
                         ...baseResponse,
                         status: "completed",
@@ -268,6 +271,7 @@ export async function getConversationExportStatus(
         bucketName: artifact.bucketName,
         region: artifact.region,
         signingDate,
+        responseCacheControl: "private, no-store",
         expiresIn: Math.min(
             config.EXPORT_CONVOS_S3_PRESIGNED_URL_EXPIRY_SECONDS,
             secondsRemaining,

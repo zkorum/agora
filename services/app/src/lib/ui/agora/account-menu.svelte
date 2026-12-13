@@ -4,9 +4,11 @@
   import * as m from "#lib/paraglide/messages.js";
   import AnchoredPopupOverlay from "$ui/shared/anchored-popup-overlay.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import Spinner from "$ui/shared/spinner.svelte";
 
   import ContentAvatar from "./content-avatar.svelte";
   import NavigationIcon from "./navigation-icon.svelte";
+  import { signInEntry } from "./sign-in-entry.js";
   import type {
     AccountActions,
     WorkspaceAccountControls,
@@ -17,6 +19,7 @@
   let {
     user,
     compact = false,
+    participant = false,
     dir,
     actions,
     onlogin,
@@ -26,6 +29,7 @@
   }: {
     user: WorkspaceUser | undefined;
     compact?: boolean;
+    participant?: boolean;
     dir: "ltr" | "rtl";
     actions: AccountActions | undefined;
     onlogin: WorkspaceAccountControls["onlogin"];
@@ -39,6 +43,17 @@
     null,
   );
   const loading = $derived(loginButton === loadingLoginButton);
+  const guest = $derived(user?.isGuest === true);
+  const loginLabel = $derived(signInEntry(guest).label);
+  const label = $derived(
+    user?.username
+      ? guest
+        ? `${user.username} · ${m.app_account_guest()}`
+        : user.username
+      : guest
+        ? m.app_account_guest()
+        : m.app_account_menu(),
+  );
   // Bits selects on click and synthesizes a plain click on Enter. Let the
   // browser open modified links without dismissing this menu or its drawer.
   function preserveModifiedLink(event: MouseEvent | KeyboardEvent) {
@@ -67,27 +82,52 @@
 <!-- Resize events can be coalesced across a breakpoint, so dismissal must not rely on unmounting. -->
 <svelte:window onresize={() => (open = false)} />
 
-<div>
-  {#if accountStatus}
+<div class={{ "shrink-0": participant }}>
+  {#if typeof accountStatus === "function"}
     {@render accountStatus(compact)}
   {:else if user}
-    {#key user.userId}<DropdownMenu.Root bind:open>
+    {#key `${user.userId}:${guest}`}<DropdownMenu.Root bind:open>
         <DropdownMenu.Trigger
           bind:ref={() => trigger, setTrigger}
-          class={[triggerClass, !compact && "justify-between"]}
-          aria-label={user.username
-            ? m.app_account_menu_for({ name: user.username })
+          data-workspace-account-control
+          class={[
+            triggerClass,
+            !compact && "justify-between",
+            participant && "gap-2 px-2 py-1",
+          ]}
+          aria-label={user.username || guest
+            ? m.app_account_menu_for({ name: label })
             : m.app_account_menu()}
+          title={label}
+          aria-busy={!!trigger && loadingLoginButton === trigger}
         >
-          <ContentAvatar
-            seed={user.username}
-            size={compact ? "size-5" : "size-4"}
-          >
-            <Icon name="user" size={16} />
-          </ContentAvatar>
-          {#if !compact}<bdi class="min-w-0 flex-1 truncate"
-              >{user.username ?? m.app_account_menu()}</bdi
-            >{/if}
+          {#if trigger && loadingLoginButton === trigger}
+            <Spinner />
+          {:else}
+            <ContentAvatar
+              seed={user.username}
+              size={participant ? "size-8" : compact ? "size-5" : "size-4"}
+            >
+              <Icon name="user" size={16} />
+            </ContentAvatar>
+          {/if}
+          {#if !compact || participant}
+            <span
+              class={[
+                "grid min-w-0 flex-1 text-start",
+                participant &&
+                  `
+                    hidden max-w-40 text-sm
+                    @3xl/participant-shell:grid
+                  `,
+              ]}
+            >
+              <bdi class="truncate">{user.username ?? label}</bdi>
+              {#if guest && user.username}<span class="text-xs"
+                  >{m.app_account_guest()}</span
+                >{/if}
+            </span>
+          {/if}
           {#if !compact}<NavigationIcon name="account" {dir} />{/if}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -104,71 +144,110 @@
               shadow-[0_2px_5px_#0000000d]
             "
             {dir}
-            side={compact ? (dir === "rtl" ? "left" : "right") : "top"}
-            align="start"
+            side={participant
+              ? "bottom"
+              : compact
+                ? dir === "rtl"
+                  ? "left"
+                  : "right"
+                : "top"}
+            align={participant ? "end" : "start"}
             sideOffset={8}
             aria-label={m.app_account_menu()}
           >
             <DropdownMenu.Group>
-              <DropdownMenu.Item
-                class={itemClass}
-                disabled={!actions?.accountSettingsHref}
-                onSelect={() => {
-                  if (trigger) actions?.rememberSettingsOpener?.(trigger);
-                  onfollow?.();
-                }}
-              >
-                {#snippet child({ props })}
-                  <a
-                    {...props}
-                    {...linkEvents}
-                    href={actions?.accountSettingsHref}
+              {#if guest}
+                <DropdownMenu.GroupHeading
+                  class="flex items-center gap-2 px-2 py-3 text-sm"
+                >
+                  <ContentAvatar seed={user.username} size="size-8" />
+                  <span class="grid min-w-0">
+                    {#if user.username}<bdi class="truncate font-medium"
+                        >{user.username}</bdi
+                      >{/if}
+                    <span class="text-ink-light">{m.app_account_guest()}</span>
+                  </span>
+                </DropdownMenu.GroupHeading>
+                {#if user.retryUsername}
+                  <DropdownMenu.Item
+                    class={itemClass}
+                    onSelect={user.retryUsername}
+                    >{m.auth_retry()}</DropdownMenu.Item
                   >
-                    <ContentAvatar seed={user?.username} size="size-8">
-                      <Icon name="user" />
-                    </ContentAvatar>
-                    <span class="grid min-w-0">
-                      {#if user?.username}<bdi class="truncate"
-                          >{user.username}</bdi
-                        >{/if}
-                      <span class="text-ink-light"
-                        >{m.settings_account_details()}</span
-                      >
-                    </span>
-                  </a>
-                {/snippet}
-              </DropdownMenu.Item>
-              {#if actions?.organizationsHref}
-                <DropdownMenu.Item class={itemClass} onSelect={onfollow}>
+                {/if}
+                <DropdownMenu.Item
+                  class={itemClass}
+                  disabled={!onlogin}
+                  onSelect={() => {
+                    if (trigger) onlogin?.({ opener: trigger });
+                  }}
+                >
+                  <Icon name="user" />{loginLabel}
+                </DropdownMenu.Item>
+              {:else}
+                <DropdownMenu.Item
+                  class={itemClass}
+                  disabled={!actions?.accountSettingsHref}
+                  onSelect={() => {
+                    if (trigger) actions?.rememberSettingsOpener?.(trigger);
+                    onfollow?.();
+                  }}
+                >
                   {#snippet child({ props })}
                     <a
                       {...props}
                       {...linkEvents}
-                      href={actions.organizationsHref}
-                      ><NavigationIcon
-                        name="organizations"
-                        {dir}
-                      />{m.app_account_organizations()}</a
+                      href={actions?.accountSettingsHref}
                     >
+                      <ContentAvatar seed={user?.username} size="size-8">
+                        <Icon name="user" />
+                      </ContentAvatar>
+                      <span class="grid min-w-0">
+                        {#if user?.username}<bdi class="truncate"
+                            >{user.username}</bdi
+                          >{/if}
+                        <span class="text-ink-light"
+                          >{m.settings_account_details()}</span
+                        >
+                      </span>
+                    </a>
                   {/snippet}
                 </DropdownMenu.Item>
+                {#if actions?.organizationsHref}
+                  <DropdownMenu.Item class={itemClass} onSelect={onfollow}>
+                    {#snippet child({ props })}
+                      <a
+                        {...props}
+                        {...linkEvents}
+                        href={actions.organizationsHref}
+                        ><NavigationIcon
+                          name="organizations"
+                          {dir}
+                        />{m.app_account_organizations()}</a
+                      >
+                    {/snippet}
+                  </DropdownMenu.Item>
+                {/if}
               {/if}
             </DropdownMenu.Group>
-            <DropdownMenu.Separator class="mx-2 my-3 h-px bg-sky-light" />
-            <DropdownMenu.Item
-              class={itemClass}
-              disabled={!actions?.logout}
-              onSelect={actions?.logout}
-            >
-              <NavigationIcon name="logout" {dir} />{m.app_account_logout()}
-            </DropdownMenu.Item>
+            {#if !guest}
+              <DropdownMenu.Separator class="mx-2 my-3 h-px bg-sky-light" />
+              <DropdownMenu.Item
+                class={itemClass}
+                disabled={!actions?.logout}
+                onSelect={actions?.logout}
+              >
+                <NavigationIcon name="logout" {dir} />{m.app_account_logout()}
+              </DropdownMenu.Item>
+            {/if}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>{/key}
   {:else}
     <WorkspaceActionButton
+      data-workspace-account-control
       icon="user"
-      label={m.app_account_login()}
+      label={accountStatus === "checking" ? m.app_account_menu() : loginLabel}
       {compact}
       bind:ref={loginButton}
       {loading}

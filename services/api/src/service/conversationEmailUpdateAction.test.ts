@@ -27,11 +27,11 @@ import {
     conversationEmailUpdateUserProjectPreferenceTable,
 } from "@/shared-backend/schema.js";
 import { Dto } from "@/shared/types/dto.js";
+import { conversationEmailUpdateActionRoutes } from "@/controller/conversationEmailUpdateAction.js";
 import {
     createConversationEmailUpdateActionConcurrencyGuard,
     createConversationEmailUpdateActionService,
     hashConversationEmailUpdateActionToken,
-    registerConversationEmailUpdateActionRoutes,
     type ConversationEmailUpdateActionService,
 } from "./conversationEmailUpdateAction.js";
 
@@ -78,13 +78,9 @@ async function createActionServer({
     await server.register(fastifyMultipart);
     server.setValidatorCompiler(validatorCompiler);
     server.setSerializerCompiler(serializerCompiler);
-    server.register((actionServer, _options, done) => {
-        registerConversationEmailUpdateActionRoutes({
-            server: actionServer,
-            service,
-            apiVersion: "v1",
-        });
-        done();
+    server.register(conversationEmailUpdateActionRoutes, {
+        prefix: "/api/v1/conversation/email-update/action",
+        service,
     });
     await server.ready();
     return server;
@@ -387,7 +383,7 @@ describe("conversation email update action service", () => {
         db = drizzle({ client: sqlClient });
         service = createConversationEmailUpdateActionService({ db });
         await sqlClient.unsafe(`
-            CREATE TABLE "user" ("id" uuid PRIMARY KEY);
+            CREATE TABLE "user" ("id" uuid PRIMARY KEY, "is_deleted" boolean NOT NULL DEFAULT false);
             CREATE TABLE "project" (
                 "id" integer PRIMARY KEY,
                 "slug" varchar(100) NOT NULL
@@ -398,6 +394,7 @@ describe("conversation email update action service", () => {
                 "slug_id" varchar(8) NOT NULL
             );
             CREATE TABLE "conversation_email_update" (
+                "template_version" text,
                 "id" integer PRIMARY KEY,
                 "project_id" integer NOT NULL,
                 "scope_kind" text NOT NULL,
@@ -432,6 +429,7 @@ describe("conversation email update action service", () => {
                 "recipient_id" bigint NOT NULL
             );
             CREATE TABLE "conversation_email_update_delivery_attempt_conversation" (
+                "link_included" boolean NOT NULL DEFAULT true,
                 "attempt_public_id" uuid NOT NULL,
                 "recipient_id" bigint NOT NULL,
                 "conversation_id" integer NOT NULL,
@@ -1346,6 +1344,25 @@ describe("conversation email update action service", () => {
             ]);
         },
     );
+
+    it("invalidates delivered action links when the recipient deletes their account", async () => {
+        await seedAction({
+            token: TOKEN,
+            action: "report",
+            scopeKind: "no_project",
+            representedConversationIds: [10],
+        });
+        expect((await service.resolve({ token: TOKEN })).success).toBe(true);
+        await sqlClient`UPDATE "user" SET is_deleted = true WHERE id = ${USER_ID}`;
+        const unavailable = { success: false, reason: "unavailable" };
+        expect(await service.resolve({ token: TOKEN })).toEqual(unavailable);
+        expect(
+            await service.submitReport({ token: TOKEN, reason: "spam" }),
+        ).toEqual(unavailable);
+        expect(
+            await db.select().from(conversationEmailUpdateReportTable),
+        ).toEqual([]);
+    });
 
     it("caps the offered capability expiry and refuses expired or invalid report/unsubscribe tokens", async () => {
         await seedAction({

@@ -3,20 +3,28 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     fetchAnalysisFrameGroupsByFrameKey,
     fetchAnalysisFrameGroupLabelsByFrameKey,
     fetchAnalysisFrameManifestByConversationSlugId,
 } from "../src/service/comment.js";
+import { requirePublicCommunityResults } from "../src/service/communityResultsVisibility.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "../src/service/conversationViewSnapshot.js";
 import { getDescriptionTextsByGroupId } from "../src/service/opinionGroupAnalysis.js";
 import { readLinkedMappingOpinions } from "../src/service/linkedMappingOpinions.js";
+import {
+    readMappingReport,
+    readMappingReportLabels,
+} from "../src/service/mappingReport.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto, type AnalysisFrameKey } from "../src/shared/types/dto.js";
 import { readDbFixtureSql } from "./dbFixture.js";
-
+import { createTestPostgres } from "./testPostgres.js";
+import {
+    englishPreferences,
+    seedAnalysisFrame,
+} from "./fixtures/analysisSnapshot.js";
 function first<T>(rows: T[]): T {
     const row = rows.at(0);
     if (row === undefined) throw new Error("Missing test fixture row");
@@ -24,38 +32,19 @@ function first<T>(rows: T[]): T {
 }
 
 describe("published analysis frame reads", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
-    let replicaClient: postgres.Sql;
+    let replicaClient: postgres.Sql | undefined;
     let replicaDb: PostgresJsDatabase;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            username: "postgres",
-            password: "postgres",
-            database: "agora_test",
-        });
+        const { client: sqlClient, connection } = await pg.start();
+        client = sqlClient;
         db = drizzle({ client });
         await client.unsafe(readDbFixtureSql("analysis-frame-reads.sql"));
         await client.unsafe('CREATE DATABASE "agora_replica"');
-        replicaClient = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            username: "postgres",
-            password: "postgres",
-            database: "agora_replica",
-        });
+        replicaClient = postgres({ ...connection, database: "agora_replica" });
         replicaDb = drizzle({ client: replicaClient });
         await replicaClient.unsafe(
             readDbFixtureSql("analysis-frame-reads.sql"),
@@ -63,41 +52,35 @@ describe("published analysis frame reads", () => {
     }, 120_000);
     afterAll(async () => {
         await replicaClient?.end({ timeout: 5 });
-        await client?.end({ timeout: 5 });
-        await container?.stop();
+        await pg.stop();
     });
 
+    function measuredReads() {
+        const statements: string[] = [];
+        return {
+            statements,
+            measuredDb: drizzle({
+                client,
+                logger: {
+                    logQuery(query) {
+                        statements.push(query);
+                    },
+                },
+            }),
+        };
+    }
+
     it("loads localized descriptions in one query with admin and English fallback", async () => {
-        const system = first(
-            await db
-                .insert(schema.opinionGroupDescriptionTable)
-                .values({
-                    locale: "en",
-                    label: "System",
-                    summary: "System summary",
-                })
-                .returning(),
-        );
-        const fallback = first(
-            await db
-                .insert(schema.opinionGroupDescriptionTable)
-                .values({
-                    locale: "en",
-                    label: "Fallback",
-                    summary: "Fallback summary",
-                })
-                .returning(),
-        );
-        const admin = first(
-            await db
-                .insert(schema.opinionGroupDescriptionTable)
-                .values({
-                    locale: "en",
-                    label: "Admin",
-                    summary: "Admin summary",
-                })
-                .returning(),
-        );
+        const [system, fallback, admin] = await db
+            .insert(schema.opinionGroupDescriptionTable)
+            .values(
+                ["System", "Fallback", "Admin"].map((label) => ({
+                    locale: "en" as const,
+                    label,
+                    summary: `${label} summary`,
+                })),
+            )
+            .returning();
         await db.insert(schema.opinionGroupDescriptionTranslationTable).values([
             {
                 descriptionId: system.id,
@@ -112,15 +95,7 @@ describe("published analysis frame reads", () => {
                 summary: "Resumen",
             },
         ]);
-        const statements: string[] = [];
-        const measuredDb = drizzle({
-            client,
-            logger: {
-                logQuery(query) {
-                    statements.push(query);
-                },
-            },
-        });
+        const { statements, measuredDb } = measuredReads();
         const descriptions = await getDescriptionTextsByGroupId({
             db: measuredDb,
             groups: [
@@ -168,15 +143,7 @@ describe("published analysis frame reads", () => {
     });
 
     it("does not query descriptions when system labels are disabled and no admin label exists", async () => {
-        const statements: string[] = [];
-        const measuredDb = drizzle({
-            client,
-            logger: {
-                logQuery(query) {
-                    statements.push(query);
-                },
-            },
-        });
+        const { statements, measuredDb } = measuredReads();
         const descriptions = await getDescriptionTextsByGroupId({
             db: measuredDb,
             groups: [
@@ -198,189 +165,46 @@ describe("published analysis frame reads", () => {
 
     async function publishedFrame() {
         const slug = randomUUID().slice(0, 8);
-        const project = first(
-            await db
-                .insert(schema.projectTable)
-                .values({
-                    slug,
-                    title: "Frame test",
-                    directoryVisibility: "listed",
-                })
-                .returning(),
-        );
-        const config = first(
-            await db
-                .insert(schema.polisConversationConfigTable)
-                .values({ aiLabelingEnabled: true })
-                .returning(),
-        );
-        const conversation = first(
-            await db
-                .insert(schema.conversationTable)
-                .values({
-                    slugId: slug,
-                    projectId: project.id,
-                    polisConfigId: config.id,
-                })
-                .returning(),
-        );
-        const content = first(
-            await db
-                .insert(schema.conversationContentTable)
-                .values({
-                    conversationId: conversation.id,
-                    title: "Frame test",
-                })
-                .returning(),
-        );
-        await db
-            .update(schema.conversationTable)
-            .set({ currentContentId: content.id })
-            .where(eq(schema.conversationTable.id, conversation.id));
-        const analysisSpec = first(
-            await db
-                .insert(schema.analysisSpecTable)
-                .values({ analysisFamily: "opinion_groups" })
-                .returning(),
-        );
-        const spec = first(
-            await db
-                .insert(schema.opinionGroupSpecTable)
-                .values({
-                    analysisSpecId: analysisSpec.id,
-                    key: slug,
-                    version: 1,
-                    reducer: "pca",
-                    clusterer: "kmeans",
-                    selectionPolicy: "silhouette_size_balance",
-                    minClusterableParticipants: 2,
-                    minVotesPerParticipant: 1,
-                    maxGroupCount: 2,
-                })
-                .returning(),
-        );
-        const variant = first(
-            await db
-                .insert(schema.opinionGroupVariantTable)
-                .values({ opinionGroupSpecId: spec.id, groupCount: 2 })
-                .returning(),
-        );
-        const input = first(
-            await db
-                .insert(schema.analysisInputSnapshotTable)
-                .values({
-                    conversationId: conversation.id,
-                    dataGeneration: 1,
+        const { config, candidate, input, view, viewValues, snapshot } =
+            await seedAnalysisFrame({
+                db,
+                slug,
+                matrix: {
                     inputHash: slug,
                     opinionCount: 0,
-                    participantCount: 0,
                     voteCount: 0,
-                    compression: "zstd",
                     payload: "",
-                })
-                .returning(),
-        );
-        const snapshot = first(
-            await db
-                .insert(schema.analysisSnapshotTable)
-                .values({
-                    conversationId: conversation.id,
-                    conversationContentId: content.id,
-                    inputSnapshotId: input.id,
-                    dataGeneration: 1,
-                    computedAt: new Date(),
-                })
-                .returning(),
-        );
-        const result = first(
-            await db
-                .insert(schema.analysisSnapshotResultTable)
-                .values({
-                    conversationId: conversation.id,
-                    analysisSnapshotId: snapshot.id,
-                    opinionGroupSpecId: spec.id,
-                    outcome: "success",
-                })
-                .returning(),
-        );
-        const scope = first(
-            await db
-                .insert(schema.opinionGroupLineageScopeTable)
-                .values({
-                    conversationId: conversation.id,
-                    opinionGroupVariantId: variant.id,
-                })
-                .returning(),
-        );
-        const candidate = first(
-            await db
-                .insert(schema.opinionGroupCandidateTable)
-                .values({
-                    snapshotResultId: result.id,
-                    opinionGroupVariantId: variant.id,
-                    scopeId: scope.id,
-                    outcome: "success",
-                })
-                .returning(),
-        );
-        await db
-            .insert(schema.opinionGroupCandidateAssessmentTable)
-            .values({ candidateId: candidate.id, selectionScore: 0.9 });
+                },
+            });
         const lineageIds: number[] = [];
         for (const key of ["0", "1"]) {
-            const description = first(
-                await db
-                    .insert(schema.opinionGroupDescriptionTable)
-                    .values({
-                        locale: "en",
-                        label: `Group ${key}`,
-                        summary: "Published group description",
-                    })
-                    .returning(),
-            );
-            const lineage = first(
-                await db
-                    .insert(schema.opinionGroupLineageTable)
-                    .values({
-                        scopeId: scope.id,
-                        systemDescriptionId: description.id,
-                    })
-                    .returning(),
-            );
+            const [description] = await db
+                .insert(schema.opinionGroupDescriptionTable)
+                .values({
+                    locale: "en",
+                    label: `Group ${key}`,
+                    summary: "Published group description",
+                })
+                .returning();
+            const [lineage] = await db
+                .insert(schema.opinionGroupLineageTable)
+                .values({
+                    scopeId: candidate.scopeId,
+                    systemDescriptionId: description.id,
+                })
+                .returning();
             lineageIds.push(lineage.id);
             await db.insert(schema.opinionGroupTable).values({
                 candidateId: candidate.id,
                 lineageId: lineage.id,
-                scopeId: scope.id,
+                scopeId: candidate.scopeId,
                 externalId: Number(key),
                 key,
                 numUsers: 1,
             });
         }
-        const viewValues = {
-            conversationId: conversation.id,
-            conversationContentId: content.id,
-            opinionGroupSpecId: spec.id,
-            analysisSnapshotId: snapshot.id,
-            viewReason: "analysis_completed",
-            isClosed: false,
-            opinionCount: 0,
-            voteCount: 0,
-            participantCount: 2,
-            totalOpinionCount: 0,
-            totalVoteCount: 0,
-            totalParticipantCount: 2,
-            moderatedOpinionCount: 0,
-            hiddenOpinionCount: 0,
-            activatedAt: new Date(),
-        } satisfies typeof schema.conversationViewSnapshotTable.$inferInsert;
-        const view = first(
-            await db
-                .insert(schema.conversationViewSnapshotTable)
-                .values(viewValues)
-                .returning(),
-        );
         return {
+            inputSnapshotId: input.id,
             conversationSlugId: slug,
             polisConfigId: config.id,
             lineageIds,
@@ -389,24 +213,157 @@ describe("published analysis frame reads", () => {
                 conversationViewSnapshotId: view.id,
                 analysisSnapshotId: snapshot.id,
                 candidateId: candidate.id,
-            } satisfies Parameters<
-                typeof fetchAnalysisFrameGroupLabelsByFrameKey
-            >[0]["frameKey"],
+            } satisfies AnalysisFrameKey,
             viewValues,
         };
     }
 
-    it("keeps a resolved live frame readable after a newer frame publishes", async () => {
-        const frame = await publishedFrame();
+    it("rechecks public report access on the primary after reopening", async () => {
+        const { conversationSlugId } = await publishedFrame();
+        const scope = {
+            db: withReplicas(db, [replicaDb]),
+            conversationSlugId,
+        };
+        const activity = eq(
+            schema.conversationTable.slugId,
+            conversationSlugId,
+        );
+        await expect(
+            requirePublicCommunityResults(scope),
+        ).resolves.toBeUndefined();
+
         await db
-            .insert(schema.conversationViewSnapshotTable)
-            .values(frame.viewValues);
-        const labels = await fetchAnalysisFrameGroupLabelsByFrameKey({
-            db,
-            ...frame,
+            .update(schema.conversationTable)
+            .set({ communityResultsVisibility: "while_closed", isClosed: true })
+            .where(activity);
+        await expect(
+            requirePublicCommunityResults(scope),
+        ).resolves.toBeUndefined();
+
+        await db
+            .update(schema.conversationTable)
+            .set({ isClosed: false })
+            .where(activity);
+        await expect(
+            requirePublicCommunityResults(scope),
+        ).rejects.toMatchObject({
+            statusCode: 403,
         });
-        expect(labels.frameKey).toEqual(frame.frameKey);
-        expect(Object.keys(labels.labels)).toEqual(["0", "1"]);
+    });
+
+    it("serves the retained Mapping frame only to the allowed audience", async () => {
+        const { conversationSlugId, frameKey, viewValues } =
+            await publishedFrame();
+        await db
+            .insert(schema.conversationViewSnapshotCheckpointReasonTable)
+            .values({
+                conversationViewSnapshotId: frameKey.conversationViewSnapshotId,
+                conversationId: viewValues.conversationId,
+                opinionGroupSpecId: viewValues.opinionGroupSpecId,
+                reason: "first_displayable_analysis",
+            });
+        const scope = {
+            db,
+            conversationSlugId,
+            displayLanguage: "en",
+            resolveDisplayContentPreferences: englishPreferences,
+        } satisfies Omit<Parameters<typeof readMappingReport>[0], "audience">;
+        const audience = { kind: "participant" } as const;
+        const report = await readMappingReport({ ...scope, audience });
+        expect(Dto.mappingReportResponse.parse(report)).toMatchObject({
+            kind: "report",
+            counters: { participantCount: 2 },
+            frame: { groups: { "0": { numUsers: 1 }, "1": { numUsers: 1 } } },
+        });
+        if (report.kind !== "report" || !report.frame)
+            throw new Error("Missing Mapping report");
+        const paused = {
+            db,
+            conversationSlugId,
+            audience,
+            displayLanguage: "en",
+            descriptionCursor: report.frame.descriptionCursor,
+        };
+        const { checkpointSlugId } = first(report.checkpoints);
+        await db.insert(schema.conversationViewSnapshotTable).values({
+            ...viewValues,
+            participantCount: 3,
+            totalParticipantCount: 3,
+        });
+        await expect(
+            fetchAnalysisFrameGroupLabelsByFrameKey({
+                db,
+                conversationSlugId,
+                frameKey,
+            }),
+        ).resolves.toMatchObject({ frameKey, labels: report.frame.labels });
+        const checkpoint = await readMappingReport({
+            ...scope,
+            audience,
+            checkpointSlugId,
+        });
+        expect(checkpoint).toMatchObject({ counters: { participantCount: 2 } });
+        if (checkpoint.kind !== "report" || !checkpoint.frame)
+            throw new Error("Missing Mapping checkpoint");
+        expect(checkpoint.frame.descriptionCursor).not.toBe(
+            paused.descriptionCursor,
+        );
+        await expect(
+            readMappingReportLabels({
+                ...paused,
+                descriptionCursor: checkpoint.frame.descriptionCursor,
+            }),
+        ).resolves.toMatchObject({ labels: checkpoint.frame.labels });
+        await expect(readMappingReportLabels(paused)).resolves.toMatchObject({
+            labels: report.frame.labels,
+        });
+        const changed = paused.descriptionCursor.endsWith("a") ? "b" : "a";
+        await expect(
+            readMappingReportLabels({
+                ...paused,
+                descriptionCursor:
+                    paused.descriptionCursor.slice(0, -1) + changed,
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        const other = await publishedFrame();
+        await expect(
+            readMappingReportLabels({
+                ...paused,
+                conversationSlugId: other.conversationSlugId,
+            }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+        await db
+            .update(schema.conversationTable)
+            .set({ communityResultsVisibility: "facilitators_only" })
+            .where(eq(schema.conversationTable.slugId, conversationSlugId));
+        await expect(
+            readMappingReport({ ...scope, audience, checkpointSlugId }),
+        ).resolves.toEqual({
+            kind: "restricted",
+            reason: "facilitators_only",
+        });
+        await expect(readMappingReportLabels(paused)).rejects.toMatchObject({
+            statusCode: 403,
+        });
+    });
+
+    it("does not offer a historical three-group variant with only two populated groups", async () => {
+        const { conversationSlugId, viewValues } = await publishedFrame();
+        await db
+            .update(schema.opinionGroupVariantTable)
+            .set({ groupCount: 3 })
+            .where(
+                eq(
+                    schema.opinionGroupVariantTable.opinionGroupSpecId,
+                    viewValues.opinionGroupSpecId,
+                ),
+            );
+        const manifest = await fetchAnalysisFrameManifestByConversationSlugId({
+            db,
+            conversationSlugId,
+        });
+        expect(manifest.frameKey).toBeUndefined();
+        expect(manifest.analysisViewResolution.resolvedGroupCount).toBeNull();
     });
 
     it("serves only complete close publications and keeps exact keys and the original checkpoint readable", async () => {
@@ -437,34 +394,21 @@ describe("published analysis frame reads", () => {
                 conversationViewSnapshotId: originalViewId,
                 reason: "conversation_closed",
             });
-        const close = first(
-            await db
-                .insert(schema.conversationAnalysisCloseTable)
-                .values({
-                    conversationId,
-                    closeEpoch,
-                    finalizedAt,
-                    sourceRevision: 1,
-                })
-                .returning(),
-        );
+        const [close] = await db
+            .insert(schema.conversationAnalysisCloseTable)
+            .values({
+                conversationId,
+                closeEpoch,
+                finalizedAt,
+                sourceRevision: 1,
+            })
+            .returning();
         await db.insert(schema.polisAnalysisCloseTable).values({
             closeId: close.id,
             conversationId,
             opinionGroupSpecId,
             originalViewSnapshotId: originalViewId,
         });
-        const capture = first(
-            await db
-                .select({ id: schema.analysisSnapshotTable.inputSnapshotId })
-                .from(schema.analysisSnapshotTable)
-                .where(
-                    eq(
-                        schema.analysisSnapshotTable.id,
-                        frame.frameKey.analysisSnapshotId,
-                    ),
-                ),
-        );
         // Keep the candidate fixed; this fixture isolates view admission. The
         // worker integration tests cover the generation's numerical capture.
         const stage = async (dataGeneration: number) => {
@@ -472,19 +416,17 @@ describe("published analysis frame reads", () => {
                 closeId: close.id,
                 conversationId,
                 dataGeneration,
-                inputSnapshotId: capture.id,
+                inputSnapshotId: frame.inputSnapshotId,
             });
-            const view = first(
-                await db
-                    .insert(schema.conversationViewSnapshotTable)
-                    .values({
-                        ...frame.viewValues,
-                        isClosed: true,
-                        activatedAt: null,
-                        closeReplacementGeneration: dataGeneration,
-                    })
-                    .returning(),
-            );
+            const [view] = await db
+                .insert(schema.conversationViewSnapshotTable)
+                .values({
+                    ...frame.viewValues,
+                    isClosed: true,
+                    activatedAt: null,
+                    closeReplacementGeneration: dataGeneration,
+                })
+                .returning();
             return { ...frame.frameKey, conversationViewSnapshotId: view.id };
         };
         const publish = async (dataGeneration: number) => {
@@ -576,12 +518,10 @@ describe("published analysis frame reads", () => {
         });
         // Reuse the fixture's ordinary snapshot for a second activated view.
         // No stored close generation or checkpoint reason is involved.
-        const liveView = first(
-            await db
-                .insert(schema.conversationViewSnapshotTable)
-                .values({ ...frame.viewValues, isClosed: true })
-                .returning(),
-        );
+        const [liveView] = await db
+            .insert(schema.conversationViewSnapshotTable)
+            .values({ ...frame.viewValues, isClosed: true })
+            .returning();
         const newer = {
             ...frame.frameKey,
             conversationViewSnapshotId: liveView.id,
@@ -710,6 +650,8 @@ describe("published analysis frame reads", () => {
     });
 
     it("pages copyable Mapping opinions by raw agreement on their current wording", async () => {
+        type Page = Awaited<ReturnType<typeof readLinkedMappingOpinions>>;
+        const sources = new Map<string, Page["opinions"][number]>();
         const {
             frameKey,
             viewValues: { conversationId, conversationContentId },
@@ -725,40 +667,34 @@ describe("published analysis frame reads", () => {
                 ["Moved", 1],
             ] as const
         ).entries()) {
-            const opinion = first(
-                await db
-                    .insert(schema.opinionTable)
-                    .values({
-                        conversationId,
-                        isSeed: true,
-                        slugId: randomUUID().slice(0, 8),
-                    })
-                    .returning(),
-            );
+            const [opinion] = await db
+                .insert(schema.opinionTable)
+                .values({
+                    conversationId,
+                    isSeed: true,
+                    slugId: randomUUID().slice(0, 8),
+                })
+                .returning();
             const version = {
                 opinionId: opinion.id,
                 conversationContentId,
                 content: text,
             };
-            const original = first(
-                await db
-                    .insert(schema.opinionContentTable)
-                    .values(version)
-                    .returning(),
-            );
+            const [original] = await db
+                .insert(schema.opinionContentTable)
+                .values(version)
+                .returning();
             if (agreement !== null) {
-                const frozen = first(
-                    await db
-                        .insert(schema.analysisSnapshotOpinionTable)
-                        .values({
-                            analysisSnapshotId: frameKey.analysisSnapshotId,
-                            opinionId: opinion.id,
-                            opinionContentId: original.id,
-                            localOpinionIndex: index,
-                            numAgrees: text === "Highest" ? 1 : 100,
-                        })
-                        .returning(),
-                );
+                const [frozen] = await db
+                    .insert(schema.analysisSnapshotOpinionTable)
+                    .values({
+                        analysisSnapshotId: frameKey.analysisSnapshotId,
+                        opinionId: opinion.id,
+                        opinionContentId: original.id,
+                        localOpinionIndex: index,
+                        numAgrees: text === "Highest" ? 1 : 100,
+                    })
+                    .returning();
                 await db
                     .insert(schema.opinionGroupCandidateOpinionMetricsTable)
                     .values({
@@ -776,6 +712,11 @@ describe("published analysis frame reads", () => {
                               .returning(),
                       )
                     : original;
+            sources.set(current.content, {
+                opinionSlugId: opinion.slugId,
+                sourceVersion: current.publicId,
+                content: current.content,
+            });
             await db
                 .update(schema.opinionTable)
                 .set({ currentContentId: current.id })
@@ -787,7 +728,6 @@ describe("published analysis frame reads", () => {
                     moderationReason: "spam",
                 });
         }
-        type Page = Awaited<ReturnType<typeof readLinkedMappingOpinions>>;
         const read = (after?: Page["next"]) =>
             db.transaction(
                 (tx) =>
@@ -808,13 +748,7 @@ describe("published analysis frame reads", () => {
             "New",
             "Edited",
         ]) {
-            expect(page.opinions).toEqual([
-                {
-                    content: text,
-                    opinionSlugId: expect.any(String),
-                    sourceVersion: expect.any(String),
-                },
-            ]);
+            expect(page.opinions).toEqual([sources.get(text)]);
             if (text !== "Edited") {
                 expect(page.next?.candidateId).toBe(frameKey.candidateId);
                 page = await read(page.next);
@@ -839,42 +773,36 @@ describe("published analysis frame reads", () => {
                 conversationViewSnapshotId: frameKey.conversationViewSnapshotId,
                 reason: "first_displayable_analysis",
             });
-        const opinion = first(
-            await db
-                .insert(schema.opinionTable)
-                .values({
-                    conversationId,
-                    slugId: randomUUID().slice(0, 8),
-                    isSeed: true,
-                })
-                .returning(),
-        );
+        const [opinion] = await db
+            .insert(schema.opinionTable)
+            .values({
+                conversationId,
+                slugId: randomUUID().slice(0, 8),
+                isSeed: true,
+            })
+            .returning();
         const text = "Representative source wording";
-        const content = first(
-            await db
-                .insert(schema.opinionContentTable)
-                .values({
-                    opinionId: opinion.id,
-                    conversationContentId,
-                    content: text,
-                })
-                .returning(),
-        );
+        const [content] = await db
+            .insert(schema.opinionContentTable)
+            .values({
+                opinionId: opinion.id,
+                conversationContentId,
+                content: text,
+            })
+            .returning();
         await db
             .update(schema.opinionTable)
             .set({ currentContentId: content.id })
             .where(eq(schema.opinionTable.id, opinion.id));
-        const evidence = first(
-            await db
-                .insert(schema.analysisSnapshotOpinionTable)
-                .values({
-                    analysisSnapshotId: frameKey.analysisSnapshotId,
-                    opinionId: opinion.id,
-                    opinionContentId: content.id,
-                    localOpinionIndex: 0,
-                })
-                .returning(),
-        );
+        const [evidence] = await db
+            .insert(schema.analysisSnapshotOpinionTable)
+            .values({
+                analysisSnapshotId: frameKey.analysisSnapshotId,
+                opinionId: opinion.id,
+                opinionContentId: content.id,
+                localOpinionIndex: 0,
+            })
+            .returning();
         await db
             .insert(schema.opinionGroupCandidateOpinionMetricsTable)
             .values({
@@ -911,12 +839,7 @@ describe("published analysis frame reads", () => {
         const read = () =>
             fetchAnalysisFrameGroupsByFrameKey({
                 ...request,
-                resolveDisplayContentPreferences: async () => ({
-                    displayLanguage: "en",
-                    targetLanguage: "en",
-                    spokenLanguages: [],
-                    translationAllowed: false,
-                }),
+                resolveDisplayContentPreferences: englishPreferences,
             });
         await db.insert(schema.opinionModerationTable).values({
             opinionId: opinion.id,
@@ -956,52 +879,14 @@ describe("published analysis frame reads", () => {
         expect(labels.groupDescriptionDisplay.displayedLocale).toBe("en");
     });
 
-    it("records missing translation demand once without rewriting it on every read", async () => {
-        const frame = await publishedFrame();
-        const read = async () =>
-            await fetchAnalysisFrameGroupLabelsByFrameKey({
-                db,
-                ...frame,
-                displayLanguage: "fr",
-            });
-        expect((await read()).groupDescriptionDisplay.displayedLocale).toBe(
-            "en",
-        );
-        const before = await db
+    function localeRequests(candidateId: number) {
+        const requests =
+            schema.opinionGroupCandidateDescriptionLocaleRequestTable;
+        return db
             .select()
-            .from(schema.opinionGroupCandidateDescriptionLocaleRequestTable)
-            .where(
-                and(
-                    eq(
-                        schema
-                            .opinionGroupCandidateDescriptionLocaleRequestTable
-                            .candidateId,
-                        frame.frameKey.candidateId,
-                    ),
-                    eq(
-                        schema
-                            .opinionGroupCandidateDescriptionLocaleRequestTable
-                            .locale,
-                        "fr",
-                    ),
-                ),
-            );
-        await read();
-        expect(
-            await db
-                .select()
-                .from(schema.opinionGroupCandidateDescriptionLocaleRequestTable)
-                .where(
-                    eq(
-                        schema
-                            .opinionGroupCandidateDescriptionLocaleRequestTable
-                            .candidateId,
-                        frame.frameKey.candidateId,
-                    ),
-                ),
-        ).toEqual(before);
-    });
-
+            .from(requests)
+            .where(eq(requests.candidateId, candidateId));
+    }
     it("still requests English descriptions for a newly selected unlabelled candidate", async () => {
         const frame = await publishedFrame();
         await db
@@ -1015,19 +900,9 @@ describe("published analysis frame reads", () => {
             ...frame,
         });
         expect(labels.labels).toEqual({});
-        expect(
-            await db
-                .select()
-                .from(schema.opinionGroupCandidateDescriptionLocaleRequestTable)
-                .where(
-                    eq(
-                        schema
-                            .opinionGroupCandidateDescriptionLocaleRequestTable
-                            .candidateId,
-                        frame.frameKey.candidateId,
-                    ),
-                ),
-        ).toMatchObject([{ locale: "en" }]);
+        expect(await localeRequests(frame.frameKey.candidateId)).toMatchObject([
+            { locale: "en" },
+        ]);
         expect(
             await db
                 .select()
@@ -1035,27 +910,23 @@ describe("published analysis frame reads", () => {
         ).toEqual([]);
     });
 
-    it("uses the current frame and records locale demand when the replica is stale", async () => {
+    it("uses the current frame and records translation demand only once when the replica is stale", async () => {
         const frame = await publishedFrame();
-        const labels = await fetchAnalysisFrameGroupLabelsByFrameKey({
-            db: withReplicas(db, [replicaDb]),
-            ...frame,
-            displayLanguage: "fr",
-        });
-        expect(labels.groupDescriptionDisplay.displayedLocale).toBe("en");
-        expect(
-            await db
-                .select()
-                .from(schema.opinionGroupCandidateDescriptionLocaleRequestTable)
-                .where(
-                    eq(
-                        schema
-                            .opinionGroupCandidateDescriptionLocaleRequestTable
-                            .candidateId,
-                        frame.frameKey.candidateId,
-                    ),
-                ),
-        ).toMatchObject([{ locale: "fr" }]);
+        const read = () =>
+            fetchAnalysisFrameGroupLabelsByFrameKey({
+                db: withReplicas(db, [replicaDb]),
+                ...frame,
+                displayLanguage: "fr",
+            });
+        expect((await read()).groupDescriptionDisplay.displayedLocale).toBe(
+            "en",
+        );
+        const before = await localeRequests(frame.frameKey.candidateId);
+        expect(before).toMatchObject([{ locale: "fr" }]);
+        await read();
+        expect(await localeRequests(frame.frameKey.candidateId)).toEqual(
+            before,
+        );
     });
 
     it("keeps AI-disabled frames read-only even when labels are empty", async () => {

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import type { CountryCode } from "libphonenumber-js/min";
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
 
   import {
+    activeSessionOptions,
     type createConfiguredSessionClient,
     prepareActiveSessionSignIn,
     readSessionForLogin,
@@ -12,17 +13,26 @@
   import {
     checkEmailSignIn,
     requestEmailCode,
-    verifyEmailCode,
   } from "#lib/api/email-sign-in.js";
   import {
     phonePolicyOptions,
     requestPhoneCode,
-    verifyPhoneCode,
   } from "#lib/api/phone-sign-in.js";
   import { turnstileSiteKey } from "#lib/api/phone-turnstile.js";
+  import {
+    decideGuestSignIn,
+    guestOutcomeOptions,
+    signupOutcomeOptions,
+    storePendingSignup,
+    verifySignInCode,
+  } from "#lib/api/signup.js";
   import type { SignInPhone } from "#lib/logic/agora/sign-in-phone.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { page } from "$app/state";
+  import { getStatementDraftSession } from "$state/agora/statement-draft-session.svelte.js";
+  import { signInEntry } from "$ui/agora/sign-in-entry.js";
+  import type { WorkspaceLoginTarget } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -31,32 +41,43 @@
   import SixDigitInput from "$ui/shared/six-digit-input.svelte";
 
   import PhoneSecurityCheck from "./phone-security-check.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
   import AccountSetup from "./sign-in-account-setup.svelte";
   import type PhoneEntry from "./sign-in-phone-entry.svelte";
 
   let {
     client,
     opener,
+    returnTo,
     activeUserId,
+    resumeGuestAttempt,
     onverifyingchange,
     onerror,
     onclose,
-    onpreview,
+    onauthenticated,
   }: {
     client: NonNullable<ReturnType<typeof createConfiguredSessionClient>>;
     opener: HTMLElement;
+    returnTo: WorkspaceLoginTarget["returnTo"];
     activeUserId: string | undefined;
+    resumeGuestAttempt?: string;
     onverifyingchange: (verifying: boolean) => void;
     onerror: (cause: unknown) => void;
     onclose: () => void;
-    onpreview?: () => void;
+    onauthenticated: (result: {
+      userId: string;
+      projectManagementSlugId?: string;
+    }) => void;
   } = $props();
+  const drafts = getStatementDraftSession();
+  const session = getProjectManagementSession();
+  const loginEntry = $derived(signInEntry(session.isGuest));
   type Recipient =
     | { method: "email"; email: string }
     | { method: "phone"; phone: SignInPhone };
   type View =
-    | { step: "entry" | "username" | "languages" }
-    | { step: "code" | "recover" | "check"; recipient: Recipient };
+    | { step: "entry" | "username" | "languages" | "guest" }
+    | { step: "code" | "check"; recipient: Recipient };
   let view = $state.raw<View>({ step: "entry" });
   const step = $derived(view.step);
   let intent = $state<"login" | "signup">("login");
@@ -69,7 +90,6 @@
   let token = $state<string>();
   let email = $state("");
   let code = $state("");
-  let recovery = $state(false);
   let error = $state("");
   const errorId = $props.id();
   let action = $state<"send" | "verify" | "check">();
@@ -83,8 +103,28 @@
   let confirmedUserId = $state<string>();
   let restartRecipient: string | undefined;
   let expectedUserId: string | undefined;
+  let attemptId = $state<string>();
   const expired = $derived(now >= expires);
   const queryClient = useQueryClient();
+  type GuestResult = NonNullable<Awaited<ReturnType<typeof decideGuestSignIn>>>;
+  let guestResult = $state.raw<GuestResult>();
+  let restoreDrafts: ReturnType<typeof drafts.captureMerge>;
+  let confirmDelete = $state(false);
+  const categories = {
+    votes: m.auth_guest_votes,
+    statements: m.auth_guest_statements,
+    submissions: m.auth_guest_submissions,
+    comparisons: m.auth_guest_comparisons,
+    gathering: m.auth_guest_gathering,
+    qv: m.auth_guest_qv,
+    surveys: m.auth_guest_surveys,
+  };
+  onMount(() => {
+    if (resumeGuestAttempt) {
+      attemptId = resumeGuestAttempt;
+      void reviewGuest();
+    }
+  });
   const policy = createQuery(() => phonePolicyOptions({ client }));
   function eligibleCountries(data: typeof policy.data): readonly CountryCode[] {
     if (!data || data.mode === "disabled") return [];
@@ -134,11 +174,13 @@
   );
   const dir = $derived(getTextDirection());
   const titles = {
-    entry: () =>
-      intent === "login" ? m.app_account_login() : m.auth_create_account(),
+    entry() {
+      if (intent === "signup") return m.auth_create_account();
+      return loginEntry.label;
+    },
     code: m.auth_code_title,
+    guest: m.auth_guest_title,
     check: m.auth_session_error,
-    recover: m.auth_recover,
     username: m.auth_username_title,
     languages: m.auth_languages,
   };
@@ -152,7 +194,7 @@
     !(
       activeUserId &&
       action !== "verify" &&
-      (step === "entry" || step === "code" || step === "recover")
+      (step === "entry" || step === "code")
     ),
   );
   onDestroy(() => {
@@ -167,7 +209,7 @@
   function updateClock() {
     stopClock();
     now = Date.now();
-    if (step !== "entry" && step !== "code" && step !== "recover") return;
+    if (step !== "entry" && step !== "code") return;
     const deadline = Math.max(
       cooldown.email,
       cooldown.phone,
@@ -317,7 +359,6 @@
         restartRecipient = undefined;
         expires = Date.parse(result.codeExpiry);
         code = "";
-        if (step === "recover") recovery = true;
         await go({ step: "code", recipient });
       } else if (result.reason === "throttled") {
         updateClock();
@@ -366,15 +407,65 @@
       });
       if (!mounted) return;
       if (status.kind === "signed-in" && status.userId === userId) {
-        confirmedUserId = userId;
-        await go({ step: "username" });
-        return;
+        if (await finish({ sessionClient, userId })) return;
       }
     } catch (cause) {
       onerror(cause);
-      // The explicit Retry below checks session status only.
+      // Retry reads the session and the recorded attempt, without another OTP.
     }
     await go({ step: "check", recipient });
+  }
+
+  async function finish({
+    sessionClient,
+    userId,
+    uncertainEmail,
+  }: {
+    sessionClient: typeof client;
+    userId: string;
+    uncertainEmail?: string;
+  }) {
+    if (!attemptId) return false;
+    const result = await queryClient.query(
+      signupOutcomeOptions({
+        client: sessionClient,
+        userId,
+        attemptId,
+      }),
+    );
+    if (!mounted || activeUserId !== userId) return false;
+    if (result.kind === "no-signup" && uncertainEmail !== undefined) {
+      const session = await checkEmailSignIn({
+        client: sessionClient,
+        email: uncertainEmail,
+      });
+      if (
+        !isCurrentDialog(userId) ||
+        session.kind !== "session-restored" ||
+        session.userId !== userId
+      )
+        return false;
+    }
+    if (result.kind === "signup" && result.userId !== userId) return false;
+    storePendingSignup(undefined);
+    if (result.kind === "signup") {
+      if (!result.usernameConfirmed) {
+        confirmedUserId = userId;
+        await go({ step: "username" });
+      }
+      if (isCurrentDialog(userId)) {
+        onauthenticated(result);
+        if (result.usernameConfirmed) onclose();
+      }
+    } else {
+      onauthenticated({ userId });
+      onclose();
+    }
+    return true;
+  }
+
+  function isCurrentDialog(userId: string) {
+    return mounted && activeUserId === userId;
   }
 
   async function verifyCode() {
@@ -388,52 +479,62 @@
       return;
     const { recipient } = view;
     action = "verify";
+    const guest = drafts.guestUserId;
     onverifyingchange(true);
     error = "";
     const sessionClient = client;
+    attemptId = crypto.randomUUID();
+    restoreDrafts = undefined;
+    storePendingSignup({
+      attemptId,
+      visit: page.url.href,
+      returnTo,
+      guestUserId: guest,
+    });
     try {
       const verification = {
+        attemptId,
         code: Number(code),
-        ...(recovery && { recoverAccount: true }),
       };
-      const result =
-        recipient.method === "email"
-          ? await verifyEmailCode({
-              client: sessionClient,
-              body: { email: recipient.email, ...verification },
-            })
-          : await verifyPhoneCode({
-              client: sessionClient,
-              body: {
+      const response = await verifySignInCode({
+        client: sessionClient,
+        body:
+          recipient.method === "email"
+            ? { method: "email", email: recipient.email, ...verification }
+            : {
+                method: "phone",
                 phoneNumber: recipient.phone.phoneNumber,
                 defaultCallingCode: recipient.phone.defaultCallingCode,
                 ...verification,
               },
-            });
+      });
+      if (!response) {
+        code = "";
+        if (mounted) {
+          await go({ step: "check", recipient });
+          await check();
+        } else
+          await refreshActiveSession({ client: sessionClient, queryClient });
+        return;
+      }
       // A completed sign-in still changes the shared session if the user
       // dismissed the dialog while verifying. Its local UI has no work left.
-      if (mounted && (result.kind !== "response" || result.response.success)) {
+      if (mounted && response.success) {
         code = "";
       }
-      if (result.kind === "session-restored") {
-        await confirm({ sessionClient, recipient, userId: result.userId });
-      } else if (result.kind === "unconfirmed") {
-        if (mounted) await go({ step: "check", recipient });
-        else await refreshActiveSession({ client: sessionClient, queryClient });
-      } else if (result.response.success) {
+      if (response.success) {
         await confirm({
           sessionClient,
           recipient,
-          userId: result.response.userId,
+          userId: response.userId,
         });
       } else if (mounted) {
-        const response = result.response;
+        if (response.reason !== "guest_review") storePendingSignup(undefined);
         switch (response.reason) {
-          case "recovery_required":
-            // Fastify consumes even a correct code that requires consent.
+          case "guest_review":
             code = "";
-            expires = 0;
-            await go({ step: "recover", recipient });
+            attemptId = response.attemptId;
+            await reviewGuest();
             break;
           case "wrong_guess":
             error = m.auth_wrong_code();
@@ -466,10 +567,6 @@
                 ? m.auth_phone_unavailable()
                 : m.auth_phone_signup_unavailable();
             break;
-          case "recovery_unavailable":
-            error = m.auth_recovery_unavailable();
-            expires = 0;
-            break;
           case "verification_failed":
             expires = 0;
             error = m.auth_verification_changed();
@@ -478,11 +575,105 @@
       }
     } catch (cause) {
       onerror(cause);
-      if (mounted) error = m.auth_request_error();
+      if (mounted) {
+        storePendingSignup(undefined);
+        error = m.auth_request_error();
+      }
     } finally {
       onverifyingchange(false);
       if (mounted) action = undefined;
     }
+  }
+
+  async function reviewGuest(decision?: "merge" | "delete" | "cancel") {
+    if (!attemptId) return;
+    const previous = guestResult;
+    const id = attemptId;
+    if (decision && busy) return;
+    action = "verify";
+    onverifyingchange(true);
+    error = "";
+    confirmDelete = false;
+    view = { step: "guest" };
+    stopClock();
+    try {
+      if (!decision && !drafts.guestUserId && !activeUserId) {
+        // A first guest action in another tab can race the OTP challenge.
+        // Discover the actor before allowing a decision or capturing drafts.
+        await queryClient.query({
+          ...activeSessionOptions({ client }),
+          staleTime: 0,
+        });
+        if (!mounted) return;
+      }
+      let result: GuestResult | undefined;
+      if (decision === "cancel") {
+        result = await decideGuestSignIn({
+          client,
+          body: { attemptId: id, action: "cancel" },
+        });
+      } else if (decision && previous?.kind === "review") {
+        // A visibility refresh or another tab can observe the new identity
+        // before the decision reply. Keep the handoff local to this attempt.
+        restoreDrafts =
+          decision === "merge" ? drafts.captureMerge() : undefined;
+        result = await decideGuestSignIn({
+          client,
+          body: { attemptId: id, action: decision, review: previous.review },
+        });
+      }
+      result ??= await queryClient.query(
+        guestOutcomeOptions({ client, attemptId: id }),
+      );
+      if (result.kind === "merged" || result.kind === "deleted") {
+        const status = await refreshActiveSession({ client, queryClient });
+        if (!mounted) return;
+        if (
+          status.kind !== "signed-in" ||
+          status.userId !== result.userId ||
+          activeUserId !== result.userId
+        ) {
+          guestResult = { kind: "unavailable" };
+          return;
+        }
+        if (result.kind === "merged") restoreDrafts?.(result);
+        storePendingSignup(undefined);
+        onauthenticated({ userId: result.userId });
+        onclose();
+        return;
+      }
+      if (!mounted) return;
+      if (result.kind === "cancelled") {
+        storePendingSignup(undefined);
+        onclose();
+        return;
+      }
+      if (result.kind === "review" || result.kind === "settling")
+        rememberGuestReview(id);
+      guestResult = result;
+      if (decision && result.kind === "review") error = m.auth_guest_changed();
+    } catch (cause) {
+      onerror(cause);
+      guestResult = undefined;
+      error = m.auth_unconfirmed();
+    } finally {
+      onverifyingchange(false);
+      if (mounted) {
+        action = undefined;
+        await tick();
+        focusStep();
+      }
+    }
+  }
+
+  function rememberGuestReview(id: string) {
+    if (!drafts.guestUserId) return;
+    storePendingSignup({
+      attemptId: id,
+      guestUserId: drafts.guestUserId,
+      visit: page.url.href,
+      returnTo,
+    });
   }
 
   async function check() {
@@ -494,24 +685,41 @@
     try {
       if (expectedUserId !== undefined) {
         await confirm({ sessionClient, recipient, userId: expectedUserId });
-      } else if (recipient.method === "phone") {
-        // Phone credentials in status are masked: only confirm that the
-        // device has access, never attribute this session to the submitted number.
+      } else {
         const status = await refreshActiveSession({
           client: sessionClient,
           queryClient,
         });
         if (!mounted) return;
-        if (status.kind === "signed-in") onclose();
-        else error = m.auth_session_error();
-      } else {
-        const result = await checkEmailSignIn({
-          client: sessionClient,
-          email: recipient.email,
-        });
-        if (result.kind === "session-restored")
-          await confirm({ sessionClient, recipient, userId: result.userId });
-        else if (mounted) error = m.auth_unconfirmed();
+        if (status.kind === "guest" && attemptId) {
+          const outcome = await queryClient.query(
+            guestOutcomeOptions({ client, attemptId }),
+          );
+          if (!canContinueSignIn() || drafts.guestUserId !== status.userId)
+            return;
+          if (outcome.kind === "review" || outcome.kind === "settling") {
+            rememberGuestReview(attemptId);
+            guestResult = outcome;
+            await go({ step: "guest" });
+            return;
+          }
+        }
+        if (status.kind !== "signed-in") {
+          error = m.auth_unconfirmed();
+          return;
+        }
+        // A phone session doesn't prove which number verified. Only the
+        // matching signup outcome can authorize opening the signup project.
+        if (
+          !(await finish({
+            sessionClient,
+            userId: status.userId,
+            uncertainEmail:
+              recipient.method === "email" ? recipient.email : undefined,
+          })) &&
+          isCurrentDialog(status.userId)
+        )
+          error = m.auth_unconfirmed();
       }
     } catch (cause) {
       onerror(cause);
@@ -522,19 +730,27 @@
   }
 
   function returnToEntry() {
+    storePendingSignup(undefined);
     if (view.step === "check") {
       // A lost reply might have consumed the last code. Restart with a new
       // one only when the user explicitly submits the same recipient again.
       restartRecipient = destination(view.recipient);
     }
-    recovery = false;
     code = "";
     expires = 0;
     expectedUserId = undefined;
     token = undefined;
     return go({ step: "entry" });
   }
-  const backAllowed = $derived(step === "code" || step === "recover");
+  const backAllowed = $derived(step === "code");
+  // The dialog owns the draft handoff until the decision is reconciled.
+  const reviewingGuest = $derived(step === "guest" && busy);
+
+  async function showDeleteConfirmation(value: boolean) {
+    confirmDelete = value;
+    await tick();
+    focusStep();
+  }
 </script>
 
 {#snippet backButton()}
@@ -565,7 +781,11 @@
   <Button
     variant="solid"
     size="block"
-    class="h-12.5 rounded-lg text-base"
+    class="
+      h-12.5 rounded-lg text-base
+      max-md:h-auto max-md:min-h-12.5 max-md:px-[min(2rem,8%)]
+      max-md:whitespace-normal
+    "
     type="submit"
     loading={action === "send"}
     disabled={busy || seconds > 0 || needsToken}>{m.auth_continue()}</Button
@@ -579,10 +799,13 @@
   {dir}
   title={titles[step]()}
   closeLabel={m.workspace_dialog_close()}
+  closeDisabled={reviewingGuest}
   backAction={backAllowed ? backButton : undefined}
   rootProps={{
     onOpenChange(value) {
-      if (!value) onclose();
+      if (!value && step === "guest" && guestResult?.kind !== "unavailable") {
+        if (!busy) void reviewGuest("cancel");
+      } else if (!value) onclose();
     },
     onOpenChangeComplete(value) {
       // A background refresh can confirm sign-in before an OTP is submitted.
@@ -591,6 +814,8 @@
   }}
   contentProps={{
     class: step === "username" ? "md:pb-3" : undefined,
+    escapeKeydownBehavior: reviewingGuest ? "ignore" : "close",
+    interactOutsideBehavior: reviewingGuest ? "ignore" : "close",
     onOpenAutoFocus(event: Event) {
       if (focusStep()) event.preventDefault();
     },
@@ -607,14 +832,28 @@
   }}
 >
   <div
-    class="grid gap-6 text-base text-ink-dark [--field-radius:12px]"
+    class="
+      grid gap-6 text-base text-ink-dark [--field-radius:12px]
+      max-md:grid-cols-1 max-md:wrap-anywhere
+    "
     aria-busy={busy}
   >
     {#if step === "entry"}
-      <div class="grid gap-4">
+      <div
+        class="
+          grid gap-4
+          max-md:grid-cols-1
+        "
+      >
+        {#if loginEntry.hint}
+          <p class="text-center text-sm text-ink-light">
+            {loginEntry.hint}
+          </p>
+        {/if}
         {#if phoneAvailable}
           <SegmentedControl
             appearance="stretch"
+            rootProps={{ class: "max-md:[&_button]:min-w-0" }}
             label={titles.entry()}
             items={methodItems}
             value={entryMethod}
@@ -627,7 +866,10 @@
         {#if entryMethod === "email"}
           <form
             {@attach focusIfUnclaimed}
-            class="grid gap-4"
+            class="
+              grid gap-4
+              max-md:grid-cols-1
+            "
             onsubmit={(event) => {
               event.preventDefault();
               void requestCode({ method: "email", email });
@@ -681,11 +923,6 @@
         {/if}
       </div>
       {#if seconds > 0}<p>{m.auth_resend_wait({ seconds })}</p>{/if}
-      {#if intent === "login" && onpreview}
-        <Button variant="neutral" disabled={busy} onclick={onpreview}
-          >{m.auth_preview_jamie()}</Button
-        >
-      {/if}
       {#if !policy.data && policy.isError}
         <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p role="status">{m.auth_phone_unavailable()}</p>
@@ -744,7 +981,10 @@
         })}
       </p>
       <form
-        class="grid gap-4"
+        class="
+          grid gap-4
+          max-md:grid-cols-1
+        "
         onsubmit={(event) => {
           event.preventDefault();
           void verifyCode();
@@ -769,7 +1009,11 @@
         <Button
           size="block"
           variant="solid"
-          class="h-12.5 rounded-lg text-base"
+          class="
+            h-12.5 rounded-lg text-base
+            max-md:h-auto max-md:min-h-12.5 max-md:px-[min(2rem,8%)]
+            max-md:whitespace-normal
+          "
           type="submit"
           loading={action === "verify"}
           disabled={busy || expired || !/^[0-9]{6}$/.test(code)}
@@ -785,19 +1029,87 @@
         onclick={() => requestCode(recipient)}
         >{seconds ? m.auth_resend_wait({ seconds }) : m.auth_resend()}</Button
       >
-    {:else if view.step === "recover"}
-      {@const recipient = view.recipient}
-      <p tabindex="-1" data-step-focus>{m.auth_recovery_required()}</p>
-      <p>{m.auth_recovery_hint()}</p>
-      {#if seconds === 0}{@render challenge()}{/if}
+    {:else if step === "guest"}
+      {#if guestResult?.kind === "review"}
+        {#if confirmDelete}
+          <p tabindex="-1" data-step-focus>{m.auth_guest_warning()}</p>
+          <Button
+            size="block"
+            variant="danger"
+            disabled={busy}
+            onclick={() => reviewGuest("delete")}
+            >{m.auth_guest_confirm()}</Button
+          >
+          <Button
+            variant="quiet"
+            disabled={busy}
+            onclick={() => showDeleteConfirmation(false)}
+            >{m.auth_guest_back()}</Button
+          >
+        {:else}
+          <p tabindex="-1" data-step-focus>{m.auth_guest_explain()}</p>
+          {#if guestResult.counts.length}
+            <table class="w-full text-start text-sm">
+              <thead
+                ><tr
+                  ><th class="text-start">{m.auth_guest_title()}</th><th
+                    >{m.auth_guest_transfer()}</th
+                  ><th>{m.auth_guest_conflict()}</th></tr
+                ></thead
+              >
+              <tbody>
+                {#each guestResult.counts as row (row.category)}
+                  <tr
+                    ><th scope="row" class="py-1 text-start font-normal"
+                      >{categories[row.category]()}</th
+                    ><td class="text-center">{row.transfer}</td><td
+                      class="text-center">{row.conflict}</td
+                    ></tr
+                  >
+                {/each}
+              </tbody>
+            </table>
+          {/if}
+          <Button
+            size="block"
+            variant="solid"
+            disabled={busy}
+            onclick={() => reviewGuest("merge")}>{m.auth_guest_merge()}</Button
+          >
+          <Button
+            size="block"
+            variant="quiet"
+            disabled={busy}
+            onclick={() => showDeleteConfirmation(true)}
+            >{m.auth_guest_delete()}</Button
+          >
+        {/if}
+      {:else if guestResult?.kind === "unavailable"}
+        <p tabindex="-1" data-step-focus>{m.auth_verification_changed()}</p>
+        <Button disabled={busy} onclick={returnToEntry}
+          >{m.auth_start_again()}</Button
+        >
+      {:else}
+        {#if guestResult?.kind === "settling"}<p
+            tabindex="-1"
+            data-step-focus
+            role="status">{m.auth_guest_wait()}</p
+          >{/if}
+        <Button
+          data-step-focus
+          disabled={busy}
+          loading={busy}
+          onclick={() => reviewGuest()}>{m.auth_retry()}</Button
+        >
+      {/if}
       <Button
-        size="block"
-        class="h-auto min-h-12 whitespace-normal"
-        disabled={busy || seconds > 0 || needsToken || !!resendRestriction}
-        loading={action === "send"}
-        onclick={() => requestCode(recipient)}>{m.auth_consent()}</Button
+        variant="ghost"
+        disabled={busy}
+        onclick={() => {
+          if (guestResult?.kind === "unavailable") onclose();
+          else void reviewGuest("cancel");
+        }}>{m.auth_guest_cancel()}</Button
       >
-      {#if seconds}<p>{m.auth_resend_wait({ seconds })}</p>{/if}
     {:else if step === "check"}
       <p tabindex="-1" data-step-focus>{m.auth_unconfirmed()}</p>
       <Button
@@ -811,7 +1123,7 @@
           disabled={busy}
           onclick={returnToEntry}>{m.auth_start_again()}</Button
         >{/if}
-    {:else if confirmedUserId !== undefined && activeUserId === confirmedUserId}
+    {:else if confirmedUserId !== undefined && activeUserId === confirmedUserId && attemptId !== undefined}
       {#if step === "languages"}
         <AccountSetup
           {client}
@@ -826,6 +1138,7 @@
         <AccountSetup
           {client}
           step="username"
+          signup={{ attemptId, userId: confirmedUserId }}
           {dir}
           {onerror}
           ondone={onclose}

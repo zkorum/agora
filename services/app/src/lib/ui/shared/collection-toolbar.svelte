@@ -2,9 +2,9 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
 
-  import Button from "./button.svelte";
   import Icon from "./icon.svelte";
   import SearchField from "./search-field.svelte";
+  import SearchForm from "./search-form.svelte";
   import SegmentedControl from "./segmented-control.svelte";
   import Select from "./select.svelte";
   import type {
@@ -23,12 +23,7 @@
     layout,
     onlayoutchange,
   }: CollectionToolbarProps<Filter> = $props();
-  const searchFormId = $props.id();
 </script>
-
-{#snippet searchField()}
-  <SearchField {label} bind:value={query} bind:ref={searchRef} />
-{/snippet}
 
 <div
   class="
@@ -37,32 +32,15 @@
   "
 >
   {#if searchSubmit}
-    <form
-      id={searchFormId}
-      role="search"
-      aria-label={label}
-      class="
-        max-w-full min-w-0
-        max-sm:w-full
-      "
-      onsubmit={(event) => {
-        event.preventDefault();
-        searchSubmit.onsubmit();
-      }}
-    >
-      {@render searchField()}
-    </form>
-    <Button
-      size="control"
-      type="submit"
-      form={searchFormId}
-      class="
-        h-10.5
-        sm:me-auto
-      ">{searchSubmit.label}</Button
-    >
+    <SearchForm
+      {label}
+      bind:value={query}
+      bind:ref={searchRef}
+      submitLabel={searchSubmit.label}
+      onsubmit={searchSubmit.onsubmit}
+    />
   {:else}
-    {@render searchField()}
+    <SearchField {label} bind:value={query} bind:ref={searchRef} />
   {/if}
   <div
     class="

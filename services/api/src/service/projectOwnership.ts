@@ -56,10 +56,14 @@ export async function lockListedProjectOrganizations({
     db,
     organizationIds,
     projectId,
+    requireListed = true,
+    allowUnlistedOrganizationIds = [],
 }: {
     db: PostgresTransaction;
     organizationIds: readonly number[];
     projectId?: number;
+    requireListed?: boolean;
+    allowUnlistedOrganizationIds?: readonly number[];
 }): Promise<boolean> {
     const uniqueIds = [...new Set(organizationIds)];
     if (uniqueIds.length === 0 && projectId === undefined) return true;
@@ -105,7 +109,9 @@ export async function lockListedProjectOrganizations({
         const organization = byId.get(id);
         return (
             organization?.deletedAt === null &&
-            organization.visibility === "listed"
+            (!requireListed ||
+                organization.visibility === "listed" ||
+                allowUnlistedOrganizationIds.includes(id))
         );
     });
 }

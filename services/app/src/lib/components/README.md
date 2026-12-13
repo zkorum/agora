@@ -6,8 +6,9 @@ Application features with business logic. Compose `$ui/` primitives.
 
 ```
 components/
-  shared/       # Shared across landing and blog
-  landing/      # Landing page sections
+  agora/        # Application features and local interaction
+  shared/       # Reusable compositions across features
+  landing/      # Public website and resources
 ```
 
 ## Import Rules
@@ -18,5 +19,4 @@ components/
 
 ## Sharing
 
-**Wait until mature** - only move to `shared/` when landing and blog both need it AND the component is stable.
-Don't preemptively share; start in feature folders and promote when genuinely needed.
+Move stable, domain-neutral compositions to `shared/` when multiple features need them.

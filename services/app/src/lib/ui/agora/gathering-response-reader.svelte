@@ -10,12 +10,18 @@
 
   let {
     rows,
+    total = rows.length,
+    onrequest,
+    pageFailed,
     readingId = $bindable(),
     description,
     focusTarget,
     children,
   }: {
     rows: readonly Row[];
+    total?: number;
+    onrequest?: (count: number) => Promise<void>;
+    pageFailed?: boolean;
     readingId: string | undefined;
     description?: string;
     focusTarget: () => HTMLElement | null | undefined;
@@ -32,6 +38,13 @@
   const positionHeadingId = $props.id();
 
   async function navigate(next: number) {
+    if (onrequest && next >= rows.length && next < total) {
+      const current = readingId;
+      await onrequest(next + 1);
+      await tick();
+      if (current !== readingId || index < 0) return;
+      next = index + 1;
+    }
     if (next < 0 || next >= rows.length) return;
     const row = rows[next];
     readingId = row.id;
@@ -45,7 +58,7 @@
 {#snippet navigation()}
   <GatheringResponseNavigation
     {index}
-    count={rows.length}
+    count={total}
     ongo={navigate}
     showPosition={false}
   />
@@ -65,7 +78,7 @@
   title={m.gathering_analysis_read()}
   {description}
   closeLabel={m.workspace_dialog_close()}
-  footer={selected && rows.length > 1 ? navigation : undefined}
+  footer={selected && total > 1 ? navigation : undefined}
   contentProps={{
     class: "wrap-anywhere",
     onOpenAutoFocus: (event: Event) => {
@@ -99,10 +112,13 @@
         "
         >{m.gathering_response_position({
           current: formatExactAmount(index + 1),
-          total: formatExactAmount(rows.length),
+          total: formatExactAmount(total),
         })}</h3
       >
       {@render children(selected)}
+      {#if pageFailed && index === rows.length - 1 && rows.length < total}
+        <p role="status">{m.participant_conversation_load_error()}</p>
+      {/if}
     </div>
   {/if}
 </Dialog>

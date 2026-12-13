@@ -1,0 +1,2958 @@
+import { expect, type Page, test as base } from "@playwright/test";
+import type { ServerResponse } from "node:http";
+import { json } from "node:stream/consumers";
+import { z } from "zod";
+
+import type {
+  PostApiV1AuthSessionResponse,
+  PostApiV1ConversationPageBrandedResponse,
+  PostApiV1ConversationPageFetchResponse,
+  PostApiV1ConversationParticipantComparisonsReadResponse,
+  PostApiV1ConversationParticipantComparisonsReportResponse,
+  PostApiV1ConversationParticipantGatheringReportResponse,
+  PostApiV1ConversationParticipantMappingReportLabelsResponse,
+  PostApiV1ConversationParticipantMappingReportResponse,
+  PostApiV1ConversationParticipantOnboardingStatusResponse,
+  PostApiV1ConversationParticipantQvReadResponse,
+  PostApiV1ConversationParticipantQvResultsResponse,
+  PostApiV1ConversationParticipantSurveyReportResponse,
+  PostApiV1ConversationProjectMatchResponse,
+  PostApiV1GatheringResponsesListResponse,
+  PostApiV1OpinionFetchCommentStatsByConversationResponse,
+  PostApiV1OpinionFetchPageResponse,
+  PostApiV1ParticipantHistoryResolveResponse,
+  PostApiV1ParticipantTranslationRequestResponse,
+  PostApiV1ProjectParticipantPageConversationsFetchResponse,
+  PostApiV1ProjectParticipantPageFetchResponse,
+} from "#lib/api/generated/types.gen.js";
+
+import en from "../messages/en.json" with { type: "json" };
+import fr from "../messages/fr.json" with { type: "json" };
+import { provisionExistingDevice } from "./scenarios/existing-device.js";
+import {
+  type ParticipantApiHandler,
+  withParticipantApi,
+} from "./scenarios/participant-api.js";
+import {
+  openInteractivePage,
+  openLink,
+} from "./scenarios/participant-navigation.js";
+import { mockSession } from "./scenarios/workspace-session.js";
+
+const listedAddress = "neighbourhood";
+const invitation = "p_abcdefghijklmnopqrstuv";
+const sameNameInvitation = "p_zyxwvutsrqponmlkjihgfe";
+const firstPath = "/api/v1/project/participant/page/fetch";
+const translationPath = "/api/v1/participant/translation/request";
+const mappingReportPath = "/api/v1/conversation/participant/mapping/report";
+const firstVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0001";
+const nextPath = "/api/v1/project/participant/page/conversations/fetch";
+const brandedPath = "/api/v1/conversation/page/branded";
+const brandedActivity = `/project/${listedAddress}/conversation/activity`;
+const formerAddress = "former-neighbourhood";
+const requestBody = z.object({
+  projectAddress: z.string(),
+  search: z.string().optional(),
+  cursor: z.object({ position: z.int(), revision: z.int() }).optional(),
+});
+
+interface ProjectApi {
+  requests: {
+    language: string | undefined;
+    auth: string | undefined;
+    fromBrowser: boolean;
+  }[];
+  nextAttempts: number;
+  singleCard?: boolean;
+  activityIndexed?: boolean;
+  overviewFails: boolean;
+  allowSignedRead: boolean;
+  streams: Map<ServerResponse, string[]>;
+  streamConnections: number;
+  onStreamConnected?: () => void;
+  conversationClosed: boolean;
+  conversationType?: "polis" | "prioritizing" | "qv";
+  comparisonMethod?: "pairwise" | "bws";
+  mappingReportParticipants?: number;
+  mappingLabels?: PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"];
+  mappingStatement?: string;
+  missedMappingRedaction?: true;
+  holdStreamReady?: boolean;
+  conversationTranslation?: PostApiV1ConversationPageFetchResponse["translation"];
+  projectTranslation?: NonNullable<
+    PostApiV1ProjectParticipantPageFetchResponse["project"]["translation"]
+  >;
+  cardTranslation?: NonNullable<
+    PostApiV1ProjectParticipantPageFetchResponse["conversations"][number]["translation"]
+  >;
+}
+
+const test = base.extend<{ projectApi: ProjectApi }>({
+  projectApi: async ({ baseURL }, use) => {
+    const date = "2026-01-08T12:00:00.000Z";
+    const lastVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0002";
+    const api: ProjectApi = {
+      requests: [],
+      nextAttempts: 0,
+      overviewFails: false,
+      allowSignedRead: false,
+      streams: new Map(),
+      streamConnections: 0,
+      conversationClosed: false,
+    };
+    const handle: ParticipantApiHandler = async ({ req, res, url }) => {
+      if (req.url === "/api/v1/conversation/indexing") {
+        if (api.activityIndexed === undefined) res.writeHead(404).end();
+        else res.end(JSON.stringify({ isIndexed: api.activityIndexed }));
+        return;
+      }
+      if (url.pathname === "/api/v1/realtime/stream") {
+        const topics = url.searchParams.getAll("topic");
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-store",
+        });
+        api.streamConnections++;
+        api.streams.set(res, topics);
+        api.onStreamConnected?.();
+        res.once("close", () => api.streams.delete(res));
+        if (api.holdStreamReady) {
+          res.write("retry: 25\n\n");
+          return;
+        }
+        res.write(
+          `retry: 25\nevent: subscription_ready\ndata: ${JSON.stringify({ topics, timestamp: Date.now() })}\n\n`,
+        );
+        if (
+          api.missedMappingRedaction &&
+          url.searchParams.get("conversationSlugId") === "activity" &&
+          req.headers["last-event-id"] === "delivery:2"
+        ) {
+          res.write(
+            `id: delivery:3\nevent: opinion_redacted\ndata: ${JSON.stringify({
+              conversationSlugId: "activity",
+              opinions: [{ opinionSlugId: "statement", action: "redact" }],
+              timestamp: Date.now(),
+            })}\n\n`,
+          );
+        }
+        return;
+      }
+      if (req.url === `${mappingReportPath}/labels`) {
+        res.end(
+          JSON.stringify({
+            labels: api.mappingLabels ?? {},
+            groupDescriptionDisplay: {
+              displayedLocale: api.mappingLabels ? "en" : null,
+            },
+          } satisfies PostApiV1ConversationParticipantMappingReportLabelsResponse),
+        );
+        return;
+      }
+      if (
+        req.url === mappingReportPath &&
+        api.mappingReportParticipants !== undefined
+      ) {
+        const request = z
+          .object({ checkpointSlugId: z.string().optional() })
+          .parse(await json(req));
+        const count = request.checkpointSlugId
+          ? 2
+          : api.mappingReportParticipants;
+        const counters = {
+          opinionCount: 0,
+          voteCount: 0,
+          participantCount: count,
+          totalOpinionCount: 0,
+          totalVoteCount: 0,
+          totalParticipantCount: count,
+          moderatedOpinionCount: 0,
+          hiddenOpinionCount: 0,
+          isClosed: false,
+        };
+        const report = {
+          kind: "report",
+          isClosed: false,
+          counters,
+          checkpoints: [
+            {
+              ...counters,
+              participantCount: 2,
+              totalParticipantCount: 2,
+              checkpointSlugId: "checkpoint",
+              createdAt: date,
+              activatedAt: date,
+              reasons: [],
+            },
+          ],
+          analysisView: {
+            requestedView: "facilitator_preference",
+            canonicalView: "facilitator_preference",
+            resolvedGroupCount: 2,
+            options: [],
+          },
+          frame: {
+            descriptionCursor: `frame-${String(count)}`,
+            groups: {
+              "0": {
+                key: "0",
+                numUsers: 1,
+                isUserInCluster: false,
+                representative: [],
+              },
+              "1": {
+                key: "1",
+                numUsers: count - 1,
+                isUserInCluster: false,
+                representative: [],
+              },
+            },
+            labels: api.mappingLabels ?? {},
+            agreements: api.mappingStatement
+              ? [
+                  {
+                    opinionSlugId: "statement",
+                    numParticipants: count,
+                    numAgrees: count,
+                    numDisagrees: 0,
+                    numPasses: 0,
+                    isSeed: true,
+                    content: {
+                      status: "visible",
+                      html: api.mappingStatement,
+                      sourceLanguageCode: "en",
+                      moderation: { status: "unmoderated" },
+                      displayContent: {
+                        status: "available",
+                        sourceVersion: firstVersion,
+                        mode: "original",
+                        content: { content: api.mappingStatement },
+                        translationControl: null,
+                      },
+                    },
+                    clustersStats: [],
+                    groupAwareConsensusAgree: 1,
+                    groupAwareConsensusDisagree: 0,
+                    divisiveScore: 0,
+                  },
+                ]
+              : [],
+            disagreements: [],
+            divisive: [],
+          },
+        } satisfies PostApiV1ConversationParticipantMappingReportResponse;
+        res.end(JSON.stringify(report));
+        return;
+      }
+      if (
+        req.url !== firstPath &&
+        req.url !== nextPath &&
+        req.url !== brandedPath &&
+        req.url !== "/api/v1/conversation/page/fetch" &&
+        req.url !== "/api/v1/conversation/project/match"
+      ) {
+        res.writeHead(404).end();
+        return;
+      }
+      if (req.headers.authorization !== undefined && !api.allowSignedRead) {
+        res.writeHead(401).end();
+        return;
+      }
+      if (
+        req.url === "/api/v1/conversation/page/fetch" ||
+        req.url === brandedPath
+      ) {
+        const request = z
+          .object({
+            conversationSlugId: z.string(),
+            publicSlug: z.string().optional(),
+          })
+          .parse(await json(req));
+        if (
+          request.conversationSlugId !== "activity" ||
+          (req.url === brandedPath &&
+            request.publicSlug !== listedAddress &&
+            request.publicSlug !== formerAddress)
+        ) {
+          res.writeHead(404).end();
+          return;
+        }
+        const conversation: PostApiV1ConversationPageFetchResponse = {
+          preModerationEnabled: false,
+          participantStatements:
+            api.conversationType === "polis"
+              ? { supported: true, enabled: true }
+              : { supported: false },
+          conversationSlugId: "activity",
+          presentation:
+            api.conversationType === "polis"
+              ? { conversationType: "polis", votingPresentation: "list" }
+              : api.conversationType === "qv"
+                ? {
+                    conversationType: "prioritizing",
+                    prioritizationType: "qv",
+                    creditPricing: "quadratic",
+                    allowOpposition: true,
+                  }
+                : api.conversationType === "prioritizing"
+                  ? {
+                      conversationType: "prioritizing",
+                      prioritizationType: "comparisons",
+                      comparisonMethod: api.comparisonMethod ?? "pairwise",
+                    }
+                  : { conversationType: "gathering" },
+          isClosed: api.conversationClosed,
+          projectTitle: "The neighbourhood",
+          translation: api.conversationTranslation,
+          displayContent: {
+            sourceVersion: firstVersion,
+            status: "available",
+            mode: "original",
+            content: {
+              title: "Neighbourhood notebook",
+              body: "<p>Your observations.</p>".repeat(50),
+            },
+            translationControl: null,
+          },
+        };
+        const branded: PostApiV1ConversationPageBrandedResponse =
+          request.publicSlug === formerAddress
+            ? { kind: "standalone", conversationSlugId: "activity" }
+            : {
+                kind: "branded",
+                conversation: {
+                  ...conversation,
+                  publicProjectSlug: listedAddress,
+                },
+              };
+        res.end(
+          JSON.stringify(req.url === brandedPath ? branded : conversation),
+        );
+        return;
+      }
+      if (req.url === "/api/v1/conversation/project/match") {
+        const body = z
+          .object({
+            conversationSlugIds: z.array(z.string()),
+            projectInvitationAddresses: z.array(z.string()),
+          })
+          .parse(await json(req));
+        const matches =
+          body.conversationSlugIds.includes("activity") &&
+          body.projectInvitationAddresses.includes(invitation)
+            ? [
+                {
+                  conversationSlugId: "activity",
+                  projectInvitationAddress: invitation,
+                },
+              ]
+            : [];
+        res.setHeader("Cache-Control", "private, no-store");
+        res.end(
+          JSON.stringify({
+            matches,
+          } satisfies PostApiV1ConversationProjectMatchResponse),
+        );
+        return;
+      }
+      api.requests.push({
+        language: req.headers["accept-language"],
+        auth: req.headers.authorization,
+        fromBrowser: req.headers["user-agent"]?.includes("Chrome") === true,
+      });
+      const body = requestBody.parse(await json(req));
+      if (req.url === firstPath && api.overviewFails) {
+        res.writeHead(503).end();
+        return;
+      }
+      if (
+        (body.projectAddress !== listedAddress &&
+          body.projectAddress !== invitation &&
+          body.projectAddress !== sameNameInvitation) ||
+        body.search === "unpublished"
+      ) {
+        res.writeHead(404).end();
+        return;
+      }
+      const french = req.headers["accept-language"] === "fr";
+      const isInvitation = body.projectAddress !== listedAddress;
+      const summary = {
+        contentVersion: firstVersion,
+        method: "gathering",
+        isClosed: false,
+        createdAt: date,
+        title: french ? "Carnet du quartier" : "Neighbourhood notebook",
+        bodyPlainText: french ? "Vos observations." : "Your observations.",
+        translation: api.cardTranslation,
+      } satisfies Omit<
+        PostApiV1ProjectParticipantPageFetchResponse["conversations"][number],
+        "isIndexed"
+      >;
+      const closing = {
+        ...summary,
+        method: "pairwise",
+        contentVersion: lastVersion,
+        title: french ? "Choix de la place" : "Square choices",
+        isIndexed: false,
+        isClosed: true,
+      } satisfies PostApiV1ProjectParticipantPageFetchResponse["conversations"][number];
+      if (req.url === nextPath) {
+        if (body.search && !body.cursor) {
+          res.end(
+            JSON.stringify({
+              conversations: closing.title
+                .toLowerCase()
+                .includes(body.search.toLowerCase())
+                ? [closing]
+                : [],
+            } satisfies PostApiV1ProjectParticipantPageConversationsFetchResponse),
+          );
+          return;
+        }
+        if (body.cursor?.position !== 0 || body.cursor.revision !== 1) {
+          res.writeHead(400).end();
+          return;
+        }
+        if (++api.nextAttempts <= 2) {
+          res.writeHead(503).end();
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            conversations: [closing],
+          } satisfies PostApiV1ProjectParticipantPageConversationsFetchResponse),
+        );
+        return;
+      }
+      const data: PostApiV1ProjectParticipantPageFetchResponse = {
+        project: {
+          sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
+          title: french ? "Le quartier" : "The neighbourhood",
+          bodyHtml: french ? "<p>Notre place.</p>" : "<p>Our square.</p>",
+          translation: api.projectTranslation,
+          conversationCount: api.singleCard ? 1 : 2,
+          attributions: [],
+        },
+        conversations: [
+          isInvitation
+            ? { ...summary, isIndexed: false }
+            : { ...summary, isIndexed: true, conversationSlugId: "activity" },
+        ],
+        nextCursor: api.singleCard ? undefined : { position: 0, revision: 1 },
+      };
+      res.end(JSON.stringify(data));
+    };
+    await withParticipantApi({
+      baseURL,
+      handle,
+      async run() {
+        try {
+          await use(api);
+        } finally {
+          for (const stream of api.streams.keys()) stream.end();
+        }
+      },
+    });
+  },
+});
+
+test("a guest can open sign-in from a project report and return to the menu trigger", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  projectApi.singleCard = true;
+  await mockSession({
+    page,
+    session: { kind: "guest", userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9" },
+  });
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  const trigger = page
+    .getByRole("button", { name: en.abuse_actions })
+    .and(page.locator(":not(article *)"));
+  await trigger.click();
+  await page.getByRole("menuitem", { name: en.abuse_project }).click();
+  await page
+    .getByRole("dialog", { name: en.abuse_project })
+    .getByRole("button", { name: en.app_account_link_guest })
+    .click();
+  const signIn = page.getByRole("dialog", { name: en.app_account_link_guest });
+  await expect(signIn.getByText(en.auth_guest_link_hint)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
+for (const delivery of ["event", "reconnect"] as const) {
+  test(`a pending Mapping translation refreshes via ${delivery} without replaying its write`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "polis";
+    projectApi.mappingReportParticipants = 2;
+    projectApi.conversationTranslation = {
+      sourceVersion: firstVersion,
+      mode: "original",
+      status: "not_requested",
+    };
+    let writes = 0;
+    await page.route(`**${translationPath}`, (route) => {
+      writes++;
+      return route.fulfill({
+        json: {
+          status: "pending",
+        } satisfies PostApiV1ParticipantTranslationRequestResponse,
+      });
+    });
+    await page.goto("/fr/conversation/activity?tab=analysis");
+    await page
+      .getByRole("button", { name: fr.polis_controls_pause, exact: true })
+      .click();
+    const header = page.getByRole("main").locator("header").first();
+    await expect(
+      header.getByRole("heading", { name: "Neighbourhood notebook" }),
+    ).toBeVisible();
+    await expect
+      .poll(() => [...projectApi.streams.values()])
+      .toEqual([["conversation:activity"]]);
+    expect(writes).toBe(0);
+    await header
+      .getByRole("button", {
+        name: fr.participant_translation_show_translation,
+      })
+      .click();
+    await expect
+      .poll(() => [...projectApi.streams.values()], { intervals: [20] })
+      .toEqual([
+        ["conversation:activity"],
+        ["translation:conversation:activity:target:fr"],
+      ]);
+    const completed = {
+      sourceVersion: firstVersion,
+      mode: "original",
+      status: "completed",
+      alternate: { title: "Carnet du quartier" },
+    } satisfies NonNullable<ProjectApi["conversationTranslation"]>;
+    if (delivery === "reconnect") {
+      // Keep other in-flight reads pending until the browser has actually
+      // reconnected; otherwise they can see completion before the resume.
+      projectApi.onStreamConnected = () => {
+        projectApi.conversationTranslation = completed;
+        projectApi.onStreamConnected = undefined;
+      };
+    } else {
+      projectApi.conversationTranslation = completed;
+    }
+    const connectionsBeforeDelivery = projectApi.streamConnections;
+    for (const [stream, topics] of projectApi.streams) {
+      if (!topics.includes("translation:conversation:activity:target:fr"))
+        continue;
+      if (delivery === "reconnect") stream.end();
+      else
+        stream.write(
+          `event: content_translation_updated\ndata: ${JSON.stringify({
+            subject: {
+              kind: "conversation",
+              conversationSlugId: "activity",
+              sourceVersion: firstVersion,
+            },
+            status: "completed",
+            targetLanguageCode: "fr",
+            timestamp: Date.now(),
+          })}\n\n`,
+        );
+    }
+    await expect(
+      header.getByRole("heading", { name: "Carnet du quartier" }),
+    ).toBeVisible();
+    expect(writes).toBe(1);
+    await expect
+      .poll(() => [...projectApi.streams.values()])
+      .toEqual([["conversation:activity"]]);
+    expect(projectApi.streamConnections - connectionsBeforeDelivery).toBe(
+      delivery === "event" ? 0 : 1,
+    );
+    await expect(
+      page.getByRole("button", {
+        name: fr.polis_controls_live_label,
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+}
+
+test("a terminal stream failure recovers and rechecks activity settings", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  await page.route(
+    "**/api/v1/realtime/stream?**",
+    (route) => {
+      projectApi.conversationClosed = true;
+      return route.fulfill({
+        status: 503,
+        headers: { "Access-Control-Allow-Origin": "*" },
+      });
+    },
+    { times: 1 },
+  );
+  await page.goto("/conversation/activity");
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect(page.getByRole("main").locator("header").first()).toContainText(
+    en.conversation_status_closed,
+  );
+});
+
+test("pending activity and project translations recover without a local write", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.singleCard = true;
+  const pending = {
+    sourceVersion: firstVersion,
+    mode: "original",
+    status: "pending",
+  } as const;
+  projectApi.projectTranslation = pending;
+  projectApi.cardTranslation = pending;
+  let writes = 0;
+  await page.route(`**${translationPath}`, (route) => {
+    writes++;
+    return route.abort();
+  });
+  await page.goto(`/fr/project/${listedAddress}`);
+  await expect
+    .poll(() => [...projectApi.streams.values()])
+    .toEqual([["translation:conversation:activity:target:fr"]]);
+  projectApi.projectTranslation = {
+    ...pending,
+    mode: "translated",
+    status: "completed",
+    alternate: { title: "Local project" },
+  };
+  projectApi.cardTranslation = {
+    ...pending,
+    mode: "translated",
+    status: "completed",
+    alternate: { title: "Local card" },
+  };
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("button", {
+      name: fr.participant_translation_show_original,
+    }),
+  ).toHaveCount(2);
+  expect(writes).toBe(0);
+});
+
+test("redaction retires inactive Mapping Analysis even if the next report read fails", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingStatement = "Removed before returning";
+  await page.goto("/conversation/activity?tab=analysis&view=statements");
+  const main = page.getByRole("main");
+  const text = main.getByText(projectApi.mappingStatement, { exact: true });
+  await expect(text).toBeVisible();
+  await main
+    .getByRole("link", {
+      name: en.prioritization_analysis_statements,
+      exact: true,
+    })
+    .click();
+  await expect(text).toHaveCount(0);
+  await page.route(`**${mappingReportPath}`, (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  const reread = page.waitForRequest("**/conversation/page/fetch");
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: opinion_redacted\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        opinions: [{ opinionSlugId: "statement", action: "redact" }],
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  await reread;
+  await main
+    .getByRole("link", { name: en.draft_preview_analysis, exact: true })
+    .click();
+  await expect(
+    main.getByText(en.participant_conversation_load_error).first(),
+  ).toBeVisible();
+  await expect(text).toHaveCount(0);
+});
+
+test("Back cannot restore a redacted Mapping statement after leaving the activity", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingStatement = "Removed while away";
+  await page.goto(`${brandedActivity}?tab=analysis&view=statements`);
+  const main = page.getByRole("main");
+  const text = main.getByText(projectApi.mappingStatement, { exact: true });
+  await expect(text).toBeVisible();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await page.locator(`a[href="/project/${listedAddress}"]`).first().click();
+  await page.waitForURL(`**/project/${listedAddress}`);
+  await expect.poll(() => projectApi.streams.size).toBe(0);
+
+  projectApi.mappingStatement = "Current public statement";
+  projectApi.holdStreamReady = true;
+  await page.route(`**${mappingReportPath}`, (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goBack();
+  await expect(
+    main.getByText(en.participant_conversation_load_error).first(),
+  ).toBeVisible();
+  await expect(text).toHaveCount(0);
+  await page.unroute(`**${mappingReportPath}`);
+  await main.getByRole("button", { name: en.auth_retry, exact: true }).click();
+  await expect(
+    main.getByText(projectApi.mappingStatement, { exact: true }),
+  ).toBeVisible();
+});
+
+async function openFirstVote({
+  page,
+  projectApi,
+  afterCast,
+}: {
+  page: Page;
+  projectApi: ProjectApi;
+  afterCast: "guest" | "signed-in";
+}) {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  const cast = Promise.withResolvers<undefined>();
+  let accepted = false;
+  await page.route("**/auth/session", (route) =>
+    route.fulfill({
+      json: accepted
+        ? { kind: afterCast, userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9" }
+        : { kind: "visitor" },
+    }),
+  );
+  await page.route("**/opinion/fetch-page", (route) => {
+    const text = accepted ? "More trees" : "More trees (original)";
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            opinionSlugId: "trees",
+            createdAt: "2026-01-08T12:00:00.000Z",
+            updatedAt: "2026-01-08T12:00:00.000Z",
+            opinion: text,
+            sourceLanguageCode: null,
+            numParticipants: 10,
+            numAgrees: 7,
+            numDisagrees: 3,
+            numPasses: 0,
+            username: "gardener",
+            isSeed: false,
+            moderation: { status: "unmoderated" },
+            displayContent: {
+              sourceVersion: firstVersion,
+              status: "available",
+              mode: "original",
+              translationControl: null,
+              content: { content: text },
+            },
+          },
+        ],
+        nextCursor: null,
+      } satisfies PostApiV1OpinionFetchPageResponse,
+    });
+  });
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  await page.route("**/vote/cast", async (route) => {
+    if (accepted) return route.fulfill({ status: 403, json: {} });
+    await cast.promise;
+    accepted = true;
+    await route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const agree = page.getByRole("radio", {
+    name: en.authoring_agree,
+    exact: true,
+  });
+  const tally = page.getByRole("img", { name: /Agree: 73%/ });
+  try {
+    await agree.click();
+    await expect(agree).toHaveAttribute("aria-busy", "true");
+    await expect(tally).toBeVisible();
+  } finally {
+    cast.resolve(undefined);
+  }
+  await expect(page.getByText("More trees", { exact: true })).toBeVisible();
+  return { agree, tally };
+}
+
+test("a concurrent sign-in does not inherit a visitor's pending vote", async ({
+  page,
+  projectApi,
+}) => {
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  const { agree, tally } = await openFirstVote({
+    page,
+    projectApi,
+    afterCast: "signed-in",
+  });
+  await expect(agree).toBeEnabled();
+  await expect(agree).not.toBeChecked();
+  await expect(tally).not.toBeVisible();
+  await expect(page.getByText(en.settings_change_unconfirmed)).toHaveCount(0);
+});
+
+test("the first guest vote keeps its breakdown through a slow history read and rolls back a rejected change", async ({
+  page,
+  projectApi,
+}) => {
+  const history = Promise.withResolvers<undefined>();
+  await page.route("**/participant/mapping/votes", async (route) => {
+    await history.promise;
+    await route.fulfill({
+      json: [
+        {
+          opinionSlugId: "trees",
+          sourceVersion: firstVersion,
+          votingAction: "agree",
+        },
+      ],
+    });
+  });
+  const { agree, tally } = await openFirstVote({
+    page,
+    projectApi,
+    afterCast: "guest",
+  });
+  try {
+    await expect(agree).toBeChecked();
+    await expect(tally).toBeVisible();
+  } finally {
+    history.resolve(undefined);
+  }
+  await expect(page.getByRole("radiogroup")).not.toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+  await page
+    .getByRole("radio", { name: en.authoring_disagree, exact: true })
+    .click();
+  await expect(
+    page.getByText(en.participant_mapping_vote_failed),
+  ).toBeVisible();
+  await expect(agree).toBeChecked();
+  await expect(tally).toBeVisible();
+});
+
+test("Mapping writing tips share the composer and return to the unsent selection", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null } }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  await openLink({ page, href: brandedActivity });
+  const add = page.getByRole("button", {
+    name: en.participant_statement_add,
+    exact: true,
+  });
+  await add.click();
+  const editor = page.getByRole("dialog", {
+    name: en.participant_statement_add,
+  });
+  const field = editor.getByRole("textbox");
+  await field.fill("Improve crossings.");
+  await field.press("End");
+  await field.press("ArrowLeft");
+  const tips = editor.getByRole("button", {
+    name: en.opinion_writing_tips_short,
+  });
+  await tips.press("Enter");
+  const help = page.getByRole("dialog", { name: en.opinion_writing_tips });
+  await expect(help.getByText(en.opinion_writing_example)).toBeVisible();
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    1,
+  );
+  await expect(help.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    help.getByRole("button", { name: en.participant_statement_submit }),
+  ).toHaveCount(0);
+  const back = help.getByRole("button", { name: en.opinion_back_to_statement });
+  await expect(back).toBeFocused();
+  await back.press("Enter");
+  await expect(field).toBeFocused();
+  await tips.click();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+  await tips.click();
+  await page.goBack();
+  await expect(field).toBeFocused();
+  await page.keyboard.insertText(" near schools");
+  await expect(field).toHaveText("Improve crossings near schools.");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: en.editor_keep_editing }),
+  ).toBeFocused();
+  await page
+    .getByRole("button", { name: en.participant_statement_draft_discard })
+    .click();
+  await add.click();
+  await expect(field).toHaveText("");
+});
+
+test("QV keeps edits separate from a guest's confirmed ranking and hides facilitator-only results", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "qv";
+  projectApi.allowSignedRead = true;
+  const viewerId = "09c2a7e3-aa70-49fd-bec1-74ab970850b9";
+  const ballot: PostApiV1ConversationParticipantQvReadResponse = {
+    viewerId,
+    linkedGathering: false,
+    isClosed: false,
+    statementSetRevision: 0,
+    allowOpposition: true,
+    items: Array.from({ length: 16 }, (_, index) => ({
+      slugId: `item${String(index)}`,
+      displayContent: {
+        status: "available",
+        mode: "original",
+        sourceVersion: firstVersion,
+        content: { content: `<p>Statement ${String(index)}</p>` },
+        translationControl: null,
+      },
+    })),
+    response: {
+      revision: 1,
+      saved: {
+        creditsSpent: 5,
+        savedAt: "2026-01-08T12:00:00.000Z",
+        allocations: [
+          { itemId: "item0", sourceVersion: firstVersion, votes: 2 },
+          { itemId: "item1", sourceVersion: firstVersion, votes: -1 },
+        ],
+      },
+    },
+  };
+  await page.route("**/auth/session", (route) =>
+    route.fulfill({
+      json: {
+        kind: "guest",
+        userId: viewerId,
+      } satisfies PostApiV1AuthSessionResponse,
+    }),
+  );
+  const command = z.object({ commandId: z.uuid() });
+  const writes: string[] = [];
+  let canConfirm = false;
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json: {
+        status: "ready",
+      } satisfies PostApiV1ConversationParticipantOnboardingStatusResponse,
+    }),
+  );
+  await page.route("**/prioritization/qv/save", async (route) => {
+    writes.push(command.parse(route.request().postDataJSON()).commandId);
+    await route.abort();
+  });
+  await page.route("**/participant/qv/read", async (route) => {
+    expect(route.request().headers().authorization).toBeDefined();
+    const receipt = command.safeParse(route.request().postDataJSON());
+    if (!receipt.success) return route.fulfill({ json: ballot });
+    expect(receipt.data.commandId).toBe(writes[0]);
+    if (!canConfirm) return route.fulfill({ status: 503, json: {} });
+    ballot.response = {
+      revision: 2,
+      saved: {
+        creditsSpent: 10,
+        savedAt: "2026-01-08T12:05:00.000Z",
+        allocations: [
+          { itemId: "item0", sourceVersion: firstVersion, votes: 3 },
+          { itemId: "item1", sourceVersion: firstVersion, votes: -1 },
+        ],
+      },
+    };
+    await route.fulfill({
+      json: {
+        ...ballot,
+        confirmedRevision: 2,
+      } satisfies PostApiV1ConversationParticipantQvReadResponse,
+    });
+  });
+  await page.route("**/participant/qv/results", (route) =>
+    route.fulfill({
+      json: {
+        status: "restricted",
+        reason: "facilitators_only",
+      } satisfies PostApiV1ConversationParticipantQvResultsResponse,
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(brandedActivity);
+  const main = page.getByRole("main");
+  const editor = main.getByRole("region", { name: en.draft_preview_qv });
+  await expect(editor.getByText("95 / 100 credits left")).toBeVisible();
+  await expect(editor.getByRole("listitem")).toHaveCount(16);
+  await expect(editor.locator("time, img")).toHaveCount(0);
+  await expect(
+    editor.getByText(en.participant_seed_item, { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole("combobox", { name: en.polis_filter_title }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole("button", { name: en.participant_statement_add }),
+  ).toHaveCount(0);
+  await editor.getByRole("listitem").first().scrollIntoViewIfNeeded();
+  const footer = editor.locator("footer");
+  await expect
+    .poll(async () =>
+      Math.abs(
+        (await main.evaluate((el) => el.getBoundingClientRect().bottom)) -
+          (await footer.evaluate((el) => el.getBoundingClientRect().bottom)),
+      ),
+    )
+    .toBeLessThan(1);
+  await main.evaluate((el) => {
+    el.scrollTo(0, el.scrollHeight);
+  });
+  await expect
+    .poll(
+      async () =>
+        (await editor
+          .getByRole("listitem")
+          .last()
+          .evaluate((el) => el.getBoundingClientRect().bottom)) -
+        (await footer.evaluate((el) => el.getBoundingClientRect().top)),
+    )
+    .toBeLessThanOrEqual(0);
+  await editor
+    .getByRole("button", {
+      name: "Increase votes for: Statement 0",
+      exact: true,
+    })
+    .press("Enter");
+  await expect(editor.getByText("90 / 100 credits left")).toBeVisible();
+  await main
+    .getByRole("link", { name: en.draft_preview_analysis, exact: true })
+    .click();
+  await expect(
+    main.getByText(en.comparison_analysis_community, { exact: true }),
+  ).toHaveCount(0);
+  const personal = main.getByRole("region", {
+    name: en.comparison_analysis_personal,
+    exact: true,
+  });
+  await expect(personal.getByRole("listitem")).toHaveCount(2);
+  await expect(personal.getByRole("listitem").first()).toContainText(
+    "Votes: +2",
+  );
+  await expect(personal.getByRole("listitem").last()).toContainText(
+    "Votes: -1",
+  );
+  await page.goBack();
+  await expect(editor.getByText("90 / 100 credits left")).toBeVisible();
+  const edit = editor.getByRole("button", { name: en.participant_qv_edit });
+  await edit.click();
+  await expect(editor.getByText(en.participant_qv_unknown)).toBeVisible();
+  canConfirm = true;
+  await editor.getByRole("button", { name: en.org_check_again }).click();
+  await expect(
+    editor.getByRole("button", { name: en.participant_qv_withdraw }),
+  ).toBeEnabled();
+  await expect(edit).toBeDisabled();
+  expect(writes).toHaveLength(1);
+  await editor
+    .getByRole("button", {
+      name: "Increase votes for: Statement 0",
+      exact: true,
+    })
+    .click();
+  await expect(editor.getByText("83 / 100 credits left")).toBeVisible();
+  projectApi.conversationClosed = ballot.isClosed = true;
+  await page.reload();
+  await expect(editor.getByText("90 / 100 credits left")).toBeVisible();
+  await expect(
+    editor.getByRole("button", {
+      name: "Increase votes for: Statement 0",
+      exact: true,
+    }),
+  ).toBeDisabled();
+});
+
+test("the open activity rereads its current settings after close and after a missed reopen", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  await page.goto("/fr/conversation/activity");
+  const header = page.getByRole("main").locator("header").first();
+  await expect(
+    header.getByText(fr.conversation_status_open, { exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const openedAt = await page.evaluate(() => performance.timeOrigin);
+  projectApi.conversationClosed = true;
+  for (const stream of projectApi.streams.keys()) {
+    stream.write(
+      `event: conversation_settings_updated\ndata: ${JSON.stringify({
+        conversationSlugId: "activity",
+        settings: {
+          isIndexed: true,
+          isClosed: true,
+          participationMode: "guest",
+          aiLabelingEnabled: false,
+          presentation: {
+            conversationType: "polis",
+            votingPresentation: "list",
+          },
+          preferredOpinionGroupCount: null,
+        },
+        timestamp: Date.now(),
+      })}\n\n`,
+    );
+  }
+  await expect(
+    header.getByText(fr.conversation_status_closed, { exact: true }),
+  ).toBeVisible();
+
+  projectApi.conversationClosed = false;
+  for (const stream of projectApi.streams.keys()) stream.end();
+  await expect(
+    header.getByText(fr.conversation_status_open, { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(openedAt);
+});
+
+for (const comparisonMethod of ["pairwise", "bws"] as const) {
+  test(`${comparisonMethod} shows attribution and Report only in statement details`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "prioritizing";
+    projectApi.comparisonMethod = comparisonMethod;
+    projectApi.allowSignedRead = true;
+    await page.setViewportSize({ width: 390, height: 815 });
+    await page.clock.setFixedTime(new Date("2026-01-08T14:00:00Z"));
+    const createdAt = "2026-01-08T12:00:00.000Z";
+    const statement = "Keep the public library open on Sundays.";
+    const ballot: PostApiV1ConversationParticipantComparisonsReadResponse = {
+      comparisonMethod,
+      linkedGathering: false,
+      revision: "a".repeat(64),
+      items: [statement, "Run a late bus."].map((content, index) => ({
+        slugId: `item${String(index)}`,
+        mine: false,
+        identity: {
+          kind: "submitted",
+          participant:
+            index === 0
+              ? { username: "riverside_team" }
+              : { label: "anonymous" },
+          createdAt,
+        },
+        displayContent: {
+          status: "available",
+          mode: "original",
+          content: { content: `<p>${content}</p>` },
+          sourceVersion: firstVersion,
+          translationControl: null,
+        },
+      })),
+      history: [],
+      answerCount: 0,
+      next: ["item0", "item1"],
+      progress: 0,
+      ranking: null,
+      operationConfirmed: false,
+      statementConfirmed: false,
+    };
+    await page.route("**/auth/session", (route) =>
+      route.fulfill({
+        json: {
+          kind: "guest",
+          userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
+        } satisfies PostApiV1AuthSessionResponse,
+      }),
+    );
+    await page.route("**/participant/comparisons/read", (route) =>
+      route.fulfill({ json: ballot }),
+    );
+    await page.route("**/participant/comparisons/report", (route) =>
+      route.fulfill({
+        json: {
+          kind: "restricted",
+          reason: "facilitators_only",
+        } satisfies PostApiV1ConversationParticipantComparisonsReportResponse,
+      }),
+    );
+    const firstRead = page.waitForRequest("**/participant/comparisons/read");
+    await page.goto("/conversation/activity");
+    expect((await firstRead).headers().authorization).toBeDefined();
+    const cards = page.getByRole("group", {
+      name:
+        comparisonMethod === "bws"
+          ? en.participant_comparison_bws_prompt
+          : en.participant_comparison_pairwise_prompt,
+      exact: true,
+    });
+    await expect(cards.getByText(statement, { exact: true })).toBeVisible();
+    await expect(
+      cards.locator('time, img, [aria-haspopup="menu"]'),
+    ).toHaveCount(0);
+    await expect(
+      cards.getByRole("button", { name: en.abuse_actions }),
+    ).toHaveCount(0);
+    for (const text of [
+      "riverside_team",
+      en.gathering_analysis_anonymous,
+      en.participant_statement_report,
+    ])
+      await expect(cards.getByText(text, { exact: true })).toHaveCount(0);
+    const buttons = cards.getByRole("button", { name: en.common_view_details });
+    await buttons.first().press("Enter");
+    const reader = page.getByRole("dialog");
+    await expect(reader.getByText(statement, { exact: true })).toBeVisible();
+    await expect(
+      reader.getByText("riverside_team", { exact: true }),
+    ).toBeVisible();
+    await expect(reader.locator("header img")).toBeVisible();
+    const time = reader.locator("time");
+    await expect(time).toBeVisible();
+    await expect(time).toHaveAttribute("datetime", createdAt);
+    await expect(time).toHaveText("2 hours ago");
+    await expect(reader.getByText(en.participant_statement_report)).toHaveCount(
+      0,
+    );
+    await reader.getByRole("button", { name: en.abuse_actions }).press("Enter");
+    await expect(
+      reader.getByRole("menuitem", { name: en.authoring_edit_statement }),
+    ).toHaveCount(0);
+    await reader
+      .getByRole("menuitem", { name: en.participant_statement_report })
+      .press("Enter");
+    await expect(
+      page.getByText(en.abuse_shared, { exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(
+      reader.getByRole("button", { name: en.abuse_actions }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(buttons.first()).toBeFocused();
+    await buttons.last().press("Enter");
+    await expect(
+      reader.getByText(en.gathering_analysis_anonymous, { exact: true }),
+    ).toBeVisible();
+    await expect(reader.locator("header img")).toHaveCount(0);
+    await expect(reader.getByText("riverside_team")).toHaveCount(0);
+  });
+}
+
+test("a comparison checkpoint recovers with Retry and stays selected through a failed refresh and reconnect", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "prioritizing";
+  const checkpointSlugId = "abcdefghijklmnopqrstuv";
+  const path = `/conversation/activity?tab=analysis&checkpoint=${checkpointSlugId}`;
+  let unavailable: "current" | "checkpoint" | undefined = "current";
+  await page.route(
+    "**/conversation/participant/comparisons/report",
+    (route) => {
+      const historical = route.request().postData()?.includes(checkpointSlugId);
+      if (unavailable === (historical ? "checkpoint" : "current"))
+        return route.fulfill({ status: 503 });
+      const participants = historical ? 2 : 5;
+      return route.fulfill({
+        json: {
+          kind: "report",
+          method: "pairwise",
+          isClosed: false,
+          checkpoints: [
+            {
+              checkpointSlugId,
+              createdAt: "2026-01-08T12:00:00Z",
+              reasons: [],
+            },
+          ],
+          frame: {
+            checkpointSlugId: historical ? checkpointSlugId : undefined,
+            ranking: [],
+            counts: {
+              participantCount: participants,
+              totalParticipantCount: participants,
+              itemCount: 0,
+              comparisonCount: 0,
+              totalComparisonCount: 0,
+            },
+          },
+        } satisfies PostApiV1ConversationParticipantComparisonsReportResponse,
+      });
+    },
+  );
+  await page.goto(path);
+  const retry = page.getByRole("main").getByRole("button", {
+    name: en.auth_retry,
+    exact: true,
+  });
+  await expect(retry).toBeEnabled();
+  unavailable = undefined;
+  await retry.press("Enter");
+  const count = page.getByRole("button", { name: "Participants: 2" });
+  await expect(count).toBeVisible();
+  await expect(page).toHaveURL(path);
+
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: en.app_nav_participate, exact: true })
+    .click();
+  await expect(page).toHaveURL("/conversation/activity");
+  unavailable = "checkpoint";
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: en.draft_preview_analysis, exact: true })
+    .click();
+  await expect(page).toHaveURL(path);
+  await expect(retry).toBeEnabled();
+  await expect(count).toBeVisible();
+  unavailable = undefined;
+  for (const stream of projectApi.streams.keys()) stream.end();
+  await expect(retry).toHaveCount(0);
+  await expect(count).toBeVisible();
+  await expect(page).toHaveURL(path);
+});
+
+test("Mapping Survey follows the selected checkpoint and returns to current answers", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 3;
+  await page.route("**/conversation/participant/survey/report", (route) => {
+    const { mapping } = z
+      .object({
+        mapping: z
+          .object({ checkpointSlugId: z.string().optional() })
+          .optional(),
+      })
+      .parse(route.request().postDataJSON());
+    const historical = mapping?.checkpointSlugId === "checkpoint";
+    return route.fulfill({
+      json: {
+        kind: "report",
+        hasSurvey: true,
+        basis: "current",
+        suppressionThreshold: 5,
+        rows: [
+          {
+            scope: "overall",
+            surveyScope: "activity",
+            clusterId: "",
+            clusterLabel: "",
+            questionId: "area",
+            questionType: "choice",
+            question: historical ? "Previous wording" : "Current wording",
+            optionId: "north",
+            option: "North bank",
+            count: 1,
+            respondentCount: historical ? 2 : 3,
+            percentage: historical ? 50 : 33.33,
+            isSuppressed: false,
+            isPublicAggregateSuppressionEnabled: false,
+          },
+        ],
+      } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
+    });
+  });
+  await page.goto("/conversation/activity?tab=analysis&checkpoint=checkpoint");
+  await page
+    .getByRole("button", { name: en.polis_analysis_survey, exact: true })
+    .click();
+  const results = page.getByRole("region", {
+    name: en.polis_analysis_survey_results,
+  });
+  await expect(results).toContainText("Previous wording");
+  await expect(results).toContainText("2 answers");
+  await expect(results).toContainText("1 · 50%");
+  await expect(
+    results.getByText(en.participant_survey_activity_questions),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: en.polis_controls_next, exact: true })
+    .click();
+  await expect(results).toContainText("Current wording");
+  await expect(results).toContainText("3 answers");
+  await expect(results).not.toContainText("Previous wording");
+});
+
+for (const signal of ["visibility change", "reconnect"] as const) {
+  test(`a ${signal} retires restricted Survey data even while another subtab is selected`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "polis";
+    projectApi.mappingReportParticipants = 3;
+    let unavailable = false;
+    await page.route("**/conversation/participant/survey/report", (route) =>
+      unavailable
+        ? route.fulfill({ status: 503 })
+        : route.fulfill({
+            json: {
+              kind: "report",
+              hasSurvey: true,
+              basis: "current",
+              suppressionThreshold: 5,
+              rows: [
+                {
+                  scope: "overall",
+                  clusterId: "overall",
+                  clusterLabel: "Everyone",
+                  questionId: "area",
+                  questionType: "choice",
+                  question: "Which area?",
+                  optionId: "north",
+                  option: "North bank",
+                  count: 15,
+                  isSuppressed: false,
+                  isPublicAggregateSuppressionEnabled: false,
+                },
+              ],
+            } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
+          }),
+    );
+    await page.goto("/conversation/activity?tab=analysis&view=survey");
+    const answer = page.getByText("North bank", { exact: true });
+    await expect(answer).toBeVisible();
+    await page
+      .getByRole("button", {
+        name: en.prioritization_analysis_statements,
+        exact: true,
+      })
+      .click();
+    await expect(answer).toHaveCount(0);
+    unavailable = true;
+    await page.route(`**${mappingReportPath}`, (route) =>
+      route.fulfill({
+        json: {
+          kind: "restricted",
+          reason: "facilitators_only",
+        } satisfies PostApiV1ConversationParticipantMappingReportResponse,
+      }),
+    );
+    for (const stream of projectApi.streams.keys()) {
+      if (signal === "reconnect") {
+        stream.end();
+        continue;
+      }
+      stream.write(
+        `event: conversation_results_visibility_updated\ndata: ${JSON.stringify(
+          {
+            conversationSlugId: "activity",
+            timestamp: Date.now(),
+          },
+        )}\n\n`,
+      );
+    }
+    await expect(
+      page.getByText(en.mapping_report_facilitators_only),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: en.polis_analysis_survey, exact: true })
+      .click();
+    await expect(
+      page.getByText(en.activity_survey_report_facilitators_only),
+    ).toBeVisible();
+    await expect(answer).toHaveCount(0);
+
+    // A restriction hides the section immediately. Once it lifts, a failed
+    // Survey refresh must not bring back answers from before the restriction.
+    await page.unroute(`**${mappingReportPath}`);
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect(
+      page.getByText(en.participant_conversation_load_error),
+    ).toBeVisible();
+    await expect(answer).toHaveCount(0);
+  });
+}
+
+test("a Survey restriction retires a paused report when its own read fails", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 3;
+  await page.goto("/conversation/activity?tab=analysis");
+  await page
+    .getByRole("button", { name: en.polis_controls_pause, exact: true })
+    .click();
+  await page.route(`**${mappingReportPath}`, (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.route("**/conversation/participant/survey/report", (route) =>
+    route.fulfill({
+      json: {
+        kind: "restricted",
+        reason: "facilitators_only",
+      } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
+    }),
+  );
+  await page
+    .getByRole("button", { name: en.polis_analysis_survey, exact: true })
+    .click();
+  await expect(
+    page.getByText(en.activity_survey_report_facilitators_only),
+  ).toBeVisible();
+  await page
+    .getByRole("button", {
+      name: en.prioritization_analysis_statements,
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Participants: 3" }),
+  ).toHaveCount(0);
+  const retry = page.getByRole("button", { name: en.auth_retry, exact: true });
+  await expect(retry).toBeEnabled();
+  projectApi.mappingReportParticipants = 5;
+  await page.unroute(`**${mappingReportPath}`);
+  await retry.click();
+  await expect(
+    page.getByRole("button", { name: "Participants: 5" }),
+  ).toBeVisible();
+});
+
+test("Mapping Analysis keeps a paused frame while a live reader advances", async ({
+  page,
+  context,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  const livePage = await context.newPage();
+  const path = "/conversation/activity?tab=analysis";
+  await Promise.all([page.goto(path), livePage.goto(path)]);
+  const participants = (reader: Page, count: number) =>
+    reader.getByRole("button", {
+      name: `Participants: ${String(count)}`,
+      exact: true,
+    });
+  await expect(participants(page, 2)).toBeVisible();
+  await expect(participants(livePage, 2)).toBeVisible();
+  await page
+    .getByRole("button", { name: en.polis_controls_pause, exact: true })
+    .click();
+  const resume = page.getByRole("button", {
+    name: en.polis_controls_live_label,
+    exact: true,
+  });
+  await expect(resume).toBeFocused();
+  await expect.poll(() => projectApi.streams.size).toBe(2);
+  projectApi.mappingReportParticipants = 3;
+  const pauseReaderRefresh = page.waitForResponse(
+    (response) => response.url().endsWith(mappingReportPath) && response.ok(),
+  );
+  for (const stream of projectApi.streams.keys()) {
+    stream.write(
+      `id: delivery:2\nevent: conversation_analysis_updated\ndata: ${JSON.stringify(
+        {
+          changeKind: "snapshot",
+          conversationSlugId: "activity",
+          conversationViewSnapshotId: 2,
+          analysisSnapshotId: 2,
+          checkpointChanged: false,
+          displayableGroupCounts: [2],
+          timestamp: Date.now(),
+        },
+      )}\n\n`,
+    );
+  }
+  await pauseReaderRefresh;
+  await expect(participants(livePage, 3)).toBeVisible();
+  await expect(participants(page, 2)).toBeVisible();
+  await expect(resume).toBeFocused();
+  const afterReconnect = page.waitForResponse(
+    (response) => response.url().endsWith(mappingReportPath) && response.ok(),
+  );
+  for (const stream of projectApi.streams.keys()) stream.end();
+  await afterReconnect;
+  await expect(participants(page, 2)).toBeVisible();
+  await expect(resume).toBeFocused();
+  await resume.click();
+  await expect(participants(page, 3)).toBeVisible();
+  const pause = page.getByRole("button", {
+    name: en.polis_controls_pause,
+    exact: true,
+  });
+  await pause.click();
+  await expect(resume).toBeVisible();
+  projectApi.mappingReportParticipants = 4;
+  projectApi.missedMappingRedaction = true;
+  for (const stream of projectApi.streams.keys()) stream.end();
+  await expect(participants(page, 4)).toBeVisible();
+  await expect(pause).toBeVisible();
+  await expect(page).toHaveURL(path);
+  await expect(livePage).toHaveURL(path);
+});
+
+for (const { selection, count } of [
+  { selection: "", count: 3 },
+  { selection: "&groupCount=auto", count: 3 },
+  { selection: "&checkpoint=checkpoint", count: 2 },
+]) {
+  test(`Mapping refreshes only labels until revalidation for tab=analysis${selection}`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "polis";
+    projectApi.mappingReportParticipants = 3;
+    projectApi.holdStreamReady = true;
+    let reportReads = 0;
+    const labelReads: unknown[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith(mappingReportPath)) reportReads++;
+      if (request.url().endsWith(`${mappingReportPath}/labels`))
+        labelReads.push(request.postDataJSON());
+    });
+    await page.goto(`/conversation/activity?tab=analysis${selection}`);
+    await expect(
+      page.getByRole("button", { name: `Participants: ${String(count)}` }),
+    ).toBeVisible();
+    await expect.poll(() => projectApi.streams.size).toBe(1);
+    const initialReads = reportReads;
+    const event = {
+      conversationSlugId: "activity",
+      conversationViewSnapshotId: 1,
+      analysisSnapshotId: 1,
+      displayableGroupCounts: [2],
+      timestamp: Date.now(),
+    };
+    const summary = page.getByText("New description", { exact: true });
+    projectApi.mappingLabels = {
+      "0": { key: "0", aiLabel: "Walkers", aiSummary: "New description" },
+    };
+    for (const stream of projectApi.streams.keys())
+      stream.write(
+        `event: conversation_analysis_updated\ndata: ${JSON.stringify({
+          ...event,
+          changeKind: "descriptions",
+          checkpointChanged: false,
+          locales: ["en"],
+          candidateIds: [1],
+        })}\n\n`,
+      );
+    await expect(summary.filter({ visible: true })).toBeVisible();
+    expect(reportReads).toBe(initialReads);
+    expect(labelReads).toEqual([
+      {
+        conversationSlugId: "activity",
+        descriptionCursor: `frame-${String(count)}`,
+      },
+    ]);
+
+    // The full response can supersede an earlier label even for the same cursor.
+    projectApi.mappingLabels = {
+      "0": { key: "0", aiLabel: "Walkers", aiSummary: "Revised description" },
+    };
+    for (const stream of projectApi.streams.keys())
+      stream.write(
+        `event: conversation_analysis_updated\ndata: ${JSON.stringify({
+          ...event,
+          changeKind: "snapshot",
+          checkpointChanged: true,
+        })}\n\n`,
+      );
+    await expect(
+      page
+        .getByText("Revised description", { exact: true })
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await expect(summary).toHaveCount(0);
+  });
+}
+
+test("late Mapping descriptions enrich the held result after Live advances", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  const path = "/conversation/activity?tab=analysis";
+  await page.goto(path);
+  await page
+    .getByRole("button", { name: en.polis_controls_pause, exact: true })
+    .click();
+  const resume = page.getByRole("button", {
+    name: en.polis_controls_live_label,
+  });
+  await expect(resume).toBeFocused();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const event = {
+    conversationSlugId: "activity",
+    conversationViewSnapshotId: 2,
+    analysisSnapshotId: 2,
+    checkpointChanged: false,
+    displayableGroupCounts: [2],
+    timestamp: Date.now(),
+  };
+  projectApi.mappingReportParticipants = 3;
+  const advanced = page.waitForResponse(
+    async (response) =>
+      response.url().endsWith(mappingReportPath) &&
+      response.ok() &&
+      (await response.text()).includes("frame-3"),
+  );
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: conversation_analysis_updated\ndata: ${JSON.stringify({ ...event, changeKind: "snapshot" })}\n\n`,
+    );
+  await advanced;
+  await page.route(`**${mappingReportPath}/labels`, async (route) => {
+    const { descriptionCursor } = z
+      .object({ descriptionCursor: z.string() })
+      .parse(route.request().postDataJSON());
+    await route.fulfill({
+      json: {
+        groupDescriptionDisplay: { displayedLocale: "en" },
+        labels: {
+          "0": {
+            key: "0",
+            aiLabel: "Walkers",
+            aiSummary: `Summary for ${descriptionCursor}`,
+          },
+        },
+      } satisfies PostApiV1ConversationParticipantMappingReportLabelsResponse,
+    });
+  });
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: conversation_analysis_updated\ndata: ${JSON.stringify({
+        ...event,
+        conversationViewSnapshotId: 1,
+        analysisSnapshotId: 1,
+        changeKind: "descriptions",
+        locales: ["en"],
+        candidateIds: [1],
+      })}\n\n`,
+    );
+  await expect(
+    page
+      .getByText("Summary for frame-2", { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Participants: 2" }),
+  ).toBeVisible();
+  await expect(resume).toBeFocused();
+  await expect(page).toHaveURL(path);
+  await resume.click();
+  await expect(
+    page.getByRole("button", { name: "Participants: 3" }),
+  ).toBeVisible();
+  await expect(page.getByText("Walkers", { exact: true })).toHaveCount(0);
+});
+
+test("Mapping drops a frozen frame after disconnection before the first replay cursor", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  projectApi.holdStreamReady = true;
+  await page.goto("/conversation/activity?tab=analysis");
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const pause = page.getByRole("button", {
+    name: en.polis_controls_pause,
+    exact: true,
+  });
+  await pause.click();
+  await expect(
+    page.getByRole("button", {
+      name: en.polis_controls_live_label,
+      exact: true,
+    }),
+  ).toBeVisible();
+  projectApi.mappingReportParticipants = 4;
+  projectApi.holdStreamReady = false;
+  for (const stream of projectApi.streams.keys()) stream.end();
+  await expect(
+    page.getByRole("button", { name: "Participants: 4" }),
+  ).toBeVisible();
+  await expect(pause).toBeVisible();
+});
+
+test("opening Analysis keeps the activity tabs in place through a slow first report", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  await page.setViewportSize({ width: 375, height: 667 });
+  const report = Promise.withResolvers<undefined>();
+  await page.route(`**${mappingReportPath}`, async (route) => {
+    await report.promise;
+    await route.continue();
+  });
+  await page.route("**/opinion/fetch-comment-stats-by-conversation", (route) =>
+    route.fulfill({
+      json: {
+        conversationViewSnapshotId: 1,
+        opinionCount: 0,
+        voteCount: 0,
+        participantCount: 1,
+        totalOpinionCount: 0,
+        totalVoteCount: 0,
+        totalParticipantCount: 1,
+        moderatedOpinionCount: 0,
+        hiddenOpinionCount: 0,
+        isClosed: false,
+      } satisfies PostApiV1OpinionFetchCommentStatsByConversationResponse,
+    }),
+  );
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null } }),
+  );
+  await openInteractivePage({ page, path: brandedActivity });
+  const main = page.getByRole("main");
+  const analysis = main.getByRole("link", {
+    name: en.draft_preview_analysis,
+    exact: true,
+  });
+  const participants = main.getByRole("button", { name: "Participants: 1" });
+  await expect(participants).toBeInViewport();
+  await expect(analysis).toBeInViewport();
+  await page.evaluate(() => document.fonts.ready);
+  const tabTop = () =>
+    analysis.evaluate((link) => link.getBoundingClientRect().top);
+  const top = await tabTop();
+  try {
+    const request = page.waitForRequest(`**${mappingReportPath}`);
+    await analysis.click();
+    await request;
+    await expect(analysis).toHaveAttribute("aria-current", "page");
+    await expect(participants).toBeInViewport();
+    await expect(main.getByRole("heading", { level: 1 })).toBeInViewport();
+    expect(await tabTop()).toBeCloseTo(top, 0);
+  } finally {
+    report.resolve(undefined);
+  }
+  await expect(
+    main.getByRole("button", { name: "Participants: 2" }),
+  ).toBeVisible();
+  expect(await tabTop()).toBeCloseTo(top, 0);
+});
+
+test("localized Analysis replaces subtabs and restores its own history entry", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  const activity = "/fr/conversation/activity";
+  const analysis = `${activity}?tab=analysis`;
+  await page.goto(activity);
+  const main = page.getByRole("main");
+  const analysisLink = main.getByRole("link", {
+    name: fr.draft_preview_analysis,
+    exact: true,
+  });
+  const activityLink = main.getByRole("link", {
+    name: fr.prioritization_analysis_statements,
+    exact: true,
+  });
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await analysisLink.click();
+  const statements = main.getByRole("button", {
+    name: fr.prioritization_analysis_statements,
+    exact: true,
+  });
+  await expect(
+    main.getByRole("button", {
+      name: fr.polis_controls_pause,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await statements.press("Enter");
+  await expect(page).toHaveURL(`${analysis}&view=statements`);
+  await expect(statements).toBeFocused();
+  // Give the small HTTP fixture enough pane height to distinguish a restored
+  // reading position from a jump to the tab row.
+  await page.addStyleTag({
+    content: "main article section[aria-labelledby] { min-height: 2200px; }",
+  });
+  const survey = main.getByRole("button", {
+    name: fr.polis_analysis_survey,
+    exact: true,
+  });
+  await survey.click();
+  await expect(page).toHaveURL(`${analysis}&view=survey`);
+  const readingPosition = await main.evaluate((element) => {
+    const top = element.scrollTop + 740;
+    element.scrollTo({ top, behavior: "instant" });
+    return top;
+  });
+  await expect
+    .poll(() => main.evaluate((element) => element.scrollTop))
+    .toBe(readingPosition);
+  await statements.evaluate((element) => {
+    element.focus({ preventScroll: true });
+  });
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`${analysis}&view=statements`);
+  await survey.evaluate((element) => {
+    element.focus({ preventScroll: true });
+  });
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`${analysis}&view=survey`);
+  await expect
+    .poll(() => main.evaluate((element) => element.scrollTop))
+    .toBe(readingPosition);
+  const heading = main.getByRole("heading", {
+    name: fr.polis_analysis_survey_results,
+  });
+  await expect(heading).not.toBeInViewport();
+  // The secondary navigation must not cover the main activity links.
+  await activityLink.click({ trial: true });
+  await page.keyboard.press("Enter");
+  const tabs = main
+    .getByRole("navigation", {
+      name: fr.polis_analysis_sections,
+    })
+    .filter({
+      has: page.getByRole("button", {
+        name: fr.polis_analysis_survey,
+        exact: true,
+      }),
+    });
+  await expect(tabs).toBeInViewport();
+  await expect(heading).toBeInViewport();
+  await expect(survey).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(activity);
+  // popstate changes the URL before the outgoing Analysis controls unmount.
+  await expect(activityLink).toHaveAttribute("aria-current", "page");
+  await expect(survey).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL(`${analysis}&view=survey`);
+  await expect(survey).toHaveAttribute("aria-current", "page");
+  await expect(survey).toBeFocused();
+  await activityLink.click();
+  await expect(page).toHaveURL(activity);
+  await expect(activityLink).toHaveAttribute("aria-current", "page");
+  await page.goForward();
+  await expect(page).toHaveURL(`${analysis}&view=survey`);
+  await expect(survey).toHaveAttribute("aria-current", "page");
+  // This time the Activity link, not the selected section, owned focus.
+  await expect(activityLink).toBeFocused();
+
+  const deepLink = `${analysis}&view=statements&checkpoint=checkpoint`;
+  await page.goto(`${deepLink}&from=notification`);
+  await expect(
+    main.getByRole("button", {
+      name: fr.polis_controls_live_label,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(statements).toHaveAttribute("aria-current", "page");
+  await activityLink.click();
+  await expect(page).toHaveURL(activity);
+  await expect(activityLink).toHaveAttribute("aria-current", "page");
+  await analysisLink.click();
+  await expect(page).toHaveURL(deepLink);
+  await expect(statements).toHaveAttribute("aria-current", "page");
+});
+
+test("Gathering refreshes only the requested window and searches all translated responses", async ({
+  page,
+  projectApi,
+}) => {
+  const fieldId = firstVersion;
+  await page.route(
+    "**/api/v1/conversation/participant/gathering/report",
+    (route) =>
+      route.fulfill({
+        json: {
+          gatheringMode: "new",
+          allowNewResponses: true,
+          responseVisibility: "everyone",
+          responseFormat: [
+            { fieldId, label: "Idea", required: true, characterLimit: 100 },
+          ],
+          fieldDisplayContent: [],
+          isClosed: false,
+          hasConfiguredSurvey: false,
+          responseCount: 101,
+          participantCount: 101,
+        } satisfies PostApiV1ConversationParticipantGatheringReportResponse,
+      }),
+  );
+  const cursors: (number | undefined)[] = [];
+  let generation = 1;
+  const delayed = Promise.withResolvers<undefined>();
+  await page.route("**/api/v1/gathering/responses/list", async (route) => {
+    const { beforeResponseId } = z
+      .object({ beforeResponseId: z.number().optional() })
+      .parse(route.request().postDataJSON());
+    cursors.push(beforeResponseId);
+    const current = String(generation);
+    if (beforeResponseId && generation === 1) await delayed.promise;
+    await route.fulfill({
+      json: {
+        accessibleCount: 101,
+        participantResponseCount: 101,
+        nextCursor: beforeResponseId ? undefined : 2,
+        responses: Array.from(
+          { length: beforeResponseId ? 1 : 100 },
+          (_, i) => {
+            const id = beforeResponseId ? 1 : 101 - i;
+            const value =
+              id === 1
+                ? `Edited tail ${current}`
+                : `Idea ${String(id)} v${current}`;
+            return {
+              responseSlugId: `r${String(id)}`,
+              sourceVersion: firstVersion,
+              savedAt:
+                id === 1 ? "2026-03-01T00:00:00Z" : "2026-01-01T00:00:00Z",
+              isSeed: false,
+              isOwn: false,
+              answers: [{ fieldId, value: "Original" }],
+              displayContent: {
+                mode: "translated",
+                status: "available",
+                sourceVersion: firstVersion,
+                content: { answers: [{ fieldId, value }] },
+                translationControl: null,
+              },
+            };
+          },
+        ),
+      } satisfies PostApiV1GatheringResponsesListResponse,
+    });
+  });
+  function wake() {
+    for (const stream of projectApi.streams.keys())
+      stream.write(
+        `event: gathering_responses_updated\ndata: ${JSON.stringify({
+          conversationSlugId: "activity",
+          timestamp: Date.now(),
+        })}\n\n`,
+      );
+  }
+  await page.goto("/conversation/activity?tab=analysis");
+  await expect(page.getByText("Idea 101 v1")).toBeVisible();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const list = page.getByRole("group", { name: en.gathering_analysis_all });
+  const next = list.getByRole("button", {
+    name: en.authoring_next,
+    exact: true,
+  });
+  for (let i = 0; i < 3; i++) await next.click();
+  await expect(list.getByText("Idea 6 v1")).toBeVisible();
+  expect(cursors).not.toContain(2);
+  await next.click();
+  await expect.poll(() => cursors.at(-1)).toBe(2);
+  generation++;
+  wake();
+  await expect(list.getByText("Edited tail 2")).toBeVisible();
+  delayed.resolve(undefined);
+  const search = page.getByRole("searchbox", {
+    name: en.authoring_search_responses,
+  });
+  await search.fill("idea");
+  await search.clear();
+  await expect(list.getByText("Idea 101 v2")).toBeVisible();
+  cursors.length = 0;
+  generation++;
+  wake();
+  await expect(list.getByText("Idea 101 v3")).toBeVisible();
+  expect(cursors).toEqual([undefined]);
+  await search.fill("EDITED");
+  await expect(list.getByText("Edited tail 3")).toBeVisible();
+  expect(cursors).toEqual([undefined, 2]);
+  await search.clear();
+  await page
+    .getByRole("combobox", { name: en.gathering_analysis_sort })
+    .click();
+  await page
+    .getByRole("option", { name: en.gathering_analysis_newest })
+    .click();
+  await expect(list.getByRole("article").first()).toContainText(
+    "Edited tail 3",
+  );
+  await page
+    .getByRole("combobox", { name: en.gathering_analysis_sort })
+    .click();
+  await page.getByRole("option", { name: en.gathering_analysis_added }).click();
+  generation++;
+  wake();
+  await expect(list.getByText("Idea 101 v4")).toBeVisible();
+  for (let i = 0; i < 3; i++) await next.click();
+  await list.getByRole("button", { name: /Response 96 of 101/u }).click();
+  const reader = page.getByRole("dialog");
+  for (let i = 0; i < 5; i++)
+    await reader.getByRole("button", { name: en.authoring_next }).click();
+  await expect(reader.getByText("Edited tail 4")).toBeVisible();
+});
+
+test("Gathering waits for a confirmed signed-out session before showing no personal response", async ({
+  page,
+  projectApi,
+}) => {
+  await provisionExistingDevice(page);
+  const discovery = Promise.withResolvers<undefined>();
+  await page.route("**/auth/session", async (route) => {
+    await discovery.promise;
+    await route.fulfill({ status: 503 });
+  });
+  await page.route(
+    "**/api/v1/conversation/participant/gathering/report",
+    (route) =>
+      route.fulfill({
+        json: {
+          gatheringMode: "new",
+          allowNewResponses: true,
+          responseVisibility: "facilitators",
+          responseFormat: [
+            {
+              fieldId: firstVersion,
+              label: "Idea",
+              required: true,
+              characterLimit: 100,
+            },
+          ],
+          fieldDisplayContent: [],
+          isClosed: false,
+          hasConfiguredSurvey: false,
+          responseCount: 0,
+          participantCount: 0,
+          collectionRestriction: "facilitators_only",
+        } satisfies PostApiV1ConversationParticipantGatheringReportResponse,
+      }),
+  );
+  const empty = page.getByText(en.participant_gather_no_response);
+  try {
+    await page.goto("/conversation/activity?tab=analysis&view=own");
+    await expect(
+      page.getByRole("button", {
+        name: en.authoring_response_preview,
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(empty).toHaveCount(0);
+  } finally {
+    discovery.resolve(undefined);
+  }
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("status")
+      .filter({ hasText: en.auth_session_error }),
+  ).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await mockSession({ page, session: { kind: "signed-out" } });
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: en.auth_retry })
+    .click();
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect(empty).toBeVisible();
+});
+
+// Keep the pager below the fold until the reader scrolls or loads manually.
+const projectTest = test.extend({ viewport: { width: 1024, height: 280 } });
+
+test("a short project automatically continues and keeps its first card on failure", async ({
+  page,
+  projectApi,
+}) => {
+  await page.goto(`/project/${listedAddress}`);
+  const retry = page.getByRole("button", {
+    name: en.project_create_retry,
+    exact: true,
+  });
+  await expect(retry).toBeEnabled();
+  expect(projectApi.nextAttempts).toBe(2);
+  await expect(
+    page.getByRole("heading", { name: "Neighbourhood notebook" }),
+  ).toBeVisible();
+  await retry.click();
+  await expect(
+    page.getByRole("heading", { name: "Square choices" }),
+  ).toBeVisible();
+});
+
+projectTest(
+  "signed-out project reads are localized in SSR and paginate after hydration",
+  async ({ page, projectApi }) => {
+    const { requests } = projectApi;
+    const response = await page.goto(`/project/${listedAddress}`);
+    expect(await response?.text()).toContain("The neighbourhood");
+    await expect(
+      page.getByRole("heading", { name: "The neighbourhood" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Neighbourhood notebook" }),
+    ).toHaveJSProperty("href", new URL(brandedActivity, page.url()).href);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const loadMore = page.getByRole("button", { name: "Load more" });
+    // The SSR control becomes interactive after the cold dev module graph loads.
+    await expect(loadMore).toBeEnabled({ timeout: 20_000 });
+    expect(requests.map(({ fromBrowser }) => fromBrowser)).toEqual([false]);
+    await loadMore.click();
+    const retry = page.getByRole("button", {
+      name: en.project_create_retry,
+      exact: true,
+    });
+    await expect(retry).toBeEnabled();
+    expect(projectApi.nextAttempts).toBe(2);
+    await expect(
+      page.getByRole("heading", { name: "Neighbourhood notebook" }),
+    ).toBeVisible();
+    await retry.press("Enter");
+    const closing = page
+      .getByRole("article")
+      .filter({ hasText: "Square choices" });
+    await expect(closing).toBeVisible();
+    await expect(closing.getByRole("link")).toHaveCount(0);
+
+    const activity = page.getByRole("link", { name: "Neighbourhood notebook" });
+    // The outgoing project also has a heading with this text, on the card.
+    const activityHeading = page.getByRole("heading", {
+      name: "Neighbourhood notebook",
+      exact: true,
+      level: 1,
+    });
+    await activity.focus();
+    await activity.click();
+    await expect(page).toHaveURL(brandedActivity);
+    await expect(activityHeading).toBeVisible();
+    const readsBeforeBack = requests.length;
+    await page.goBack();
+    await expect(closing).toBeVisible();
+    await expect(activity).toBeFocused();
+    expect(requests.length).toBe(readsBeforeBack);
+    await page.goForward();
+    await expect(page).toHaveURL(brandedActivity);
+    await expect(activityHeading).toBeVisible();
+    await page.goBack();
+    await expect(closing).toBeVisible();
+    await expect(activity).toBeFocused();
+
+    const search = page.getByRole("searchbox", { name: "Search activities" });
+    await search.fill("square choices");
+    await expect(search).toHaveValue("square choices");
+    await expect(page.getByRole("article")).toHaveCount(2);
+    await search.press("Enter");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await expect(closing).toBeVisible();
+
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /language/i })
+      .click();
+    await page.getByRole("button", { name: "Français", exact: true }).click();
+    await expect(page).toHaveURL(`/fr/project/${listedAddress}`);
+    const localized = await page.reload();
+    expect(await localized?.text()).toContain("Le quartier");
+    await expect(
+      page.getByRole("heading", { name: "Le quartier" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Carnet du quartier" }),
+    ).toHaveJSProperty(
+      "href",
+      new URL(`/fr${brandedActivity}`, page.url()).href,
+    );
+    // The title and search input are SSR-visible before input handlers hydrate.
+    await expect(
+      page.getByRole("button", { name: fr.explore_load_more }),
+    ).toBeEnabled();
+    await page.getByRole("main").getByRole("searchbox").fill("unpublished");
+    await page
+      .getByRole("button", { name: fr.explore_search, exact: true })
+      .click();
+    await expect(page.getByRole("main")).toContainText("Projet introuvable");
+    await expect(page.getByRole("article")).toHaveCount(0);
+
+    const invited = await page.goto(`/fr/project/${invitation}`);
+    expect(invited?.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(invited?.headers()["cache-control"]).toContain("no-store");
+    expect((await invited?.text())?.split("</head>")[0]).not.toContain(
+      invitation,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Carnet du quartier" }),
+    ).toBeVisible();
+    await expect(page.getByRole("article").getByRole("link")).toHaveCount(0);
+    expect(requests.every(({ auth }) => auth === undefined)).toBe(true);
+    expect(requests.some(({ language }) => language === "fr")).toBe(true);
+  },
+);
+
+projectTest(
+  "a visitor recovers a lost translation reply by reading, and switches unindexed summaries without a request",
+  async ({ page, projectApi }) => {
+    projectApi.projectTranslation = {
+      sourceVersion: firstVersion,
+      mode: "original",
+      status: "not_requested",
+    };
+    projectApi.singleCard = true;
+    projectApi.cardTranslation = {
+      sourceVersion: firstVersion,
+      mode: "translated",
+      status: "completed",
+      alternate: { title: "Notebook", bodyPlainText: "My observations." },
+    };
+    const writes: unknown[] = [];
+    await page.route(`**${translationPath}`, async (route) => {
+      const request = route.request();
+      const body: unknown = request.postDataJSON();
+      writes.push({
+        body,
+        language: request.headers()["accept-language"],
+        signed: /^Bearer .+/.test(request.headers().authorization),
+      });
+      projectApi.projectTranslation = {
+        sourceVersion: firstVersion,
+        mode: "original",
+        status: "pending",
+      };
+      await route.abort("connectionreset");
+    });
+    await openInteractivePage({ page, path: `/fr/project/${invitation}` });
+    const main = page.getByRole("main");
+    const card = main.getByRole("article");
+    const showOriginal = card.getByRole("button", {
+      name: fr.participant_translation_show_original,
+    });
+    await showOriginal.press("Enter");
+    await expect(card.getByRole("heading", { name: "Notebook" })).toBeVisible();
+    await expect(card).toContainText("My observations.");
+    await expect(card.getByRole("link")).toHaveCount(0);
+    const cardSwitch = card.getByRole("button", {
+      name: fr.participant_translation_show_translation,
+    });
+    await expect(cardSwitch).toBeFocused();
+    await cardSwitch.press("Space");
+    await expect(
+      card.getByRole("heading", { name: "Carnet du quartier" }),
+    ).toBeVisible();
+    expect(writes).toEqual([]);
+    expect(projectApi.requests).toHaveLength(1);
+
+    const header = main.locator("header").first();
+    await header
+      .getByRole("button", {
+        name: fr.participant_translation_show_translation,
+      })
+      .click();
+    const check = header.getByRole("button", {
+      name: fr.project_create_check_again,
+    });
+    await expect(check).toBeEnabled();
+    await expect(
+      header.getByRole("heading", { name: "Le quartier" }),
+    ).toBeVisible();
+    await expect(header).toContainText(fr.participant_translation_translating);
+    projectApi.projectTranslation = {
+      sourceVersion: firstVersion,
+      mode: "original",
+      status: "completed",
+      alternate: { title: "The neighbourhood", subtitle: "Local news" },
+    };
+    await check.press("Enter");
+    await expect(
+      header.getByRole("heading", { name: "The neighbourhood" }),
+    ).toBeVisible();
+    await expect(header).toContainText("Local news");
+    await expect(header).not.toContainText("Notre place.");
+    await header
+      .getByRole("button", { name: fr.participant_translation_show_original })
+      .click();
+    await expect(header).toContainText("Notre place.");
+    expect(writes).toEqual([
+      {
+        body: {
+          subject: { kind: "project", projectAddress: invitation },
+          sourceVersion: firstVersion,
+        },
+        language: "fr",
+        signed: true,
+      },
+    ]);
+  },
+);
+
+projectTest(
+  "an indexed translation control stays separate from its branded activity link",
+  async ({ page, projectApi }) => {
+    projectApi.singleCard = true;
+    projectApi.cardTranslation = {
+      sourceVersion: firstVersion,
+      mode: "original",
+      status: "not_requested",
+    };
+    projectApi.conversationTranslation = {
+      sourceVersion: firstVersion,
+      mode: "translated",
+      status: "completed",
+      alternate: {
+        title: "Carnet original",
+        bodyHtml: "<p>Corps original.</p>",
+      },
+    };
+    const writes: unknown[] = [];
+    await page.route(`**${translationPath}`, async (route) => {
+      writes.push(route.request().postDataJSON());
+      projectApi.cardTranslation = {
+        sourceVersion: firstVersion,
+        mode: "original",
+        status: "completed",
+        alternate: { title: "Notebook", bodyPlainText: "A summary." },
+      };
+      await route.fulfill({
+        json: {
+          status: "available",
+        } satisfies PostApiV1ParticipantTranslationRequestResponse,
+      });
+    });
+    await page.goto(`/fr/project/${listedAddress}`);
+    const card = page.getByRole("main").getByRole("article");
+    await card
+      .getByRole("button", {
+        name: fr.participant_translation_show_translation,
+      })
+      .click();
+    await expect(card).toContainText("A summary.");
+    await expect(page).toHaveURL(`/fr/project/${listedAddress}`);
+    await card.getByRole("link", { name: "Notebook" }).press("Enter");
+    await expect(page).toHaveURL(`/fr${brandedActivity}`);
+    const header = page.getByRole("main").locator("header").first();
+    await header
+      .getByRole("button", { name: fr.participant_translation_show_original })
+      .press("Space");
+    await expect(
+      header.getByRole("heading", { name: "Carnet original" }),
+    ).toBeVisible();
+    await expect(header).toContainText("Corps original.");
+    await header
+      .getByRole("button", {
+        name: fr.participant_translation_show_translation,
+      })
+      .click();
+    await expect(
+      header.getByRole("heading", { name: "Neighbourhood notebook" }),
+    ).toBeVisible();
+    expect(writes).toEqual([
+      {
+        subject: {
+          kind: "conversation",
+          conversationSlugId: "activity",
+          publicSlug: listedAddress,
+        },
+        sourceVersion: firstVersion,
+      },
+    ]);
+  },
+);
+
+projectTest(
+  "an old request cannot switch a project header after its text was edited in place",
+  async ({ page, projectApi }) => {
+    projectApi.projectTranslation = {
+      sourceVersion: firstVersion,
+      mode: "original",
+      status: "not_requested",
+    };
+    const release = Promise.withResolvers<undefined>();
+    const started = Promise.withResolvers<undefined>();
+    await page.route(`**${translationPath}`, async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.fulfill({
+        json: {
+          status: "available",
+        } satisfies PostApiV1ParticipantTranslationRequestResponse,
+      });
+    });
+    await page.goto(`/fr/project/${listedAddress}`);
+    const header = page.getByRole("main").locator("header").first();
+    await header
+      .getByRole("button", {
+        name: fr.participant_translation_show_translation,
+      })
+      .click();
+    await started.promise;
+    try {
+      projectApi.projectTranslation = {
+        sourceVersion: "9bf8cda2-1c3e-4465-aa3b-6e17cb6c1b15",
+        mode: "original",
+        status: "completed",
+        alternate: { title: "Edited translation" },
+      };
+      await page.clock.install();
+      await page.clock.fastForward(31_000);
+      const refreshed = page.waitForResponse(`**${firstPath}`);
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("visibilitychange")),
+      );
+      await refreshed;
+      await expect(
+        header.getByRole("button", {
+          name: fr.participant_translation_show_translation,
+        }),
+      ).toBeEnabled();
+    } finally {
+      release.resolve(undefined);
+    }
+    await expect(
+      header.getByRole("heading", { name: "Le quartier" }),
+    ).toBeVisible();
+    await header
+      .getByRole("button", {
+        name: fr.participant_translation_show_translation,
+      })
+      .press("Enter");
+    await expect(
+      header.getByRole("heading", { name: "Edited translation" }),
+    ).toBeVisible();
+    expect(projectApi.requests).toHaveLength(2);
+  },
+);
+
+test("the Share sheet keeps focus across rotation and closes only after a deliberate pull", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  const phone = { width: 375, height: 720 };
+  await page.setViewportSize(phone);
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const share = page.getByRole("main").getByRole("button", {
+    name: en.project_detail_share,
+    exact: true,
+  });
+  await share.press("Enter");
+  const sheet = page.getByRole("dialog", { name: en.project_detail_share });
+  const close = sheet.getByRole("button", { name: en.workspace_dialog_close });
+  await expect(close).toBeFocused();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(close).toBeFocused();
+  await page.setViewportSize(phone);
+  await expect(sheet).toBeInViewport({ ratio: 1 });
+  await expect(close).toBeFocused();
+  const cross = await close.boundingBox();
+  const bounds = await sheet.boundingBox();
+  if (!cross || !bounds) throw new Error("Missing Share sheet or close button");
+  expect(bounds.y + bounds.height).toBeCloseTo(phone.height, 0);
+  // The grip stays centered independently of the visible close button.
+  const x = bounds.x + bounds.width / 2;
+  const y = cross.y + cross.height / 2;
+  expect(cross.x).toBeGreaterThan(x);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 20, { steps: 4 });
+  // Horizontal drift after the pull starts must not turn it into a tap.
+  await page.mouse.move(x + 50, y + 20);
+  const top = () => sheet.evaluate((node) => node.getBoundingClientRect().top);
+  await expect.poll(top).toBeCloseTo(bounds.y + 20, 0);
+  await page.mouse.up();
+  await expect.poll(top).toBeCloseTo(bounds.y, 0);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 110, { steps: 6 });
+  await page.mouse.up();
+  await expect(sheet).toBeHidden();
+  await expect(share).toBeFocused();
+});
+
+test("only a confirmed, visited invitation links an activity to an unlisted project", async ({
+  page,
+  context,
+  projectApi,
+}) => {
+  const standalone = await page.goto("/conversation/activity");
+  expect(await standalone?.text()).not.toContain(invitation);
+  const main = page.getByRole("main");
+  const parentName = "The neighbourhood";
+  await expect(
+    main.getByRole("button", { name: "Share", exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(main.getByText(parentName, { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
+
+  async function openInvitation(address: string) {
+    await openLink({ page, href: `/project/${address}` });
+    await expect(main.getByRole("heading", { name: parentName })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("/conversation/activity");
+  }
+  const checkedWrongInvitation = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/conversation/project/match") &&
+      response.request().method() === "POST",
+    { timeout: 10_000 },
+  );
+  await main
+    .getByRole("button", { name: en.common_see_more, exact: true })
+    .click();
+  const readingPosition = 320;
+  await main.evaluate((pane, top) => {
+    pane.scrollTop = top;
+  }, readingPosition);
+  await openInvitation(sameNameInvitation);
+  expect(await (await checkedWrongInvitation).json()).toEqual({ matches: [] });
+  await expect(main).toHaveJSProperty("scrollTop", readingPosition);
+  await expect(main.getByText(parentName, { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
+  await openInvitation(invitation);
+  await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
+    "href",
+    new URL(`/project/${invitation}`, page.url()).href,
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await main.getByRole("button", { name: "Share", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Share" })
+    .getByRole("button", { name: "Copy link", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(new URL("/conversation/activity", page.url()).href);
+
+  await page.route("**/participant/history/resolve", async (route) => {
+    const { visits } = z
+      .object({
+        visits: z.array(
+          z.discriminatedUnion("kind", [
+            z.object({
+              kind: z.literal("project"),
+              projectAddress: z.enum([invitation, sameNameInvitation]),
+              visitedAt: z.number(),
+            }),
+            z.object({
+              kind: z.literal("activity"),
+              conversationSlugId: z.literal("activity"),
+              visitedAt: z.number(),
+            }),
+          ]),
+        ),
+      })
+      .parse(route.request().postDataJSON());
+    await route.fulfill({
+      json: {
+        visits: visits.map((visit) =>
+          visit.kind === "project"
+            ? {
+                ...visit,
+                title: parentName,
+                conversationCount: 1,
+                participated: false,
+              }
+            : {
+                ...visit,
+                title: "Neighbourhood notebook",
+                projectTitle: parentName,
+                conversationType: "gathering",
+                closed: false,
+                participated: false,
+              },
+        ),
+      } satisfies PostApiV1ParticipantHistoryResolveResponse,
+    });
+  });
+  await page.getByRole("banner").getByRole("link", { name: "History" }).click();
+  await expect(main.getByRole("article")).toHaveCount(1);
+  await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
+    "href",
+    new URL(`/project/${invitation}`, page.url()).href,
+  );
+  await main.getByRole("tab", { name: /Projects/ }).click();
+  await expect(main.getByRole("link", { name: parentName })).toHaveCount(2);
+
+  await page.goto("/conversation/activity");
+  await expect(main.getByText(parentName, { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
+  expect(
+    await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
+  ).not.toContain(invitation);
+
+  expect(projectApi.requests.every(({ auth }) => auth === undefined)).toBe(
+    true,
+  );
+});
+
+test("a readable activity needs affirmative indexing policy to advertise its standalone URL", async ({
+  request,
+  projectApi,
+}) => {
+  for (const indexed of [true, false, undefined]) {
+    projectApi.activityIndexed = indexed;
+    const response = await request.get(`${brandedActivity}?opinion=private1`);
+    expect(response.status()).toBe(200);
+    const head = (await response.text()).split("</head>")[0];
+    expect(head).not.toContain("private1");
+    if (indexed) {
+      expect(response.headers()["x-robots-tag"]).toBeUndefined();
+      expect(head).toContain(
+        'rel="canonical" href="https://www.agoracitizen.network/conversation/activity"',
+      );
+      expect(head).not.toContain("noindex");
+    } else {
+      expect(response.headers()["x-robots-tag"]).toContain("noindex");
+      expect(head).toContain("noindex");
+      expect(head).not.toMatch(/rel="canonical"|hreflang=|property="og:url"/);
+    }
+  }
+});
+
+test("a listed activity links back to its project, shares standalone, and rejects unrelated nested addresses", async ({
+  page,
+  context,
+  projectApi,
+}) => {
+  await page.goto(brandedActivity);
+  const heading = page.getByRole("heading", {
+    name: "Neighbourhood notebook",
+    exact: true,
+  });
+  await expect(heading).toBeVisible();
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("link", { name: "The neighbourhood", exact: true }),
+  ).toHaveAttribute("href", `/project/${listedAddress}`);
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page
+    .getByRole("button", { name: en.project_detail_share, exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: en.project_workspace_copy_link, exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(new URL("/conversation/activity", page.url()).href);
+
+  for (const address of ["unrelated-project", invitation]) {
+    const response = await page.goto(
+      `/project/${address}/conversation/activity`,
+    );
+    expect(response?.status()).toBe(404);
+    await expect(heading).toHaveCount(0);
+  }
+  expect(projectApi.requests.every(({ auth }) => auth === undefined)).toBe(
+    true,
+  );
+});
+
+test("a former branded bookmark opens standalone without leaking an invitation", async ({
+  page,
+  projectApi,
+}) => {
+  const suffix = "?tab=analysis&opinion=123";
+  await page.goto(
+    `/fr/project/${formerAddress}/conversation/activity${suffix}`,
+  );
+  await expect(page).toHaveURL(`/fr/conversation/activity${suffix}`);
+  await expect(page.locator("a[href*='/project/p_']")).toHaveCount(0);
+  await page.getByRole("banner").locator("a[href='/fr/history']").click();
+  await expect(page.locator("a[href*='/project/p_']")).toHaveCount(0);
+
+  const response = await page.goto(`/fr/project/${invitation}`);
+  const token = invitation.slice(2);
+  expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect((await response?.text())?.split("</head>", 1)[0]).not.toContain(token);
+  await expect(page.locator("meta[name=robots]")).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+  await expect(
+    page.locator(`head link[href*="${token}"], head meta[content*="${token}"]`),
+  ).toHaveCount(0);
+  const missing = await page.request.get(`/fr/project/${invitation}/mistyped`);
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()["referrer-policy"]).toBe("no-referrer");
+  expect((await missing.text()).split("</head>", 1)[0]).not.toContain(token);
+  expect(projectApi.requests.every(({ auth }) => auth === undefined)).toBe(
+    true,
+  );
+});
+
+projectTest(
+  "an invitation opened during session discovery belongs only to the initial guest",
+  async ({ page, projectApi }) => {
+    projectApi.allowSignedRead = true;
+    const release = Promise.withResolvers<undefined>();
+    const sessionPath = "**/api/v1/auth/session";
+    let userId = "09c2a7e3-aa70-49fd-bec1-74ab970850b9";
+    await page.route(sessionPath, async (route) => {
+      await release.promise;
+      await route.fulfill({
+        json: { kind: "guest", userId } satisfies PostApiV1AuthSessionResponse,
+      });
+    });
+    const main = page.getByRole("main");
+    const parentName = "The neighbourhood";
+    try {
+      await page.goto(`/project/${invitation}`);
+      await expect(
+        main.getByRole("heading", { name: parentName }),
+      ).toBeVisible();
+      await expect(
+        main.getByRole("button", { name: "Load more" }),
+      ).toBeEnabled();
+      await openLink({ page, href: "/conversation/activity" });
+      await expect(
+        main.getByRole("heading", { name: "Neighbourhood notebook" }),
+      ).toBeVisible();
+      await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
+    } finally {
+      release.resolve(undefined);
+    }
+    await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
+      "href",
+      new URL(`/project/${invitation}`, page.url()).href,
+    );
+    expect(
+      await page.evaluate(() => JSON.stringify(history.state)),
+    ).not.toContain(invitation);
+    await main.getByRole("link", { name: parentName }).click();
+    await expect(main.getByRole("heading", { name: parentName })).toBeVisible();
+    // The account changes while the overview is still on screen.
+    await page.clock.install();
+    await page.clock.fastForward(31_000);
+    userId = "858c19ba-e150-48cc-8f07-55a4f23d4a0a";
+    const refreshed = page.waitForResponse(sessionPath);
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await refreshed;
+    await openLink({ page, href: "/history" });
+    await main.getByRole("tab", { name: /Projects/ }).click();
+    await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
+
+    await openLink({ page, href: `/project/${invitation}` });
+    await expect(main.getByRole("heading", { name: parentName })).toBeVisible();
+    await openLink({ page, href: "/conversation/activity" });
+    await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
+      "href",
+      new URL(`/project/${invitation}`, page.url()).href,
+    );
+    expect(
+      projectApi.requests.some(({ auth }) => typeof auth === "string"),
+    ).toBe(true);
+  },
+);
+
+projectTest(
+  "a failed document read recovers on reconnect and a stale Back keeps the last page during an outage",
+  async ({ page, context, projectApi }) => {
+    projectApi.overviewFails = true;
+    const document = await page.goto(`/project/${listedAddress}`);
+    expect(await document?.text()).toContain("Could not complete this action");
+    const main = page.getByRole("main");
+    const retry = main.getByRole("button", {
+      name: en.project_create_retry,
+      exact: true,
+    });
+    await expect(
+      main.getByRole("button", { name: en.auth_retry, exact: true }),
+    ).toBeEnabled();
+    expect(projectApi.requests.map(({ fromBrowser }) => fromBrowser)).toEqual([
+      false,
+      false,
+    ]);
+
+    await context.setOffline(true);
+    projectApi.overviewFails = false;
+    await context.setOffline(false);
+    const activity = page.getByRole("link", { name: "Neighbourhood notebook" });
+    await expect(activity).toBeVisible();
+    await activity.click();
+    await expect(page).toHaveURL(brandedActivity);
+    await page.clock.setFixedTime(new Date(Date.now() + 35_000));
+    projectApi.overviewFails = true;
+    const before = projectApi.requests.length;
+    await page.goBack();
+    await expect(activity).toBeVisible();
+    await expect(retry).toBeEnabled();
+    await expect(activity).toBeFocused();
+    expect(projectApi.requests.length - before).toBe(2);
+
+    await context.setOffline(true);
+    const disconnectedRead = page.waitForEvent("requestfailed", {
+      predicate: (request) => request.url().endsWith(firstPath),
+    });
+    await retry.click();
+    await disconnectedRead;
+    await expect(retry).toBeEnabled();
+    await expect(activity).toBeVisible();
+    projectApi.overviewFails = false;
+    await context.setOffline(false);
+    await expect(retry).toHaveCount(0);
+    await expect(activity).toBeVisible();
+  },
+);
+
+projectTest(
+  "a cold client navigation keeps the shell usable while the overview is pending",
+  async ({ page, projectApi }) => {
+    await page.goto("/conversation/activity");
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("button", { name: "Share", exact: true }),
+    ).toBeEnabled();
+    const release = Promise.withResolvers<undefined>();
+    await page.route(`**${firstPath}`, async (route) => {
+      await release.promise;
+      await route.continue();
+    });
+    try {
+      await openLink({ page, href: `/project/${listedAddress}` });
+      await expect(page.getByRole("main").getByRole("status")).toContainText(
+        "Loading",
+      );
+      await expect(
+        page.getByRole("banner").getByRole("button", { name: /language/i }),
+      ).toBeEnabled();
+    } finally {
+      release.resolve(undefined);
+    }
+    await expect(
+      page.getByRole("heading", { name: "The neighbourhood" }),
+    ).toBeVisible();
+    expect(projectApi.requests.map(({ fromBrowser }) => fromBrowser)).toEqual([
+      true,
+    ]);
+  },
+);

@@ -1,11 +1,13 @@
 {
     "include": ["src/**/*"],
-    "exclude": ["node_modules"],
+    // Both consumers run vue-tsc for the email renderer in their email:build.
+    "exclude": ["node_modules", "src/email/**"],
     "compilerOptions": {
         "target": "ES2022",
         "lib": ["ES2023"],
         "module": "node16",
         "moduleResolution": "Node16",
+        "paths": { "@/shared/*": ["../shared/src/*"] },
         "esModuleInterop": true,
         "forceConsistentCasingInFileNames": true,
         "strict": true,

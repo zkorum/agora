@@ -73,7 +73,7 @@ export const guidelinesContent: Record<
         {
           label: "Transparency:",
           description:
-            "All moderation actions are logged and publicly reviewable.",
+            "Moderation decisions are logged. Abuse reports and private review records are not public.",
         },
         {
           label: "Inclusivity:",
@@ -135,7 +135,7 @@ export const guidelinesContent: Record<
       reporting: {
         heading: "3.1 Community Moderation & Reporting",
         introduction:
-          "Users can report content under the following categories:",
+          "Sign in and open the menu next to content to report it. Agora and activity facilitators receive reports about published contributions, including organizer statements. Facilitators see the reason and explanation, without your account details. Reports about activities, facilitator conduct, accounts, projects and organizations go only to Agora. If you cannot sign in, email legal@zkorum.com. Reasons include:",
         categories: [
           {
             label: "Antisocial:",
@@ -162,12 +162,20 @@ export const guidelinesContent: Record<
             label: "Spam:",
             description: "Repetitive, off-topic, or promotional content.",
           },
+          {
+            label: "Identity, images and links:",
+            description: "Impersonation, misleading names, inappropriate images or dangerous links.",
+          },
+          {
+            label: "Other:",
+            description: "Explain the concern without including identifying information.",
+          },
         ],
       },
       review: {
         heading: "3.2 Moderation Review & Appeal System",
         rules: [
-          "Moderation actions (warnings, removals, suspensions) are logged and publicly reviewable.",
+          "Facilitators may dismiss reports or moderate eligible contributions. Agora reviews reports independently.",
           "Users may appeal moderation decisions through an open review process.",
           "Repeated violations result in escalating consequences.",
         ],

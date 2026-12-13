@@ -27,7 +27,11 @@ import {
     conversationEmailUpdateUserComplaintSuppressionTable,
     userTable,
 } from "@/shared-backend/schema.js";
-import { aggregateDeliveryStateInTransaction } from "./store.js";
+import { storedFailureCode } from "./observability.js";
+import {
+    acceptedRecipientValues,
+    aggregateDeliveryStateInTransaction,
+} from "./store.js";
 import { decideSendFinalization } from "./sendTransition.js";
 import {
     decideTestSnsSuppressions,
@@ -230,6 +234,96 @@ function earlierDate({
     return current === null || candidate < current ? candidate : current;
 }
 
+function inboxLeaseFence(item: ClaimedSnsInboxItem) {
+    const inbox = conversationEmailUpdateSnsEventInboxTable;
+    return and(eq(inbox.id, item.id), eq(inbox.leaseToken, item.leaseToken));
+}
+
+async function completeSnsInboxItem({
+    tx,
+    item,
+}: {
+    tx: PostgresDatabase;
+    item: ClaimedSnsInboxItem;
+}) {
+    const completedAt = sql<Date>`now()`;
+    const completed = await tx
+        .update(conversationEmailUpdateSnsEventInboxTable)
+        .set({
+            status: "completed",
+            rawPayload: null,
+            leaseOwner: null,
+            leaseToken: null,
+            leaseExpiresAt: null,
+            lastError: null,
+            completedAt,
+            deletedAt: completedAt,
+        })
+        .where(inboxLeaseFence(item))
+        .returning({ id: conversationEmailUpdateSnsEventInboxTable.id });
+    return requireSnsInboxPersistence({
+        affectedRowCount: completed.length,
+        intendedOutcome: "applied",
+    });
+}
+
+async function persistSnsFailure({
+    db,
+    item,
+    lastError,
+}: {
+    db: PostgresDatabase;
+    item: ClaimedSnsInboxItem;
+    lastError: string;
+}): Promise<{
+    affectedRowCount: number;
+    intendedOutcome: "dead_letter" | "retry_wait";
+}> {
+    const deadLetter =
+        item.processingAttemptCount >= MAX_SNS_PROCESSING_ATTEMPTS;
+    const intendedOutcome = deadLetter ? "dead_letter" : "retry_wait";
+    const updated = await db
+        .update(conversationEmailUpdateSnsEventInboxTable)
+        .set({
+            status: intendedOutcome,
+            ...(deadLetter
+                ? { deadLetteredAt: sql<Date>`now()` }
+                : { nextAttemptAt: sql<Date>`now() + interval '5 minutes'` }),
+            lastError,
+            leaseOwner: null,
+            leaseToken: null,
+            leaseExpiresAt: null,
+        })
+        .where(inboxLeaseFence(item))
+        .returning({ id: conversationEmailUpdateSnsEventInboxTable.id });
+    return { affectedRowCount: updated.length, intendedOutcome };
+}
+
+function attemptCorrelation({
+    table,
+    mail,
+}: {
+    table:
+        | typeof conversationEmailUpdateTestAttemptTable
+        | typeof conversationEmailUpdateDeliveryAttemptTable;
+    mail: SesEvent["mail"];
+}) {
+    const tag =
+        table === conversationEmailUpdateTestAttemptTable
+            ? "conversation_update_test_id"
+            : "conversation_update_attempt_id";
+    const publicId = z.uuid().safeParse(mail.tags?.[tag]?.at(0));
+    const taggedAttempt = publicId.success
+        ? eq(table.publicId, publicId.data)
+        : undefined;
+    const providerMatch = eq(table.providerMessageId, mail.messageId);
+    return {
+        condition: or(taggedAttempt, providerMatch),
+        order:
+            taggedAttempt === undefined ? asc(table.id) : desc(taggedAttempt),
+    };
+}
+
 export async function applySnsInboxItem({
     db,
     item,
@@ -245,18 +339,7 @@ export async function applySnsInboxItem({
                         id: conversationEmailUpdateSnsEventInboxTable.id,
                     })
                     .from(conversationEmailUpdateSnsEventInboxTable)
-                    .where(
-                        and(
-                            eq(
-                                conversationEmailUpdateSnsEventInboxTable.id,
-                                item.id,
-                            ),
-                            eq(
-                                conversationEmailUpdateSnsEventInboxTable.leaseToken,
-                                item.leaseToken,
-                            ),
-                        ),
-                    )
+                    .where(inboxLeaseFence(item))
                     .limit(1)
                     .for("update")
             ).at(0);
@@ -264,26 +347,18 @@ export async function applySnsInboxItem({
 
             const envelope = snsNotificationSchema.parse(item.rawPayload);
             const event = sesEventSchema.parse(JSON.parse(envelope.Message));
-            const testAttemptPublicId = Object.entries(event.mail.tags ?? {})
-                .find(([name]) => name === "conversation_update_test_id")
-                ?.at(1)
-                ?.at(0);
-            const parsedTestAttemptPublicId = z
-                .uuid()
-                .safeParse(testAttemptPublicId);
-            const validTestAttemptPublicId = parsedTestAttemptPublicId.success
-                ? parsedTestAttemptPublicId.data
-                : undefined;
-            const attemptPublicId = Object.entries(event.mail.tags ?? {})
-                .find(([name]) => name === "conversation_update_attempt_id")
-                ?.at(1)
-                ?.at(0);
-            const parsedAttemptPublicId = z.uuid().safeParse(attemptPublicId);
-            const validAttemptPublicId = parsedAttemptPublicId.success
-                ? parsedAttemptPublicId.data
-                : undefined;
             const occurredAt = getEventOccurredAt(event);
+            const suppressionSource = {
+                sourceSnsTopicArn: envelope.TopicArn,
+                sourceSnsMessageId: envelope.MessageId,
+                sourceSesMessageId: event.mail.messageId,
+                sourceEventOccurredAt: occurredAt,
+            };
 
+            const testMatch = attemptCorrelation({
+                table: conversationEmailUpdateTestAttemptTable,
+                mail: event.mail,
+            });
             const correlatedTest = (
                 await tx
                     .select({
@@ -299,33 +374,8 @@ export async function applySnsInboxItem({
                             conversationEmailUpdateTestAttemptTable.requestedByUserId,
                     })
                     .from(conversationEmailUpdateTestAttemptTable)
-                    .where(
-                        validTestAttemptPublicId === undefined
-                            ? eq(
-                                  conversationEmailUpdateTestAttemptTable.providerMessageId,
-                                  event.mail.messageId,
-                              )
-                            : or(
-                                  eq(
-                                      conversationEmailUpdateTestAttemptTable.publicId,
-                                      validTestAttemptPublicId,
-                                  ),
-                                  eq(
-                                      conversationEmailUpdateTestAttemptTable.providerMessageId,
-                                      event.mail.messageId,
-                                  ),
-                              ),
-                    )
-                    .orderBy(
-                        validTestAttemptPublicId === undefined
-                            ? asc(conversationEmailUpdateTestAttemptTable.id)
-                            : desc(
-                                  eq(
-                                      conversationEmailUpdateTestAttemptTable.publicId,
-                                      validTestAttemptPublicId,
-                                  ),
-                              ),
-                    )
+                    .where(testMatch.condition)
+                    .orderBy(testMatch.order)
                     .limit(1)
                     .for("update", {
                         of: conversationEmailUpdateTestAttemptTable,
@@ -401,10 +451,7 @@ export async function applySnsInboxItem({
                                 emailCredentialId:
                                     correlatedTest.destinationEmailCredentialId,
                                 reason: suppressions.emailReason,
-                                sourceSnsTopicArn: envelope.TopicArn,
-                                sourceSnsMessageId: envelope.MessageId,
-                                sourceSesMessageId: event.mail.messageId,
-                                sourceEventOccurredAt: occurredAt,
+                                ...suppressionSource,
                             })
                             .onConflictDoNothing();
                     }
@@ -415,49 +462,19 @@ export async function applySnsInboxItem({
                             )
                             .values({
                                 userId: correlatedTest.requestedByUserId,
-                                sourceSnsTopicArn: envelope.TopicArn,
-                                sourceSnsMessageId: envelope.MessageId,
-                                sourceSesMessageId: event.mail.messageId,
-                                sourceEventOccurredAt: occurredAt,
+                                ...suppressionSource,
                             })
                             .onConflictDoNothing();
                     }
                 }
 
-                const completedAt = sql<Date>`now()`;
-                const completed = await tx
-                    .update(conversationEmailUpdateSnsEventInboxTable)
-                    .set({
-                        status: "completed",
-                        rawPayload: null,
-                        leaseOwner: null,
-                        leaseToken: null,
-                        leaseExpiresAt: null,
-                        lastError: null,
-                        completedAt,
-                        deletedAt: completedAt,
-                    })
-                    .where(
-                        and(
-                            eq(
-                                conversationEmailUpdateSnsEventInboxTable.id,
-                                item.id,
-                            ),
-                            eq(
-                                conversationEmailUpdateSnsEventInboxTable.leaseToken,
-                                item.leaseToken,
-                            ),
-                        ),
-                    )
-                    .returning({
-                        id: conversationEmailUpdateSnsEventInboxTable.id,
-                    });
-                return requireSnsInboxPersistence({
-                    affectedRowCount: completed.length,
-                    intendedOutcome: "applied",
-                });
+                return await completeSnsInboxItem({ tx, item });
             }
 
+            const deliveryMatch = attemptCorrelation({
+                table: conversationEmailUpdateDeliveryAttemptTable,
+                mail: event.mail,
+            });
             const correlated = (
                 await tx
                     .select({
@@ -489,104 +506,21 @@ export async function applySnsInboxItem({
                             conversationEmailUpdateDeliveryAttemptTable.complainedAt,
                     })
                     .from(conversationEmailUpdateDeliveryAttemptTable)
-                    .where(
-                        validAttemptPublicId === undefined
-                            ? eq(
-                                  conversationEmailUpdateDeliveryAttemptTable.providerMessageId,
-                                  event.mail.messageId,
-                              )
-                            : or(
-                                  eq(
-                                      conversationEmailUpdateDeliveryAttemptTable.publicId,
-                                      validAttemptPublicId,
-                                  ),
-                                  eq(
-                                      conversationEmailUpdateDeliveryAttemptTable.providerMessageId,
-                                      event.mail.messageId,
-                                  ),
-                              ),
-                    )
-                    .orderBy(
-                        validAttemptPublicId === undefined
-                            ? asc(
-                                  conversationEmailUpdateDeliveryAttemptTable.id,
-                              )
-                            : desc(
-                                  eq(
-                                      conversationEmailUpdateDeliveryAttemptTable.publicId,
-                                      validAttemptPublicId,
-                                  ),
-                              ),
-                    )
+                    .where(deliveryMatch.condition)
+                    .orderBy(deliveryMatch.order)
                     .limit(1)
                     .for("update", {
                         of: conversationEmailUpdateDeliveryAttemptTable,
                     })
             ).at(0);
             if (correlated === undefined) {
-                if (
-                    item.processingAttemptCount >= MAX_SNS_PROCESSING_ATTEMPTS
-                ) {
-                    const deadLettered = await tx
-                        .update(conversationEmailUpdateSnsEventInboxTable)
-                        .set({
-                            status: "dead_letter",
-                            deadLetteredAt: sql<Date>`now()`,
-                            leaseOwner: null,
-                            leaseToken: null,
-                            leaseExpiresAt: null,
-                            lastError: "No correlated delivery attempt",
-                        })
-                        .where(
-                            and(
-                                eq(
-                                    conversationEmailUpdateSnsEventInboxTable.id,
-                                    item.id,
-                                ),
-                                eq(
-                                    conversationEmailUpdateSnsEventInboxTable.leaseToken,
-                                    item.leaseToken,
-                                ),
-                            ),
-                        )
-                        .returning({
-                            id: conversationEmailUpdateSnsEventInboxTable.id,
-                        });
-                    return requireSnsInboxPersistence({
-                        affectedRowCount: deadLettered.length,
-                        intendedOutcome: "dead_letter",
-                    });
-                } else {
-                    const rescheduled = await tx
-                        .update(conversationEmailUpdateSnsEventInboxTable)
-                        .set({
-                            status: "retry_wait",
-                            nextAttemptAt: sql<Date>`now() + interval '5 minutes'`,
-                            leaseOwner: null,
-                            leaseToken: null,
-                            leaseExpiresAt: null,
-                            lastError: "No correlated delivery attempt",
-                        })
-                        .where(
-                            and(
-                                eq(
-                                    conversationEmailUpdateSnsEventInboxTable.id,
-                                    item.id,
-                                ),
-                                eq(
-                                    conversationEmailUpdateSnsEventInboxTable.leaseToken,
-                                    item.leaseToken,
-                                ),
-                            ),
-                        )
-                        .returning({
-                            id: conversationEmailUpdateSnsEventInboxTable.id,
-                        });
-                    return requireSnsInboxPersistence({
-                        affectedRowCount: rescheduled.length,
-                        intendedOutcome: "retry_wait",
-                    });
-                }
+                return requireSnsInboxPersistence(
+                    await persistSnsFailure({
+                        db: tx,
+                        item,
+                        lastError: "No correlated delivery attempt",
+                    }),
+                );
             }
 
             const recipient = (
@@ -612,11 +546,16 @@ export async function applySnsInboxItem({
             if (recipient === undefined) {
                 throw new Error("Correlated recipient no longer exists");
             }
-            if (
-                event.eventType === "Complaint" ||
-                (event.eventType === "Bounce" &&
-                    event.bounce.bounceType === "Permanent")
-            ) {
+            // A late provider event may still update delivery statistics.
+            // Never reconstruct a purged destination from the event payload.
+            const suppressionReason =
+                event.eventType === "Complaint"
+                    ? "complaint"
+                    : event.eventType === "Bounce" &&
+                        event.bounce.bounceType === "Permanent"
+                      ? "permanent_bounce"
+                      : undefined;
+            if (recipient.userId !== null && suppressionReason !== undefined) {
                 await tx
                     .select({ id: userTable.id })
                     .from(userTable)
@@ -695,75 +634,47 @@ export async function applySnsInboxItem({
                     ),
                 );
 
-            if (recipient.status !== "provider_accepted") {
-                await tx
-                    .update(conversationEmailUpdateRecipientTable)
-                    .set({
-                        status: "provider_accepted",
-                        providerAcceptedAt:
-                            recipient.providerAcceptedAt ?? occurredAt,
-                        nextAttemptAt: null,
-                        skipReason: null,
-                        failureCode: null,
-                        failureDetails: null,
-                        skippedAt: null,
-                        permanentFailedAt: null,
-                        unknownAt: null,
-                        leaseOwner: null,
-                        leaseToken: null,
-                        leaseExpiresAt: null,
-                        updatedAt: sql<Date>`now()`,
-                    })
-                    .where(
-                        eq(
-                            conversationEmailUpdateRecipientTable.id,
-                            correlated.recipientId,
-                        ),
-                    );
-            } else {
-                await tx
-                    .update(conversationEmailUpdateRecipientTable)
-                    .set({ updatedAt: sql<Date>`now()` })
-                    .where(
-                        eq(
-                            conversationEmailUpdateRecipientTable.id,
-                            correlated.recipientId,
-                        ),
-                    );
-            }
+            await tx
+                .update(conversationEmailUpdateRecipientTable)
+                .set(
+                    recipient.status === "provider_accepted"
+                        ? { updatedAt: sql<Date>`now()` }
+                        : acceptedRecipientValues(
+                              recipient.providerAcceptedAt ?? occurredAt,
+                          ),
+                )
+                .where(
+                    eq(
+                        conversationEmailUpdateRecipientTable.id,
+                        correlated.recipientId,
+                    ),
+                );
 
-            const suppressionReason =
-                event.eventType === "Complaint"
-                    ? "complaint"
-                    : event.eventType === "Bounce" &&
-                        event.bounce.bounceType === "Permanent"
-                      ? "permanent_bounce"
-                      : undefined;
-            if (suppressionReason !== undefined) {
+            if (
+                suppressionReason !== undefined &&
+                correlated.emailSnapshot !== null
+            ) {
                 await tx
                     .insert(conversationEmailUpdateEmailSuppressionTable)
                     .values({
                         canonicalEmail: correlated.emailSnapshot,
                         emailCredentialId: correlated.emailCredentialId,
                         reason: suppressionReason,
-                        sourceSnsTopicArn: envelope.TopicArn,
-                        sourceSnsMessageId: envelope.MessageId,
-                        sourceSesMessageId: event.mail.messageId,
-                        sourceEventOccurredAt: occurredAt,
+                        ...suppressionSource,
                     })
                     .onConflictDoNothing();
             }
-            if (event.eventType === "Complaint") {
+            if (
+                suppressionReason === "complaint" &&
+                recipient.userId !== null
+            ) {
                 await tx
                     .insert(
                         conversationEmailUpdateUserComplaintSuppressionTable,
                     )
                     .values({
                         userId: recipient.userId,
-                        sourceSnsTopicArn: envelope.TopicArn,
-                        sourceSnsMessageId: envelope.MessageId,
-                        sourceSesMessageId: event.mail.messageId,
-                        sourceEventOccurredAt: occurredAt,
+                        ...suppressionSource,
                     })
                     .onConflictDoNothing();
             }
@@ -771,38 +682,7 @@ export async function applySnsInboxItem({
                 tx,
                 deliveryId: recipient.deliveryId,
             });
-            const completedAt = sql<Date>`now()`;
-            const completed = await tx
-                .update(conversationEmailUpdateSnsEventInboxTable)
-                .set({
-                    status: "completed",
-                    rawPayload: null,
-                    leaseOwner: null,
-                    leaseToken: null,
-                    leaseExpiresAt: null,
-                    lastError: null,
-                    completedAt,
-                    deletedAt: completedAt,
-                })
-                .where(
-                    and(
-                        eq(
-                            conversationEmailUpdateSnsEventInboxTable.id,
-                            item.id,
-                        ),
-                        eq(
-                            conversationEmailUpdateSnsEventInboxTable.leaseToken,
-                            item.leaseToken,
-                        ),
-                    ),
-                )
-                .returning({
-                    id: conversationEmailUpdateSnsEventInboxTable.id,
-                });
-            return requireSnsInboxPersistence({
-                affectedRowCount: completed.length,
-                intendedOutcome: "applied",
-            });
+            return await completeSnsInboxItem({ tx, item });
         });
     } catch (error: unknown) {
         if (error instanceof SnsInboxLeaseLostError) return "lease_lost";
@@ -819,36 +699,11 @@ export async function rescheduleSnsInboxItem({
     item: ClaimedSnsInboxItem;
     error: unknown;
 }): Promise<Exclude<SnsInboxItemOutcome, "applied">> {
-    const details =
-        error instanceof Error ? error.message : "Unknown SNS processing error";
-    const deadLetter =
-        item.processingAttemptCount >= MAX_SNS_PROCESSING_ATTEMPTS;
-    const updated = await db
-        .update(conversationEmailUpdateSnsEventInboxTable)
-        .set({
-            status: deadLetter ? "dead_letter" : "retry_wait",
-            ...(deadLetter
-                ? { deadLetteredAt: sql<Date>`now()` }
-                : {
-                      nextAttemptAt: sql<Date>`now() + interval '5 minutes'`,
-                  }),
-            lastError: details,
-            leaseOwner: null,
-            leaseToken: null,
-            leaseExpiresAt: null,
-        })
-        .where(
-            and(
-                eq(conversationEmailUpdateSnsEventInboxTable.id, item.id),
-                eq(
-                    conversationEmailUpdateSnsEventInboxTable.leaseToken,
-                    item.leaseToken,
-                ),
-            ),
-        )
-        .returning({ id: conversationEmailUpdateSnsEventInboxTable.id });
-    return decideSnsInboxPersistenceOutcome({
-        affectedRowCount: updated.length,
-        intendedOutcome: deadLetter ? "dead_letter" : "retry_wait",
-    });
+    return decideSnsInboxPersistenceOutcome(
+        await persistSnsFailure({
+            db,
+            item,
+            lastError: storedFailureCode(error),
+        }),
+    );
 }

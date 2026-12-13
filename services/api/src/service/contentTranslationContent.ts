@@ -113,23 +113,6 @@ export function shouldQueueTranslationWork({
     return requestMode === "queue_if_missing" && !translationExists;
 }
 
-export function hasCompleteSurveyQuestionTranslation({
-    questionTranslationExists,
-    optionContentIds,
-    translatedOptionContentIds,
-}: {
-    questionTranslationExists: boolean;
-    optionContentIds: readonly number[];
-    translatedOptionContentIds: ReadonlySet<number>;
-}): boolean {
-    return (
-        questionTranslationExists &&
-        optionContentIds.every((contentId) =>
-            translatedOptionContentIds.has(contentId),
-        )
-    );
-}
-
 export function getSourceLanguageLabel(
     sourceLanguageCode: string | null,
 ): string | undefined {

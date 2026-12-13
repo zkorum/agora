@@ -1,54 +1,10 @@
 import { userTable } from "./schema.js";
-import type { PostgresTransaction } from "./db.js";
-import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
-
-type AccountLifecycleRow = Pick<
-    typeof userTable.$inferSelect,
-    | "isDeleted"
-    | "deletedAt"
-    | "deletionReason"
-    | "deletionRequestedAt"
-    | "recoverableUntil"
-    | "purgeStartedAt"
->;
-
-export type AccountLifecycle =
-    | { state: "active" }
-    | {
-          state: "irreversible_deletion";
-          deletedAt: Date | undefined;
-          reason: "guest_merge" | "account_deletion" | "legacy";
-      }
-    | { state: "pending_deletion"; requestedAt: Date; recoverableUntil: Date }
-    | { state: "purging"; startedAt: Date };
-
-/** Legacy deletion does not acquire a recovery window through classification. */
-export function getAccountLifecycle(
-    row: AccountLifecycleRow,
-): AccountLifecycle {
-    if (!row.isDeleted) return { state: "active" };
-    if (row.purgeStartedAt !== null)
-        return { state: "purging", startedAt: row.purgeStartedAt };
-    if (
-        row.deletionRequestedAt !== null &&
-        row.recoverableUntil !== null &&
-        row.deletionReason === "account_deletion"
-    ) {
-        return {
-            state: "pending_deletion",
-            requestedAt: row.deletionRequestedAt,
-            recoverableUntil: row.recoverableUntil,
-        };
-    }
-    return {
-        state: "irreversible_deletion",
-        deletedAt: row.deletedAt ?? undefined,
-        reason: row.deletionReason ?? "legacy",
-    };
-}
+import type { PostgresTransaction } from "./dbTypes.js";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { acceptedAccountDeletion } from "./accountPurgeEligibility.js";
 
 /** Caller must coordinate its durable purge task in the same writer transaction. */
-export async function beginScheduledAccountPurge({
+export async function beginAccountPurge({
     db,
     userId,
 }: {
@@ -67,14 +23,8 @@ export async function beginScheduledAccountPurge({
         .where(
             and(
                 eq(userTable.id, userId),
-                eq(userTable.isDeleted, true),
-                eq(userTable.deletionReason, "account_deletion"),
-                isNotNull(userTable.deletionRequestedAt),
+                acceptedAccountDeletion(),
                 isNull(userTable.purgeStartedAt),
-                lte(
-                    userTable.recoverableUntil,
-                    sql`clock_timestamp() AT TIME ZONE 'UTC'`,
-                ),
             ),
         )
         .returning({ id: userTable.id });

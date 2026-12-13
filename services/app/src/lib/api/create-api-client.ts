@@ -1,5 +1,18 @@
-import { ApiRequestError } from "./api-request-error.js";
+import { getLocale, type Locale } from "#lib/paraglide/runtime.js";
+import { displayLanguageCode } from "$logic/shared/display-language.js";
+
+import { organizationInvitationEmailRejected } from "../../../../shared/src/types/organization-roster.js";
+import {
+  ApiRequestError,
+  InvitationEmailRejectedError,
+} from "./api-request-error.js";
 import { createClient } from "./generated/client/index.js";
+
+const acceptLanguage = "Accept-Language";
+
+export function apiLanguageHeaders(locale: Locale) {
+  return { [acceptLanguage]: displayLanguageCode(locale) };
+}
 
 export function createApiClient({
   apiOrigin,
@@ -29,6 +42,15 @@ export function createApiClient({
     },
     credentials: "omit",
     redirect: "error",
+  });
+
+  client.interceptors.request.use((request) => {
+    // Localized queries pin the language in their key, including on retries.
+    // Other calls use the current route, even on a long-lived browser client.
+    if (!request.headers.has(acceptLanguage)) {
+      request.headers.set(acceptLanguage, displayLanguageCode(getLocale()));
+    }
+    return request;
   });
 
   if (authorizationFor) {
@@ -68,6 +90,16 @@ export function createApiClient({
 
   client.interceptors.error.use((cause, response, request) => {
     if (!response || request?.signal.aborted) return cause;
+    if (
+      response.status === 422 &&
+      request &&
+      new URL(request.url).pathname ===
+        "/api/v1/organization/invitations/create"
+    ) {
+      const rejection = organizationInvitationEmailRejected.safeParse(cause);
+      if (rejection.success)
+        return new InvitationEmailRejectedError(rejection.data.status);
+    }
     // Provider response bodies and Zod errors may carry private values.
     // Expose only the classification needed for retry and reconciliation.
     return new ApiRequestError(

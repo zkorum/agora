@@ -202,7 +202,7 @@ export function parseValidSnsCertificateUrl(value: string): URL | undefined {
     return url;
 }
 
-function parseValidSnsSubscriptionUrl({
+export function parseValidSnsSubscriptionUrl({
     value,
     expectedTopicArn,
     expectedToken,

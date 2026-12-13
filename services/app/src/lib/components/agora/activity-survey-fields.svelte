@@ -2,10 +2,13 @@
   import * as m from "#lib/paraglide/messages.js";
 
   import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
+  import type { ChoiceDisplays } from "./activity-survey-config.js";
   import ProjectSurveyDialog from "./project-survey-dialog.svelte";
 
   let {
     survey,
+    displays,
+    activitySaveLabel,
     confirmedSurvey,
     closed,
     dir,
@@ -14,11 +17,16 @@
     initialQuestion,
   }: {
     survey: ProjectSurvey | undefined;
+    displays: ChoiceDisplays;
+    activitySaveLabel?: string;
     confirmedSurvey: ProjectSurvey | undefined;
     closed: boolean;
     dir: "ltr" | "rtl";
     pending: boolean;
-    onapply: (next: ProjectSurvey | undefined) => void;
+    onapply: (
+      next: ProjectSurvey | undefined,
+      displays: ChoiceDisplays,
+    ) => void;
     initialQuestion?: { questionId: string; version: number };
   } = $props();
   const heading = $props.id();
@@ -29,6 +37,7 @@
   {#if closed}
     {#if survey?.questions.length}
       <ProjectSurveyDialog
+        {displays}
         {initialQuestion}
         editor={{ action: "view", scope: "activity", survey }}
         {dir}
@@ -39,6 +48,8 @@
     {/if}
   {:else}
     <ProjectSurveyDialog
+      {displays}
+      {activitySaveLabel}
       {initialQuestion}
       editor={{
         action: "edit",

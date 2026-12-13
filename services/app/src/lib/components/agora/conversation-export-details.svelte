@@ -1,34 +1,79 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
+  import type { Snippet } from "svelte";
 
+  import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import type {
     ConversationExports,
     ExportDownload,
   } from "#lib/api/conversation-exports.js";
-  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    safeReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import Button from "$ui/shared/button.svelte";
 
-  type Report = Awaited<ReturnType<ConversationExports["status"]>>;
+  import {
+    exportDates,
+    exportFailureMessages,
+    exportStatuses,
+  } from "./conversation-export-presentation.js";
 
   let {
     source,
+    audience = "participant",
     exportSlugId,
-    dates,
-    statuses,
+    activityTitle,
+    analysis,
   }: {
     source: ConversationExports;
+    audience?: "management" | "participant";
     exportSlugId: string;
-    dates: Intl.DateTimeFormat;
-    statuses: Record<Report["status"], () => string>;
+    activityTitle?: string;
+    analysis?: Snippet;
   } = $props();
+  const dates = exportDates();
   const uid = $props.id();
+  const accountScope = $derived(source.accountScope);
+  const queryKey = $derived(
+    accountScope
+      ? [
+          "conversation-export",
+          accountScope.userId,
+          accountScope.conversationSlugId,
+          audience,
+          "status",
+          exportSlugId,
+        ]
+      : ["conversation-export", uid, exportSlugId],
+  );
   const detail = createQuery(() => ({
     ...safeReadRetry,
-    queryKey: ["conversation-export", uid, exportSlugId],
-    queryFn: () => source.status(exportSlugId),
+    queryKey,
+    meta: {
+      privateResultsUserId: accountScope?.userId,
+      managedConversationSlugId:
+        audience === "management"
+          ? accountScope?.conversationSlugId
+          : undefined,
+    },
+    async queryFn({ signal }) {
+      try {
+        return await source.status(exportSlugId, signal);
+      } catch (error) {
+        // Replace a previously authorized bundle, rather than leaving it in
+        // query.data where a subsequent network failure could reveal it again.
+        if (hasHttpStatus(error, [401, 403, 404, 410]))
+          return { status: "unavailable" } as const;
+        throw error;
+      }
+    },
+    // Never reopen a private receipt or signed bundle from a previous visit.
     gcTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchInterval: (query) =>
       !query.state.error && query.state.data?.status === "processing"
         ? 3000
@@ -41,7 +86,12 @@
   });
   // Query retains stale data on refetch errors. A failed session or access
   // check must not leave the previous private download in the DOM.
-  const report = $derived(detail.isSuccess ? detail.data : undefined);
+  const report = $derived(
+    detail.data?.status !== "unavailable" &&
+      (!detail.isError || isTransientReadFailure(detail.error))
+      ? detail.data
+      : undefined,
+  );
   const completed = $derived(
     report?.status === "completed" ? report : undefined,
   );
@@ -71,6 +121,47 @@
       window.clearTimeout(timer);
     };
   }
+  let downloadButton = $state<HTMLElement | null>(null);
+  let downloading = $state(false);
+  let downloadUnavailable = $state(false);
+  let refreshRevision = $state(0);
+  async function refresh() {
+    downloadUnavailable = false;
+    await detail.refetch();
+    // Recheck the separate report admission on manual refresh, not on
+    // every processing poll.
+    refreshRevision++;
+  }
+  async function download() {
+    if (downloading || detail.isFetching) return;
+    const opener = downloadButton;
+    if (!opener) return;
+    downloading = true;
+    downloadUnavailable = false;
+    try {
+      const { data } = await detail.refetch({ throwOnError: true });
+      if (!opener.isConnected || data?.status !== "completed") return;
+      const file = data.bundle;
+      if (
+        !file ||
+        Date.parse(data.expiresAt) <= Date.now() ||
+        Date.parse(file.urlExpiresAt) <= Date.now() ||
+        !source.acceptsDownload(file)
+      ) {
+        downloadUnavailable = true;
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = file.downloadUrl;
+      link.download = file.fileName;
+      link.rel = "noreferrer";
+      link.click();
+    } catch {
+      // The detail query exposes Retry and drops the previous bundle on denial.
+    } finally {
+      downloading = false;
+    }
+  }
 </script>
 
 {#snippet fileDownload(file: ExportDownload)}
@@ -87,7 +178,24 @@
         <span>{bytes.format(file.fileSize)}</span>
       </div>
     </div>
-    {#if !source.acceptsDownload(file)}
+    {#if accountScope}
+      <Button
+        bind:ref={downloadButton}
+        variant="outline"
+        size="control"
+        loading={downloading}
+        disabled={detail.isFetching}
+        class="max-w-full text-start wrap-anywhere whitespace-normal"
+        onclick={download}
+      >
+        <span class="icon-[lucide--download] size-4 shrink-0" aria-hidden="true"
+        ></span>
+        {m.conversation_export_download({ name: file.fileName })}
+      </Button>
+      {#if downloadUnavailable}<p role="status"
+          >{m.conversation_export_no_bundle()}</p
+        >{/if}
+    {:else if !source.acceptsDownload(file)}
       <p class="text-ink-light">{m.conversation_export_unavailable()}</p>
     {:else if Date.parse(file.urlExpiresAt) > now}
       <Button
@@ -119,6 +227,9 @@
 {/snippet}
 
 <div class="grid min-w-0 gap-4 p-1" {@attach observeExpiry}>
+  {#if report && activityTitle}
+    <p class="font-semibold wrap-anywhere" dir="auto">{activityTitle}</p>
+  {/if}
   <div class="flex flex-wrap items-center justify-between gap-2">
     {#if report}
       <time class="text-base font-semibold" datetime={report.createdAt}
@@ -129,22 +240,35 @@
       variant="neutral"
       size="control"
       disabled={detail.isFetching}
-      onclick={() => void detail.refetch()}
+      onclick={refresh}
     >
       <span class="icon-[lucide--refresh-cw] size-4" aria-hidden="true"></span>
       {m.conversation_export_refresh()}
     </Button>
   </div>
-  {#if detail.isError}<p role="alert">{m.conversation_export_read_error()}</p
-    >{/if}
+  {#if detail.isError}
+    <p role="alert">{m.conversation_export_read_error()}</p>
+  {:else if detail.data?.status === "unavailable"}
+    <p role="alert">{m.conversation_export_unavailable()}</p>
+  {/if}
   {#if report}
     {@const status =
       report.status === "completed" && reportExpires <= now
         ? "expired"
         : report.status}
-    <p role="status" class="font-medium">{statuses[status]()}</p>
+    <p role="status" class="font-medium">{exportStatuses[status]()}</p>
     {#if status === "expired"}
       <p class="text-ink-light">{m.conversation_export_expired_help()}</p>
+    {:else if report.status === "failed" && report.failureReason}
+      <p class="text-ink-light"
+        >{exportFailureMessages[report.failureReason]()}</p
+      >
+    {:else if report.status === "cancelled"}
+      {#if report.cancellationReason === "duplicate_in_batch"}
+        <p class="text-ink-light">{m.conversation_export_duplicate()}</p>
+      {:else if report.cancellationReason === "cooldown_active"}
+        <p class="text-ink-light">{m.conversation_export_too_soon()}</p>
+      {/if}
     {:else if report.status === "completed"}
       <p class="text-ink-light"
         >{m.conversation_export_expires({
@@ -154,8 +278,11 @@
       {#if bundle}
         {@render fileDownload(bundle)}
       {:else}
-        <p class="text-ink-light">{m.conversation_export_unavailable()}</p>
+        <p class="text-ink-light">{m.conversation_export_no_bundle()}</p>
       {/if}
+    {/if}
+    {#if analysis}
+      {#key refreshRevision}{@render analysis()}{/key}
     {/if}
   {:else if detail.isPending}
     <p role="status">{m.conversation_export_loading()}</p>

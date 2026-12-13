@@ -1,5 +1,9 @@
 import { httpErrors } from "@fastify/sensible";
+import { createHash } from "node:crypto";
 import { z } from "zod";
+import { generateRandomSlugId } from "@/shared/slugId.js";
+import { MAX_BYTES_RICH_TEXT_HTML } from "@/shared/shared.js";
+import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "@/shared/seedOpinions.js";
 import {
     normalizeUserRichTextHtml,
     normalizePrioritizationItemHtml,
@@ -7,7 +11,12 @@ import {
 import { mergePrioritizationItemContent } from "@/shared/prioritizationItemContent.js";
 import type { ParticipationMode } from "@/shared/participationMode.js";
 import { Dto } from "@/shared/types/dto.js";
-import { gatheringCreation, gatheringVisibility } from "@/shared/gathering.js";
+import { validateSeedOpinionAdditions } from "@/shared/utils/seedOpinions.js";
+import {
+    createGatheringAnswerParser,
+    gatheringCreation,
+    gatheringVisibility,
+} from "@/shared/gathering.js";
 import {
     getManualMultilingualSettingsFromProjectLanguageSettings,
     type InheritableProjectLanguageSettingsInput,
@@ -34,6 +43,214 @@ export type ConversationCreationInput =
     | z.infer<typeof linkedAmendmentCreation>;
 
 const draftDocument = z.record(z.string(), z.unknown());
+
+export function validateGatheringDraftSeedResponses({
+    format,
+    responses,
+}: {
+    format: Parameters<typeof createGatheringAnswerParser>[0];
+    responses: Parameters<ReturnType<typeof createGatheringAnswerParser>>[0][];
+}) {
+    const parse = createGatheringAnswerParser(format);
+    try {
+        for (const answers of responses) parse(answers);
+    } catch {
+        throw httpErrors.badRequest("Invalid seed Gathering answers");
+    }
+}
+
+export function readMappingDraftSeeds({
+    draftSlugId,
+    document,
+    seeds,
+}: {
+    draftSlugId: string;
+    document: unknown;
+    seeds: readonly string[];
+}) {
+    const stored = z
+        .array(Dto.mappingDraftBookmark.shape.draftSlugId)
+        .optional()
+        .parse(draftDocument.parse(document).draftSeedSlugIds);
+    if (
+        stored &&
+        (stored.length !== seeds.length ||
+            new Set(stored).size !== seeds.length)
+    )
+        throw new Error("Stored draft seed IDs do not match the seed list");
+    // Older drafts can expose stable IDs on a read without mutating the draft.
+    // The first save materializes these IDs under the draft lock.
+    return seeds.map((content, index) => ({
+        content,
+        draftSeedSlugId:
+            stored?.[index] ??
+            createHash("sha256")
+                .update(`mapping-draft-seed:${draftSlugId}:${String(index)}`)
+                .digest()
+                .subarray(0, 16)
+                .toString("base64url"),
+    }));
+}
+
+export function retainMappingDraftSeedIds({
+    previous,
+    next,
+}: {
+    previous: ReturnType<typeof readMappingDraftSeeds>;
+    next: readonly string[];
+}) {
+    if (
+        previous.length === next.length &&
+        previous.every(({ content }, index) => content === next[index])
+    )
+        return previous.map(({ draftSeedSlugId }) => draftSeedSlugId);
+    const idsByContent = new Map<string, string | undefined>();
+    for (const { content, draftSeedSlugId } of previous)
+        idsByContent.set(
+            content,
+            idsByContent.has(content) ? undefined : draftSeedSlugId,
+        );
+    return next.map(
+        (content) =>
+            (next.indexOf(content) === next.lastIndexOf(content)
+                ? idsByContent.get(content)
+                : undefined) ?? generateRandomSlugId(16),
+    );
+}
+
+export function prioritizingDraftSeedItems(content: DraftContent): string[] {
+    if (content.conversationType !== "prioritizing") return [];
+    if (content.prioritizationType === "qv")
+        return content.seedStatements?.map(({ content }) => content) ?? [];
+    return content.prioritizationType === "comparisons"
+        ? (content.seedOpinionList ?? [])
+        : [];
+}
+
+export function applyDraftSeedItemChanges({
+    draftSlugId,
+    document,
+    seeds,
+    items,
+    itemOrder,
+}: {
+    draftSlugId: string;
+    document: unknown;
+    seeds: readonly string[];
+    items?: z.infer<typeof Dto.draftSeedItemChange>[];
+    itemOrder?: string[];
+}) {
+    const current = new Map(
+        readMappingDraftSeeds({ draftSlugId, document, seeds }).map((seed) => [
+            seed.draftSeedSlugId,
+            seed,
+        ]),
+    );
+    for (const item of items ?? []) {
+        if (item.kind === "remove") current.delete(item.draftSeedItemSlugId);
+        else
+            current.set(item.draftSeedItemSlugId, {
+                draftSeedSlugId: item.draftSeedItemSlugId,
+                content: normalizePrioritizationItemHtml(item.content),
+            });
+    }
+    let rows = [...current.values()];
+    if (itemOrder) {
+        const ordered = [...new Set(itemOrder)].flatMap((id) => {
+            const row = current.get(id);
+            return row ? [row] : [];
+        });
+        const included = new Set(ordered);
+        // Keep concurrent additions in their existing slots; reorder only
+        // surviving items named in the facilitator's ordering change.
+        const orderedIds = ordered.values();
+        rows = rows.map((row) =>
+            included.has(row) ? (orderedIds.next().value ?? row) : row,
+        );
+    }
+    return {
+        draftSeedSlugIds: rows.map(({ draftSeedSlugId }) => draftSeedSlugId),
+        seedItems: rows.map(({ content }) => content),
+    };
+}
+
+export function editMappingDraftDocument({
+    draftSlugId,
+    document,
+    edit,
+    seeds,
+}: {
+    draftSlugId: string;
+    document: unknown;
+    edit: z.infer<typeof Dto.saveMappingDraftRequest>["change"];
+    seeds: readonly string[];
+}) {
+    // Keep every field outside this edit, including linked-source pins and
+    // language settings written by another editor.
+    const updated = draftDocument.parse(document);
+    if (edit.kind === "title" || edit.kind === "batch") {
+        if (edit.conversationTitle !== undefined)
+            updated.conversationTitle = edit.conversationTitle;
+        if (edit.conversationBody !== undefined) {
+            const body = normalizeOptionalHtml(
+                edit.conversationBody ?? undefined,
+            );
+            // Escaping text can expand HTML beyond the stored draft schema.
+            if (body !== undefined && body.length > MAX_BYTES_RICH_TEXT_HTML)
+                throw httpErrors.badRequest("Invalid draft description");
+            updated.conversationBody = body;
+        }
+        if (
+            edit.kind === "title" &&
+            edit.preModerationEnabledOverride !== undefined
+        )
+            updated.preModerationEnabledOverride =
+                edit.preModerationEnabledOverride;
+    }
+    const changes =
+        edit.kind === "batch"
+            ? edit.seeds
+            : edit.kind === "title"
+              ? undefined
+              : [edit];
+    const current = readMappingDraftSeeds({ draftSlugId, document, seeds });
+    if (!changes?.length) {
+        updated.draftSeedSlugIds = current.map((seed) => seed.draftSeedSlugId);
+        return updated;
+    }
+
+    // Validate the final set, so replacing or swapping text does not depend
+    // on whether a removal happens to precede an addition in the batch.
+    const changed = new Set(changes.map((seed) => seed.draftSeedSlugId));
+    const failures = validateSeedOpinionAdditions({
+        opinions: changes.flatMap((seed) =>
+            seed.kind === "seedOpinion" ? [seed.content] : [],
+        ),
+        existingOpinions: current
+            .filter((seed) => !changed.has(seed.draftSeedSlugId))
+            .map((seed) => seed.content),
+        mode: "opinion",
+    });
+    if (failures.length > 0)
+        throw httpErrors.badRequest("Invalid seed opinion");
+    const next = new Map(
+        current.map((seed) => [seed.draftSeedSlugId, seed.content]),
+    );
+    for (const seed of changes) {
+        if (seed.kind === "removeSeedOpinion")
+            next.delete(seed.draftSeedSlugId);
+        else
+            next.set(
+                seed.draftSeedSlugId,
+                normalizeUserRichTextHtml(seed.content),
+            );
+    }
+    if (next.size > MAX_SEED_OPINIONS_PER_SUBMISSION)
+        throw httpErrors.badRequest("Cannot add draft seed");
+    updated.draftSeedSlugIds = [...next.keys()];
+    updated.seedOpinionList = [...next.values()];
+    return updated;
+}
 const storedLinkedPrioritizingItems = z.array(
     z.strictObject({
         sourceVersion: z.uuid(),
@@ -95,18 +312,35 @@ export function readDraftContent({
     content: Record<string, unknown>;
     conversationType: DraftContent["conversationType"];
 }): DraftContent {
+    // Keep storage metadata in the raw document for writers that pass it
+    // through, but never include it in the legacy form or publication input.
+    const {
+        draftSeedSlugIds: _draftSeedSlugIds,
+        sourceDraftSlugId: _sourceDraftSlugId,
+        communityResultsVisibility: _communityResultsVisibility,
+        ...settings
+    } = content;
     if (
         conversationType === "prioritizing" &&
         content.prioritizationType === "qv" &&
         content.seedStatements !== undefined
     ) {
         return Dto.conversationDraftContent.parse({
-            ...content,
+            ...settings,
             conversationType,
             seedStatements: storedQvItems.parse(content.seedStatements),
         });
     }
-    return Dto.conversationDraftContent.parse({ ...content, conversationType });
+    return Dto.conversationDraftContent.parse({
+        ...settings,
+        conversationType,
+    });
+}
+
+export function readDraftCommunityResultsVisibility(document: unknown) {
+    return Dto.communityResultsVisibility
+        .optional()
+        .parse(draftDocument.parse(document).communityResultsVisibility);
 }
 
 function normalizeOptionalHtml(html: string | undefined): string | undefined {
@@ -312,8 +546,9 @@ export function parseDraftPublication({
     }
     const participationModeSettingsSource =
         content.participationModeSettingsSource ?? "project_inherited";
+    const { preModerationEnabledOverride: _approval, ...publicationContent } = content;
     const request = {
-        ...content,
+        ...publicationContent,
         projectSlug,
         postAsOrganization,
         languageSettingsSource:

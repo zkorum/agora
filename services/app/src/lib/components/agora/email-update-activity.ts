@@ -1,18 +1,13 @@
-import {
-  type CreatedProjectConversation,
-  setupPrioritizationMethod,
-} from "#lib/api/agora/conversation-setup.js";
+import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
 
-export function emailUpdateActivityFromConversation({
-  id,
-  setup,
-}: Pick<CreatedProjectConversation, "id" | "setup">) {
-  const { conversationType: kind, title } = setup;
-  return kind === "prioritizing"
-    ? { id, title, kind, method: setupPrioritizationMethod(setup) }
-    : { id, title, kind };
-}
-
-export type EmailUpdateActivity = ReturnType<
-  typeof emailUpdateActivityFromConversation
->;
+export type EmailUpdateActivity = {
+  id: string;
+  title: string;
+  conversationSlugId?: string;
+} & (
+  | { kind: "gathering" | "polis"; method?: never }
+  | {
+      kind: "prioritizing";
+      method?: PrioritizationMethod;
+    }
+);

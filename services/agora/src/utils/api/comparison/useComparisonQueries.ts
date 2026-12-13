@@ -3,7 +3,6 @@ import { storeToRefs } from "pinia";
 import type {
   ComparisonLoadResponse,
   ComparisonSaveRequest,
-  ComparisonSaveResponse,
   ConversationParticipationRejection,
   PrioritizationItem,
   RankingStatsCheckpointsResponse,
@@ -186,7 +185,10 @@ export function useRankingStatsCheckpointsQuery({
   });
 }
 
+class ComparisonConflict extends Error {}
+
 export interface ComparisonSaveContext {
+  revision: string;
   previousState: ComparisonEngineState;
   previousCandidates: string[];
   isCurrent: () => boolean;
@@ -203,12 +205,14 @@ interface ComparisonSaveMutationParams extends Pick<
 export function useComparisonSaveMutation({
   conversationSlugId,
   onRollback,
+  onConflict,
   onBlocked,
   onNetworkError,
   onSessionRefreshError,
 }: {
   conversationSlugId: MaybeRefOrGetter<string>;
   onRollback: (context: ComparisonSaveContext) => void;
+  onConflict: () => Promise<void>;
   onBlocked: (rejection: ConversationParticipationRejection) => void;
   onNetworkError: () => void;
   onSessionRefreshError: () => void;
@@ -221,6 +225,7 @@ export function useComparisonSaveMutation({
   return useMutation({
     mutationFn: async (params: ComparisonSaveMutationParams) => {
       const response = await saveComparisonResponse({
+        revision: params.context.revision,
         conversationSlugId: toValue(conversationSlugId),
         comparisonMethod: "bws",
         ranking: params.ranking,
@@ -228,13 +233,14 @@ export function useComparisonSaveMutation({
         isComplete: params.isComplete,
         isCurrent: params.context.isCurrent,
       });
+      if (response.status === "conflict") throw new ComparisonConflict();
       if (response.status !== "success") {
         throw new Error("Failed to save comparison response");
       }
       return response.data;
     },
 
-    onSuccess: async (data: ComparisonSaveResponse, variables) => {
+    onSuccess: async (data, variables) => {
       if (!variables.context.isCurrent()) return;
       if (!data.success) {
         onRollback(variables.context);
@@ -304,6 +310,7 @@ export function useComparisonSaveMutation({
           viewerScope: viewerScope.value,
         }),
         (old) => ({
+          revision: data.revision,
           ranking: variables.ranking,
           comparisons: variables.comparisons.map((c) => ({
             best: c.best,
@@ -322,9 +329,13 @@ export function useComparisonSaveMutation({
       // (via the route watcher in useConversationParentState).
     },
 
-    onError: (_error, variables) => {
+    onError: async (error, variables) => {
       if (!variables.context.isCurrent()) return;
       onRollback(variables.context);
+      if (error instanceof ComparisonConflict) {
+        await onConflict();
+        return;
+      }
       onNetworkError();
     },
 

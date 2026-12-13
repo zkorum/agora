@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { pushSchema } from "drizzle-kit/api-postgres";
-import { and, count, eq, getTableName, is, sql } from "drizzle-orm";
+import { and, eq, getTableName, is, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { PgTable, withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
-import postgres from "postgres";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/shared-backend/schema.js";
+import { purgingAccount } from "./fixtures/purgingAccount.js";
+import { createTestPostgres } from "./testPostgres.js";
 import { retireComparisonAccountInputs } from "../src/shared-backend/comparisonAccountLifecycle.js";
 import { findAccountParticipationSource } from "../src/shared-backend/accountParticipationSources.js";
 import { unlinkAccountRetainedContributions } from "../src/shared-backend/deletionIdentity.js";
@@ -17,9 +18,20 @@ import { finalizeCurrentRankingConversation } from "../src/service/conversationF
 import {
     fetchRankingStatsCheckpoints,
     getComparisonResults,
+    readComparisonReport,
 } from "../src/service/comparison.js";
+import { manageComparisonResultsVisibility } from "../src/service/communityResultsVisibility.js";
+import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
+import { saveProjectSurveyInTransaction } from "../src/service/projectSurvey.js";
+import { refreshProjectSurveyAnalysis } from "../src/service/projectSurveyAnalysis.js";
+import {
+    saveParticipantProjectAnswer,
+    withdrawProjectSurveyResponse,
+} from "../src/service/participantProjectSurvey.js";
+import { projectSurveySchema } from "../src/shared/projectSurvey.js";
 import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
 import {
+    listManagedComparisonItems,
     moderateRankingItem,
     readRankingItemModerationHistory,
 } from "../src/service/rankingItemModeration.js";
@@ -38,26 +50,14 @@ function first<T>(rows: T[]): T {
 }
 
 describe("result-owned comparison evidence and account-source retirement", () => {
-    let container: StartedTestContainer | undefined;
-    let client: postgres.Sql | undefined;
+    const pg = createTestPostgres("comparison_retention");
+    let client: postgres.Sql;
     let db: PostgresJsDatabase;
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "comparison_retention",
-            })
-            .withExposedPorts(5432)
-            .start();
-        const connection = {
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            user: "postgres",
-            password: "postgres",
-            database: "comparison_retention",
-        };
-        client = postgres({ ...connection, onnotice: () => undefined });
+        const { client: sqlClient, connection } = await pg.start({
+            onnotice: () => undefined,
+        });
+        client = sqlClient;
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
@@ -88,23 +88,28 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         const tables = Object.values(schema)
             .filter((value) => is(value, PgTable))
             .map((table) => `"${getTableName(table)}"`);
-        if (client === undefined) throw new Error("Missing test database");
         // TRUNCATE resets only this fresh disposable schema, not application data.
         await client.unsafe(
             `TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`,
         );
     });
-    afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-    });
+    afterAll(pg.stop);
+
+    const displayPreferences = {
+        displayLanguage: "en",
+        targetLanguage: "en",
+        spokenLanguages: ["en"],
+        translationAllowed: false,
+    } satisfies RankingItemDisplayPreferences;
 
     async function seed({
         method,
         withBaseline = true,
+        withParticipant = true,
     }: {
         method: "bws" | "pairwise";
         withBaseline?: boolean;
+        withParticipant?: boolean;
     }) {
         const userId = randomUUID();
         await db
@@ -182,12 +187,10 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             uncertaintyLeft: 0.1,
             uncertaintyRight: 0.1,
         });
-        const participant = first(
+        if (withParticipant)
             await db
                 .insert(schema.conversationParticipantTable)
-                .values({ userId, conversationId: conversation.id })
-                .returning(),
-        );
+                .values({ userId, conversationId: conversation.id });
         const score = first(
             await db
                 .insert(schema.rankingScoreTable)
@@ -204,21 +207,22 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             .update(schema.rankingConversationConfigTable)
             .set({ currentRankingScoreId: score.id })
             .where(eq(schema.rankingConversationConfigTable.id, config.id));
+        const publication = {
+            conversationId: conversation.id,
+            rankingScoreId: score.id,
+            itemCount: slugs.length,
+            totalItemCount: slugs.length,
+            voteCount: 1,
+            totalVoteCount: 1,
+            participantCount: 1,
+            totalParticipantCount: 1,
+            scoringInputRevision: 0,
+            isClosed: true,
+        };
         const snapshot = first(
             await db
                 .insert(schema.rankingConversationStatsSnapshotTable)
-                .values({
-                    conversationId: conversation.id,
-                    rankingScoreId: score.id,
-                    itemCount: slugs.length,
-                    totalItemCount: slugs.length,
-                    voteCount: 1,
-                    totalVoteCount: 1,
-                    participantCount: 1,
-                    totalParticipantCount: 1,
-                    scoringInputRevision: 0,
-                    isClosed: true,
-                })
+                .values(publication)
                 .returning(),
         );
         await db.insert(schema.rankingConversationStatsCheckpointTable).values({
@@ -292,16 +296,42 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     .returning(),
             );
         });
+        async function prepareClose(revision = 1) {
+            await db
+                .update(schema.rankingConversationConfigTable)
+                .set({
+                    scoringInputRevision: revision,
+                    processedScoringInputRevision: revision - 1,
+                })
+                .where(eq(schema.rankingConversationConfigTable.id, config.id));
+            await db
+                .update(schema.conversationTable)
+                .set({
+                    isClosed: true,
+                    closingTargetRevision: revision,
+                    closedFinalizedAt: null,
+                })
+                .where(eq(schema.conversationTable.id, conversation.id));
+        }
         return {
             userId,
             configId: config.id,
             conversation,
+            content,
             response,
-            participant,
             score,
+            publication,
             snapshot,
             input,
             slugs,
+            prepareClose,
+            finalize: () =>
+                db.transaction((tx) =>
+                    finalizeCurrentRankingConversation({
+                        db: tx,
+                        conversationId: conversation.id,
+                    }),
+                ),
         };
     }
     async function evidence() {
@@ -325,31 +355,326 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         };
     }
 
-    async function prepareClose({
-        conversationId,
-        configId,
-        revision = 1,
-    }: {
-        conversationId: number;
-        configId: number;
-        revision?: number;
-    }) {
-        await db
-            .update(schema.rankingConversationConfigTable)
-            .set({
-                scoringInputRevision: revision,
-                processedScoringInputRevision: revision - 1,
-            })
-            .where(eq(schema.rankingConversationConfigTable.id, configId));
+    it.each(["pairwise", "bws"] as const)(
+        "keeps %s checkpoint counts separate from the current report",
+        async (method) => {
+            const { conversation, snapshot } = await seed({ method });
+            const scope = {
+                db,
+                conversationSlugId: conversation.slugId,
+                audience: { kind: "participant" } as const,
+                displayPreferences,
+            };
+            const firstReport = await readComparisonReport(scope);
+            if (firstReport.kind !== "report") throw new Error("Missing report");
+            const { checkpointSlugId } = first(firstReport.checkpoints);
+            await db.insert(schema.rankingConversationStatsSnapshotTable).values({
+                conversationId: conversation.id,
+                itemCount: snapshot.itemCount,
+                totalItemCount: snapshot.itemCount,
+                voteCount: 3,
+                totalVoteCount: 3,
+                participantCount: 2,
+                totalParticipantCount: 2,
+                scoringInputRevision: 1,
+                isClosed: false,
+            });
+            expect(await readComparisonReport(scope)).toMatchObject({
+                kind: "report",
+                method,
+                frame: { counts: { comparisonCount: 3, participantCount: 2 } },
+            });
+            expect(await readComparisonReport({ ...scope, checkpointSlugId })).toMatchObject({
+                kind: "report",
+                frame: { checkpointSlugId, counts: { comparisonCount: 1, participantCount: 1 } },
+            });
+            await db.update(schema.conversationTable)
+                .set({ communityResultsVisibility: "while_closed" })
+                .where(eq(schema.conversationTable.id, conversation.id));
+            expect(await readComparisonReport({ ...scope, checkpointSlugId })).toEqual({
+                kind: "restricted",
+                reason: "while_closed",
+            });
+        },
+    );
+
+    it.each(["bws", "pairwise"] as const)(
+        "keeps the previous %s close historical while a new close is pending",
+        async (method) => {
+            const f = await seed({ method });
+            const read = {
+                db,
+                conversationSlugId: f.conversation.slugId,
+                audience: { kind: "participant" } as const,
+                displayPreferences,
+            };
+            await f.prepareClose();
+            expect(await f.finalize()).toBe(true);
+            const closed = await readComparisonReport(read);
+            if (closed.kind !== "report") throw new Error("Missing report");
+            const checkpointSlugId =
+                closed.checkpoints.at(-1)?.checkpointSlugId;
+            expect(closed.frame?.servedInputMode).toBe("closing");
+            await db
+                .update(schema.conversationTable)
+                .set({
+                    isClosed: false,
+                    closedFinalizedAt: null,
+                    closingTargetRevision: null,
+                    voteBufferEpoch: randomUUID(),
+                })
+                .where(eq(schema.conversationTable.id, f.conversation.id));
+            await f.prepareClose(3);
+            expect(await f.finalize()).toBe(false);
+            expect(await readComparisonReport(read)).toEqual({
+                kind: "report",
+                method,
+                isClosed: true,
+                checkpoints: closed.checkpoints,
+            });
+            expect(
+                await readComparisonReport({ ...read, checkpointSlugId }),
+            ).toMatchObject({
+                frame: { ...closed.frame, checkpointSlugId },
+            });
+        },
+    );
+
+    it("keeps a legacy finalized comparison frozen at its backfilled revision", async () => {
+        const { conversation, publication, snapshot } = await seed({
+            method: "bws",
+        });
         await db
             .update(schema.conversationTable)
             .set({
                 isClosed: true,
-                closingTargetRevision: revision,
-                closedFinalizedAt: null,
+                closedFinalizedAt: snapshot.createdAt,
+                closingTargetRevision: snapshot.scoringInputRevision,
             })
-            .where(eq(schema.conversationTable.id, conversationId));
+            .where(eq(schema.conversationTable.id, conversation.id));
+        expect(
+            await db.transaction((tx) =>
+                refreshProjectSurveyAnalysis({
+                    db: tx,
+                    projectId: conversation.projectId,
+                }),
+            ),
+        ).toEqual([]);
+        await db.insert(schema.rankingConversationStatsSnapshotTable).values({
+            ...publication,
+            scoringInputRevision: 1,
+            voteCount: 2,
+            totalVoteCount: 2,
+        });
+        expect(
+            await readComparisonReport({
+                db,
+                conversationSlugId: conversation.slugId,
+                audience: { kind: "participant" },
+                displayPreferences,
+            }),
+        ).toMatchObject({
+            kind: "report",
+            isClosed: true,
+            frame: { counts: { comparisonCount: 1 } },
+        });
+    });
+
+    it.each(["bws", "pairwise"] as const)(
+        "invalidates %s Live inputs on project survey changes without moving Closing",
+        async (method) => {
+            // Comparison responses bind the global user directly, even when
+            // there is no corresponding conversation_participant row.
+            const f = await seed({ method, withParticipant: false });
+            const projectId = f.conversation.projectId;
+            await f.prepareClose();
+            expect(await f.finalize()).toBe(true);
+            const close = first(
+                await db.select().from(schema.conversationAnalysisCloseTable),
+            );
+            const survey = projectSurveySchema.parse({
+                questions: [
+                    {
+                        id: randomUUID(),
+                        prompt: "Do you live here?",
+                        required: true,
+                        multiple: false,
+                        options: ["Yes", "No"].map((label) => ({
+                            id: randomUUID(),
+                            label,
+                        })),
+                    },
+                ],
+            });
+            await db.transaction((tx) =>
+                saveProjectSurveyInTransaction({
+                    db: tx,
+                    current: { projectId, revision: 0 },
+                    request: { expectedRevision: 0, survey },
+                }),
+            );
+            const config = schema.rankingConversationConfigTable;
+            const revisions = async () =>
+                first(
+                    await db
+                        .select({
+                            input: config.scoringInputRevision,
+                            invalidated: config.scoringInvalidationRevision,
+                            processed: config.processedScoringInputRevision,
+                        })
+                        .from(config),
+                );
+            const edited = await revisions();
+            const definition = first(survey.questions);
+            const participant = {
+                userId: f.userId,
+                projectId,
+                now: new Date(),
+            };
+            await db.transaction((tx) =>
+                saveParticipantProjectAnswer({
+                    db: tx,
+                    ...participant,
+                    question: { definition, questionSlugId: definition.id },
+                    answer: {
+                        questionType: "choice",
+                        optionSlugIds: [first(definition.options).id],
+                    },
+                }),
+            );
+            const answered = await revisions();
+            await withdrawProjectSurveyResponse({ db, ...participant });
+            const withdrawn = await revisions();
+            expect([edited, answered, withdrawn]).toEqual([
+                { input: 2, invalidated: 2, processed: 1 },
+                { input: 3, invalidated: 3, processed: 1 },
+                { input: 4, invalidated: 4, processed: 1 },
+            ]);
+            await withdrawProjectSurveyResponse({ db, ...participant });
+            expect(await revisions()).toEqual(withdrawn);
+            expect(
+                await db.select().from(schema.conversationAnalysisCloseTable),
+            ).toEqual([close]);
+            expect(
+                await getComparisonResults({
+                    db,
+                    conversationSlugId: f.conversation.slugId,
+                    displayPreferences,
+                }),
+            ).toMatchObject({
+                closedAnalysisSelection: {
+                    status: "ready",
+                    servedInputMode: "closing",
+                },
+            });
+        },
+    );
+
+    it("counts a comparison participant in Survey only while both selected statements are eligible", async () => {
+        const { conversation, content, slugs, userId } = await seed({ method: "bws" });
+        for (const slugId of slugs) {
+            const item = first(await db.insert(schema.rankingItemTable).values({
+                slugId,
+                conversationId: conversation.id,
+                isSeed: true,
+            }).returning());
+            const version = first(await db.insert(schema.rankingItemContentTable).values({
+                rankingItemId: item.id,
+                conversationContentId: content.id,
+                title: slugId,
+                content: slugId,
+                contentPlainText: slugId,
+            }).returning());
+            await db.update(schema.rankingItemTable).set({ currentContentId: version.id })
+                .where(eq(schema.rankingItemTable.id, item.id));
+        }
+        const questionId = randomUUID();
+        const optionId = randomUUID();
+        await db.insert(schema.projectSurveyQuestionIdentityTable).values({ projectId: conversation.projectId, questionId });
+        await db.insert(schema.projectSurveyRevisionTable).values({
+            projectId: conversation.projectId,
+            revision: 1,
+            definition: { questions: [{
+                id: questionId,
+                prompt: "Which neighborhood?",
+                required: false,
+                isPublicAggregateSuppressionEnabled: false,
+                multiple: false,
+                minSelections: 1,
+                options: [{ id: optionId, label: "Central" }, { id: randomUUID(), label: "East" }],
+            }] },
+        });
+        await db.insert(schema.projectSurveyAnswerTable).values({
+            projectId: conversation.projectId,
+            userId,
+            questionId,
+            semanticVersion: 1,
+            selectedOptionIds: [optionId],
+        });
+        const read = async () => await readActivitySurveyReport({
+            db,
+            conversationSlugId: conversation.slugId,
+            displayLanguage: "en",
+            audience: { kind: "participant" },
+        });
+        await expect(read()).resolves.toMatchObject({
+            kind: "report",
+            basis: "current",
+            rows: [{ optionId, count: 1 }, { count: 0 }],
+        });
+        await db.update(schema.rankingItemTable).set({ lifecycleStatus: "canceled" })
+            .where(eq(schema.rankingItemTable.slugId, first(slugs)));
+        await expect(read()).resolves.toMatchObject({
+            kind: "report",
+            basis: "current",
+            rows: [{ optionId, count: 0 }, { count: 0 }],
+        });
+    });
+
+    async function grantManagement({ conversation, userId }: Awaited<ReturnType<typeof seed>>) {
+        const organization = first(
+            await db.insert(schema.organizationTable).values({
+                slug: "comparison-visibility",
+                displayName: "Comparison visibility",
+                defaultLanguageCode: "en",
+                directoryVisibility: "unlisted",
+                isFullImagePath: false,
+            }).returning(),
+        );
+        await db.insert(schema.projectOrganizationOwnershipTable).values({
+            projectId: conversation.projectId,
+            organizationId: organization.id,
+        });
+        await db.insert(schema.organizationMembershipTable).values({
+            organizationId: organization.id,
+            userId,
+            role: "manager",
+        });
+        return organization;
     }
+
+    it("allows only a managing facilitator to change the current comparison visibility", async () => {
+        const f = await seed({ method: "bws" });
+        const props = { db, conversationSlugId: f.conversation.slugId, userId: f.userId };
+        const change = {
+            expected: "everyone",
+            visibility: "while_closed",
+        } as const;
+        await expect(
+            manageComparisonResultsVisibility({ ...props, change }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+
+        await grantManagement(f);
+        await expect(manageComparisonResultsVisibility(props)).resolves.toEqual({
+            visibility: "everyone",
+        });
+        await expect(
+            manageComparisonResultsVisibility({ ...props, change }),
+        ).resolves.toEqual({ visibility: "while_closed" });
+        await expect(
+            manageComparisonResultsVisibility({ ...props, change }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+    });
 
     it("denies the checkpoint timeline when its project deletion has not reached the display replica", async () => {
         const { conversation } = await seed({ method: "pairwise" });
@@ -395,7 +720,6 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         async (method) => {
             const f = await seed({ method });
             const {
-                id: conversationId,
                 slugId: conversationSlugId,
                 voteBufferEpoch,
             } = f.conversation;
@@ -419,22 +743,14 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     expectedViewerId: f.userId,
                 },
             };
-            await prepareClose({ conversationId, configId: f.configId });
+            await f.prepareClose();
             await expect(withdrawClosedVotes(action)).rejects.toMatchObject({
                 statusCode: 409,
             });
             await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual(
                 { available: false },
             );
-            await expect(
-                db.transaction(
-                    async (tx) =>
-                        await finalizeCurrentRankingConversation({
-                            db: tx,
-                            conversationId,
-                        }),
-                ),
-            ).resolves.toBe(true);
+            await expect(f.finalize()).resolves.toBe(true);
             await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual(
                 {
                     available: true,
@@ -461,9 +777,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 { available: false },
             );
             expect(await evidence()).toEqual(before);
-            expect(
-                await db.select().from(schema.comparisonAnswerTable),
-            ).toMatchObject([{ deletedAt: expect.any(Date) }]);
+            const answers = await db.select().from(schema.comparisonAnswerTable);
+            expect(answers).toHaveLength(1);
+            expect(first(answers).deletedAt).toBeInstanceOf(Date);
             expect(
                 await db.select().from(schema.comparisonResponseTable),
             ).toMatchObject([
@@ -474,9 +790,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     ranking: null,
                 },
             ]);
-            expect(
-                await db.select().from(schema.comparisonUserEntityScoreTable),
-            ).toMatchObject([{ deletedAt: expect.any(Date) }]);
+            const scores = await db.select().from(schema.comparisonUserEntityScoreTable);
+            expect(scores).toHaveLength(1);
+            expect(first(scores).deletedAt).toBeInstanceOf(Date);
         },
     );
 
@@ -486,33 +802,28 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             const f = await seed({ method });
             const conversationId = f.conversation.id;
             const parent = schema.conversationTable;
+            // The project manager cannot moderate their own statement.
+            const authorId = randomUUID();
+            await db.insert(schema.userTable).values({
+                id: authorId,
+                username: "statement-author",
+            });
             const item = first(
                 await db
                     .insert(schema.rankingItemTable)
                     .values({
                         conversationId,
                         slugId: first(f.slugs),
-                        authorId: f.userId,
+                        authorId,
                     })
                     .returning(),
-            );
-            const content = first(
-                await db
-                    .select()
-                    .from(schema.conversationContentTable)
-                    .where(
-                        eq(
-                            schema.conversationContentTable.conversationId,
-                            conversationId,
-                        ),
-                    ),
             );
             const itemContent = first(
                 await db
                     .insert(schema.rankingItemContentTable)
                     .values({
                         rankingItemId: item.id,
-                        conversationContentId: content.id,
+                        conversationContentId: f.content.id,
                         title: "Retained item",
                         content: "<p>Retained document</p>",
                         contentPlainText: "Retained document",
@@ -533,16 +844,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 rank: 1,
                 participantCount: 1,
             });
-            await prepareClose({ conversationId, configId: f.configId });
-            await expect(
-                db.transaction(
-                    async (tx) =>
-                        await finalizeCurrentRankingConversation({
-                            db: tx,
-                            conversationId,
-                        }),
-                ),
-            ).resolves.toBe(true);
+            await f.prepareClose();
+            await expect(f.finalize()).resolves.toBe(true);
             const binding = first(
                 await db.select().from(schema.comparisonAnalysisCloseTable),
             );
@@ -550,12 +853,6 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .update(schema.rankingItemTable)
                 .set({ lifecycleStatus: "canceled" })
                 .where(eq(schema.rankingItemTable.id, item.id));
-            const displayPreferences = {
-                displayLanguage: "en",
-                targetLanguage: "en",
-                spokenLanguages: ["en"],
-                translationAllowed: false,
-            } satisfies RankingItemDisplayPreferences;
             const read = {
                 db,
                 conversationSlugId: f.conversation.slugId,
@@ -569,6 +866,19 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             expect(closing.closedAnalysisSelection).toMatchObject({
                 status: "ready",
                 servedInputMode: "closing",
+            });
+            await expect(
+                readComparisonReport({
+                    ...read,
+                    audience: { kind: "participant" },
+                }),
+            ).resolves.toMatchObject({
+                kind: "report",
+                isClosed: true,
+                frame: {
+                    ranking: closing.rankings,
+                    servedInputMode: "closing",
+                },
             });
             const historical = { rankings: closing.rankings };
             expect(closing.rankings).toMatchObject([
@@ -584,27 +894,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             const close = first(
                 await db.select().from(schema.conversationAnalysisCloseTable),
             );
-            const organization = first(
-                await db
-                    .insert(schema.organizationTable)
-                    .values({
-                        slug: randomUUID().slice(0, 8),
-                        displayName: "Comparison facilitators",
-                        defaultLanguageCode: "en",
-                        isFullImagePath: false,
-                        directoryVisibility: "unlisted",
-                    })
-                    .returning(),
-            );
-            await db.insert(schema.organizationMembershipTable).values({
-                role: "manager",
-                organizationId: organization.id,
-                userId: f.userId,
-            });
-            await db.insert(schema.projectOrganizationOwnershipTable).values({
-                projectId: f.conversation.projectId,
-                organizationId: organization.id,
-            });
+            const organization = await grantManagement(f);
             const moderationRequest = {
                 conversationSlugId: read.conversationSlugId,
                 itemSlugId: item.slugId,
@@ -625,10 +915,61 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     userId,
                     request: { conversationSlugId: read.conversationSlugId },
                 });
+            const managedItems = (userId: string) =>
+                listManagedComparisonItems({
+                    db,
+                    userId,
+                    request: { conversationSlugId: read.conversationSlugId },
+                });
+            const siteOnlyId = randomUUID();
+            const moderatorId = randomUUID();
+            await db.insert(schema.userTable).values({
+                id: siteOnlyId,
+                username: `site_${siteOnlyId.slice(0, 8)}`,
+                isSiteModerator: true,
+            });
+            await db.insert(schema.userTable).values({
+                id: moderatorId,
+                username: `mod_${moderatorId.slice(0, 8)}`,
+            });
+            await db.insert(schema.organizationMembershipTable).values({
+                role: "moderator",
+                organizationId: organization.id,
+                userId: moderatorId,
+            });
+            await expect(managedItems(siteOnlyId)).rejects.toMatchObject({ statusCode: 404 });
+            await expect(moderateRankingItem({
+                method: "comparisons",
+                scopeMode: "project",
+                db,
+                userId: siteOnlyId,
+                request: { ...moderationRequest, action: "move" },
+                valkey: undefined,
+            })).rejects.toMatchObject({ statusCode: 403 });
             await expect(moderate("hide")).rejects.toMatchObject({
                 statusCode: 403,
             });
             await moderate("move");
+            expect(await managedItems(moderatorId)).toMatchObject({
+                kind: "comparisons",
+                canEditConversation: false,
+                items: [{
+                    itemSlugId: item.slugId,
+                    state: { kind: "moved", reason: "Off topic" },
+                }],
+            });
+            await db.update(schema.userTable)
+                .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+                .where(eq(schema.userTable.id, moderatorId));
+            await expect(managedItems(moderatorId)).rejects.toMatchObject({ statusCode: 404 });
+            await expect(moderateRankingItem({
+                method: "comparisons",
+                scopeMode: "project",
+                db,
+                userId: moderatorId,
+                request: { ...moderationRequest, action: "restore" },
+                valkey: undefined,
+            })).rejects.toMatchObject({ statusCode: 403 });
             expect((await history()).items).toMatchObject([
                 { action: "move", content: "<p>Retained document</p>" },
             ]);
@@ -642,6 +983,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .set({ isSiteModerator: true })
                 .where(eq(schema.userTable.id, f.userId));
             await moderate("hide");
+            expect(await managedItems(f.userId)).toMatchObject({ items: [] });
             expect((await history()).items).toEqual([]);
             expect((await history(f.userId)).items).toMatchObject([
                 { action: "hide" },
@@ -702,20 +1044,21 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     servedInputMode: "closing",
                 },
             });
+            const counts = {
+                conversationId,
+                itemCount: 0,
+                totalItemCount: 1,
+                voteCount: 0,
+                totalVoteCount: 0,
+                participantCount: 0,
+                totalParticipantCount: 0,
+                isClosed: true,
+                scoringInputRevision: liveRevision,
+            };
             const live = first(
                 await db
                     .insert(schema.rankingConversationStatsSnapshotTable)
-                    .values({
-                        conversationId,
-                        itemCount: 0,
-                        totalItemCount: 1,
-                        voteCount: 0,
-                        totalVoteCount: 0,
-                        participantCount: 0,
-                        totalParticipantCount: 0,
-                        isClosed: true,
-                        scoringInputRevision: liveRevision,
-                    })
+                    .values(counts)
                     .returning(),
             );
             // Switch back before publication; the worker's publication fence is
@@ -741,7 +1084,6 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .where(eq(ranking.id, f.configId));
             // A revision can have another complete result. It must not win just
             // because its ID is greater than the accepted Live publication.
-            const { id: _liveId, ...counts } = live;
             const replacement = first(
                 await db
                     .insert(schema.rankingConversationStatsSnapshotTable)
@@ -761,6 +1103,30 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 closedAnalysisSelection: {
                     status: "ready",
                     servedInputMode: "live",
+                },
+            });
+            await db.transaction((tx) =>
+                refreshProjectSurveyAnalysis({
+                    db: tx,
+                    projectId: f.conversation.projectId,
+                }),
+            );
+            await expect(getComparisonResults(read)).resolves.toMatchObject({
+                closedAnalysisSelection: {
+                    status: "pending",
+                    requestedInputMode: "live",
+                    servedInputMode: "live",
+                },
+            });
+            await expect(
+                readComparisonReport({
+                    ...read,
+                    audience: { kind: "participant" },
+                }),
+            ).resolves.toMatchObject({
+                frame: {
+                    servedInputMode: "live",
+                    counts: { comparisonCount: 0 },
                 },
             });
             await expect(getComparisonResults(checkpoint)).resolves.toEqual(
@@ -811,20 +1177,15 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .update(schema.rankingItemTable)
                 .set({ currentContentId: null, deletedAt: new Date() })
                 .where(eq(schema.rankingItemTable.id, item.id));
-            await expect(
-                getComparisonResults(checkpoint),
-            ).resolves.toMatchObject({
-                rankings: [
-                    {
-                        itemSlugId: item.slugId,
-                        isDeleted: true,
-                        displayContent: null,
-                        externalUrl: null,
-                        avgRank: 1,
-                        score: expect.closeTo(0.7),
-                    },
-                ],
-            });
+            const { rankings } = await getComparisonResults(checkpoint);
+            expect(rankings).toMatchObject([{
+                itemSlugId: item.slugId,
+                isDeleted: true,
+                displayContent: null,
+                externalUrl: null,
+                avgRank: 1,
+            }]);
+            expect(first(rankings).score).toBeCloseTo(0.7);
             // Simulate the Closing publication pointer independently of the
             // worker. No replacement result acquires a second permanent link.
             await db
@@ -895,19 +1256,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         "roots a reused %s closing result in the original sealed capture without copying choices",
         async (method) => {
             const f = await seed({ method });
-            await prepareClose({
-                conversationId: f.conversation.id,
-                configId: f.configId,
-            });
+            await f.prepareClose();
             const before = await evidence();
-            await expect(
-                db.transaction(async (tx) =>
-                    finalizeCurrentRankingConversation({
-                        db: tx,
-                        conversationId: f.conversation.id,
-                    }),
-                ),
-            ).resolves.toBe(true);
+            await expect(f.finalize()).resolves.toBe(true);
             const after = await evidence();
             expect(after.roots).toEqual(before.roots);
             expect(after.participants).toEqual(before.participants);
@@ -963,14 +1314,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     failedLiveRevision: null,
                 },
             ]);
-            await expect(
-                db.transaction(async (tx) =>
-                    finalizeCurrentRankingConversation({
-                        db: tx,
-                        conversationId: f.conversation.id,
-                    }),
-                ),
-            ).resolves.toBe(false);
+            await expect(f.finalize()).resolves.toBe(false);
             expect(await evidence()).toEqual(after);
         },
     );
@@ -1025,22 +1369,12 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .where(eq(schema.rankingInputSnapshotTable.id, capture.id));
             return capture;
         });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
+        await f.prepareClose();
         await db
             .update(schema.rankingConversationConfigTable)
             .set({ currentRankingScoreId: null })
             .where(eq(schema.rankingConversationConfigTable.id, f.configId));
-        await expect(
-            db.transaction(async (tx) =>
-                finalizeCurrentRankingConversation({
-                    db: tx,
-                    conversationId: f.conversation.id,
-                }),
-            ),
-        ).resolves.toBe(true);
+        await expect(f.finalize()).resolves.toBe(true);
         expect(
             await db
                 .select()
@@ -1067,28 +1401,13 @@ describe("result-owned comparison evidence and account-source retirement", () =>
 
     it("keeps a legacy closing result pending rather than fabricating its input capture", async () => {
         const f = await seed({ method: "pairwise" });
-        await db.insert(schema.rankingConversationStatsSnapshotTable).values({
-            conversationId: f.conversation.id,
-            rankingScoreId: f.score.id,
-            itemCount: 2,
-            totalItemCount: 2,
-            voteCount: 1,
-            totalVoteCount: 1,
-            participantCount: 1,
-            totalParticipantCount: 1,
-            scoringInputRevision: 0,
-            isClosed: false,
-        });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
-        const before = await evidence();
         const legacy = first(
-            before.snapshots.filter(
-                (snapshot) => snapshot.id !== f.snapshot.id,
-            ),
+            await db.insert(schema.rankingConversationStatsSnapshotTable)
+                .values({ ...f.publication, isClosed: false })
+                .returning(),
         );
+        await f.prepareClose();
+        const before = await evidence();
         expect(
             await resolveRetainedComparisonBaseline({
                 db,
@@ -1099,14 +1418,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             status: "unsupported",
             reason: "missing_numerical_evidence",
         });
-        await expect(
-            db.transaction(async (tx) =>
-                finalizeCurrentRankingConversation({
-                    db: tx,
-                    conversationId: f.conversation.id,
-                }),
-            ),
-        ).resolves.toBe(false);
+        await expect(f.finalize()).resolves.toBe(false);
         expect(await evidence()).toEqual(before);
         expect(
             first(await db.select().from(schema.conversationTable))
@@ -1129,56 +1441,34 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             status: "unsupported",
             reason: "missing_complete_baseline",
         });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
+        await f.prepareClose();
         const before = await evidence();
-        expect(
-            await db.transaction(async (tx) =>
-                finalizeCurrentRankingConversation({
-                    db: tx,
-                    conversationId: f.conversation.id,
-                }),
-            ),
-        ).toBe(false);
+        await expect(f.finalize()).resolves.toBe(false);
         expect(await evidence()).toEqual(before);
         expect(before.baselines).toEqual([]);
     });
 
-    it("resolves a reused closing baseline after its original publication is tombstoned", async () => {
-        const f = await seed({ method: "pairwise" });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
-        expect(
-            await db.transaction(async (tx) =>
-                finalizeCurrentRankingConversation({
-                    db: tx,
-                    conversationId: f.conversation.id,
-                }),
-            ),
-        ).toBe(true);
-        const closing = first(
-            (await evidence()).snapshots.filter(
-                (snapshot) => snapshot.id !== f.snapshot.id,
-            ),
-        );
+    async function tombstoneOriginal(method: "pairwise" | "bws") {
+        const f = await seed({ method });
+        await f.prepareClose();
+        await expect(f.finalize()).resolves.toBe(true);
         await db
             .update(schema.rankingConversationStatsSnapshotTable)
             .set({ deletedAt: new Date() })
-            .where(
-                eq(
-                    schema.rankingConversationStatsSnapshotTable.id,
-                    f.snapshot.id,
-                ),
-            );
+            .where(eq(schema.rankingConversationStatsSnapshotTable.id, f.snapshot.id));
+        return f;
+    }
+
+    it("resolves a reused closing baseline after its original publication is tombstoned", async () => {
+        const f = await tombstoneOriginal("pairwise");
+        const closing = first(
+            await db.select().from(schema.comparisonAnalysisCloseTable),
+        );
         expect(
             await resolveRetainedComparisonBaseline({
                 db,
                 conversationId: f.conversation.id,
-                statsSnapshotId: closing.id,
+                statsSnapshotId: closing.originalStatsSnapshotId,
             }),
         ).toEqual({
             status: "available",
@@ -1193,39 +1483,26 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             await resolveRetainedComparisonBaseline({
                 db,
                 conversationId: f.conversation.id + 1,
-                statsSnapshotId: closing.id,
+                statsSnapshotId: closing.originalStatsSnapshotId,
             }),
         ).toEqual({ status: "unsupported", reason: "missing_publication" });
     });
 
     it("rejects reuse when the captured method no longer matches the conversation", async () => {
         const f = await seed({ method: "bws" });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
+        await f.prepareClose();
         await db
             .update(schema.rankingConversationConfigTable)
             .set({ rankingMode: "pairwise" })
             .where(eq(schema.rankingConversationConfigTable.id, f.configId));
         const before = await evidence();
-        await expect(
-            db.transaction(async (tx) =>
-                finalizeCurrentRankingConversation({
-                    db: tx,
-                    conversationId: f.conversation.id,
-                }),
-            ),
-        ).resolves.toBe(false);
+        await expect(f.finalize()).resolves.toBe(false);
         expect(await evidence()).toEqual(before);
     });
 
     it("rolls back the closing reference, checkpoint, counters and event together", async () => {
         const f = await seed({ method: "pairwise" });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
+        await f.prepareClose();
         const before = await evidence();
         await expect(
             db.transaction(async (tx) => {
@@ -1253,26 +1530,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
     });
 
     it("protects reused evidence and permits source retirement after the original publication is tombstoned", async () => {
-        const f = await seed({ method: "bws" });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
-        await db.transaction(async (tx) =>
-            finalizeCurrentRankingConversation({
-                db: tx,
-                conversationId: f.conversation.id,
-            }),
-        );
-        await db
-            .update(schema.rankingConversationStatsSnapshotTable)
-            .set({ deletedAt: new Date() })
-            .where(
-                eq(
-                    schema.rankingConversationStatsSnapshotTable.id,
-                    f.snapshot.id,
-                ),
-            );
+        const f = await tombstoneOriginal("bws");
         await expect(
             db
                 .delete(schema.rankingInputAnswerTable)
@@ -1287,7 +1545,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         });
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         await expect(
             db.transaction(async (tx) =>
@@ -1315,19 +1573,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     })
                     .where(eq(schema.conversationTable.id, f.conversation.id));
             }
-            await prepareClose({
-                conversationId: f.conversation.id,
-                configId: f.configId,
-                revision,
-            });
-            await expect(
-                db.transaction(async (tx) =>
-                    finalizeCurrentRankingConversation({
-                        db: tx,
-                        conversationId: f.conversation.id,
-                    }),
-                ),
-            ).resolves.toBe(true);
+            await f.prepareClose(revision);
+            await expect(f.finalize()).resolves.toBe(true);
         }
         const captures = await db
             .select()
@@ -1356,14 +1603,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         const f = await seed({ method: "pairwise" });
         await expect(
             db.insert(schema.rankingConversationStatsSnapshotTable).values({
-                conversationId: f.conversation.id,
-                rankingScoreId: f.score.id,
-                isClosed: true,
-                itemCount: f.slugs.length,
-                totalItemCount: f.slugs.length,
-                totalVoteCount: 1,
-                participantCount: 1,
-                totalParticipantCount: 1,
+                ...f.publication,
                 scoringInputRevision: 1,
                 reusedInputSnapshotId: f.input.id,
                 voteCount: 0,
@@ -1373,16 +1613,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 constraint_name: "ranking_reused_input_publication_mismatch",
             },
         });
-        await prepareClose({
-            conversationId: f.conversation.id,
-            configId: f.configId,
-        });
-        await db.transaction(async (tx) =>
-            finalizeCurrentRankingConversation({
-                db: tx,
-                conversationId: f.conversation.id,
-            }),
-        );
+        await f.prepareClose();
+        await expect(f.finalize()).resolves.toBe(true);
         await expect(
             db
                 .update(schema.rankingConversationStatsSnapshotTable)
@@ -1420,7 +1652,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 status: "blocked",
                 reason: "account_not_purging",
             });
-            // A recoverable deletion alone still cannot retire the resumable session.
+            // Logical deletion alone is not a purge claim.
             await db
                 .update(schema.userTable)
                 .set({ isDeleted: true })
@@ -1435,7 +1667,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             });
             await db
                 .update(schema.userTable)
-                .set({ purgeStartedAt: new Date() })
+                .set(purgingAccount())
                 .where(eq(schema.userTable.id, f.userId));
             await expect(
                 db.transaction((tx) =>
@@ -1511,18 +1743,10 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             );
             expect(fresh.id).not.toBe(f.response.id);
             expect(
-                (
-                    await db
-                        .select({ count: count() })
-                        .from(schema.comparisonAnswerTable)
-                        .where(
-                            eq(
-                                schema.comparisonAnswerTable
-                                    .comparisonResponseId,
-                                fresh.id,
-                            ),
-                        )
-                ).at(0)?.count,
+                await db.$count(
+                    schema.comparisonAnswerTable,
+                    eq(schema.comparisonAnswerTable.comparisonResponseId, fresh.id),
+                ),
             ).toBe(0);
             expect(await evidence()).toEqual(before);
         },
@@ -1541,7 +1765,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         );
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         for (const responses of [0, 0, 1]) {
             await expect(
@@ -1589,7 +1813,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         });
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         await expect(
             db.transaction((tx) =>
@@ -1649,7 +1873,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             .where(eq(schema.conversationTable.id, f.conversation.id));
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         await expect(
             db.transaction((tx) =>
@@ -1694,7 +1918,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             .where(eq(schema.rankingConversationConfigTable.id, f.configId));
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         await expect(
             db.transaction((tx) =>
@@ -1718,7 +1942,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         });
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         await expect(
             db.transaction((tx) =>
@@ -1748,7 +1972,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         });
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         await expect(
             db.transaction((tx) =>
@@ -1829,8 +2053,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         await db.insert(schema.userTable).values({
             id: userId,
             username: "legacy-only",
-            isDeleted: true,
-            purgeStartedAt: new Date(),
+            ...purgingAccount(),
         });
         await db
             .insert(schema.conversationParticipantTable)
@@ -1868,8 +2091,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         await db.insert(schema.userTable).values({
             id: authorId,
             username: "legacy-author",
-            isDeleted: true,
-            purgeStartedAt: new Date(),
+            ...purgingAccount(),
         });
         const item = first(
             await db
@@ -1969,7 +2191,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         const f = await seed({ method: "pairwise" });
         await db
             .update(schema.userTable)
-            .set({ isDeleted: true, purgeStartedAt: new Date() })
+            .set(purgingAccount())
             .where(eq(schema.userTable.id, f.userId));
         await expect(
             db

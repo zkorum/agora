@@ -15,7 +15,7 @@
     disabled = false,
     detailsHeader,
   }: {
-    items: readonly Pick<ChoiceItem, "value" | "content">[];
+    items: readonly Pick<ChoiceItem, "value" | "content" | "translation">[];
     selection: BwsSelection | undefined;
     onchange: (selection: BwsSelection) => void;
     beforeChange?: (trigger: HTMLInputElement) => boolean;
@@ -119,6 +119,7 @@
             <PrioritizationItemContent
               ballotPreview="bws"
               content={item.content}
+              translation={item.translation}
               detailsHeader={detailsHeader && header}
             />
           </td>

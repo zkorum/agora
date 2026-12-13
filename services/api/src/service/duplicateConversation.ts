@@ -19,6 +19,7 @@ import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "@/shared/seedOpinions.js";
 import {
     maxDraftDocumentBytes,
     readDraftContent,
+    readDraftCommunityResultsVisibility,
     splitDraftDocument,
     type DraftContent,
 } from "./conversationDraftContent.js";
@@ -146,12 +147,14 @@ export async function readDraftForDuplicate({
     tx,
     userId,
     projectSlug,
-    draftId,
+    target,
+    bookmarkMethod = "polis",
 }: {
     tx: PostgresTransaction;
     userId: string;
     projectSlug: string;
-    draftId: string;
+    target: { draftId: string } | { draftSlugId: string };
+    bookmarkMethod?: "polis" | "gathering" | "qv" | "comparisons";
 }) {
     const sources = await tx
         .select({
@@ -168,7 +171,15 @@ export async function readDraftForDuplicate({
             and(
                 eq(projectTable.slug, projectSlug),
                 isNull(projectTable.deletedAt),
-                eq(conversationDraftTable.id, draftId),
+                "draftId" in target
+                    ? eq(conversationDraftTable.id, target.draftId)
+                    : and(
+                          eq(conversationDraftTable.slugId, target.draftSlugId),
+                            eq(conversationDraftTable.conversationType, bookmarkMethod === "qv" || bookmarkMethod === "comparisons" ? "prioritizing" : bookmarkMethod),
+                            bookmarkMethod === "qv" || bookmarkMethod === "comparisons"
+                                ? eq(sql<string>`${conversationDraftTable.content}->>'prioritizationType'`, bookmarkMethod)
+                               : undefined,
+                      ),
                 activeDraft,
                 exists(
                     eligibleOwners({
@@ -183,12 +194,39 @@ export async function readDraftForDuplicate({
     const source = sources.at(0);
     if (!source) throw httpErrors.notFound("Conversation draft not found");
     // Review state, version pins and generation jobs belong to the source draft.
-    const { content, linkedConversation } = splitDraftDocument(source.document);
+    const { content, linkedConversation, mappingSuggestions } =
+        splitDraftDocument(source.document);
     const draft = readDraftContent({
         content,
         conversationType: source.conversationType,
     });
     const { projectId } = source;
+    if ("draftSlugId" in target && bookmarkMethod === "comparisons" &&
+        draft.conversationType === "prioritizing" && draft.prioritizationType === "comparisons") {
+        return {
+            projectId,
+            settings: {
+                ...draft,
+                surveyConfig: duplicateSurvey(draft.surveyConfig),
+                externalSourceConfig: undefined,
+            },
+        };
+    }
+    if ("draftSlugId" in target && draft.conversationType === "polis") {
+        return {
+            projectId,
+            settings: {
+                ...draft,
+                surveyConfig: duplicateSurvey(draft.surveyConfig),
+                seedOpinionList: [
+                    ...(mappingSuggestions ?? [])
+                        .filter(({ accepted }) => accepted)
+                        .map(({ content }) => content),
+                    ...(draft.seedOpinionList ?? []),
+                ],
+            },
+        };
+    }
     if (draft.conversationType !== "gathering" || !draft.gathering) {
         return {
             projectId,
@@ -259,8 +297,15 @@ export async function readDraftForDuplicate({
     }
     return {
         projectId,
+        communityResultsVisibility:
+            "draftSlugId" in target &&
+            bookmarkMethod === "gathering" &&
+            gathering.gatheringMode === "new"
+                ? readDraftCommunityResultsVisibility(content)
+                : undefined,
         settings: {
             ...draft,
+            surveyConfig: duplicateSurvey(draft.surveyConfig),
             gathering: {
                 gatheringMode: "new",
                 responseFormat: fields?.map((field) => ({
@@ -297,6 +342,9 @@ export async function readSettingsForDuplicate({
     if (gatheringConfigId !== null) {
         return {
             conversationType: "gathering",
+            surveyConfig: duplicateSurvey(
+                await getSurveyConfigForConversation({ db: tx, conversationId }),
+            ),
             gathering: await duplicateGatheringSettings({
                 tx,
                 conversationId,
@@ -382,6 +430,9 @@ export async function readSettingsForDuplicate({
           }
         : {
               ...type,
+              surveyConfig: duplicateSurvey(
+                  await getSurveyConfigForConversation(params),
+              ),
               allowParticipantStatements,
               seedOpinionList: documents,
           };

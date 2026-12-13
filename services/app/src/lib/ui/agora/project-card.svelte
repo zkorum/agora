@@ -5,6 +5,7 @@
   import { formatAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import ProjectUnlistedLabel from "./project-unlisted-label.svelte";
   import type { ProjectView } from "./view-types.js";
@@ -14,12 +15,14 @@
     href,
     organization,
     details,
+    reading,
     compact = false,
   }: {
     project: ProjectView;
-    href: string;
+    href: string | undefined;
     organization?: Snippet;
     details?: Snippet;
+    reading?: Snippet<[CollectionTextSnippet]>;
     compact?: boolean;
   } = $props();
 </script>
@@ -50,7 +53,7 @@
   <div class="flex min-w-0 flex-1 flex-col gap-2 px-3 py-4">
     {#if organization !== undefined || project.organization.trim()}<div
         class="
-          flex min-h-5 flex-wrap items-center gap-2 text-sm/none-base
+          flex min-h-11 flex-wrap items-center gap-2 text-sm/none-base
           wrap-anywhere text-ink-light
         "
       >
@@ -58,34 +61,44 @@
             >{project.organization}</bdi
           >{/if}
       </div>{/if}
-    <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <h2 class="m-0 max-w-full min-w-0 text-lg/6 font-semibold wrap-anywhere">
-        <Button
-          variant="unstyled"
-          class="
-            block cursor-pointer bg-transparent p-0 text-start text-ink-dark
-            no-underline
-            after:absolute after:inset-0 after:rounded-xl
-            hover:text-primary-dark hover:underline
-            hover:after:ring-1 hover:after:ring-primary-light
-            focus-visible:text-primary-dark focus-visible:underline
-            focus-visible:after:outline-3 focus-visible:after:outline-offset-2
-            focus-visible:after:outline-primary-light
-          "
-          {href}><bdi class="line-clamp-2">{project.title}</bdi></Button
+    {#snippet text(title: string, description?: string)}
+      <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <h2
+          class="m-0 max-w-full min-w-0 text-lg/6 font-semibold wrap-anywhere"
         >
-      </h2>
-      {#if project.directoryVisibility === "unlisted"}<ProjectUnlistedLabel
-        />{/if}
-    </div>
-    {#if project.description}<p
-        class="
-          mt-1 mb-2 line-clamp-2 text-sm/5.25 wrap-anywhere whitespace-pre-wrap
-          text-ink-light
-        "
-      >
-        {project.description}
-      </p>{/if}
+          {#if href}<Button
+              variant="unstyled"
+              class="
+                block cursor-pointer bg-transparent p-0 text-start text-ink-dark
+                no-underline
+                after:absolute after:inset-0 after:rounded-xl
+                hover:text-primary-dark hover:underline
+                hover:after:ring-1 hover:after:ring-primary-light
+                focus-visible:text-primary-dark focus-visible:underline
+                focus-visible:after:outline-3
+                focus-visible:after:outline-offset-2
+                focus-visible:after:outline-primary-light
+              "
+              {href}><bdi class="line-clamp-2">{title}</bdi></Button
+            >{:else}<bdi class="line-clamp-2">{title}</bdi>{/if}
+        </h2>
+        {#if project.directoryVisibility === "unlisted"}<ProjectUnlistedLabel
+          />{/if}
+      </div>
+      {#if description}<p
+          dir="auto"
+          class="
+            mt-1 mb-2 line-clamp-2 text-sm/5.25 wrap-anywhere
+            whitespace-pre-wrap text-ink-light
+          "
+        >
+          {description}
+        </p>{/if}
+    {/snippet}
+    {#if reading}{@render reading(text)}{:else}{@render text(
+        project.title,
+        project.description,
+      )}{/if}
     <footer
       class="
         mt-auto flex min-h-[47px] flex-wrap items-center gap-3 border-t

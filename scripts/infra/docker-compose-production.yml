@@ -1,6 +1,16 @@
+# Configuration example only. Values and credentials are placeholders.
+# See CONFIGURATION.md for host settings and WORKERS.md for manual jobs.
 x-logging-options: &aws-logging-options
   awslogs-region: eu-west-1
   awslogs-group: agora-prod-docker
+
+configs:
+  invitation-aws-profile:
+    content: |
+      [profile organization-invitations]
+      credential_source = Ec2InstanceMetadata
+      role_arn = ${ORGANIZATION_INVITATION_AWS_ROLE_ARN:?Set the invitation sender role ARN}
+      role_session_name = agora-organization-invitations
 
 services:
   api:
@@ -9,17 +19,29 @@ services:
     image: quay.io/zkorum/agora-api:${API_IMAGE_TAG:?Set API_IMAGE_TAG to an image rebuilt with Node 26.13.1 or newer}
     environment:
       CONNECTION_STRING: &writer-connection "${CONNECTION_STRING:-postgres://postgres:CHANGEME@postgres:5432/agora}"
+      CONNECTION_STRING_READ: &reader-connection "${CONNECTION_STRING_READ:-}"
       CORS_ORIGIN_LIST: "https://www.agoracitizen.network,https://agoracitizen.network,https://agoracitizen.app,https://www.agoracitizen.app"
       PEPPERS: "fmgXvsChQsx9fAlq0DPiVg=="
       NODE_ENV: "production"
+      QUEUE_VALKEY_URL: &queue-valkey "${QUEUE_VALKEY_URL:?Set the shared API queue Valkey URL}"
+      ORGANIZATION_DELETION_SIGNING_KEY: "${ORGANIZATION_DELETION_SIGNING_KEY:?Set the shared 32-byte hex organization deletion signing key}"
       PHONE_AUTH_MODE: "login_only"
       PHONE_AUTH_ALLOWED_COUNTRIES: "AD,AE,AL,AR,AS,AT,AU,AX,BA,BD,BE,BG,BQ,BR,BY,CA,CH,CM,CW,CY,CZ,DE,DK,EE,ES,FI,FO,FR,GB,GE,GG,GI,GL,GP,GR,GW,HK,HR,HU,IE,IM,IN,IO,IS,IT,JE,JP,KE,KG,KR,LI,LT,LU,LV,MC,MD,ME,MF,MK,MQ,MT,MX,NC,NG,NL,NO,NZ,PF,PL,PM,PT,RE,RO,RS,SE,SG,SI,SJ,SK,SM,SX,TH,TW,UA,US,VA,VG,VI,VN,XK"
       PHONE_REGISTRATION_ALLOWED_COUNTRIES: "AD,AE,AL,AS,AT,AU,AX,BA,BE,BG,BQ,BR,BY,CA,CH,CW,CY,CZ,DE,DK,EE,ES,FI,FO,FR,GB,GG,GI,GL,GP,GR,HK,HR,HU,IE,IM,IO,IS,IT,JE,JP,KR,LI,LT,LU,LV,MC,MD,ME,MF,MK,MQ,MT,NC,NL,NO,NZ,PF,PL,PM,PT,RE,RO,SE,SG,SI,SJ,SK,SM,SX,TW,US,VA,VG,VI,XK"
       PHONE_SMS_COST_CENTS_BY_COUNTRY: "{}"
       THROTTLE_SMS_SECONDS_INTERVAL: "30"
       TURNSTILE_ENABLED: "true"
-      TURNSTILE_ALLOWED_HOSTNAMES: "agoracitizen.app,www.agoracitizen.app"
+      TURNSTILE_ALLOWED_HOSTNAMES: "agoracitizen.app,www.agoracitizen.app,agoracitizen.network,www.agoracitizen.network"
+      CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: &updates-site "https://www.agoracitizen.app"
+      CONVERSATION_EMAIL_UPDATE_MANAGEMENT_SITE_BASE_URL: &updates-management-site "https://www.agoracitizen.network"
+      CONVERSATION_EMAIL_UPDATE_PREVIOUS_SITE_BASE_URL: &updates-previous-site "https://agoracitizen.app"
       TURNSTILE_SECRET_KEY: "${TURNSTILE_SECRET_KEY:?Set the production Turnstile secret}"
+      # Disable new jobs and manual retries at the API; the worker drains existing jobs.
+      GATHERING_TO_POLIS_ENABLED: "${GATHERING_TO_POLIS_ENABLED:-true}"
+      GATHERING_TO_POLIS_PROVIDER: &generation-provider "bedrock"
+      AI_SUGGESTIONS_BEDROCK_REGION: &generation-region "${AI_SUGGESTIONS_BEDROCK_REGION:-us-east-1}"
+      AI_SUGGESTIONS_BEDROCK_MODEL_ID: "${AI_SUGGESTIONS_BEDROCK_MODEL_ID:-mistral.mistral-large-3-675b-instruct}"
+      GATHERING_TO_POLIS_CHECK_MODEL: "${GATHERING_TO_POLIS_CHECK_MODEL:-amazon.nova-micro-v1:0}"
       PHONE_SMS_BUDGET_ALERT_EMAIL: "${PHONE_SMS_BUDGET_ALERT_EMAIL:?Set the operator alert email}"
       VERIFICATOR_SVC_BASE_URL: "http://verificator-svc:8000"
       REACHER_BASE_URL: "http://reacher:8080"
@@ -32,7 +54,9 @@ services:
       # Project document storage
       PROJECT_DOCUMENTS_AWS_S3_REGION: "eu-west-1"
       PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME: "agora-prod-documents"
-      PROJECT_DOCUMENTS_S3_PRESIGNED_URL_EXPIRY_SECONDS: "600"
+      PROJECT_DOCUMENTS_S3_PRESIGNED_URL_EXPIRY_SECONDS: "300"
+      MANAGED_MEDIA_S3_BUCKET: "${MANAGED_MEDIA_S3_BUCKET:?Set the private managed images bucket name}"
+      MANAGED_MEDIA_S3_REGION: "${MANAGED_MEDIA_S3_REGION:-eu-west-1}"
       EXPORT_CONVOS_ENABLED: "${EXPORT_CONVOS_ENABLED:-true}"
       EXPORT_CONVOS_AWS_S3_REGION: &export-region "${EXPORT_CONVOS_AWS_S3_REGION:-eu-west-1}"
       EXPORT_CONVOS_AWS_S3_BUCKET_NAME: &export-bucket "${EXPORT_CONVOS_AWS_S3_BUCKET_NAME:?Set the private conversation export bucket}"
@@ -41,26 +65,88 @@ services:
       MAXDIFF_GITHUB_ALLOWED_ORGS: "Agora"
       GITHUB_WEBHOOK_SECRET: "CHANGEME"
       GITHUB_ACCESS_TOKEN: "CHANGEME"
-      CONVERSATION_EMAIL_UPDATE_EXPECTED_SNS_TOPIC_ARN: "arn:aws:sns:eu-west-1:072815346327:conversation-updates-ses-events"
-      CONVERSATION_EMAIL_UPDATES_ENABLED: "false"
-      CONVERSATION_EMAIL_UPDATES_KILL_SWITCH: "true"
+      # Invitations can share the OTP and Updates account/region. Use a separate identity, configuration set and SNS topic.
+      ORGANIZATION_INVITATION_EMAIL_MODE: &invitation-email-mode "ses"
+      ORGANIZATION_INVITATION_FRONTEND_ORIGIN: &invitation-frontend-origin "${ORGANIZATION_INVITATION_FRONTEND_ORIGIN:-https://www.agoracitizen.network}"
+      ORGANIZATION_INVITATION_SES_REGION: &invitation-ses-region "${ORGANIZATION_INVITATION_SES_REGION:-eu-west-1}"
+      ORGANIZATION_INVITATION_SES_ACCOUNT_ID: &invitation-ses-account "${ORGANIZATION_INVITATION_SES_ACCOUNT_ID:?Set the AWS account ID that owns the invitation SES identity}"
+      ORGANIZATION_INVITATION_SES_FROM_ADDRESS: &invitation-ses-from "${ORGANIZATION_INVITATION_SES_FROM_ADDRESS:-invitations@invites.agoracitizen.network}"
+      ORGANIZATION_INVITATION_SES_CONFIGURATION_SET: &invitation-ses-config-set "${ORGANIZATION_INVITATION_SES_CONFIGURATION_SET:-organization-invitations}"
+      ORGANIZATION_INVITATION_SNS_TOPIC_ARN: &invitation-sns-topic "${ORGANIZATION_INVITATION_SNS_TOPIC_ARN:?Set the invitation SNS topic ARN}"
+      ORGANIZATION_INVITATION_SUPPRESSION_KEY: &invitation-suppression-key "${ORGANIZATION_INVITATION_SUPPRESSION_KEY:?Set the invitation suppression key}"
+      CONVERSATION_EMAIL_UPDATE_EXPECTED_SNS_TOPIC_ARN: &updates-sns-topic "${CONVERSATION_EMAIL_UPDATE_EXPECTED_SNS_TOPIC_ARN:-arn:aws:sns:eu-west-1:072815346327:conversation-updates-ses-events}"
+      CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET: &updates-ses-config-set "${CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET:-conversation-updates}"
+      CONVERSATION_EMAIL_UPDATES_ENABLED: &updates-enabled "false"
+      CONVERSATION_EMAIL_UPDATES_KILL_SWITCH: &updates-kill-switch "true"
     volumes:
       - ./<name of service account>.json:/secrets/service-account.json:ro
     expose:
       - "8080"
     restart: unless-stopped
+  organization-invitation-email-worker:
+    image: quay.io/zkorum/agora-api:${API_IMAGE_TAG:?Set the production API image tag}
+    command: ["node", "--loader", "esm-module-alias/loader", "--no-warnings", "dist/organization-invitation-email-worker/index.js"]
+    environment:
+      CONNECTION_STRING: *writer-connection
+      NODE_ENV: "production"
+      PHONE_AUTH_MODE: "disabled"
+      # This sender loads API settings but never accepts Turnstile-protected requests.
+      GATHERING_TO_POLIS_ENABLED: "false"
+      CORS_ORIGIN_LIST: *invitation-frontend-origin
+      PEPPERS: "unused-in-invitation-worker"
+      VERIFICATOR_SVC_BASE_URL: "http://verificator-svc:8000"
+      ORGANIZATION_INVITATION_EMAIL_MODE: *invitation-email-mode
+      ORGANIZATION_INVITATION_FRONTEND_ORIGIN: *invitation-frontend-origin
+      ORGANIZATION_INVITATION_SES_REGION: *invitation-ses-region
+      ORGANIZATION_INVITATION_SES_ACCOUNT_ID: *invitation-ses-account
+      ORGANIZATION_INVITATION_SES_FROM_ADDRESS: *invitation-ses-from
+      ORGANIZATION_INVITATION_SES_CONFIGURATION_SET: *invitation-ses-config-set
+      ORGANIZATION_INVITATION_SNS_TOPIC_ARN: *invitation-sns-topic
+      ORGANIZATION_INVITATION_SUPPRESSION_KEY: *invitation-suppression-key
+      # Refuse misrouted feedback even if the API fails its own startup checks.
+      CONVERSATION_EMAIL_UPDATE_EXPECTED_SNS_TOPIC_ARN: *updates-sns-topic
+      CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET: *updates-ses-config-set
+      ORGANIZATION_INVITATION_EMAIL_KILL_SWITCH: "${ORGANIZATION_INVITATION_EMAIL_KILL_SWITCH:-false}"
+      ORGANIZATION_INVITATION_PAUSE_FILE: "/invitation-control/pause"
+      AWS_PROFILE: "organization-invitations"
+      AWS_CONFIG_FILE: "/invitation-aws-config"
+      AWS_SHARED_CREDENTIALS_FILE: "/dev/null"
+      # Block the Node SDK's direct host-role fallback. The explicit profile
+      # still uses Ec2InstanceMetadata to assume the invitation role.
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: "true"
+    configs:
+      - source: invitation-aws-profile
+        target: /invitation-aws-config
+    volumes:
+      - type: bind
+        source: "${ORGANIZATION_INVITATION_CONTROL_DIR:?Set the directory for the invitation pause flag}"
+        target: /invitation-control
+        read_only: true
+        bind:
+          create_host_path: false
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: awslogs
+      options:
+        <<: *aws-logging-options
+        awslogs-stream: organization-invitation-email-worker
   conversation-email-update-worker:
     container_name: agora_conversation_email_update_worker
     image: quay.io/zkorum/agora-conversation-email-update-worker:${EMAIL_UPDATE_WORKER_IMAGE_TAG:?Set EMAIL_UPDATE_WORKER_IMAGE_TAG to an image rebuilt with Node 26.13.1 or newer}
     environment:
-      CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
+      CONNECTION_STRING: *writer-connection
+      QUEUE_VALKEY_URL: *queue-valkey
       NODE_ENV: "production"
-      CONVERSATION_EMAIL_UPDATES_ENABLED: "false"
-      CONVERSATION_EMAIL_UPDATES_KILL_SWITCH: "true"
+      CONVERSATION_EMAIL_UPDATES_ENABLED: *updates-enabled
+      CONVERSATION_EMAIL_UPDATES_KILL_SWITCH: *updates-kill-switch
       CONVERSATION_EMAIL_UPDATE_SES_REGION: "eu-west-1"
       CONVERSATION_EMAIL_UPDATE_EMAIL_FROM_ADDRESS: "conversation@updates.agoracitizen.network"
-      CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET: "conversation-updates"
-      CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: "https://www.agoracitizen.app"
+      CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET: *updates-ses-config-set
+      CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: *updates-site
+      CONVERSATION_EMAIL_UPDATE_MANAGEMENT_SITE_BASE_URL: *updates-management-site
+      CONVERSATION_EMAIL_UPDATE_PREVIOUS_SITE_BASE_URL: *updates-previous-site
       CONVERSATION_EMAIL_UPDATE_WORKER_POLL_INTERVAL_MS: "30000"
       CONVERSATION_EMAIL_UPDATE_WORKER_HEARTBEAT_INTERVAL_MS: "60000"
       CONVERSATION_EMAIL_UPDATE_WORKER_BATCH_SIZE: "25"
@@ -79,7 +165,7 @@ services:
     image: quay.io/zkorum/agora-export-worker:${EXPORT_WORKER_IMAGE_TAG:?Set the native export worker release tag}
     environment:
       CONNECTION_STRING: *writer-connection
-      CONNECTION_STRING_READ: "${CONNECTION_STRING_READ:-}"
+      CONNECTION_STRING_READ: *reader-connection
       EXPORT_CONVOS_AWS_S3_REGION: *export-region
       EXPORT_CONVOS_AWS_S3_BUCKET_NAME: *export-bucket
       TMPDIR: /tmp
@@ -93,13 +179,40 @@ services:
       options:
         <<: *aws-logging-options
         awslogs-stream: export-worker
+  credit-voting-worker:
+    image: quay.io/zkorum/agora-credit-voting-worker:${CREDIT_VOTING_WORKER_IMAGE_TAG:?Set the credit voting worker release tag}
+    environment:
+      CREDIT_VOTING_WORKER_CONNECTION_STRING: *writer-connection
+    stop_grace_period: 10m
+    restart: unless-stopped
+    logging:
+      driver: awslogs
+      options:
+        <<: *aws-logging-options
+        awslogs-stream: credit-voting-worker
+  gathering-to-polis-worker:
+    image: quay.io/zkorum/agora-api:${API_IMAGE_TAG:?Set the production API image tag}
+    command: ["node", "--loader", "esm-module-alias/loader", "--no-warnings", "dist/gathering-to-polis-worker/index.js"]
+    environment:
+      CONNECTION_STRING: *writer-connection
+      NODE_ENV: "production"
+      GATHERING_TO_POLIS_PROVIDER: *generation-provider
+      AI_SUGGESTIONS_BEDROCK_REGION: *generation-region
+    stop_grace_period: 2m
+    restart: unless-stopped
+    logging:
+      driver: awslogs
+      options:
+        <<: *aws-logging-options
+        awslogs-stream: gathering-to-polis-worker
   scoring-worker:
     container_name: agora_scoring_worker
     image: quay.io/zkorum/agora-scoring-worker:1.0.0
     environment:
-      SCORING_WORKER_CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
-      SCORING_WORKER_CONNECTION_STRING_READ: "postgres://postgres:CHANGEME@postgres-replica:5432/agora"
-      SCORING_WORKER_VALKEY_URL: "valkey://valkey:6379"
+      SCORING_WORKER_CONNECTION_STRING: *writer-connection
+      # Prefixed Python settings reject an empty reader URL. Fall back to the writer.
+      SCORING_WORKER_CONNECTION_STRING_READ: &worker-reader "${CONNECTION_STRING_READ:-${CONNECTION_STRING:-postgres://postgres:CHANGEME@postgres:5432/agora}}"
+      SCORING_WORKER_VALKEY_URL: *queue-valkey
       SCORING_WORKER_POLL_INTERVAL_SECONDS: "2"
       SCORING_WORKER_BATCH_SIZE: "50"
       SCORING_WORKER_RECONCILE_INTERVAL_SECONDS: "300"
@@ -114,9 +227,9 @@ services:
     container_name: agora_import_worker
     image: quay.io/zkorum/agora-import-worker:latest
     environment:
-      IMPORT_WORKER_CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
-      IMPORT_WORKER_CONNECTION_STRING_READ: "postgres://postgres:CHANGEME@postgres-replica:5432/agora"
-      IMPORT_WORKER_VALKEY_URL: "valkey://valkey:6379"
+      IMPORT_WORKER_CONNECTION_STRING: *writer-connection
+      IMPORT_WORKER_CONNECTION_STRING_READ: *worker-reader
+      IMPORT_WORKER_VALKEY_URL: *queue-valkey
     stop_grace_period: 10m
     restart: unless-stopped
     logging:
@@ -128,9 +241,9 @@ services:
     container_name: agora_math_updater
     image: quay.io/zkorum/agora-math-updater:${MATH_UPDATER_IMAGE_TAG:?Set the math-updater release tag with vote revision evidence}
     environment:
-      MATH_UPDATER_CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
-      MATH_UPDATER_CONNECTION_STRING_READ: "postgres://postgres:CHANGEME@postgres-replica:5432/agora"
-      MATH_UPDATER_VALKEY_URL: "valkey://valkey:6379"
+      MATH_UPDATER_CONNECTION_STRING: *writer-connection
+      MATH_UPDATER_CONNECTION_STRING_READ: *worker-reader
+      MATH_UPDATER_VALKEY_URL: *queue-valkey
       MATH_UPDATER_AWS_AI_LABEL_SUMMARY_READ_TIMEOUT_SECONDS: "40.0"
       MATH_UPDATER_AWS_DESCRIPTION_TRANSLATION_READ_TIMEOUT_SECONDS: "40.0"
       # The main worker owns red-dwarf analysis and immediate AI-description first pass.
@@ -149,9 +262,9 @@ services:
     container_name: agora_ai_description_retry_worker
     image: quay.io/zkorum/agora-ai-description-retry-worker:1.0.0
     environment:
-      AI_DESCRIPTION_RETRY_WORKER_CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
-      AI_DESCRIPTION_RETRY_WORKER_CONNECTION_STRING_READ: "postgres://postgres:CHANGEME@postgres-replica:5432/agora"
-      AI_DESCRIPTION_RETRY_WORKER_VALKEY_URL: "valkey://valkey:6379"
+      AI_DESCRIPTION_RETRY_WORKER_CONNECTION_STRING: *writer-connection
+      AI_DESCRIPTION_RETRY_WORKER_CONNECTION_STRING_READ: *worker-reader
+      AI_DESCRIPTION_RETRY_WORKER_VALKEY_URL: *queue-valkey
       AI_DESCRIPTION_RETRY_WORKER_AWS_AI_LABEL_SUMMARY_READ_TIMEOUT_SECONDS: "60.0"
       AI_DESCRIPTION_RETRY_WORKER_RETRY_COOLDOWN_SECONDS: "300"
     stop_grace_period: 10m
@@ -165,9 +278,9 @@ services:
     container_name: agora_description_translation_retry_worker
     image: quay.io/zkorum/agora-description-translation-retry-worker:1.0.0
     environment:
-      DESCRIPTION_TRANSLATION_RETRY_WORKER_CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
-      DESCRIPTION_TRANSLATION_RETRY_WORKER_CONNECTION_STRING_READ: "postgres://postgres:CHANGEME@postgres-replica:5432/agora"
-      DESCRIPTION_TRANSLATION_RETRY_WORKER_VALKEY_URL: "valkey://valkey:6379"
+      DESCRIPTION_TRANSLATION_RETRY_WORKER_CONNECTION_STRING: *writer-connection
+      DESCRIPTION_TRANSLATION_RETRY_WORKER_CONNECTION_STRING_READ: *worker-reader
+      DESCRIPTION_TRANSLATION_RETRY_WORKER_VALKEY_URL: *queue-valkey
       DESCRIPTION_TRANSLATION_RETRY_WORKER_AWS_DESCRIPTION_TRANSLATION_READ_TIMEOUT_SECONDS: "60.0"
       DESCRIPTION_TRANSLATION_RETRY_WORKER_RETRY_COOLDOWN_SECONDS: "300"
       DESCRIPTION_TRANSLATION_RETRY_WORKER_GOOGLE_APPLICATION_CREDENTIALS: "/secrets/service-account.json"
@@ -184,9 +297,8 @@ services:
     container_name: agora_content_translation_worker
     image: quay.io/zkorum/agora-content-translation-worker:1.0.0
     environment:
-      CONTENT_TRANSLATION_WORKER_CONNECTION_STRING: "postgres://postgres:CHANGEME@postgres:5432/agora"
-      CONTENT_TRANSLATION_WORKER_CONNECTION_STRING_READ: "postgres://postgres:CHANGEME@postgres-replica:5432/agora"
-      CONTENT_TRANSLATION_WORKER_VALKEY_URL: "valkey://valkey:6379"
+      CONTENT_TRANSLATION_WORKER_CONNECTION_STRING: *writer-connection
+      CONTENT_TRANSLATION_WORKER_VALKEY_URL: *queue-valkey
       CONTENT_TRANSLATION_WORKER_TRANSLATION_PROVIDER: "google"
       CONTENT_TRANSLATION_WORKER_GOOGLE_CLOUD_PROJECT_ID: "CHANGEME"
       CONTENT_TRANSLATION_WORKER_GOOGLE_CLOUD_TRANSLATION_ENDPOINT: "translation.googleapis.com"

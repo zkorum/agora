@@ -1,34 +1,47 @@
 import { httpErrors } from "@fastify/sensible";
+import { readSpokenLanguages } from "./language.js";
+import {
+    projectTranslationRevision,
+    readingTranslationControl,
+} from "./readingTranslation.js";
 import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 import {
     and,
+    asc,
     desc,
     eq,
+    gt,
     inArray,
     isNotNull,
     isNull,
     lt,
     or,
+    sql,
     type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { z } from "zod";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
     conversationContentTable,
     conversationContentTranslationTable,
     conversationTable,
     conversationTranslationTargetLanguageTable,
     contentTranslationWorkTable,
+    mediaAssetTable,
     organizationLocalizationTable,
     organizationTable,
     projectContactTable,
     projectContentBannerLocalizationTable,
     projectContentTable,
     projectContentTranslationTable,
+    projectConversationPositionTable,
     projectExternalOrganizationLocalizationTable,
     projectExternalOrganizationTable,
     projectOrganizationAttributionTable,
     projectTable,
     projectTranslationTargetLanguageTable,
+    rankingConversationConfigTable,
 } from "@/shared-backend/schema.js";
 import {
     getDisplayLanguageFallbackChain,
@@ -52,6 +65,12 @@ import type {
     ProjectPageContact,
     ProjectPageLanguageOption,
     ProjectPageProject,
+    FetchParticipantProjectRequest,
+    FetchParticipantProjectResponse,
+    FetchParticipantProjectConversationsRequest,
+    FetchParticipantProjectConversationsResponse,
+    ParticipantProjectConversationCard,
+    ParticipantProjectCursor,
 } from "@/shared/types/dto.js";
 import type {
     ConversationProjectContext,
@@ -60,7 +79,12 @@ import type {
     LocalizedProjectContent,
     ProjectDisplayedContent,
 } from "@/shared/types/zod.js";
-import { imagePathToUrl } from "@/utils/organizationLogic.js";
+import {
+    imagePathToUrl,
+    managedMediaUrl,
+    resolveOrganizationLogoUrl,
+} from "@/utils/organizationLogic.js";
+import { publicOrganizationIdentities } from "./explore/organizations.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import { buildTranslationMetadata } from "./contentTranslationContent.js";
@@ -89,10 +113,13 @@ import {
 } from "./conversationDisplayCounts.js";
 import { fetchProjectPageDocuments } from "./projectDocument.js";
 import { effectiveConversationIndexing } from "./conversationDiscovery.js";
+import { readPublishedOrderRevision } from "./projectConversationOrderState.js";
+import { resolveProjectLink } from "./projectLinks.js";
 
 interface ProjectPageServiceParams {
     db: PostgresJsDatabase;
     baseImageServiceUrl: string;
+    mediaOrigin?: string;
 }
 
 interface ProjectShellPayload {
@@ -110,15 +137,12 @@ interface ProjectBaseRow {
     subtitle: string | null;
     bodyHtml: string | null;
     bannerPath: string | null;
+    bannerMediaAssetId: number | null;
     bannerIsFullPath: boolean;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
     sourceRawLanguageCode: string | null;
     sourceLanguageProvider: LanguageDetectionProvider | null;
     sourceLanguageConfidence: number | null;
-}
-
-interface ConversationProjectBaseRow extends ProjectBaseRow {
-    conversationSlugId: string;
 }
 
 type ProjectPageTranslationStatus = Exclude<
@@ -173,6 +197,7 @@ interface ProjectActivityRow {
     isEdited: boolean;
     conversationType: "polis" | "prioritizing" | "gathering";
     prioritizationType?: "comparisons" | "qv" | null;
+    comparisonMethod?: "pairwise" | "bws" | null;
     title: string;
     bodyPlainText: string | null;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
@@ -185,7 +210,7 @@ interface ProjectActivityContentTranslationRow {
     conversationContentId: number;
     displayLanguageCode: SupportedDisplayLanguageCodes;
     translatedTitle: string;
-    translatedBody: string | null;
+    translatedBody?: string | null;
     translatedBodyPlainText: string | null;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
 }
@@ -291,6 +316,19 @@ async function fetchProjectBaseBySlug({
     db: PostgresJsDatabase;
     projectSlug: string;
 }): Promise<ProjectBaseRow> {
+    return await fetchProjectBase({
+        db,
+        predicate: eq(projectTable.slug, projectSlug),
+    });
+}
+
+async function fetchProjectBase({
+    db,
+    predicate,
+}: {
+    db: PostgresJsDatabase;
+    predicate: SQL;
+}): Promise<ProjectBaseRow> {
     const rows = await db
         .select({
             projectId: projectTable.id,
@@ -302,6 +340,7 @@ async function fetchProjectBaseBySlug({
             subtitle: projectContentTable.subtitle,
             bodyHtml: projectContentTable.body,
             bannerPath: projectContentTable.bannerPath,
+            bannerMediaAssetId: projectContentTable.bannerMediaAssetId,
             bannerIsFullPath: projectContentTable.bannerIsFullPath,
             sourceLanguageCode: projectContentTable.sourceLanguageCode,
             sourceRawLanguageCode: projectContentTable.sourceRawLanguageCode,
@@ -316,7 +355,7 @@ async function fetchProjectBaseBySlug({
         )
         .where(
             and(
-                eq(projectTable.slug, projectSlug),
+                predicate,
                 isNull(projectTable.deletedAt),
                 isNull(projectContentTable.deletedAt),
             ),
@@ -324,9 +363,7 @@ async function fetchProjectBaseBySlug({
         .limit(1);
 
     const project = rows.at(0);
-    if (project === undefined) {
-        throw httpErrors.notFound("Project not found");
-    }
+    if (project === undefined) throw httpErrors.notFound("Project not found");
     return project;
 }
 
@@ -336,7 +373,7 @@ async function fetchProjectBasesByConversationSlug({
 }: {
     db: PostgresJsDatabase;
     conversationSlugIds: readonly string[];
-}): Promise<ConversationProjectBaseRow[]> {
+}) {
     const uniqueConversationSlugIds = Array.from(new Set(conversationSlugIds));
     if (uniqueConversationSlugIds.length === 0) {
         return [];
@@ -353,8 +390,6 @@ async function fetchProjectBasesByConversationSlug({
             dynamicTranslationEnabled: projectTable.dynamicTranslationEnabled,
             subtitle: projectContentTable.subtitle,
             bodyHtml: projectContentTable.body,
-            bannerPath: projectContentTable.bannerPath,
-            bannerIsFullPath: projectContentTable.bannerIsFullPath,
             sourceLanguageCode: projectContentTable.sourceLanguageCode,
             sourceRawLanguageCode: projectContentTable.sourceRawLanguageCode,
             sourceLanguageProvider: projectContentTable.sourceLanguageProvider,
@@ -460,7 +495,10 @@ function getProjectContentTranslationPolicy({
     project,
     additionalLanguageCodes,
 }: {
-    project: ProjectContentResolutionProject;
+    project: Pick<
+        ProjectContentResolutionProject,
+        "dynamicTranslationEnabled" | "sourceLanguageCode"
+    >;
     additionalLanguageCodes: readonly SupportedDisplayLanguageCodes[];
 }): TranslationTargetLanguagePolicy {
     return getProjectTranslationTargetLanguagePolicy({
@@ -474,29 +512,66 @@ function getProjectContentTranslationPolicy({
     });
 }
 
-function canUseProjectMachineTranslation({
+export function selectProjectContentTranslation<
+    Row extends Pick<
+        ProjectContentTranslationResolutionRow,
+        "languageCode" | "sourceKind" | "sourceLanguageCode"
+    >,
+>({
     project,
+    translationRows,
     effectiveLanguageCode,
     additionalLanguageCodes,
 }: {
-    project: ProjectContentResolutionProject;
+    project: Pick<
+        ProjectContentResolutionProject,
+        | "dynamicTranslationEnabled"
+        | "sourceLanguageCode"
+        | "sourceRawLanguageCode"
+    >;
+    translationRows: readonly Row[];
     effectiveLanguageCode: SupportedDisplayLanguageCodes;
     additionalLanguageCodes: readonly SupportedDisplayLanguageCodes[];
-}): boolean {
-    return (
-        isTranslationAllowedForTarget({
-            policy: getProjectContentTranslationPolicy({
-                project,
-                additionalLanguageCodes,
-            }),
-            targetLanguageCode: effectiveLanguageCode,
-        }) &&
-        shouldTranslateContent({
+}):
+    | { kind: "original"; row: undefined }
+    | { kind: "manual"; row: Row }
+    | { kind: "machine"; row: Row | undefined } {
+    const policy = getProjectContentTranslationPolicy({
+        project,
+        additionalLanguageCodes,
+    });
+    const target = { policy, targetLanguageCode: effectiveLanguageCode };
+    if (!isConfiguredTranslationTargetLanguage(target)) {
+        return { kind: "original", row: undefined };
+    }
+    const manual = translationRows.find(
+        (row) =>
+            row.languageCode === effectiveLanguageCode &&
+            row.sourceKind === "manual",
+    );
+    if (manual !== undefined) return { kind: "manual", row: manual };
+    if (
+        !isTranslationAllowedForTarget(target) ||
+        !shouldTranslateContent({
             sourceLanguageCode: project.sourceLanguageCode,
             sourceRawLanguageCode: project.sourceRawLanguageCode,
             targetLanguageCode: effectiveLanguageCode,
         })
-    );
+    ) {
+        return { kind: "original", row: undefined };
+    }
+    return {
+        kind: "machine",
+        row: translationRows.find(
+            (row) =>
+                row.languageCode === effectiveLanguageCode &&
+                row.sourceKind === "machine" &&
+                translationSourceMatchesCurrentSource({
+                    translationSourceLanguageCode: row.sourceLanguageCode,
+                    currentSourceLanguageCode: project.sourceLanguageCode,
+                }),
+        ),
+    };
 }
 
 export function resolveProjectContentForDisplay({
@@ -513,19 +588,14 @@ export function resolveProjectContentForDisplay({
     translationStatus?: ProjectPageTranslationStatus;
 }): ResolvedProjectContent {
     const original = projectOriginalContent(project);
-    const manualRow = isConfiguredTranslationTargetLanguage({
-        policy: getProjectContentTranslationPolicy({
-            project,
-            additionalLanguageCodes,
-        }),
-        targetLanguageCode: effectiveLanguageCode,
-    })
-        ? findManualProjectContentTranslationRow({
-              translationRows,
-              effectiveLanguageCode,
-          })
-        : undefined;
-    if (manualRow !== undefined) {
+    const selection = selectProjectContentTranslation({
+        project,
+        translationRows,
+        effectiveLanguageCode,
+        additionalLanguageCodes,
+    });
+    if (selection.kind === "manual") {
+        const manualRow = selection.row;
         const manualOriginal = {
             title: manualRow.title,
             subtitle: optionalText(manualRow.subtitle),
@@ -543,18 +613,8 @@ export function resolveProjectContentForDisplay({
         };
     }
 
-    if (
-        canUseProjectMachineTranslation({
-            project,
-            effectiveLanguageCode,
-            additionalLanguageCodes,
-        })
-    ) {
-        const machineRow = findFreshMachineProjectContentTranslationRow({
-            project,
-            translationRows,
-            effectiveLanguageCode,
-        });
+    if (selection.kind === "machine") {
+        const machineRow = selection.row;
         if (machineRow !== undefined) {
             const translated = {
                 title: machineRow.title,
@@ -609,40 +669,6 @@ export function resolveProjectContentForDisplay({
     };
 }
 
-function findManualProjectContentTranslationRow({
-    translationRows,
-    effectiveLanguageCode,
-}: {
-    translationRows: readonly ProjectContentTranslationResolutionRow[];
-    effectiveLanguageCode: SupportedDisplayLanguageCodes;
-}): ProjectContentTranslationResolutionRow | undefined {
-    return translationRows.find(
-        (row) =>
-            row.languageCode === effectiveLanguageCode &&
-            row.sourceKind === "manual",
-    );
-}
-
-function findFreshMachineProjectContentTranslationRow({
-    project,
-    translationRows,
-    effectiveLanguageCode,
-}: {
-    project: ProjectContentResolutionProject;
-    translationRows: readonly ProjectContentTranslationResolutionRow[];
-    effectiveLanguageCode: SupportedDisplayLanguageCodes;
-}): ProjectContentTranslationResolutionRow | undefined {
-    return translationRows.find(
-        (row) =>
-            row.languageCode === effectiveLanguageCode &&
-            row.sourceKind === "machine" &&
-            translationSourceMatchesCurrentSource({
-                translationSourceLanguageCode: row.sourceLanguageCode,
-                currentSourceLanguageCode: project.sourceLanguageCode,
-            }),
-    );
-}
-
 export function projectContentNeedsTranslationStatus({
     project,
     translationRows,
@@ -654,22 +680,13 @@ export function projectContentNeedsTranslationStatus({
     effectiveLanguageCode: SupportedDisplayLanguageCodes;
     additionalLanguageCodes: readonly SupportedDisplayLanguageCodes[];
 }): boolean {
-    return (
-        findManualProjectContentTranslationRow({
-            translationRows,
-            effectiveLanguageCode,
-        }) === undefined &&
-        canUseProjectMachineTranslation({
-            project,
-            effectiveLanguageCode,
-            additionalLanguageCodes,
-        }) &&
-        findFreshMachineProjectContentTranslationRow({
-            project,
-            translationRows,
-            effectiveLanguageCode,
-        }) === undefined
-    );
+    const selection = selectProjectContentTranslation({
+        project,
+        translationRows,
+        effectiveLanguageCode,
+        additionalLanguageCodes,
+    });
+    return selection.kind === "machine" && selection.row === undefined;
 }
 
 async function fetchResolvedProjectContent({
@@ -835,6 +852,7 @@ function toProjectActivityDisplayContent({
     translation,
     translationPolicy,
     displayLanguage,
+    spokenLanguages = [],
     mode,
     canRequestAlternate,
 }: {
@@ -842,6 +860,7 @@ function toProjectActivityDisplayContent({
     translation: ProjectActivityContentTranslationRow | undefined;
     translationPolicy: TranslationTargetLanguagePolicy;
     displayLanguage: SupportedDisplayLanguageCodes;
+    spokenLanguages?: SupportedSpokenLanguageCodes[];
     mode: "original" | "translated" | undefined;
     canRequestAlternate: boolean;
 }): ProjectActivityDisplayContent {
@@ -907,7 +926,7 @@ function toProjectActivityDisplayContent({
             targetLanguageCode: displayLanguage,
         }),
         displayLanguage,
-        spokenLanguages: [],
+        spokenLanguages,
         mode,
         buildOriginal: ({ original: content, translationControl }) => ({
             sourceVersion: localizedContent.sourceVersion,
@@ -1082,15 +1101,15 @@ async function fetchProjectTranslationWorkStatus({
 async function fetchResolvedBannerImageUrl({
     db,
     project,
-    languageCandidateSet,
-    effectiveLanguageCode,
+    languageCodes,
     baseImageServiceUrl,
+    mediaOrigin,
 }: {
     db: PostgresJsDatabase;
     project: ProjectBaseRow;
-    languageCandidateSet: Set<SupportedDisplayLanguageCodes>;
-    effectiveLanguageCode: SupportedDisplayLanguageCodes;
+    languageCodes: SupportedDisplayLanguageCodes[];
     baseImageServiceUrl: string;
+    mediaOrigin?: string;
 }): Promise<string | undefined> {
     const bannerRows = await db
         .select({
@@ -1108,7 +1127,7 @@ async function fetchResolvedBannerImageUrl({
                 ),
                 inArray(
                     projectContentBannerLocalizationTable.languageCode,
-                    Array.from(languageCandidateSet),
+                    languageCodes,
                 ),
                 isNull(projectContentBannerLocalizationTable.deletedAt),
             ),
@@ -1116,9 +1135,7 @@ async function fetchResolvedBannerImageUrl({
     const rowsByLanguage = new Map(
         bannerRows.map((row) => [row.languageCode, row]),
     );
-    for (const languageCode of getDisplayLanguageFallbackChain({
-        languageCode: effectiveLanguageCode,
-    })) {
+    for (const languageCode of languageCodes) {
         const row = rowsByLanguage.get(languageCode);
         if (row !== undefined) {
             return toImageUrl({
@@ -1127,6 +1144,19 @@ async function fetchResolvedBannerImageUrl({
                 baseImageServiceUrl,
             });
         }
+    }
+
+    if (mediaOrigin !== undefined && project.bannerMediaAssetId !== null) {
+        const assets = await db
+            .select({ slugId: mediaAssetTable.slugId })
+            .from(mediaAssetTable)
+            .where(eq(mediaAssetTable.id, project.bannerMediaAssetId));
+        const asset = assets.at(0);
+        if (asset)
+            return managedMediaUrl({
+                origin: mediaOrigin,
+                assetSlugId: asset.slugId,
+            });
     }
 
     return toImageUrl({
@@ -1195,6 +1225,7 @@ function getProjectPageConversationWhereClause({
     return and(
         eq(conversationTable.projectId, projectId),
         eq(conversationTable.isImporting, false),
+        isNull(conversationTable.deletedAt),
         isNotNull(conversationTable.currentContentId),
     );
 }
@@ -1215,7 +1246,24 @@ async function fetchProjectActivityRows({
     if (limit <= 0) {
         return [];
     }
-    const rows = await db
+    return await selectProjectActivityRows(db)
+        .where(
+            and(
+                getProjectPageConversationWhereClause({ projectId }),
+                getActivityCursorWhereClause({ activityCursor }),
+                polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
+            ),
+        )
+        .orderBy(
+            desc(effectiveConversationIndexing()),
+            desc(conversationTable.createdAt),
+            desc(conversationTable.id),
+        )
+        .limit(limit);
+}
+
+function selectProjectActivityRows(db: PostgresJsDatabase) {
+    return db
         .select({
             conversationId: conversationTable.id,
             conversationContentId: conversationContentTable.id,
@@ -1227,6 +1275,7 @@ async function fetchProjectActivityRows({
             isEdited: conversationTable.isEdited,
             conversationType: conversationTable.conversationType,
             prioritizationType: conversationTable.prioritizationType,
+            comparisonMethod: rankingConversationConfigTable.rankingMode,
             title: conversationContentTable.title,
             bodyPlainText: conversationContentTable.bodyPlainText,
             sourceLanguageCode: conversationContentTable.sourceLanguageCode,
@@ -1245,38 +1294,13 @@ async function fetchProjectActivityRows({
             conversationContentTable,
             eq(conversationContentTable.id, conversationTable.currentContentId),
         )
-        .where(
-            and(
-                getProjectPageConversationWhereClause({ projectId }),
-                getActivityCursorWhereClause({ activityCursor }),
-                polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
+        .leftJoin(
+            rankingConversationConfigTable,
+            eq(
+                rankingConversationConfigTable.id,
+                conversationTable.rankingConfigId,
             ),
-        )
-        .orderBy(
-            desc(effectiveConversationIndexing()),
-            desc(conversationTable.createdAt),
-            desc(conversationTable.id),
-        )
-        .limit(limit);
-
-    return rows.map((row) => ({
-        conversationId: row.conversationId,
-        conversationContentId: row.conversationContentId,
-        conversationContentPublicId: row.conversationContentPublicId,
-        slugId: row.slugId,
-        isIndexed: row.isIndexed,
-        isClosed: row.isClosed,
-        createdAt: row.createdAt,
-        isEdited: row.isEdited,
-        conversationType: row.conversationType,
-        title: row.title,
-        prioritizationType: row.prioritizationType,
-        bodyPlainText: row.bodyPlainText,
-        sourceLanguageCode: row.sourceLanguageCode,
-        sourceRawLanguageCode: row.sourceRawLanguageCode,
-        dynamicTranslationEnabled: row.dynamicTranslationEnabled,
-        languageSettingsSource: row.languageSettingsSource,
-    }));
+        );
 }
 
 async function fetchConversationTargetLanguagesByConversationId({
@@ -1342,7 +1366,6 @@ async function fetchProjectActivityTranslations({
                 conversationContentTranslationTable.displayLanguageCode,
             translatedTitle:
                 conversationContentTranslationTable.translatedTitle,
-            translatedBody: conversationContentTranslationTable.translatedBody,
             translatedBodyPlainText:
                 conversationContentTranslationTable.translatedBodyPlainText,
             sourceLanguageCode:
@@ -1399,28 +1422,77 @@ async function fetchProjectActivities({
     const pageRows = rows.slice(0, activityLimit);
     const hasMore = rows.length > activityLimit;
 
-    const conversationIds = pageRows.map((row) => row.conversationId);
-    const [
-        targetLanguagesByConversationId,
-        countsByConversationId,
-        translationsByContentId,
-    ] = await Promise.all([
-        fetchConversationTargetLanguagesByConversationId({
+    const [presentations, countsByConversationId] = await Promise.all([
+        localizeProjectActivityRows({
             db,
-            conversationIds,
+            pageRows,
+            displayLanguage,
+            projectTranslationPolicy,
         }),
         fetchConversationDisplayCountsByConversationId({
             db,
-            conversationIds,
-        }),
-        fetchProjectActivityTranslations({
-            db,
-            contentIds: pageRows.map((row) => row.conversationContentId),
-            displayLanguage,
+            conversationIds: pageRows.map((row) => row.conversationId),
         }),
     ]);
-    const activities: ProjectPageActivity[] = pageRows.map((row) => {
-        const counts = countsByConversationId.get(row.conversationId);
+    const lastRow = pageRows.at(-1);
+    return {
+        activities: presentations.map((presentation) =>
+            toProjectPageActivity({
+                ...presentation,
+                displayLanguage,
+                counts: countsByConversationId.get(
+                    presentation.row.conversationId,
+                ),
+            }),
+        ),
+        nextActivityCursor:
+            hasMore && lastRow !== undefined
+                ? rowToActivityCursor({ row: lastRow })
+                : undefined,
+    };
+}
+
+async function localizeProjectActivityRows({
+    db,
+    pageRows,
+    displayLanguage,
+    projectTranslationPolicy,
+}: {
+    db: PostgresJsDatabase;
+    pageRows: ProjectActivityRow[];
+    displayLanguage: SupportedDisplayLanguageCodes;
+    projectTranslationPolicy: TranslationTargetLanguagePolicy;
+}) {
+    const projectAllowsTranslation = isTranslationAllowedForTarget({
+        policy: projectTranslationPolicy,
+        targetLanguageCode: displayLanguage,
+    });
+    const translationCandidates = pageRows.filter((row) =>
+        row.languageSettingsSource === "project_inherited"
+            ? projectAllowsTranslation
+            : row.dynamicTranslationEnabled,
+    );
+    const [targetLanguagesByConversationId, translationsByContentId] =
+        await Promise.all([
+            fetchConversationTargetLanguagesByConversationId({
+                db,
+                conversationIds: translationCandidates
+                    .filter(
+                        (row) =>
+                            row.languageSettingsSource ===
+                            "conversation_override",
+                    )
+                    .map((row) => row.conversationId),
+            }),
+            fetchProjectActivityTranslations({
+                db,
+                contentIds: translationCandidates.map(
+                    (row) => row.conversationContentId,
+                ),
+                displayLanguage,
+            }),
+        ]);
+    return pageRows.map((row) => {
         const translation = translationsByContentId.get(
             row.conversationContentId,
         );
@@ -1452,21 +1524,119 @@ async function fetchProjectActivities({
                           ),
                       },
                   });
-        return toProjectPageActivity({
-            row,
-            translation: freshTranslation,
-            translationPolicy,
-            displayLanguage,
-            counts,
-        });
+        return { row, translation: freshTranslation, translationPolicy };
     });
-    const lastRow = pageRows.at(-1);
+}
+
+// The caller has authorized the project's current content in this transaction.
+export async function readProjectPracticeTitle({
+    db,
+    projectId,
+    displayLanguage,
+}: {
+    db: PostgresJsDatabase;
+    projectId: number;
+    displayLanguage: SupportedDisplayLanguageCodes;
+}) {
+    const project = await fetchProjectBase({
+        db,
+        predicate: eq(projectTable.id, projectId),
+    });
+    const { title } = await readManagedProjectPresentation({
+        db,
+        project,
+        displayLanguage,
+        conversationSlugIds: [],
+    });
+    return title;
+}
+
+// Internal projection for callers that already authorized this project.
+export async function readManagedProjectPresentation({
+    db,
+    project,
+    conversationSlugIds,
+    displayLanguage,
+}: {
+    db: PostgresJsDatabase;
+    project: Pick<
+        ProjectBaseRow,
+        | "projectId"
+        | "projectTitle"
+        | "sourceLanguageCode"
+        | "sourceRawLanguageCode"
+        | "dynamicTranslationEnabled"
+    > & { projectContentId: number | null };
+    conversationSlugIds: string[];
+    displayLanguage: SupportedDisplayLanguageCodes;
+}) {
+    const { projectId, projectContentId } = project;
+    const [translations, additionalLanguageCodes, rows] = await Promise.all([
+        fetchProjectContentTranslationsByContentId({
+            db,
+            projectContentIds:
+                projectContentId === null ? [] : [projectContentId],
+            displayLanguage,
+        }),
+        fetchProjectTargetLanguages({ db, projectId }),
+        conversationSlugIds.length === 0
+            ? []
+            : selectProjectActivityRows(db).where(
+                  and(
+                      getProjectPageConversationWhereClause({ projectId }),
+                      inArray(conversationTable.slugId, conversationSlugIds),
+                  ),
+              ),
+    ]);
+    const selection = selectProjectContentTranslation({
+        project,
+        translationRows:
+            projectContentId === null
+                ? []
+                : (translations.get(projectContentId) ?? []),
+        effectiveLanguageCode: displayLanguage,
+        additionalLanguageCodes,
+    });
+    const presentations = await localizeProjectActivityRows({
+        db,
+        pageRows: rows,
+        displayLanguage,
+        projectTranslationPolicy: getProjectContentTranslationPolicy({
+            project,
+            additionalLanguageCodes,
+        }),
+    });
     return {
-        activities,
-        nextActivityCursor:
-            hasMore && lastRow !== undefined
-                ? rowToActivityCursor({ row: lastRow })
-                : undefined,
+        title: selection.row?.title ?? project.projectTitle,
+        conversations: new Map(
+            presentations.map((presentation) => {
+                const { row } = presentation;
+                const display = toProjectActivityDisplayContent({
+                    ...presentation,
+                    displayLanguage,
+                    mode: undefined,
+                    canRequestAlternate: false,
+                });
+                return [
+                    row.slugId,
+                    {
+                        conversationSlugId: row.slugId,
+                        title:
+                            display.status === "available"
+                                ? display.content.title
+                                : row.title,
+                        conversationType: row.conversationType,
+                        prioritizationMethod:
+                            row.prioritizationType === "qv"
+                                ? "qv"
+                                : (row.comparisonMethod ?? undefined),
+                        status: row.isClosed ? "closed" : "open",
+                    } satisfies z.infer<
+                        typeof Dto.getProjectManagementOverviewResponse
+                    >["conversations"][number],
+                ];
+            }),
+        ),
     };
 }
 
@@ -1563,21 +1733,40 @@ export async function fetchProjectAttributions({
     effectiveLanguageCode,
     defaultLanguageCode,
     baseImageServiceUrl,
+    publicIdentityOrigin,
 }: {
     db: PostgresJsDatabase;
     projectId: number;
     effectiveLanguageCode: SupportedDisplayLanguageCodes;
     defaultLanguageCode: SupportedDisplayLanguageCodes;
     baseImageServiceUrl: string;
-}): Promise<ProjectPageAttribution[]> {
+    publicIdentityOrigin?: string;
+}): Promise<
+    (ProjectPageAttribution & {
+        organizationHandle?: string;
+        organizationSlugId?: string;
+    })[]
+> {
     const languageCandidates = Array.from(
         getLanguageCandidateSet({ effectiveLanguageCode, defaultLanguageCode }),
     );
-    const rows = await db
+    const identity =
+        publicIdentityOrigin === undefined
+            ? undefined
+            : publicOrganizationIdentities({
+                  db,
+                  displayLanguage: effectiveLanguageCode,
+              });
+    const credits = db
         .select({
             role: projectOrganizationAttributionTable.role,
             sortOrder: projectOrganizationAttributionTable.sortOrder,
             organizationId: organizationTable.id,
+            organizationHandle: identity?.organizationHandle ?? sql<null>`null`,
+            organizationSlugId: identity?.organizationSlugId ?? sql<null>`null`,
+            logoSlugId: identity?.logoSlugId ?? sql<null>`null`,
+            publicLogoPath: identity?.imagePath ?? sql<null>`null`,
+            publicLogoIsFullPath: identity?.isFullImagePath ?? sql<null>`null`,
             organizationDefaultLanguageCode:
                 organizationTable.defaultLanguageCode,
             organizationDisplayName: organizationTable.displayName,
@@ -1604,6 +1793,7 @@ export async function fetchProjectAttributions({
             externalDescription: projectExternalOrganizationTable.description,
             externalWebsiteUrl: projectExternalOrganizationTable.websiteUrl,
             externalImagePath: projectExternalOrganizationTable.imagePath,
+            externalLogoSlugId: mediaAssetTable.slugId,
             externalIsFullImagePath:
                 projectExternalOrganizationTable.isFullImagePath,
             externalLocalizationLanguageCode:
@@ -1648,6 +1838,13 @@ export async function fetchProjectAttributions({
             ),
         )
         .leftJoin(
+            mediaAssetTable,
+            eq(
+                mediaAssetTable.id,
+                projectExternalOrganizationTable.logoMediaAssetId,
+            ),
+        )
+        .leftJoin(
             projectExternalOrganizationLocalizationTable,
             and(
                 eq(
@@ -1660,11 +1857,22 @@ export async function fetchProjectAttributions({
                 ),
                 isNull(projectExternalOrganizationLocalizationTable.deletedAt),
             ),
-        )
+        );
+    const rows = await (
+        identity
+            ? credits.leftJoin(identity, eq(identity.id, organizationTable.id))
+            : credits
+    )
         .where(
             and(
                 eq(projectOrganizationAttributionTable.projectId, projectId),
                 isNull(projectOrganizationAttributionTable.deletedAt),
+                publicIdentityOrigin === undefined
+                    ? undefined
+                    : and(
+                          isNull(organizationTable.deletedAt),
+                          isNull(projectExternalOrganizationTable.deletedAt),
+                      ),
             ),
         )
         .orderBy(
@@ -1682,7 +1890,10 @@ export async function fetchProjectAttributions({
         grouped.set(key, [...(grouped.get(key) ?? []), row]);
     }
 
-    const attributions: ProjectPageAttribution[] = [];
+    const attributions: (ProjectPageAttribution & {
+        organizationHandle?: string;
+        organizationSlugId?: string;
+    })[] = [];
     for (const groupRows of grouped.values()) {
         const row = groupRows[0];
         const defaultRow: OrganizationLocalizationRow =
@@ -1761,18 +1972,51 @@ export async function fetchProjectAttributions({
             additionalRows,
             effectiveLanguageCode,
         });
+        let imageUrl = toImageUrl({ ...resolved, baseImageServiceUrl });
+        let description = optionalText(resolved.description);
+        if (
+            publicIdentityOrigin !== undefined &&
+            row.organizationHandle !== null
+        ) {
+            imageUrl = resolveOrganizationLogoUrl({
+                mediaOrigin: publicIdentityOrigin,
+                logoSlugId: row.logoSlugId,
+                imagePath: row.publicLogoPath,
+                isFullImagePath: row.publicLogoIsFullPath ?? false,
+                baseImageServiceUrl,
+            });
+        } else if (
+            publicIdentityOrigin !== undefined &&
+            row.externalOrganizationId !== null
+        ) {
+            // Svelte authors a translated name only. Retain any older
+            // translated description or logo, falling back to the original.
+            description ??= optionalText(defaultRow.description);
+            const image = resolved.imagePath ? resolved : defaultRow;
+            const hasLocalizedLogo =
+                resolved.languageCode !== defaultRow.languageCode &&
+                !!resolved.imagePath;
+            imageUrl = resolveOrganizationLogoUrl({
+                ...image,
+                baseImageServiceUrl,
+                mediaOrigin: publicIdentityOrigin,
+                logoSlugId: hasLocalizedLogo ? null : row.externalLogoSlugId,
+            });
+        }
         attributions.push({
+            ...(row.organizationHandle === null
+                ? {}
+                : {
+                      organizationHandle: row.organizationHandle,
+                      organizationSlugId: row.organizationSlugId ?? undefined,
+                  }),
             role: row.role,
             displayName: resolved.displayName,
-            description: optionalText(resolved.description),
+            description,
             websiteUrl: optionalHttpsUrl(resolved.websiteUrl),
             initials: getInitials(resolved.displayName),
             accentColor: getAttributionAccentColor({ role: row.role }),
-            imageUrl: toImageUrl({
-                imagePath: resolved.imagePath,
-                isFullImagePath: resolved.isFullImagePath,
-                baseImageServiceUrl,
-            }),
+            imageUrl,
         });
     }
     return attributions;
@@ -1999,6 +2243,7 @@ async function buildProjectShellPayload({
     db,
     polisAndBwsOnly,
     baseImageServiceUrl,
+    mediaOrigin,
     project,
     additionalLanguageCodes,
     currentDisplayLanguage,
@@ -2019,10 +2264,6 @@ async function buildProjectShellPayload({
         defaultContentLanguage: defaultLanguageCode,
         configuredContentLanguages: additionalLanguageCodes,
     });
-    const languageCandidateSet = getLanguageCandidateSet({
-        effectiveLanguageCode: preferredContentLanguage,
-        defaultLanguageCode,
-    });
     const [
         content,
         bannerImageUrl,
@@ -2040,9 +2281,11 @@ async function buildProjectShellPayload({
         fetchResolvedBannerImageUrl({
             db,
             project,
-            languageCandidateSet,
-            effectiveLanguageCode: preferredContentLanguage,
+            languageCodes: getDisplayLanguageFallbackChain({
+                languageCode: preferredContentLanguage,
+            }),
             baseImageServiceUrl,
+            mediaOrigin,
         }),
         fetchProjectAggregateCounts({
             db,
@@ -2100,9 +2343,10 @@ async function buildProjectShellPayload({
     };
 }
 
-async function buildProjectPagePayload({
+export async function fetchProjectPage({
     db,
     baseImageServiceUrl,
+    mediaOrigin,
     request,
     currentDisplayLanguage,
     requesterUserId,
@@ -2124,6 +2368,7 @@ async function buildProjectPagePayload({
             db,
             polisAndBwsOnly: request.polisAndBwsOnly,
             baseImageServiceUrl,
+            mediaOrigin,
             project,
             additionalLanguageCodes,
             currentDisplayLanguage,
@@ -2148,26 +2393,6 @@ async function buildProjectPagePayload({
         activities: activityPage.activities,
         nextActivityCursor: activityPage.nextActivityCursor,
     };
-}
-
-export async function fetchProjectPage({
-    db,
-    baseImageServiceUrl,
-    request,
-    currentDisplayLanguage,
-    requesterUserId,
-}: ProjectPageServiceParams & {
-    request: FetchProjectPageRequest;
-    currentDisplayLanguage: SupportedDisplayLanguageCodes;
-    requesterUserId: string | undefined;
-}): Promise<FetchProjectPageResponse> {
-    return await buildProjectPagePayload({
-        db,
-        baseImageServiceUrl,
-        request,
-        currentDisplayLanguage,
-        requesterUserId,
-    });
 }
 
 export async function fetchProjectPageActivities({
@@ -2201,9 +2426,526 @@ export async function fetchProjectPageActivities({
     });
 }
 
+async function readParticipantProjectAddress({
+    db,
+    projectAddress,
+}: {
+    db: PostgresJsDatabase;
+    projectAddress: string;
+}) {
+    const link = await resolveProjectLink({ db, reference: projectAddress });
+    if (link === undefined) throw httpErrors.notFound("Project not found");
+    const project = await fetchProjectBase({
+        db,
+        predicate: eq(projectTable.id, link.projectId),
+    });
+    const additionalLanguageCodes = await fetchProjectTargetLanguages({
+        db,
+        projectId: project.projectId,
+    });
+    return {
+        project,
+        additionalLanguageCodes,
+        projectTranslationPolicy: getProjectContentTranslationPolicy({
+            project,
+            additionalLanguageCodes,
+        }),
+    };
+}
+
+const participantProjectPageSize = 12;
+
+async function readParticipantProjectConversations({
+    db,
+    projectId,
+    cursor,
+    search,
+    displayLanguage,
+    projectTranslationPolicy,
+    spokenLanguages,
+}: {
+    db: PostgresJsDatabase;
+    projectId: number;
+    cursor?: ParticipantProjectCursor;
+    search?: string;
+    displayLanguage: SupportedDisplayLanguageCodes;
+    projectTranslationPolicy: TranslationTargetLanguagePolicy;
+    spokenLanguages: SupportedSpokenLanguageCodes[];
+}): Promise<FetchParticipantProjectConversationsResponse> {
+    const normalize = (text: string) =>
+        text.normalize().toLocaleLowerCase(displayLanguage);
+    const needle = normalize(search ?? "");
+    const containsNeedle = (text: string | null | undefined) =>
+        typeof text === "string" && normalize(text).includes(needle);
+    const revision = await readPublishedOrderRevision({ db, projectId });
+    if (cursor && cursor.revision !== revision)
+        throw httpErrors.conflict("Project activity order changed");
+    const matches: {
+        row: ProjectActivityRow;
+        title: string;
+        bodyPlainText: string;
+        translation?: ParticipantProjectConversationCard["translation"];
+        position: number;
+    }[] = [];
+    let batchSize = needle ? 50 : participantProjectPageSize + 1;
+    let afterPosition = cursor?.position;
+    // Test the actual displayed text so policy-disabled or stale translations
+    // cannot match a search for content that the visitor would never see.
+    while (matches.length <= participantProjectPageSize) {
+        const previousMatchCount = matches.length;
+        const order = projectConversationPositionTable;
+        const batch = await db
+            .select({
+                conversationId: order.conversationId,
+                position: order.position,
+            })
+            .from(order)
+            .where(
+                and(
+                    eq(order.projectId, projectId),
+                    isNotNull(order.position),
+                    afterPosition === undefined
+                        ? undefined
+                        : gt(order.position, afterPosition),
+                ),
+            )
+            .orderBy(asc(order.position))
+            .limit(batchSize);
+        if (batch.length === 0) break;
+        const pageRows = await selectProjectActivityRows(db).where(
+            and(
+                getProjectPageConversationWhereClause({ projectId }),
+                inArray(
+                    conversationTable.id,
+                    batch.map(({ conversationId }) => conversationId),
+                ),
+            ),
+        );
+        const presentations = await localizeProjectActivityRows({
+            db,
+            pageRows,
+            displayLanguage,
+            projectTranslationPolicy,
+        });
+        const byId = new Map(
+            presentations.map((item) => [item.row.conversationId, item]),
+        );
+        for (const { conversationId, position } of batch) {
+            const presentation = byId.get(conversationId);
+            if (!presentation || position === null)
+                throw new Error("Missing published activity in project order");
+            const { row, translation: candidate } = presentation;
+            // Avoid building display metadata when neither variant can match.
+            if (
+                needle &&
+                ![
+                    row.title,
+                    row.bodyPlainText,
+                    candidate?.translatedTitle,
+                    candidate?.translatedBodyPlainText,
+                ].some(containsNeedle)
+            ) {
+                continue;
+            }
+            const display = toProjectActivityDisplayContent({
+                ...presentation,
+                spokenLanguages,
+                displayLanguage,
+                mode: undefined,
+                canRequestAlternate: false,
+            });
+            const { title, bodyPlainText } =
+                display.status === "available"
+                    ? display.content
+                    : {
+                          title: row.title,
+                          bodyPlainText: row.bodyPlainText ?? "",
+                      };
+            if (
+                !needle ||
+                containsNeedle(title) ||
+                containsNeedle(bodyPlainText)
+            ) {
+                const alternate =
+                    display.translationControl?.status === "completed"
+                        ? toProjectActivityDisplayContent({
+                              ...presentation,
+                              displayLanguage,
+                              mode: display.translationControl.alternateMode,
+                              canRequestAlternate: false,
+                          })
+                        : undefined;
+                const translation =
+                    row.isIndexed || alternate?.status === "available"
+                        ? readingTranslationControl({
+                              display,
+                              sourceVersion: row.conversationContentPublicId,
+                              alternate:
+                                  alternate?.status === "available"
+                                      ? alternate.content
+                                      : undefined,
+                          })
+                        : undefined;
+                matches.push({
+                    row,
+                    title,
+                    bodyPlainText,
+                    position,
+                    translation,
+                });
+                if (matches.length > participantProjectPageSize) break;
+            }
+        }
+        if (batch.length < batchSize) break;
+        afterPosition = batch.at(-1)?.position ?? undefined;
+        // Only widen the scan after a full batch without a match.
+        if (matches.length === previousMatchCount) batchSize = 250;
+    }
+
+    const page = matches.slice(0, participantProjectPageSize);
+    const pendingContentIds = page.flatMap(({ row, translation }) =>
+        row.isIndexed && translation?.status === "not_requested"
+            ? [row.conversationContentId]
+            : [],
+    );
+    const [counts, workRows] = await Promise.all([
+        fetchConversationDisplayCountsByConversationId({
+            db,
+            conversationIds: page
+                .filter(
+                    ({ row }) =>
+                        row.isIndexed && row.conversationType === "polis",
+                )
+                .map(({ row }) => row.conversationId),
+        }),
+        pendingContentIds.length === 0
+            ? []
+            : db
+                  .select({
+                      contentId:
+                          contentTranslationWorkTable.conversationContentId,
+                      status: contentTranslationWorkTable.status,
+                  })
+                  .from(contentTranslationWorkTable)
+                  .where(
+                      and(
+                          eq(
+                              contentTranslationWorkTable.sourceKind,
+                              "conversation",
+                          ),
+                          eq(
+                              contentTranslationWorkTable.displayLanguageCode,
+                              displayLanguage,
+                          ),
+                          inArray(
+                              contentTranslationWorkTable.conversationContentId,
+                              pendingContentIds,
+                          ),
+                      ),
+                  ),
+    ]);
+    const workByContentId = new Map(
+        workRows.map(({ contentId, status }) => [contentId, status]),
+    );
+    const conversations = page.map(
+        ({
+            row,
+            title,
+            bodyPlainText,
+            translation,
+        }): ParticipantProjectConversationCard => {
+            const count = counts.get(row.conversationId);
+            const workStatus = workByContentId.get(row.conversationContentId);
+            const method =
+                row.conversationType !== "prioritizing"
+                    ? row.conversationType
+                    : row.prioritizationType === "qv"
+                      ? "qv"
+                      : row.comparisonMethod;
+            if (!method)
+                throw httpErrors.internalServerError(
+                    "Missing comparison method",
+                );
+            const card = {
+                title,
+                bodyPlainText,
+                translation:
+                    translation && workStatus && workStatus !== "completed"
+                        ? { ...translation, status: workStatus }
+                        : translation,
+                method,
+                isClosed: row.isClosed,
+                createdAt: row.createdAt.toISOString(),
+                contentVersion: row.conversationContentPublicId,
+            } satisfies Omit<ParticipantProjectConversationCard, "isIndexed">;
+            return row.isIndexed
+                ? {
+                      ...card,
+                      isIndexed: true,
+                      conversationSlugId: row.slugId,
+                      stats: count && {
+                          opinionCount: count.opinionCount,
+                          participantCount: count.participantCount,
+                      },
+                  }
+                : { ...card, isIndexed: false };
+        },
+    );
+    const lastMatch = page.at(-1);
+    return {
+        conversations,
+        nextCursor:
+            matches.length > page.length && lastMatch
+                ? { revision, position: lastMatch.position }
+                : undefined,
+    };
+}
+
+// Used after the caller has authorized the project in this transaction.
+export async function readProjectPracticePresentation({
+    db,
+    projectId,
+    displayLanguage,
+    baseImageServiceUrl,
+}: {
+    db: PostgresJsDatabase;
+    projectId: number;
+    displayLanguage: SupportedDisplayLanguageCodes;
+    baseImageServiceUrl: string;
+}) {
+    const project = await fetchProjectBase({
+        db,
+        predicate: eq(projectTable.id, projectId),
+    });
+    const additionalLanguageCodes = await fetchProjectTargetLanguages({
+        db,
+        projectId,
+    });
+    const defaultLanguageCode = getProjectDefaultDisplayLanguage({
+        sourceLanguageCode: project.sourceLanguageCode,
+    });
+    const { preferredContentLanguage } = resolvePreferredContentLanguage({
+        displayLanguage,
+        defaultContentLanguage: defaultLanguageCode,
+        configuredContentLanguages: additionalLanguageCodes,
+    });
+    const [content, bannerImageUrl, attributions] = await Promise.all([
+        fetchResolvedProjectContent({
+            db,
+            project,
+            additionalLanguageCodes,
+            effectiveLanguageCode: displayLanguage,
+        }),
+        fetchResolvedBannerImageUrl({
+            db,
+            project,
+            baseImageServiceUrl,
+            languageCodes: getDisplayLanguageFallbackChain({
+                languageCode: preferredContentLanguage,
+            }),
+        }),
+        fetchProjectAttributions({
+            db,
+            projectId,
+            baseImageServiceUrl,
+            effectiveLanguageCode: preferredContentLanguage,
+            defaultLanguageCode,
+        }),
+    ]);
+    const display = toProjectDisplayContent({
+        content: content.localizedContent,
+        translationAllowed: true,
+        displayLanguage,
+        spokenLanguages: [],
+    });
+    return {
+        title:
+            display.status === "available"
+                ? display.content.title
+                : project.projectTitle,
+        bannerImageUrl,
+        attributions: attributions.map(
+            ({ displayName, initials, imageUrl, role }) => ({
+                displayName,
+                initials,
+                imageUrl,
+                role,
+            }),
+        ),
+    };
+}
+
+export async function fetchParticipantProject({
+    db,
+    baseImageServiceUrl,
+    mediaOrigin,
+    request,
+    currentDisplayLanguage,
+    readerId,
+}: ProjectPageServiceParams & {
+    mediaOrigin: string;
+    request: FetchParticipantProjectRequest;
+    currentDisplayLanguage: SupportedDisplayLanguageCodes;
+    readerId?: string;
+}): Promise<FetchParticipantProjectResponse> {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const spokenLanguages = readerId
+                ? await readSpokenLanguages({ db: tx, userId: readerId })
+                : [];
+            const {
+                project,
+                additionalLanguageCodes,
+                projectTranslationPolicy,
+            } = await readParticipantProjectAddress({
+                db: tx,
+                projectAddress: request.projectAddress,
+            });
+            const defaultLanguageCode = getProjectDefaultDisplayLanguage({
+                sourceLanguageCode: project.sourceLanguageCode,
+            });
+            const [
+                content,
+                bannerImageUrl,
+                attributions,
+                conversationCount,
+                page,
+            ] = await Promise.all([
+                fetchResolvedProjectContent({
+                    db: tx,
+                    project,
+                    additionalLanguageCodes,
+                    effectiveLanguageCode: currentDisplayLanguage,
+                }),
+                fetchResolvedBannerImageUrl({
+                    db: tx,
+                    project,
+                    baseImageServiceUrl,
+                    mediaOrigin,
+                    // Legacy artwork is independent of the project's text translation targets.
+                    languageCodes: [currentDisplayLanguage],
+                }),
+                fetchProjectAttributions({
+                    db: tx,
+                    publicIdentityOrigin: mediaOrigin,
+                    projectId: project.projectId,
+                    baseImageServiceUrl,
+                    effectiveLanguageCode: currentDisplayLanguage,
+                    defaultLanguageCode,
+                }),
+                tx.$count(
+                    conversationTable,
+                    getProjectPageConversationWhereClause({
+                        projectId: project.projectId,
+                    }),
+                ),
+                readParticipantProjectConversations({
+                    db: tx,
+                    projectId: project.projectId,
+                    displayLanguage: currentDisplayLanguage,
+                    spokenLanguages,
+                    projectTranslationPolicy,
+                }),
+            ]);
+            const display = toProjectDisplayContent({
+                content: content.localizedContent,
+                translationAllowed: true,
+                displayLanguage: currentDisplayLanguage,
+                spokenLanguages,
+            });
+            const alternate =
+                display.translationControl &&
+                content.localizedContent.kind === "translatable"
+                    ? content.localizedContent.variants[
+                          display.translationControl.alternateMode
+                      ]
+                    : undefined;
+            return {
+                project: {
+                    sourceVersion: project.projectContentPublicId,
+                    translation: readingTranslationControl({
+                        display,
+                        alternate,
+                        sourceVersion: projectTranslationRevision({
+                            publicId: project.projectContentPublicId,
+                            title: project.projectTitle,
+                            subtitle: project.subtitle,
+                            body: project.bodyHtml,
+                        }),
+                    }),
+                    ...(display.status === "available"
+                        ? display.content
+                        : projectOriginalContent(project)),
+                    bannerImageUrl,
+                    attributions: attributions.map(
+                        ({
+                            displayName,
+                            description,
+                            websiteUrl,
+                            initials,
+                            imageUrl,
+                            role,
+                            organizationHandle,
+                            organizationSlugId,
+                        }) => ({
+                            displayName,
+                            description,
+                            websiteUrl,
+                            organizationHandle,
+                            organizationSlugId,
+                            initials,
+                            imageUrl,
+                            role,
+                        }),
+                    ),
+                    conversationCount,
+                },
+                ...page,
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+}
+
+export async function fetchParticipantProjectConversations({
+    db,
+    request,
+    currentDisplayLanguage,
+    readerId,
+}: {
+    db: PostgresJsDatabase;
+    request: FetchParticipantProjectConversationsRequest;
+    currentDisplayLanguage: SupportedDisplayLanguageCodes;
+    readerId?: string;
+}): Promise<FetchParticipantProjectConversationsResponse> {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const spokenLanguages = readerId
+                ? await readSpokenLanguages({ db: tx, userId: readerId })
+                : [];
+            const { project, projectTranslationPolicy } =
+                await readParticipantProjectAddress({
+                    db: tx,
+                    projectAddress: request.projectAddress,
+                });
+            return await readParticipantProjectConversations({
+                db: tx,
+                projectId: project.projectId,
+                search: request.search,
+                cursor: request.cursor,
+                displayLanguage: currentDisplayLanguage,
+                spokenLanguages,
+                projectTranslationPolicy,
+            });
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+}
+
 export async function fetchProjectConversationPage({
     db,
     baseImageServiceUrl,
+    mediaOrigin,
     request,
     currentDisplayLanguage,
     requesterUserId,
@@ -2232,6 +2974,7 @@ export async function fetchProjectConversationPage({
         db,
         polisAndBwsOnly: request.polisAndBwsOnly,
         baseImageServiceUrl,
+        mediaOrigin,
         project,
         additionalLanguageCodes,
         currentDisplayLanguage,

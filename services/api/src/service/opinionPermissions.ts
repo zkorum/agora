@@ -183,6 +183,8 @@ export async function getOpinionManagementCapabilities({
                 : opinion.editing,
             canDelete: opinion.canDelete,
             canModerate:
+                opinion.authorId !== userId &&
+                !opinion.isSeed &&
                 projectCapabilities
                     .get(opinion.projectId)
                     ?.has("conversation_moderate") === true,

@@ -1011,7 +1011,6 @@ describe("survey withdrawal cache", () => {
         surveyConfigId: completedForm.surveyConfigId,
         currentRevision: completedForm.currentRevision,
       },
-      skipEmailUpdateConsent: false,
       isCurrent: expect.any(Function),
     });
     expect(

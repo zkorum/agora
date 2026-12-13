@@ -8,16 +8,24 @@
   let {
     variant,
     label,
+    "aria-describedby": describedBy,
     onedit,
     titleRegionAttachment,
     children,
   }: {
-    variant: "title" | "description" | "add";
+    variant: "title" | "description" | "summary" | "add";
     label: string;
+    "aria-describedby"?: string;
     onedit?: (event: MouseEvent) => void;
     titleRegionAttachment?: Attachment<HTMLDivElement>;
     children: Snippet;
   } = $props();
+
+  function edit(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    // Give the dialog a return target even when a pointer click doesn't focus the button.
+    event.currentTarget.focus({ preventScroll: true });
+    onedit?.(event);
+  }
 </script>
 
 <div
@@ -66,8 +74,9 @@
           : "absolute inset-0 flex items-start justify-end p-2",
       ]}
       aria-label={label}
+      aria-describedby={describedBy}
       aria-haspopup="dialog"
-      onclick={onedit}
+      onclick={edit}
     >
       {#if variant === "add"}<Icon name="plus" size={16} />{label}
       {:else}<span class="icon-[lucide--pencil] size-4" aria-hidden="true"

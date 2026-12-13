@@ -73,7 +73,6 @@ function privateState(): Record<string, unknown> {
       returnHistoryPosition: 4,
       routeContext: { kind: "project", projectSlug: "private-project" },
       isResumeMode: true,
-      emailUpdateConsentSkipped: false,
     },
     pageLayout: {
       config: {

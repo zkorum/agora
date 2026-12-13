@@ -826,6 +826,7 @@ describe("edit conversation statement step", () => {
           target: { kind: "no_project" },
         },
         languageSettingsSource: "conversation_override",
+        editIntent: { languages: true },
         multilingualSetting: {
           dynamicTranslationEnabled: false,
           additionalLanguageCodes: hasTranslationAccess ? ["en"] : [],
@@ -971,6 +972,56 @@ describe("edit conversation statement step", () => {
     expect(
       mocks.save.mock.calls.at(0)?.at(0)?.conversationBody
     ).toBeUndefined();
+    expect(mocks.save.mock.calls.at(0)?.at(0)?.editIntent).toEqual({
+      isIndexed: false,
+      title: false,
+      body: false,
+      participationMode: false,
+      languages: false,
+    });
+  });
+
+  it("makes a deliberate change to inherited participation an explicit override", async () => {
+    const { store } = await mountFlow({ detailsChanged: false, newSeeds: [] });
+    const session = store.session;
+    if (session === undefined) throw new Error("Missing edit fixture");
+    session.original.participationModeSettingsSource = "project_inherited";
+    session.form.participationMode = "guest";
+    await nextTick();
+    mocks.save.mockResolvedValueOnce({ success: false, reason: "not_author" });
+    clickButton("Save");
+    await vi.waitUntil(() => mocks.save.mock.calls.length === 1);
+    expect(mocks.save.mock.calls.at(0)?.at(0)).toMatchObject({
+      participationMode: "guest",
+      participationModeSettingsSource: "conversation_override",
+      editIntent: {
+        title: false,
+        body: false,
+        participationMode: true,
+        languages: false,
+      },
+    });
+  });
+
+  it("keeps hidden inheritance on No project when only the title changes", async () => {
+    const { store } = await mountFlow({ newSeeds: [] });
+    const session = store.session;
+    if (session === undefined) throw new Error("Missing edit fixture");
+    session.original.languageSettingsSource = "project_inherited";
+    session.original.projectLanguageProject = undefined;
+    session.original.participationModeSettingsSource = "project_inherited";
+    session.original.projectTarget = { kind: "no_project" };
+    session.projectTarget = session.original.projectTarget;
+    mocks.save.mockResolvedValueOnce({ success: false, reason: "not_author" });
+    clickButton("Save");
+    await vi.waitUntil(() => mocks.save.mock.calls.length === 1);
+    expect(mocks.save.mock.calls.at(0)?.at(0)?.editIntent).toEqual({
+      isIndexed: false,
+      title: true,
+      body: false,
+      participationMode: false,
+      languages: false,
+    });
   });
 
   it("does not rewrite meaningful whitespace in conversation content", async () => {

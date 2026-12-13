@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import {
     comparisonAnalysisCloseTable,
@@ -48,7 +49,6 @@ import { z } from "zod";
 import {
     zodComparisonAnswer,
     type ComparisonAnswer,
-    type RankingItemLifecycleStatus,
     type RankingMode,
 } from "@/shared/types/zod.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
@@ -60,12 +60,21 @@ import {
     type RankingItemDisplayPreferences,
 } from "./rankingItemDisplay.js";
 import {
+    currentPrioritizationItemsQuery,
+    displayCurrentPrioritizationItems,
+    type PrioritizationItemLifecycleFilter,
+} from "./currentPrioritizationItems.js";
+import {
     getPrimaryDatabase,
     getReplicaDatabase,
     type ReplicaDatabase,
 } from "@/shared-backend/db.js";
 import type { RankingPerformance } from "@/utils/rankingPerformance.js";
 import { syncComparisonAnswers } from "./comparisonHistory.js";
+import {
+    applyComparisonChange,
+    comparisonCatalog,
+} from "./comparisonBallot.js";
 import { buildComparisonAppearanceCountQuery } from "./comparisonQueries.js";
 import { logApiError } from "@/logging/privacy.js";
 import { fetchCurrentConversationTypeConfig } from "./conversationTypeConfig.js";
@@ -81,6 +90,8 @@ import {
 } from "./closedAnalysisQueries.js";
 import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 import { selectedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
+import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
+import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 
 // --- Types ---
 
@@ -152,7 +163,7 @@ async function fetchComparisonItems({
 
 interface SaveComparisonResponseProps {
     db: PostgresDatabase;
-    request: ComparisonSaveRequest;
+    request: ComparisonSaveRequest | z.infer<typeof Dto.comparisonBallotChange>;
     didWrite: string;
     userAgent: string;
     now: Date;
@@ -162,6 +173,8 @@ interface SaveComparisonResponseProps {
 }
 
 interface SavedComparisonResponse {
+    revision: string;
+    answerCount: number;
     success: true;
     conversationId: number;
     items: string[];
@@ -181,13 +194,7 @@ export async function saveComparisonResponse({
 }: SaveComparisonResponseProps): Promise<
     SavedComparisonResponse | CheckConversationParticipationFailure
 > {
-    const {
-        conversationSlugId,
-        ranking,
-        comparisons,
-        comparisonMethod,
-        isComplete,
-    } = request;
+    const { conversationSlugId, comparisonMethod } = request;
     // Synchronous DB upsert — user state is immediately consistent.
     // Counter updates are published asynchronously by the scoring worker;
     // the frontend optimistically updates counts for the current user.
@@ -270,9 +277,25 @@ export async function saveComparisonResponse({
                 const previous = z
                     .array(zodComparisonAnswer)
                     .parse(response.comparisons);
-                const eligible = new Set(
-                    await fetchComparisonItems({ db: tx, conversationId }),
-                );
+                const catalog = await comparisonCatalog({
+                    tx,
+                    conversationSlugId,
+                    conversationId,
+                    userId: participation.participantId,
+                    responseId: response.id,
+                    method: comparisonMethod,
+                });
+                if (catalog.revision !== request.revision)
+                    throw httpErrors.conflict("Comparison ballot changed");
+                const { comparisons, ranking, isComplete } =
+                    "operationId" in request
+                        ? applyComparisonChange({
+                              items: catalog.items,
+                              request,
+                              previous,
+                          })
+                        : request;
+                const eligible = new Set(catalog.items);
                 for (const [index, comparison] of comparisons.entries()) {
                     const old = previous.at(index);
                     const unchanged =
@@ -304,6 +327,14 @@ export async function saveComparisonResponse({
                     .where(eq(comparisonResponseTable.id, response.id));
 
                 await syncComparisonAnswers({
+                    operation:
+                        "operationId" in request
+                            ? {
+                                  position: request.position,
+                                  operationId: request.operationId,
+                                  cancel: request.answer === null,
+                              }
+                            : undefined,
                     tx,
                     responseId: response.id,
                     comparisons,
@@ -325,6 +356,8 @@ export async function saveComparisonResponse({
                 return {
                     success: true,
                     ...routed,
+                    revision: await catalog.readRevision(),
+                    answerCount: comparisons.length,
                     conversationId,
                     comparisonMethod,
                 };
@@ -343,7 +376,7 @@ export async function saveComparisonResponse({
         const member = `${String(result.conversationId)}:${conversationSlugId}`;
         try {
             await valkey.zadd(VALKEY_QUEUE_KEYS.SCORING_DIRTY_SOLIDAGO, {
-                [member]: comparisons.length,
+                [member]: result.answerCount,
             });
         } catch (error) {
             logApiError({
@@ -375,52 +408,67 @@ export async function loadComparisonSession({
     conversationSlugId: string;
     userId: string | undefined;
 }) {
-    return await getPrimaryDatabase(db).transaction(async (tx) => {
-        const conversationRows = await tx
-            .select({
-                id: conversationTable.id,
-                contentId: conversationTable.currentContentId,
-            })
-            .from(conversationTable)
-            .where(eq(conversationTable.slugId, conversationSlugId))
-            .for("share", { of: conversationTable });
-        const conversation = conversationRows.at(0);
-        if (conversation?.contentId == null)
-            throw httpErrors.notFound("Conversation not found");
-        const typeConfig = await fetchCurrentConversationTypeConfig({
-            db: tx,
-            conversationId: conversation.id,
-        });
-        if (
-            typeConfig.conversationType !== "prioritizing" ||
-            typeConfig.prioritizationType !== "comparisons"
-        )
-            throw httpErrors.conflict(
-                "Conversation voting method changed; refresh before voting",
-            );
-        const saved =
-            userId === undefined
-                ? {
-                      ranking: null,
-                      comparisons: null,
-                      isComplete: false,
-                      perUserScores: null,
-                  }
-                : await loadComparisonResponse({
-                      db: tx,
-                      conversationId: conversation.id,
-                      userId,
-                  });
-        const routing = await computeGlobalUncertainty({
-            db: tx,
-            conversationId: conversation.id,
-        });
-        return {
-            ...saved,
-            ...routing,
-            comparisonMethod: typeConfig.comparisonMethod,
-        };
-    });
+    // History and revision must describe the same snapshot, including first votes.
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const conversationRows = await tx
+                .select({
+                    id: conversationTable.id,
+                    contentId: conversationTable.currentContentId,
+                })
+                .from(conversationTable)
+                .where(eq(conversationTable.slugId, conversationSlugId))
+                .for("share", { of: conversationTable });
+            const conversation = conversationRows.at(0);
+            if (conversation?.contentId == null)
+                throw httpErrors.notFound("Conversation not found");
+            const typeConfig = await fetchCurrentConversationTypeConfig({
+                db: tx,
+                conversationId: conversation.id,
+            });
+            if (
+                typeConfig.conversationType !== "prioritizing" ||
+                typeConfig.prioritizationType !== "comparisons"
+            )
+                throw httpErrors.conflict(
+                    "Conversation voting method changed; refresh before voting",
+                );
+            const saved =
+                userId === undefined
+                    ? {
+                          responseId: undefined,
+                          ranking: null,
+                          comparisons: null,
+                          isComplete: false,
+                          perUserScores: null,
+                      }
+                    : await loadComparisonResponse({
+                          db: tx,
+                          conversationId: conversation.id,
+                          userId,
+                      });
+            const { responseId, ...history } = saved;
+            const { revision } = await comparisonCatalog({
+                tx,
+                conversationId: conversation.id,
+                conversationSlugId,
+                responseId,
+                userId,
+                method: typeConfig.comparisonMethod,
+            });
+            const routing = await computeGlobalUncertainty({
+                db: tx,
+                conversationId: conversation.id,
+            });
+            return {
+                ...history,
+                revision,
+                ...routing,
+                comparisonMethod: typeConfig.comparisonMethod,
+            };
+        },
+        { isolationLevel: "repeatable read" },
+    );
 }
 
 interface PerUserScore {
@@ -429,6 +477,7 @@ interface PerUserScore {
 }
 
 interface LoadComparisonResponseData {
+    responseId: number | undefined;
     ranking: string[] | null;
     comparisons: ComparisonAnswer[] | null;
     isComplete: boolean;
@@ -457,6 +506,7 @@ export async function loadComparisonResponse({
 
     if (results.length === 0) {
         return {
+            responseId: undefined,
             ranking: null,
             comparisons: null,
             isComplete: false,
@@ -493,6 +543,7 @@ export async function loadComparisonResponse({
             : [{ entitySlugId: score.entitySlugId, score: score.score }],
     );
     return {
+        responseId: row.id,
         ranking,
         comparisons: comparisonsResult,
         isComplete: row.isComplete,
@@ -501,8 +552,6 @@ export async function loadComparisonResponse({
 }
 
 // --- Aggregated Results ---
-
-type LifecycleFilter = RankingItemLifecycleStatus | "all";
 
 async function requireRankingSnapshotReadFloor({
     db,
@@ -540,7 +589,7 @@ interface GetComparisonResultsProps {
     db: PostgresDatabase;
     conversationSlugId: string;
     displayPreferences: RankingItemDisplayPreferences;
-    lifecycleFilter?: LifecycleFilter;
+    lifecycleFilter?: PrioritizationItemLifecycleFilter;
     rankingStatsSnapshotId?: number;
     requestedRankingStatsSnapshotId?: number;
     valkey?: Valkey;
@@ -958,126 +1007,34 @@ export async function getComparisonResults({
         });
     }
 
-    // Determine which lifecycle statuses to include
-    const activeStatuses: RankingItemLifecycleStatus[] =
-        lifecycleFilter === "all"
-            ? ["active", "completed", "in_progress", "canceled"]
-            : lifecycleFilter === "active"
-              ? ["active", "in_progress"]
-              : [lifecycleFilter];
-
-    // Fetch items with their content and optional external source URL
-    const itemRows = await readDb
-        .select({
-            slugId: rankingItemTable.slugId,
-            contentId: rankingItemContentTable.id,
-            isSeed: rankingItemTable.isSeed,
-            externalId: rankingItemExternalSourceTable.id,
-            publicId: rankingItemContentTable.publicId,
-            content: rankingItemContentTable.content,
-            sourceLanguageCode: rankingItemContentTable.sourceLanguageCode,
-            sourceRawLanguageCode:
-                rankingItemContentTable.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                rankingItemContentTable.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                rankingItemContentTable.sourceLanguageConfidence,
-            lifecycleStatus: rankingItemTable.lifecycleStatus,
-            snapshotScore: rankingScoreEntityTable.displayScore,
-            snapshotRank: rankingItemTable.snapshotRank,
-            snapshotParticipantCount: rankingItemTable.snapshotParticipantCount,
-            externalUrl: rankingItemExternalSourceTable.externalUrl,
-        })
-        .from(rankingItemTable)
-        .leftJoin(userTable, eq(userTable.id, rankingItemTable.authorId))
-        .innerJoin(
-            rankingItemContentTable,
-            eq(rankingItemContentTable.id, rankingItemTable.currentContentId),
-        )
-        .leftJoin(
-            rankingItemExternalSourceTable,
-            eq(
-                rankingItemExternalSourceTable.rankingItemId,
-                rankingItemTable.id,
-            ),
-        )
-        .leftJoin(
-            rankingScoreEntityTable,
-            and(
-                eq(
-                    rankingScoreEntityTable.rankingScoreId,
-                    rankingItemTable.snapshotRankingScoreId,
-                ),
-                eq(
-                    rankingScoreEntityTable.entitySlugId,
-                    rankingItemTable.slugId,
-                ),
-            ),
-        )
-        .where(
-            and(
-                eq(rankingItemTable.conversationId, conversationId),
-                currentRankingItemSourceCondition(),
-                inArray(rankingItemTable.lifecycleStatus, activeStatuses),
-            ),
-        );
-
-    const items = itemRows.map((r) => r.slugId);
-    const itemSlugIds = new Set(items);
-    const sources = itemRows.map(
-        (r): RankingItemDisplaySource => ({
-            conversationSlugId,
-            itemSlugId: r.slugId,
-            contentId: r.contentId,
-            publicId: r.publicId,
-            content: requireRankingItemDocument(r.content),
-            sourceLanguageCode: r.sourceLanguageCode,
-            sourceRawLanguageCode: r.sourceRawLanguageCode,
-            sourceLanguageProvider: r.sourceLanguageProvider,
-            sourceLanguageConfidence: r.sourceLanguageConfidence,
-            permitsNewTranslation: true,
-        }),
-    );
-    const displayContentByContentId =
-        await buildRankingItemDisplayContentByContentId({
-            db: readDb,
-            sources,
-            preferences: displayPreferences,
-        });
-    const displayContentBySlugId = new Map(
-        itemRows.map((r) => {
-            const displayContent = displayContentByContentId.get(r.contentId);
-            if (displayContent === undefined) {
-                throw httpErrors.internalServerError(
-                    "Failed to build ranking item display content",
-                );
-            }
-            return [r.slugId, displayContent] as const;
-        }),
-    );
+    const rows = await currentPrioritizationItemsQuery({
+        db: readDb,
+        conversationId,
+        lifecycleFilter,
+    });
+    const items = await displayCurrentPrioritizationItems({
+        db: readDb,
+        rows,
+        conversationSlugId,
+        displayPreferences,
+    });
 
     // For completed/canceled items, return snapshot scores if available
     if (lifecycleFilter === "completed" || lifecycleFilter === "canceled") {
-        const rankings: ComparisonResultItem[] = itemRows
-            .map((r): ComparisonResultItem => {
-                const displayContent = displayContentBySlugId.get(r.slugId);
-                if (displayContent === undefined) {
-                    throw httpErrors.internalServerError(
-                        "Failed to locate ranking item display content",
-                    );
-                }
-                return {
+        const rankings = items
+            .map(
+                (r): ComparisonResultItem => ({
                     isDeleted: false,
                     itemSlugId: r.slugId,
-                    participantSubmitted: !r.isSeed && r.externalId === null,
-                    displayContent,
+                    participantSubmitted: r.participantSubmitted,
+                    displayContent: r.displayContent,
                     avgRank: r.snapshotRank,
                     score: r.snapshotScore,
                     participantCount: r.snapshotParticipantCount ?? 0,
                     lifecycleStatus: r.lifecycleStatus,
                     externalUrl: r.externalUrl,
-                };
-            })
+                }),
+            )
             .sort((a, b) => {
                 if (a.avgRank === null)
                     return b.avgRank === null
@@ -1112,6 +1069,7 @@ export async function getComparisonResults({
         return cachedScoreRows.at(0)?.currentRankingScoreId ?? null;
     })();
 
+    const itemsBySlugId = new Map(items.map((item) => [item.slugId, item]));
     let scored: RankedItem[];
 
     if (currentScoreId !== null) {
@@ -1127,7 +1085,7 @@ export async function getComparisonResults({
             .orderBy(desc(rankingScoreEntityTable.score));
 
         scored = scoreRows
-            .filter((s) => itemSlugIds.has(s.entitySlugId))
+            .filter((s) => itemsBySlugId.has(s.entitySlugId))
             .map((s, idx) => ({
                 itemSlugId: s.entitySlugId,
                 avgRank: idx + 1,
@@ -1181,23 +1139,11 @@ export async function getComparisonResults({
         }
     }
 
-    const contentMap = new Map(
-        itemRows.map((r) => [
-            r.slugId,
-            {
-                displayContent: displayContentBySlugId.get(r.slugId),
-                participantSubmitted: !r.isSeed && r.externalId === null,
-                lifecycleStatus: r.lifecycleStatus,
-                externalUrl: r.externalUrl,
-            },
-        ]),
-    );
-
     const scoredSlugIds = new Set(scored.map((s) => s.itemSlugId));
 
     const rankings: ComparisonResultItem[] = scored.map((s) => {
-        const content = contentMap.get(s.itemSlugId);
-        if (content?.displayContent === undefined) {
+        const content = itemsBySlugId.get(s.itemSlugId);
+        if (content === undefined) {
             throw httpErrors.internalServerError(
                 "Failed to locate ranking item display content",
             );
@@ -1216,24 +1162,18 @@ export async function getComparisonResults({
     });
 
     // Append unscored active items at the end (never appeared in comparisons)
-    for (const slugId of items) {
-        if (scoredSlugIds.has(slugId)) continue;
-        const content = contentMap.get(slugId);
-        if (content?.displayContent === undefined) {
-            throw httpErrors.internalServerError(
-                "Failed to locate ranking item display content",
-            );
-        }
+    for (const item of items) {
+        if (scoredSlugIds.has(item.slugId)) continue;
         rankings.push({
             isDeleted: false,
-            itemSlugId: slugId,
-            participantSubmitted: content.participantSubmitted,
-            displayContent: content.displayContent,
+            itemSlugId: item.slugId,
+            participantSubmitted: item.participantSubmitted,
+            displayContent: item.displayContent,
             avgRank: null,
             score: null,
             participantCount: 0,
-            lifecycleStatus: content.lifecycleStatus,
-            externalUrl: content.externalUrl,
+            lifecycleStatus: item.lifecycleStatus,
+            externalUrl: item.externalUrl,
         });
     }
 
@@ -1282,6 +1222,19 @@ export async function fetchRankingStatsCheckpoints({
             requestedRankingStatsSnapshotId,
         });
     }
+    return await readComparisonCheckpoints({
+        db: readDb,
+        conversationId: metadata.id,
+    });
+}
+
+async function readComparisonCheckpoints({
+    db: readDb,
+    conversationId,
+}: {
+    db: ReplicaDatabase;
+    conversationId: number;
+}): Promise<RankingStatsCheckpointsResponse> {
     const earliestRows = await readDb
         .select()
         .from(rankingConversationStatsSnapshotTable)
@@ -1289,7 +1242,7 @@ export async function fetchRankingStatsCheckpoints({
             and(
                 eq(
                     rankingConversationStatsSnapshotTable.conversationId,
-                    metadata.id,
+                    conversationId,
                 ),
                 isNull(rankingConversationStatsSnapshotTable.deletedAt),
             ),
@@ -1335,7 +1288,7 @@ export async function fetchRankingStatsCheckpoints({
             and(
                 eq(
                     rankingConversationStatsSnapshotTable.conversationId,
-                    metadata.id,
+                    conversationId,
                 ),
                 isNull(rankingConversationStatsSnapshotTable.deletedAt),
                 isNull(resolved.deletedAt),
@@ -1411,6 +1364,215 @@ export async function fetchRankingStatsCheckpoints({
         ),
     );
     return checkpoints;
+}
+
+function comparisonCheckpointSlugId({
+    conversationSlugId,
+    snapshotId,
+}: {
+    conversationSlugId: string;
+    snapshotId: number;
+}) {
+    // The existing retained checkpoint anchor stays stable when its closing
+    // result changes. Resolve only against checkpoints already in this report.
+    return createHash("sha256")
+        .update(
+            `comparison-checkpoint:${conversationSlugId}:${String(snapshotId)}`,
+        )
+        .digest()
+        .subarray(0, 16)
+        .toString("base64url");
+}
+
+type ComparisonReport = z.infer<typeof Dto.comparisonReportResponse>;
+type ComparisonReportFrame = NonNullable<
+    Extract<ComparisonReport, { kind: "report" }>["frame"]
+>;
+
+function comparisonReportCounts(source: {
+    itemCount: number;
+    participantCount: number;
+    totalParticipantCount: number;
+    voteCount: number;
+    totalVoteCount: number;
+}): ComparisonReportFrame["counts"] {
+    return {
+        itemCount: source.itemCount,
+        participantCount: source.participantCount,
+        totalParticipantCount: source.totalParticipantCount,
+        comparisonCount: source.voteCount,
+        totalComparisonCount: source.totalVoteCount,
+    };
+}
+
+export async function readComparisonReport({
+    db,
+    conversationSlugId,
+    checkpointSlugId,
+    displayPreferences,
+    audience,
+}: Pick<GetComparisonResultsProps, "db" | "displayPreferences"> &
+    z.infer<typeof Dto.comparisonReportRequest> & {
+        audience:
+            | { kind: "participant" }
+            | { kind: "management"; userId: string };
+    }): Promise<ComparisonReport> {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const config = rankingConversationConfigTable;
+            const snapshot = rankingConversationStatsSnapshotTable;
+            const conversation = (
+                await tx
+                    .select({
+                        id: conversationTable.id,
+                        method: config.rankingMode,
+                        isClosed: conversationTable.isClosed,
+                        finalizedAt: conversationTable.closedFinalizedAt,
+                        closingRevision:
+                            conversationTable.closingTargetRevision,
+                        closeId: conversationAnalysisCloseTable.id,
+                        visibility:
+                            conversationTable.communityResultsVisibility,
+                    })
+                    .from(conversationTable)
+                    .innerJoin(
+                        config,
+                        eq(config.id, conversationTable.rankingConfigId),
+                    )
+                    .leftJoin(
+                        conversationAnalysisCloseTable,
+                        currentAnalysisCloseCondition(),
+                    )
+                    .where(
+                        and(
+                            eq(conversationTable.slugId, conversationSlugId),
+                            readableAnalysisConversationCondition(tx),
+                        ),
+                    )
+            ).at(0);
+            if (!conversation)
+                throw httpErrors.notFound("Comparison conversation not found");
+            if (audience.kind === "management") {
+                await requireConversationCapabilityBySlug({
+                    db: tx,
+                    userId: audience.userId,
+                    conversationSlugId,
+                    capability: "conversation_view_restricted_survey",
+                });
+            } else {
+                const reason = getCommunityResultsRestriction(conversation);
+                if (reason !== undefined) return { kind: "restricted", reason };
+            }
+            const checkpoints = await readComparisonCheckpoints({
+                db: tx,
+                conversationId: conversation.id,
+            });
+            const timeline = checkpoints.map((checkpoint) => ({
+                checkpointSlugId: comparisonCheckpointSlugId({
+                    conversationSlugId,
+                    snapshotId: checkpoint.rankingStatsSnapshotId,
+                }),
+                createdAt: checkpoint.createdAt,
+                reasons: checkpoint.reasons,
+            }));
+            const report = {
+                kind: "report" as const,
+                method: conversation.method,
+                isClosed: conversation.isClosed,
+                checkpoints: timeline,
+            };
+            if (checkpointSlugId !== undefined) {
+                const index = timeline.findIndex(
+                    (row) => row.checkpointSlugId === checkpointSlugId,
+                );
+                const selected = index < 0 ? undefined : checkpoints.at(index);
+                if (!selected)
+                    throw httpErrors.notFound("Ranking checkpoint not found");
+                const { rankings } = await getHistoricalComparisonResults({
+                    db: tx,
+                    conversationId: conversation.id,
+                    conversationSlugId,
+                    displayPreferences,
+                    rankingStatsSnapshotId: selected.rankingStatsSnapshotId,
+                });
+                return {
+                    ...report,
+                    frame: {
+                        checkpointSlugId,
+                        ranking: rankings,
+                        counts: comparisonReportCounts(selected),
+                        servedInputMode: selected.reasons.some(
+                            ({ reason }) => reason === "conversation_closed",
+                        )
+                            ? "closing"
+                            : undefined,
+                    },
+                };
+            }
+            // A re-close has no current result until its own publication. The
+            // previous close is still available through its checkpoint above.
+            if (conversation.isClosed && conversation.finalizedAt === null)
+                return report;
+            if (conversation.closeId !== null) {
+                const selected = await readSelectedComparisonResult({
+                    db: tx,
+                    conversationSlugId,
+                    displayPreferences,
+                });
+                if (!selected) return report;
+                return {
+                    ...report,
+                    frame: {
+                        ranking: selected.rankings,
+                        servedInputMode:
+                            selected.closedAnalysisSelection.servedInputMode,
+                        counts: comparisonReportCounts({
+                            ...selected.counters,
+                            itemCount: selected.counters.opinionCount,
+                        }),
+                    },
+                };
+            }
+            // Legacy finalized closes predate selection bindings. Their
+            // backfilled target revision identifies the frozen publication.
+            const latest = (
+                await tx
+                    .select()
+                    .from(snapshot)
+                    .where(
+                        and(
+                            eq(snapshot.conversationId, conversation.id),
+                            isNull(snapshot.deletedAt),
+                            isNull(snapshot.derivedFromCloseId),
+                            conversation.closingRevision === null
+                                ? undefined
+                                : eq(
+                                      snapshot.scoringInputRevision,
+                                      conversation.closingRevision,
+                                  ),
+                        ),
+                    )
+                    .orderBy(desc(snapshot.createdAt), desc(snapshot.id))
+                    .limit(1)
+            ).at(0);
+            if (!latest) return report;
+            const { rankings } = await readComparisonResultSnapshot({
+                db: tx,
+                conversationSlugId,
+                rankingStatsSnapshotId: latest.id,
+                displayPreferences,
+                contentVisibility: "current",
+            });
+            return {
+                ...report,
+                frame: {
+                    ranking: rankings,
+                    counts: comparisonReportCounts(latest),
+                },
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 // --- Snapshot scores for lifecycle transitions ---

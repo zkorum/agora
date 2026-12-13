@@ -22,8 +22,12 @@ import type {
     SaveProjectSurveyRequest,
 } from "@/shared/types/dto.js";
 import { isSiteOrgAdminAccount } from "./authUtil.js";
+import {
+    projectSurveyTranslationTargets,
+    scheduleProjectSurveyTranslations,
+} from "./contentTranslation.js";
+import { wakeTranslationWorker } from "./translationWakeup.js";
 import { requireProjectCapabilityBySlug } from "./organizationAuthorization.js";
-import { requirePremiumAccess } from "./premiumEntitlement.js";
 import {
     type ProjectOwnershipDatabase,
     withProjectOwnershipTransaction,
@@ -133,7 +137,12 @@ async function reserveNewQuestionIds({
                 questionId: id,
             })),
         )
-        .onConflictDoNothing();
+        .onConflictDoNothing({
+            target: [
+                projectSurveyQuestionIdentityTable.projectId,
+                projectSurveyQuestionIdentityTable.questionId,
+            ],
+        });
     if (reserved.count !== added.length)
         throw httpErrors.badRequest(
             "Removed survey question IDs cannot be reused",
@@ -159,12 +168,14 @@ export async function saveProjectSurvey({
     db,
     userId,
     request,
+    enqueueTranslationWork,
 }: {
     db: ProjectOwnershipDatabase;
     userId: string;
     request: SaveProjectSurveyRequest;
+    enqueueTranslationWork?: (workIds: number[]) => Promise<void>;
 }): Promise<ProjectSurveyAuthoringResponse> {
-    return await withProjectOwnershipTransaction({
+    const { result, workIds } = await withProjectOwnershipTransaction({
         db,
         // A competing save may have committed the exact requested revision.
         // A fresh snapshot can recognize that retry or reject a different edit.
@@ -178,65 +189,128 @@ export async function saveProjectSurvey({
             const { projectId } = current;
             if (projectId !== request.projectId)
                 throw httpErrors.conflict("Project changed");
-            const isRetry = request.expectedRevision === current.revision - 1;
-            if (!isRetry && request.expectedRevision !== current.revision) {
-                throw httpErrors.conflict("Project survey changed");
-            }
-            // An identical retry is compared with the revision it actually edited.
-            let survey: ProjectSurvey | undefined;
-            if (request.survey !== null) {
-                const confirmedSurvey = isRetry
-                    ? await readRetryBaseline({
-                          db: tx,
-                          projectId,
-                          revision: request.expectedRevision,
-                      })
-                    : current.survey;
-                try {
-                    survey = projectSurveySchema.parse(
-                        finalizeSurveyEdit({
-                            confirmedSurvey,
-                            survey: request.survey,
-                        }),
-                    );
-                } catch (error) {
-                    if (!(error instanceof SurveyPrivacyProtectionError))
-                        throw error;
-                    if (isRetry)
-                        throw httpErrors.conflict("Project survey changed");
-                    throw httpErrors.badRequest(error.message);
-                }
-            }
-            if (sameSurvey({ previous: current.survey, survey }))
-                return current;
-            if (isRetry) throw httpErrors.conflict("Project survey changed");
-            if (survey) {
-                await requirePremiumAccess({
-                    db: tx,
-                    subject: { projectId, userId },
-                    features: ["survey"],
-                    mode: current.survey ? "edit" : "creation",
-                    now: new Date(),
-                });
-            }
-            // Only a permitted change may fence participant writes. Concurrent
-            // definition edits are resolved by the unique revision and serializable retry.
-            await tx
-                .select({ id: projectTable.id })
-                .from(projectTable)
-                .where(eq(projectTable.id, projectId))
-                .for("update");
-            const revision = current.revision + 1;
-            const inserted = await tx
-                .insert(projectSurveyRevisionTable)
-                .values({ projectId, revision, definition: survey ?? null })
-                .onConflictDoNothing();
-            if (inserted.count === 0)
-                throw httpErrors.conflict("Project survey changed");
-            if (survey)
-                await reserveNewQuestionIds({ db: tx, current, survey });
-            await refreshProjectSurveyAnalysis({ db: tx, projectId });
-            return { projectId, revision, survey };
+            return await saveProjectSurveyInTransaction({
+                db: tx,
+                current,
+                request,
+                allowIdenticalRetry: true,
+            });
         },
     });
+    if (enqueueTranslationWork)
+        await wakeTranslationWorker({ workIds, enqueueTranslationWork });
+    return result;
+}
+
+export async function readManagedProjectSurvey({
+    db,
+    projectId,
+}: {
+    db: PostgresTransaction;
+    projectId: number;
+}) {
+    const [revisions, identities] = await Promise.all([
+        db
+            .select()
+            .from(projectSurveyRevisionTable)
+            .where(eq(projectSurveyRevisionTable.projectId, projectId))
+            .orderBy(desc(projectSurveyRevisionTable.revision))
+            .limit(1),
+        db
+            .select({
+                id: projectSurveyQuestionIdentityTable.questionId,
+                slugId: projectSurveyQuestionIdentityTable.slugId,
+            })
+            .from(projectSurveyQuestionIdentityTable)
+            .where(eq(projectSurveyQuestionIdentityTable.projectId, projectId)),
+    ]);
+    const latest = revisions.at(0);
+    const survey =
+        latest?.definition == null
+            ? undefined
+            : projectSurveySchema.parse(latest.definition);
+    const active = new Set(survey?.questions.map(({ id }) => id));
+    return {
+        surveyRevision: latest?.revision ?? 0,
+        survey,
+        surveyQuestionSlugIds: Object.fromEntries(
+            identities
+                .filter(({ id }) => active.has(id))
+                .map(({ id, slugId }) => [id, slugId]),
+        ),
+    };
+}
+
+/** Call only after authorizing the project in this transaction. */
+export async function saveProjectSurveyInTransaction({
+    db: tx,
+    current,
+    request,
+    allowIdenticalRetry = false,
+}: {
+    db: PostgresTransaction;
+    current: ProjectSurveyAuthoringResponse;
+    request: Pick<SaveProjectSurveyRequest, "expectedRevision" | "survey">;
+    allowIdenticalRetry?: boolean;
+}): Promise<{ result: ProjectSurveyAuthoringResponse; workIds: number[] }> {
+    const { projectId } = current;
+    const isRetry =
+        allowIdenticalRetry &&
+        request.expectedRevision === current.revision - 1;
+    if (!isRetry && request.expectedRevision !== current.revision) {
+        throw httpErrors.conflict("Project survey changed");
+    }
+    // An identical retry is compared with the revision it actually edited.
+    let survey: ProjectSurvey | undefined;
+    if (request.survey !== null) {
+        const confirmedSurvey = isRetry
+            ? await readRetryBaseline({
+                  db: tx,
+                  projectId,
+                  revision: request.expectedRevision,
+              })
+            : current.survey;
+        try {
+            survey = projectSurveySchema.parse(
+                finalizeSurveyEdit({
+                    confirmedSurvey,
+                    survey: request.survey,
+                }),
+            );
+        } catch (error) {
+            if (!(error instanceof SurveyPrivacyProtectionError)) throw error;
+            if (isRetry) throw httpErrors.conflict("Project survey changed");
+            throw httpErrors.badRequest(error.message);
+        }
+    }
+    if (sameSurvey({ previous: current.survey, survey }))
+        return { result: current, workIds: [] };
+    if (isRetry) throw httpErrors.conflict("Project survey changed");
+    // Only a permitted change may fence participant writes. Concurrent
+    // definition edits are resolved by the unique revision and serializable retry.
+    await tx
+        .select({ id: projectTable.id })
+        .from(projectTable)
+        .where(eq(projectTable.id, projectId))
+        .for("update");
+    const revision = current.revision + 1;
+    const inserted = await tx
+        .insert(projectSurveyRevisionTable)
+        .values({ projectId, revision, definition: survey ?? null })
+        .onConflictDoNothing();
+    if (inserted.count === 0)
+        throw httpErrors.conflict("Project survey changed");
+    let workIds: number[] = [];
+    if (survey) {
+        await reserveNewQuestionIds({ db: tx, current, survey });
+        const scope = { db: tx, projectId };
+        workIds = await scheduleProjectSurveyTranslations({
+            ...scope,
+            current: { revision, definition: survey },
+            targetLanguageCodes: await projectSurveyTranslationTargets(scope),
+            now: new Date(),
+        });
+    }
+    await refreshProjectSurveyAnalysis({ db: tx, projectId });
+    return { result: { projectId, revision, survey }, workIds };
 }

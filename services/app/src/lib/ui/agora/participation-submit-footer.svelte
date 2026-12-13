@@ -92,6 +92,8 @@
     {/if}
     {@render secondary?.()}
     <Button
+      data-participation-submit
+      loading={action.kind === "submit" && action.loading}
       type={action.kind === "submit" ? "submit" : "button"}
       variant="solid"
       size="control"

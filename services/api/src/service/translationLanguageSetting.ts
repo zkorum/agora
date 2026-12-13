@@ -166,18 +166,9 @@ export function shouldTranslateContent({
 
 export function normalizeProjectLanguageSettings({
     languageSettings,
-    canUseDynamicTranslation,
 }: {
     languageSettings: ProjectLanguageSettingsInput;
-    canUseDynamicTranslation: boolean;
 }): ProjectLanguageSettings {
-    if (!canUseDynamicTranslation) {
-        return {
-            dynamicTranslationEnabled: false,
-            targetLanguageCodes: [],
-        };
-    }
-
     const targetLanguageCodes = uniqueDisplayLanguageCodes(
         languageSettings.targetLanguageCodes,
     ).slice(0, 2);
@@ -190,10 +181,8 @@ export function normalizeProjectLanguageSettings({
 
 export function normalizeConversationMultilingualSettings({
     multilingualSettings,
-    canUseDynamicTranslation,
 }: {
     multilingualSettings: ConversationMultilingualSettingsInput;
-    canUseDynamicTranslation: boolean;
 }): ConversationMultilingualSettings {
     const normalizedProjectLanguageSettings = normalizeProjectLanguageSettings({
         languageSettings: {
@@ -201,7 +190,6 @@ export function normalizeConversationMultilingualSettings({
                 multilingualSettings.dynamicTranslationEnabled,
             targetLanguageCodes: multilingualSettings.additionalLanguageCodes,
         },
-        canUseDynamicTranslation,
     });
 
     return {

@@ -1,4 +1,5 @@
 import { flushSync, mount } from "svelte";
+import { config } from "zod/v4/core";
 
 import { isLocale, overwriteGetLocale } from "#lib/paraglide/runtime.js";
 import { initializeGraphemeSegmentation } from "$logic/shared/grapheme-compatibility.js";
@@ -11,6 +12,9 @@ import type {
 // Vite gives this lazy entry a build-specific URL. Loading that URL as a
 // module script in the child gives Svelte, Bits UI and portals its own realm.
 export const bootstrapUrl = import.meta.url;
+
+// This frame loads its own modules without running the client hooks.
+config({ jitless: true });
 
 async function prepare(target: ActivityPreviewRoot) {
   const locale = document.documentElement.lang;

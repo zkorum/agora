@@ -47,11 +47,13 @@ export async function syncComparisonAnswers({
     responseId,
     comparisons,
     now,
+    operation,
 }: {
     tx: PostgresTransaction;
     responseId: number;
     comparisons: ComparisonAnswer[];
     now: Date;
+    operation?: { position: number; operationId: string; cancel: boolean };
 }): Promise<void> {
     const stored = await tx
         .select({
@@ -72,6 +74,17 @@ export async function syncComparisonAnswers({
         stored,
         submitted: comparisons,
     });
+    if (operation?.cancel) {
+        const target = stored.find(
+            (row) => row.position === operation.position,
+        );
+        if (!target || !deletedIds.includes(target.id))
+            throw new Error("Missing cancellation target");
+        await tx
+            .update(comparisonAnswerTable)
+            .set({ cancelledByOperationId: operation.operationId })
+            .where(eq(comparisonAnswerTable.id, target.id));
+    }
     for (
         let offset = 0;
         offset < deletedIds.length;
@@ -104,6 +117,10 @@ export async function syncComparisonAnswers({
                     bestSlugId: comparison.best,
                     worstSlugId: comparison.worst,
                     candidateSet: comparison.set,
+                    createdByOperationId:
+                        operation?.position === position
+                            ? operation.operationId
+                            : undefined,
                 })),
         );
     }

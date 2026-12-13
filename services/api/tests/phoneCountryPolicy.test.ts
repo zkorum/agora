@@ -11,10 +11,8 @@ import {
     phoneCountryPolicySchema,
     type PhoneCountry,
 } from "../src/shared/types/phone-country-policy.js";
-import {
-    registerPhonePolicyRoute,
-    resolveCountryPhoneAuth,
-} from "../src/service/phoneCountryPolicy.js";
+import { phoneCountryPolicyRoutes } from "../src/controller/phoneCountryPolicy.js";
+import { resolveCountryPhoneAuth } from "../src/service/phoneCountryPolicy.js";
 import type { PhoneAuth } from "../src/service/auth.js";
 import {
     getCountryCallingCode,
@@ -229,9 +227,8 @@ describe("phone country policy", () => {
         const server = Fastify();
         server.setValidatorCompiler(validatorCompiler);
         server.setSerializerCompiler(serializerCompiler);
-        registerPhonePolicyRoute({
-            server,
-            apiVersion: "v1",
+        server.register(phoneCountryPolicyRoutes, {
+            prefix: "/api/v1/auth",
             getPolicy: async () => ({ mode: "enabled", countryPolicy: policy }),
         });
         try {

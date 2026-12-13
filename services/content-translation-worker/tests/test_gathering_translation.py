@@ -246,13 +246,15 @@ def test_mixed_language_answers_keep_field_identity_order_and_blanks(
         check_active=lambda: None,
     )
     assert isinstance(bundle, GatheringResponseTranslationBundle)
-    assert [answer.field_id for answer in bundle.translations[0].answers] == list(FIELD_IDS)
-    assert [answer.result.translated_text for answer in bundle.translations[0].answers] == [
+    answers = bundle.translations[0].answers
+    assert [answer.field_id for answer in answers] == list(FIELD_IDS)
+    assert [answer.result.translated_text for answer in answers] == [
         "fr:Hello",
         "fr:Hola",
         "",
     ]
-    assert service.calls == [(["Hello"], None, "text/plain"), (["Hola"], None, "text/plain")]
+    assert [answer.result.source_raw_language_code for answer in answers] == ["en", "es", None]
+    assert service.calls == [(["Hello", "Hola"], None, "text/plain")]
 
 
 @pytest.mark.parametrize(

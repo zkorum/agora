@@ -1,99 +1,56 @@
 /**
  * Server-side comparison routing — generates candidate sets for voting.
  *
- * Uses greedy set cover over the user's unresolved pairs. Known relations
- * (including transitive ones) remain covered across requests; appearances
- * alone do not resolve the relative order of the middle items in a BWS task.
- * Global uncertainty breaks ties, while coverage within a response keeps
- * buffered tasks diverse.
+ * Uses greedy set cover over the user's unresolved pairs. Each task contains
+ * only mutually unresolved items, so it does not ask participants to revisit
+ * established orderings. Co-appearance alone does not resolve the relative
+ * order of the middle items in a BWS task.
  *
  * Pure function — no DB access.
  */
 
-import type { ComparisonAnswer } from "@/shared/types/zod.js";
+import type { ComparisonAnswer, RankingMode } from "@/shared/types/zod.js";
+import { getComparisonCandidateSetSize } from "@/shared/utils/comparisonPresentation.js";
 import { buildComparisonMatrix } from "./comparisonEngine.js";
 import { fisherYatesShuffle } from "@/utils/comparisonUtils.js";
 
-/** Canonical key for an unordered pair (alphabetical order). */
-export function pairKey(a: string, b: string): string {
-    return a < b ? `${a}|${b}` : `${b}|${a}`;
-}
-
-/**
- * Count how many uncovered pairs a candidate item would create
- * with the already-selected items in the current set.
- */
-function countUncoveredWith({
-    candidate,
-    selected,
-    coveredPairs,
+export function nextComparisonCandidates({
+    comparisons,
+    items,
+    uncertainty,
+    comparisonMethod,
 }: {
-    candidate: string;
-    selected: string[];
-    coveredPairs: Set<string>;
-}): number {
-    let count = 0;
-    for (const sel of selected) {
-        if (!coveredPairs.has(pairKey(candidate, sel))) {
-            count++;
-        }
-    }
-    return count;
+    comparisons: ComparisonAnswer[];
+    items: string[];
+    uncertainty: Map<string, number>;
+    comparisonMethod: RankingMode;
+}) {
+    return generateCandidateSets({
+        userComparisons: comparisons,
+        items,
+        globalUncertainty: uncertainty,
+        bufferSize: 1,
+        candidateSetSize: getComparisonCandidateSetSize(comparisonMethod),
+    });
 }
 
-/**
- * Count how many uncovered pairs a candidate item has with ALL
- * items in the pool (used for first-item selection).
- */
-function countUncoveredInPool({
-    candidate,
-    pool,
-    coveredPairs,
+function setSignature(items: readonly string[]): string {
+    return JSON.stringify(items.toSorted());
+}
+
+interface RoutingCandidate {
+    item: string;
+    unresolvedWith: ReadonlySet<string>;
+    uncertainty: number;
+}
+
+function buildCandidatePool({
+    unorderedPairs,
+    globalUncertainty,
 }: {
-    candidate: string;
-    pool: string[];
-    coveredPairs: Set<string>;
-}): number {
-    let count = 0;
-    for (const other of pool) {
-        if (
-            other !== candidate &&
-            !coveredPairs.has(pairKey(candidate, other))
-        ) {
-            count++;
-        }
-    }
-    return count;
-}
-
-/**
- * Count how many unresolved (unordered for this user) pairs a candidate
- * would create with the already-selected items.
- */
-function countUnresolvedWith({
-    candidate,
-    selected,
-    isUnordered,
-}: {
-    candidate: string;
-    selected: string[];
-    isUnordered: (a: string, b: string) => boolean;
-}): number {
-    let count = 0;
-    for (const sel of selected) {
-        if (isUnordered(candidate, sel)) {
-            count++;
-        }
-    }
-    return count;
-}
-
-/**
- * Build a bidirectional adjacency map from unordered pairs for O(1) lookup.
- */
-function buildUnorderedLookup(
-    unorderedPairs: [string, string][],
-): (a: string, b: string) => boolean {
+    unorderedPairs: [string, string][];
+    globalUncertainty: ReadonlyMap<string, number>;
+}): RoutingCandidate[] {
     const adjacency = new Map<string, Set<string>>();
     for (const [a, b] of unorderedPairs) {
         if (!adjacency.has(a)) adjacency.set(a, new Set());
@@ -101,108 +58,73 @@ function buildUnorderedLookup(
         adjacency.get(a)?.add(b);
         adjacency.get(b)?.add(a);
     }
-    return (a: string, b: string): boolean => adjacency.get(a)?.has(b) ?? false;
+    // On equal coverage and exposure, more possible partners give the
+    // greedy selection a better chance of filling the task.
+    return Array.from(adjacency, ([item, unresolvedWith]) => ({
+        item,
+        unresolvedWith,
+        uncertainty: globalUncertainty.get(item) ?? 0,
+    })).sort((a, b) => b.unresolvedWith.size - a.unresolvedWith.size);
 }
 
 /**
- * Greedily build one candidate set that maximizes uncovered pair coverage.
- *
- * Scoring per candidate = uncoveredPairs (primary) + uncertainty (secondary)
- *                        + unresolvedPairs (tertiary)
- *
- * The uncovered pair count is the dominant signal (multiplied by a weight
- * larger than the max possible uncertainty). This ensures pair coverage
- * drives item selection, with uncertainty breaking ties.
+ * At each pick, prefer new pair coverage within the buffer, then underexposure.
+ * Only partners unresolved against every pick so far can extend the task.
  */
 function buildOneSet({
     pool,
     size,
-    coveredPairs,
-    globalUncertainty,
-    isUnordered,
+    bufferedPairs,
 }: {
-    pool: string[];
+    pool: RoutingCandidate[];
     size: number;
-    coveredPairs: Set<string>;
-    globalUncertainty: Map<string, number>;
-    isUnordered: (a: string, b: string) => boolean;
+    bufferedPairs: ReadonlySet<string>;
 }): string[] {
     const selected: string[] = [];
-    const selectedSet = new Set<string>();
-    const effectiveSize = Math.min(size, pool.length);
-
-    // Coverage weight must exceed the max possible uncertainty so that
-    // one additional uncovered pair always outweighs any uncertainty difference.
-    const maxUncertainty = Math.max(
-        ...pool.map((id) => globalUncertainty.get(id) ?? 0),
-        0,
-    );
-    const coverageWeight = maxUncertainty + 1;
-
-    for (let i = 0; i < effectiveSize; i++) {
-        let bestItem: string | undefined;
-        let bestScore = -Infinity;
-
-        for (const item of pool) {
-            if (selectedSet.has(item)) continue;
-
-            // Primary: uncovered pairs (dominates)
-            const uncovered =
-                selected.length > 0
-                    ? countUncoveredWith({
-                          candidate: item,
-                          selected,
-                          coveredPairs,
-                      })
-                    : countUncoveredInPool({
-                          candidate: item,
-                          pool,
-                          coveredPairs,
-                      });
-
-            // Secondary: global uncertainty (breaks ties among equal coverage)
-            const uncertainty = globalUncertainty.get(item) ?? 0;
-
-            // Tertiary: unresolved pairs for this user (further tie-breaking)
-            const unresolved =
-                selected.length > 0
-                    ? countUnresolvedWith({
-                          candidate: item,
-                          selected,
-                          isUnordered,
-                      })
-                    : 0;
-
-            const score =
-                uncovered * coverageWeight + uncertainty + unresolved * 0.1;
-
-            if (score > bestScore) {
-                bestScore = score;
-                bestItem = item;
+    let eligible = pool;
+    while (selected.length < size && eligible.length > 0) {
+        let best = eligible[0];
+        let mostUncovered = -1;
+        for (const candidate of eligible) {
+            let uncovered =
+                selected.length === 0
+                    ? candidate.unresolvedWith.size
+                    : selected.length;
+            if (bufferedPairs.size > 0) {
+                const partners =
+                    selected.length === 0 ? candidate.unresolvedWith : selected;
+                for (const partner of partners) {
+                    const pair = setSignature([candidate.item, partner]);
+                    if (bufferedPairs.has(pair)) uncovered--;
+                }
+            }
+            if (
+                uncovered > mostUncovered ||
+                (uncovered === mostUncovered &&
+                    candidate.uncertainty > best.uncertainty)
+            ) {
+                best = candidate;
+                mostUncovered = uncovered;
             }
         }
-
-        if (bestItem === undefined) break;
-        selected.push(bestItem);
-        selectedSet.add(bestItem);
+        selected.push(best.item);
+        eligible = eligible.filter(({ item }) => best.unresolvedWith.has(item));
     }
 
     return selected;
 }
 
-/**
- * Record all C(k,2) pairs from a set as covered.
- */
+/** Co-appearance counts towards coverage within this buffer only. */
 function markPairsCovered({
     set,
-    coveredPairs,
+    bufferedPairs,
 }: {
     set: string[];
-    coveredPairs: Set<string>;
+    bufferedPairs: Set<string>;
 }): void {
     for (let i = 0; i < set.length; i++) {
         for (let j = i + 1; j < set.length; j++) {
-            coveredPairs.add(pairKey(set[i], set[j]));
+            bufferedPairs.add(setSignature([set[i], set[j]]));
         }
     }
 }
@@ -212,8 +134,8 @@ function markPairsCovered({
  *
  * Algorithm:
  * 1. Build user's comparison matrix → find unordered items
- * 2. Greedy set cover: each set maximizes uncovered pair coverage,
- *    weighted by global uncertainty and user-specific pairwise gain
+ * 2. Greedily group mutually unresolved items, favoring new pair coverage
+ *    and underexposed items. Return a smaller set when it cannot grow further.
  * 3. Sets are shuffled (Fisher-Yates) to prevent position bias
  */
 export function generateCandidateSets({
@@ -231,72 +153,49 @@ export function generateCandidateSets({
 }): string[][] {
     if (items.length < 2 || bufferSize <= 0) return [];
 
-    // Rebuild user's comparison matrix to find unordered items
-    const { applyComparison, getUnorderedPairs, getOrderedPairs } =
-        buildComparisonMatrix({
-            items,
-        });
+    const { applyComparison, getUnorderedPairs } = buildComparisonMatrix({
+        items,
+    });
     for (const comparison of userComparisons) {
         applyComparison(comparison);
     }
 
     const unorderedPairs = getUnorderedPairs();
+    if (unorderedPairs.length === 0) return [];
 
-    // Collect all items that still have unresolved pairwise comparisons
-    const unorderedItems = new Set<string>();
-    for (const [a, b] of unorderedPairs) {
-        unorderedItems.add(a);
-        unorderedItems.add(b);
-    }
-    if (unorderedItems.size < 2) return [];
-
-    const pool = [...unorderedItems];
-    const isUnordered = buildUnorderedLookup(unorderedPairs);
-    const knownPairs = getOrderedPairs()
-        .filter(([a, b]) => unorderedItems.has(a) && unorderedItems.has(b))
-        .map(([a, b]) => pairKey(a, b));
-    const coveredPairs = new Set(knownPairs);
+    const pool = buildCandidatePool({ unorderedPairs, globalUncertainty });
+    const bufferedPairs = new Set<string>();
     const candidateSets: string[][] = [];
     const usedSignatures = new Set<string>();
-    const totalPairs = (pool.length * (pool.length - 1)) / 2;
 
-    for (let i = 0; i < bufferSize; i++) {
-        // Only forget coverage planned in this buffer, not observed ordering.
-        if (coveredPairs.size >= totalPairs) {
-            coveredPairs.clear();
-            for (const pair of knownPairs) coveredPairs.add(pair);
-        }
+    while (candidateSets.length < bufferSize) {
+        if (bufferedPairs.size === unorderedPairs.length) bufferedPairs.clear();
 
-        // Build a set. If it duplicates an earlier one, rotate the pool
-        // and retry (up to pool.length attempts). This guarantees
-        // distinct sets as long as C(n,k) > bufferSize.
-        let set: string[] = [];
-        for (let offset = 0; offset <= pool.length; offset++) {
+        // If a set duplicates an earlier one, rotate the pool and retry to
+        // give candidates with tied scores a chance to produce a new set.
+        let nextSet: string[] | undefined;
+        for (let offset = 0; offset < pool.length; offset++) {
             const rotatedPool =
                 offset === 0
                     ? pool
                     : [...pool.slice(offset), ...pool.slice(0, offset)];
 
-            set = buildOneSet({
+            const set = buildOneSet({
                 pool: rotatedPool,
                 size: candidateSetSize,
-                coveredPairs,
-                globalUncertainty,
-                isUnordered,
+                bufferedPairs,
             });
-
-            const sig = [...set].sort().join(",");
-            if (!usedSignatures.has(sig) || offset === pool.length) {
-                usedSignatures.add(sig);
-                break;
-            }
+            if (set.length < 2) return candidateSets;
+            const signature = setSignature(set);
+            if (usedSignatures.has(signature)) continue;
+            usedSignatures.add(signature);
+            nextSet = set;
+            break;
         }
 
-        if (set.length < 2) break;
-
-        fisherYatesShuffle(set);
-        candidateSets.push(set);
-        markPairsCovered({ set, coveredPairs });
+        if (nextSet === undefined) break;
+        candidateSets.push(fisherYatesShuffle(nextSet));
+        markPairsCovered({ set: nextSet, bufferedPairs });
     }
 
     return candidateSets;

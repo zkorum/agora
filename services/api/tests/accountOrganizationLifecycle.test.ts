@@ -9,9 +9,11 @@ import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/shared-backend/schema.js";
-import { deleteUserAccount } from "../src/service/account.js";
-import { unlinkAccountSharedProvenance } from "../src/shared-backend/deletionProvenance.js";
-import { restoreAccountAfterVerification } from "../src/service/accountRecovery.js";
+import {
+    deleteUserAccount,
+    readAccountDeletionOutcome,
+} from "../src/service/account.js";
+import { beginAccountPurge } from "../src/shared-backend/accountLifecycle.js";
 import {
     getOrCreateDefaultProjectForOrganization,
     getOrCreatePersonalOrganization,
@@ -48,7 +50,9 @@ describe("account deletion organization governance", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+            await (
+                await pushSchema(schema, drizzlePg({ client: pool }))
+            ).apply();
         } finally {
             await pool.end();
         }
@@ -121,20 +125,6 @@ describe("account deletion organization governance", () => {
         });
         return { ...personal, ...project };
     }
-    async function restore(fixture: Awaited<ReturnType<typeof account>>) {
-        return await db.transaction(
-            async (tx) =>
-                await restoreAccountAfterVerification({
-                    db: tx,
-                    userId: fixture.userId,
-                    didWrite: `did:key:zFresh${randomUUID()}`,
-                    userAgent: "recovery",
-                    sessionLifetimeDays: 30,
-                    proof: { method: "email", email: fixture.email },
-                }),
-        );
-    }
-
     it("refuses the last admin without changing the account, defaults, credentials or sessions", async () => {
         const actor = await account();
         await defaults(actor.userId);
@@ -156,9 +146,7 @@ describe("account deletion organization governance", () => {
         ).toBeGreaterThan(Date.now());
         expect(
             (await db.select().from(schema.organizationTable)).every(
-                (row) =>
-                    row.deletedAt === null &&
-                    row.retiredForAccountDeletionAt === null,
+                (row) => row.deletedAt === null,
             ),
         ).toBe(true);
     });
@@ -212,6 +200,35 @@ describe("account deletion organization governance", () => {
             success: true,
         });
         expect(
+            first(
+                await db
+                    .select()
+                    .from(schema.userTable)
+                    .where(eq(schema.userTable.id, actor.userId)),
+            ),
+        ).toMatchObject({
+            isDeleted: true,
+        });
+        expect(
+            first(
+                await db
+                    .select()
+                    .from(schema.organizationMembershipTable)
+                    .where(
+                        eq(
+                            schema.organizationMembershipTable.userId,
+                            actor.userId,
+                        ),
+                    ),
+            ).deletedAt,
+        ).not.toBeNull();
+        expect(
+            await readAccountDeletionOutcome({
+                db,
+                didWrite: `did:key:zOriginal${actor.userId}`,
+            }),
+        ).toEqual({ kind: "deleted" });
+        expect(
             first(await db.select().from(schema.organizationTable)).deletedAt,
         ).toBeNull();
         expect(
@@ -239,249 +256,31 @@ describe("account deletion organization governance", () => {
         },
     );
 
-    it("retires and recovers only the default shells without deleting their content", async () => {
+    it("blocks deletion of a sole admin even for personal defaults", async () => {
         const actor = await account();
-        const personal = await defaults(actor.userId);
-        const originalProject = first(
-            await db.select().from(schema.projectTable),
-        );
-        const config = first(
-            await db
-                .insert(schema.polisConversationConfigTable)
-                .values({})
-                .returning(),
-        );
-        const conversation = first(
-            await db
-                .insert(schema.conversationTable)
-                .values({
-                    slugId: randomUUID().slice(0, 8),
-                    projectId: personal.projectId,
-                    polisConfigId: config.id,
-                })
-                .returning(),
-        );
-        const content = first(
-            await db
-                .insert(schema.conversationContentTable)
-                .values({
-                    conversationId: conversation.id,
-                    title: "Retained conversation",
-                })
-                .returning(),
-        );
-        await db
-            .update(schema.conversationTable)
-            .set({ currentContentId: content.id })
-            .where(eq(schema.conversationTable.id, conversation.id));
+        await defaults(actor.userId);
         expect(await deleteUserAccount({ db, userId: actor.userId })).toEqual({
-            success: true,
+            success: false,
+            reason: "last_active_organization_admin",
         });
-        const deletedAccount = first(await db.select().from(schema.userTable));
-        expect(
-            first(await db.select().from(schema.organizationTable))
-                .retiredForAccountDeletionAt,
-        ).toEqual(deletedAccount.deletionRequestedAt);
-        expect(
-            first(await db.select().from(schema.projectTable))
-                .retiredForAccountDeletionAt,
-        ).toEqual(deletedAccount.deletionRequestedAt);
-        expect(
-            first(await db.select().from(schema.projectTable)).currentContentId,
-        ).toBe(originalProject.currentContentId);
-        // Historical parent-deletion cleanup must not reinterpret account-only
-        // retirement as an independent project/content deletion.
-        await client.unsafe(
-            await readFile(
-                new URL(
-                    "../scripts/prepare-deletion-intent-backfill.sql",
-                    import.meta.url,
-                ),
-                "utf8",
-            ),
-        );
-        expect(
-            first(await db.select().from(schema.conversationTable)),
-        ).toMatchObject({ deletedAt: null, currentContentId: content.id });
-        expect(await deleteUserAccount({ db, userId: actor.userId })).toEqual({
-            success: true,
-        });
-        expect(
-            first(await db.select().from(schema.userTable)).deletionRequestedAt,
-        ).toEqual(deletedAccount.deletionRequestedAt);
-        expect(await restore(actor)).toMatchObject({ success: true });
-        expect(
-            first(await db.select().from(schema.organizationTable)),
-        ).toMatchObject({
-            id: personal.organizationId,
-            deletedAt: null,
-            retiredForAccountDeletionAt: null,
-        });
-        expect(
-            first(await db.select().from(schema.projectTable)),
-        ).toMatchObject({
-            id: personal.projectId,
-            deletedAt: null,
-            retiredForAccountDeletionAt: null,
-            currentContentId: originalProject.currentContentId,
-        });
-    });
-
-    it("never restores independently deleted default shells", async () => {
-        const actor = await account();
-        const personal = await defaults(actor.userId);
-        const earlier = new Date("2026-01-01T00:00:00Z");
-        await db.transaction(async (tx) => {
-            await tx
-                .update(schema.projectTable)
-                .set({ deletedAt: earlier })
-                .where(eq(schema.projectTable.id, personal.projectId));
-            await tx
-                .update(schema.organizationTable)
-                .set({ deletedAt: earlier })
-                .where(
-                    eq(schema.organizationTable.id, personal.organizationId),
-                );
-        });
-        expect(await deleteUserAccount({ db, userId: actor.userId })).toEqual({
-            success: true,
-        });
-        expect(await restore(actor)).toMatchObject({ success: true });
-        expect(
-            first(await db.select().from(schema.organizationTable)).deletedAt,
-        ).toEqual(earlier);
-        expect(
-            first(await db.select().from(schema.projectTable)).deletedAt,
-        ).toEqual(earlier);
-    });
-
-    it("restores the default organization but not its independently deleted project", async () => {
-        const actor = await account();
-        const personal = await defaults(actor.userId);
-        const earlier = new Date("2026-01-01T00:00:00Z");
-        await db
-            .update(schema.projectTable)
-            .set({ deletedAt: earlier })
-            .where(eq(schema.projectTable.id, personal.projectId));
-        expect(await deleteUserAccount({ db, userId: actor.userId })).toEqual({
-            success: true,
-        });
-        expect(await restore(actor)).toMatchObject({ success: true });
         expect(
             first(await db.select().from(schema.organizationTable)).deletedAt,
         ).toBeNull();
         expect(
             first(await db.select().from(schema.projectTable)).deletedAt,
-        ).toEqual(earlier);
+        ).toBeNull();
     });
 
-    it("does not restore defaults marked by a different deletion cycle", async () => {
+    it("allows exactly one immediate purge claim", async () => {
         const actor = await account();
-        const personal = await defaults(actor.userId);
-        const earlier = new Date("2026-01-01T00:00:00.123Z");
-        await db.transaction(async (tx) => {
-            await tx
-                .update(schema.projectTable)
-                .set({
-                    deletedAt: earlier,
-                    retiredForAccountDeletionAt: earlier,
-                })
-                .where(eq(schema.projectTable.id, personal.projectId));
-            await tx
-                .update(schema.organizationTable)
-                .set({
-                    deletedAt: earlier,
-                    retiredForAccountDeletionAt: earlier,
-                })
-                .where(
-                    eq(schema.organizationTable.id, personal.organizationId),
-                );
-        });
-        expect(await deleteUserAccount({ db, userId: actor.userId })).toEqual({
-            success: true,
-        });
-        expect(await restore(actor)).toMatchObject({ success: true });
-        expect(
-            first(await db.select().from(schema.organizationTable))
-                .retiredForAccountDeletionAt,
-        ).toEqual(earlier);
-        expect(
-            first(await db.select().from(schema.projectTable))
-                .retiredForAccountDeletionAt,
-        ).toEqual(earlier);
-    });
-
-    it("rejects retirement markers on active default resources", async () => {
-        const actor = await account();
-        const personal = await defaults(actor.userId);
-        await expect(
-            db
-                .update(schema.organizationTable)
-                .set({ retiredForAccountDeletionAt: new Date() })
-                .where(
-                    eq(schema.organizationTable.id, personal.organizationId),
-                ),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "organization_account_retirement_check" },
-        });
-        await expect(
-            db
-                .update(schema.projectTable)
-                .set({ retiredForAccountDeletionAt: new Date() })
-                .where(eq(schema.projectTable.id, personal.projectId)),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "project_account_retirement_check" },
-        });
-    });
-
-    it("can unlink default-organization provenance after the recovery window has ended", async () => {
-        const actor = await account();
-        const personal = await defaults(actor.userId);
-        expect(await deleteUserAccount({ db, userId: actor.userId })).toEqual({
-            success: true,
-        });
-        const requestedAt = new Date(Date.now() - 20 * 86_400_000);
-        await db.transaction(async (tx) => {
-            await tx
-                .update(schema.organizationTable)
-                .set({
-                    deletedAt: requestedAt,
-                    retiredForAccountDeletionAt: requestedAt,
-                })
-                .where(
-                    eq(schema.organizationTable.id, personal.organizationId),
-                );
-            await tx
-                .update(schema.projectTable)
-                .set({
-                    deletedAt: requestedAt,
-                    retiredForAccountDeletionAt: requestedAt,
-                })
-                .where(eq(schema.projectTable.id, personal.projectId));
-            await tx
-                .update(schema.userTable)
-                .set({
-                    deletionRequestedAt: requestedAt,
-                    recoverableUntil: new Date(
-                        requestedAt.getTime() + 15 * 86_400_000,
-                    ),
-                    purgeStartedAt: new Date(),
-                })
-                .where(eq(schema.userTable.id, actor.userId));
-        });
-        expect(
-            await db.transaction(
-                async (tx) =>
-                    await unlinkAccountSharedProvenance({
-                        db: tx,
-                        userId: actor.userId,
-                    }),
-            ),
-        ).toMatchObject({ status: "progress" });
-        const row = first(await db.select().from(schema.organizationTable));
-        expect(row.autoProvisionedForUserId).toBeNull();
-        expect(row.retiredForAccountDeletionAt).toBeNull();
-        expect(row.deletedAt).not.toBeNull();
+        await deleteUserAccount({ db, userId: actor.userId });
+        const beginPurge = () =>
+            db.transaction((tx) =>
+                beginAccountPurge({ db: tx, userId: actor.userId }),
+            );
+        expect(await Promise.all([beginPurge(), beginPurge()])).toEqual(
+            expect.arrayContaining([true, false]),
+        );
     });
 
     it.each(["organization", "project", "custom_project"] as const)(
@@ -543,16 +342,16 @@ describe("account deletion organization governance", () => {
         await db
             .insert(schema.projectOrganizationOwnershipTable)
             .values({ projectId: personal.projectId, organizationId: org.id });
+        await db.insert(schema.organizationMembershipTable).values({
+            userId: other.userId,
+            organizationId: personal.organizationId,
+            role: "admin",
+        });
         expect(await deleteUserAccount({ db, userId: actor.userId })).toEqual({
             success: true,
         });
         expect(
             first(await db.select().from(schema.projectTable)).deletedAt,
-        ).toBeNull();
-        expect(await restore(actor)).toMatchObject({ success: true });
-        expect(
-            first(await db.select().from(schema.projectTable))
-                .retiredForAccountDeletionAt,
         ).toBeNull();
     });
 

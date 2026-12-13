@@ -1,5 +1,24 @@
-<script lang="ts">
+<script module lang="ts">
   import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
+  import type { ProjectView } from "$ui/agora/view-types.js";
+
+  interface ParticipantRow {
+    sourceVersion?: string;
+    project: ProjectView;
+    credits: (ParticipantProject["credits"][number] & {
+      organizationHandle?: string;
+      organizationSlugId?: string;
+    })[];
+    href: string | undefined;
+    createdAt: string | undefined;
+    weeklyParticipantCount: number | undefined;
+    participated?: boolean;
+  }
+</script>
+
+<script lang="ts" generics="Row extends ParticipantRow">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import {
@@ -7,30 +26,27 @@
     formatExactAmount,
   } from "$logic/shared/format-amount.js";
   import ProjectCollection from "$ui/agora/project-collection.svelte";
-  import type { ProjectView } from "$ui/agora/view-types.js";
   import Metrics from "$ui/shared/metrics.svelte";
+  import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
+  import AbuseMenu from "./abuse-menu.svelte";
   import ParticipantProjectCredits from "./participant-project-credits.svelte";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
 
-  interface Row {
-    project: ProjectView;
-    credits: ParticipantProject["credits"];
-    href: string;
-    createdAt: string | undefined;
-    weeklyParticipantCount: number | undefined;
-    participated?: boolean;
-  }
   let {
     rows,
     layout,
     organizationSlug,
+    publicCredits = false,
     showWeekly = false,
+    reading,
   }: {
     rows: readonly Row[];
     layout: "grid" | "list";
     organizationSlug?: string;
+    publicCredits?: boolean;
     showWeekly?: boolean;
+    reading?: Snippet<[Row, CollectionTextSnippet]>;
   } = $props();
   const roles = $derived(projectAttributionRoleLabels());
   const date = $derived(
@@ -54,13 +70,14 @@
   compact
   {rows}
   {layout}
+  {reading}
   creditLabel={m.project_create_credits()}
 >
   {#snippet organization(row: Row)}
     {#if row.credits.length}
       <ParticipantProjectCredits
         credits={row.credits}
-        source={{ organizationSlug, layout }}
+        source={{ organizationSlug, layout, publicCredits }}
       />
     {/if}
     {#if organizationSlug}
@@ -73,6 +90,21 @@
     {/if}
   {/snippet}
   {#snippet details(row: Row)}
+    {#if publicCredits && row.sourceVersion}
+      <div class="float-end">
+        <AbuseMenu
+          target={{
+            kind: "project",
+            projectAddress: row.project.id,
+            sourceVersion: row.sourceVersion,
+            field: "other",
+          }}
+          displayedText={[row.project.title, row.project.description].join(
+            "\n",
+          )}
+        />
+      </div>
+    {/if}
     <Metrics
       variant="inline"
       items={[

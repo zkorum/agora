@@ -1,33 +1,93 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
-  import type { ParticipantDestination } from "$logic/agora/participant-paths.js";
+  import { browser } from "$app/env";
+  import {
+    participantConversationHref,
+    participantProjectHref,
+  } from "$logic/agora/participant-paths.js";
   import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
+  import type { CloseActionMenu } from "$ui/agora/view-types.js";
   import Icon from "$ui/shared/icon.svelte";
 
-  import ParticipantLinkActions from "./participant-link-actions.svelte";
+  import EmbedDialog from "./embed-dialog.svelte";
+  import ParticipantShareActions from "./participant-share-actions.svelte";
 
-  let { destination }: { destination: ParticipantDestination | undefined } =
-    $props();
+  let props: { compact?: boolean; title?: string } & (
+    | {
+        conversationSlugId: string;
+        projectAddress?: never;
+      }
+    | {
+        projectAddress: string;
+        conversationSlugId?: never;
+      }
+  ) = $props();
+  let dialog = $state<"qr" | "embed">();
+  const standaloneUrl = $derived(
+    browser && props.projectAddress !== undefined
+      ? new URL(participantProjectHref(props.projectAddress), location.origin)
+          .href
+      : browser && props.conversationSlugId !== undefined
+        ? new URL(
+            participantConversationHref({
+              conversationSlugId: props.conversationSlugId,
+            }),
+            location.origin,
+          ).href
+        : undefined,
+  );
 </script>
 
 <ConversationActionMenu
   label={m.project_detail_share()}
-  disabled={destination === undefined}
+  disabled={!standaloneUrl}
 >
   {#snippet trigger()}
-    <Icon name="share" size={16} />
-    <span class="@max-[18rem]/action-bar:sr-only"
+    {#if props.compact}
+      <span class="grid size-11 place-items-center"
+        ><Icon name="share" size={18} /></span
+      >
+    {:else}
+      <Icon name="share" size={16} />
+    {/if}
+    <span class={props.compact ? "sr-only" : "@max-[18rem]/action-bar:sr-only"}
       >{m.project_detail_share()}</span
     >
   {/snippet}
-  {#snippet children(open, close)}
-    {#if destination}
-      <ParticipantLinkActions
-        {destination}
-        {open}
-        source="participant"
-        onclose={close}
-      />
+  {#snippet children(open: boolean, close: CloseActionMenu)}
+    {#if standaloneUrl}
+      <div class="grid gap-0.5">
+        {#key standaloneUrl}
+          <ParticipantShareActions
+            url={standaloneUrl}
+            title={props.title}
+            {open}
+            variant="participant"
+            onclose={close}
+            onqr={() => (dialog = "qr")}
+            onembed={props.conversationSlugId
+              ? () => (dialog = "embed")
+              : undefined}
+          />
+        {/key}
+      </div>
     {/if}
   {/snippet}
 </ConversationActionMenu>
+
+<!-- The menu restores focus to Share before mounting the chosen dialog. -->
+{#if dialog === "embed" && props.conversationSlugId}
+  <EmbedDialog
+    conversationSlugId={props.conversationSlugId}
+    bind:open={
+      () => dialog === "embed", (next) => (dialog = next ? "embed" : undefined)
+    }
+  />
+{:else if dialog === "qr" && standaloneUrl}
+  <ParticipantShareActions
+    variant="qr"
+    url={standaloneUrl}
+    open
+    onclose={() => (dialog = undefined)}
+  />
+{/if}

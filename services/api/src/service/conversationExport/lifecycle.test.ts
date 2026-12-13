@@ -824,6 +824,19 @@ describe("export lifecycle with a stale replica", () => {
         expect(mocks.sign).not.toHaveBeenCalled();
     });
 
+    it("rechecks results visibility before signing a previously prepared public bundle", async () => {
+        const request = { db, exportSlugId: "export1", userId: USER_ID };
+        await primary.update(conversationTable)
+            .set({ communityResultsVisibility: "while_closed" })
+            .where(eq(conversationTable.slugId, "convo01"));
+        expect(await getConversationExportStatus(request)).not.toHaveProperty("bundle");
+        expect(mocks.sign).not.toHaveBeenCalled();
+        await primary.update(conversationTable)
+            .set({ isClosed: true })
+            .where(eq(conversationTable.slugId, "convo01"));
+        expect(await getConversationExportStatus(request)).toHaveProperty("bundle.downloadUrl");
+    });
+
     it("withholds the owner download after permission is revoked", async () => {
         await primary
             .update(conversationExportArtifactTable)

@@ -839,15 +839,16 @@ async function observeDatabase({
     });
     const outsideFixtureRecipientUserIds = [
         ...new Set([
-            ...recipients.flatMap((recipient) =>
-                recipient.kind === "participant"
-                    ? participantIds.has(recipient.userId)
-                        ? []
-                        : [recipient.userId]
-                    : ownerIds.has(recipient.userId)
-                      ? []
-                      : [recipient.userId],
-            ),
+            ...recipients.flatMap((recipient) => {
+                if (recipient.userId === null) {
+                    throw new Error(
+                        "Cannot verify a detached exercise recipient",
+                    );
+                }
+                const allowed =
+                    recipient.kind === "participant" ? participantIds : ownerIds;
+                return allowed.has(recipient.userId) ? [] : [recipient.userId];
+            }),
             ...tests.flatMap((test) =>
                 test.requestedByUserId === null ||
                 ownerIds.has(test.requestedByUserId)
@@ -890,7 +891,7 @@ async function observeDatabase({
             .map((recipient) => String(recipient.id)),
         participantUserIds: recipients
             .filter((recipient) => recipient.kind === "participant")
-            .map((recipient) => recipient.userId),
+            .flatMap((recipient) => recipient.userId ?? []),
         outsideFixtureRecipientUserIds,
         recipientConversationCount: scopeCountRows.at(0)?.value ?? 0,
         deliveryAttemptIds: attempts.map((attempt) => String(attempt.id)),

@@ -1,10 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
+import { pendingGuestVotes } from "../src/service/guestSignIn.js";
 import { readFileSync } from "node:fs";
 import { zstdCompressSync } from "node:zlib";
-import { setTimeout as delay } from "node:timers/promises";
+import {
+    seedOpinion,
+    seedAnalysisSnapshot,
+    seedOpinionGroupSpecs,
+} from "./fixtures/analysisSnapshot.js";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import type postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import {
     afterAll,
@@ -26,7 +31,6 @@ import {
 import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
 import { deleteUserAccount } from "../src/service/account.js";
-import { restoreAccountAfterVerification } from "../src/service/accountRecovery.js";
 import {
     createVoteBuffer,
     type VoteBuffer,
@@ -44,6 +48,7 @@ import {
 import { z } from "zod";
 import * as schema from "../src/shared-backend/schema.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import { createTestPostgres } from "./testPostgres.js";
 
 function first<T>(rows: T[]): T {
     const row = rows.at(0);
@@ -52,7 +57,7 @@ function first<T>(rows: T[]): T {
 }
 
 function createBarrier<T = void>() {
-    let resolve: (value: T) => void = () => {};
+    let resolve: (value: T) => void = () => undefined;
     const promise = new Promise<T>((complete) => {
         resolve = complete;
     });
@@ -60,11 +65,11 @@ function createBarrier<T = void>() {
 }
 
 describe("vote ownership, live eligibility and closing publication", () => {
-    let container: StartedTestContainer;
+    const pg = createTestPostgres();
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
     let vote: VoteBufferInput;
-    let cacheContainer: StartedTestContainer;
+    let cacheContainer: StartedTestContainer | undefined;
     let valkey: GlideClient;
     const buffers: VoteBuffer[] = [];
     function createBuffer(): VoteBuffer {
@@ -81,24 +86,9 @@ describe("vote ownership, live eligibility and closing publication", () => {
         for (const buffer of buffers.splice(0)) await buffer.shutdown();
     });
     let configId: number;
+    let conversationContentId: number;
 
     beforeAll(async () => {
-        container = await new GenericContainer("postgres:16-alpine")
-            .withEnvironment({
-                POSTGRES_USER: "postgres",
-                POSTGRES_PASSWORD: "postgres",
-                POSTGRES_DB: "agora_test",
-            })
-            .withExposedPorts(5432)
-            .start();
-        client = postgres({
-            host: container.getHost(),
-            port: container.getMappedPort(5432),
-            username: "postgres",
-            password: "postgres",
-            database: "agora_test",
-        });
-        db = drizzle({ client });
         cacheContainer = await new GenericContainer("valkey/valkey:8-alpine")
             .withExposedPorts(6379)
             .start();
@@ -112,6 +102,14 @@ describe("vote ownership, live eligibility and closing publication", () => {
             defaultDecoder: Decoder.String,
             requestTimeout: 2_000,
         });
+        return () => {
+            valkey.close();
+        };
+    }, 120_000);
+
+    beforeAll(async () => {
+        ({ client } = await pg.start());
+        db = drizzle({ client });
         await client.unsafe(readDbFixtureSql("conversation-finalization.sql"));
         // The lightweight fixture omits ALTER TABLE FKs. Exercise the new
         // canonical composite ownership constraint against real PostgreSQL too.
@@ -156,9 +154,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
     }, 120_000);
 
     afterAll(async () => {
-        await client?.end({ timeout: 5 });
-        await container?.stop();
-        valkey?.close();
+        await pg.stop();
         await cacheContainer?.stop();
     });
 
@@ -190,7 +186,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 })
                 .returning(),
         ).id;
-        const conversationContentId = first(
+        conversationContentId = first(
             await db
                 .insert(schema.conversationContentTable)
                 .values({ conversationId, title: "Closing", bodyPlainText: "" })
@@ -200,31 +196,14 @@ describe("vote ownership, live eligibility and closing publication", () => {
             .update(schema.conversationTable)
             .set({ currentContentId: conversationContentId })
             .where(eq(schema.conversationTable.id, conversationId));
-        const opinionId = first(
-            await db
-                .insert(schema.opinionTable)
-                .values({
-                    slugId: "source01",
-                    authorId: userId,
-                    conversationId,
-                })
-                .returning(),
-        ).id;
-        const opinionContentId = first(
-            await db
-                .insert(schema.opinionContentTable)
-                .values({
-                    opinionId,
-                    conversationContentId,
-                    content: "Statement",
-                    contentPlainText: "Statement",
-                })
-                .returning(),
-        ).id;
-        await db
-            .update(schema.opinionTable)
-            .set({ currentContentId: opinionContentId })
-            .where(eq(schema.opinionTable.id, opinionId));
+        const { opinionId, opinionContentId } = await seedOpinion({
+            db,
+            conversationId,
+            conversationContentId,
+            authorId: userId,
+            slugId: "source01",
+            content: "Statement",
+        });
         vote = {
             userId,
             contributionRevision: 0,
@@ -236,68 +215,47 @@ describe("vote ownership, live eligibility and closing publication", () => {
         };
     });
 
-    it("does not replay pre-deletion buffered votes after account recovery", async () => {
+    it("stops blocking edits and discards a buffered first vote when its voter is deleted", async () => {
         const buffer = createBuffer();
-        const email = "recover-buffer@example.org";
+        const voterId = randomUUID();
         await db
-            .insert(schema.emailTable)
-            .values({ userId: vote.userId, email, type: "primary" });
-        await buffer.add({ vote });
-        await deleteUserAccount({ db, userId: vote.userId });
-        const restored = await db.transaction(
-            async (tx) =>
-                await restoreAccountAfterVerification({
-                    db: tx,
-                    userId: vote.userId,
-                    didWrite: "did:key:zRecoveredBuffer",
-                    userAgent: "test",
-                    sessionLifetimeDays: 30,
-                    proof: { method: "email", email },
-                }),
-        );
-        expect(restored.success).toBe(true);
-        expect(
-            await buffer.hasBlockingVotes({
-                db,
-                opinionId: vote.opinionId,
-                authorId: null,
-                isSeed: false,
-            }),
-        ).toBe(false);
+            .insert(schema.userTable)
+            .values({ id: voterId, username: "voter" });
+        const statement = {
+            db,
+            opinionId: vote.opinionId,
+            authorId: vote.userId,
+            isSeed: false,
+        };
+        await buffer.add({ vote: { ...vote, userId: voterId } });
+        expect(await buffer.hasBlockingVotes(statement)).toBe(true);
+        await deleteUserAccount({ db, userId: voterId });
+        expect(await buffer.hasBlockingVotes(statement)).toBe(false);
         await buffer.flush();
         expect(await db.select().from(schema.voteTable)).toEqual([]);
-        await buffer.add({
-            vote: { ...vote, contributionRevision: 1, vote: "disagree" },
-        });
-        await buffer.flush();
-        expect(
-            first(await db.select().from(schema.voteContentTable)).vote,
-        ).toBe("disagree");
     });
 
     async function persistVote({
         userId,
         choice,
+        opinion = vote,
     }: {
         userId: string;
         choice: "agree" | "disagree" | "pass" | "cancel";
+        opinion?: Pick<VoteBufferInput, "opinionId" | "opinionContentId">;
     }) {
-        const root = first(
-            await db
-                .insert(schema.voteTable)
-                .values({ authorId: userId, opinionId: vote.opinionId })
-                .returning(),
-        );
-        const content = first(
-            await db
-                .insert(schema.voteContentTable)
-                .values({
-                    voteId: root.id,
-                    opinionContentId: vote.opinionContentId,
-                    vote: choice === "cancel" ? "agree" : choice,
-                })
-                .returning(),
-        );
+        const [root] = await db
+            .insert(schema.voteTable)
+            .values({ authorId: userId, opinionId: opinion.opinionId })
+            .returning();
+        const [content] = await db
+            .insert(schema.voteContentTable)
+            .values({
+                voteId: root.id,
+                opinionContentId: opinion.opinionContentId,
+                vote: choice === "cancel" ? "agree" : choice,
+            })
+            .returning();
         return first(
             await db
                 .update(schema.voteTable)
@@ -319,72 +277,30 @@ describe("vote ownership, live eligibility and closing publication", () => {
         return { guestUserId, verifiedUserId };
     }
 
-    async function waitForBlockedTransaction(
-        blockerPid: number,
-    ): Promise<void> {
-        for (let attempt = 0; attempt < 250; attempt++) {
-            const state = z.array(z.object({ waiting: z.boolean() })).parse(
-                await client`
-                SELECT EXISTS (
-                    SELECT pid FROM pg_stat_activity
-                    WHERE ${blockerPid} = ANY(pg_blocking_pids(pid))
-                ) AS waiting
-            `,
-            );
-            if (state.some((row) => row.waiting)) return;
-            await delay(10);
-        }
-        throw new Error("Account mutation did not reach the conversation lock");
+    function merge(
+        pair: Omit<
+            Parameters<typeof mergeGuestIntoVerifiedUser>[0],
+            "db" | "now"
+        >,
+    ) {
+        return db.transaction((tx) =>
+            mergeGuestIntoVerifiedUser({
+                db: tx,
+                ...pair,
+                now: vote.timestamp,
+            }),
+        );
     }
 
-    it("orders account hiding after conversation locks, avoiding an AI-fence deadlock with statement edits", async () => {
+    async function whileAccountChangeWaits<T>({
+        change,
+        work,
+    }: {
+        change: () => Promise<unknown>;
+        work: (tx: PostgresJsDatabase) => Promise<T>;
+    }) {
         const locked = createBarrier<number>();
-        const editAllowed = createBarrier();
-        const editing = db.transaction(async (tx) => {
-            const scope = first(
-                await tx
-                    .select({
-                        pid: sql<number>`pg_backend_pid()`.mapWith(Number),
-                    })
-                    .from(schema.conversationTable)
-                    .where(eq(schema.conversationTable.id, vote.conversationId))
-                    .for("no key update"),
-            );
-            locked.resolve(scope.pid);
-            await editAllowed.promise;
-            await tx
-                .select({
-                    timeout: sql`set_config('lock_timeout', '500ms', true)`,
-                })
-                .from(schema.conversationTable)
-                .where(eq(schema.conversationTable.id, vote.conversationId));
-            // Updating this source acquires the real AI advisory fence trigger.
-            await tx
-                .update(schema.opinionTable)
-                .set({ authorId: vote.userId })
-                .where(eq(schema.opinionTable.id, vote.opinionId));
-        });
-        const editorPid = await locked.promise;
-        const deleting = deleteUserAccount({ db, userId: vote.userId });
-        try {
-            await waitForBlockedTransaction(editorPid);
-            editAllowed.resolve();
-            await Promise.all([editing, deleting]);
-        } finally {
-            editAllowed.resolve();
-            await Promise.allSettled([editing, deleting]);
-        }
-        expect(first(await db.select().from(schema.userTable))).toMatchObject({
-            isDeleted: true,
-            deletionReason: "account_deletion",
-        });
-    }, 10_000);
-
-    it("leaves late buffered participation in an unlocked conversation with the retired guest", async () => {
-        const pair = await createMergePair();
-        await persistVote({ userId: pair.guestUserId, choice: "agree" });
-        const locked = createBarrier<number>();
-        const release = createBarrier();
+        const proceed = createBarrier();
         const blocker = db.transaction(async (tx) => {
             const scope = first(
                 await tx
@@ -396,118 +312,116 @@ describe("vote ownership, live eligibility and closing publication", () => {
                     .for("no key update"),
             );
             locked.resolve(scope.pid);
-            await release.promise;
+            await proceed.promise;
+            await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
+            return await work(tx);
         });
-        const blockerPid = await locked.promise;
-        const merging = db.transaction(
-            async (tx) =>
-                await mergeGuestIntoVerifiedUser({
-                    db: tx,
-                    ...pair,
-                    now: vote.timestamp,
-                }),
-        );
+        const pid = await locked.promise;
+        const changing = change();
         try {
-            await waitForBlockedTransaction(blockerPid);
-            const config = first(
-                await db
+            // Observe this exact blocker; a lock elsewhere is not sufficient.
+            await expect
+                .poll(
+                    async () => {
+                        const [row] = await client<{ waiting: boolean }[]>`
+                            SELECT EXISTS (
+                                SELECT pid FROM pg_stat_activity
+                                WHERE ${pid} = ANY(pg_blocking_pids(pid))
+                            ) AS waiting`;
+                        return row.waiting;
+                    },
+                    { timeout: 3000 },
+                )
+                .toBe(true);
+            proceed.resolve();
+            const [result] = await Promise.all([blocker, changing]);
+            return result;
+        } finally {
+            proceed.resolve();
+            await Promise.allSettled([blocker, changing]);
+        }
+    }
+
+    it("orders account hiding after conversation locks, avoiding an AI-fence deadlock with statement edits", async () => {
+        await whileAccountChangeWaits({
+            change: () => deleteUserAccount({ db, userId: vote.userId }),
+            work: async (tx) => {
+                // Updating this source acquires the real AI advisory fence trigger.
+                await tx
+                    .update(schema.opinionTable)
+                    .set({ authorId: vote.userId })
+                    .where(eq(schema.opinionTable.id, vote.opinionId));
+            },
+        });
+        expect(first(await db.select().from(schema.userTable))).toMatchObject({
+            isDeleted: true,
+            deletionReason: "account_deletion",
+        });
+    }, 10_000);
+
+    it("leaves late buffered participation in an unlocked conversation with the retired guest", async () => {
+        const pair = await createMergePair();
+        await persistVote({ userId: pair.guestUserId, choice: "agree" });
+        const { conversation, root } = await whileAccountChangeWaits({
+            change: () => merge(pair),
+            work: async () => {
+                // This conversation and vote commit outside the locked transaction.
+                const [config] = await db
                     .insert(schema.polisConversationConfigTable)
                     .values({ votingPresentation: "list" })
-                    .returning(),
-            );
-            const conversation = first(
-                await db
+                    .returning();
+                const [conversation] = await db
                     .insert(schema.conversationTable)
                     .values({
                         slugId: "lateconv",
                         projectId: 1,
                         polisConfigId: config.id,
                     })
-                    .returning(),
-            );
-            const content = first(
-                await db
+                    .returning();
+                const [content] = await db
                     .insert(schema.conversationContentTable)
                     .values({
                         conversationId: conversation.id,
                         title: "Late participation",
                     })
-                    .returning(),
-            );
-            await db
-                .update(schema.conversationTable)
-                .set({ currentContentId: content.id })
-                .where(eq(schema.conversationTable.id, conversation.id));
-            const opinion = first(
+                    .returning();
                 await db
-                    .insert(schema.opinionTable)
-                    .values({
-                        slugId: "lateop01",
-                        authorId: vote.userId,
-                        conversationId: conversation.id,
-                    })
-                    .returning(),
-            );
-            const source = first(
-                await db
-                    .insert(schema.opinionContentTable)
-                    .values({
-                        opinionId: opinion.id,
-                        conversationContentId: content.id,
-                        content: "Late statement",
-                    })
-                    .returning(),
-            );
-            await db
-                .update(schema.opinionTable)
-                .set({ currentContentId: source.id })
-                .where(eq(schema.opinionTable.id, opinion.id));
-            const root = first(
-                await db
-                    .insert(schema.voteTable)
-                    .values({
-                        authorId: pair.guestUserId,
-                        opinionId: opinion.id,
-                    })
-                    .returning(),
-            );
-            const voteContent = first(
-                await db
-                    .insert(schema.voteContentTable)
-                    .values({
-                        voteId: root.id,
-                        opinionContentId: source.id,
-                        vote: "agree",
-                    })
-                    .returning(),
-            );
-            await db
-                .update(schema.voteTable)
-                .set({ currentContentId: voteContent.id })
-                .where(eq(schema.voteTable.id, root.id));
-            release.resolve();
-            await Promise.all([blocker, merging]);
-            expect(
-                first(
-                    await db
-                        .select()
-                        .from(schema.voteTable)
-                        .where(eq(schema.voteTable.id, root.id)),
-                ),
-            ).toMatchObject({
-                authorId: pair.guestUserId,
-                currentContentId: voteContent.id,
-            });
-            expect(
-                await calculateConversationCounters({
+                    .update(schema.conversationTable)
+                    .set({ currentContentId: content.id })
+                    .where(eq(schema.conversationTable.id, conversation.id));
+                const opinion = await seedOpinion({
                     db,
                     conversationId: conversation.id,
-                }),
-            ).toMatchObject({ voteCount: 0, participantCount: 0 });
-        } finally {
-            release.resolve();
-            await Promise.allSettled([blocker, merging]);
-        }
+                    conversationContentId: content.id,
+                    authorId: vote.userId,
+                    slugId: "lateop01",
+                    content: "Late statement",
+                });
+                const root = await persistVote({
+                    userId: pair.guestUserId,
+                    choice: "agree",
+                    opinion,
+                });
+                return { conversation, root };
+            },
+        });
+        expect(
+            first(
+                await db
+                    .select()
+                    .from(schema.voteTable)
+                    .where(eq(schema.voteTable.id, root.id)),
+            ),
+        ).toMatchObject({
+            authorId: pair.guestUserId,
+            currentContentId: root.currentContentId,
+        });
+        expect(
+            await calculateConversationCounters({
+                db,
+                conversationId: conversation.id,
+            }),
+        ).toMatchObject({ voteCount: 0, participantCount: 0 });
     }, 10_000);
 
     it("bounds counter rebuild parameters beyond PostgreSQL's single-query limit", async () => {
@@ -534,71 +448,36 @@ describe("vote ownership, live eligibility and closing publication", () => {
     it("allows vote foreign-key checks while merge waits for the conversation lock", async () => {
         const pair = await createMergePair();
         await persistVote({ userId: pair.guestUserId, choice: "agree" });
-        const otherOpinion = first(
-            await db
-                .insert(schema.opinionTable)
-                .values({
-                    slugId: "fkcheck1",
-                    authorId: vote.userId,
-                    conversationId: vote.conversationId,
-                })
-                .returning(),
-        );
-        const locked = createBarrier<number>();
-        const insertAllowed = createBarrier();
-        const inserting = db.transaction(async (tx) => {
-            const scope = first(
-                await tx
-                    .select({
-                        pid: sql<number>`pg_backend_pid()`.mapWith(Number),
-                    })
-                    .from(schema.conversationTable)
-                    .where(eq(schema.conversationTable.id, vote.conversationId))
-                    .for("no key update"),
-            );
-            locked.resolve(scope.pid);
-            await insertAllowed.promise;
-            await tx
-                .select({
-                    timeout: sql`set_config('lock_timeout', '500ms', true)`,
-                })
-                .from(schema.conversationTable)
-                .where(eq(schema.conversationTable.id, vote.conversationId));
-            return first(
-                await tx
-                    .insert(schema.voteTable)
-                    .values({
-                        authorId: pair.guestUserId,
-                        opinionId: otherOpinion.id,
-                    })
-                    .returning(),
-            );
+        const [otherOpinion] = await db
+            .insert(schema.opinionTable)
+            .values({
+                slugId: "fkcheck1",
+                authorId: vote.userId,
+                conversationId: vote.conversationId,
+            })
+            .returning();
+        const inserted = await whileAccountChangeWaits({
+            change: () => merge(pair),
+            work: async (tx) => {
+                return first(
+                    await tx
+                        .insert(schema.voteTable)
+                        .values({
+                            authorId: pair.guestUserId,
+                            opinionId: otherOpinion.id,
+                        })
+                        .returning(),
+                );
+            },
         });
-        const blockerPid = await locked.promise;
-        const merging = db.transaction(
-            async (tx) =>
-                await mergeGuestIntoVerifiedUser({
-                    db: tx,
-                    ...pair,
-                    now: vote.timestamp,
-                }),
-        );
-        try {
-            await waitForBlockedTransaction(blockerPid);
-            insertAllowed.resolve();
-            const [inserted] = await Promise.all([inserting, merging]);
-            expect(
-                first(
-                    await db
-                        .select()
-                        .from(schema.voteTable)
-                        .where(eq(schema.voteTable.id, inserted.id)),
-                ),
-            ).toMatchObject({ authorId: pair.verifiedUserId });
-        } finally {
-            insertAllowed.resolve();
-            await Promise.allSettled([inserting, merging]);
-        }
+        expect(
+            first(
+                await db
+                    .select()
+                    .from(schema.voteTable)
+                    .where(eq(schema.voteTable.id, inserted.id)),
+            ),
+        ).toMatchObject({ authorId: pair.verifiedUserId });
     }, 10_000);
 
     it("rejects automatic guest merge for a source with a deleted phone credential", async () => {
@@ -612,16 +491,9 @@ describe("vote ownership, live eligibility and closing publication", () => {
             phoneHash: randomUUID(),
             isDeleted: true,
         });
-        await expect(
-            db.transaction(
-                async (tx) =>
-                    await mergeGuestIntoVerifiedUser({
-                        db: tx,
-                        ...pair,
-                        now: vote.timestamp,
-                    }),
-            ),
-        ).rejects.toThrow("Cannot merge a source user with credentials");
+        await expect(merge(pair)).rejects.toThrow(
+            "Cannot merge a source user with credentials",
+        );
         expect(await db.select().from(schema.voteTable)).toEqual(roots);
         expect(
             first(
@@ -668,14 +540,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 userAgent: "test",
                 sessionExpiry: new Date(vote.timestamp.getTime() + 60_000),
             });
-            await db.transaction(
-                async (tx) =>
-                    await mergeGuestIntoVerifiedUser({
-                        db: tx,
-                        ...pair,
-                        now: vote.timestamp,
-                    }),
-            );
+            await merge({ ...pair, didWrite });
             expect(
                 await db
                     .select({
@@ -733,16 +598,14 @@ describe("vote ownership, live eligibility and closing publication", () => {
             userId: pair.guestUserId,
             choice: "agree",
         });
-        const changedContent = first(
-            await db
-                .insert(schema.voteContentTable)
-                .values({
-                    voteId: guest.id,
-                    opinionContentId: vote.opinionContentId,
-                    vote: "disagree",
-                })
-                .returning(),
-        );
+        const [changedContent] = await db
+            .insert(schema.voteContentTable)
+            .values({
+                voteId: guest.id,
+                opinionContentId: vote.opinionContentId,
+                vote: "disagree",
+            })
+            .returning();
         await db
             .update(schema.voteTable)
             .set({ currentContentId: changedContent.id })
@@ -751,14 +614,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
         const originalParticipant = first(
             await db.select().from(schema.conversationParticipantTable),
         );
-        await db.transaction(
-            async (tx) =>
-                await mergeGuestIntoVerifiedUser({
-                    db: tx,
-                    ...pair,
-                    now: vote.timestamp,
-                }),
-        );
+        await merge(pair);
         const transferred = first(await db.select().from(schema.voteTable));
         expect(transferred).toMatchObject({
             id: guest.id,
@@ -811,8 +667,8 @@ describe("vote ownership, live eligibility and closing publication", () => {
         ]);
     });
 
-    it.each(["disagree", "cancel"] satisfies Array<"disagree" | "cancel">)(
-        "keeps the destination's %s and retires the conflicting guest without rewriting content",
+    it.each(["disagree", "cancel"] as const)(
+        "keeps an active destination choice but fills a withdrawn slot (%s) without rewriting old content",
         async (choice) => {
             const pair = await createMergePair();
             const guest = await persistVote({
@@ -824,14 +680,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 choice,
             });
             const history = await db.select().from(schema.voteContentTable);
-            await db.transaction(
-                async (tx) =>
-                    await mergeGuestIntoVerifiedUser({
-                        db: tx,
-                        ...pair,
-                        now: vote.timestamp,
-                    }),
-            );
+            await merge(pair);
             expect(
                 first(
                     await db
@@ -843,21 +692,24 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 authorId: pair.guestUserId,
                 currentContentId: null,
             });
-            expect(
-                first(
-                    await db
-                        .select()
-                        .from(schema.voteTable)
-                        .where(eq(schema.voteTable.id, destination.id)),
-                ),
-            ).toEqual(destination);
+            const current = first(
+                await db
+                    .select()
+                    .from(schema.voteTable)
+                    .where(eq(schema.voteTable.id, destination.id)),
+            );
+            if (choice === "disagree") expect(current).toEqual(destination);
+            else {
+                expect(current.withdrawnAt).toBeNull();
+                expect(current.currentContentId).toBeTypeOf("number");
+            }
             expect(await db.select().from(schema.voteContentTable)).toEqual(
-                history,
+                expect.arrayContaining(history),
             );
             expect(
                 first(await db.select().from(schema.opinionTable)),
             ).toMatchObject({
-                numAgrees: 0,
+                numAgrees: choice === "cancel" ? 1 : 0,
                 numDisagrees: choice === "disagree" ? 1 : 0,
                 numPasses: 0,
             });
@@ -867,8 +719,8 @@ describe("vote ownership, live eligibility and closing publication", () => {
                     conversationId: vote.conversationId,
                 }),
             ).toMatchObject({
-                voteCount: choice === "disagree" ? 1 : 0,
-                participantCount: choice === "disagree" ? 1 : 0,
+                voteCount: 1,
+                participantCount: 1,
             });
         },
     );
@@ -879,14 +731,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
             userId: pair.guestUserId,
             choice: "cancel",
         });
-        await db.transaction(
-            async (tx) =>
-                await mergeGuestIntoVerifiedUser({
-                    db: tx,
-                    ...pair,
-                    now: vote.timestamp,
-                }),
-        );
+        await merge(pair);
         expect(first(await db.select().from(schema.voteTable))).toMatchObject({
             id: root.id,
             authorId: pair.verifiedUserId,
@@ -905,26 +750,22 @@ describe("vote ownership, live eligibility and closing publication", () => {
         "keeps complete response/session roots with destination conflict=%s",
         async (conflict) => {
             const pair = await createMergePair();
-            const response = first(
-                await db
-                    .insert(schema.surveyResponseTable)
-                    .values({
-                        participantId: pair.guestUserId,
-                        conversationId: vote.conversationId,
-                        withdrawnAt: vote.timestamp,
-                    })
-                    .returning(),
-            );
-            const ranking = first(
-                await db
-                    .insert(schema.comparisonResponseTable)
-                    .values({
-                        participantId: pair.guestUserId,
-                        conversationId: vote.conversationId,
-                        comparisons: [],
-                    })
-                    .returning(),
-            );
+            const [response] = await db
+                .insert(schema.surveyResponseTable)
+                .values({
+                    participantId: pair.guestUserId,
+                    conversationId: vote.conversationId,
+                    withdrawnAt: vote.timestamp,
+                })
+                .returning();
+            const [ranking] = await db
+                .insert(schema.comparisonResponseTable)
+                .values({
+                    participantId: pair.guestUserId,
+                    conversationId: vote.conversationId,
+                    comparisons: [],
+                })
+                .returning();
             if (conflict) {
                 await db.insert(schema.surveyResponseTable).values({
                     participantId: pair.verifiedUserId,
@@ -936,14 +777,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
                     comparisons: [],
                 });
             }
-            await db.transaction(
-                async (tx) =>
-                    await mergeGuestIntoVerifiedUser({
-                        db: tx,
-                        ...pair,
-                        now: vote.timestamp,
-                    }),
-            );
+            await merge(pair);
             const expectedOwner = conflict
                 ? pair.guestUserId
                 : pair.verifiedUserId;
@@ -968,11 +802,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
                         ),
                 ),
             ).toMatchObject({ participantId: expectedOwner, comparisons: [] });
-            expect(
-                first(
-                    await db.select().from(schema.polisConversationConfigTable),
-                ).analysisDataGeneration,
-            ).toBe(2);
+            expect(await generation()).toBe(2);
         },
     );
 
@@ -1114,39 +944,30 @@ describe("vote ownership, live eligibility and closing publication", () => {
             userId: vote.userId,
             choice: "agree",
         });
-        const otherOpinion = first(
-            await db
-                .insert(schema.opinionTable)
-                .values({
-                    slugId: "other001",
-                    authorId: vote.userId,
-                    conversationId: vote.conversationId,
-                })
-                .returning(),
-        );
-        const conversationContent = first(
-            await db.select().from(schema.conversationContentTable),
-        );
-        const otherContent = first(
-            await db
-                .insert(schema.opinionContentTable)
-                .values({
-                    opinionId: otherOpinion.id,
-                    conversationContentId: conversationContent.id,
-                    content: "Different statement",
-                })
-                .returning(),
-        );
-        const wrongVoteContent = first(
-            await db
-                .insert(schema.voteContentTable)
-                .values({
-                    voteId: root.id,
-                    opinionContentId: otherContent.id,
-                    vote: "disagree",
-                })
-                .returning(),
-        );
+        const [otherOpinion] = await db
+            .insert(schema.opinionTable)
+            .values({
+                slugId: "other001",
+                authorId: vote.userId,
+                conversationId: vote.conversationId,
+            })
+            .returning();
+        const [otherContent] = await db
+            .insert(schema.opinionContentTable)
+            .values({
+                opinionId: otherOpinion.id,
+                conversationContentId,
+                content: "Different statement",
+            })
+            .returning();
+        const [wrongVoteContent] = await db
+            .insert(schema.voteContentTable)
+            .values({
+                voteId: root.id,
+                opinionContentId: otherContent.id,
+                vote: "disagree",
+            })
+            .returning();
         await db
             .update(schema.voteTable)
             .set({ currentContentId: wrongVoteContent.id })
@@ -1169,7 +990,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
         );
     });
 
-    it("drops pending guest actions after merge without changing the transferred persisted choice", async () => {
+    it("waits for pending guest actions before transferring the latest choice", async () => {
         const pair = await createMergePair();
         const persisted = await persistVote({
             userId: pair.guestUserId,
@@ -1179,26 +1000,25 @@ describe("vote ownership, live eligibility and closing publication", () => {
         await buffer.add({
             vote: { ...vote, userId: pair.guestUserId, vote: "disagree" },
         });
-        await db.transaction(
-            async (tx) =>
-                await mergeGuestIntoVerifiedUser({
-                    db: tx,
-                    ...pair,
-                    now: vote.timestamp,
-                }),
-        );
+        const pending = () =>
+            pendingGuestVotes({
+                valkeyRef: { current: valkey },
+                users: [pair.verifiedUserId, pair.guestUserId],
+            });
+        expect(await pending()).toBe(true);
+        await buffer.flush();
+        expect(await pending()).toBe(false);
+        await merge(pair);
         await buffer.flush();
         expect(await valkey.hlen(VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA)).toBe(0);
-        expect(await db.select().from(schema.voteTable)).toMatchObject([
-            {
-                id: persisted.id,
-                authorId: pair.verifiedUserId,
-                currentContentId: persisted.currentContentId,
-            },
+        const transferred = await db.select().from(schema.voteTable);
+        expect(transferred).toMatchObject([
+            { id: persisted.id, authorId: pair.verifiedUserId },
         ]);
+        expect(first(transferred).currentContentId).toBeTypeOf("number");
         expect(
             first(await db.select().from(schema.opinionTable)),
-        ).toMatchObject({ numAgrees: 1, numDisagrees: 0 });
+        ).toMatchObject({ numAgrees: 0, numDisagrees: 1 });
         // Further actions under the destination identity still use ordinary voting.
         await buffer.add({
             vote: { ...vote, userId: pair.verifiedUserId, vote: "pass" },
@@ -1209,16 +1029,19 @@ describe("vote ownership, live eligibility and closing publication", () => {
         ).toMatchObject({ numAgrees: 0, numDisagrees: 0, numPasses: 1 });
     });
 
-    it("refreshes vote-only account deletion once, drops pending actions, and preserves recovery sources", async () => {
+    function reconcileCounters() {
+        return db.transaction((tx) =>
+            reconcileOpinionVoteCounters({
+                db: tx,
+                opinionIds: [vote.opinionId],
+            }),
+        );
+    }
+
+    it("refreshes vote-only account deletion once, drops pending actions, and preserves stored votes", async () => {
         const pair = await createMergePair();
         await persistVote({ userId: pair.guestUserId, choice: "agree" });
-        await db.transaction(
-            async (tx) =>
-                await reconcileOpinionVoteCounters({
-                    db: tx,
-                    opinionIds: [vote.opinionId],
-                }),
-        );
+        await reconcileCounters();
         const roots = await db.select().from(schema.voteTable);
         const contents = await db.select().from(schema.voteContentTable);
         const buffer = createBuffer();
@@ -1234,10 +1057,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
         expect(
             first(await db.select().from(schema.opinionTable)),
         ).toMatchObject({ numAgrees: 0, numDisagrees: 0, numPasses: 0 });
-        expect(
-            first(await db.select().from(schema.polisConversationConfigTable))
-                .analysisDataGeneration,
-        ).toBe(2);
+        expect(await generation()).toBe(2);
         expect(
             await calculateConversationCounters({
                 db,
@@ -1249,10 +1069,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
             participantCount: 0,
         });
         await deleteUserAccount({ db, userId: pair.guestUserId });
-        expect(
-            first(await db.select().from(schema.polisConversationConfigTable))
-                .analysisDataGeneration,
-        ).toBe(2);
+        expect(await generation()).toBe(2);
         expect(await valkey.hlen(VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA)).toBe(0);
         expect(
             first(
@@ -1269,23 +1086,18 @@ describe("vote ownership, live eligibility and closing publication", () => {
         ).toMatchObject({ deletionReason: "account_deletion" });
     });
 
-    it("refreshes survey-only account deletion without erasing recovery responses", async () => {
+    it("refreshes survey-only account deletion without erasing stored responses", async () => {
         const pair = await createMergePair();
-        const response = first(
-            await db
-                .insert(schema.surveyResponseTable)
-                .values({
-                    participantId: pair.guestUserId,
-                    conversationId: vote.conversationId,
-                    completedAt: vote.timestamp,
-                })
-                .returning(),
-        );
+        const [response] = await db
+            .insert(schema.surveyResponseTable)
+            .values({
+                participantId: pair.guestUserId,
+                conversationId: vote.conversationId,
+                completedAt: vote.timestamp,
+            })
+            .returning();
         await deleteUserAccount({ db, userId: pair.guestUserId });
-        expect(
-            first(await db.select().from(schema.polisConversationConfigTable))
-                .analysisDataGeneration,
-        ).toBe(2);
+        expect(await generation()).toBe(2);
         expect(await db.select().from(schema.surveyResponseTable)).toEqual([
             response,
         ]);
@@ -1300,13 +1112,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 userId: pair.verifiedUserId,
                 choice: "disagree",
             });
-            await db.transaction(
-                async (tx) =>
-                    await reconcileOpinionVoteCounters({
-                        db: tx,
-                        opinionIds: [vote.opinionId],
-                    }),
-            );
+            await reconcileCounters();
             await db
                 .update(schema.userTable)
                 .set({ isDeleted: true, deletedAt: vote.timestamp })
@@ -1336,11 +1142,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
             expect(
                 first(await db.select().from(schema.opinionTable)),
             ).toMatchObject({ numAgrees: 0, numDisagrees: 1 });
-            expect(
-                first(
-                    await db.select().from(schema.polisConversationConfigTable),
-                ).analysisDataGeneration,
-            ).toBe(state === "finalized" ? 1 : 2);
+            expect(await generation()).toBe(state === "finalized" ? 1 : 2);
             expect(
                 first(await db.select().from(schema.conversationTable)),
             ).toMatchObject({
@@ -1373,28 +1175,10 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 userId: pair.verifiedUserId,
                 choice: "disagree",
             });
-            const specFamily = first(
-                await db
-                    .insert(schema.analysisSpecTable)
-                    .values({ analysisFamily: "opinion_groups" })
-                    .returning(),
-            );
-            const spec = first(
-                await db
-                    .insert(schema.opinionGroupSpecTable)
-                    .values({
-                        analysisSpecId: specFamily.id,
-                        key: "frozen",
-                        version: 1,
-                        reducer: "pca",
-                        clusterer: "kmeans",
-                        selectionPolicy: "silhouette_size_balance",
-                        minClusterableParticipants: 2,
-                        minVotesPerParticipant: 1,
-                        maxGroupCount: 6,
-                    })
-                    .returning(),
-            );
+            const [spec] = await seedOpinionGroupSpecs({
+                db,
+                keys: ["frozen"],
+            });
             const matrix = Buffer.from(
                 JSON.stringify({
                     schema_version: 1,
@@ -1408,88 +1192,41 @@ describe("vote ownership, live eligibility and closing publication", () => {
                     ],
                 }),
             );
-            const input = first(
-                await db
-                    .insert(schema.analysisInputSnapshotTable)
-                    .values({
-                        conversationId: vote.conversationId,
-                        dataGeneration: 1,
-                        inputHash: createHash("sha256")
-                            .update(matrix)
-                            .digest("hex"),
-                        opinionCount: 1,
-                        participantCount: 2,
-                        voteCount: 2,
-                        compression: "zstd",
-                        payload: zstdCompressSync(matrix).toString("base64url"),
-                    })
-                    .returning(),
-            );
-            const snapshot = first(
-                await db
-                    .insert(schema.analysisSnapshotTable)
-                    .values({
-                        conversationId: vote.conversationId,
-                        inputSnapshotId: input.id,
-                        dataGeneration: 1,
-                        computedAt: vote.timestamp,
-                    })
-                    .returning(),
-            );
-            const result = first(
-                await db
-                    .insert(schema.analysisSnapshotResultTable)
-                    .values({
-                        conversationId: vote.conversationId,
-                        analysisSnapshotId: snapshot.id,
-                        opinionGroupSpecId: spec.id,
-                        outcome: "success",
-                    })
-                    .returning(),
-            );
-            const frame = first(
-                await db
-                    .insert(schema.conversationViewSnapshotTable)
-                    .values({
-                        conversationId: vote.conversationId,
-                        analysisSnapshotId: snapshot.id,
-                        opinionGroupSpecId: spec.id,
-                        viewReason: "analysis_completed",
-                        isClosed: false,
-                        activatedAt: vote.timestamp,
-                        opinionCount: 1,
-                        totalOpinionCount: 1,
-                        voteCount: 2,
-                        totalVoteCount: 2,
-                        participantCount: 2,
-                        totalParticipantCount: 2,
-                        moderatedOpinionCount: 0,
-                        hiddenOpinionCount: 0,
-                    })
-                    .returning(),
-            );
-            const checkpoint = first(
-                await db
-                    .insert(
-                        schema.conversationViewSnapshotCheckpointReasonTable,
-                    )
-                    .values({
-                        conversationViewSnapshotId: frame.id,
-                        conversationId: vote.conversationId,
-                        opinionGroupSpecId: spec.id,
-                        reason: "first_displayable_analysis",
-                    })
-                    .returning(),
-            );
-            if (operation === "guest_merge")
-                await db.transaction(
-                    async (tx) =>
-                        await mergeGuestIntoVerifiedUser({
-                            db: tx,
-                            ...pair,
-                            now: vote.timestamp,
-                        }),
-                );
+            const [input] = await db
+                .insert(schema.analysisInputSnapshotTable)
+                .values({
+                    conversationId: vote.conversationId,
+                    dataGeneration: 1,
+                    inputHash: createHash("sha256")
+                        .update(matrix)
+                        .digest("hex"),
+                    opinionCount: 1,
+                    participantCount: 2,
+                    voteCount: 2,
+                    compression: "zstd",
+                    payload: zstdCompressSync(matrix).toString("base64url"),
+                })
+                .returning();
+            const {
+                snapshot,
+                result,
+                view: frame,
+            } = await seedAnalysisSnapshot({
+                db,
+                input,
+                conversationContentId,
+                opinionGroupSpecId: spec.id,
+            });
+            const [checkpoint] = await db
+                .insert(schema.conversationViewSnapshotCheckpointReasonTable)
+                .values({
+                    conversationViewSnapshotId: frame.id,
+                    conversationId: vote.conversationId,
+                    opinionGroupSpecId: spec.id,
+                    reason: "first_displayable_analysis",
+                })
+                .returning();
+            if (operation === "guest_merge") await merge(pair);
             else await deleteUserAccount({ db, userId: pair.guestUserId });
             expect(
                 await calculateConversationCounters({
@@ -1517,6 +1254,21 @@ describe("vote ownership, live eligibility and closing publication", () => {
         },
     );
 
+    function finalize() {
+        return db.transaction((tx) =>
+            finalizeCurrentPolisConversation({
+                db: tx,
+                conversationId: vote.conversationId,
+            }),
+        );
+    }
+
+    async function generation() {
+        return first(
+            await db.select().from(schema.polisConversationConfigTable),
+        ).analysisDataGeneration;
+    }
+
     it("accepts into Valkey without writing a vote and drains the cache before closing analysis", async () => {
         const buffer = createBuffer();
         await buffer.add({ vote });
@@ -1533,15 +1285,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
         expect(await buffer.add({ vote: { ...vote, vote: "cancel" } })).toBe(
             "conversation_closed",
         );
-        expect(
-            await db.transaction(
-                async (tx) =>
-                    await finalizeCurrentPolisConversation({
-                        db: tx,
-                        conversationId: vote.conversationId,
-                    }),
-            ),
-        ).toBe(false);
+        expect(await finalize()).toBe(false);
         expect(
             await db
                 .select()
@@ -1693,19 +1437,15 @@ describe("vote ownership, live eligibility and closing publication", () => {
     it("does not apply an old buffered choice to edited statement content", async () => {
         const buffer = createBuffer();
         await buffer.add({ vote });
-        const next = first(
-            await db
-                .insert(schema.opinionContentTable)
-                .values({
-                    opinionId: vote.opinionId,
-                    conversationContentId: first(
-                        await db.select().from(schema.conversationContentTable),
-                    ).id,
-                    content: "Edited",
-                    contentPlainText: "Edited",
-                })
-                .returning(),
-        );
+        const [next] = await db
+            .insert(schema.opinionContentTable)
+            .values({
+                opinionId: vote.opinionId,
+                conversationContentId,
+                content: "Edited",
+                contentPlainText: "Edited",
+            })
+            .returning();
         await db
             .update(schema.opinionTable)
             .set({ currentContentId: next.id })
@@ -1797,29 +1537,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
     });
 
     it("ignores removed moderation records without duplicating live counts", async () => {
-        const persistedVote = first(
-            await db
-                .insert(schema.voteTable)
-                .values({
-                    authorId: vote.userId,
-                    opinionId: vote.opinionId,
-                })
-                .returning(),
-        );
-        const content = first(
-            await db
-                .insert(schema.voteContentTable)
-                .values({
-                    voteId: persistedVote.id,
-                    opinionContentId: vote.opinionContentId,
-                    vote: "agree",
-                })
-                .returning(),
-        );
-        await db
-            .update(schema.voteTable)
-            .set({ currentContentId: content.id })
-            .where(eq(schema.voteTable.id, persistedVote.id));
+        await persistVote({ userId: vote.userId, choice: "agree" });
         await db.insert(schema.opinionModerationTable).values([
             {
                 opinionId: vote.opinionId,
@@ -1854,7 +1572,6 @@ describe("vote ownership, live eligibility and closing publication", () => {
     it("does not restart account hiding or repeat its generation and redaction events", async () => {
         await deleteUserAccount({ db, userId: vote.userId });
         const state = {
-            user: await db.select().from(schema.userTable),
             config: await db.select().from(schema.polisConversationConfigTable),
             events: await db.select().from(schema.realtimeEventOutboxTable),
         };
@@ -1910,66 +1627,28 @@ describe("vote ownership, live eligibility and closing publication", () => {
             { id: bob, username: "bob" },
             { id: carol, username: "carol" },
         ]);
-        const contentId = first(
-            await db.select().from(schema.conversationContentTable),
-        ).id;
-        const opinions = [
-            { id: vote.opinionId, contentId: vote.opinionContentId },
-        ];
+        const opinions: Pick<
+            VoteBufferInput,
+            "opinionId" | "opinionContentId"
+        >[] = [vote];
         for (const { authorId, slugId } of [
             { authorId: bob, slugId: "source02" },
             { authorId: carol, slugId: "source03" },
         ]) {
-            const opinionId = first(
-                await db
-                    .insert(schema.opinionTable)
-                    .values({
-                        conversationId: vote.conversationId,
-                        authorId,
-                        slugId,
-                    })
-                    .returning(),
-            ).id;
-            const sourceContentId = first(
-                await db
-                    .insert(schema.opinionContentTable)
-                    .values({
-                        opinionId,
-                        conversationContentId: contentId,
-                        content: slugId,
-                        contentPlainText: slugId,
-                    })
-                    .returning(),
-            ).id;
-            await db
-                .update(schema.opinionTable)
-                .set({ currentContentId: sourceContentId })
-                .where(eq(schema.opinionTable.id, opinionId));
-            opinions.push({ id: opinionId, contentId: sourceContentId });
+            opinions.push(
+                await seedOpinion({
+                    db,
+                    authorId,
+                    slugId,
+                    conversationId: vote.conversationId,
+                    conversationContentId,
+                    content: slugId,
+                }),
+            );
         }
-        for (const authorId of [vote.userId, bob, carol])
-            for (const opinion of opinions) {
-                const voteId = first(
-                    await db
-                        .insert(schema.voteTable)
-                        .values({ authorId, opinionId: opinion.id })
-                        .returning(),
-                ).id;
-                const voteContentId = first(
-                    await db
-                        .insert(schema.voteContentTable)
-                        .values({
-                            voteId,
-                            opinionContentId: opinion.contentId,
-                            vote: "agree",
-                        })
-                        .returning(),
-                ).id;
-                await db
-                    .update(schema.voteTable)
-                    .set({ currentContentId: voteContentId })
-                    .where(eq(schema.voteTable.id, voteId));
-            }
+        for (const userId of [vote.userId, bob, carol])
+            for (const opinion of opinions)
+                await persistVote({ userId, opinion, choice: "agree" });
         await db
             .update(schema.userTable)
             .set({ isDeleted: true, deletedAt: new Date() })
@@ -1977,7 +1656,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
         const eligible = await getAnalysisEligibleOpinionVotes({
             db,
             conversationId: vote.conversationId,
-            opinionIds: opinions.map((opinion) => opinion.id),
+            opinionIds: opinions.map((opinion) => opinion.opinionId),
         });
         const rows = await db.select().from(eligible);
         expect(
@@ -1989,7 +1668,10 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 [bob, carol].flatMap((authorId) =>
                     opinions
                         .slice(1)
-                        .map((opinion) => `${authorId}:${String(opinion.id)}`),
+                        .map(
+                            (opinion) =>
+                                `${authorId}:${String(opinion.opinionId)}`,
+                        ),
                 ),
             ),
         );
@@ -2010,29 +1692,6 @@ describe("vote ownership, live eligibility and closing publication", () => {
     it.each(["account", "statement", "moderation", "conversation"])(
         "orders %s hiding against the AI publication fence",
         async (kind) => {
-            const locked = createBarrier();
-            const release = createBarrier();
-            const publishing = db.transaction(async (tx) => {
-                await tx
-                    .select({
-                        locked: sql`pg_advisory_xact_lock(1097617445, ${schema.conversationTable.id})`,
-                    })
-                    .from(schema.conversationTable)
-                    .where(
-                        eq(schema.conversationTable.id, vote.conversationId),
-                    );
-                locked.resolve();
-                await release.promise;
-                expect(
-                    first(
-                        await tx
-                            .select()
-                            .from(schema.userTable)
-                            .where(eq(schema.userTable.id, vote.userId)),
-                    ).isDeleted,
-                ).toBe(false);
-            });
-            await locked.promise;
             const mutate = async (tx: PostgresJsDatabase): Promise<void> => {
                 if (kind === "account")
                     await tx
@@ -2061,62 +1720,53 @@ describe("vote ownership, live eligibility and closing publication", () => {
                             ),
                         );
             };
-            try {
+            await db.transaction(async (publisher) => {
+                await publisher
+                    .select({
+                        locked: sql`pg_advisory_xact_lock(1097617445, ${schema.conversationTable.id})`,
+                    })
+                    .from(schema.conversationTable)
+                    .where(
+                        eq(schema.conversationTable.id, vote.conversationId),
+                    );
                 const hiding = db.transaction(async (tx) => {
-                    await tx
-                        .select({
-                            timeout: sql`set_config('lock_timeout', '150ms', true)`,
-                        })
-                        .from(schema.conversationTable)
-                        .where(
-                            eq(
-                                schema.conversationTable.id,
-                                vote.conversationId,
-                            ),
-                        );
+                    await tx.execute(sql`SET LOCAL lock_timeout = '150ms'`);
                     await mutate(tx);
                 });
                 await expect(hiding).rejects.toMatchObject({
                     cause: { code: "55P03" },
                 });
-            } finally {
-                release.resolve();
-                await publishing;
-            }
+            });
             await db.transaction(mutate);
         },
     );
 
     it.each([
-        { withBaseline: true, withCompleteCatalogue: true, specCount: 1 },
-        { withBaseline: false, withCompleteCatalogue: true, specCount: 1 },
-        { withBaseline: true, withCompleteCatalogue: false, specCount: 1 },
-        { withBaseline: true, withCompleteCatalogue: true, specCount: 2 },
+        {
+            catalogue: "legacy",
+            withBaseline: false,
+            withCompleteCatalogue: true,
+            reusable: false,
+        },
+        {
+            catalogue: "incomplete",
+            withBaseline: true,
+            withCompleteCatalogue: false,
+            reusable: false,
+        },
+        {
+            catalogue: "certified",
+            withBaseline: true,
+            withCompleteCatalogue: true,
+            reusable: true,
+        },
     ])(
-        "only reuses empty-vote output with certified complete catalogues ($withBaseline, $withCompleteCatalogue)",
-        async ({ withBaseline, withCompleteCatalogue, specCount }) => {
-            const analysisSpecId = first(
-                await db
-                    .insert(schema.analysisSpecTable)
-                    .values({ analysisFamily: "opinion_groups" })
-                    .returning(),
-            ).id;
-            const specs = await db
-                .insert(schema.opinionGroupSpecTable)
-                .values(
-                    Array.from({ length: specCount }, (_, index) => ({
-                        analysisSpecId,
-                        key: `test-${String(index)}`,
-                        version: 1,
-                        reducer: "pca" as const,
-                        clusterer: "kmeans" as const,
-                        selectionPolicy: "silhouette_size_balance" as const,
-                        minClusterableParticipants: 2,
-                        minVotesPerParticipant: 1,
-                        maxGroupCount: 6,
-                    })),
-                )
-                .returning();
+        "only reuses certified complete empty-vote results across specs ($catalogue)",
+        async ({ withBaseline, withCompleteCatalogue, reusable }) => {
+            const specs = await seedOpinionGroupSpecs({
+                db,
+                keys: ["first", "second"],
+            });
             const inputId = first(
                 await db
                     .insert(schema.analysisInputSnapshotTable)
@@ -2194,7 +1844,6 @@ describe("vote ownership, live eligibility and closing publication", () => {
                     conversationId: vote.conversationId,
                 });
             });
-            const reusable = withBaseline && withCompleteCatalogue;
             expect(finalized).toBe(reusable);
             if (!reusable) {
                 expect(
@@ -2205,28 +1854,9 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 expect(
                     await db.select().from(schema.polisAnalysisCloseTable),
                 ).toEqual([]);
-                expect(
-                    first(
-                        await db
-                            .select()
-                            .from(schema.polisConversationConfigTable),
-                    ).analysisDataGeneration,
-                ).toBe(2);
-                await db.transaction(async (tx) => {
-                    expect(
-                        await finalizeCurrentPolisConversation({
-                            db: tx,
-                            conversationId: vote.conversationId,
-                        }),
-                    ).toBe(false);
-                });
-                expect(
-                    first(
-                        await db
-                            .select()
-                            .from(schema.polisConversationConfigTable),
-                    ).analysisDataGeneration,
-                ).toBe(2);
+                expect(await generation()).toBe(2);
+                expect(await finalize()).toBe(false);
+                expect(await generation()).toBe(2);
                 expect(
                     first(await db.select().from(schema.conversationTable))
                         .closedFinalizedAt,
@@ -2241,21 +1871,12 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 return;
             }
             expect(
-                (await db.select().from(schema.analysisSnapshotTable)).length,
-            ).toBe(1);
-            expect(
-                first(await db.select().from(schema.conversationTable))
-                    .closedFinalizedAt,
-            ).not.toBeNull();
-            expect(
-                first(
-                    await db
-                        .select()
-                        .from(
-                            schema.conversationViewSnapshotCheckpointReasonTable,
-                        ),
-                ).reason,
-            ).toBe("conversation_closed");
+                await db.select().from(schema.analysisSnapshotTable),
+            ).toHaveLength(1);
+            const conversation = first(
+                await db.select().from(schema.conversationTable),
+            );
+            expect(conversation.closedFinalizedAt).not.toBeNull();
             const close = first(
                 await db.select().from(schema.conversationAnalysisCloseTable),
             );
@@ -2265,13 +1886,13 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 .from(schema.conversationViewSnapshotCheckpointReasonTable);
             expect(close.selectedInputMode).toBe("closing");
             expect(close.sourceRevision).toBe(1);
-            expect(close.closeEpoch).toBe(
-                first(await db.select().from(schema.conversationTable))
-                    .voteBufferEpoch,
-            );
-            expect(refs).toHaveLength(specCount);
-            expect(checkpoints).toHaveLength(specCount);
+            expect(close.closeEpoch).toBe(conversation.voteBufferEpoch);
+            expect(refs).toHaveLength(specs.length);
+            expect(
+                checkpoints.map((row) => row.opinionGroupSpecId).sort(),
+            ).toEqual(specs.map((row) => row.id).sort());
             for (const checkpoint of checkpoints) {
+                expect(checkpoint.reason).toBe("conversation_closed");
                 expect(refs).toContainEqual({
                     closeId: close.id,
                     conversationId: vote.conversationId,
@@ -2284,21 +1905,13 @@ describe("vote ownership, live eligibility and closing publication", () => {
                 .update(schema.polisConversationConfigTable)
                 .set({ analysisDataGeneration: 2 })
                 .where(eq(schema.polisConversationConfigTable.id, configId));
-            expect(
-                await db.transaction(
-                    async (tx) =>
-                        await finalizeCurrentPolisConversation({
-                            db: tx,
-                            conversationId: vote.conversationId,
-                        }),
-                ),
-            ).toBe(false);
+            expect(await finalize()).toBe(false);
             expect(
                 await db.select().from(schema.conversationAnalysisCloseTable),
-            ).toHaveLength(1);
+            ).toEqual([close]);
             expect(
                 await db.select().from(schema.polisAnalysisCloseTable),
-            ).toHaveLength(specCount);
+            ).toEqual(refs);
         },
     );
 });

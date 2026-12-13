@@ -44,6 +44,7 @@ export function prepareGatheringRows({
     let searchTerms: string[] | undefined;
     return {
       id: response.responseSlugId,
+      source: response,
       get searchTerms(): readonly string[] {
         return (searchTerms ??= [
           contentAuthorName(author),
@@ -56,7 +57,7 @@ export function prepareGatheringRows({
   });
 }
 
-type GatheringRow = ReturnType<typeof prepareGatheringRows>[number];
+export type GatheringRow = ReturnType<typeof prepareGatheringRows>[number];
 
 export function sortGatheringRows({
   rows,

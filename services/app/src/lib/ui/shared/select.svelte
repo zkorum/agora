@@ -104,6 +104,9 @@
 
   function changeOpen(next: boolean): void {
     open = next;
+    // Bits prevents touch-down focus, but the trigger handles listbox keys.
+    // Focus only on an accepted open, never on Tab or outside dismissal.
+    if (next && open && !disabled) triggerRef?.focus({ preventScroll: true });
     props.onOpenChange?.(next);
   }
 

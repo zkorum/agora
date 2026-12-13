@@ -1,25 +1,22 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { type Snippet, tick } from "svelte";
 
-  import type { OpinionReportTarget } from "#lib/api/opinion-report.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { isCompleteSelection } from "$logic/agora/comparison-turn.js";
   import { createParticipantComparisonSession } from "$logic/agora/participant-comparison-tasks.js";
   import type { PrioritizationAnalysisItem } from "$logic/agora/prioritization-analysis.js";
-  import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
   import type { StatementIdentity } from "$logic/agora/statement-identity.js";
-  import BwsChoice from "$ui/agora/bws-choice.svelte";
-  import ChoiceGroup from "$ui/agora/choice-group.svelte";
-  import GatheringResponseReader from "$ui/agora/gathering-response-reader.svelte";
+  import ComparisonChoices from "$ui/agora/comparison-choices.svelte";
+  import OneAtATime from "$ui/agora/one-at-a-time.svelte";
   import ParticipantOpinionMenu from "$ui/agora/participant-opinion-menu.svelte";
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import StatementCard from "$ui/agora/statement-card.svelte";
   import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
-  import StatementDeck from "$ui/agora/statement-deck.svelte";
   import type {
     BwsSelection,
     ParticipationCompletion,
   } from "$ui/agora/view-types.js";
+  import ConfirmationActions from "$ui/shared/confirmation-actions.svelte";
 
   import type {
     ComparisonAnswer,
@@ -63,9 +60,6 @@
           editSubmission: EditLocalStatement;
           deleteStatement: (id: string) => boolean;
           activityOpen: boolean;
-          reportTarget?: (
-            id: string,
-          ) => Extract<OpinionReportTarget, { kind: "demo" }> | undefined;
           focusFallback: () => HTMLElement | null | undefined;
           linkedResponses: boolean;
           onboardingRequired: boolean;
@@ -73,7 +67,6 @@
             trigger?: HTMLElement,
             resume?: () => void,
           ) => boolean;
-          onRoundSaved?: () => void;
         };
     completion: ParticipationCompletion;
     emptyBallot?: Snippet;
@@ -82,7 +75,6 @@
   const participant = $derived(
     participation.kind === "participant" ? participation : undefined,
   );
-  const linkedResponses = $derived(participant?.linkedResponses);
   const prompt = $derived(
     method === "pairwise"
       ? m.participant_comparison_pairwise_prompt()
@@ -94,7 +86,7 @@
     const tasks: OfferedTask[] = nextTask ? [nextTask] : [];
     const rounds: ComparisonAnswer[] = [];
     const draft: BwsSelection = {};
-    const reader: { id?: string; opener?: HTMLElement } = {};
+    const correction: { choice?: BwsSelection } = {};
     const ballot = $state({
       session,
       tasks,
@@ -102,18 +94,13 @@
       draft,
       step: session.initialStep,
       position: 0,
-      reader,
+      correction,
     });
     return ballot;
   });
   export function getPersonalRanking() {
     return comparison.step.ranking;
   }
-  const choiceLabel = $derived(
-    linkedResponses
-      ? m.participant_comparison_choose_response()
-      : m.participant_comparison_choose(),
-  );
   const currentTask = $derived(
     comparison.position < comparison.tasks.length
       ? comparison.tasks[comparison.position]
@@ -124,37 +111,32 @@
       ? comparison.rounds[comparison.position]
       : undefined,
   );
-  const selection = $derived(committed ?? comparison.draft);
+  const correction = $derived(comparison.correction.choice);
+  const selection = $derived(correction ?? committed ?? comparison.draft);
+  const discardCount = $derived(
+    comparison.rounds.length - comparison.position - 1,
+  );
+  const cancelId = $props.id();
+  let correctionTrigger: HTMLElement | undefined;
   const submittedById = $derived(
     new Map(participant?.submissions.map((item) => [item.id, item])),
   );
   const publishedById = $derived(new Map(items.map((item) => [item.id, item])));
-  const reported = new SvelteSet<string>();
   let action = $state.raw<ParticipantOpinionAction>();
   let actionReader: HTMLElement | null = null;
   function actionsFor(id: string) {
     if (!participant) return [];
     const local = submittedById.get(id);
-    const report =
-      !local && !reported.has(id) ? participant.reportTarget?.(id) : undefined;
-    if (!local && !report) return [];
-    const published = report && publishedById.get(id);
-    const text =
-      local?.plainText ??
-      (published && prioritizationItemText(published.content));
-    if (text === undefined) return [];
+    if (!local) return [];
     return participantStatementActions({
       id,
       local,
-      ownsPublished: false,
-      text,
+      text: local.plainText,
       mode: "ranking_item",
       activityOpen: participant.activityOpen,
       allowParticipation: participant.allowParticipation,
       editSubmission: participant.editSubmission,
       remove: participant.deleteStatement,
-      report,
-      onreported: () => reported.add(id),
       open: (next) => {
         actionReader = next.opener.closest('[role="dialog"]');
         action = next;
@@ -162,12 +144,11 @@
     });
   }
   let helpOpen = $state(false);
-  const deckPaused = $derived(
+  const advancePaused = $derived(
     paused ||
       (participant?.onboardingRequired ?? false) ||
       helpOpen ||
-      action !== undefined ||
-      comparison.reader.id !== undefined,
+      action !== undefined,
   );
   const instruction = $derived(
     method === "pairwise"
@@ -176,15 +157,24 @@
   );
 
   const forwardDisabled = $derived(
-    !committed && (deckPaused || !isComplete(selection)),
+    !!correction ||
+      (!committed && (advancePaused || !isCompleteSelection(selection))),
   );
 
-  function isComplete(choice: BwsSelection): choice is Required<BwsSelection> {
-    const { best, worst } = choice;
-    return best !== undefined && worst !== undefined && best !== worst;
+  async function resolveCorrection(accept: boolean) {
+    if (!correction || (accept && advancePaused)) return;
+    const choice = correction;
+    comparison.correction.choice = undefined;
+    if (accept) {
+      revise(choice);
+      if (isCompleteSelection(choice)) moveComparison(comparison.position + 1);
+    }
+    await tick();
+    if (correctionTrigger?.isConnected) correctionTrigger.focus();
+    else participant?.focusFallback()?.focus();
   }
 
-  function updateChoice({
+  async function updateChoice({
     task,
     choice,
     advance,
@@ -193,9 +183,25 @@
     choice: BwsSelection;
     advance: (ready: boolean) => void;
   }) {
-    if (deckPaused || currentTask !== task) return;
+    if (advancePaused || correction || currentTask !== task) return;
     const { best, worst } = choice;
     if (best === selection.best && worst === selection.worst) return;
+    if (committed && discardCount > 0) {
+      // Replaying the session drops later answers. Don't touch the ranking,
+      // saved choices or unfinished frontier until the participant confirms.
+      advance(false);
+      const active = document.activeElement;
+      correctionTrigger = active instanceof HTMLElement ? active : undefined;
+      comparison.correction.choice = { best, worst };
+      await tick();
+      document.getElementById(cancelId)?.focus();
+      return;
+    }
+    revise({ best, worst });
+    advance(isCompleteSelection(choice));
+  }
+
+  function revise(choice: BwsSelection) {
     if (committed) {
       // Only a revision invalidates committed comparisons and later offers.
       const { position } = comparison;
@@ -209,15 +215,15 @@
       comparison.tasks.length = position + 1;
       comparison.step = comparison.session.initialStep;
     }
-    comparison.draft = { best, worst };
-    advance(isComplete(choice));
+    comparison.draft = choice;
   }
 
   function moveComparison(position: number) {
+    comparison.correction.choice = undefined;
     if (position === comparison.position + 1 && currentTask && !committed) {
       // Commit only at the frontier. Reviewing existing offers or cancelling
       // a countdown must not apply the same comparison twice.
-      if (deckPaused || !isComplete(selection)) return;
+      if (advancePaused || !isCompleteSelection(selection)) return;
       const round: ComparisonAnswer = {
         set: currentTask.candidates.map(({ id }) => id),
         best: selection.best,
@@ -228,7 +234,6 @@
       comparison.draft = {};
       if (step.nextTask) comparison.tasks.push(step.nextTask);
       comparison.step = step;
-      participant?.onRoundSaved?.();
     }
     comparison.position = position;
   }
@@ -271,6 +276,9 @@
         {#each [...participant.submissions].reverse() as item (item.id)}
           <li class="min-w-0">
             <StatementCard identity={item.identity} edited={item.edited}>
+              {#if item.pendingReview}<p class="text-sm text-ink-light"
+                  >{m.submission_pending()}</p
+                >{/if}
               {#snippet actions()}<ParticipantOpinionMenu
                   items={actionsFor(item.id)}
                 />{/snippet}
@@ -283,7 +291,7 @@
       <p class="text-sm text-ink-light">{m.polis_filter_empty_my_opinions()}</p>
     {/if}
   {:else if comparison.tasks.length}
-    <StatementDeck
+    <OneAtATime
       statements={comparison.tasks}
       bind:requestedPosition={() => comparison.position, moveComparison}
       comparison={{
@@ -295,58 +303,42 @@
         progressPercent: comparison.step.progressPercent,
         completion,
       }}
-      paused={deckPaused}
+      paused={advancePaused}
     >
       {#snippet card(task: OfferedTask, advance: (ready?: boolean) => void)}
-        {@const options = task.candidates.map(({ id, content }) => ({
-          value: id,
-          content,
-          label: choiceLabel,
-        }))}
-        {#if method === "pairwise"}
-          <ChoiceGroup
-            label={prompt}
-            items={options}
-            selected={selection.best}
-            detailsHeader={participant && !linkedResponses
-              ? readerHeader
-              : undefined}
-            onread={linkedResponses
-              ? ({ value, opener }: { value: string; opener: HTMLElement }) => {
-                  comparison.reader.opener = opener;
-                  comparison.reader.id = value;
-                }
-              : undefined}
-            disabled={paused}
-            onselect={(value: string | undefined) => {
-              if (participant && !participant.allowParticipation()) return;
-              if (value === undefined) {
-                updateChoice({ task, choice: {}, advance });
-                return;
-              }
-              const other = task.candidates.find((item) => item.id !== value);
-              if (other)
-                updateChoice({
-                  task,
-                  choice: { best: value, worst: other.id },
-                  advance,
-                });
-            }}
-          />
-        {:else}
-          <BwsChoice
-            items={options}
-            {selection}
-            detailsHeader={participant ? readerHeader : undefined}
-            beforeChange={participant?.allowParticipation}
-            disabled={paused}
-            onchange={(choice: BwsSelection) => {
-              updateChoice({ task, choice, advance });
-            }}
-          />
-        {/if}
+        <ComparisonChoices
+          {method}
+          candidates={task.candidates}
+          {selection}
+          linkedGathering={!!participant?.linkedResponses}
+          detailsHeader={participant ? readerHeader : undefined}
+          beforeChange={participant?.allowParticipation}
+          disabled={paused || !!correction}
+          onchange={(choice: BwsSelection) =>
+            void updateChoice({ task, choice, advance })}
+        />
       {/snippet}
-    </StatementDeck>
+    </OneAtATime>
+    {#if correction}
+      <div
+        class="
+          mt-4 flex min-w-0 flex-wrap items-center gap-2
+          compact-ballot:mt-2
+        "
+      >
+        <p role="status" class="basis-full text-sm wrap-anywhere">
+          {m.participant_comparison_discard({ count: String(discardCount) })}
+        </p>
+        <ConfirmationActions
+          {cancelId}
+          cancelLabel={m.project_create_cancel()}
+          confirmLabel={m.participant_comparison_change()}
+          confirmDisabled={advancePaused}
+          oncancel={() => void resolveCorrection(false)}
+          onconfirm={() => void resolveCorrection(true)}
+        />
+      </div>
+    {/if}
   {:else if emptyBallot}
     {@render emptyBallot()}
   {:else}
@@ -357,19 +349,6 @@
     >
       {m.participant_comparison_not_enough_items()}
     </p>
-  {/if}
-
-  {#if linkedResponses && method === "pairwise" && participant?.filter === "voting"}
-    <GatheringResponseReader
-      rows={currentTask?.candidates ?? []}
-      bind:readingId={comparison.reader.id}
-      focusTarget={() => comparison.reader.opener}
-    >
-      {#snippet children(item: PrioritizationAnalysisItem)}
-        {@render readerHeader(item.id)}
-        <PrioritizationItemContent voting content={item.content} />
-      {/snippet}
-    </GatheringResponseReader>
   {/if}
 {/key}
 
@@ -382,8 +361,6 @@
         if (action === request) action = undefined;
       }}
       returnFocus={() => {
-        // A report removes its menu. Keep the participant inside the open
-        // reader; deleting the whole statement instead returns to its tab.
         const target = request.opener.isConnected
           ? request.opener
           : actionReader?.isConnected

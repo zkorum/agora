@@ -32,6 +32,7 @@ import {
 } from "@/shared-backend/schema.js";
 import type { ComparisonAnswer } from "@/shared/types/zod.js";
 import { syncComparisonAnswers } from "./comparisonHistory.js";
+import { refreshProjectSurveyAnalysis } from "./projectSurveyAnalysis.js";
 import { buildComparisonAppearanceCountQuery } from "./comparisonQueries.js";
 import {
     loadComparisonResponse,
@@ -243,6 +244,54 @@ describe("incremental comparison history with revision triggers", () => {
             .where(eq(rankingConversationConfigTable.id, configId));
         return config;
     }
+
+    it("invalidates the affected voter's scores before and during closing", async () => {
+        const { resultId, configId, conversationId, userId } = await fixture();
+        await save({ resultId, comparisons: [first] });
+        const [content] = await db
+            .insert(conversationContentTable)
+            .values({ conversationId, title: "Pending close" })
+            .returning();
+        const [activity] = await db
+            .update(conversationTable)
+            .set({ currentContentId: content.id })
+            .where(eq(conversationTable.id, conversationId))
+            .returning();
+        const refresh = (userId: string) =>
+            db.transaction((tx) =>
+                refreshProjectSurveyAnalysis({
+                    db: tx,
+                    projectId: activity.projectId,
+                    userId,
+                }),
+            );
+        const before = await revision(configId);
+        expect(await refresh(randomUUID())).toEqual([]);
+        expect(await revision(configId)).toEqual(before);
+        expect(await refresh(userId)).toEqual([
+            { conversationId, conversationSlugId: activity.slugId },
+        ]);
+        expect(await revision(configId)).toEqual({
+            input: before.input + 1,
+            invalidation: before.input + 1,
+        });
+        await db
+            .update(conversationTable)
+            .set({ isClosed: true })
+            .where(eq(conversationTable.id, conversationId));
+        const next = (await revision(configId)).input + 1;
+        await refresh(userId);
+        expect(await revision(configId)).toEqual({
+            input: next,
+            invalidation: next,
+        });
+        const [pending] = await db
+            .select()
+            .from(conversationTable)
+            .where(eq(conversationTable.id, conversationId));
+        expect(pending.closingTargetRevision).toBe(next);
+        expect(pending.closedFinalizedAt).toBeNull();
+    });
 
     it("preserves old row identities on append and does no scoring writes on retry", async () => {
         const { resultId, configId } = await fixture();

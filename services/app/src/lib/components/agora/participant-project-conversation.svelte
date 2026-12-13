@@ -1,63 +1,58 @@
 <script lang="ts">
-  import { setupPrioritizationMethod } from "#lib/api/agora/conversation-setup.js";
-  import type { ParticipantConversationCard } from "#lib/api/agora/participant-project.js";
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
-  import { participantConversationHref } from "$logic/agora/participant-paths.js";
+  import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
-  import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import type { ConversationViewKind } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
+  import ParticipantShareControl from "./participant-share-control.svelte";
+
   let {
-    conversation,
+    title,
+    description,
+    kind,
+    method,
+    status,
+    createdAt,
     dateFormat,
-    historyTab,
+    href,
+    invitationOnly,
+    stats,
+    shareConversationSlugId,
+    translationControl,
+    actions,
   }: {
-    conversation: ParticipantConversationCard;
+    title: string;
+    description: string;
+    kind: ConversationViewKind;
+    method?: PrioritizationMethod;
+    status: "open" | "closed";
+    createdAt: string;
     dateFormat: Intl.DateTimeFormat;
-    historyTab?: "projects" | "activities";
+    href?: string;
+    invitationOnly: boolean;
+    stats?: { opinionCount: number; participantCount: number };
+    shareConversationSlugId: string | undefined;
+    translationControl?: Snippet;
+    actions: Snippet;
   } = $props();
-  const { projects: workspace } = getWorkspaceProjects();
-  const href = $derived(
-    conversation.settings?.isIndexed === false
-      ? undefined
-      : participantConversationHref({
-          projectSlug: conversation.projectSlug,
-          conversationId: conversation.id,
-        }) +
-          (historyTab
-            ? "?from=history-project" +
-              (historyTab === "activities" ? "&tab=activities" : "")
-            : ""),
-  );
-  const report = $derived(
-    href && conversation.setup.conversationType === "polis"
-      ? workspace.getParticipantPolisAnalysis(conversation)?.current
-      : undefined,
-  );
 </script>
 
 <article
   class="
-    relative grid min-w-0 gap-2 rounded-xl border border-sky-lighter
+    relative grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-sky-lighter
     bg-sky-white p-4
     md:p-6
   "
 >
-  <header class="flex flex-wrap items-center justify-between gap-2">
-    <div class="flex flex-wrap items-center gap-4">
-      <ConversationBadge
-        kind={conversation.setup.conversationType}
-        method={setupPrioritizationMethod(conversation.setup)}
-      />
-      <time datetime={conversation.createdAt} class="text-xs text-ink-light"
-        >{dateFormat.format(Date.parse(conversation.createdAt))}</time
-      >
-    </div>
-    <ConversationBadge status={conversation.status} />
-  </header>
-  <h3 dir="auto" class="text-lg font-semibold wrap-anywhere text-ink-darker">
+  <h3
+    dir="auto"
+    class="row-start-2 text-lg font-semibold wrap-anywhere text-ink-darker"
+  >
     {#if href}
       <Button
         {href}
@@ -69,37 +64,77 @@
           focus-visible:after:outline-2 focus-visible:after:outline-primary-base
         "
       >
-        {conversation.setup.title}
+        {title}
       </Button>
     {:else}
-      {conversation.setup.title}
+      {title}
     {/if}
   </h3>
-  {#if conversation.setup.description}
+  <header class="row-start-1 flex flex-wrap items-center gap-2 wrap-anywhere">
+    <div
+      class="
+        flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2
+        [&>span]:max-w-full [&>span]:whitespace-normal
+      "
+    >
+      <ConversationBadge {kind} {method} />
+      <time datetime={createdAt} class="text-xs text-ink-light"
+        >{dateFormat.format(Date.parse(createdAt))}</time
+      >
+    </div>
+    <div
+      class="
+        ms-auto flex max-w-full items-center gap-2
+        [&>span]:min-w-0 [&>span]:whitespace-normal
+      "
+    >
+      <ConversationBadge {status} />
+      <div class="relative z-1 -my-2 flex shrink-0">{@render actions()}</div>
+    </div>
+  </header>
+  {#if description}
     <p dir="auto" class="wrap-anywhere whitespace-pre-wrap text-ink-dark"
-      >{conversation.setup.description}</p
+      >{description}</p
     >
   {/if}
-  {#if !href}
+  {@render translationControl?.()}
+  {#if invitationOnly}
     <p class="mt-2 border-t border-sky-lighter pt-3 text-sm text-ink-light"
       >{m.participant_project_invitation()}</p
     >
-  {:else if report}
+  {:else if stats ?? shareConversationSlugId}
     <footer
       class="
-        mt-2 flex flex-wrap gap-4 border-t border-sky-lighter pt-4 text-xs
-        text-ink-light
+        @container/action-bar mt-2 flex flex-wrap items-center gap-x-4 gap-y-1
+        border-t border-sky-lighter pt-2 text-xs text-ink-light
       "
     >
-      <span class="flex items-center gap-1"
-        ><Icon name="message" size={14} />{formatAmount(report.opinions.length)}
-        <span class="sr-only">{m.prioritization_analysis_statements()}</span
-        ></span
-      >
-      <span class="flex items-center gap-1"
-        ><Icon name="people" size={14} />{formatAmount(report.participantCount)}
-        <span class="sr-only">{m.authoring_participants()}</span></span
-      >
+      {#if stats}
+        <span class="flex items-center gap-1"
+          ><Icon name="message" size={14} />{formatAmount(stats.opinionCount)}
+          <span class="sr-only">{m.prioritization_analysis_statements()}</span
+          ></span
+        >
+        <span class="flex items-center gap-1"
+          ><Icon name="people" size={14} />{formatAmount(
+            stats.participantCount,
+          )}
+          <span class="sr-only">{m.authoring_participants()}</span></span
+        >
+      {/if}
+      {#if shareConversationSlugId}
+        <div
+          class="
+            relative z-1 ms-auto flex
+            [&>button]:min-w-11
+          "
+        >
+          <ParticipantShareControl
+            conversationSlugId={shareConversationSlugId}
+            {title}
+          />
+        </div>
+      {/if}
     </footer>
   {/if}
 </article>

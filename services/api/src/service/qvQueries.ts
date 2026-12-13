@@ -19,6 +19,7 @@ import {
     qvCalculationStateTable,
     qvAllocationTable,
     qvInputItemTable,
+    qvInputSnapshotTable,
     qvResponseTable,
     qvResponseCommandTable,
     qvResponseVersionTable,
@@ -27,6 +28,7 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import { currentRankingItemSourceCondition } from "@/shared-backend/opinionEligibility.js";
+import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
 
 export const servedQvCalculation = alias(
     qvCalculationTable,
@@ -81,6 +83,53 @@ export function servedQvCalculationCondition() {
             ),
         ),
     );
+}
+
+export function servedQvCaptureQuery({
+    db,
+    conversationId,
+}: {
+    db: PostgresJsDatabase;
+    conversationId: number;
+}) {
+    return db
+        .select({
+            closeId: conversationAnalysisCloseTable.id,
+            mode: conversationAnalysisCloseTable.servedInputMode,
+            requestedMode: conversationAnalysisCloseTable.selectedInputMode,
+            servedRevision: conversationAnalysisCloseTable.servedResultRevision,
+            requestedRevision:
+                conversationAnalysisCloseTable.requestedResultRevision,
+            snapshotId: qvInputSnapshotTable.id,
+            surveyReport: qvInputSnapshotTable.surveyReport,
+        })
+        .from(conversationTable)
+        .innerJoin(
+            qvCalculationStateTable,
+            eq(qvCalculationStateTable.conversationId, conversationTable.id),
+        )
+        .innerJoin(qvCalculationTable, currentQvCalculationCondition())
+        .leftJoin(
+            conversationAnalysisCloseTable,
+            currentAnalysisCloseCondition(),
+        )
+        .innerJoin(servedQvCalculation, servedQvCalculationCondition())
+        .innerJoin(
+            qvInputSnapshotTable,
+            and(
+                eq(
+                    qvInputSnapshotTable.id,
+                    servedQvCalculation.inputSnapshotId,
+                ),
+                eq(qvInputSnapshotTable.calculationId, servedQvCalculation.id),
+            ),
+        )
+        .where(
+            and(
+                eq(conversationTable.id, conversationId),
+                eq(conversationTable.isClosed, true),
+            ),
+        );
 }
 
 /** A retained result can use a translation only for the exact text it captured. */

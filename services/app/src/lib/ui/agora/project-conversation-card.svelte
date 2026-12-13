@@ -26,7 +26,7 @@
     actions?: Snippet;
     duplicateFailed?: boolean;
     next?: Snippet;
-    href: string;
+    href: string | undefined;
     dir: "ltr" | "rtl";
   } = $props();
   const id = $props.id();
@@ -41,20 +41,24 @@
 >
   <div class="relative grid min-w-0 gap-2">
     <h3 dir="auto" class="row-start-2 min-w-0 font-bold wrap-anywhere">
-      <Button
-        {href}
-        variant="unstyled"
-        aria-describedby={`${id}-kind ${id}-status`}
-        class="
-          block w-fit cursor-pointer text-start text-ink-darker
-          after:absolute after:inset-0 after:rounded-md
-          hover:underline
-          focus-visible:after:outline-2 focus-visible:after:outline-offset-2
-          focus-visible:after:outline-primary-base
-        "
-      >
+      {#if href}
+        <Button
+          {href}
+          variant="unstyled"
+          aria-describedby={`${id}-kind ${id}-status`}
+          class="
+            block w-fit cursor-pointer text-start text-ink-darker
+            after:absolute after:inset-0 after:rounded-md
+            hover:underline
+            focus-visible:after:outline-2 focus-visible:after:outline-offset-2
+            focus-visible:after:outline-primary-base
+          "
+        >
+          {conversation.title.trim() || m.project_workspace_activity_untitled()}
+        </Button>
+      {:else}
         {conversation.title.trim() || m.project_workspace_activity_untitled()}
-      </Button>
+      {/if}
     </h3>
     <div class="row-start-1 flex min-w-0 flex-wrap items-center gap-2">
       <span

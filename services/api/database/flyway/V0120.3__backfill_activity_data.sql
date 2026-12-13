@@ -333,7 +333,6 @@ BEGIN
         UPDATE conversation child SET current_content_id = NULL, deleted_at = clock_timestamp()
 FROM project parent
 WHERE (child.project_id = parent.id AND parent.deleted_at IS NOT NULL
-  AND parent.retired_for_account_deletion_at IS NULL
   AND child.deleted_at IS NULL) AND (child.id >= mb_lower AND child.id <= mb_boundary);
         mb_cursor := mb_boundary;
         COMMIT;

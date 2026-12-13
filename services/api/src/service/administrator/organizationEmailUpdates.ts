@@ -1,4 +1,5 @@
-import { and, eq, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { legacyEmailAccess } from "../legacyFeatureAccess.js";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
@@ -7,7 +8,6 @@ import {
 import {
     conversationTable,
     organizationTable,
-    premiumFeatureEntitlementTable,
     projectContactTable,
     projectOrganizationOwnershipTable,
     projectTable,
@@ -33,39 +33,15 @@ interface NoProjectContainer {
 function buildOrganizationEmailUpdateContextQuery({
     db,
     organizationSlug,
-    now,
 }: {
     db: PostgresJsDatabase;
     organizationSlug: string;
-    now: Date;
 }) {
     return db
         .select({
             organizationId: organizationTable.id,
-            hasEntitlement: isNotNull(
-                premiumFeatureEntitlementTable.id,
-            ).mapWith(Boolean),
         })
         .from(organizationTable)
-        .leftJoin(
-            premiumFeatureEntitlementTable,
-            and(
-                eq(
-                    premiumFeatureEntitlementTable.organizationId,
-                    organizationTable.id,
-                ),
-                eq(
-                    premiumFeatureEntitlementTable.feature,
-                    "conversation_email_update",
-                ),
-                lte(premiumFeatureEntitlementTable.startsAt, now),
-                isNull(premiumFeatureEntitlementTable.revokedAt),
-                or(
-                    isNull(premiumFeatureEntitlementTable.expiresAt),
-                    gt(premiumFeatureEntitlementTable.expiresAt, now),
-                ),
-            ),
-        )
         .where(
             and(
                 eq(organizationTable.slug, organizationSlug),
@@ -192,16 +168,14 @@ async function hasExplicitlyEnabledConversation({
 
 async function buildConfiguration({
     db,
-    hasEntitlement,
     container,
 }: {
     db: PostgresJsDatabase;
-    hasEntitlement: boolean;
     container: NoProjectContainer | undefined;
 }): Promise<AdminNoProjectEmailUpdatesConfiguration> {
     if (container === undefined) {
         return {
-            hasEntitlement,
+            ...legacyEmailAccess,
             defaultEnabled: false,
             contact: undefined,
             canDeleteContact: true,
@@ -219,7 +193,7 @@ async function buildConfiguration({
                   email: container.contactEmail,
               };
     return {
-        hasEntitlement,
+        ...legacyEmailAccess,
         defaultEnabled: container.defaultEnabled,
         contact,
         canDeleteContact: canDeleteConversationEmailUpdateContact({
@@ -232,17 +206,14 @@ async function buildConfiguration({
 export async function getAdminNoProjectEmailUpdates({
     db,
     organizationSlug,
-    now,
 }: {
     db: PostgresJsDatabase;
     organizationSlug: string;
-    now: Date;
 }): Promise<GetAdminNoProjectEmailUpdatesResponse> {
     const context = (
         await buildOrganizationEmailUpdateContextQuery({
             db,
             organizationSlug,
-            now,
         })
     ).at(0);
     if (context === undefined) {
@@ -256,7 +227,6 @@ export async function getAdminNoProjectEmailUpdates({
         success: true,
         configuration: await buildConfiguration({
             db,
-            hasEntitlement: context.hasEntitlement,
             container,
         }),
     };
@@ -278,14 +248,10 @@ export async function updateAdminNoProjectEmailUpdates({
             await buildOrganizationEmailUpdateContextQuery({
                 db: tx,
                 organizationSlug: request.organizationSlug,
-                now,
             }).for("share", { of: organizationTable })
         ).at(0);
         if (context === undefined) {
             return { success: false, reason: "organization_not_found" };
-        }
-        if (!context.hasEntitlement) {
-            return { success: false, reason: "entitlement_required" };
         }
         let container = await lockNoProjectContainer({
             db: tx,
@@ -300,7 +266,6 @@ export async function updateAdminNoProjectEmailUpdates({
                 success: true,
                 configuration: await buildConfiguration({
                     db: tx,
-                    hasEntitlement: true,
                     container: undefined,
                 }),
             };
@@ -381,7 +346,7 @@ export async function updateAdminNoProjectEmailUpdates({
         return {
             success: true,
             configuration: {
-                hasEntitlement: true,
+                ...legacyEmailAccess,
                 defaultEnabled: request.defaultEnabled,
                 contact: savedContact,
                 canDeleteContact,

@@ -1,26 +1,43 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
+  import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
   import type { QvAllocationChange } from "$logic/agora/qv-allocation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
   import PrioritizationItemContent from "./prioritization-item-content.svelte";
-  import type { QvAllocationView } from "./view-types.js";
+  import type { QvAllocationView, ReadQvItem } from "./view-types.js";
 
   let {
     row,
+    content,
+    translation,
+    actions,
+    reading,
     onallocationchange,
     onread,
   }: {
     row: QvAllocationView;
+    content: string;
+    translation?: Snippet;
+    actions?: Snippet;
+    reading: boolean;
     onallocationchange: (change: QvAllocationChange) => void;
-    onread?: (id: string) => void;
+    onread?: ReadQvItem;
   } = $props();
   // Changing another allocation can disable a control here, but doesn't
   // require formatting this row's vote count and credit cost again.
   const votes = $derived(row.votes);
+  const text = $derived(prioritizationItemText(content));
 </script>
+
+{#snippet response()}
+  <PrioritizationItemContent voting {content} />
+  {@render translation?.()}
+{/snippet}
 
 <li
   class="
@@ -36,20 +53,34 @@
 >
   <div
     class="
-      col-span-full min-w-0
+      col-span-full flex min-w-0 items-center gap-2
+      @max-[15rem]/qv:flex-col @max-[15rem]/qv:items-stretch
       @2xl/qv:col-span-1
     "
   >
-    <PrioritizationItemContent
-      ballotPreview="qv"
-      content={row.content}
-      reader={onread && {
-        label: m.gathering_analysis_read(),
-        open: () => {
-          onread(row.id);
-        },
-      }}
-    />
+    <div class="w-full min-w-0">
+      <PrioritizationItemContent
+        ballotPreview="qv"
+        {content}
+        reader={onread && {
+          label: m.gathering_analysis_read(),
+          open: () => {
+            onread(row.id, response);
+          },
+        }}
+      />
+      {#if !reading}{@render translation?.()}{/if}
+    </div>
+    {#if actions}
+      <div
+        class="
+          shrink-0 self-start
+          @max-[15rem]/qv:self-end
+        "
+      >
+        {@render actions()}
+      </div>
+    {/if}
   </div>
   <div
     class="
@@ -59,13 +90,13 @@
       [&_button]:size-11
     "
     role="group"
-    aria-label={`${m.participant_qv_votes()}: ${row.text}`}
+    aria-label={`${m.participant_qv_votes()}: ${text}`}
   >
     <Button
       disabled={row.fewerDisabled}
       variant="neutral"
       size="icon"
-      aria-label={m.participant_qv_fewer({ item: row.text })}
+      aria-label={m.participant_qv_fewer({ item: text })}
       onclick={() => {
         onallocationchange({ id: row.id, direction: "fewer" });
       }}><Icon name="thumbsDown" size={16} /></Button
@@ -85,7 +116,7 @@
       disabled={row.moreDisabled}
       variant="neutral"
       size="icon"
-      aria-label={m.participant_qv_more({ item: row.text })}
+      aria-label={m.participant_qv_more({ item: text })}
       onclick={() => {
         onallocationchange({ id: row.id, direction: "more" });
       }}><Icon name="thumbsUp" size={16} /></Button

@@ -18,6 +18,7 @@ import type { ContentTranslationSubject } from "@/shared/types/zod.js";
 import type { Dto } from "@/shared/types/dto.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import {
+    joinTranslationInProgress,
     prepareContentTranslationWork,
     type TranslationWorkInput,
 } from "./contentTranslation.js";
@@ -131,6 +132,12 @@ export async function requestGatheringContentTranslation({
                 ) {
                     return { response, work: { kind: "none" } };
                 }
+                const joined = await joinTranslationInProgress({
+                    db: tx,
+                    input,
+                });
+                if (joined)
+                    return { response, work: { kind: "prepared", ...joined } };
                 if (mode === "read")
                     return { response, work: { kind: "needed" } };
                 const work = await prepareContentTranslationWork({
@@ -280,20 +287,21 @@ export async function requestGatheringContentTranslation({
                   });
         });
     }
-    const initial = await read("read");
-    if (initial?.work.kind !== "needed") return initial?.response;
-    await beforeQueueTranslationWork();
-    // Reacquire identity/conversation locks and recheck access after rate-limit I/O.
-    const prepared = await read("prepare");
-    if (prepared?.work.kind === "prepared" && prepared.work.shouldQueue) {
+    let result = await read("read");
+    if (result?.work.kind === "needed") {
+        await beforeQueueTranslationWork();
+        // Reacquire identity/conversation locks and recheck access after rate-limit I/O.
+        result = await read("prepare");
+    }
+    if (result?.work.kind === "prepared" && result.work.shouldQueue) {
         await enqueueContentTranslationWork({
             valkey,
             script: queueScript,
-            workId: prepared.work.workId,
+            workId: result.work.workId,
             priority: CONTENT_TRANSLATION_QUEUE_PRIORITIES.userInteractive,
             enqueuedAtMs: now.getTime(),
             log,
         });
     }
-    return prepared?.response;
+    return result?.response;
 }

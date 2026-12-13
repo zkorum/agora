@@ -12,12 +12,11 @@
     actions,
   }: {
     title: string;
-    description: string;
+    description?: string;
+    icon?: IconName;
+    variant?: "default" | "completion";
     actions?: Snippet;
-  } & (
-    | { variant?: "default"; icon?: IconName }
-    | { variant: "completion"; icon?: never }
-  ) = $props();
+  } = $props();
 
   const completion = $derived(variant === "completion");
 </script>
@@ -28,6 +27,7 @@
     completion
       ? "min-h-43 rounded-3xl bg-sky-white px-4 py-8"
       : "gap-3.5 rounded-xl border-dashed px-6 py-14",
+    !description && "justify-center",
   ]}
 >
   <span
@@ -38,7 +38,7 @@
         : "size-14 rounded-2xl bg-sky-lightest text-ink-light",
     ]}
     ><Icon
-      name={completion ? "check" : (icon ?? "folder")}
+      name={icon ?? (completion ? "check" : "folder")}
       size={completion ? 24 : 28}
     /></span
   >
@@ -48,8 +48,10 @@
       completion ? "mt-3 text-base text-primary-base" : "text-lg text-ink-dark",
     ]}>{title}</h3
   >
-  <p class={["max-w-95 text-sm text-ink-light", completion && "mt-0.5"]}
-    >{description}</p
-  >
-  {#if actions}<div>{@render actions()}</div>{/if}
+  {#if description}
+    <p class={["max-w-95 text-sm text-ink-light", completion && "mt-0.5"]}
+      >{description}</p
+    >
+  {/if}
+  {#if actions}<div class="max-w-full">{@render actions()}</div>{/if}
 </div>

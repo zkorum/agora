@@ -38,6 +38,7 @@ for (const file of [
   "services/agora/Dockerfile.staging",
   "services/api/Dockerfile",
   "services/conversation-email-update-worker/Dockerfile",
+  "services/deletion-worker/Dockerfile",
 ]) {
   test(`${file}: every Node stage uses the patched runtime`, async () => {
     const dockerfile = await readFile(new URL(file, root), "utf8");

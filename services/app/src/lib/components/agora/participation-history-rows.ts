@@ -1,106 +1,77 @@
-import { setupPrioritizationMethod } from "#lib/api/agora/conversation-setup.js";
-import * as m from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
 import {
   participantConversationHref,
   participantProjectHref,
 } from "$logic/agora/participant-paths.js";
-import { getProjectBodyExcerpt } from "$logic/agora/project-rich-text.js";
+import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
 import type { ParticipationHistoryEntry } from "$state/agora/local-participation-history.js";
-import type { WorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
-import type { ProjectView } from "$ui/agora/view-types.js";
+import type {
+  ConversationViewKind,
+  ProjectView,
+} from "$ui/agora/view-types.js";
 
-import { participantProjectContent } from "./participant-project-presentation.js";
-
-// Resolve participant-visible destinations, not facilitator drafts or private workspace details.
 export function participationHistoryRows({
-  workspace,
   entries,
+  invitationProjectHref,
 }: {
-  workspace: WorkspaceProjects;
   entries: readonly ParticipationHistoryEntry[];
+  invitationProjectHref: (slug: string) => string | undefined;
 }) {
-  const projectVisits = new Map<
-    string,
-    { visitedAt: number; participated: boolean }
-  >();
-  const activities = entries.flatMap(
-    ({ projectSlug, conversationId, visitedAt, participated }) => {
-      const project = workspace.getParticipantProject(projectSlug);
-      if (!project) return [];
-      const conversation =
-        conversationId === undefined
-          ? undefined
-          : workspace.getParticipantConversation({
-              projectSlug,
-              conversationId,
-            });
-      if (conversationId !== undefined && !conversation) return [];
-      const prior = projectVisits.get(projectSlug);
-      projectVisits.set(projectSlug, {
-        visitedAt: Math.max(prior?.visitedAt ?? visitedAt, visitedAt),
-        participated: participated || prior?.participated === true,
-      });
-      if (!conversation) return [];
-      const report =
-        conversation.setup.conversationType === "polis"
-          ? workspace.getParticipantPolisAnalysis(conversation)?.current
-          : undefined;
+  const activities = entries.flatMap((entry): HistoryActivityRow[] => {
+    if ("conversationSlugId" in entry) {
+      const { conversationSlugId } = entry;
       return [
         {
-          projectSlug,
-          conversationId: conversation.id,
-          title:
-            conversation.setup.title.trim() ||
-            m.project_workspace_activity_untitled(),
-          description: conversation.setup.description,
-          projectTitle: participantProjectContent(project).title,
-          projectDirectoryVisibility: project.directoryVisibility,
-          projectHref: `${participantProjectHref(projectSlug)}?from=history&tab=activities`,
-          href: `${participantConversationHref({ projectSlug, conversationId: conversation.id })}?from=history`,
-          kind: conversation.setup.conversationType,
-          method: setupPrioritizationMethod(conversation.setup),
-          status: conversation.status,
-          metrics: report && {
-            opinions: report.opinions.length,
-            participants: report.participantCount,
-          },
-          participated,
-          visitedAt,
+          ...entry,
+          key: `conversation/${conversationSlugId}`,
+          href: participantConversationHref({ conversationSlugId }),
+          projectHref: entry.publicProjectSlug
+            ? participantProjectHref(entry.publicProjectSlug)
+            : invitationProjectHref(conversationSlugId),
         },
       ];
-    },
-  );
-  const names = new Intl.ListFormat(getLocale());
-  const projects = Array.from(projectVisits).flatMap(([slug, visit]) => {
-    const project = workspace.getParticipantProject(slug);
-    if (!project) return [];
-    const { title, body } = participantProjectContent(project);
-    const { activityCount, createdAt, weeklyParticipantCount } =
-      workspace.getParticipantProjectMetrics(slug);
+    }
+    return [];
+  });
+  const invitationProjects = entries.flatMap((entry) => {
+    if (!("projectInvitationAddress" in entry)) return [];
+    const {
+      projectInvitationAddress,
+      title,
+      conversationCount,
+      visitedAt,
+      participated,
+    } = entry;
     return [
       {
-        ...visit,
         title,
-        createdAt,
-        weeklyParticipantCount,
-        credits: project.credits,
+        projectAddress: projectInvitationAddress,
+        visitedAt,
+        participated,
         project: {
-          id: slug,
+          id: projectInvitationAddress,
           title,
-          description: getProjectBodyExcerpt(body),
-          organization: names.format(project.credits.map(({ name }) => name)),
-          coverImageSrc: project.headerBackgroundImageSrc,
-          directoryVisibility: project.directoryVisibility,
-          conversationCount: activityCount,
+          description: entry.description ?? "",
+          organization: entry.organization ?? "",
+          conversationCount,
         } satisfies ProjectView,
-        href: `${participantProjectHref(slug)}?from=history`,
+        href: participantProjectHref(projectInvitationAddress),
       },
     ];
   });
-  return { activities, projects };
+  return { activities, projects: invitationProjects };
 }
-
-export type HistoryActivityRow = ReturnType<
-  typeof participationHistoryRows
->["activities"][number];
+export interface HistoryActivityRow {
+  conversationSlugId: string;
+  key: string;
+  title: string;
+  description?: string;
+  projectTitle?: string;
+  projectDirectoryVisibility?: "listed" | "unlisted";
+  projectHref?: string;
+  href: string;
+  kind: ConversationViewKind;
+  method?: PrioritizationMethod;
+  status: "open" | "closed";
+  participated: boolean;
+  visitedAt: number;
+}

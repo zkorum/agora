@@ -4,19 +4,20 @@ This file provides guidance to AI coding agents when working with code in this r
 
 ## Project overview
 
-Agora Citizen Network is a privacy-preserving social platform using zero-knowledge proofs and bridging-based ranking.
+Agora Citizen Network is a platform for collective deliberation and decision-making.
 
 | Service | Responsibility |
 | --- | --- |
-| `services/agora` | Main Vue/Quasar frontend |
-| `services/app` | SvelteKit app and landing page |
+| `services/app` | Main SvelteKit application, including the public website |
+| `services/agora` | Legacy Vue/Quasar frontend |
 | `services/api` | Fastify API for auth, conversations, and voting |
 | `services/conversation-email-update-worker` | Conversation Email Updates delivery and SES events |
 | `services/import-worker` | Polis URL and CSV imports |
 | `services/math-updater` | Opinion-group analysis and AI descriptions |
-| `services/scoring-worker` | Solidago MaxDiff rankings |
+| `services/scoring-worker` | Solidago best-worst and pairwise rankings |
 
-The Vue app calls Fastify through the generated OpenAPI client. The API and workers share PostgreSQL, with Valkey used for import jobs and analysis and scoring wakeups.
+SvelteKit uses the generated Fetch SDK; legacy Vue uses the generated Axios client.
+The [service directory](services/README.md) lists all workers, shared packages and development commands.
 
 Read the relevant service README for setup and implementation details. For external library or repository research, check the gitignored `external/<repo>/` under the repository root before fetching from GitHub or searching the web.
 
@@ -63,13 +64,9 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
   in deliberately scoped refactors; do not introduce parallel domain models
   merely to match UI wording.
 
-If the local, gitignored `AGENTS_NAMING_REFACTOR.md` exists, consult it when
-planning the naming-only cleanup. It is a scoped implementation inventory, not a
-second glossary or authorization to execute a refactor.
-
 ## Development
 
-Use the root `make dev-*` targets. The entry points are `dev-app` for Quasar, `dev-landing` for SvelteKit, `dev-api`, `dev-conversation-email-update-worker`, `dev-import-worker`, `dev-math-updater`, and `dev-scoring-worker`.
+Use the root `make dev-*` targets: `dev-app` for SvelteKit, `dev-legacy` for Quasar and `dev-api` for Fastify. `make dev` defaults to SvelteKit. Use `FRONTEND=vue` for legacy development and [simulators](services/README.md#local-simulators). See [worker commands](services/README.md#background-workers).
 
 See each service README for environment setup. In Quasar, `services/agora/src/utils/processEnv.ts` is the Zod source of truth and exports `processEnv` for typed runtime access. `services/agora/src/env.d.ts` derives the type and `quasar.config.ts` derives exposed keys. Its Vite plugin fails the build when required variables are missing or invalid. `env-cmd` loads `.env.dev` for `pnpm dev` and the staging or production file before Quasar evaluates its config. Staging requires `VITE_STAGING=true` and permits staging-only use of dev variables. Production requires `VITE_STAGING=false` and disallows dev-only variables. See [Quasar environment variables](services/agora/README.md#environment-variables).
 
@@ -119,9 +116,24 @@ verify relevant changes to the Vue app.
 
 ## Database and generated code
 
-Ordinary API and worker row removal must use soft deletion (set `deletedAt`) or non-destructive updates/upserts. `make check-soft-deletes` enforces this in CI, API lint, and scoring-worker lint. The planned dedicated `services/deletion-worker/` is the intended hard-purge exception. See [the deletion plan](AGENTS_DELETION_SERVICE_PLAN.md), section 6.5.1, for scoring tombstones and eligibility and coordination rules. Other exceptions are tests, guarded production-excluded development cleanup, and exact hash-pinned historical destructive migrations. The separately approved, hash-pinned `V0119__retire_zupass.sql` may permanently remove only retired event-ticket premium entitlements. Ticket/nullifier records and other application rows remain outside its scope.
+Ordinary API and worker row removal must use soft deletion (set `deletedAt`) or
+non-destructive updates/upserts. `make check-soft-deletes` enforces this in CI,
+API lint, and scoring-worker lint. The dedicated
+[`services/deletion-worker/`](services/deletion-worker/README.md) is the
+runtime hard-purge exception and currently reclaims only eligible survey choices.
+The [coordinated upgrade guide](services/api/database/flyway/COORDINATED_UPGRADE.md)
+records the gates for broader permanent purge. Other exceptions are tests,
+guarded production-excluded development cleanup, and exact hash-pinned
+historical destructive migrations. The separately approved, hash-pinned
+`V0119__retire_zupass.sql` may permanently remove only retired event-ticket
+premium entitlements. Ticket/nullifier records and other application rows remain
+outside its scope.
 
 The hash-pinned `V0121__20261208232956_retire_user_mute_preference.sql` drops only the retired `user_mute_preference` table.
+
+The hash-pinned `V0123.2__remove_survey_free_text_data.sql` and V0124
+retire standalone survey text questions, write-ins, and the Topics feature.
+The retirement is scoped to these migrations and does not permit runtime purging.
 
 ### Shared code and schema generation
 
@@ -130,10 +142,6 @@ The hash-pinned `V0121__20261208232956_retire_user_mute_preference.sql` drops on
 - Python models and constants are generated from shared sources. For a table used by the scoring worker, add `/** @service scoring-worker */` on the canonical schema table and run `make sync-python-artifacts`. Import the SQLAlchemy model from `scoring_worker.generated_models`. Never hand-write scoring-worker table definitions.
 
 ### Migration authoring
-The hash-pinned `V0123.2__remove_survey_free_text_data.sql` and V0124
-retire standalone survey text questions, write-ins, and the Topics feature.
-The retirement is scoped to these migrations and does not permit runtime purging.
-
 
 - For schema changes, edit only `services/shared-backend/src/schema.ts`, run `make sync-ts-backend`, and use the API's `pnpm db:*` commands to generate/apply migrations. Do not manually edit generated API/worker copies, Drizzle SQL files, or Flyway SQL files for normal schema changes.
 - If a migration command is interactive or destructive, such as dropping/regenerating migrations, ask the user to run it or explicitly approve it first.
@@ -164,6 +172,13 @@ rules, data-backed authorization, reads, writes, transactions, and side-effect
 coordination in the [`API service` layer](GLOSSARY.md#api-service). Wiring a
 database handle into a service at startup is not a database query.
 
+Use [native Fastify route plugins](services/api/README.md#route-plugins)
+for new API controllers in `services/api/src/controller/`. Group related
+operations by feature, type the plugin with `FastifyPluginCallbackZod<Options>`
+and pass dependencies explicitly through `server.register()` in `src/index.ts`.
+Keep hooks local to the routes they apply to. Migrate existing handlers when
+working on the feature.
+
 Design [`API DTOs`](GLOSSARY.md#api-dto) for the endpoint and its callers, not
 as copies of the database schema. A service may accept a parsed request DTO and
 return a route-specific response DTO directly. Do not add a parallel service
@@ -177,7 +192,7 @@ duplication or owns a substantial persistence concern.
 
 Use POST for API endpoints and put request data in the body. Do not use URL path parameters or query strings for request data. SSE requires GET, for example `/api/v1/notification/stream`. Deletion endpoints follow the soft-deletion policy above.
 
-Define Zod request/response schemas, register the route with its Swagger metadata in `services/api/src/index.ts`, and have its handler call the service layer. Fastify emits `services/api/openapi-zkorum.json`. Run `make generate` (or `make dev-generate` to watch) for the Vue and load-testing Axios clients and the [Svelte Fetch SDK](services/app/README.md#openapi-client). Use `make generate-svelte` for Svelte alone. Keep generated output with the spec change; never edit it by hand. Vue's typed wrappers live in `services/agora/src/utils/api/`.
+Define Zod request/response schemas, register the route with its Swagger metadata in its controller, and have its handler call the service layer. Fastify emits `services/api/openapi-zkorum.json`. Run `make generate` (or `make dev-generate` to watch) for the Vue and load-testing Axios clients and the [Svelte Fetch SDK](services/app/README.md#openapi-client). Use `make generate-svelte` for Svelte alone. Keep generated output with the spec change; never edit it by hand. Vue's typed wrappers live in `services/agora/src/utils/api/`.
 
 ### Background Jobs and Queues
 
@@ -263,6 +278,7 @@ Read the [Svelte app README](services/app/README.md) before changes. It covers r
 - Use generated Fetch SDK operations and response validators directly. Fix contract mismatches at the source; add a wrapper only when it owns behavior such as caching or recovery.
 - Keep the last confirmed session in one TanStack query and sign-in inputs in the dialog. A failed refresh is not a logout. Scope private data to `userId` and discard stale responses when the active account changes.
 - Treat read-only POSTs as queries. Retry transient reads once, then offer Retry in the affected section. Preserve same-account content and drafts. Never automatically replay a submission; if its response is lost, check the outcome with a read.
+- [Recovering uncertain writes](services/app/README.md#recovering-uncertain-writes): use [confirmWrite](services/app/src/lib/api/write-recovery.ts) with a reference known before sending. For immutable content, generate `newSourceVersion` and confirm that exact UUID through an authorized primary read.
 - Style new components and stories with Tailwind v4 utilities and shared design tokens. Do not add scoped `<style>`, inline style strings, or static style directives. Bind runtime sizes or percentages to CSS custom properties consumed by utilities. Compose `$ui/` wrappers for interactive controls. Import Bits UI primitives only inside the corresponding wrappers.
 - Use Iconify's `icon-[collection--name]` classes for standard icons and reserve inline SVGs for other artwork. Use `lucide` for UI and `simple-icons` for brands. Apply `gradient-primary` for the brand gradient and use existing wrappers in `$ui/shared/icons/` for social/external links. The [Tailwind utilities in app.css](services/app/src/app.css) also include `gradient-secondary`, `gradient-chip`, `gradient-border`, and `gradient-border-light`.
 - Use Vitest for logic and state, Storybook for the actual shared components, and Playwright for keyboard, focus, layout, and routed flows. Avoid a separate DOM/component test stack.

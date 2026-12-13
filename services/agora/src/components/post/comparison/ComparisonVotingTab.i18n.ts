@@ -16,9 +16,11 @@ export interface ComparisonVotingTabTranslations {
   noStatements: string;
   needMoreStatements: string;
   savingError: string;
+  ballotChanged: string;
   savedSessionRefreshFailed: string;
   loadingError: string;
   cancelSelection: string;
+  submitVote: string;
   itemsChanged: string;
   retryButton: string;
   learnMoreTitle: string;
@@ -35,6 +37,8 @@ export const comparisonVotingTabTranslations: Record<
   ComparisonVotingTabTranslations
 > = {
   en: {
+    ballotChanged:
+      "Your ballot changed. Review the latest answers before voting again.",
     title: "Prioritize Statements",
     stepSelectBest: "Select the MOST important",
     stepSelectWorst: "Now select the LEAST important",
@@ -56,6 +60,7 @@ export const comparisonVotingTabTranslations: Record<
       "Your choice was saved, but your session could not be refreshed. Please reload before continuing.",
     loadingError: "Failed to load your ranking data.",
     cancelSelection: "Cancel selection",
+    submitVote: "Submit vote",
     itemsChanged: "Statements changed. Please make your selection again.",
     retryButton: "Try again",
     learnMoreTitle: "How this works",
@@ -70,6 +75,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "Learn more:",
   },
   de: {
+    ballotChanged:
+      "Deine Abstimmung hat sich geändert. Prüfe die aktuellen Antworten, bevor du erneut abstimmst.",
     savedSessionRefreshFailed:
       "Ihre Auswahl wurde gespeichert, aber Ihre Sitzung konnte nicht aktualisiert werden. Laden Sie die Seite neu, bevor Sie fortfahren.",
     title: "Aussagen priorisieren",
@@ -93,6 +100,7 @@ export const comparisonVotingTabTranslations: Record<
       "Ihre Rangfolge konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
     loadingError: "Ihre Rangfolge konnte nicht geladen werden.",
     cancelSelection: "Auswahl abbrechen",
+    submitVote: "Stimme abgeben",
     itemsChanged: "Aussagen geändert. Bitte treffen Sie Ihre Auswahl erneut.",
     retryButton: "Erneut versuchen",
     learnMoreTitle: "Wie dies funktioniert",
@@ -107,6 +115,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "Erfahren Sie mehr:",
   },
   hi: {
+    ballotChanged:
+      "आपके वोट बदल गए हैं। दोबारा वोट देने से पहले नए जवाब देखें।",
     savedSessionRefreshFailed:
       "आपका चयन सहेज लिया गया है, लेकिन सत्र रीफ़्रेश नहीं हो सका। जारी रखने से पहले पेज फिर से लोड करें।",
     title: "कथनों को प्राथमिकता दें",
@@ -127,6 +137,7 @@ export const comparisonVotingTabTranslations: Record<
     savingError: "आपकी रैंकिंग सहेजी नहीं जा सकी। कृपया फिर कोशिश करें।",
     loadingError: "आपकी रैंकिंग लोड नहीं हो सकी।",
     cancelSelection: "चयन रद्द करें",
+    submitVote: "मत दें",
     itemsChanged: "कथनों में बदलाव हुआ है। कृपया अपना चयन फिर से करें।",
     retryButton: "फिर से प्रयास करें",
     learnMoreTitle: "यह कैसे काम करता है",
@@ -141,6 +152,7 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "और जानें:",
   },
   ar: {
+    ballotChanged: "تغيّرت أصواتك. راجع أحدث الإجابات قبل التصويت مجددًا.",
     title: "رتّب العبارات حسب الأولوية",
     stepSelectBest: "اختر الأكثر أهمية",
     stepSelectWorst: "الآن اختر الأقل أهمية",
@@ -161,6 +173,7 @@ export const comparisonVotingTabTranslations: Record<
       "تم حفظ اختيارك، لكن تعذّر تحديث جلستك. يرجى إعادة تحميل الصفحة قبل المتابعة.",
     loadingError: "فشل تحميل بيانات ترتيبك.",
     cancelSelection: "إلغاء الاختيار",
+    submitVote: "إرسال التصويت",
     itemsChanged: "تغيّرت المقترحات. يرجى الاختيار مرة أخرى.",
     retryButton: "حاول مرة أخرى",
     learnMoreTitle: "كيف يعمل هذا",
@@ -175,6 +188,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "اعرف المزيد:",
   },
   es: {
+    ballotChanged:
+      "Tus votos han cambiado. Revisa las últimas respuestas antes de volver a votar.",
     title: "Priorizar declaraciones",
     stepSelectBest: "Seleccione la MÁS importante",
     stepSelectWorst: "Ahora seleccione la MENOS importante",
@@ -197,6 +212,7 @@ export const comparisonVotingTabTranslations: Record<
       "Tu elección se guardó, pero no se pudo actualizar tu sesión. Recarga la página antes de continuar.",
     loadingError: "Error al cargar sus datos de clasificación.",
     cancelSelection: "Cancelar selección",
+    submitVote: "Enviar voto",
     itemsChanged: "Las propuestas han cambiado. Selecciona de nuevo.",
     retryButton: "Intentar de nuevo",
     learnMoreTitle: "Cómo funciona",
@@ -212,6 +228,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "Más información:",
   },
   fa: {
+    ballotChanged:
+      "رأی‌های شما تغییر کرده‌اند. پیش از رأی دادن دوباره، آخرین پاسخ‌ها را بررسی کنید.",
     title: "اولویت‌بندی گزاره‌ها",
     stepSelectBest: "مهم‌ترین را انتخاب کنید",
     stepSelectWorst: "حالا کم‌اهمیت‌ترین را انتخاب کنید",
@@ -232,6 +250,7 @@ export const comparisonVotingTabTranslations: Record<
       "انتخاب شما ذخیره شد، اما نشست به‌روز نشد. پیش از ادامه صفحه را بازخوانی کنید.",
     loadingError: "بارگذاری داده‌های رتبه‌بندی ناموفق بود.",
     cancelSelection: "لغو انتخاب",
+    submitVote: "ثبت رأی",
     itemsChanged: "گزاره‌ها تغییر کردند. لطفاً دوباره انتخاب کنید.",
     retryButton: "دوباره تلاش کنید",
     learnMoreTitle: "نحوه عملکرد",
@@ -246,6 +265,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "اطلاعات بیشتر:",
   },
   he: {
+    ballotChanged:
+      "ההצבעה שלך השתנתה. כדאי לבדוק את התשובות העדכניות לפני הצבעה נוספת.",
     title: "תעדוף הצהרות",
     stepSelectBest: "בחרו את החשובה ביותר",
     stepSelectWorst: "כעת בחרו את הפחות חשובה",
@@ -265,6 +286,7 @@ export const comparisonVotingTabTranslations: Record<
       "הבחירה נשמרה, אך לא ניתן היה לרענן את ההפעלה. יש לטעון מחדש את הדף לפני שממשיכים.",
     loadingError: "טעינת נתוני הדירוג נכשלה.",
     cancelSelection: "ביטול בחירה",
+    submitVote: "שליחת הצבעה",
     itemsChanged: "ההצעות השתנו. אנא בחרו שוב.",
     retryButton: "נסו שוב",
     learnMoreTitle: "איך זה עובד",
@@ -279,6 +301,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "מידע נוסף:",
   },
   fr: {
+    ballotChanged:
+      "Vos votes ont changé. Vérifiez vos dernières réponses avant de voter à nouveau.",
     title: "Hiérarchiser les propositions",
     stepSelectBest: "Sélectionnez la PLUS importante",
     stepSelectWorst: "Maintenant, sélectionnez la MOINS importante",
@@ -302,6 +326,7 @@ export const comparisonVotingTabTranslations: Record<
       "Votre choix a été enregistré, mais votre session n’a pas pu être actualisée. Rechargez la page avant de continuer.",
     loadingError: "Échec du chargement de vos données de classement.",
     cancelSelection: "Annuler la sélection",
+    submitVote: "Envoyer mon vote",
     itemsChanged: "Les propositions ont changé. Veuillez refaire votre choix.",
     retryButton: "Réessayer",
     learnMoreTitle: "Comment ça marche",
@@ -316,6 +341,7 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "En savoir plus :",
   },
   "zh-Hans": {
+    ballotChanged: "你的投票已更改。请先查看最新答案，再次投票。",
     title: "优先排列意见",
     stepSelectBest: "选择最重要的",
     stepSelectWorst: "现在选择最不重要的",
@@ -335,6 +361,7 @@ export const comparisonVotingTabTranslations: Record<
       "您的选择已保存，但无法刷新会话。请重新加载页面后再继续。",
     loadingError: "加载排名数据失败。",
     cancelSelection: "取消选择",
+    submitVote: "提交投票",
     itemsChanged: "观点已更改，请重新选择。",
     retryButton: "重试",
     learnMoreTitle: "工作原理",
@@ -349,6 +376,7 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "了解更多：",
   },
   "zh-Hant": {
+    ballotChanged: "你的投票已變更。請先查看最新答案，再次投票。",
     title: "優先排列意見",
     stepSelectBest: "選擇最重要的",
     stepSelectWorst: "現在選擇最不重要的",
@@ -368,6 +396,7 @@ export const comparisonVotingTabTranslations: Record<
       "您的選擇已儲存，但無法重新整理工作階段。請重新載入頁面後再繼續。",
     loadingError: "載入排名資料失敗。",
     cancelSelection: "取消選擇",
+    submitVote: "提交投票",
     itemsChanged: "觀點已更改，請重新選擇。",
     retryButton: "重試",
     learnMoreTitle: "運作方式",
@@ -382,6 +411,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "了解更多：",
   },
   ja: {
+    ballotChanged:
+      "投票内容が変更されました。再度投票する前に最新の回答を確認してください。",
     title: "意見の優先順位付け",
     stepSelectBest: "最も重要なものを選択",
     stepSelectWorst: "次に最も重要でないものを選択",
@@ -402,6 +433,7 @@ export const comparisonVotingTabTranslations: Record<
       "選択は保存されましたが、セッションを更新できませんでした。続行する前にページを再読み込みしてください。",
     loadingError: "ランキングデータの読み込みに失敗しました。",
     cancelSelection: "選択を取り消す",
+    submitVote: "投票する",
     itemsChanged: "提案が変更されました。もう一度選択してください。",
     retryButton: "再試行",
     learnMoreTitle: "仕組み",
@@ -416,6 +448,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "詳しくはこちら：",
   },
   ky: {
+    ballotChanged:
+      "Добуштарыңыз өзгөрдү. Кайра добуш берүүдөн мурун акыркы жоопторуңузду текшериңиз.",
     title: "Билдирүүлөрдү артыкчылыктуу кылуу",
     stepSelectBest: "ЭҢ маанилүүнү тандаңыз",
     stepSelectWorst: "Эми ЭҢ аз маанилүүнү тандаңыз",
@@ -436,6 +470,7 @@ export const comparisonVotingTabTranslations: Record<
       "Тандооңуз сакталды, бирок сессия жаңырган жок. Улантуудан мурун баракты кайра жүктөңүз.",
     loadingError: "Рейтинг маалыматын жүктөө ишке ашкан жок.",
     cancelSelection: "Тандоону жокко чыгаруу",
+    submitVote: "Добуш берүү",
     itemsChanged: "Сунуштар өзгөрдү. Кайра тандаңыз.",
     retryButton: "Кайра аракет кылуу",
     learnMoreTitle: "Бул кантип иштейт",
@@ -450,6 +485,8 @@ export const comparisonVotingTabTranslations: Record<
     scoringDetailReference: "Көбүрөөк билүү:",
   },
   ru: {
+    ballotChanged:
+      "Ваши голоса изменились. Проверьте последние ответы перед повторным голосованием.",
     title: "Расставьте приоритеты",
     stepSelectBest: "Выберите НАИБОЛЕЕ важное",
     stepSelectWorst: "Теперь выберите НАИМЕНЕЕ важное",
@@ -470,6 +507,7 @@ export const comparisonVotingTabTranslations: Record<
       "Ваш выбор сохранён, но обновить сеанс не удалось. Перезагрузите страницу, прежде чем продолжить.",
     loadingError: "Не удалось загрузить данные рейтинга.",
     cancelSelection: "Отменить выбор",
+    submitVote: "Проголосовать",
     itemsChanged: "Предложения изменились. Сделайте выбор ещё раз.",
     retryButton: "Попробовать ещё раз",
     learnMoreTitle: "Как это работает",

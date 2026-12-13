@@ -95,6 +95,7 @@
     <PrioritizationItemContent
       ballotPreview="pairwise"
       content={item.content}
+      translation={item.translation}
       {contentId}
       detailsHeader={detailsHeader && header}
       reader={onread && {

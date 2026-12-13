@@ -18,6 +18,7 @@
     access,
     emptyDescription,
     hasConfiguredSurvey,
+    surveyResults,
     section = $bindable("responses"),
   }: {
     responseFormat: Readonly<GatheringResponseFormat>;
@@ -30,11 +31,13 @@
           audience: "participant";
           /** Undefined when this collection is private. */
           responses: readonly GatheringAnalysisResponse[] | undefined;
+          collectionRestriction?: "while_closed";
           me: Snippet;
           surveyActions: Snippet<[string]> | undefined;
         };
     emptyDescription: string;
     hasConfiguredSurvey: boolean;
+    surveyResults?: Snippet<[string]>;
     section?: GatheringAnalysisSection;
   } = $props();
 
@@ -92,7 +95,11 @@
   {/snippet}
   {#if activeSection === "survey"}
     {@render surveyActions?.(`${uid}-my-answers`)}
-    <SurveyResultsUnavailable headingId={`${uid}-survey`} />
+    {#if surveyResults}
+      {@render surveyResults(`${uid}-survey`)}
+    {:else}
+      <SurveyResultsUnavailable headingId={`${uid}-survey`} />
+    {/if}
   {:else if activeSection === "me" && access.audience === "participant"}
     <AnalysisReportSection
       headingId={`${uid}-me`}
@@ -112,7 +119,12 @@
       headingId={`${uid}-responses`}
       title={m.authoring_responses()}
     >
-      <p>{m.participant_gather_private()}</p>
+      <p>
+        {access.audience === "participant" &&
+        access.collectionRestriction === "while_closed"
+          ? m.gathering_response_visibility_waiting()
+          : m.participant_gather_private()}
+      </p>
     </AnalysisReportSection>
   {/if}
 </AnalysisReportLayout>

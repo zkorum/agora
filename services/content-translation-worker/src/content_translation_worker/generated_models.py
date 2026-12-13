@@ -7,6 +7,7 @@ from __future__ import annotations
 import uuid as uuid_pkg
 from datetime import datetime
 from enum import StrEnum
+from secrets import token_urlsafe
 from typing import Any
 
 from sqlalchemy import (
@@ -38,6 +39,7 @@ class ContentTranslationSourceKind(StrEnum):
     conversation = "conversation"
     opinion = "opinion"
     survey_question = "survey_question"
+    project_survey_question = "project_survey_question"
     project = "project"
     ranking_item = "ranking_item"
     gathering_field = "gathering_field"
@@ -322,6 +324,9 @@ class ContentTranslationWork(Base):
             native_enum=True,
         ),
     )
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_survey_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_survey_question_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     project_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     conversation_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     opinion_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -480,6 +485,7 @@ class Conversation(Base):
     gathering_config_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     prioritization_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pre_moderation_enabled_override: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     conversation_email_update_enabled_override: Mapped[bool | None] = mapped_column(
         Boolean,
         nullable=True,
@@ -503,6 +509,7 @@ class Conversation(Base):
         ),
     )
     is_indexed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    community_results_visibility: Mapped[str | None] = mapped_column(Text, nullable=True)
     participation_mode: Mapped[ParticipationMode] = mapped_column(
         SaEnum(
             ParticipationMode,
@@ -528,6 +535,14 @@ class Conversation(Base):
     vote_buffer_epoch: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
     vote_buffer_drained: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     closing_target_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    default_closed_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
+    closing_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
     closed_finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_edited: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     requires_event_ticket: Mapped[EventSlug | None] = mapped_column(
@@ -783,6 +798,7 @@ class OpinionModeration(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     opinion_id: Mapped[int] = mapped_column(Integer)
     author_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
+    site_decision: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     moderation_action: Mapped[OpinionModerationAction] = mapped_column(
         SaEnum(
             OpinionModerationAction,
@@ -843,6 +859,7 @@ class ProjectContent(Base):
     body: Mapped[str | None] = mapped_column(Text, nullable=True)
     body_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     banner_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_media_asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     banner_is_full_path: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     source_language_code: Mapped[SpokenLanguageCode | None] = mapped_column(
         SaEnum(
@@ -918,10 +935,52 @@ class ProjectContentTranslation(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class ProjectSurveyQuestionTranslation(Base):
+    __tablename__ = "project_survey_question_translation"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[int] = mapped_column(Integer)
+    question_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
+    display_language_code: Mapped[DisplayLanguageCode] = mapped_column(
+        SaEnum(
+            DisplayLanguageCode,
+            name="display_language_code",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    translated_prompt: Mapped[str] = mapped_column(Text)
+    translated_options: Mapped[Any] = mapped_column(JSON(none_as_null=True))
+    source_kind: Mapped[ProjectContentTranslationSourceKind] = mapped_column(
+        SaEnum(
+            ProjectContentTranslationSourceKind,
+            name="project_content_translation_source_kind",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ProjectSurveyRevision(Base):
+    __tablename__ = "project_survey_revision"
+
+    project_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    definition: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    source_version: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Project(Base):
     __tablename__ = "project"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
+    management_slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
     slug: Mapped[str] = mapped_column(String(65))
     title: Mapped[str] = mapped_column(String(150))
     directory_visibility: Mapped[DirectoryVisibility] = mapped_column(
@@ -935,6 +994,7 @@ class Project(Base):
     auto_provisioned_for_organization_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pre_moderation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     conversation_email_update_default_enabled: Mapped[bool] = mapped_column(
         Boolean,
         server_default=text("false"),
@@ -960,10 +1020,6 @@ class Project(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    retired_for_account_deletion_at: Mapped[datetime | None] = mapped_column(
-        DateTime,
-        nullable=True,
-    )
 
 
 class ProjectTranslationTargetLanguage(Base):
@@ -1044,6 +1100,7 @@ class QvInputSnapshot(Base):
     rule_version: Mapped[int] = mapped_column(Integer)
     algorithm_version: Mapped[int] = mapped_column(Integer)
     participant_count: Mapped[int] = mapped_column(Integer)
+    survey_report: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     captured_at: Mapped[datetime] = mapped_column(DateTime)
 
 
@@ -1438,7 +1495,6 @@ class User(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     deletion_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    recoverable_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     purge_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     auth_restricted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     auth_restriction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

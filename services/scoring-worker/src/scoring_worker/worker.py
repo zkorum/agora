@@ -23,11 +23,12 @@ import signal
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 import valkey as valkey_lib
 from pydantic import ValidationError
-from sqlalchemy import create_engine, text
+from sqlalchemy import make_url, text
 
 from scoring_worker.closing import record_failed_live_result, refresh_pending_closing_results
 from scoring_worker.config import Settings
@@ -42,6 +43,7 @@ from scoring_worker.db import (
     reconcile_unscored_conversations,
 )
 from scoring_worker.observations import build_participant_counts
+from scoring_worker.postgres_engine import create_scoring_engine
 from scoring_worker.scoring import (
     ConversationScoringOutput,
     score_comparison_observations,
@@ -204,10 +206,6 @@ def _sleep_before_retry(seconds: float) -> None:
         time.sleep(min(0.5, remaining))
 
 
-def _postgres_dsn(connection_string: str) -> str:
-    return connection_string.replace("postgres://", "postgresql+psycopg://", 1)
-
-
 def _create_engine_with_retry(
     *,
     connection_string: str,
@@ -217,13 +215,7 @@ def _create_engine_with_retry(
     while _running:
         engine: Engine | None = None
         try:
-            engine = create_engine(
-                _postgres_dsn(connection_string),
-                pool_pre_ping=True,
-                pool_size=3,
-                max_overflow=0,
-                hide_parameters=True,
-            )
+            engine = create_scoring_engine(make_url(connection_string))
             with engine.connect() as connection:
                 connection.execute(text("select 1"))
             log.info("[Worker] PostgreSQL %s connection verified", role)
@@ -279,18 +271,21 @@ def _run_worker_once() -> None:
         log.info("[Worker] Shutdown complete")
         return
 
-    primary_engine = _create_engine_with_retry(
-        connection_string=settings.connection_string,
-        role="primary",
-        retry_interval_seconds=settings.valkey_retry_interval_seconds,
-    )
-    if primary_engine is None:
-        vk.close()
-        log.info("[Worker] Shutdown complete")
-        return
+    with ExitStack() as resources:
+        resources.callback(vk.close)
+        primary_engine = _create_engine_with_retry(
+            connection_string=settings.connection_string,
+            role="primary",
+            retry_interval_seconds=settings.valkey_retry_interval_seconds,
+        )
+        if primary_engine is not None:
+            resources.callback(primary_engine.dispose)
+            log.info("[Worker] PostgreSQL connected (pool_pre_ping=True)")
+            _run_loop(settings=settings, vk=vk, primary_engine=primary_engine)
+    log.info("[Worker] Shutdown complete")
 
-    log.info("[Worker] PostgreSQL connected (pool_pre_ping=True)")
 
+def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engine) -> None:
     warmup()
 
     # Per-conversation backoff: conv_id -> monotonic time when retry is allowed
@@ -586,10 +581,6 @@ def _run_worker_once() -> None:
             time.sleep(5)
         finally:
             release_conversation_locks()
-
-    primary_engine.dispose()
-    vk.close()
-    log.info("[Worker] Shutdown complete")
 
 
 def main() -> None:

@@ -1,34 +1,186 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import type {
-  PostApiV1AuthCheckLoginStatusResponse,
-  PostApiV1NotificationFetchResponse,
+  PostApiV1AuthSessionResponse,
+  PostApiV1ConversationExportStatusResponse,
+  PostApiV1ConversationPageFetchResponse,
+  PostApiV1ConversationParticipantMappingReportResponse,
+  PostApiV1NotificationInboxResponse,
 } from "#lib/api/generated/types.gen.js";
-import * as m from "#lib/paraglide/messages.js";
 
 import messages from "../messages/en.json" with { type: "json" };
-import { signInAsJamie } from "./scenarios/preview-sign-in.js";
+import fr from "../messages/fr.json" with { type: "json" };
+import {
+  expectBearerToken,
+  mockSession,
+  signedInSession,
+} from "./scenarios/workspace-session.js";
 
 const anonymousStatus = {
-  isKnown: false,
-  isRegistered: false,
-  isLoggedIn: false,
-  credentials: { email: null, phone: null, rarimo: null },
-} satisfies PostApiV1AuthCheckLoginStatusResponse["loggedInStatus"];
+  kind: "visitor",
+} satisfies PostApiV1AuthSessionResponse;
 
-async function mockSession({
+test("an older export notice opens the exact current receipt and checks Analysis and Download separately", async ({
   page,
-  loggedInStatus,
-}: {
-  page: Page;
-  loggedInStatus: PostApiV1AuthCheckLoginStatusResponse["loggedInStatus"];
-}) {
-  await page.route("**/api/v1/auth/check-login-status", (route) =>
-    route.fulfill({ json: { loggedInStatus } }),
+}) => {
+  await mockSession({ page, session: signedInSession });
+  const rows = Array.from({ length: 15 }, (_, index) => ({
+    type: "export_started" as const,
+    slugId: `n${String(index)}`,
+    isRead: true,
+    createdAt: "2026-10-01T00:00:00Z",
+    conversationTitle: "Neighbourhood",
+    routeTarget: {
+      type: "export" as const,
+      conversationSlugId: "activity",
+      exportSlugId: `r${String(index)}`,
+    },
+  }));
+  await page.route("**/api/v1/notification/inbox", (route) =>
+    route.fulfill({
+      json: {
+        notificationList: rows,
+        stickyNotificationList: [],
+      } satisfies PostApiV1NotificationInboxResponse,
+    }),
   );
-}
+  const unexpected: string[] = [];
+  let marks = 0;
+  await page.route("**/api/v1/notification/mark-all-read", (route) => {
+    expectBearerToken(route.request());
+    marks++;
+    return route.fulfill({ status: 200, body: "" });
+  });
+  await page.route("**/api/v1/conversation/export/**", (route) => {
+    unexpected.push(route.request().url());
+    return route.abort();
+  });
+  await page.route("https://files.example.org/**", (route) => {
+    unexpected.push(route.request().url());
+    return route.abort();
+  });
+  let canDownload = true;
+  await page.route("**/api/v1/conversation/export/status", (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toEqual({ exportSlugId: "r14" });
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    return route.fulfill({
+      json: {
+        status: "completed",
+        conversationSlugId: "activity",
+        exportSlugId: "r14",
+        createdAt: "2026-10-01T00:00:00Z",
+        expiresAt,
+        bundle: canDownload
+          ? {
+              fileName: "report.xlsx",
+              fileSize: 128,
+              downloadUrl: "https://files.example.org/report.xlsx",
+              urlExpiresAt: expiresAt,
+            }
+          : undefined,
+      } satisfies PostApiV1ConversationExportStatusResponse,
+    });
+  });
+  let restricted = false;
+  await page.route(
+    "**/api/v1/conversation/participant/mapping/report",
+    (route) => {
+      expectBearerToken(route.request());
+      expect(route.request().postDataJSON()).toMatchObject({
+        conversationSlugId: "activity",
+      });
+      return route.fulfill({
+        json: (restricted
+          ? { kind: "restricted", reason: "facilitators_only" }
+          : {
+              kind: "report",
+              isClosed: false,
+              checkpoints: [],
+              analysisView: {
+                requestedView: "facilitator_preference",
+                canonicalView: "facilitator_preference",
+                resolvedGroupCount: null,
+                options: [],
+              },
+            }) satisfies PostApiV1ConversationParticipantMappingReportResponse,
+      });
+    },
+  );
+  await page.route(
+    "**/api/v1/conversation/management/mapping/report",
+    (route) => route.fulfill({ status: 403 }),
+  );
+  await page.route("**/api/v1/conversation/page/fetch", (route) =>
+    route.fulfill({
+      json: {
+        preModerationEnabled: false,
+        participantStatements: { supported: true, enabled: true },
+        conversationSlugId: "activity",
+        presentation: { conversationType: "polis", votingPresentation: "list" },
+        isClosed: false,
+        projectTitle: "District",
+        displayContent: {
+          sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0002",
+          status: "available",
+          mode: "original",
+          content: { title: "Neighbourhood" },
+          translationControl: null,
+        },
+      } satisfies PostApiV1ConversationPageFetchResponse,
+    }),
+  );
 
-test("the sample inbox switches recipients without a private request", async ({
+  await page.goto("/fr/notifications");
+  const trigger = page
+    .getByRole("button", { name: fr.notification_export_started })
+    .last();
+  await trigger.focus();
+  const scroll = () => page.locator("main").evaluate((main) => main.scrollTop);
+  const top = await scroll();
+  expect(top).toBeGreaterThan(0);
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: fr.conversation_export_details,
+  });
+  const analysis = dialog.getByRole("button", {
+    name: fr.conversation_export_open_analysis,
+  });
+  await expect(
+    dialog.getByText(fr.conversation_export_completed),
+  ).toBeVisible();
+  await expect(analysis).toBeVisible();
+  await expect.poll(scroll).toBe(top);
+  restricted = true;
+  await analysis.click();
+  await expect(analysis).toHaveCount(0);
+  await expect(page).toHaveURL("/fr/notifications");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect.poll(scroll).toBe(top);
+
+  restricted = false;
+  await trigger.press("Space");
+  await analysis.click();
+  await expect(page).toHaveURL("/fr/conversation/activity?tab=analysis");
+  await expect(dialog.getByText("report.xlsx", { exact: true })).toBeVisible();
+  await expect(analysis).toHaveCount(0);
+  canDownload = false;
+  await dialog.getByRole("button", { name: /report\.xlsx/ }).click();
+  await expect(
+    dialog.getByText(fr.conversation_export_no_bundle),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await expect(trigger).toBeFocused();
+  await expect.poll(scroll).toBe(top);
+  expect(unexpected).toEqual([]);
+  expect(marks).toBe(1);
+  expect(await page.pageErrors()).toEqual([]);
+});
+
+test("cancelling login on a private inbox bookmark keeps its address and makes no inbox request", async ({
   page,
 }) => {
   const inboxRequests: string[] = [];
@@ -36,73 +188,20 @@ test("the sample inbox switches recipients without a private request", async ({
     inboxRequests.push(route.request().url());
     return route.abort();
   });
-  await mockSession({ page, loggedInStatus: anonymousStatus });
-  await page.goto("/projects");
-  const inboxLink = page.getByRole("link", { name: /Notifications/ });
-  await expect(inboxLink).toHaveAccessibleName("Notifications (3)");
-  await inboxLink.click();
-  await expect(
-    page.getByText("Safer streets for Riverside", { exact: true }),
-  ).toBeVisible();
-  await expect(inboxLink).toHaveAccessibleName("Notifications (1)");
-  const reminder = page.getByRole("heading", {
-    name: messages.notification_add_email,
-  });
-  const invitation = page.getByRole("link", {
-    name: /Valley Trails Association/,
-  });
-  await expect(reminder).toBeVisible();
-  await expect(invitation).toHaveCount(0);
-  await signInAsJamie(page);
-  await expect(invitation).toBeVisible();
-  await expect(reminder).toHaveCount(0);
-  await page.getByRole("button", { name: /jamie/i }).click();
-  await page
-    .getByRole("menuitem", { name: messages.app_account_logout })
-    .click();
-  await expect(reminder).toBeVisible();
-  await expect(invitation).toHaveCount(0);
-  await expect(inboxLink).toHaveAccessibleName("Notifications (1)");
+  await mockSession({ page, session: anonymousStatus });
+  await page.goto("/notifications");
+  const gate = page.getByRole("region", { name: messages.auth_login_required });
+  const login = gate.getByRole("button", { name: messages.app_account_login });
+  await login.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL("/notifications");
+  await expect(login).toBeFocused();
+  await expect(page.getByRole("link", { name: /Notifications/ })).toHaveCount(
+    0,
+  );
   expect(inboxRequests).toEqual([]);
-});
-
-test("an invitation expires in the open preview without clearing older notifications", async ({
-  page,
-}) => {
-  await page.clock.install();
-  await page.setViewportSize({ width: 1280, height: 400 });
-  await mockSession({ page, loggedInStatus: anonymousStatus });
-  await page.goto("/projects");
-  await signInAsJamie(page);
-  const inbox = page.getByRole("link", {
-    name: messages.app_nav_notifications,
-  });
-  await expect(inbox).toHaveAccessibleName(
-    `${messages.app_nav_notifications} (3)`,
-  );
-  await inbox.click();
-  const invitation = page.getByRole("link", {
-    name: m.notification_organization_invitation({
-      organization: "Valley Trails Association",
-    }),
-  });
-  await expect(invitation).toBeVisible();
-  await expect(inbox).toHaveAccessibleName(messages.app_nav_notifications);
-
-  const older = page.getByText(
-    "Make the turn onto Bridge Street easier to see.",
-  );
-  const more = page.getByRole("button", { name: messages.explore_load_more });
-  await expect(older).toHaveCount(0);
-  await more.press("Enter");
-  await expect(older).toBeVisible();
-  await expect(more).toHaveCount(0);
-
-  await page.clock.fastForward(7 * 24 * 60 * 60 * 1000);
-  await expect(invitation).toHaveCount(0);
-  await expect(older).toBeVisible();
-  await expect(inbox).toHaveAccessibleName(messages.app_nav_notifications);
-  await expect(more).toHaveCount(0);
 });
 
 test("a known guest sees their private inbox only for the current identity and acknowledges it in the foreground", async ({
@@ -122,12 +221,9 @@ test("a known guest sees their private inbox only for the current identity and a
   });
   await mockSession({
     page,
-    loggedInStatus: {
-      isKnown: true,
-      isRegistered: false,
-      isLoggedIn: false,
+    session: {
+      kind: "guest",
       userId: "858c19ba-e150-48cc-8f07-55a4f23d4a0a",
-      credentials: { email: null, phone: null, rarimo: null },
     },
   });
   let marks = 0;
@@ -135,13 +231,12 @@ test("a known guest sees their private inbox only for the current identity and a
     marks++;
     return route.fulfill({ status: 200, body: "" });
   });
-  await page.route("**/api/v1/notification/fetch", (route) => {
+  await page.route("**/api/v1/notification/inbox", (route) => {
     const body: unknown = route.request().postDataJSON();
     const older =
       typeof body === "object" && body !== null && "lastSlugId" in body;
     return route.fulfill({
       json: {
-        numNewNotifications: !older && marks === 0 ? 1 : 0,
         stickyNotificationList: [],
         notificationList: older
           ? []
@@ -159,7 +254,7 @@ test("a known guest sees their private inbox only for the current identity and a
                 },
               },
             ],
-      } satisfies PostApiV1NotificationFetchResponse,
+      } satisfies PostApiV1NotificationInboxResponse,
     });
   });
   await page.goto("/notifications");
@@ -178,74 +273,51 @@ test("a known guest sees their private inbox only for the current identity and a
   });
   await expect.poll(() => marks).toBe(1);
   // A later session check can retire this guest without a page navigation.
-  await mockSession({ page, loggedInStatus: anonymousStatus });
+  await mockSession({ page, session: anonymousStatus });
   await page.clock.fastForward(31_000);
   await context.setOffline(true);
   await context.setOffline(false);
   await expect(page.getByText("Guest workspace export")).toHaveCount(0);
   await expect(
-    page.getByText("Safer streets for Riverside", { exact: true }),
+    page.getByRole("region", { name: messages.auth_login_required }),
   ).toBeVisible();
 });
 
-for (const viewport of [
-  { width: 390, height: 667 },
-  { width: 1280, height: 800 },
-]) {
-  test(`the inbox title moves into the top bar on scroll at ${String(viewport.width)}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize(viewport);
-    await mockSession({ page, loggedInStatus: anonymousStatus });
-    await page.goto("/notifications");
-    const main = page.getByRole("main");
-    const heading = main.getByRole("heading", {
-      name: messages.app_nav_notifications,
-      level: 1,
-    });
-    const banner = page.getByRole("banner");
-    const compactTitle = banner.getByText(messages.app_nav_notifications, {
-      exact: true,
-    });
-    const reminder = main.getByRole("heading", {
-      name: messages.notification_add_email,
-    });
-    await expect(reminder).toBeInViewport();
-    await expect(heading).toBeInViewport();
-    await expect(compactTitle).toBeHidden();
-
-    await main.hover();
-    await page.mouse.wheel(0, 480);
-    await expect(compactTitle).toBeInViewport({ ratio: 1 });
-    await expect(heading).not.toBeInViewport();
-    await expect(reminder).toBeInViewport({ ratio: 1 });
-
-    await banner
-      .getByRole("button", { name: messages.app_nav_scroll_to_top })
-      .press("Enter");
-    await expect(heading).toBeInViewport();
-    await expect(compactTitle).toBeHidden();
+async function checkScrollTitle(page: Page) {
+  const main = page.getByRole("main");
+  const heading = main.getByRole("heading", {
+    name: messages.app_nav_notifications,
+    level: 1,
   });
+  const banner = page.getByRole("banner");
+  const compactTitle = banner.getByText(messages.app_nav_notifications, {
+    exact: true,
+  });
+  const reminder = main.getByRole("heading", {
+    name: messages.notification_add_email,
+  });
+  await expect(reminder).toBeInViewport();
+  await expect(heading).toBeInViewport();
+  await expect(compactTitle).toBeHidden();
+
+  await main.hover();
+  await page.mouse.wheel(0, 480);
+  await expect(compactTitle).toBeInViewport({ ratio: 1 });
+  await expect(heading).not.toBeInViewport();
+  await expect(reminder).toBeInViewport({ ratio: 1 });
+
+  await banner
+    .getByRole("button", { name: messages.app_nav_scroll_to_top })
+    .press("Enter");
+  await expect(heading).toBeInViewport();
+  await expect(compactTitle).toBeHidden();
 }
 
 test("opening the inbox acknowledges regular alerts; the email reminder stays pinned through pagination and retry", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1100, height: 650 });
-  await mockSession({
-    page,
-    loggedInStatus: {
-      isKnown: true,
-      isRegistered: true,
-      isLoggedIn: true,
-      userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
-      credentials: {
-        email: null,
-        phone: { lastTwoDigits: 42, countryCallingCode: "33" },
-        rarimo: null,
-      },
-    },
-  });
+  await mockSession({ page, session: signedInSession });
   const rows = Array.from(
     { length: 20 },
     (_, index) =>
@@ -262,18 +334,19 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
         numVotes: 1,
         message: `<p>Statement ${String(index)}</p>`,
         isSeed: false,
-      }) satisfies PostApiV1NotificationFetchResponse["notificationList"][number],
+      }) satisfies PostApiV1NotificationInboxResponse["notificationList"][number],
   );
   let marks = 0;
   let olderAvailable = false;
+  let headAvailable = true;
   await page.route("**/api/v1/notification/mark-all-read", async (route) => {
-    expect(await route.request().headerValue("authorization")).toBeTruthy();
+    expectBearerToken(route.request());
     marks++;
     // The server committed the mark, but the client never received its reply.
     // The next fetch reports the result; pagination must not replay the mark.
     await route.abort("connectionreset");
   });
-  await page.route("**/api/v1/notification/fetch", async (route) => {
+  await page.route("**/api/v1/notification/inbox", async (route) => {
     const body: unknown = route.request().postDataJSON();
     if (typeof body === "object" && body !== null && "lastSlugId" in body) {
       if (body.lastSlugId === "n19" && !olderAvailable) {
@@ -289,16 +362,19 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
       };
       await route.fulfill({
         json: {
-          numNewNotifications: 0,
           stickyNotificationList: [],
           notificationList: body.lastSlugId === "n19" ? [oldest] : [],
-        } satisfies PostApiV1NotificationFetchResponse,
+        } satisfies PostApiV1NotificationInboxResponse,
       });
+      return;
+    }
+    if (!headAvailable) {
+      await route.fulfill({ status: 503, body: "" });
       return;
     }
     await route.fulfill({
       json: {
-        numNewNotifications: marks > 0 ? 0 : rows.length,
+        nextCursor: "n19",
         stickyNotificationList: [
           {
             type: "security_add_email",
@@ -310,7 +386,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
           },
         ],
         notificationList: rows.map((row) => ({ ...row, isRead: marks > 0 })),
-      } satisfies PostApiV1NotificationFetchResponse,
+      } satisfies PostApiV1NotificationInboxResponse,
     });
   });
   await page.goto("/projects");
@@ -318,10 +394,17 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   await expect(inboxLink).toHaveAccessibleName("Notifications (9+)");
   await inboxLink.click();
   await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
-  await expect(page.getByText("river_walker", { exact: false })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: "Statement 0" })
+      .getByRole("link"),
+  ).toHaveAttribute("href", "/conversation/activity?opinion=s0");
   await expect.poll(() => marks).toBe(1);
   await expect(inboxLink).toHaveAccessibleName("Notifications (1)");
+  await checkScrollTitle(page);
   await page.setViewportSize({ width: 390, height: 650 });
+  await checkScrollTitle(page);
   const reminder = page.getByRole("heading", {
     name: messages.notification_add_email,
   });
@@ -333,20 +416,25 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   await expect(retry).toBeVisible();
   await expect(reminder).toBeInViewport();
   olderAvailable = true;
-  await retry.click();
+  await retry.press("Enter");
   await expect(page.getByText("Oldest statement")).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Oldest statement" }),
+  ).toBeFocused();
   await expect(reminder).toBeInViewport();
   await page.setViewportSize({ width: 1100, height: 650 });
   await page
     .getByRole("link", { name: messages.app_nav_projects, exact: true })
     .click();
-  const refreshed = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/notification/fetch") &&
-      response.request().postData() === "{}",
-  );
+  await expect(page).toHaveURL("/manage");
+  headAvailable = false;
   await inboxLink.click();
-  await refreshed;
+  const loadError = page.getByText(messages.notification_load_error);
+  await expect(loadError).toBeVisible();
+  await expect(page.getByText("Oldest statement")).toBeVisible();
+  headAvailable = true;
+  await retry.click();
+  await expect(loadError).toHaveCount(0);
   await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
   await expect(
     page.getByText(messages.notification_unread, { exact: true }),

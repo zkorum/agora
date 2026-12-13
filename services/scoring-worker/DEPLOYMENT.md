@@ -10,10 +10,10 @@ subsequent publication, routing, history, and display-score changes.
 | Previous PR #1257 (Scenario 1 load-test corrections) | None; pull/build the load-testing tools when using them. |
 | PR #1258 API logging, BWS history/routing, score reads, lifecycle snapshots | Redeploy `api`. |
 | PR #1258 coherent computation/publication and native Solidago display scores | Redeploy `scoring-worker`. |
-| PR #1258 plain whole-number percentage display and frontend dependency fixes | Rebuild/redeploy `agora` (the main frontend, whose image is named `agora-app-*`). |
+| PR #1258 plain whole-number percentage display and frontend dependency fixes | Rebuild/redeploy `agora` (the legacy Vue frontend, image `agora-app-*`). |
 | PR #1258 schema and existing score data | Apply Flyway through V0090, then run the separate Python backfill below. |
 
-The SvelteKit landing service (`services/app`) does not require a deployment.
+The SvelteKit application (`services/app`) does not require a deployment for this change.
 Other workers only receive generated schema/shared copies; they do not need to
 restart for this feature. Apply the migrations before subsequently upgrading
 those workers to the new generated schemas. Shared directories are source code,

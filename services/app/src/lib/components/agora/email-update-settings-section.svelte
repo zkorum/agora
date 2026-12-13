@@ -2,17 +2,20 @@
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
 
+  import EmailUpdateLink from "./email-update-link.svelte";
   import type { OpenEmailUpdates } from "./view-types.js";
 
   let {
     id,
     disabled,
-    onopen,
-  }: {
-    id: string;
-    disabled: boolean;
-    onopen: OpenEmailUpdates;
-  } = $props();
+    ...props
+  }: { id: string; disabled: boolean } & (
+    | { onopen: OpenEmailUpdates; scope?: never }
+    | {
+        onopen?: never;
+        scope: { projectManagementSlugId: string; conversationSlugId?: string };
+      }
+  ) = $props();
 </script>
 
 <section
@@ -32,21 +35,26 @@
     <p class="text-ink-light">{m.email_update_settings_hint()}</p>
   </div>
   <div class="flex flex-wrap gap-2">
-    <Button
-      variant="solid"
-      size="control"
-      {disabled}
-      onclick={() => {
-        onopen("new");
-      }}>{m.email_update_create()}</Button
-    >
-    <Button
-      variant="neutral"
-      size="control"
-      {disabled}
-      onclick={() => {
-        onopen("sent");
-      }}>{m.email_update_sent()}</Button
-    >
+    {#if props.scope}
+      <EmailUpdateLink {...props.scope} {disabled} view="new" />
+      <EmailUpdateLink {...props.scope} {disabled} />
+    {:else}
+      <Button
+        variant="solid"
+        size="control"
+        {disabled}
+        onclick={() => {
+          props.onopen("new");
+        }}>{m.email_update_create()}</Button
+      >
+      <Button
+        variant="neutral"
+        size="control"
+        {disabled}
+        onclick={() => {
+          props.onopen("sent");
+        }}>{m.email_update_sent()}</Button
+      >
+    {/if}
   </div>
 </section>

@@ -3,7 +3,7 @@ import pino from "pino";
 import { createManagedPostgresDatabase } from "@/shared-backend/db.js";
 import { createLogPrivacy } from "@/shared-backend/logPrivacy.js";
 import { gatheringToPolisWorkerConfig } from "./config.js";
-import { createSimulatedProvider } from "./simulator.js";
+import { createSimulatedProvider } from "../runtimeProviders.js";
 import { createBedrockProvider } from "./provider.js";
 import { createGatheringToPolisWorker } from "./worker.js";
 import { logMessageTemplates } from "../logging/messages.js";
@@ -47,9 +47,6 @@ async function runWorker() {
                         "Gathering-to-Polis generation",
                     );
                 },
-                allowPrivate:
-                    config.GATHERING_TO_POLIS_PROVIDER === "simulated" ||
-                    config.GATHERING_TO_POLIS_ALLOW_PRIVATE === "true",
             }).run();
         } finally {
             process.off("SIGINT", stop);

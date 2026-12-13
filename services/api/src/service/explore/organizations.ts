@@ -1,11 +1,8 @@
 import {
     and,
-    asc,
-    countDistinct,
     desc,
     eq,
     exists,
-    gt,
     ilike,
     inArray,
     isNull,
@@ -13,10 +10,12 @@ import {
     or,
     sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
+    organizationHandleTable as handles,
+    mediaAssetTable,
     organizationLocalizationTable as localization,
     organizationTable as organization,
-    projectContentTable as content,
     projectExternalOrganizationLocalizationTable as externalLocalization,
     projectExternalOrganizationTable as external,
     projectOrganizationAttributionTable as credit,
@@ -27,18 +26,8 @@ import {
     type SupportedDisplayLanguageCodes,
 } from "@/shared/languages.js";
 import { toUnionUndefined } from "@/shared/shared.js";
-import { resolvePublicImageUrl } from "@/utils/organizationLogic.js";
-import { optionalHttpsUrl } from "@/utils/url.js";
-import {
-    directoryProject,
-    literalSearch,
-    type ExploreReader,
-} from "./directory.js";
-
-export interface OrganizationCursor {
-    displayName: string;
-    organizationSlug: string;
-}
+import { resolveOrganizationLogoUrl } from "@/utils/organizationLogic.js";
+import type { ExploreReader } from "./directory.js";
 
 /** Match resolveOrganizationLocalizationRow: a default language earlier in the
  * fallback chain wins over a stored translation in a later language. */
@@ -80,28 +69,11 @@ function organizationIsListed() {
     );
 }
 
-export function projectCreditedToOrganization({
+export function localizedOrganizations({
     db,
-    slug,
-}: {
-    db: ExploreReader["db"];
-    slug: string;
-}) {
-    return db
-        .select({ id: credit.projectId })
-        .from(credit)
-        .innerJoin(organization, eq(organization.id, credit.organizationId))
-        .where(
-            and(
-                eq(credit.projectId, project.id),
-                isNull(credit.deletedAt),
-                eq(organization.slug, slug),
-                organizationIsListed(),
-            ),
-        );
-}
-
-function listedOrganizations({ db, displayLanguage }: ExploreReader) {
+    displayLanguage,
+    listedOnly,
+}: Pick<ExploreReader, "db" | "displayLanguage"> & { listedOnly: boolean }) {
     const preference = localizationOrder({
         displayLanguage,
         localizedLanguage: localization.languageCode,
@@ -123,6 +95,7 @@ function listedOrganizations({ db, displayLanguage }: ExploreReader) {
     return db
         .select({
             id: organization.id,
+            slugId: organization.slugId,
             slug: organization.slug,
             displayName:
                 sql<string>`coalesce(${localized.displayName}, ${organization.displayName})`.as(
@@ -138,6 +111,25 @@ function listedOrganizations({ db, displayLanguage }: ExploreReader) {
             >`coalesce(${localized.websiteUrl}, ${organization.websiteUrl})`.as(
                 "website_url",
             ),
+            logoMediaAssetId: sql<number | null>`case
+                when ${localized.id} is null or ${localized.inheritDefaultLogo}
+                    then ${organization.logoMediaAssetId}
+                when ${localized.languageCode} = ${organization.defaultLanguageCode}
+                    then coalesce(${localized.logoMediaAssetId}, ${organization.logoMediaAssetId})
+                else ${localized.logoMediaAssetId}
+            end`.as("logo_media_asset_id"),
+            coverMediaAssetId: organization.coverMediaAssetId,
+            defaultImagePath: sql<string | null>`${organization.imagePath}`.as(
+                "default_image_path",
+            ),
+            defaultIsFullImagePath:
+                sql<boolean>`${organization.isFullImagePath}`.as(
+                    "default_is_full_image_path",
+                ),
+            inheritsDefaultLogo:
+                sql<boolean>`coalesce(${localized.inheritDefaultLogo}, false)`.as(
+                    "inherits_default_logo",
+                ),
             imagePath: sql<
                 string | null
             >`case when ${localized.id} is null then ${organization.imagePath} else ${localized.imagePath} end`.as(
@@ -150,13 +142,67 @@ function listedOrganizations({ db, displayLanguage }: ExploreReader) {
         })
         .from(organization)
         .leftJoinLateral(localized, sql`true`)
-        .where(organizationIsListed())
+        .where(
+            listedOnly
+                ? organizationIsListed()
+                : isNull(organization.deletedAt),
+        )
         .as("listed_org");
+}
+
+/** A public profile requires an active organization and a current handle.
+ * Members can still manage an organization without a public address. */
+export function organizationIdentityQuery(
+    reader: Pick<ExploreReader, "db" | "displayLanguage">,
+) {
+    const org = localizedOrganizations({ ...reader, listedOnly: false });
+    const logo = alias(mediaAssetTable, "public_organization_logo");
+    const cover = alias(mediaAssetTable, "public_organization_cover");
+    const query = reader.db
+        .select({
+            id: org.id,
+            organizationSlugId: org.slugId,
+            organizationHandle: handles.handle,
+            displayName: org.displayName,
+            description: org.description,
+            websiteUrl: org.websiteUrl,
+            logoSlugId: sql<string | null>`${logo.slugId}`.as("logo_slug_id"),
+            coverSlugId: sql<string | null>`${cover.slugId}`.as(
+                "cover_slug_id",
+            ),
+            imagePath: sql<
+                string | null
+            >`case when ${org.inheritsDefaultLogo} then ${org.defaultImagePath} else ${org.imagePath} end`.as(
+                "image_path",
+            ),
+            isFullImagePath:
+                sql<boolean>`case when ${org.inheritsDefaultLogo} then ${org.defaultIsFullImagePath} else ${org.isFullImagePath} end`.as(
+                    "is_full_image_path",
+                ),
+        })
+        .from(org)
+        .leftJoin(logo, eq(logo.id, org.logoMediaAssetId))
+        .leftJoin(cover, eq(cover.id, org.coverMediaAssetId));
+    const currentHandle = and(
+        eq(handles.organizationId, org.id),
+        eq(handles.isCurrent, true),
+    );
+    return { query, currentHandle };
+}
+
+/** Profile pages and registered project credits use the same public identity. */
+export function publicOrganizationIdentities(
+    reader: Pick<ExploreReader, "db" | "displayLanguage">,
+) {
+    const { query, currentHandle } = organizationIdentityQuery(reader);
+    return query
+        .innerJoin(handles, currentHandle)
+        .as("public_organization_identity");
 }
 
 function publicCredits(reader: ExploreReader) {
     const { db, displayLanguage } = reader;
-    const org = listedOrganizations(reader);
+    const identity = publicOrganizationIdentities(reader);
     const preference = localizationOrder({
         displayLanguage,
         localizedLanguage: externalLocalization.languageCode,
@@ -164,6 +210,7 @@ function publicCredits(reader: ExploreReader) {
     });
     const localized = db
         .select({
+            languageCode: externalLocalization.languageCode,
             name: externalLocalization.displayName,
             imagePath: externalLocalization.imagePath,
             isFullImagePath: externalLocalization.isFullImagePath,
@@ -187,16 +234,21 @@ function publicCredits(reader: ExploreReader) {
     const registeredCredits = db
         .select({
             ...fields,
-            displayName: org.displayName,
-            imagePath: org.imagePath,
-            isFullImagePath: org.isFullImagePath,
-            organizationSlug: sql<string | null>`${org.slug}`.as(
-                "organization_slug",
-            ),
+            displayName: identity.displayName,
+            imagePath: identity.imagePath,
+            isFullImagePath: identity.isFullImagePath,
+            organizationSlugId: sql<
+                string | null
+            >`${identity.organizationSlugId}`.as("organization_slug_id"),
+            organizationHandle: sql<
+                string | null
+            >`${identity.organizationHandle}`.as("organization_handle"),
+            logoSlugId: identity.logoSlugId,
         })
         .from(credit)
-        .innerJoin(org, eq(org.id, credit.organizationId))
+        .innerJoin(identity, eq(identity.id, credit.organizationId))
         .where(isNull(credit.deletedAt));
+    // Name-only variants inherit the main logo, but localized paths take priority.
     const externalCredits = db
         .select({
             ...fields,
@@ -206,15 +258,23 @@ function publicCredits(reader: ExploreReader) {
                 ),
             imagePath: sql<
                 string | null
-            >`case when ${localized.name} is null then ${external.imagePath} else ${localized.imagePath} end`.as(
+            >`coalesce(${localized.imagePath}, ${external.imagePath})`.as(
                 "image_path",
             ),
             isFullImagePath:
-                sql<boolean>`coalesce(${localized.isFullImagePath}, ${external.isFullImagePath})`.as(
+                sql<boolean>`case when ${localized.imagePath} is null then ${external.isFullImagePath} else ${localized.isFullImagePath} end`.as(
                     "is_full_image_path",
                 ),
-            organizationSlug: sql<string | null>`null::text`.as(
-                "organization_slug",
+            organizationSlugId: sql<string | null>`null::text`.as(
+                "organization_slug_id",
+            ),
+            organizationHandle: sql<string | null>`null::text`.as(
+                "organization_handle",
+            ),
+            logoSlugId: sql<
+                string | null
+            >`case when ${localized.languageCode} <> ${external.defaultLanguageCode} and ${localized.imagePath} is not null then null else ${mediaAssetTable.slugId} end`.as(
+                "logo_slug_id",
             ),
         })
         .from(credit)
@@ -227,6 +287,10 @@ function publicCredits(reader: ExploreReader) {
             ),
         )
         .leftJoinLateral(localized, sql`true`)
+        .leftJoin(
+            mediaAssetTable,
+            eq(mediaAssetTable.id, external.logoMediaAssetId),
+        )
         .where(isNull(credit.deletedAt));
     return registeredCredits.unionAll(externalCredits).as("public_credit");
 }
@@ -255,7 +319,8 @@ export function matchesPublicCredit({
 interface ExploreCredit {
     role: typeof credit.$inferSelect.role;
     displayName: string;
-    organizationSlug: string | undefined;
+    organizationHandle: string | undefined;
+    organizationSlugId?: string;
     imageUrl: string | undefined;
 }
 
@@ -278,11 +343,14 @@ export async function readProjectCredits({
         const attribution = {
             role: row.role,
             displayName: row.displayName,
-            organizationSlug: toUnionUndefined(row.organizationSlug),
-            imageUrl: resolvePublicImageUrl({
+            organizationHandle: toUnionUndefined(row.organizationHandle),
+            organizationSlugId: toUnionUndefined(row.organizationSlugId),
+            imageUrl: resolveOrganizationLogoUrl({
+                logoSlugId: row.logoSlugId,
                 imagePath: row.imagePath,
                 isFullImagePath: row.isFullImagePath,
                 baseImageServiceUrl: reader.baseImageServiceUrl,
+                mediaOrigin: reader.mediaOrigin,
             }),
         };
         const group = grouped.get(row.projectId);
@@ -290,88 +358,4 @@ export async function readProjectCredits({
         else grouped.set(row.projectId, [attribution]);
     }
     return grouped;
-}
-
-export async function readExploreOrganizations({
-    reader,
-    slug,
-    query,
-    cursor,
-    limit,
-}: {
-    reader: ExploreReader;
-    slug?: string;
-    query?: string;
-    cursor?: OrganizationCursor;
-    limit: number;
-}) {
-    const { db, baseImageServiceUrl, displayLanguage } = reader;
-    const org = listedOrganizations(reader);
-    // Both sorting and continuation must use the same ICU collation as each other.
-    const nameOrder = sql<string>`${org.displayName} collate ${sql.identifier(`${displayLanguage}-x-icu`)}`;
-    const projectCount = db
-        .select({ count: countDistinct(project.id) })
-        .from(credit)
-        .innerJoin(project, eq(project.id, credit.projectId))
-        .innerJoin(content, eq(content.id, project.currentContentId))
-        .where(
-            and(
-                eq(credit.organizationId, org.id),
-                isNull(credit.deletedAt),
-                directoryProject(),
-            ),
-        );
-    const rows = await db
-        .select({
-            organizationSlug: org.slug,
-            displayName: org.displayName,
-            description: org.description,
-            websiteUrl: org.websiteUrl,
-            imagePath: org.imagePath,
-            isFullImagePath: org.isFullImagePath,
-            projectCount: sql<number>`(${projectCount})`.mapWith(Number),
-        })
-        .from(org)
-        .where(
-            and(
-                slug !== undefined ? eq(org.slug, slug) : undefined,
-                query?.trim()
-                    ? ilike(org.displayName, literalSearch(query))
-                    : undefined,
-                cursor
-                    ? or(
-                          gt(nameOrder, cursor.displayName),
-                          and(
-                              eq(nameOrder, cursor.displayName),
-                              gt(org.slug, cursor.organizationSlug),
-                          ),
-                      )
-                    : undefined,
-            ),
-        )
-        .orderBy(asc(nameOrder), asc(org.slug))
-        .limit(limit + 1);
-    const organizations = rows.slice(0, limit).map((row) => ({
-        organizationSlug: row.organizationSlug,
-        displayName: row.displayName,
-        description: toUnionUndefined(row.description),
-        websiteUrl: optionalHttpsUrl(row.websiteUrl),
-        imageUrl: resolvePublicImageUrl({
-            imagePath: row.imagePath,
-            isFullImagePath: row.isFullImagePath,
-            baseImageServiceUrl,
-        }),
-        projectCount: row.projectCount,
-    }));
-    const last = organizations.at(-1);
-    return {
-        organizations,
-        nextCursor:
-            last && rows.length > limit
-                ? {
-                      displayName: last.displayName,
-                      organizationSlug: last.organizationSlug,
-                  }
-                : undefined,
-    };
 }

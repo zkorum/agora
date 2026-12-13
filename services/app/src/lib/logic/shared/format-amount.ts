@@ -20,6 +20,8 @@ export const formatAmount = createAmountFormatter({ notation: "compact" });
 /** Keep every digit in integer limits and live counters. */
 export const formatExactAmount = createAmountFormatter({});
 
+export const formatPercent = createAmountFormatter({ style: "percent" });
+
 export const formatSignedAmount = createAmountFormatter({
   signDisplay: "exceptZero",
 });

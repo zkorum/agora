@@ -6,7 +6,6 @@ import {
     conversationTable,
     gatheringToPolisGenerationTable as jobs,
     projectTable,
-    gatheringConfigTable,
 } from "@/shared-backend/schema.js";
 import { htmlToCountedText } from "@/shared/richText.js";
 import { splitDraftDocument } from "../service/conversationDraftContent.js";
@@ -18,12 +17,10 @@ import type { GenerationLease } from "./lease.js";
 export function authorizedGenerationDraft({
     db,
     lease,
-    allowPrivate,
     versions,
 }: {
     db: PostgresJsDatabase;
     lease: GenerationLease;
-    allowPrivate: boolean;
     versions?: string[];
 }) {
     const { sourceId, requestedBy, draftId, projectId } = lease.job;
@@ -43,16 +40,10 @@ export function authorizedGenerationDraft({
             conversationTable,
             eq(conversationTable.projectId, projectTable.id),
         )
-        .innerJoin(
-            gatheringConfigTable,
-            eq(gatheringConfigTable.id, conversationTable.gatheringConfigId),
-        )
         .where(
             and(
                 eq(projectTable.id, projectId),
-                allowPrivate
-                    ? undefined
-                    : eq(gatheringConfigTable.responseVisibility, "everyone"),
+                eq(conversationTable.conversationType, "gathering"),
                 versions === undefined
                     ? undefined
                     : eq(

@@ -27,7 +27,7 @@
       ontoggle: () => undefined,
       onfollow: () => undefined,
       projects: projects.map((project) => ({
-        projectSlug: project.id,
+        value: project.id,
         label: project.title,
         href: undefined,
       })),

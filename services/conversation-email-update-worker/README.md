@@ -7,7 +7,8 @@ The worker claims and materializes delivery work with Drizzle, renders localized
 ## Responsibilities
 
 - Claim leased delivery and SNS inbox work from PostgreSQL.
-- Materialize eligible recipients from conversation participation and email preferences.
+- Materialize subscribers from project defaults and activity overrides. Only previously accepted legacy deliveries use the participation-based audience.
+- Filter unlisted activity links per subscriber. Set `QUEUE_VALKEY_URL` to the API's queue Valkey to check recent visits to selected activities. Without it, only an explicit activity subscription or a current contribution can authorize an unlisted link. Delivery can proceed with no visible links.
 - Render localized owner, test, and participant messages.
 - Send messages through Amazon SESv2 with bounded concurrency and rate limiting.
 - Apply SES delivery, bounce, complaint, and rejection events to durable delivery state.
@@ -25,11 +26,21 @@ Email rendering lives in [`services/shared-backend/src/email`](../shared-backend
 
 The dev build also watches the renderer's shared TypeScript dependencies. It keeps the last successful output after a template error and stops its owned compiler/service processes on shutdown. Restart the command after changing build tooling or configuration. Builds do not load service `.env` files. Direct exercise runtime commands compile the renderer in a credential-free subprocess; `plan` and usage checks do not require it.
 
-Project titles lead the message and sender display name; No Project updates use the snapshotted public organization name or personal username. Agora appears as a platform credit in the footer. The configured verified From address and Reply-To routing remain unchanged.
+New updates use the project title for the message and sender display name, including selections labeled **No Project** in the legacy Vue workspace. They use project-wide unsubscribe links even when an activity override enables sending. Historical deliveries retain their snapshotted branding and recorded unsubscribe scope. Agora appears as a platform credit in the footer.
 
 ### Email Preview
 
-Run the API and frontend development services and open `/dev/conversation-updates`. In **Real workspace data**, sign in, load authorized conversations, and enter a subject and message. The API resolves real branding, Reply-To, conversation titles/URLs, and unsubscribe scope through the production content resolver, then renders admin, participant, and test copies without creating a review or sending anything. Admin and participant copies appear side by side, with an optional test-copy disclosure, language selection, narrow viewport, and plaintext.
+For the SvelteKit delivery flow, open the target activity under `/manage`,
+then **Activity settings → Email updates** with the [SES simulator](#ses-simulator)
+running. Use the same local database for Fastify and the worker.
+
+The separate `/dev/conversation-updates` comparison page is available in the
+legacy client (`make dev-legacy`). In **Real workspace data**, sign in, load
+authorized conversations, and enter a subject and message. The API resolves
+branding, Reply-To, conversation titles/URLs and unsubscribe scope, then
+renders admin, participant and test copies without creating a review or
+sending anything. Admin and participant copies appear side by side, with an
+optional test-copy disclosure, language selection, narrow viewport and plaintext.
 
 The optional participant subset is a manual simulation of selected conversations, never a recipient lookup. No recipient identity, address, or participation history is exposed. Actual deliveries can contain a different eligible subset and private action URLs; previews keep links inactive. Global sending can remain disabled during comparison. Selection authorization and scope configuration are still enforced, and real-data comparison runs in a read-only transaction.
 
@@ -65,23 +76,33 @@ Configuration is parsed from the environment at startup. See [`env.example`](./e
 
 ## Configuration
 
-The worker accepts either a direct `CONNECTION_STRING` or the database and AWS Secrets Manager settings supported by `src/config.ts`. The principal Email Updates settings are:
+The worker accepts either a direct `CONNECTION_STRING` or the database and AWS Secrets Manager settings supported by `src/config.ts`. The API and worker use [UTC database sessions](../api/README.md#starting-or-creating-the-database) so credential timestamps and audience cutoffs agree. The principal Email Updates settings are:
 
-| Setting                                           | Purpose                                                                                        |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `CONVERSATION_EMAIL_UPDATES_ENABLED`              | Enables processing. Defaults to `false`.                                                       |
-| `CONVERSATION_EMAIL_UPDATES_KILL_SWITCH`          | Stops delivery when armed. Defaults to `true`.                                                 |
-| `CONVERSATION_EMAIL_UPDATE_SES_REGION`            | AWS region used by SESv2.                                                                      |
-| `CONVERSATION_EMAIL_UPDATE_EMAIL_FROM_ADDRESS`    | Verified sender address; required for enabled SES delivery.                                    |
-| `CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET` | SES configuration set used for event publishing; required for enabled SES delivery.            |
-| `CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL`         | HTTPS Agora URL used in message links; required when enabled.                                  |
-| `CONVERSATION_EMAIL_UPDATE_WORKER_*`              | Worker identity, reconciliation, heartbeat, batch, concurrency, rate, lease, and log settings. |
+| Setting                                           | Purpose                                                                                                           |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `CONVERSATION_EMAIL_UPDATES_ENABLED`              | Enables processing. Defaults to `false`.                                                                          |
+| `CONVERSATION_EMAIL_UPDATES_KILL_SWITCH`          | Stops delivery when armed. Defaults to `true`.                                                                    |
+| `CONVERSATION_EMAIL_UPDATE_SES_REGION`            | AWS region used by SESv2.                                                                                         |
+| `CONVERSATION_EMAIL_UPDATE_EMAIL_FROM_ADDRESS`    | Verified sender address; required for enabled SES delivery.                                                       |
+| `CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET` | SES configuration set used for event publishing; required for enabled SES delivery.                               |
+| `CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL`         | HTTPS origin for message links. The development simulator also accepts the two local frontend origins below and the workshop's `127.0.0.1` origin. |
+| `CONVERSATION_EMAIL_UPDATE_MANAGEMENT_SITE_BASE_URL` | Optional second trusted origin for management reviews. Match the API configuration. |
+| `CONVERSATION_EMAIL_UPDATE_PREVIOUS_SITE_BASE_URL` | Optional historical HTTPS origin for existing snapshots only. Keep the corresponding action routes available. |
+| `CONVERSATION_EMAIL_UPDATE_WORKER_*`              | Worker identity, reconciliation, heartbeat, batch, concurrency, rate, lease, and log settings.                    |
 
 The simulator settings are development-only. Startup rejects a simulated provider outside `NODE_ENV=development` with `AGORA_DEV_MODE=true`, and rejects incompatible simulated and SES settings.
 
 ### SES Simulator
 
-From the repository root, run a development-only provider scenario against the configured local database:
+For an isolated end-to-end check, run `make sim-check METHOD=gathering PEOPLE=2 EMAIL_UPDATES=retryable_rejected_then_success`.
+The [disposable workshop](../load-testing/README.md#disposable-workshop) provisions
+subscribers, exercises the test and final send gates, and checks delivery and SNS
+deduplication without an existing database or AWS credentials.
+
+From the repository root, run a development-only provider scenario against the configured local database.
+The simulator renders links for SvelteKit (`http://localhost:5173`) by default.
+For Vue (`http://localhost:3200`), pass `FRONTEND=vue` to both `make dev-api`
+and the worker command, or run `./run_all_in_kitty_tabs.sh --frontend vue`.
 
 ```bash
 make dev-conversation-email-update-worker
@@ -112,8 +133,8 @@ Before creating a plan:
 
 1. Create a dedicated local database named `agora_email_exercise_*` and apply all normal application migrations.
 2. Run the API against that same database with `CONVERSATION_EMAIL_UPDATES_ENABLED=true`, `CONVERSATION_EMAIL_UPDATES_KILL_SWITCH=false`, and no read-replica connection.
-3. Run Agora at `http://127.0.0.1:3200`.
-4. Bootstrap a site administrator, grant the organization the Email Updates entitlement, and add the facilitator as an organization member. Membership automatically grants the capability.
+3. Use a literal loopback address for the exercise. Start SvelteKit with `pnpm --dir services/app dev --host 127.0.0.1 --strictPort` from the repository root (`http://127.0.0.1:5173`), or use `make dev-legacy` for Vue (`http://127.0.0.1:3200`).
+4. Bootstrap a site administrator and add the facilitator to the organization as an admin or manager. Both roles include the Email Updates capability.
 5. Create the target through the normal UI. It must be an active, open Polis conversation in an active listed project, have current conversation content and at least one active opinion with current content, and have no votes, participants, or previous Email Update.
 6. Record the generated eight-character conversation slug for the environment below.
 
@@ -134,9 +155,9 @@ pnpm dev:exercise verify
 pnpm dev:exercise cleanup
 ```
 
-The launcher defaults to database name `agora_email_exercise_local`, site URL `http://127.0.0.1:3200`, 30 participants, namespace `my-local-exercise`, scenario `success`, and body capture disabled. Optional overrides are documented in `env.dev-exercise.example`; selecting `kill_switch` automatically arms the kill switch. From the repository root, `make dev-conversation-email-update-worker-exercise COMMAND=plan` is equivalent to `pnpm dev:exercise plan` in this directory.
+The launcher defaults to database name `agora_email_exercise_local`, site URL `http://127.0.0.1:5173`, 30 participants, namespace `my-local-exercise`, scenario `success`, and body capture disabled. Optional overrides are documented in `env.dev-exercise.example`; selecting `kill_switch` automatically arms the kill switch. From the repository root, `make dev-conversation-email-update-worker-exercise COMMAND=plan` is equivalent to `pnpm dev:exercise plan` in this directory. For Vue, add `FRONTEND=vue` to each root command or set `CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL=http://127.0.0.1:3200` in `.env.dev-exercise`.
 
-Run each command only after the previous command reports its result and next action. During `run`, open `/email-updates/?conversationSlugId=<generated-slug>`, send exactly one test, wait for provider acceptance, then send the unchanged final update. The worker logs each delivery status transition and exits automatically when the delivery reaches its scenario-specific terminal status. `observe` and `verify` then provide the authoritative result; a terminal UI status alone is not considered a passing exercise.
+Run each command only after the previous command reports its result and next action. During `run`, open **Activity settings → Email updates** in SvelteKit (`/manage/project/<projectManagementSlugId>/email-updates/new?activity=<generated-slug>`) or `/email-updates/?conversationSlugId=<generated-slug>` in Vue. Send exactly one test, wait for provider acceptance, then send the unchanged final update. The worker logs each delivery status transition and exits automatically when the delivery reaches its scenario-specific terminal status. `observe` and `verify` then provide the authoritative result; a terminal UI status alone is not considered a passing exercise.
 
 The launcher allowlists only exercise configuration, so inherited database, PostgreSQL, AWS, and SES variables cannot reach the exercise process. The guard independently rejects production/staging, missing flags, non-loopback database or site URLs, database-name mismatches, read-replica variables, `DB_HOST`/`PG*`/`DATABASE_URL` alternate database configuration, every `AWS_*` variable, and all real SES region/sender/configuration-set variables. The expected database name must match `agora_email_exercise_[a-z0-9_]+`. The conversation slug must be exactly eight alphanumeric characters and the participant count must be an integer from 1 through 10,000. `mixed_participant_outcomes` requires at least three participants so every outcome cohort exists. The database marker is a mandatory random or explicit confirmation value of at least 32 characters. The kill switch must be false except when `CONVERSATION_EMAIL_UPDATE_DEV_EXERCISE_SCENARIO=kill_switch`, where it must be true. Process tests prove these guards run before importing the database/worker runtime.
 
@@ -146,7 +167,7 @@ Artifacts use exact lifecycle states `planned`, `fixture_prepared`, `fixture_att
 
 `initialize-database` is the only command that creates the narrowly named dev-only marker and target-reservation tables. It first verifies `current_database()` and then records the exact confirmation value from the guarded plan. Every later database command requires the same marker. The dedicated name, literal loopback URL, and marker prevent accidental production use and reject an uninitialized forwarded database. They cannot prove physical locality if an operator deliberately initializes a forwarded matching database. Cleanup deliberately retains the marker table; remove the dedicated database itself when it is no longer needed.
 
-Before `prepare`, the target must already have the normal owner membership, capability, premium entitlement, contact, and email-update configuration needed by the UI. The fixture store does not create or modify any of those records.
+Before `prepare`, the target must already have the normal owner membership, capability, contact, and email-update configuration needed by the UI. The fixture store does not create or modify any of those records.
 
 `prepare` verifies `current_database()`, rejects a target with any existing participation or Conversation Email Update, atomically reserves the exact conversation for the namespace and fixture, freezes the exact project/conversation/content/opinion internal IDs plus every inserted email, composite preference, vote, and vote-content ID in the manifest, and inserts only the namespaced fixture relationships. Eligibility timestamps precede the future delivery cutoff. A competing namespace or any preexisting deterministic user, username, or email fails clearly instead of being merged. `attach` re-queries the unchanged target, validates reservation ownership, repeats target isolation, and rejects missing, duplicate, changed, or extra fixture relationships. `run` repeats the attachment validation immediately before starting the scoped worker.
 

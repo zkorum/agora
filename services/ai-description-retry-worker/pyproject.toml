@@ -2,6 +2,7 @@
 name = "agora-ai-description-retry-worker"
 version = "0.1.0"
 description = "AI-description retry/backlog worker"
+license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
     "agora-shared-analysis-worker",

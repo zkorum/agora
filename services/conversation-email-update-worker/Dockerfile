@@ -27,6 +27,11 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 RUN chown -R node:node /app
 USER node
+# Load the actual entry point with production dependencies. Only the release
+# guard (not a missing module or native binding) should reject this startup.
+RUN if output=$(NODE_ENV=production CONVERSATION_EMAIL_UPDATE_PROVIDER=simulated \
+    node --loader esm-module-alias/loader --no-warnings dist/index.js 2>&1); then exit 1; fi && \
+    echo "$output" | grep -q 'Error: Release email worker requires production configuration'
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["tini", "--"]
 CMD ["node", "--loader", "esm-module-alias/loader", "--no-warnings", "dist/index.js"]

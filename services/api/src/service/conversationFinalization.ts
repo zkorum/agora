@@ -40,6 +40,7 @@ export async function finalizeCurrentPolisConversation({
             generation: polisConversationConfigTable.analysisDataGeneration,
             configId: polisConversationConfigTable.id,
             closeEpoch: conversationTable.voteBufferEpoch,
+            usesLiveInputs: conversationTable.closingAnalysisUsesLiveInputs,
         })
         .from(conversationTable)
         .innerJoin(
@@ -290,6 +291,19 @@ export async function finalizeCurrentPolisConversation({
             originalViewSnapshotId: checkpoint.id,
         })),
     );
+    if (state.usesLiveInputs) {
+        // Seal the Closing checkpoint before selecting the complete live frame.
+        await db
+            .update(conversationAnalysisCloseTable)
+            .set({
+                selectedInputMode: "live",
+                servedInputMode: "live",
+                requestedResultRevision: state.generation,
+                servedResultRevision: state.generation,
+                selectionRevision: 1,
+            })
+            .where(eq(conversationAnalysisCloseTable.id, close.id));
+    }
     await queueConversationAnalysisUpdatedEventsForViewSnapshots({
         db,
         conversationViewSnapshotIds: checkpoints.map(
@@ -354,7 +368,9 @@ export async function finalizeCurrentRankingConversation({
                     conversationId,
                 ),
                 isNull(rankingConversationStatsSnapshotTable.deletedAt),
-                isNull(rankingConversationStatsSnapshotTable.derivedFromCloseId),
+                isNull(
+                    rankingConversationStatsSnapshotTable.derivedFromCloseId,
+                ),
             ),
         )
         .orderBy(

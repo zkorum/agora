@@ -1,5 +1,6 @@
 import { httpErrors } from "@fastify/sensible";
 import { refreshProjectSurveyAnalysis } from "./projectSurveyAnalysis.js";
+import type { RankingRefreshTarget } from "./comparisonQueue.js";
 import {
     and,
     desc,
@@ -20,8 +21,10 @@ import {
     projectSurveyAnswerTable,
     projectSurveyRevisionTable,
     surveyConfigTable,
+    userDisplayLanguageTable,
     userTable,
 } from "@/shared-backend/schema.js";
+import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { ProjectSurveyQuestion } from "@/shared/projectSurvey.js";
 import { isValidSurveySelection } from "@/shared/surveyChoice.js";
 import type {
@@ -34,6 +37,7 @@ import type {
     SurveyAnswerRecovery,
     SurveyFormSnapshot,
 } from "@/shared/types/dto.js";
+import { readProjectSurveyTranslations } from "./projectSurveyTranslation.js";
 
 type Answer = Pick<
     typeof projectSurveyAnswerTable.$inferSelect,
@@ -247,7 +251,10 @@ export async function saveParticipantProjectAnswer({
     question: ProjectQuestion;
     answer: SurveyAnswerSubmission | null;
     now: Date;
-}): Promise<Answer | undefined> {
+}): Promise<{
+    answer: Answer | undefined;
+    comparisonRefreshes: RankingRefreshTarget[];
+}> {
     const q = question.definition;
     if (
         answer !== null &&
@@ -255,7 +262,7 @@ export async function saveParticipantProjectAnswer({
     )
         throw httpErrors.badRequest("Invalid project survey selection");
     if (answer === null && q.required && question.answer === undefined)
-        return undefined;
+        return { answer: undefined, comparisonRefreshes: [] };
     const values = {
         selectedOptionIds: answer?.optionSlugIds ?? [],
         semanticVersion: q.semanticVersion ?? 1,
@@ -270,7 +277,7 @@ export async function saveParticipantProjectAnswer({
             previous.selectedOptionIds.includes(id),
         )
     ) {
-        return previous;
+        return { answer: previous, comparisonRefreshes: [] };
     }
     await db
         .insert(projectSurveyAnswerTable)
@@ -283,8 +290,15 @@ export async function saveParticipantProjectAnswer({
             ],
             set: values,
         });
-    await refreshProjectSurveyAnalysis({ db, projectId, userId });
-    return values.deletedAt === null ? values : undefined;
+    const comparisonRefreshes = await refreshProjectSurveyAnalysis({
+        db,
+        projectId,
+        userId,
+    });
+    return {
+        answer: values.deletedAt === null ? values : undefined,
+        comparisonRefreshes,
+    };
 }
 
 export async function withdrawProjectSurveyResponse({
@@ -352,13 +366,52 @@ export async function withdrawProjectAnswersInTransaction({
                 isNull(projectSurveyAnswerTable.deletedAt),
             ),
         );
-    if (withdrawn.count > 0)
-        await refreshProjectSurveyAnalysis({ db, projectId, userId });
+    if (withdrawn.count === 0) return [];
+    return await refreshProjectSurveyAnalysis({ db, projectId, userId });
 }
 
 type ParticipantProjectSurvey = Awaited<
     ReturnType<typeof loadParticipantProjectSurvey>
 >;
+
+export async function readParticipantProjectSurveyDisplay({
+    db,
+    project,
+    conversationSlugId,
+    participantId,
+    headerDisplayLanguage,
+}: {
+    db: PostgresTransaction;
+    project: NonNullable<ParticipantProjectSurvey>;
+    conversationSlugId: string;
+    participantId: string | undefined;
+    headerDisplayLanguage: SupportedDisplayLanguageCodes;
+}) {
+    // getLanguagePreferences can persist defaults. This form snapshot is read only.
+    const stored = participantId
+        ? await db
+              .select({ language: userDisplayLanguageTable.languageCode })
+              .from(userDisplayLanguageTable)
+              .where(eq(userDisplayLanguageTable.userId, participantId))
+        : [];
+    const translations = await readProjectSurveyTranslations({
+        db,
+        projectId: project.projectId,
+        revision: project.revision,
+        questions: project.questions.map(({ definition }) => definition),
+        scope: {
+            kind: "activity",
+            conversationSlugId,
+            displayLanguage: stored.at(0)?.language ?? headerDisplayLanguage,
+        },
+    });
+    return new Map(
+        project.questions.map(({ definition, questionSlugId }) => [
+            questionSlugId,
+            translations.get(definition.id),
+        ]),
+    );
+}
 
 type QuestionProgress = Pick<
     SurveyQuestionFormItem,

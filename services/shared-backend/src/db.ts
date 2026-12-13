@@ -3,7 +3,8 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { SharedConfigSchema } from "./config.js";
+import type { DatabaseConfig } from "./config.js";
+import type { ReplicaDatabase } from "./dbTypes.js";
 import {
     GetSecretValueCommand,
     SecretsManagerClient,
@@ -11,26 +12,13 @@ import {
 import type pino from "pino";
 import { DrizzleFastifyLogger, safeDependencyError } from "./logger.js";
 
-const POSTGRES_STARTUP_RETRY_MS = 5_000;
+export type { PostgresTransaction, ReplicaDatabase } from "./dbTypes.js";
 
-export type PostgresTransaction = Parameters<
-    Parameters<PostgresJsDatabase["transaction"]>[0]
->[0];
+const POSTGRES_STARTUP_RETRY_MS = 5_000;
 
 interface PrimaryReplicaDatabase extends PostgresJsDatabase {
     $primary: PostgresJsDatabase;
 }
-
-/**
- * Query-only handle for replica-eligible reads. CTEs and raw execution stay on
- * the primary because SELECT can contain writes. Row locks are checked by lint.
- */
-export type ReplicaDatabase = Readonly<
-    Pick<
-        PostgresJsDatabase,
-        "select" | "selectDistinct" | "selectDistinctOn" | "$count"
-    >
->;
 
 interface ReplicaSourceDatabase extends PostgresJsDatabase {
     $replica: PostgresJsDatabase;
@@ -65,7 +53,7 @@ export function getPrimaryDatabase(
 }
 
 export async function createPostgresClient(
-    config: SharedConfigSchema,
+    config: DatabaseConfig,
     log: Pick<pino.BaseLogger, "info" | "error">,
     useReadReplica = false,
 ) {
@@ -94,6 +82,8 @@ export async function createPostgresClient(
         max: config.DB_POOL_MAX,
         keep_alive: 15,
         connection: {
+            // timestamp without time zone defaults must match Drizzle's UTC writes.
+            TimeZone: "UTC",
             statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,
             lock_timeout: config.DB_LOCK_TIMEOUT_MS,
             idle_in_transaction_session_timeout:
@@ -193,7 +183,7 @@ export async function createDb({
     log,
     logQueries = false,
 }: {
-    config: SharedConfigSchema;
+    config: DatabaseConfig;
     log: Pick<pino.BaseLogger, "info" | "error" | "debug">;
     logQueries?: boolean;
 }) {
@@ -265,7 +255,7 @@ export async function createManagedPostgresDatabase({
     config,
     log,
 }: {
-    config: SharedConfigSchema;
+    config: DatabaseConfig;
     log: Pick<pino.BaseLogger, "info" | "error">;
 }): Promise<ManagedPostgresDatabase> {
     const client = await createReadyPostgresClient({
@@ -386,7 +376,7 @@ async function createReadyPostgresClient({
     log,
     useReadReplica,
 }: {
-    config: SharedConfigSchema;
+    config: DatabaseConfig;
     log: Pick<pino.BaseLogger, "info" | "error">;
     useReadReplica: boolean;
 }): Promise<PostgresClient> {

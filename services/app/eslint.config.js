@@ -15,6 +15,7 @@ import appPolicy from "./eslint/app-policy.js";
 export default tseslint.config(
   {
     ignores: [
+      ".local/",
       ".svelte-kit/",
       ".netlify/",
       "build/",
@@ -203,6 +204,13 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/lib/components/shared/display-language-navigation.ts"],
+    rules: {
+      // Paraglide switches the locale on the already resolved document URL.
+      "svelte/no-navigation-without-resolve": ["error", { ignoreGoto: true }],
+    },
+  },
+  {
     files: ["**/*.svelte"],
     rules: {
       "app-policy/use-design-system": "error",
@@ -267,7 +275,10 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/lib/ui/agora/prioritization-item-content.svelte"],
+    files: [
+      "src/lib/ui/agora/prioritization-item-content.svelte",
+      "src/lib/ui/agora/rich-text-display.svelte",
+    ],
     rules: {
       // This component sanitizes every document with the shared output allowlist.
       "svelte/no-at-html-tags": "off",

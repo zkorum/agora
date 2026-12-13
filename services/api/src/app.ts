@@ -1,5 +1,11 @@
 import "dotenv/config"; // this loads .env values in process.env
+import "./runtimeProviders.js";
 import { z } from "zod";
+import {
+    emailSiteOrigin,
+    historicalEmailSiteOrigin,
+} from "./shared-backend/email/linkOrigin.js";
+import { organizationInvitationSesSettingsSchema } from "./service/organizationInvitationEmailConfig.js";
 import Fastify from "fastify";
 import { zodDidWeb } from "./shared/types/zod.js";
 import {
@@ -44,6 +50,9 @@ const countryListSchema = z
     .pipe(z.array(phoneCountrySchema));
 
 const baseConfigSchema = sharedConfigSchema.extend({
+    AGORA_SIMULATION_ID: z.uuid().optional(),
+    AGORA_SIMULATION_DETECTION: z.enum(["success", "error"]).optional(),
+    AGORA_OTP_INBOX: z.string().startsWith("/").optional(),
     API_LOG_LEVEL: z
         .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
         .default("info"),
@@ -62,6 +71,8 @@ const baseConfigSchema = sharedConfigSchema.extend({
     IMAGES_SERVICE_BASE_URL: z
         .url()
         .default("https://staging.agoracitizen.app/images/"),
+    MANAGED_MEDIA_S3_BUCKET: z.string().min(1).optional(),
+    MANAGED_MEDIA_S3_REGION: z.string().min(1).optional(),
     SERVER_URL_DEV: z
         .url()
         .default(`http://localhost:${defaultPort.toString()}`),
@@ -125,7 +136,7 @@ const baseConfigSchema = sharedConfigSchema.extend({
     TWILIO_AUTH_TOKEN: z.string().min(1).optional(),
     TWILIO_SERVICE_SID: z.string().min(1).optional(),
     TURNSTILE_ENABLED: environmentBoolean(false),
-    TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
+    TURNSTILE_SECRET_KEY: z.string().trim().min(1).optional(),
     TURNSTILE_ALLOWED_HOSTNAMES: z
         .string()
         .transform((value) => value.split(",").map((item) => item.trim()))
@@ -145,6 +156,16 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .max(60)
         .default(10),
     AWS_SES_REGION: z.string().default("eu-west-1"),
+    ORGANIZATION_DELETION_SIGNING_KEY: z
+        .string()
+        .regex(/^[a-fA-F0-9]{64}$/)
+        .optional(),
+    ...organizationInvitationSesSettingsSchema.partial().shape,
+    ORGANIZATION_INVITATION_EMAIL_MODE: z
+        .enum(["disabled", "mock", "ses"])
+        .default("disabled"),
+    ORGANIZATION_INVITATION_EMAIL_KILL_SWITCH: environmentBoolean(false),
+    ORGANIZATION_INVITATION_PAUSE_FILE: z.string().startsWith("/").optional(),
     EMAIL_FROM_ADDRESS: z
         .email()
         .default("noreply@notify.agoracitizen.network"),
@@ -152,6 +173,15 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .string()
         .regex(/^arn:aws(?:-us-gov|-cn)?:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9-_]+$/)
         .optional(),
+    CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET: z
+        .string()
+        .min(1)
+        .optional(),
+    CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: emailSiteOrigin.optional(),
+    CONVERSATION_EMAIL_UPDATE_MANAGEMENT_SITE_BASE_URL:
+        emailSiteOrigin.optional(),
+    CONVERSATION_EMAIL_UPDATE_PREVIOUS_SITE_BASE_URL:
+        historicalEmailSiteOrigin.optional(),
     CONVERSATION_EMAIL_UPDATES_ENABLED: environmentBoolean(false),
     CONVERSATION_EMAIL_UPDATES_KILL_SWITCH: environmentBoolean(true),
     CONVERSATION_EMAIL_UPDATE_SNS_SIMULATOR_ENABLED: environmentBoolean(false),
@@ -204,7 +234,7 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .number()
         .int()
         .min(60)
-        .default(3600), // Presigned URL expiry (default: 1 hour)
+        .default(300),
     EXPORT_CONVOS_ENABLED: z
         .string()
         .default("true")
@@ -228,7 +258,7 @@ const baseConfigSchema = sharedConfigSchema.extend({
         .int()
         .min(60)
         .max(PROJECT_DOCUMENT_MAX_URL_EXPIRY_SECONDS)
-        .default(600),
+        .default(300),
     IS_MAXDIFF_GITHUB_ORG_ONLY: z
         .string()
         .default("true")
@@ -269,17 +299,15 @@ const baseConfigSchema = sharedConfigSchema.extend({
     IMPORT_ALLOWED_USERS: z.string().default(""), // Comma-separated user IDs allowed to import conversations when posting as user (empty = all users allowed)
     // AI seed suggestions on the "Add Seed Statements" page. Off by default.
     AI_SUGGESTIONS_ENABLED: environmentBoolean(false),
-    GATHERING_TO_POLIS_ENABLED: environmentBoolean(false),
+    GATHERING_TO_POLIS_ENABLED: environmentBoolean(true),
     GATHERING_TO_POLIS_PROVIDER: z
         .enum(["bedrock", "simulated"])
         .default("bedrock"),
     GATHERING_TO_POLIS_CHECK_MODEL: z
         .string()
+        .trim()
         .min(1)
         .default("amazon.nova-micro-v1:0"),
-    IS_AI_SUGGESTIONS_ORG_ONLY: environmentBoolean(false), // If true, only authors posting as an organization can use AI suggestions
-    AI_SUGGESTIONS_ALLOWED_ORGS: z.string().default(""), // Comma-separated organization slugs (empty = all organizations)
-    AI_SUGGESTIONS_ALLOWED_USERS: z.string().default(""), // Comma-separated user IDs allowed to use AI suggestions when posting as user (empty = all users allowed)
     // Where suggestions come from: "bedrock" (the real model, with the AWS credentials
     // of the process) or "simulated" (canned answers with no model call, for tests).
     AI_SUGGESTIONS_SOURCE: z.enum(seedSuggestionSourceNames).default("bedrock"),
@@ -343,6 +371,76 @@ const baseConfigSchema = sharedConfigSchema.extend({
 });
 
 export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
+    if (
+        (value.GITHUB_WEBHOOK_SECRET === undefined) !==
+        (value.GITHUB_ACCESS_TOKEN === undefined)
+    )
+        ctx.addIssue({
+            code: "custom",
+            message:
+                "GITHUB_WEBHOOK_SECRET and GITHUB_ACCESS_TOKEN must both be set or both be unset",
+        });
+    if (value.AGORA_SIMULATION_DETECTION && !value.AGORA_SIMULATION_ID)
+        ctx.addIssue({
+            code: "custom",
+            message: "Local detection requires an isolated simulation",
+        });
+    if (
+        (value.AGORA_OTP_INBOX || value.AGORA_SIMULATION_ID) &&
+        value.NODE_ENV !== "development" &&
+        value.NODE_ENV !== "test"
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            message: "Local OTP capture requires development or test",
+        });
+    }
+    if (value.AGORA_SIMULATION_ID) {
+        const db = URL.parse(value.CONNECTION_STRING ?? "");
+        const localOrigin = /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/;
+        const api = `http://127.0.0.1:${String(value.PORT)}`;
+        const database = `agora_sim_${value.AGORA_SIMULATION_ID.replaceAll("-", "")}`;
+        if (
+            !value.AGORA_OTP_INBOX ||
+            db?.protocol !== "postgres:" ||
+            db.hostname !== "127.0.0.1" ||
+            !db.port ||
+            db.search ||
+            db.hash ||
+            db.pathname !== `/${database}` ||
+            value.SERVER_URL_DEV !== api ||
+            value.VERIFICATOR_SVC_BASE_URL !== api ||
+            value.IMAGES_SERVICE_BASE_URL !== `${api}/images/` ||
+            value.CORS_ORIGIN_LIST.length !== 1 ||
+            !localOrigin.test(value.CORS_ORIGIN_LIST[0]) ||
+            value.CONNECTION_STRING_READ !== value.CONNECTION_STRING ||
+            value.QUEUE_VALKEY_URL?.host !== "127.0.0.1" ||
+            value.AWS_SECRET_ID ||
+            value.AWS_SECRET_ID_READ ||
+            value.TWILIO_ACCOUNT_SID ||
+            value.SPECIALLY_AUTHORIZED_EMAILS ||
+            value.SPECIALLY_AUTHORIZED_PHONES ||
+            value.TEST_CODE !== 0 ||
+            value.ORGANIZATION_INVITATION_EMAIL_MODE === "ses" ||
+            value.AI_SUGGESTIONS_SOURCE !== "simulated" ||
+            (value.GATHERING_TO_POLIS_ENABLED &&
+                value.GATHERING_TO_POLIS_PROVIDER !== "simulated") ||
+            !localOrigin.test(value.REACHER_BASE_URL ?? "") ||
+            (value.MANAGED_MEDIA_S3_BUCKET !== undefined &&
+                (value.MANAGED_MEDIA_S3_BUCKET !== "agora-workshop-media" ||
+                    process.env.AWS_ENDPOINT_URL_S3 !==
+                        value.REACHER_BASE_URL)) ||
+            value.GOOGLE_APPLICATION_CREDENTIALS ||
+            value.GOOGLE_CLOUD_SERVICE_ACCOUNT_AWS_SECRET_KEY ||
+            value.EXPORT_CONVOS_ENABLED ||
+            value.PROJECT_DOCUMENTS_AWS_S3_BUCKET_NAME
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                message: "Simulation requires an isolated local stack",
+            });
+        }
+    }
     if (
         value.TURNSTILE_ENABLED &&
         (value.TURNSTILE_SECRET_KEY === undefined ||
@@ -412,7 +510,7 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
     }
 
     if (
-        value.NODE_ENV === "production" &&
+        (value.NODE_ENV === "production" || value.NODE_ENV === "staging") &&
         (value.SPECIALLY_AUTHORIZED_PHONES !== undefined ||
             value.SPECIALLY_AUTHORIZED_EMAILS !== undefined ||
             value.TEST_CODE !== 0)
@@ -421,12 +519,11 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
             code: "custom",
             path: ["TEST_CODE"],
             message:
-                "TEST_CODE, SPECIALLY_AUTHORIZED_PHONES, and SPECIALLY_AUTHORIZED_EMAILS must not enable test authentication in production",
+                "TEST_CODE, SPECIALLY_AUTHORIZED_PHONES, and SPECIALLY_AUTHORIZED_EMAILS require development or test",
         });
     }
 
     if (
-        value.GATHERING_TO_POLIS_ENABLED &&
         value.GATHERING_TO_POLIS_PROVIDER === "simulated" &&
         value.NODE_ENV !== "development" &&
         value.NODE_ENV !== "test"
@@ -439,18 +536,21 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
         });
     }
     if (
-        value.NODE_ENV === "production" &&
+        (value.NODE_ENV === "production" || value.NODE_ENV === "staging") &&
         value.AI_SUGGESTIONS_SOURCE !== "bedrock"
     ) {
         ctx.addIssue({
             code: "custom",
             path: ["AI_SUGGESTIONS_SOURCE"],
             message:
-                "AI_SUGGESTIONS_SOURCE must be bedrock in production: simulated is for development and tests",
+                "AI_SUGGESTIONS_SOURCE must be bedrock outside development and tests",
         });
     }
 
-    if (value.NODE_ENV === "production" && value.AI_SUGGESTIONS_ENABLED) {
+    if (
+        value.NODE_ENV === "production" &&
+        (value.AI_SUGGESTIONS_ENABLED || value.GATHERING_TO_POLIS_ENABLED)
+    ) {
         if (!value.TURNSTILE_ENABLED) {
             ctx.addIssue({
                 code: "custom",
@@ -458,7 +558,10 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
                 message: "Production AI suggestions require Turnstile",
             });
         }
-        if (value.QUEUE_VALKEY_URL === undefined) {
+        if (
+            value.AI_SUGGESTIONS_ENABLED &&
+            value.QUEUE_VALKEY_URL === undefined
+        ) {
             ctx.addIssue({
                 code: "custom",
                 path: ["QUEUE_VALKEY_URL"],
@@ -476,6 +579,91 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
                 "SESSION_REFRESH_THRESHOLD_DAYS must be less than SESSION_LIFETIME_DAYS",
         });
     }
+    if (value.ORGANIZATION_INVITATION_EMAIL_MODE === "mock") {
+        if (
+            process.env.NODE_ENV === undefined ||
+            (value.NODE_ENV !== "development" && value.NODE_ENV !== "staging")
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["ORGANIZATION_INVITATION_EMAIL_MODE"],
+                message:
+                    "Mock organization invitation delivery requires development or staging",
+            });
+        }
+        if (value.ORGANIZATION_INVITATION_FRONTEND_ORIGIN === undefined) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["ORGANIZATION_INVITATION_FRONTEND_ORIGIN"],
+                message:
+                    "Mock organization invitation delivery requires a trusted HTTPS frontend origin",
+            });
+        }
+    }
+    if (
+        value.NODE_ENV === "production" &&
+        value.ORGANIZATION_INVITATION_EMAIL_MODE !== "ses"
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            path: ["ORGANIZATION_INVITATION_EMAIL_MODE"],
+            message:
+                "Production requires ORGANIZATION_INVITATION_EMAIL_MODE=ses",
+        });
+    }
+    if (value.ORGANIZATION_INVITATION_EMAIL_MODE === "ses") {
+        const settings =
+            organizationInvitationSesSettingsSchema.safeParse(value);
+        if (!settings.success) {
+            for (const { path } of settings.error.issues) {
+                ctx.addIssue({
+                    code: "custom",
+                    path,
+                    message:
+                        "Required for SES organization invitation delivery",
+                });
+            }
+        } else {
+            const { ORGANIZATION_INVITATION_SNS_TOPIC_ARN: topic } =
+                settings.data;
+            const [, , , region, account] = topic.split(":");
+            if (
+                region !== settings.data.ORGANIZATION_INVITATION_SES_REGION ||
+                account !== settings.data.ORGANIZATION_INVITATION_SES_ACCOUNT_ID
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["ORGANIZATION_INVITATION_SNS_TOPIC_ARN"],
+                    message:
+                        "Use an SNS topic in the configured invitation SES account and region",
+                });
+            }
+            const updatesTopic =
+                value.CONVERSATION_EMAIL_UPDATE_EXPECTED_SNS_TOPIC_ARN;
+            if (topic === updatesTopic) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["ORGANIZATION_INVITATION_SNS_TOPIC_ARN"],
+                    message:
+                        "Organization invitations and Conversation Email Updates require distinct SNS topics",
+                });
+            }
+            // SES configuration sets publish to every configured destination.
+            // Distinct topics alone cannot separate events from the same set.
+            if (
+                updatesTopic?.startsWith(`arn:aws:sns:${region}:${account}:`) &&
+                settings.data.ORGANIZATION_INVITATION_SES_CONFIGURATION_SET ===
+                    value.CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["ORGANIZATION_INVITATION_SES_CONFIGURATION_SET"],
+                    message:
+                        "Organization invitations and Conversation Email Updates require distinct SES configuration sets in the same account and region",
+                });
+            }
+        }
+    }
     if (
         value.CONVERSATION_EMAIL_UPDATE_SNS_SIMULATOR_ENABLED &&
         value.NODE_ENV !== "development"
@@ -490,6 +678,10 @@ export const configSchema = baseConfigSchema.superRefine((value, ctx) => {
 });
 
 export const config = configSchema.parse(process.env);
+export const organizationInvitationSesSettings =
+    config.ORGANIZATION_INVITATION_EMAIL_MODE === "ses"
+        ? organizationInvitationSesSettingsSchema.parse(config)
+        : undefined;
 export const phoneCountryPolicy = phoneCountryPolicySchema.parse({
     authenticationCountries: config.PHONE_AUTH_ALLOWED_COUNTRIES,
     registrationCountries: config.PHONE_REGISTRATION_ALLOWED_COUNTRIES,
@@ -540,7 +732,7 @@ const phoneAuthConfigSchema = z.discriminatedUnion("mode", [
 export type PhoneAuthConfig = z.infer<typeof phoneAuthConfigSchema>;
 
 export const phoneAuthConfig = phoneAuthConfigSchema.parse(
-    config.PHONE_AUTH_MODE === "disabled"
+    config.PHONE_AUTH_MODE === "disabled" || config.NODE_ENV === "staging"
         ? { mode: "disabled" }
         : config.NODE_ENV === "production"
           ? {

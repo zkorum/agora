@@ -405,8 +405,27 @@ def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: E
     assert live_count() == 0
     refreshed = capture(engine=engine, work=claim(engine))
     with Session(engine) as session:
-        assert session.get_one(QvInputSnapshot, refreshed).participant_count == 0
-        assert session.get_one(QvInputSnapshot, frozen).participant_count == 1
+        fresh = session.get_one(QvInputSnapshot, refreshed)
+        original_capture = session.get_one(QvInputSnapshot, frozen)
+        assert fresh.participant_count == 0
+        assert original_capture.participant_count == 1
+        assert original_capture.survey_report == {
+            "version": 1,
+            "questions": [
+                {
+                    "questionId": str(question_id),
+                    "question": "District",
+                    "scope": "project",
+                    "protected": True,
+                    "respondents": count,
+                    "options": [
+                        {"optionId": option_id, "option": str(index), "count": count}
+                        for index, option_id in enumerate(options)
+                    ],
+                }
+                for question_id, count in [(required, 1), (optional, 0)]
+            ],
+        }
         assert (
             session.scalars(
                 select(QvResultItem.net_units).where(QvResultItem.snapshot_id == frozen)

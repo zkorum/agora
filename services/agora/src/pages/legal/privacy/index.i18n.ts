@@ -126,7 +126,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Guests:"],
                   },
-                  " Where permitted, participate through a device-based account. Losing its stored keys can prevent access or recovery. ",
+                  " Where permitted, participate through a device-based account. Losing its stored keys can prevent access. ",
                 ],
               },
               {
@@ -224,7 +224,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Reports, moderation reasons and relevant identities are available to authorized staff or organizers. ",
+                  " Authorized Agora staff review reports, reporter accounts, relevant content, translations, images, links and moderation decisions. Only reports about published statements or responses (including organizers’ contributions) share reasons and explanations with facilitators, never reporter account details or Agora’s review status. Avoid identifying yourself. Without sign-in, email legal@zkorum.com. For new reports, we normally keep evidence and explanations 180 days after review closes; limited audit records remain 12 months after closure or until restrictions expire, whichever is later. Documented legal or investigation holds may extend retention. ",
                 ],
               },
             ],
@@ -499,7 +499,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " Public-key identifiers, browser/device information and session status for authentication, recovery and abuse prevention. ",
+                          " Public-key identifiers, browser/device information and session status for authentication and abuse prevention. ",
                         ],
                       },
                       {
@@ -843,7 +843,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Address, account/device association, verification codes/status and anti-abuse records for login and recovery.",
+                          "Address, account/device association, verification codes/status and anti-abuse records for authentication.",
                         ],
                       },
                       {
@@ -975,7 +975,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "Deletion, recovery and restricted case records",
+                              "Deletion and restricted case records",
                             ],
                           },
                         ],
@@ -983,7 +983,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Requests, ownership checks, deadlines and limited case/cleanup evidence for recovery, erasure and preventing restoration of erased data.",
+                          "Requests, ownership checks, deadlines and limited case/cleanup evidence for erasure and preventing restoration of erased data.",
                         ],
                       },
                       {
@@ -1094,13 +1094,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. We keep account data while needed for section 2's purposes. Withdrawal ends consent-based processing unless an independent legal ground applies. Section 6.7 explains account deletion and recovery. ",
+              " 4.1. We retain account data for section 2’s purposes. Withdrawing consent stops processing unless another legal basis applies. For deletion, see section 6.7. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. Accepted account deletion disables access and makes participation ineligible for new live calculations. Personal statements are hidden from live views. Retained checkpoints and snapshots may keep permitted statement text and existing translations without public account attribution; numerical inputs and saved results remain unchanged. Open results refresh asynchronously. Necessary recovery data remain private for 15 days, then become eligible for permanent cleanup. ",
+              " 4.2. Accepted account deletion disables access and makes participation ineligible for new live calculations. Personal statements are hidden from live views. Retained checkpoints and snapshots may keep permitted statement text and existing translations without identifying the author; numerical inputs and saved results remain unchanged. Open results refresh asynchronously. We can begin permanent cleanup of private account data immediately and complete it within 15 days of acceptance. This is not a period in which you can undo deletion. ",
             ],
           },
           {
@@ -1112,7 +1112,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Cleanup proceeds without undue delay, but need not finish at the recovery deadline. Delays do not extend recovery or legal deadlines.",
+              "Cleanup delays do not extend legal deadlines.",
             ],
           },
           {
@@ -1124,7 +1124,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "While a conversation stays closed, Live results can refresh using currently eligible inputs. Closing uses inputs retained at closure. Moderation can update the Closing result at the same checkpoint link until reopening, when that link becomes fixed. For opinion-group analysis, we may retain validated survey choices linked by a participant number local to the checkpoint to recalculate group totals. These records contain no free text and do not publish individual choices. Both project and activity survey choices may be retained this way. For quadratic voting, we keep only choices used by the configured rankings, linked to a ballot number within that closing calculation. Withdrawing a survey response stops its use in future live calculations, but does not erase choices retained for that closing calculation. ",
+              "While closed, Live results can refresh from eligible inputs. Closing uses retained inputs. Moderation can update Closing at the same checkpoint link until reopening fixes that link. To recalculate opinion-group totals, we may retain validated project and activity survey choices by checkpoint-local participant number, without free text or publication of individual choices. For quadratic voting, we keep only choices used by configured rankings, linked by ballot number within that closing calculation. Withdrawal excludes responses from future live calculations without erasing retained Closing choices. ",
             ],
           },
           {
@@ -1136,7 +1136,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. Verification codes and action/recovery tokens expire and are cleaned up. Necessary anti-abuse and credential-retirement records remain for their protective purpose.",
+              "4.5. Verification codes and action tokens expire and are cleaned up. Necessary anti-abuse and credential-retirement records remain for their protective purpose.",
             ],
           },
           {
@@ -1160,7 +1160,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. The participant preview keeps History on your device. Guest history lasts for the current session. When signed in, your browser saves visits and participation markers for your account and drops visits older than 30 days when it next reads that history. Where server-side History is enabled, we keep identifiers for up to 50 projects or activities per guest or signed-in account and the time of each last visit. Each record expires 30 days after that visit. Expiry does not remove votes or answers.",
+              "4.9. Guest History stays in this tab. Signing in does not add guest visits to your account. For cross-device History while signed in, we store each project or activity identifier and your last visit time. Each entry expires 30 days after your last visit to that destination. We use your existing contributions and survey answers to show where you participated. Expiry removes the visit, not your contributions or answers. To protect the privacy of unlisted activities, we may use your recent visits and participation records to avoid sharing activity links with people who have not previously accessed them.",
             ],
           },
         ],
@@ -1255,7 +1255,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Within your permissions, controls let you manage content/preferences and withdraw or change supported participation, subject to open/closed rules. Account deletion and content deletion are separate actions. To remove contributed text from retained checkpoints too, manage content before deleting your account. Explicit content deletion redacts text, versions, translations and attribution, with no recovery period. Applicable erasure requests do not require manually deleting every contribution. ",
+              " 6.5. Within your permissions, controls let you manage content/preferences and withdraw or change supported participation, subject to open/closed rules. Account deletion and content deletion are separate actions. To remove contributed text from retained checkpoints too, manage content before deleting your account. Explicit content deletion redacts text, versions, translations and attribution. Applicable erasure requests do not require manually deleting every contribution. ",
             ],
           },
           {
@@ -1293,7 +1293,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Request deletion through account controls. If organization responsibilities prevent account deletion through those controls, contact us. An accepted deletion request starts the 15-day recovery period; a refused request does not. Section 4 explains what is hidden, erased or retained. ",
+              " Request deletion in Settings. If you are the last active admin of an organization, transfer administration or delete the organization first. If we refuse your request, your account stays active. See section 4 for retention. ",
             ],
           },
           {
@@ -1306,7 +1306,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["On acceptance:"],
                   },
-                  " Sessions are revoked and further account-related email/private work stops; already-dispatched operations may complete. ",
+                  " Account deletion cannot be undone. Sessions are revoked, organization memberships end, and further account-related email and private work stop. Already-dispatched operations may complete. ",
                 ],
               },
               {
@@ -1314,16 +1314,16 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["During the next 15 days:"],
+                    children: ["If you register again:"],
                   },
-                  " Recovery requires verified ownership and explicit cancellation before the deadline, using a supported credential or original guest-device keys. Recovery-only data are excluded from ordinary access, historical displays and new exports; existing exports follow section 4.4. ",
+                  " You can use the same eligible credential immediately after verification for a new account without your former memberships or participation. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  { tag: "strong", children: ["At the 15-day deadline:"] },
-                  " You can no longer recover your account. Cleanup removes private account and recovery data and unnecessary account links. Saved results may still show permitted statement text and existing translations, without your username or profile link. If you deleted the statement itself, its text and translations stay hidden in saved results too. ",
+                  { tag: "strong", children: ["During permanent cleanup:"] },
+                  " We erase private data and unnecessary account links. Saved statements and translations may remain without your username or profile link. If you deleted the statement itself, its text and translations stay hidden in saved results too. ",
                 ],
               },
             ],
@@ -1331,19 +1331,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Recovery restores otherwise permitted data hidden solely by account deletion, not revoked sessions, independent deletions, withdrawals, guest merges or moderation decisions.",
+              "Organizations, projects, activities, public credits, logos and others’ contributions remain. Project-owned seed statements survive without your public attribution. Deleting these resources requires separate authorization.",
             ],
           },
           {
             tag: "p",
             children: [
-              "Shared organizations/projects and others' contributions survive account deletion. Project-owned seed statements survive without your public attribution. Their deletion requires separate authorization.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Statutory erasure requests do not require waiting for account recovery to expire. Account deletion does not waive your statutory data-protection rights. ",
+              " Statutory erasure requests do not require waiting for scheduled cleanup. Account deletion does not waive your statutory data-protection rights. ",
             ],
           },
           {
@@ -1518,7 +1512,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Gäste:"],
                   },
-                  " Wo dies zulässig ist, können Sie über ein gerätegebundenes Konto teilnehmen. Gehen die gespeicherten Schlüssel verloren, sind Zugriff oder Wiederherstellung unter Umständen nicht mehr möglich. ",
+                  " Wo dies zulässig ist, können Sie über ein gerätegebundenes Konto teilnehmen. Gehen die gespeicherten Schlüssel verloren, ist der Zugriff unter Umständen nicht mehr möglich. ",
                 ],
               },
               {
@@ -1618,7 +1612,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Meldungen, Moderationsgründe und relevante Identitäten sind für befugte Mitarbeitende oder Organisatoren zugänglich. ",
+                  " Befugte Agora-Mitarbeitende prüfen Meldungen, meldende Konten, relevante Inhalte, Übersetzungen, Bilder, Links und Moderationsentscheidungen. Nur bei veröffentlichten Aussagen oder Antworten (auch von Organisatoren) erhalten Moderierende der Aktivität Grund und Erläuterung, nie Kontodaten der Meldenden oder Agoras Prüfstatus. Vermeiden Sie identifizierende Angaben. Ohne Anmeldung: legal@zkorum.com. Bei neuen Meldungen speichern wir Belege und Erläuterungen normalerweise 180 Tage nach Prüfabschluss, begrenzte Prüfprotokolle 12 Monate nach Abschluss oder bis zum späteren Ende einer Beschränkung. Dokumentierte rechtliche oder ermittlungsbedingte Sicherungen können diese Fristen verlängern. ",
                 ],
               },
             ],
@@ -1899,7 +1893,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " Öffentliche Schlüsselkennungen, Browser- und Geräteinformationen sowie Sitzungsstatus zur Authentifizierung, Wiederherstellung und Missbrauchsprävention. ",
+                          " Öffentliche Schlüsselkennungen, Browser- und Geräteinformationen sowie Sitzungsstatus zur Authentifizierung und Missbrauchsprävention. ",
                         ],
                       },
                       {
@@ -2260,7 +2254,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Adresse, Konto-/Gerätezuordnung, Prüfcodes und Prüfstatus sowie Missbrauchsschutzdaten für Anmeldung und Wiederherstellung.",
+                          "Adresse, Konto-/Gerätezuordnung, Prüfcodes und Prüfstatus sowie Missbrauchsschutzdaten zur Authentifizierung.",
                         ],
                       },
                       {
@@ -2392,7 +2386,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "Löschung, Wiederherstellung und eingeschränkte Fallaufzeichnungen",
+                              "Löschung und zugangsbeschränkte Fallaufzeichnungen",
                             ],
                           },
                         ],
@@ -2400,7 +2394,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Anträge, Nachweise der Inhaberschaft, Fristen sowie begrenzte Fall- und Löschungsnachweise zur Wiederherstellung, Löschung und Verhinderung der Wiederherstellung gelöschter Daten.",
+                          "Anträge, Nachweise der Inhaberschaft, Fristen sowie begrenzte Fall- und Löschungsnachweise zur Löschung und zur Verhinderung der Wiederherstellung gelöschter Daten.",
                         ],
                       },
                       {
@@ -2515,13 +2509,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. Wir bewahren Kontodaten auf, solange sie für die Zwecke in Abschnitt 2 erforderlich sind. Ein Widerruf beendet die einwilligungsbasierte Verarbeitung, sofern keine eigenständige Rechtsgrundlage gilt. Abschnitt 6.7 erläutert Kontolöschung und Wiederherstellung. ",
+              " 4.1. Wir bewahren Kontodaten auf, solange sie für die Zwecke in Abschnitt 2 erforderlich sind. Ein Widerruf beendet die einwilligungsbasierte Verarbeitung, sofern keine eigenständige Rechtsgrundlage gilt. Abschnitt 6.7 erläutert die Kontolöschung. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. Wird die Kontolöschung angenommen, endet der Zugriff und die Teilnahme wird bei neuen Live-Berechnungen nicht mehr berücksichtigt. Persönliche Aussagen werden in Live-Ansichten ausgeblendet. Gespeicherte Zwischenstände und Momentaufnahmen können zulässige Aussagetexte und vorhandene Übersetzungen ohne öffentliche Zuordnung zum Konto behalten; numerische Eingaben und gespeicherte Ergebnisse bleiben unverändert. Offene Ergebnisse werden zeitversetzt aktualisiert. Erforderliche Wiederherstellungsdaten bleiben 15 Tage lang privat und können anschließend endgültig gelöscht werden. ",
+              " 4.2. Wird der Antrag auf Kontolöschung angenommen, endet der Zugriff und die Teilnahme wird bei neuen Live-Berechnungen nicht mehr berücksichtigt. Persönliche Aussagen werden in Live-Ansichten ausgeblendet. Gespeicherte Zwischenstände und Momentaufnahmen können zulässige Aussagetexte und vorhandene Übersetzungen enthalten, ohne die Verfassenden zu nennen; numerische Eingaben und gespeicherte Ergebnisse bleiben unverändert. Offene Ergebnisse werden zeitversetzt aktualisiert. Wir können private Kontodaten sofort endgültig löschen und schließen die Löschung innerhalb von 15 Tagen nach Annahme des Antrags ab. Die Löschung kann auch innerhalb dieser 15 Tage nicht rückgängig gemacht werden. ",
             ],
           },
           {
@@ -2533,7 +2527,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Die Bereinigung erfolgt ohne unangemessene Verzögerung, muss aber nicht bei Ablauf der Wiederherstellungsfrist abgeschlossen sein. Verzögerungen verlängern weder die Wiederherstellungsmöglichkeit noch gesetzliche Fristen.",
+              "Sobald die Daten endgültig bereinigt werden können, erfolgt dies ohne unangemessene Verzögerung. Verzögerungen bei der Bereinigung verlängern keine gesetzlichen Fristen.",
             ],
           },
           {
@@ -2557,7 +2551,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. Prüfcodes sowie Aktions- und Wiederherstellungstoken laufen ab und werden bereinigt. Erforderliche Nachweise zu Missbrauchsschutz und ausgemusterten Zugangsdaten bleiben für ihren Schutzzweck erhalten.",
+              "4.5. Prüfcodes und Aktionstoken laufen ab und werden bereinigt. Erforderliche Nachweise zu Missbrauchsschutz und ausgemusterten Zugangsdaten bleiben für ihren Schutzzweck erhalten.",
             ],
           },
           {
@@ -2581,7 +2575,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. Der Verlauf der Teilnahmevorschau bleibt auf Ihrem Gerät. Der Gastverlauf besteht nur während der aktuellen Sitzung. Wenn Sie angemeldet sind, speichert Ihr Browser Besuche und Teilnahmevermerke für Ihr Konto. Beim nächsten Lesen des Verlaufs verwirft er Besuche, die mehr als 30 Tage zurückliegen. Wo der serverseitige Verlauf aktiviert ist, speichern wir pro Gastkennung oder angemeldetem Konto die Kennungen von bis zu 50 Projekten oder Aktivitäten sowie den Zeitpunkt des jeweils letzten Besuchs. Jeder Eintrag verfällt 30 Tage nach diesem Besuch. Stimmen und Antworten bleiben davon unberührt.",
+              "4.9. Als Gast bleibt Ihr Verlauf im aktuellen Tab. Bei der Anmeldung werden diese Besuche nicht in Ihr Konto übernommen. Wenn Sie angemeldet sind, speichern wir die Kennungen der geöffneten Projekte und Aktivitäten sowie den Zeitpunkt des jeweils letzten Besuchs, damit Sie Ihren Verlauf geräteübergreifend sehen können. Jeder Eintrag verfällt 30 Tage nach dem letzten Besuch des jeweiligen Ziels. Anhand Ihrer vorhandenen Beiträge und Umfrageantworten zeigen wir, wo Sie teilgenommen haben. Beim Ablauf wird nur der Besuch entfernt, nicht Ihre Beiträge oder Antworten. Zum Schutz nicht gelisteter Aktivitäten können wir Ihre letzten Besuche und Teilnahmeaufzeichnungen nutzen, damit Links zu Aktivitäten nicht an Personen weitergegeben werden, die diese noch nie aufgerufen haben.",
             ],
           },
         ],
@@ -2682,7 +2676,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Im Rahmen Ihrer Berechtigungen können Sie Inhalte und Einstellungen verwalten und unterstützte Beiträge nach den Regeln für offene bzw. geschlossene Aktivitäten ändern oder zurückziehen. Konto- und Inhaltslöschung sind getrennte Vorgänge. Soll Ihr Text auch aus gespeicherten Zwischenständen entfernt werden, verwalten Sie die Inhalte vor der Kontolöschung. Eine ausdrückliche Inhaltslöschung entfernt Text, Versionen, Übersetzungen und Zuordnung ohne Wiederherstellungsfrist aus der Anzeige. Für einen berechtigten Löschungsantrag müssen Sie nicht jeden Beitrag selbst löschen. ",
+              " 6.5. Im Rahmen Ihrer Berechtigungen können Sie Inhalte und Einstellungen verwalten und unterstützte Beiträge nach den Regeln für offene bzw. geschlossene Aktivitäten ändern oder zurückziehen. Konto- und Inhaltslöschung sind getrennte Vorgänge. Soll Ihr Text auch aus gespeicherten Zwischenständen entfernt werden, verwalten Sie die Inhalte vor der Kontolöschung. Eine ausdrückliche Inhaltslöschung entfernt Text, Versionen, Übersetzungen und Zuordnung aus der Anzeige. Für einen berechtigten Löschungsantrag müssen Sie nicht jeden Beitrag selbst löschen. ",
             ],
           },
           {
@@ -2720,7 +2714,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Beantragen Sie die Löschung über die Kontofunktionen. Verhindern Ihre Aufgaben in einer Organisation die Löschung auf diesem Weg, kontaktieren Sie uns. Erst mit Annahme des Antrags beginnt die 15-tägige Wiederherstellungsfrist; ein abgelehnter Antrag setzt sie nicht in Gang. Abschnitt 4 erläutert, was ausgeblendet, gelöscht oder aufbewahrt wird. ",
+              " Beantragen Sie die Löschung über die Kontofunktionen. Sind Sie der letzte aktive Admin einer Organisation, müssen Sie vor der Kontolöschung die Verwaltung übergeben oder die Organisation gesondert löschen. Lehnen wir Ihren Antrag ab, bleibt Ihr Konto aktiv. Abschnitt 4 erläutert, was ausgeblendet, gelöscht oder aufbewahrt wird. ",
             ],
           },
           {
@@ -2733,7 +2727,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Bei Annahme:"],
                   },
-                  " Sitzungen werden widerrufen; weitere kontobezogene E-Mails und private Vorgänge werden gestoppt. Bereits ausgelöste Vorgänge können noch abgeschlossen werden. ",
+                  " Die Kontolöschung lässt sich nicht rückgängig machen. Sitzungen werden widerrufen, Mitgliedschaften in Organisationen enden und weitere kontobezogene E-Mails und private Vorgänge werden gestoppt. Bereits ausgelöste Vorgänge können noch abgeschlossen werden. ",
                 ],
               },
               {
@@ -2741,9 +2735,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["In den nächsten 15 Tagen:"],
+                    children: ["Bei erneuter Registrierung:"],
                   },
-                  " Die Wiederherstellung setzt einen Nachweis der Inhaberschaft und den ausdrücklichen Widerruf der Löschung vor Fristablauf voraus, mit einem unterstützten Nachweis oder den ursprünglichen Geräteschlüsseln des Gastkontos. Reine Wiederherstellungsdaten sind vom gewöhnlichen Zugriff, historischen Ansichten und neuen Exporten ausgeschlossen. Für bestehende Exporte gilt Abschnitt 4.4. ",
+                  " Sie können dafür sofort dieselben zulässigen Zugangsdaten verwenden; die übliche Verifizierung ist weiterhin erforderlich. Sie erhalten ein neues Konto dem Ihre bisherigen Mitgliedschaften und Ihre bisherige Teilnahme nicht zugeordnet werden. ",
                 ],
               },
               {
@@ -2751,9 +2745,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["Nach Ablauf der 15-tägigen Frist:"],
+                    children: ["Bei der endgültigen Bereinigung:"],
                   },
-                  " Ihr Konto kann nicht mehr wiederhergestellt werden. Die Bereinigung entfernt private Konto- und Wiederherstellungsdaten sowie unnötige Kontoverknüpfungen. Gespeicherte Ergebnisse können weiterhin zulässige Aussagetexte und vorhandene Übersetzungen enthalten, ohne Ihren Benutzernamen oder Profillink. Haben Sie die Aussage selbst gelöscht, bleiben ihr Text und ihre Übersetzungen auch dort verborgen. ",
+                  " Wir entfernen private Kontodaten und unnötige Kontoverknüpfungen. Gespeicherte Ergebnisse können weiterhin zulässige Aussagetexte und vorhandene Übersetzungen enthalten, ohne Ihren Benutzernamen oder Profillink. Haben Sie die Aussage selbst gelöscht, bleiben ihr Text und ihre Übersetzungen auch dort verborgen. ",
                 ],
               },
             ],
@@ -2761,19 +2755,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Die Wiederherstellung macht zulässige Daten wieder zugänglich, die allein wegen der Kontolöschung verborgen waren. Sie reaktiviert keine widerrufenen Sitzungen und macht gesonderte Löschungen, Rücknahmen, Gastkonto-Zusammenführungen oder Moderationsentscheidungen nicht rückgängig.",
+              "Organisationen, Projekte und Aktivitäten bleiben bei einer Kontolöschung ebenso erhalten wie die zugehörigen öffentlichen Nennungen und Logos sowie die Beiträge anderer. Projekteigene Startaussagen bleiben ohne öffentliche Zuordnung zu Ihnen erhalten. Die Löschung dieser Inhalte und Ressourcen erfordert eine gesonderte Berechtigung.",
             ],
           },
           {
             tag: "p",
             children: [
-              "Gemeinsame Organisationen und Projekte sowie Beiträge anderer bleiben bei einer Kontolöschung bestehen. Projekteigene Startaussagen bleiben ohne öffentliche Zuordnung zu Ihnen erhalten. Ihre Löschung erfordert eine gesonderte Berechtigung.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Für gesetzliche Löschungsanträge müssen Sie den Ablauf der Wiederherstellungsfrist nicht abwarten. Mit der Kontolöschung verzichten Sie nicht auf Ihre gesetzlichen Datenschutzrechte. ",
+              " Für gesetzliche Löschungsanträge müssen Sie die vorgesehene Bereinigung nicht abwarten. Mit der Kontolöschung verzichten Sie nicht auf Ihre gesetzlichen Datenschutzrechte. ",
             ],
           },
           {
@@ -2950,7 +2938,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["अतिथि:"],
                   },
-                  " जहाँ अनुमति हो, आप डिवाइस से जुड़े खाते के ज़रिए भाग ले सकते हैं। सहेजी गई कुंजियाँ खोने पर खाते तक पहुँच या उसकी बहाली संभव नहीं रह सकती। ",
+                  " जहाँ अनुमति हो, आप डिवाइस से जुड़े खाते के ज़रिए भाग ले सकते हैं। सहेजी गई कुंजियाँ खोने पर खाते तक पहुँच संभव नहीं रह सकती। ",
                 ],
               },
               {
@@ -3048,7 +3036,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " रिपोर्ट, मॉडरेशन के कारण और संबंधित व्यक्तियों की पहचान अधिकृत कर्मचारियों या आयोजकों को उपलब्ध होती हैं। ",
+                  " Agora के अधिकृत कर्मचारी रिपोर्ट, रिपोर्टकर्ता का खाता, संबंधित सामग्री, अनुवाद, चित्र, लिंक और मॉडरेशन के निर्णय देख सकते हैं। केवल प्रकाशित कथनों या उत्तरों (आयोजकों के भी) की रिपोर्ट के कारण और स्पष्टीकरण गतिविधि संचालकों को मिलते हैं, रिपोर्टकर्ता के खाते का विवरण या Agora की समीक्षा की स्थिति नहीं। अपनी पहचान न बताएं। साइन इन न कर सकें तो legal@zkorum.com पर लिखें। नई रिपोर्ट के साक्ष्य और स्पष्टीकरण सामान्यतः समीक्षा समाप्त होने के बाद 180 दिन और सीमित ऑडिट रिकॉर्ड 12 महीने या प्रतिबंध समाप्त होने तक, जो भी बाद में हो, रखे जाते हैं। दर्ज कानूनी या जाँच संबंधी आवश्यकताओं से अवधि बढ़ सकती है। ",
                 ],
               },
             ],
@@ -3327,7 +3315,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " प्रमाणीकरण, बहाली और दुरुपयोग की रोकथाम के लिए सार्वजनिक कुंजी पहचानकर्ता, ब्राउज़र व डिवाइस की जानकारी और सत्र की स्थिति। ",
+                          " प्रमाणीकरण और दुरुपयोग की रोकथाम के लिए सार्वजनिक कुंजी पहचानकर्ता, ब्राउज़र व डिवाइस की जानकारी और सत्र की स्थिति। ",
                         ],
                       },
                       {
@@ -3671,7 +3659,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "लॉगिन और बहाली के लिए पता, खाते या डिवाइस का संबंध, सत्यापन कोड और स्थिति तथा दुरुपयोग-रोधी रिकॉर्ड।",
+                          "प्रमाणीकरण के लिए पता, खाते या डिवाइस का संबंध, सत्यापन कोड और स्थिति तथा दुरुपयोग-रोधी रिकॉर्ड।",
                         ],
                       },
                       {
@@ -3799,7 +3787,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "हटाना, पुनर्प्राप्त करना और प्रतिबंधित मामले के रिकॉर्ड",
+                              "विलोपन और सीमित पहुँच वाले मामलों के रिकॉर्ड",
                             ],
                           },
                         ],
@@ -3807,7 +3795,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "बहाली, डेटा मिटाने और मिटे डेटा की बहाली रोकने के लिए अनुरोध, स्वामित्व जाँच, समय-सीमाएँ और मामले व सफ़ाई के सीमित प्रमाण।",
+                          "डेटा मिटाने और मिटे डेटा की बहाली रोकने के लिए अनुरोध, स्वामित्व जाँच, समय-सीमाएँ और मामले व सफ़ाई के सीमित प्रमाण।",
                         ],
                       },
                       {
@@ -3920,13 +3908,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. अनुभाग 2 के उद्देश्यों के लिए आवश्यक होने तक हम खाते का डेटा रखते हैं। स्वतंत्र क़ानूनी आधार न होने पर सहमति वापस लेते ही उस पर आधारित प्रसंस्करण समाप्त होता है। खाता हटाने और बहाली के लिए अनुभाग 6.7 देखें। ",
+              " 4.1. अनुभाग 2 के उद्देश्यों के लिए आवश्यक होने तक हम खाते का डेटा रखते हैं। स्वतंत्र क़ानूनी आधार न होने पर सहमति वापस लेते ही उस पर आधारित प्रसंस्करण समाप्त होता है। खाता हटाने के बारे में अनुभाग 6.7 देखें। ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. खाता हटाने का अनुरोध स्वीकार होने पर पहुँच बंद हो जाती है और भागीदारी नई लाइव गणनाओं के लिए अपात्र हो जाती है। निजी कथन लाइव दृश्य से छिप जाते हैं। सुरक्षित किए गए चरणों और स्नैपशॉट में अनुमत कथन और मौजूदा अनुवाद खाते से सार्वजनिक संबद्धता के बिना रह सकते हैं; संख्यात्मक इनपुट और सहेजे गए परिणाम अपरिवर्तित रहते हैं। खुले परिणाम अलग से अपडेट होते हैं। बहाली के लिए आवश्यक डेटा 15 दिन निजी रहता है और फिर स्थायी सफ़ाई के योग्य हो जाता है। ",
+              " 4.2. खाता हटाने का अनुरोध स्वीकार होने पर पहुँच बंद हो जाती है और भागीदारी नई लाइव गणनाओं के लिए अपात्र हो जाती है। निजी कथन लाइव दृश्य से छिप जाते हैं। सुरक्षित किए गए चरणों और स्नैपशॉट में अनुमत कथनों का पाठ और उनके मौजूदा अनुवाद लेखक की पहचान बताए बिना रखे जा सकते हैं; संख्यात्मक इनपुट और सहेजे गए परिणाम अपरिवर्तित रहते हैं। खुले परिणाम अलग से अपडेट होते हैं। अनुरोध स्वीकार होते ही हम खाते का निजी डेटा स्थायी रूप से मिटाना शुरू कर सकते हैं और यह काम स्वीकृति के 15 दिनों के भीतर पूरा करते हैं। इन 15 दिनों में भी खाता हटाने की कार्रवाई वापस नहीं ली जा सकती। ",
             ],
           },
           {
@@ -3938,7 +3926,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "सफ़ाई बिना अनुचित देरी के होती है, लेकिन बहाली की समय-सीमा पर उसका पूरा होना ज़रूरी नहीं है। देरी से बहाली या क़ानूनी समय-सीमा नहीं बढ़ती।",
+              "डेटा स्थायी सफ़ाई के योग्य होते ही बिना अनुचित देरी के सफ़ाई की जाती है। सफ़ाई में देरी से क़ानूनी समय-सीमाएँ नहीं बढ़तीं।",
             ],
           },
           {
@@ -3962,7 +3950,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. सत्यापन कोड और कार्रवाई या बहाली के टोकन की अवधि समाप्त होने पर उनकी सफ़ाई होती है। दुरुपयोग की रोकथाम और निष्क्रिय किए गए पहचान प्रमाणों के आवश्यक रिकॉर्ड उनके सुरक्षात्मक उद्देश्य के लिए रखे जाते हैं।",
+              "4.5. सत्यापन कोड और कार्रवाई के टोकन की अवधि समाप्त होने पर उनकी सफ़ाई होती है। दुरुपयोग की रोकथाम और निष्क्रिय किए गए पहचान प्रमाणों के आवश्यक रिकॉर्ड उनके सुरक्षात्मक उद्देश्य के लिए रखे जाते हैं।",
             ],
           },
           {
@@ -3986,7 +3974,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. प्रतिभागी पूर्वावलोकन का इतिहास आपके डिवाइस पर ही रहता है। अतिथि का इतिहास केवल मौजूदा सत्र तक रहता है। साइन इन करने पर ब्राउज़र आपके खाते के लिए दर्ज करता है कि आपने क्या देखा और कहाँ भाग लिया। अगली बार इतिहास पढ़ते समय वह 30 दिन से पुरानी प्रविष्टियाँ हटा देता है। जहाँ सर्वर पर इतिहास रखने की सुविधा चालू है, वहाँ हम हर अतिथि पहचान या साइन इन किए गए खाते के लिए अधिकतम 50 परियोजनाओं या गतिविधियों की पहचान और हर एक को आखिरी बार खोलने का समय रखते हैं। हर प्रविष्टि उस आखिरी बार खोलने के 30 दिन बाद समाप्त हो जाती है। इससे मत या उत्तर नहीं मिटते।",
+              "4.9. अतिथि के रूप में आपका इतिहास इसी टैब में रहता है। साइन इन करने पर ये विज़िट आपके खाते में नहीं जुड़तीं। साइन इन होने पर हम आपके खोले हुए प्रोजेक्ट और गतिविधियों के पहचानकर्ता और हर एक पर आपकी आखिरी विज़िट का समय रखते हैं, ताकि आप अलग-अलग डिवाइस पर अपना इतिहास देख सकें। हर प्रविष्टि उस प्रोजेक्ट या गतिविधि पर आखिरी विज़िट के 30 दिन बाद हट जाती है। आपकी मौजूदा भागीदारी और सर्वेक्षण के उत्तरों से हम दिखाते हैं कि आपने कहाँ भाग लिया। प्रविष्टि हटने पर आपके योगदान या उत्तर नहीं हटते। सूची में न दिखाई देने वाली गतिविधियों की गोपनीयता के लिए हम आपकी हाल की विज़िट और भागीदारी के रिकॉर्ड का उपयोग कर सकते हैं, ताकि उनके लिंक उन लोगों के साथ साझा न हों जिन्होंने उन्हें पहले नहीं खोला है।",
             ],
           },
         ],
@@ -4081,7 +4069,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. अपनी अनुमतियों के भीतर आप सामग्री और प्राथमिकताएँ प्रबंधित कर सकते हैं तथा खुली या बंद गतिविधि के नियमों के अधीन समर्थित भागीदारी बदल या वापस ले सकते हैं। खाता हटाना और सामग्री हटाना अलग कार्रवाइयाँ हैं। सहेजे गए चरणों से भी अपना पाठ हटाने के लिए खाता हटाने से पहले सामग्री प्रबंधित करें। सामग्री को स्पष्ट रूप से हटाने पर पाठ, संस्करण, अनुवाद और लेखक की पहचान छिप जाती है, और बहाली की कोई अवधि नहीं होती। लागू विलोपन अनुरोध के लिए हर योगदान स्वयं हटाना ज़रूरी नहीं है। ",
+              " 6.5. अपनी अनुमतियों के भीतर आप सामग्री और प्राथमिकताएँ प्रबंधित कर सकते हैं तथा खुली या बंद गतिविधि के नियमों के अधीन समर्थित भागीदारी बदल या वापस ले सकते हैं। खाता हटाना और सामग्री हटाना अलग कार्रवाइयाँ हैं। सहेजे गए चरणों से भी अपना पाठ हटाने के लिए खाता हटाने से पहले सामग्री प्रबंधित करें। सामग्री को स्पष्ट रूप से हटाने पर पाठ, संस्करण, अनुवाद और लेखक की पहचान छिप जाती है। लागू विलोपन अनुरोध के लिए हर योगदान स्वयं हटाना ज़रूरी नहीं है। ",
             ],
           },
           {
@@ -4119,7 +4107,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " खाते के विकल्पों से विलोपन का अनुरोध करें। अगर संगठन की ज़िम्मेदारियाँ इस तरीके से खाता हटाने में बाधा हैं तो हमसे संपर्क करें। अनुरोध स्वीकार होने पर ही 15 दिन की बहाली अवधि शुरू होती है, अस्वीकार होने पर नहीं। अनुभाग 4 बताता है कि क्या छिपाया, मिटाया या रखा जाता है। ",
+              " खाते के विकल्पों से खाता हटाने का अनुरोध करें। अगर आप किसी संगठन के आखिरी सक्रिय प्रशासक हैं, तो अपना खाता हटाने से पहले प्रशासन की ज़िम्मेदारी किसी और को सौंपें या संगठन को अलग से हटाएँ। अगर हम आपका अनुरोध अस्वीकार करते हैं, तो आपका खाता सक्रिय रहता है। अनुभाग 4 बताता है कि क्या छिपाया, मिटाया या रखा जाता है। ",
             ],
           },
           {
@@ -4132,7 +4120,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["स्वीकृति पर:"],
                   },
-                  " सत्र रद्द होते हैं और खाते से जुड़े आगे के ईमेल व निजी कार्य बंद हो जाते हैं। पहले से भेजी गई कार्रवाइयाँ पूरी हो सकती हैं। ",
+                  " खाता हटाने की कार्रवाई वापस नहीं ली जा सकती। सत्र रद्द हो जाते हैं, संगठनों की सदस्यता समाप्त हो जाती है और खाते से जुड़े आगे के ईमेल व निजी कार्य बंद हो जाते हैं। पहले से भेजी गई कार्रवाइयाँ पूरी हो सकती हैं। ",
                 ],
               },
               {
@@ -4140,16 +4128,16 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["अगले 15 दिनों के दौरान:"],
+                    children: ["अगर आप फिर से पंजीकरण करते हैं:"],
                   },
-                  " बहाली के लिए समय-सीमा से पहले समर्थित पहचान प्रमाण या अतिथि डिवाइस की मूल कुंजियों से स्वामित्व सत्यापित करना और विलोपन स्पष्ट रूप से रद्द करना ज़रूरी है। केवल बहाली के लिए रखे डेटा को सामान्य पहुँच, पुराने दृश्यों और नए निर्यात से बाहर रखा जाता है। मौजूदा निर्यात पर अनुभाग 4.4 लागू है। ",
+                  " आप सामान्य सत्यापन पूरा करके उसी पात्र पहचान प्रमाण से तुरंत फिर से पंजीकरण कर सकते हैं। आपको नया खाता मिलता है, जिसमें आपकी पिछली सदस्यताएँ या भागीदारी शामिल नहीं होतीं। ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  { tag: "strong", children: ["15-दिन की समय सीमा पर:"] },
-                  " अब आपका खाता बहाल नहीं हो सकता। सफ़ाई में निजी खाता और बहाली डेटा तथा खाते के अनावश्यक संबंध हटते हैं। सहेजे गए परिणामों में अनुमत कथन और मौजूदा अनुवाद आपके उपयोगकर्ता नाम या प्रोफ़ाइल लिंक के बिना दिख सकते हैं। अगर आपने कथन स्वयं हटाया था तो उसका पाठ और अनुवाद सहेजे गए परिणामों में भी छिपे रहेंगे। ",
+                  { tag: "strong", children: ["स्थायी सफ़ाई के दौरान:"] },
+                  " हम खाते का निजी डेटा और खाते से जुड़े अनावश्यक संबंध हटाते हैं। सहेजे गए परिणामों में अनुमत कथन और मौजूदा अनुवाद आपके उपयोगकर्ता नाम या प्रोफ़ाइल लिंक के बिना दिख सकते हैं। अगर आपने कथन स्वयं हटाया था तो उसका पाठ और अनुवाद सहेजे गए परिणामों में भी छिपे रहेंगे। ",
                 ],
               },
             ],
@@ -4157,19 +4145,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "बहाली से केवल वह अन्यथा अनुमत डेटा लौटता है जो सिर्फ़ खाता हटाने के कारण छिपा था। रद्द सत्र फिर सक्रिय नहीं होते और अलग से किए गए विलोपन, वापसी, अतिथि खाते के विलय या मॉडरेशन के फ़ैसले नहीं पलटते।",
+              "खाता हटाने के बाद भी संगठन, परियोजनाएँ, गतिविधियाँ, उनसे जुड़े सार्वजनिक श्रेय और लोगो, और दूसरे लोगों के योगदान बने रहते हैं। परियोजना के स्वामित्व वाले शुरुआती कथन भी बने रहते हैं, लेकिन उनका श्रेय सार्वजनिक रूप से आपको नहीं दिया जाता। इन्हें हटाने के लिए अलग अनुमति चाहिए।",
             ],
           },
           {
             tag: "p",
             children: [
-              "साझा संगठन, परियोजनाएँ और दूसरों के योगदान खाता हटाने के बाद भी रहते हैं। परियोजना के शुरुआती कथन सार्वजनिक रूप से आपका नाम बताए बिना बने रहते हैं। उन्हें हटाने के लिए अलग अनुमति चाहिए।",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " वैधानिक विलोपन अनुरोध के लिए खाते की बहाली अवधि समाप्त होने तक इंतज़ार करना ज़रूरी नहीं है। खाता हटाने से आपके वैधानिक डेटा-सुरक्षा अधिकार समाप्त नहीं होते। ",
+              " वैधानिक विलोपन का अनुरोध करने के लिए तय सफ़ाई का इंतज़ार करना ज़रूरी नहीं है। खाता हटाने से आपके वैधानिक डेटा-सुरक्षा अधिकार समाप्त नहीं होते। ",
             ],
           },
           {
@@ -4342,7 +4324,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["الضيوف:"],
                   },
-                  " حيثما يُسمح بذلك، يمكنك المشاركة بحساب قائم على الجهاز. وقد يمنع فقدان مفاتيحه المخزّنة الوصول إليه أو استرداده. ",
+                  " حيثما يُسمح بذلك، يمكنك المشاركة بحساب قائم على الجهاز. وقد يمنع فقدان مفاتيحه المخزّنة الوصول إليه. ",
                 ],
               },
               {
@@ -4443,7 +4425,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " تتاح البلاغات وأسباب الإشراف والهويات ذات الصلة للموظفين أو المنظّمين المصرّح لهم. ",
+                  " يمكن لموظفي Agora المخوّلين مراجعة البلاغات وحساب المبلّغ والمحتوى المعني والترجمات والصور والروابط وقرارات الإشراف. لا يتلقى ميسّرو النشاط السبب والشرح إلا لبلاغات المقترحات والردود المنشورة بما فيها ما ينشره المنظمون، ولا يتلقون تفاصيل حساب المبلّغ أو حالة مراجعة Agora. تجنّب ذكر هويتك. عند تعذّر الدخول راسل legal@zkorum.com. للبلاغات الجديدة نحتفظ عادةً بالأدلة والشروح 180 يومًا بعد انتهاء المراجعة، وبسجلات تدقيق محدودة 12 شهرًا بعد انتهائها أو حتى انتهاء القيود، أيهما أبعد. قد تمتد المدد لأسباب قانونية أو تحقيقات موثّقة. ",
                 ],
               },
             ],
@@ -4718,7 +4700,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " معرّفات المفاتيح العامة ومعلومات المتصفّح والجهاز وحالة الجلسة للمصادقة والاسترداد ومنع إساءة الاستخدام. ",
+                          " معرّفات المفاتيح العامة ومعلومات المتصفّح والجهاز وحالة الجلسة للمصادقة ومنع إساءة الاستخدام. ",
                         ],
                       },
                       {
@@ -5059,7 +5041,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "العنوان وارتباطه بالحساب والجهاز ورموز التحقق وحالتها وسجلات مكافحة إساءة الاستخدام لتسجيل الدخول والاسترداد.",
+                          "العنوان وارتباطه بالحساب والجهاز ورموز التحقق وحالتها وسجلات مكافحة إساءة الاستخدام للمصادقة.",
                         ],
                       },
                       {
@@ -5189,7 +5171,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "سجلات الحذف والاسترداد والقضايا المقيّدة",
+                              "سجلات الحذف والقضايا المقيّدة",
                             ],
                           },
                         ],
@@ -5197,7 +5179,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "الطلبات والتحقق من الملكية والمواعيد النهائية والأدلة المحدودة للقضايا والتنظيف، للاسترداد والمحو ومنع استعادة البيانات الممحوة.",
+                          "الطلبات والتحقق من الملكية والمواعيد النهائية والأدلة المحدودة للقضايا والتنظيف، لأغراض المحو ومنع استعادة البيانات الممحوة.",
                         ],
                       },
                       {
@@ -5304,13 +5286,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. نحتفظ ببيانات الحساب ما دامت لازمة لأغراض القسم 2. وينهي سحب الموافقة المعالجة القائمة عليها ما لم ينطبق سند قانوني مستقل. ويوضّح القسم 6.7 حذف الحساب واسترداده. ",
+              " 4.1. نحتفظ ببيانات الحساب ما دامت لازمة لأغراض القسم 2. وينهي سحب الموافقة المعالجة القائمة عليها ما لم ينطبق سند قانوني مستقل. ويوضّح القسم 6.7 حذف الحساب. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. يعطّل حذف الحساب المقبول الوصول ويستبعد المشاركة من الحسابات المباشرة الجديدة. تُخفى المقترحات الشخصية من العروض الحالية. وقد تحتفظ نقاط التحقق واللقطات المحفوظة بالنص المسموح وترجماته الموجودة دون نسبتها علنًا إلى الحساب؛ وتبقى المدخلات الرقمية والنتائج المحفوظة دون تغيير. وتتحدّث النتائج المفتوحة بصورة غير متزامنة. وتبقى بيانات الاسترداد الضرورية خاصة لمدة 15 يومًا، ثم تصبح مؤهلة للتنظيف النهائي. ",
+              " 4.2. يعطّل حذف الحساب المقبول الوصول ويستبعد المشاركة من الحسابات المباشرة الجديدة. تُخفى المقترحات الشخصية من العروض الحالية. وقد تحتفظ نقاط التحقق واللقطات المحفوظة بالنص المسموح بعرضه وترجماته الموجودة دون الكشف عن هوية صاحبه؛ وتبقى المدخلات الرقمية والنتائج المحفوظة دون تغيير. وتتحدّث النتائج المفتوحة بصورة غير متزامنة. يمكننا البدء بحذف بيانات الحساب الخاصة نهائيًا فور قبول الطلب، ونُتمّ الحذف خلال 15 يومًا من القبول. ولا يمكنك التراجع عن الحذف خلال هذه المدة. ",
             ],
           },
           {
@@ -5322,7 +5304,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "يجري التنظيف دون تأخير غير مبرر، لكن ليس من الضروري اكتماله عند الموعد النهائي للاسترداد. ولا تمدّد التأخيرات الاسترداد أو المهل القانونية.",
+              "يجري التنظيف دون تأخير غير مبرر بمجرد أن تصبح البيانات مؤهلة له. ولا تمدّد تأخيرات التنظيف المهل القانونية.",
             ],
           },
           {
@@ -5346,7 +5328,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. تنتهي صلاحية رموز التحقق ورموز الإجراءات والاسترداد وتُزال. وتبقى سجلات مكافحة إساءة الاستخدام وإخراج بيانات الاعتماد من الخدمة الضرورية لغرضها الوقائي.",
+              "4.5. تنتهي صلاحية رموز التحقق ورموز الإجراءات وتُزال. وتبقى سجلات مكافحة إساءة الاستخدام وإخراج بيانات الاعتماد من الخدمة الضرورية لغرضها الوقائي.",
             ],
           },
           {
@@ -5370,7 +5352,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. يبقى سجلّ معاينة واجهة المشارك على جهازك. يبقى سجلّ الضيف طوال الجلسة الحالية فقط. وعند تسجيل الدخول، يحفظ المتصفح لحسابك الزيارات وما إذا كنت قد شاركت، ويستبعد الزيارات التي مضى عليها أكثر من 30 يومًا في المرة التالية التي يقرأ فيها ذلك السجلّ. وحيثما تكون ميزة السجلّ على الخادم مفعّلة، نحتفظ لكل هوية ضيف أو حساب مسجّل الدخول بمعرّفات ما يصل إلى 50 مشروعًا أو نشاطًا ووقت آخر زيارة لكل منها. تنتهي صلاحية كل قيد بعد 30 يومًا من تلك الزيارة. ولا يؤدي ذلك إلى حذف الأصوات أو الإجابات.",
+              "4.9. عندما تتصفّح كضيف، يبقى السجل في علامة التبويب الحالية. ولا تُضاف هذه الزيارات إلى حسابك عند تسجيل الدخول. أثناء تسجيل الدخول نحفظ معرّفات المشاريع والأنشطة التي تفتحها ووقت آخر زيارة لكل منها لتتمكن من رؤية سجلك على أجهزتك المختلفة. تنتهي صلاحية كل إدخال بعد 30 يومًا من آخر زيارة للمشروع أو النشاط المعني. نستخدم مساهماتك وإجاباتك الحالية على الاستبيانات لإظهار مواضع مشاركتك. عند انتهاء الصلاحية تُحذف الزيارة فقط، ولا تُحذف مساهماتك أو إجاباتك. لحماية خصوصية الأنشطة غير المدرجة، قد نستخدم زياراتك الأخيرة وسجلات مشاركتك لتجنب مشاركة روابط الأنشطة مع أشخاص لم يسبق لهم الوصول إليها.",
             ],
           },
         ],
@@ -5461,7 +5443,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. تتيح الأدوات، ضمن صلاحياتك، إدارة المحتوى والتفضيلات وسحب المشاركة المدعومة أو تغييرها، مع مراعاة قواعد الفتح والإغلاق. حذف الحساب وحذف المحتوى إجراءان منفصلان. لإزالة النص من نقاط التحقق المحفوظة أيضًا، أدِر المحتوى قبل حذف الحساب. يحجب حذف المحتوى الصريح النص ونسخه وترجماته ونسبته إلى صاحبه، دون مهلة استرداد. ولا تتطلب طلبات المحو المنطبقة حذف كل مساهمة يدويًا. ",
+              " 6.5. تتيح الأدوات، ضمن صلاحياتك، إدارة المحتوى والتفضيلات وسحب المشاركة المدعومة أو تغييرها، مع مراعاة قواعد الفتح والإغلاق. حذف الحساب وحذف المحتوى إجراءان منفصلان. لإزالة النص من نقاط التحقق المحفوظة أيضًا، أدِر المحتوى قبل حذف الحساب. يحجب حذف المحتوى الصريح النص ونسخه وترجماته ونسبته إلى صاحبه. ولا تتطلب طلبات المحو المنطبقة حذف كل مساهمة يدويًا. ",
             ],
           },
           {
@@ -5499,7 +5481,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " اطلب الحذف عبر أدوات الحساب. وإذا حالت مسؤولياتك في منظمة دون حذف الحساب عبرها، فتواصل معنا. ويبدأ طلب الحذف المقبول مهلة الاسترداد البالغة 15 يومًا؛ ولا يبدأها الطلب المرفوض. ويوضّح القسم 4 ما يُخفى أو يُمحى أو يُحتفظ به. ",
+              " اطلب الحذف عبر أدوات الحساب. وإذا كنت آخر مسؤول نشط في منظمة، فانقل مسؤولية إدارتها إلى شخص آخر أو احذف المنظمة بإجراء منفصل قبل حذف حسابك. وإذا رفضنا طلبك، ظلّ حسابك نشطًا. ويوضّح القسم 4 ما يُخفى أو يُمحى أو يُحتفظ به. ",
             ],
           },
           {
@@ -5512,7 +5494,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["عند القبول:"],
                   },
-                  " تُلغى الجلسات ويتوقف أي إرسال بريد إلكتروني أو عمل خاص لاحق مرتبط بالحساب؛ وقد تكتمل العمليات التي أُرسلت بالفعل. ",
+                  " لا يمكن التراجع عن حذف الحساب. وتُلغى الجلسات وتنتهي العضويات في المنظمات، ويتوقف أي إرسال بريد إلكتروني أو عمل خاص لاحق مرتبط بالحساب. وقد تكتمل العمليات التي أُرسلت بالفعل. ",
                 ],
               },
               {
@@ -5520,19 +5502,16 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["خلال الأيام 15 التالية:"],
+                    children: ["إذا سجّلت من جديد:"],
                   },
-                  " يتطلب الاسترداد التحقق من الملكية وإلغاءً صريحًا قبل الموعد النهائي، باستخدام بيانات اعتماد مدعومة أو مفاتيح جهاز الضيف الأصلية. وتُستبعد البيانات المخصّصة للاسترداد وحده من الوصول المعتاد والعروض التاريخية والصادرات الجديدة؛ وتتبع الصادرات القائمة القسم 4.4. ",
+                  " يمكنك فورًا استخدام بيانات الاعتماد المؤهلة نفسها، مع الخضوع لإجراءات التحقق المعتادة. وتحصل على حساب جديد دون عضوياتك أو مشاركتك السابقة. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  {
-                    tag: "strong",
-                    children: ["عند حلول الموعد النهائي بعد 15 يومًا:"],
-                  },
-                  " لم يعد بإمكانك استرداد حسابك. تُزال بيانات الحساب والاسترداد الخاصة والروابط غير الضرورية بالحساب. وقد تظل النتائج المحفوظة تعرض نص المقترح المسموح بعرضه وترجماته الموجودة، من دون اسم المستخدم أو رابط الملف الشخصي. أما إذا حذفت المقترح نفسه، فيظل نصه وترجماته مخفيين في النتائج المحفوظة أيضًا. ",
+                  { tag: "strong", children: ["أثناء التنظيف النهائي:"] },
+                  " نزيل بيانات الحساب الخاصة والروابط غير الضرورية بالحساب. وقد تظل النتائج المحفوظة تعرض نص المقترح المسموح بعرضه وترجماته الموجودة، من دون اسم المستخدم أو رابط الملف الشخصي. أما إذا حذفت المقترح نفسه، فيظل نصه وترجماته مخفيين في النتائج المحفوظة أيضًا. ",
                 ],
               },
             ],
@@ -5540,19 +5519,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "يعيد الاسترداد البيانات المسموح بها التي أُخفيت بسبب حذف الحساب وحده، لا الجلسات الملغاة أو عمليات الحذف المستقلة أو سحب المشاركة أو دمج الضيوف أو قرارات الإشراف.",
+              "تبقى المنظمات والمشاريع والأنشطة، والجهات المذكورة علنًا فيها وشعاراتها، ومساهمات الآخرين بعد حذف الحساب. وتبقى المقترحات الأولية المملوكة للمشروع دون نسبتها إليك علنًا. ويتطلب حذف هذه الموارد تصريحًا منفصلًا.",
             ],
           },
           {
             tag: "p",
             children: [
-              "تبقى المنظمات والمشاريع المشتركة ومساهمات الآخرين بعد حذف الحساب. وتبقى المقترحات الأولية المملوكة للمشروع دون نسبتها إليك علنًا. ويتطلب حذفها تصريحًا منفصلًا.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " لا تتطلب طلبات المحو القانونية انتظار انتهاء مهلة استرداد الحساب. ولا يعني حذف الحساب التنازل عن حقوقك القانونية في حماية البيانات. ",
+              " لا تتطلب طلبات المحو القانونية انتظار التنظيف المقرّر. ولا يعني حذف الحساب التنازل عن حقوقك القانونية في حماية البيانات. ",
             ],
           },
           {
@@ -5727,7 +5700,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Invitados:"],
                   },
-                  " Cuando se permita, participe mediante una cuenta basada en el dispositivo. Perder las claves almacenadas puede impedir el acceso o la recuperación. ",
+                  " Cuando se permita, participe mediante una cuenta basada en el dispositivo. Perder las claves almacenadas puede impedir el acceso. ",
                 ],
               },
               {
@@ -5830,7 +5803,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Las denuncias, los motivos de moderación y las identidades pertinentes están disponibles para el personal o los organizadores autorizados. ",
+                  " El personal autorizado de Agora revisa denuncias, cuentas denunciantes, contenidos pertinentes, traducciones, imágenes, enlaces y decisiones de moderación. Solo para proposiciones y respuestas publicadas, incluidas las de organizadores, los facilitadores reciben el motivo y la explicación, nunca datos de la cuenta denunciante ni el estado de revisión de Agora. Evite identificarse. Sin acceso, escriba a legal@zkorum.com. Para nuevas denuncias solemos conservar pruebas y explicaciones 180 días tras el cierre de la revisión y registros de auditoría limitados durante 12 meses tras el cierre o hasta que finalicen las restricciones, si es posterior. Las obligaciones legales o investigaciones documentadas pueden ampliar estos plazos. ",
                 ],
               },
             ],
@@ -6111,7 +6084,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " Identificadores de clave pública, información del navegador y dispositivo y estado de sesión para autenticación, recuperación y prevención de abusos. ",
+                          " Identificadores de clave pública, información del navegador y dispositivo y estado de sesión para autenticación y prevención de abusos. ",
                         ],
                       },
                       {
@@ -6476,7 +6449,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Dirección, asociación con la cuenta o dispositivo, códigos y estado de verificación y registros contra el abuso para iniciar sesión y recuperar la cuenta.",
+                          "Dirección, asociación con la cuenta o dispositivo, códigos y estado de verificación y registros contra el abuso para la autenticación.",
                         ],
                       },
                       {
@@ -6608,7 +6581,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "Registros de eliminación, recuperación y expedientes restringidos",
+                              "Registros de eliminación y expedientes restringidos",
                             ],
                           },
                         ],
@@ -6616,7 +6589,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Solicitudes, comprobaciones de titularidad, plazos y pruebas limitadas de expedientes y limpieza para la recuperación, la supresión y la prevención de restauraciones de datos suprimidos.",
+                          "Solicitudes, comprobaciones de titularidad, plazos y pruebas limitadas de expedientes y limpieza para la supresión y para impedir que se restauren los datos suprimidos.",
                         ],
                       },
                       {
@@ -6731,13 +6704,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. Conservamos los datos de cuenta mientras sean necesarios para las finalidades de la sección 2. Retirar el consentimiento pone fin al tratamiento basado en él, salvo que se aplique un fundamento jurídico independiente. La sección 6.7 explica la eliminación y recuperación de cuentas. ",
+              " 4.1. Conservamos los datos de cuenta mientras sean necesarios para las finalidades de la sección 2. Retirar el consentimiento pone fin al tratamiento basado en él, salvo que se aplique un fundamento jurídico independiente. La sección 6.7 explica la eliminación de cuentas. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. La eliminación aceptada de la cuenta deshabilita el acceso y excluye la participación de nuevos cálculos en vivo. Las proposiciones personales se ocultan en las vistas actuales. Los puntos de control y las instantáneas conservados pueden mantener el texto permitido y sus traducciones existentes sin atribución pública a la cuenta; los datos numéricos de entrada y los resultados guardados no cambian. Los resultados abiertos se actualizan de forma asíncrona. Los datos necesarios para la recuperación permanecen privados durante 15 días; después pueden someterse a limpieza permanente. ",
+              " 4.2. La eliminación aceptada de la cuenta deshabilita el acceso y excluye la participación de nuevos cálculos en vivo. Las proposiciones personales se ocultan en las vistas actuales. Los puntos de control y las instantáneas conservados pueden mantener el texto permitido y sus traducciones existentes sin identificar a su autor; los datos numéricos de entrada y los resultados guardados no cambian. Los resultados abiertos se actualizan de forma asíncrona. Podemos comenzar a borrar definitivamente los datos privados de la cuenta de inmediato y completamos el borrado en un plazo máximo de 15 días desde la aceptación de la solicitud. Este plazo no permite deshacer la eliminación. ",
             ],
           },
           {
@@ -6749,7 +6722,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "La limpieza se realiza sin dilación indebida, pero no tiene por qué finalizar al vencer el plazo de recuperación. Los retrasos no amplían dicho plazo ni los plazos legales.",
+              "La limpieza se realiza sin dilación indebida una vez que los datos pueden eliminarse de forma permanente. Los retrasos en la limpieza no amplían los plazos legales.",
             ],
           },
           {
@@ -6773,7 +6746,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. Los códigos de verificación y los tokens de acción o recuperación caducan y se limpian. Los registros necesarios contra el abuso y de retirada de credenciales se conservan para su finalidad protectora.",
+              "4.5. Los códigos de verificación y los tokens de acción caducan y se limpian. Los registros necesarios contra el abuso y de retirada de credenciales se conservan para su finalidad protectora.",
             ],
           },
           {
@@ -6797,7 +6770,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. El historial de la vista previa para participantes permanece en tu dispositivo. El historial de invitado dura solo la sesión actual. Si inicias sesión, el navegador guarda para tu cuenta qué visitaste y dónde participaste. La próxima vez que lea ese historial, descartará las visitas de más de 30 días. Cuando el historial en el servidor está habilitado, conservamos por identidad de invitado o cuenta con sesión iniciada los identificadores de hasta 50 proyectos o actividades y la fecha y hora de la última visita a cada uno. Cada registro caduca 30 días después de esa visita. La caducidad no elimina votos ni respuestas.",
+              "4.9. Como visitante, tu historial se queda en la pestaña actual. Al iniciar sesión, esas visitas no se añaden a tu cuenta. Mientras tengas la sesión iniciada, guardamos los identificadores de los proyectos y actividades que abres y la hora de tu última visita a cada uno para que puedas consultar el historial en todos tus dispositivos. Cada entrada caduca 30 días después de la última visita a ese proyecto o actividad. Usamos tus contribuciones y respuestas a encuestas existentes para mostrar dónde participaste. Al caducar la entrada se elimina la visita, no tus contribuciones ni respuestas. Para proteger la privacidad de las actividades no listadas, podemos usar tus visitas recientes y registros de participación para evitar compartir enlaces con personas que no hayan accedido antes a esas actividades.",
             ],
           },
         ],
@@ -6894,7 +6867,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Dentro de sus permisos, los controles permiten gestionar contenido y preferencias y retirar o modificar la participación admitida, según las reglas de apertura o cierre. Eliminar la cuenta y eliminar contenido son acciones distintas. Para retirar el texto también de los puntos de control conservados, gestione el contenido antes de eliminar la cuenta. La eliminación explícita de contenido suprime texto, versiones, traducciones y atribución, sin plazo de recuperación. Las solicitudes de supresión aplicables no requieren eliminar manualmente cada contribución. ",
+              " 6.5. Dentro de sus permisos, los controles permiten gestionar contenido y preferencias y retirar o modificar la participación admitida, según las reglas de apertura o cierre. Eliminar la cuenta y eliminar contenido son acciones distintas. Para retirar el texto también de los puntos de control conservados, gestione el contenido antes de eliminar la cuenta. La eliminación explícita de contenido suprime texto, versiones, traducciones y atribución. Las solicitudes de supresión aplicables no requieren eliminar manualmente cada contribución. ",
             ],
           },
           {
@@ -6932,7 +6905,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Solicite la eliminación mediante los controles de cuenta. Si sus responsabilidades en una organización lo impiden, contacte con nosotros. Una solicitud de eliminación aceptada inicia el plazo de recuperación de 15 días; una solicitud rechazada no lo inicia. La sección 4 explica qué se oculta, suprime o conserva. ",
+              " Solicite la eliminación mediante los controles de cuenta. Si es la única persona que sigue activa como administradora de una organización, transfiera la administración o elimine la organización por separado antes de eliminar su cuenta. Si rechazamos su solicitud, su cuenta permanece activa. La sección 4 explica qué se oculta, suprime o conserva. ",
             ],
           },
           {
@@ -6945,7 +6918,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Al aceptarse:"],
                   },
-                  " Se revocan las sesiones y se detienen los nuevos envíos de correo y trabajos privados vinculados a la cuenta; las operaciones ya enviadas pueden completarse. ",
+                  " La eliminación de la cuenta no se puede deshacer. Se revocan las sesiones, deja de formar parte de las organizaciones a las que pertenecía y se detienen los nuevos envíos de correo y trabajos privados vinculados a la cuenta. Las operaciones que ya se hayan puesto en marcha pueden completarse. ",
                 ],
               },
               {
@@ -6953,9 +6926,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["Durante los 15 días siguientes:"],
+                    children: ["Si vuelve a registrarse:"],
                   },
-                  " La recuperación exige verificar la titularidad y cancelar explícitamente la eliminación antes del vencimiento, mediante una credencial admitida o las claves originales del dispositivo de invitado. Los datos exclusivos de recuperación se excluyen del acceso ordinario, las vistas históricas y las nuevas exportaciones; las exportaciones existentes se rigen por la sección 4.4. ",
+                  " Puede usar de inmediato la misma credencial admitida, previa verificación habitual. Obtendrá una cuenta nueva sin su pertenencia anterior a organizaciones ni su participación previa. ",
                 ],
               },
               {
@@ -6963,9 +6936,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["Al cumplirse el plazo de 15 días:"],
+                    children: ["Durante la limpieza permanente:"],
                   },
-                  " Ya no puede recuperar su cuenta. Durante la limpieza se eliminan los datos privados de la cuenta y de recuperación, así como los vínculos innecesarios con la cuenta. Los resultados guardados aún pueden mostrar el texto permitido de sus proposiciones y las traducciones existentes, sin su nombre de usuario ni enlace a su perfil. Si eliminó la proposición en sí, su texto y sus traducciones permanecen ocultos también en los resultados guardados. ",
+                  " Eliminamos los datos privados de la cuenta y los vínculos innecesarios con ella. Los resultados guardados aún pueden mostrar el texto permitido de sus proposiciones y las traducciones existentes, sin su nombre de usuario ni enlace a su perfil. Si eliminó la proposición en sí, su texto y sus traducciones permanecen ocultos también en los resultados guardados. ",
                 ],
               },
             ],
@@ -6973,19 +6946,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "La recuperación restablece los datos permitidos ocultos únicamente por la eliminación de la cuenta, no las sesiones revocadas, eliminaciones independientes, retiradas, fusiones de invitados ni decisiones de moderación.",
+              "Las organizaciones, los proyectos y las actividades, junto con sus créditos públicos y logotipos, y las contribuciones de otras personas se conservan tras eliminar la cuenta. Las proposiciones iniciales que pertenecen al proyecto se conservan sin que se le atribuyan públicamente. Eliminar estos recursos requiere una autorización separada.",
             ],
           },
           {
             tag: "p",
             children: [
-              "Las organizaciones y proyectos compartidos y las contribuciones de otras personas subsisten tras eliminar la cuenta. Las proposiciones iniciales propiedad del proyecto subsisten sin su atribución pública. Su eliminación requiere una autorización separada.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Las solicitudes legales de supresión no exigen esperar al vencimiento de la recuperación de la cuenta. Eliminar la cuenta no supone renunciar a los derechos legales de protección de datos. ",
+              " Las solicitudes legales de supresión no exigen esperar a la limpieza programada. Eliminar la cuenta no supone renunciar a los derechos legales de protección de datos. ",
             ],
           },
           {
@@ -7160,7 +7127,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["مهمانان:"],
                   },
-                  " در صورت مجاز بودن، با حساب مبتنی بر دستگاه مشارکت کنید. از دست رفتن کلیدهای ذخیره‌شدهٔ آن ممکن است مانع دسترسی یا بازیابی شود. ",
+                  " در صورت مجاز بودن، با حساب مبتنی بر دستگاه مشارکت کنید. از دست رفتن کلیدهای ذخیره‌شدهٔ آن ممکن است مانع دسترسی شود. ",
                 ],
               },
               {
@@ -7261,7 +7228,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " گزارش‌ها، دلایل نظارت بر محتوا و هویت‌های مرتبط در اختیار کارکنان یا برگزارکنندگان مجاز قرار می‌گیرند. ",
+                  " کارکنان مجاز Agora گزارش‌ها، حساب گزارش‌دهنده، محتوای مرتبط، ترجمه‌ها، تصاویر، پیوندها و تصمیم‌های نظارتی را بررسی می‌کنند. تنها برای گزاره‌ها و پاسخ‌های منتشرشده، از جمله مطالب برگزارکنندگان، تسهیلگران دلیل و توضیح را دریافت می‌کنند، نه اطلاعات حساب گزارش‌دهنده یا وضعیت بررسی Agora را. هویت خود را فاش نکنید. اگر نمی‌توانید وارد شوید به legal@zkorum.com بنویسید. برای گزارش‌های تازه معمولاً شواهد و توضیحات تا 180 روز پس از پایان بررسی و سوابق محدود حسابرسی تا 12 ماه پس از آن یا پایان محدودیت، هرکدام دیرتر باشد، نگهداری می‌شوند. الزامات مستند قانونی یا تحقیقات می‌توانند این مدت‌ها را تمدید کنند. ",
                 ],
               },
             ],
@@ -7538,7 +7505,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " شناسه‌های کلید عمومی، اطلاعات مرورگر/دستگاه و وضعیت نشست برای احراز هویت، بازیابی و پیشگیری از سوءاستفاده. ",
+                          " شناسه‌های کلید عمومی، اطلاعات مرورگر/دستگاه و وضعیت نشست برای احراز هویت و پیشگیری از سوءاستفاده. ",
                         ],
                       },
                       {
@@ -7879,7 +7846,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "نشانی، ارتباط حساب/دستگاه، کدها/وضعیت تأیید و سوابق مقابله با سوءاستفاده برای ورود و بازیابی.",
+                          "نشانی، ارتباط حساب/دستگاه، کدها/وضعیت تأیید و سوابق مقابله با سوءاستفاده برای احراز هویت.",
                         ],
                       },
                       {
@@ -8009,7 +7976,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "سوابق حذف، بازیابی و پرونده‌های با دسترسی محدود",
+                              "سوابق حذف و پرونده‌های با دسترسی محدود",
                             ],
                           },
                         ],
@@ -8017,7 +7984,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "درخواست‌ها، بررسی مالکیت، مهلت‌ها و شواهد محدود پرونده/پاک‌سازی برای بازیابی، محو داده و پیشگیری از بازگرداندن داده‌های محوشده.",
+                          "درخواست‌ها، بررسی مالکیت، مهلت‌ها و شواهد محدود پرونده/پاک‌سازی برای محو داده و پیشگیری از بازگرداندن داده‌های محوشده.",
                         ],
                       },
                       {
@@ -8130,13 +8097,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. داده‌های حساب را تا زمانی که برای اهداف بخش 2 لازم باشند نگه می‌داریم. پس‌گرفتن رضایت، پردازش مبتنی بر رضایت را پایان می‌دهد، مگر آنکه مبنای قانونی مستقلی وجود داشته باشد. بخش 6.7 حذف و بازیابی حساب را توضیح می‌دهد. ",
+              " 4.1. داده‌های حساب را تا زمانی که برای اهداف بخش 2 لازم باشند نگه می‌داریم. پس‌گرفتن رضایت، پردازش مبتنی بر رضایت را پایان می‌دهد، مگر آنکه مبنای قانونی مستقلی وجود داشته باشد. بخش 6.7 حذف حساب را توضیح می‌دهد. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. پذیرش حذف حساب، دسترسی را غیرفعال و مشارکت را از محاسبات زندهٔ جدید خارج می‌کند. گزاره‌های شخصی از نمایش‌های جاری پنهان می‌شوند. نقاط ثبت وضعیت و نماهای ذخیره‌شده ممکن است متن مجاز و ترجمه‌های موجود را بدون انتساب عمومی به حساب نگه دارند؛ ورودی‌های عددی و نتایج ذخیره‌شده تغییر نمی‌کنند. نتایج باز به‌صورت ناهمگام به‌روز می‌شوند. داده‌های ضروری بازیابی 15 روز خصوصی می‌مانند و سپس مشمول پاک‌سازی دائمی می‌شوند. ",
+              " 4.2. پذیرش حذف حساب، دسترسی را غیرفعال و مشارکت را از محاسبات زندهٔ جدید خارج می‌کند. گزاره‌های شخصی از نمایش‌های جاری پنهان می‌شوند. نقاط ثبت وضعیت و نماهای ذخیره‌شده ممکن است متن مجاز و ترجمه‌های موجود را بدون مشخص کردن هویت نویسنده نگه دارند؛ ورودی‌های عددی و نتایج ذخیره‌شده تغییر نمی‌کنند. نتایج باز به‌صورت ناهمگام به‌روز می‌شوند. می‌توانیم حذف دائمی داده‌های خصوصی حساب را بلافاصله آغاز کنیم و آن را حداکثر ظرف 15 روز از پذیرش درخواست به پایان می‌رسانیم. در این مدت امکان لغو حذف وجود ندارد. ",
             ],
           },
           {
@@ -8148,7 +8115,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "پاک‌سازی بدون تأخیر ناروا انجام می‌شود، اما لزوماً در پایان مهلت بازیابی تمام نمی‌شود. تأخیرها مهلت بازیابی یا مهلت‌های قانونی را تمدید نمی‌کنند.",
+              "به‌محض آنکه داده‌ها مشمول پاک‌سازی شوند، پاک‌سازی بدون تأخیر ناروا انجام می‌شود. تأخیر در پاک‌سازی مهلت‌های قانونی را تمدید نمی‌کند.",
             ],
           },
           {
@@ -8172,7 +8139,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. کدهای تأیید و توکن‌های اقدام/بازیابی منقضی و پاک‌سازی می‌شوند. سوابق ضروری مقابله با سوءاستفاده و کنارگذاری اعتبارنامه‌ها برای هدف حفاظتی خود باقی می‌مانند.",
+              "4.5. کدهای تأیید و توکن‌های اقدام منقضی و پاک‌سازی می‌شوند. سوابق ضروری مقابله با سوءاستفاده و کنارگذاری اعتبارنامه‌ها برای هدف حفاظتی خود باقی می‌مانند.",
             ],
           },
           {
@@ -8196,7 +8163,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. سابقهٔ پیش‌نمایش شرکت‌کننده روی دستگاه شما می‌ماند. سابقهٔ مهمان فقط تا پایان نشست جاری می‌ماند. وقتی وارد حساب شده‌اید، مرورگر بازدیدها و نشانه‌های مشارکت را برای همان حساب ذخیره می‌کند و دفعهٔ بعد که سابقه را می‌خواند، بازدیدهای قدیمی‌تر از 30 روز را کنار می‌گذارد. در مواردی که سابقهٔ سمت سرور فعال است، برای هر شناسهٔ مهمان یا حساب واردشده، شناسهٔ حداکثر 50 پروژه یا فعالیت و زمان آخرین بازدید از هرکدام را نگه می‌داریم. هر رکورد 30 روز پس از آن بازدید منقضی می‌شود. انقضا رأی‌ها یا پاسخ‌ها را حذف نمی‌کند.",
+              "4.9. در حالت مهمان، سابقه فقط در برگهٔ فعلی می‌ماند. با ورود به حساب، این بازدیدها به حسابتان اضافه نمی‌شوند. وقتی وارد حساب شده‌اید، شناسهٔ پروژه‌ها و فعالیت‌هایی که باز می‌کنید و زمان آخرین بازدید از هرکدام را ذخیره می‌کنیم تا سابقه را در دستگاه‌های مختلف ببینید. هر مورد 30 روز پس از آخرین بازدید از همان پروژه یا فعالیت منقضی می‌شود. از مشارکت‌ها و پاسخ‌های موجود شما به نظرسنجی‌ها برای نمایش محل مشارکتتان استفاده می‌کنیم. با انقضا فقط بازدید حذف می‌شود، نه مشارکت‌ها یا پاسخ‌هایتان. برای حفظ حریم خصوصی فعالیت‌های فهرست‌نشده، ممکن است از بازدیدهای اخیر و سوابق مشارکت شما استفاده کنیم تا پیوند فعالیت‌ها را با کسانی که پیش‌تر به آن‌ها دسترسی نداشته‌اند به اشتراک نگذاریم.",
             ],
           },
         ],
@@ -8287,7 +8254,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. در حدود مجوزهایتان، ابزارها امکان مدیریت محتوا/ترجیحات و پس‌گرفتن یا تغییر مشارکت پشتیبانی‌شده را با رعایت قواعد باز/بسته بودن فعالیت فراهم می‌کنند. حذف حساب و حذف محتوا دو اقدام جداگانه‌اند. برای حذف متن از نقاط ثبت وضعیت نگهداری‌شده نیز، پیش از حذف حساب محتوا را مدیریت کنید. حذف صریح محتوا، متن، نسخه‌ها، ترجمه‌ها و انتساب را بدون مهلت بازیابی محو می‌کند. درخواست‌های قابل اعمال محو، نیازمند حذف دستی تک‌تک مشارکت‌ها نیستند. ",
+              " 6.5. در حدود مجوزهایتان، ابزارها امکان مدیریت محتوا/ترجیحات و پس‌گرفتن یا تغییر مشارکت پشتیبانی‌شده را با رعایت قواعد باز/بسته بودن فعالیت فراهم می‌کنند. حذف حساب و حذف محتوا دو اقدام جداگانه‌اند. برای حذف متن از نقاط ثبت وضعیت نگهداری‌شده نیز، پیش از حذف حساب محتوا را مدیریت کنید. حذف صریح محتوا، متن، نسخه‌ها، ترجمه‌ها و انتساب را محو می‌کند. درخواست‌های قابل اعمال محو، نیازمند حذف دستی تک‌تک مشارکت‌ها نیستند. ",
             ],
           },
           {
@@ -8325,7 +8292,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " از طریق ابزارهای حساب درخواست حذف کنید. اگر مسئولیت‌های سازمانی مانع حذف حساب با این ابزارها هستند، با ما تماس بگیرید. پذیرش درخواست حذف، مهلت بازیابی 15 روزه را آغاز می‌کند؛ درخواست ردشده چنین اثری ندارد. بخش 4 موارد پنهان‌شده، محوشده یا نگهداری‌شده را توضیح می‌دهد. ",
+              " از طریق ابزارهای حساب درخواست حذف کنید. اگر آخرین مدیر فعال یک سازمان هستید، پیش از حذف حساب، مدیریت را واگذار کنید یا سازمان را جداگانه حذف کنید. اگر درخواست شما را رد کنیم، حسابتان فعال می‌ماند. بخش 4 موارد پنهان‌شده، محوشده یا نگهداری‌شده را توضیح می‌دهد. ",
             ],
           },
           {
@@ -8338,7 +8305,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["هنگام پذیرش:"],
                   },
-                  " نشست‌ها لغو و ارسال ایمیل/کارهای خصوصیِ بعدی مرتبط با حساب متوقف می‌شوند؛ عملیات ازپیش‌ارسال‌شده ممکن است تکمیل شوند. ",
+                  " حذف حساب قابل لغو نیست. نشست‌ها لغو می‌شوند، عضویت‌ها در سازمان‌ها پایان می‌یابند و ارسال ایمیل و انجام کارهای خصوصی مرتبط با حساب متوقف می‌شود. عملیاتی که پیش‌تر ارسال شده‌اند ممکن است تکمیل شوند. ",
                 ],
               },
               {
@@ -8346,9 +8313,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["در 15 روز بعد:"],
+                    children: ["اگر دوباره ثبت‌نام کنید:"],
                   },
-                  " بازیابی مستلزم تأیید مالکیت و لغو صریح درخواست پیش از مهلت، با اعتبارنامهٔ پشتیبانی‌شده یا کلیدهای اصلی دستگاه مهمان است. داده‌های صرفاً ویژهٔ بازیابی از دسترسی عادی، نمایش‌های تاریخی و خروجی‌های جدید کنار گذاشته می‌شوند؛ خروجی‌های موجود تابع بخش 4.4 هستند. ",
+                  " پس از طی مراحل معمول تأیید، می‌توانید بلافاصله از همان اعتبارنامه، در صورت واجد شرایط بودن، استفاده کنید. حساب تازه‌ای دریافت می‌کنید که عضویت‌ها یا مشارکت پیشین شما را ندارد. ",
                 ],
               },
               {
@@ -8356,9 +8323,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["در پایان مهلت 15 روزه:"],
+                    children: ["در جریان پاک‌سازی دائمی:"],
                   },
-                  " دیگر نمی‌توانید حساب خود را بازیابی کنید. هنگام پاک‌سازی، داده‌های خصوصی حساب و بازیابی و پیوندهای غیرضروری با حساب حذف می‌شوند. نتایج ذخیره‌شده ممکن است همچنان متن گزاره‌هایی را که نمایششان مجاز است و ترجمه‌های موجود آن‌ها را بدون نام کاربری شما یا پیوند به نمایه‌تان نشان دهند. اگر خود گزاره را حذف کرده باشید، متن و ترجمه‌های آن در نتایج ذخیره‌شده نیز پنهان می‌مانند. ",
+                  " داده‌های خصوصی حساب و پیوندهای غیرضروری با آن را حذف می‌کنیم. نتایج ذخیره‌شده ممکن است همچنان متن گزاره‌هایی را که نمایششان مجاز است و ترجمه‌های موجود آن‌ها را بدون نام کاربری شما یا پیوند به نمایه‌تان نشان دهند. اگر خود گزاره را حذف کرده باشید، متن و ترجمه‌های آن در نتایج ذخیره‌شده نیز پنهان می‌مانند. ",
                 ],
               },
             ],
@@ -8366,19 +8333,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "بازیابی، داده‌های مجاز را که فقط به‌دلیل حذف حساب پنهان شده‌اند برمی‌گرداند، نه نشست‌های لغوشده، حذف‌های مستقل، مشارکت‌های پس‌گرفته‌شده، ادغام مهمان یا تصمیم‌های نظارت بر محتوا را.",
+              "سازمان‌ها، پروژه‌ها و فعالیت‌ها، به‌همراه انتساب‌های عمومی و نشان‌های آن‌ها، و نیز مشارکت دیگران پس از حذف حساب باقی می‌مانند. گزاره‌های آغازین متعلق به پروژه بدون انتساب عمومی به شما باقی می‌مانند. حذف این موارد به مجوز جداگانه نیاز دارد.",
             ],
           },
           {
             tag: "p",
             children: [
-              "سازمان‌ها/پروژه‌های مشترک و مشارکت دیگران پس از حذف حساب باقی می‌مانند. گزاره‌های آغازین متعلق به پروژه بدون انتساب عمومی به شما باقی می‌مانند. حذف آن‌ها به مجوز جداگانه نیاز دارد.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " درخواست قانونی محو نیازمند انتظار برای پایان مهلت بازیابی حساب نیست. حذف حساب به معنای صرف‌نظر از حقوق قانونی حفاظت از داده‌ها نیست. ",
+              " برای ارائهٔ درخواست قانونی محو لازم نیست تا پاک‌سازی برنامه‌ریزی‌شده صبر کنید. حذف حساب به معنای صرف‌نظر از حقوق قانونی حفاظت از داده‌ها نیست. ",
             ],
           },
           {
@@ -8553,7 +8514,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Invités :"],
                   },
-                  " Lorsque cela est autorisé, participez au moyen d’un compte lié à l’appareil. La perte de ses clés enregistrées peut empêcher l’accès ou la récupération. ",
+                  " Lorsque cela est autorisé, participez au moyen d’un compte lié à l’appareil. La perte de ses clés enregistrées peut empêcher l’accès. ",
                 ],
               },
               {
@@ -8654,7 +8615,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Les signalements, les motifs de modération et les identités pertinentes sont accessibles au personnel ou aux organisateurs autorisés. ",
+                  " Le personnel habilité d’Agora examine les signalements, les comptes des auteurs, les contenus concernés, traductions, images, liens et décisions de modération. Pour les seules propositions et réponses publiées, y compris celles des organisateurs, les animateurs reçoivent le motif et l’explication, jamais les données du compte signalant ni l’état de l’examen d’Agora. Évitez de vous identifier. Sans accès, écrivez à legal@zkorum.com. Pour les nouveaux signalements, nous conservons normalement les preuves et explications 180 jours après clôture de l’examen et des traces d’audit limitées 12 mois après clôture ou jusqu’à la fin des restrictions si elle est ultérieure. Des obligations légales ou enquêtes documentées peuvent prolonger ces délais. ",
                 ],
               },
             ],
@@ -8941,7 +8902,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " Identifiants de clé publique, informations de navigateur et d’appareil, et état des sessions pour l’authentification, la récupération et la prévention des abus. ",
+                          " Identifiants de clé publique, informations de navigateur et d’appareil, et état des sessions pour l’authentification et la prévention des abus. ",
                         ],
                       },
                       {
@@ -9306,7 +9267,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Adresse, association au compte et à l’appareil, codes et état de vérification, et données anti-abus pour la connexion et la récupération.",
+                          "Adresse, association au compte et à l’appareil, codes et état de vérification, et données anti-abus pour l’authentification.",
                         ],
                       },
                       {
@@ -9438,7 +9399,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "Données de suppression, de récupération et de dossiers à accès restreint",
+                              "Données de suppression et de dossiers à accès restreint",
                             ],
                           },
                         ],
@@ -9446,7 +9407,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Demandes, vérifications de titularité, échéances et éléments de preuve limités relatifs aux dossiers et au nettoyage, pour la récupération, l’effacement et la prévention de la restauration de données effacées.",
+                          "Demandes, vérifications de titularité, échéances et éléments de preuve limités relatifs aux dossiers et au nettoyage, pour l’effacement et la prévention de la restauration de données effacées.",
                         ],
                       },
                       {
@@ -9563,13 +9524,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. Nous conservons les données du compte tant qu’elles sont nécessaires aux finalités de la section 2. Le retrait du consentement met fin aux traitements fondés sur celui-ci, sauf fondement juridique indépendant applicable. La section 6.7 explique la suppression et la récupération du compte. ",
+              " 4.1. Nous conservons les données du compte tant qu’elles sont nécessaires aux finalités de la section 2. Le retrait du consentement met fin aux traitements fondés sur celui-ci, sauf fondement juridique indépendant applicable. La section 6.7 explique la suppression du compte. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. La suppression acceptée du compte désactive l’accès et exclut la participation des nouveaux calculs des résultats courants. Les propositions personnelles sont masquées dans les vues courantes. Les points de contrôle et instantanés conservés peuvent garder les textes autorisés et leurs traductions existantes sans attribution publique au compte ; les données numériques d’entrée et les résultats enregistrés restent inchangés. Les résultats des activités ouvertes s’actualisent de manière asynchrone. Les données nécessaires à la récupération restent privées pendant 15 jours, puis deviennent admissibles au nettoyage définitif. ",
+              " 4.2. La suppression acceptée du compte désactive l’accès et exclut la participation des nouveaux calculs des résultats courants. Les propositions personnelles sont masquées dans les vues courantes. Les points de contrôle et instantanés conservés peuvent garder les textes autorisés et leurs traductions existantes sans identifier l’auteur ; les données numériques d’entrée et les résultats enregistrés restent inchangés. Les résultats des activités ouvertes s’actualisent de manière asynchrone. Nous pouvons commencer immédiatement à effacer définitivement les données privées du compte et terminons cet effacement dans les 15 jours suivant l’acceptation de la demande. Ce délai ne permet pas d’annuler la suppression. ",
             ],
           },
           {
@@ -9581,7 +9542,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Le nettoyage s’effectue dans les meilleurs délais, sans nécessairement être achevé à l’échéance de récupération. Les retards ne prolongent ni la récupération ni les délais légaux.",
+              "Le nettoyage s’effectue sans retard injustifié à partir du moment où les données peuvent être effacées. Les retards de nettoyage ne prolongent pas les délais légaux.",
             ],
           },
           {
@@ -9605,7 +9566,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. Les codes de vérification et les jetons d’action ou de récupération expirent et sont nettoyés. Les données nécessaires de lutte contre les abus et de mise hors service des moyens d’authentification subsistent pour leur finalité de protection.",
+              "4.5. Les codes de vérification et les jetons d’action expirent et sont nettoyés. Les données nécessaires de lutte contre les abus et de mise hors service des moyens d’authentification subsistent pour leur finalité de protection.",
             ],
           },
           {
@@ -9629,7 +9590,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. L’historique de l’aperçu participant reste sur votre appareil. L’historique invité dure le temps de la session en cours. Lorsque vous êtes connecté, votre navigateur enregistre les visites et les indications de participation pour votre compte. À la prochaine lecture de cet historique, il écarte les visites de plus de 30 jours. Lorsque l’historique côté serveur est activé, nous conservons, par identifiant invité ou compte connecté, les identifiants de 50 projets ou activités au maximum ainsi que la date et l’heure de la dernière visite de chacun. Chaque entrée expire 30 jours après cette visite. Cette expiration n’efface ni les votes ni les réponses.",
+              "4.9. Lorsque vous naviguez en tant qu’invité, votre historique reste dans l’onglet en cours. Ces visites ne sont pas ajoutées à votre compte à la connexion. Une fois la connexion établie, nous conservons les identifiants des projets et activités que vous ouvrez et la date de votre dernière visite à chacun pour que vous puissiez retrouver votre historique sur tous vos appareils. Chaque entrée expire 30 jours après votre dernière visite du projet ou de l’activité en question. Vos contributions et réponses aux questionnaires nous permettent d’indiquer où vous avez participé. L’expiration efface la visite, mais pas vos contributions ni vos réponses. Pour protéger la confidentialité des activités non répertoriées, nous pouvons utiliser vos visites récentes et vos données de participation afin de ne pas communiquer les liens à des personnes qui n’ont jamais accédé à ces activités.",
             ],
           },
         ],
@@ -9730,7 +9691,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Dans les limites de vos autorisations, les commandes permettent de gérer vos contenus et préférences et de retirer ou modifier les participations prises en charge, selon les règles d’ouverture et de clôture. Supprimer le compte et supprimer un contenu sont deux actions distinctes. Pour retirer aussi le texte des points de contrôle conservés, gérez vos contenus avant de supprimer votre compte. La suppression explicite d’un contenu occulte le texte, ses versions, ses traductions et son attribution, sans délai de récupération. Les demandes d’effacement applicables n’exigent pas de supprimer manuellement chaque contribution. ",
+              " 6.5. Dans les limites de vos autorisations, les commandes permettent de gérer vos contenus et préférences et de retirer ou modifier les participations prises en charge, selon les règles d’ouverture et de clôture. Supprimer le compte et supprimer un contenu sont deux actions distinctes. Pour retirer aussi le texte des points de contrôle conservés, gérez vos contenus avant de supprimer votre compte. La suppression explicite d’un contenu occulte le texte, ses versions, ses traductions et son attribution. Les demandes d’effacement applicables n’exigent pas de supprimer manuellement chaque contribution. ",
             ],
           },
           {
@@ -9768,7 +9729,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Demandez la suppression au moyen des commandes du compte. Si vos responsabilités au sein d’une organisation empêchent la suppression par ces commandes, contactez-nous. Une demande de suppression acceptée déclenche le délai de récupération de 15 jours ; une demande refusée ne le déclenche pas. La section 4 explique ce qui est masqué, effacé ou conservé. ",
+              " Demandez la suppression au moyen des commandes du compte. Si vous êtes le dernier administrateur actif d’une organisation, transmettez le rôle d’administrateur ou supprimez l’organisation séparément avant de supprimer votre compte. Si nous refusons votre demande, votre compte reste actif. La section 4 explique ce qui est masqué, effacé ou conservé. ",
             ],
           },
           {
@@ -9781,7 +9742,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Dès l’acceptation :"],
                   },
-                  " Les sessions sont révoquées et les nouveaux envois d’e-mails et traitements privés liés au compte cessent ; les opérations déjà lancées peuvent s’achever. ",
+                  " La suppression du compte est irréversible. Les sessions sont révoquées, vos adhésions aux organisations prennent fin et les nouveaux envois d’e-mails et traitements privés liés au compte cessent. Les opérations déjà lancées peuvent s’achever. ",
                 ],
               },
               {
@@ -9789,9 +9750,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["Pendant les 15 jours suivants :"],
+                    children: ["Si vous vous inscrivez de nouveau :"],
                   },
-                  " La récupération exige la vérification de la titularité et une annulation explicite avant l’échéance, au moyen d’un moyen d’authentification pris en charge ou des clés d’origine de l’appareil invité. Les données réservées à la récupération sont exclues de l’accès ordinaire, des affichages historiques et des nouveaux exports ; les exports existants suivent la section 4.4. ",
+                  " Vous pouvez réutiliser immédiatement le même moyen d’authentification, s’il est accepté, sous réserve de la vérification habituelle. Vous obtenez un nouveau compte sans vos anciennes adhésions ni participations. ",
                 ],
               },
               {
@@ -9799,9 +9760,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["À l’échéance des 15 jours :"],
+                    children: ["Lors du nettoyage définitif :"],
                   },
-                  " Vous ne pouvez plus récupérer votre compte. Le nettoyage supprime les données privées du compte et de récupération, ainsi que les liens inutiles avec le compte. Les résultats enregistrés peuvent encore afficher le texte des propositions dont la conservation est permise et leurs traductions existantes, sans votre nom d’utilisateur ni lien vers votre profil. Si vous avez supprimé la proposition elle-même, son texte et ses traductions restent masqués dans les résultats enregistrés aussi. ",
+                  " Nous supprimons les données privées du compte ainsi que les liens inutiles avec le compte. Les résultats enregistrés peuvent encore afficher le texte des propositions dont la conservation est permise et leurs traductions existantes, sans votre nom d’utilisateur ni lien vers votre profil. Si vous avez supprimé la proposition elle-même, son texte et ses traductions restent masqués dans les résultats enregistrés aussi. ",
                 ],
               },
             ],
@@ -9809,19 +9770,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "La récupération rétablit les données par ailleurs autorisées masquées du seul fait de la suppression du compte, mais pas les sessions révoquées, les suppressions indépendantes, les retraits, les fusions de comptes invités ni les décisions de modération.",
+              "Les organisations, les projets et les activités subsistent après la suppression du compte, de même que leurs crédits publics et leurs logos et les contributions d’autrui. Les propositions initiales appartenant au projet subsistent sans vous être publiquement attribuées. La suppression de ces ressources nécessite une autorisation distincte.",
             ],
           },
           {
             tag: "p",
             children: [
-              "Les organisations et projets partagés et les contributions d’autrui subsistent après la suppression du compte. Les propositions initiales appartenant au projet subsistent sans vous être publiquement attribuées. Leur suppression nécessite une autorisation distincte.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Les demandes légales d’effacement n’exigent pas d’attendre l’expiration du délai de récupération du compte. La suppression du compte n’emporte pas renonciation à vos droits légaux en matière de protection des données. ",
+              " Les demandes légales d’effacement n’exigent pas d’attendre le nettoyage prévu. La suppression du compte n’emporte pas renonciation à vos droits légaux en matière de protection des données. ",
             ],
           },
           {
@@ -9998,7 +9953,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["אורחים:"],
                   },
-                  " כשמותר, ניתן להשתתף באמצעות חשבון המבוסס על מכשיר. אובדן המפתחות השמורים עלול למנוע גישה או שחזור. ",
+                  " כשמותר, ניתן להשתתף באמצעות חשבון המבוסס על מכשיר. אובדן המפתחות השמורים עלול למנוע גישה. ",
                 ],
               },
               {
@@ -10099,7 +10054,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " דיווחים, נימוקי פיקוח על תוכן וזהויות רלוונטיות זמינים לצוות או למארגנים מורשים. ",
+                  " עובדי Agora המורשים בודקים דיווחים, את חשבון המדווח, תוכן רלוונטי, תרגומים, תמונות, קישורים והחלטות פיקוח. רק בדיווחים על הצהרות ותשובות שפורסמו, כולל של מארגנים, מנחי הפעילות מקבלים סיבה והסבר, ללא פרטי חשבון המדווח או מצב הבדיקה של Agora. הימנעו מפרטים מזהים. ללא גישה כתבו אל legal@zkorum.com. בדיווחים חדשים נשמרות בדרך כלל ראיות והסברים במשך 180 ימים מסיום הבדיקה, ורשומות ביקורת מוגבלות במשך 12 חודשים מסיומה או עד תום ההגבלות, לפי המאוחר. דרישות משפטיות או חקירות מתועדות עשויות להאריך תקופות אלו. ",
                 ],
               },
             ],
@@ -10374,7 +10329,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " מזהי מפתח ציבורי, מידע על דפדפן ומכשיר ומצב מושב, לצורך אימות, שחזור ומניעת שימוש לרעה. ",
+                          " מזהי מפתח ציבורי, מידע על דפדפן ומכשיר ומצב מושב, לצורך אימות ומניעת שימוש לרעה. ",
                         ],
                       },
                       {
@@ -10715,7 +10670,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "כתובת, שיוך לחשבון ולמכשיר, קודי אימות ומצבם ורשומות מניעת שימוש לרעה, להתחברות ולשחזור.",
+                          "כתובת, שיוך לחשבון ולמכשיר, קודי אימות ומצבם ורשומות מניעת שימוש לרעה, לצורך אימות.",
                         ],
                       },
                       {
@@ -10843,7 +10798,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "רשומות מחיקה, שחזור ותיקים בעלי גישה מוגבלת",
+                              "רשומות מחיקה ורשומות מתיקים שהגישה אליהם מוגבלת",
                             ],
                           },
                         ],
@@ -10851,7 +10806,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "בקשות, בדיקות בעלות, מועדים וראיות מוגבלות על תיקים וניקוי, לשחזור, למחיקה ולמניעת השבה של נתונים שנמחקו.",
+                          "בקשות, בדיקות בעלות, מועדים וראיות מוגבלות על תיקים וניקוי, למחיקה ולמניעת השבה של נתונים שנמחקו.",
                         ],
                       },
                       {
@@ -10958,13 +10913,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. אנו שומרים נתוני חשבון כל עוד הם נחוצים למטרות סעיף 2. ביטול הסכמה מסיים עיבוד המבוסס עליה, אלא אם חל בסיס משפטי עצמאי. סעיף 6.7 מסביר על מחיקת חשבון ושחזורו. ",
+              " 4.1. אנו שומרים נתוני חשבון כל עוד הם נחוצים למטרות סעיף 2. ביטול הסכמה מסיים עיבוד המבוסס עליה, אלא אם חל בסיס משפטי עצמאי. סעיף 6.7 מסביר כיצד מוחקים חשבון. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. מחיקת חשבון שאושרה משביתה גישה ומוציאה את ההשתתפות מקלט לחישובים חיים חדשים. הצהרות אישיות מוסתרות מהתצוגות העדכניות. נקודות ביקורת ותמונות מצב שנשמרו עשויות לשמור טקסט מותר ותרגומים קיימים ללא ייחוס פומבי לחשבון; הקלט המספרי והתוצאות שנשמרו אינם משתנים. תוצאות פתוחות מתעדכנות באופן אסינכרוני. נתוני השחזור הנחוצים נשארים פרטיים במשך 15 ימים, ולאחר מכן מיועדים לניקוי סופי. ",
+              " 4.2. מחיקת חשבון שאושרה משביתה גישה ומוציאה את ההשתתפות מקלט לחישובים חיים חדשים. הצהרות אישיות מוסתרות מהתצוגות העדכניות. נקודות ביקורת ותמונות מצב שנשמרו עשויות לשמור נוסחי הצהרות שמותר להציג ותרגומים קיימים שלהן, בלי לזהות את מי שכתבו אותן; הקלט המספרי והתוצאות שנשמרו אינם משתנים. תוצאות פתוחות מתעדכנות באופן אסינכרוני. אנו יכולים להתחיל מיד במחיקה לצמיתות של נתוני החשבון הפרטיים ומשלימים אותה בתוך 15 ימים מאישור הבקשה. פרק זמן זה אינו מאפשר לבטל את המחיקה. ",
             ],
           },
           {
@@ -10976,7 +10931,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "הניקוי מתבצע ללא דיחוי בלתי מוצדק, אך אינו חייב להסתיים במועד סיום השחזור. עיכובים אינם מאריכים את השחזור או מועדים חוקיים.",
+              "הניקוי מתבצע ללא דיחוי בלתי מוצדק מרגע שניתן למחוק את הנתונים לצמיתות. עיכובים בניקוי אינם מאריכים מועדים הקבועים בדין.",
             ],
           },
           {
@@ -11000,7 +10955,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. קודי אימות ואסימוני פעולה ושחזור פוקעים ומנוקים. רשומות נחוצות למניעת שימוש לרעה ולהוצאת אמצעי אימות משימוש נשארות למטרת ההגנה שלהן.",
+              "4.5. קודי אימות ואסימוני פעולה פוקעים ומנוקים. רשומות נחוצות למניעת שימוש לרעה ולהוצאת אמצעי אימות משימוש נשארות למטרת ההגנה שלהן.",
             ],
           },
           {
@@ -11024,7 +10979,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. ההיסטוריה בתצוגה המקדימה למשתתפים נשארת במכשיר שלך. היסטוריית האורח נשמרת רק במהלך ההפעלה הנוכחית. לאחר כניסה לחשבון, הדפדפן שומר עבורו ביקורים וסימוני השתתפות. בקריאה הבאה של ההיסטוריה הוא מסיר ביקורים מלפני יותר מ־30 ימים. כאשר תכונת ההיסטוריה בשרת פעילה, אנחנו שומרים לכל זהות אורח או חשבון מחובר מזהים של עד 50 פרויקטים או פעילויות ואת מועד הביקור האחרון בכל אחד מהם. כל רשומה פגה 30 ימים לאחר אותו ביקור. פקיעתה אינה מוחקת הצבעות או תשובות.",
+              "4.9. בגלישה כאורחים ההיסטוריה נשארת בכרטיסייה הנוכחית. הכניסה לחשבון אינה מוסיפה אליו את הביקורים האלה. בזמן החיבור לחשבון אנחנו שומרים את המזהים של הפרויקטים והפעילויות שפתחת ואת מועד הביקור האחרון בכל אחד מהם, כדי להציג את ההיסטוריה במכשירים השונים שלך. כל רשומה נמחקת 30 יום לאחר הביקור האחרון באותו פרויקט או באותה פעילות. התרומות והתשובות הקיימות שלך לסקרים משמשות להצגת המקומות שבהם השתתפת. רק רשומת הביקור נמחקת, ולא התרומות או התשובות שלך. כדי להגן על פרטיותן של פעילויות שאינן מופיעות ברשימה, אנו עשויים להשתמש בביקורים האחרונים וברישומי ההשתתפות שלך כדי להימנע משיתוף קישורים עם מי שלא ניגשו לפעילויות אלה בעבר.",
             ],
           },
         ],
@@ -11115,7 +11070,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. במסגרת הרשאותיכם, הבקרות מאפשרות לנהל תוכן והעדפות ולבטל או לשנות השתתפות נתמכת, בכפוף לכללי פעילות פתוחה או סגורה. מחיקת חשבון ומחיקת תוכן הן פעולות נפרדות. להסרת הטקסט גם מנקודות ביקורת שנשמרו, נהלו את התוכן לפני מחיקת החשבון. מחיקת תוכן מפורשת מסירה טקסט, גרסאות, תרגומים וייחוס, ללא תקופת שחזור. בקשות מחיקה לפי דין אינן מחייבות מחיקה ידנית של כל תרומה. ",
+              " 6.5. במסגרת הרשאותיכם, הבקרות מאפשרות לנהל תוכן והעדפות ולבטל או לשנות השתתפות נתמכת, בכפוף לכללי פעילות פתוחה או סגורה. מחיקת חשבון ומחיקת תוכן הן פעולות נפרדות. להסרת הטקסט גם מנקודות ביקורת שנשמרו, נהלו את התוכן לפני מחיקת החשבון. מחיקת תוכן מפורשת מסירה טקסט, גרסאות, תרגומים וייחוס. בקשות מחיקה לפי דין אינן מחייבות מחיקה ידנית של כל תרומה. ",
             ],
           },
           {
@@ -11153,7 +11108,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " בקשו מחיקה באמצעות בקרות החשבון. אם אחריותכם בארגון מונעת מחיקה באמצעותן, פנו אלינו. בקשת מחיקה שאושרה מתחילה תקופת שחזור בת 15 ימים; בקשה שנדחתה אינה מתחילה אותה. סעיף 4 מסביר מה מוסתר, נמחק או נשמר. ",
+              " בקשו מחיקה באמצעות בקרות החשבון. אם אתם מנהלים פעילים בארגון ואין בו מנהל פעיל נוסף, העבירו את ניהולו לאחרים או מחקו אותו בפעולה נפרדת לפני מחיקת חשבונכם. אם נדחה את בקשתכם, חשבונכם יישאר פעיל. סעיף 4 מסביר מה מוסתר, נמחק או נשמר. ",
             ],
           },
           {
@@ -11166,7 +11121,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["עם אישור הבקשה:"],
                   },
-                  " מושבים מבוטלים, ומשלוח דואר אלקטרוני ועבודה פרטית נוספים הקשורים לחשבון נפסקים; פעולות שכבר נשלחו לביצוע עשויות להסתיים. ",
+                  " לא ניתן לבטל את מחיקת החשבון. המושבים מבוטלים, החברות בארגונים מסתיימת, ומשלוח הודעות דואר אלקטרוני ועיבוד פרטי הקשורים לחשבון נפסקים. פעולות שכבר נשלחו לביצוע עשויות להסתיים. ",
                 ],
               },
               {
@@ -11174,9 +11129,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["במהלך 15 הימים הבאים:"],
+                    children: ["אם תירשמו מחדש:"],
                   },
-                  " שחזור מחייב אימות בעלות וביטול מפורש לפני המועד האחרון, באמצעות אמצעי אימות נתמך או מפתחות מכשיר האורח המקוריים. נתונים המיועדים לשחזור בלבד אינם זמינים בגישה רגילה, בתצוגות היסטוריות או בייצואים חדשים; ייצואים קיימים כפופים לסעיף 4.4. ",
+                  " תוכלו להשתמש מיד באותו אמצעי אימות, אם הוא מתאים להרשמה, בכפוף להליך האימות הרגיל. ייפתח לכם חשבון חדש, ללא החברות הקודמת בארגונים וללא ההשתתפות הקודמת שלכם. ",
                 ],
               },
               {
@@ -11184,9 +11139,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["במועד האחרון, בתום 15 ימים:"],
+                    children: ["במהלך הניקוי הסופי:"],
                   },
-                  " לא ניתן עוד לשחזר את החשבון. בתהליך הניקוי נמחקים נתוני החשבון והשחזור הפרטיים וכן קישורים מיותרים לחשבון. בתוצאות שנשמרו עדיין עשויים להופיע נוסחי הצהרות שמותר להציג ותרגומים קיימים שלהן, ללא שם המשתמש שלכם או קישור לפרופיל שלכם. אם מחקתם את ההצהרה עצמה, הטקסט והתרגומים שלה נשארים מוסתרים גם בתוצאות שנשמרו. ",
+                  " אנו מוחקים את נתוני החשבון הפרטיים ומסירים קישורים מיותרים לחשבון. בתוצאות שנשמרו עדיין עשויים להופיע נוסחי הצהרות שמותר להציג ותרגומים קיימים שלהן, ללא שם המשתמש שלכם או קישור לפרופיל שלכם. אם מחקתם את ההצהרה עצמה, הטקסט והתרגומים שלה נשארים מוסתרים גם בתוצאות שנשמרו. ",
                 ],
               },
             ],
@@ -11194,19 +11149,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "שחזור משיב נתונים מותרים שהוסתרו רק עקב מחיקת החשבון, ולא מושבים שבוטלו, מחיקות עצמאיות, ביטולי השתתפות, מיזוגי אורח או החלטות פיקוח על תוכן.",
+              "ארגונים, מיזמים ופעילויות, הקרדיטים הפומביים והלוגואים שלהם, וכן תרומות של אחרים, נשארים לאחר מחיקת החשבון. הצהרות פתיחה שבבעלות מיזם נשארות ללא ייחוס פומבי אליכם. מחיקת פריטים אלה מחייבת הרשאה נפרדת.",
             ],
           },
           {
             tag: "p",
             children: [
-              "ארגונים ומיזמים משותפים ותרומות של אחרים נשארים לאחר מחיקת החשבון. הצהרות פתיחה שבבעלות מיזם נשארות ללא ייחוס פומבי אליכם. מחיקתם מחייבת הרשאה נפרדת.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " בקשות מחיקה מכוח הדין אינן מחייבות להמתין לסיום תקופת שחזור החשבון. מחיקת חשבון אינה ויתור על זכויותיכם להגנת נתונים לפי דין. ",
+              " אין צורך להמתין לניקוי המתוכנן כדי להגיש בקשת מחיקה מכוח הדין. מחיקת חשבון אינה ויתור על זכויותיכם להגנת נתונים לפי דין. ",
             ],
           },
           {
@@ -11381,7 +11330,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["ゲスト："],
                   },
-                  " 許可されている場合、端末ベースのアカウントで参加できます。保存された鍵を紛失すると、アクセスや復旧ができなくなる場合があります。 ",
+                  " 許可されている場合、端末ベースのアカウントで参加できます。保存された鍵を紛失すると、アクセスできなくなる場合があります。 ",
                 ],
               },
               {
@@ -11482,7 +11431,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 通報、モデレーションの理由および関係者の識別情報は、権限を持つスタッフまたは主催者が利用できます。 ",
+                  " Agoraの権限のある担当者は通報、通報者のアカウント、関連コンテンツ、翻訳、画像、リンク、モデレーションの判断を確認できます。公開された意見文や回答（主催者によるものを含む）の通報に限り、進行役にも理由と説明を共有します。通報者のアカウント情報やAgoraの審査状況は共有しません。個人を特定できる情報は書かないでください。ログインできない場合はlegal@zkorum.comにご連絡ください。新規通報の証拠と説明は通常、審査終了後180日間、限定的な監査記録は終了後12か月間または制限の終了までのいずれか遅い方まで保持します。記録された法的措置や調査のため延長する場合があります。 ",
                 ],
               },
             ],
@@ -11759,7 +11708,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " 認証、復旧、不正防止のための公開鍵識別子、ブラウザー・端末情報、セッション状態。 ",
+                          " 認証と不正防止のための公開鍵識別子、ブラウザー・端末情報、セッション状態。 ",
                         ],
                       },
                       {
@@ -12102,7 +12051,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "ログインと復旧のためのアドレス、アカウント・端末との関連付け、確認コード・状態、不正防止の記録。",
+                          "認証のためのアドレス、アカウント・端末との関連付け、確認コード・状態、不正防止の記録。",
                         ],
                       },
                       {
@@ -12230,7 +12179,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "削除、復旧およびアクセス制限付きの事案記録",
+                              "削除およびアクセス制限付きの事案記録",
                             ],
                           },
                         ],
@@ -12238,7 +12187,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "復旧、消去、消去済みデータの復元防止のための要求、所有者確認、期限、限定的な事案・消去処理の証拠。",
+                          "消去および消去済みデータの復元防止のための要求、所有者確認、期限、限定的な事案・消去処理の証拠。",
                         ],
                       },
                       {
@@ -12349,13 +12298,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. 第2節の目的に必要な間、アカウントデータを保持します。同意の撤回により、独立した法的根拠がある場合を除き、同意に基づく処理を終了します。アカウントの削除と復旧は第6.7節で説明します。 ",
+              " 4.1. 第2節の目的に必要な間、アカウントデータを保持します。同意の撤回により、独立した法的根拠がある場合を除き、同意に基づく処理を終了します。アカウントの削除は第6.7節で説明します。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. アカウント削除が受理されると、アクセスが無効になり、参加情報は新たな稼働中の計算の対象外になります。個人の意見文は現在の表示から非表示になります。保持されたチェックポイントやスナップショットには、許可される本文と既存の翻訳がアカウントの公開表示なしで残る場合があります。数値入力と保存済みの結果は変わりません。進行中の結果は非同期で更新します。必要な復旧用データは15日間非公開で保持し、その後、恒久的な消去処理の対象とします。 ",
+              " 4.2. アカウント削除が受理されると、アクセスが無効になり、参加情報は新たな稼働中の計算の対象外になります。個人の意見文は現在の表示から非表示になります。保持されたチェックポイントやスナップショットには、表示が認められる意見文の本文と既存の翻訳が、投稿者を特定できる情報を示さずに残る場合があります。数値入力と保存済みの結果は変わりません。進行中の結果は非同期で更新します。削除要求の受理直後から非公開のアカウントデータの恒久的な消去を開始でき、受理から15日以内に完了します。この15日間は、アカウントの削除を取り消せる期間ではありません。 ",
             ],
           },
           {
@@ -12367,7 +12316,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "消去処理は不当な遅滞なく進めますが、復旧期限までに完了するとは限りません。遅延しても復旧期間や法定期限は延長されません。",
+              "データが消去処理の対象となった後は、不当な遅滞なく処理を進めます。消去処理が遅れても、法定期限は延長されません。",
             ],
           },
           {
@@ -12391,7 +12340,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. 確認コードと操作・復旧用トークンは期限切れとなり、消去処理します。必要な不正防止と資格情報の使用終了の記録は、保護目的のため保持します。",
+              "4.5. 確認コードと操作用トークンは期限切れとなり、消去処理します。必要な不正防止と資格情報の使用終了の記録は、保護目的のため保持します。",
             ],
           },
           {
@@ -12415,7 +12364,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. 参加者向けプレビューの履歴はお使いの端末内にのみ保存されます。ゲストの履歴は現在のセッション中のみ保持されます。ログイン中は、ブラウザーが訪問先と参加の有無をアカウントごとに保存し、次に履歴を読み込む際に30日を過ぎた記録を除きます。サーバー側の履歴機能が有効な場合は、ゲスト識別子またはログイン中のアカウントごとに、最大50件のプロジェクトやアクティビティの識別子と、それぞれの最終訪問日時を保存します。各記録はその訪問から30日後に失効します。失効しても投票や回答は削除されません。",
+              "4.9. ゲストの閲覧履歴は現在のタブ内にのみ残り、ログインしてもアカウントには追加されません。ログイン中は、複数の端末から履歴を確認できるように、開いたプロジェクトやアクティビティの識別子と、それぞれの最終訪問日時を保存します。各履歴は、そのプロジェクトまたはアクティビティを最後に訪れてから30日後に削除されます。既存の投稿や投票、アンケート回答などをもとに参加状況を表示します。履歴が削除されても、投稿や投票、回答は削除されません。 限定公開のアクティビティのプライバシーを守るため、過去にアクセスしたことのない方にリンクを共有しないよう、最近の訪問履歴と参加記録を利用する場合があります。",
             ],
           },
         ],
@@ -12506,7 +12455,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. 権限の範囲内で、コンテンツ・設定の管理と、対応する参加情報の撤回・変更ができます。進行中・終了後のルールに従います。アカウント削除とコンテンツ削除は別の操作です。保持されたチェックポイントからも本文を削除する場合は、アカウント削除前にコンテンツを管理してください。明示的なコンテンツ削除では、本文、各版、翻訳、投稿者表示を削除し、復旧期間はありません。適用される消去請求に、すべての投稿の手動削除は必要ありません。 ",
+              " 6.5. 権限の範囲内で、コンテンツ・設定の管理と、対応する参加情報の撤回・変更ができます。進行中・終了後のルールに従います。アカウント削除とコンテンツ削除は別の操作です。保持されたチェックポイントからも本文を削除する場合は、アカウント削除前にコンテンツを管理してください。明示的なコンテンツ削除では、本文、各版、翻訳、投稿者表示を削除します。適用される消去請求に、すべての投稿の手動削除は必要ありません。 ",
             ],
           },
           {
@@ -12544,7 +12493,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " アカウント操作機能から削除を要求してください。組織に対する責務により削除できない場合は当社にご連絡ください。受理された削除要求で15日間の復旧期間が始まり、拒否された要求では始まりません。非表示、消去、保持の対象は第4節で説明します。 ",
+              " アカウント操作機能から削除を要求してください。組織で現在有効な管理者がご自身だけの場合は、アカウントを削除する前に、別の方に管理権限を引き継ぐか、別途その組織を削除してください。当社が削除要求を拒否した場合、アカウントは引き続き有効です。非表示、消去、保持の対象は第4節で説明します。 ",
             ],
           },
           {
@@ -12557,7 +12506,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["受理時："],
                   },
-                  " セッションを失効させ、その後のアカウント関連メール・非公開処理を停止します。既に送出された処理は完了する場合があります。 ",
+                  " アカウントの削除は取り消せません。セッションは失効し、組織への所属は終了します。以後、アカウントに関連するメールの送信や非公開の処理は停止します。すでに実行に回された処理は完了する場合があります。 ",
                 ],
               },
               {
@@ -12565,9 +12514,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["その後の15日間："],
+                    children: ["再登録する場合："],
                   },
-                  " 復旧には、対応する資格情報または元のゲスト端末鍵を用い、期限前に所有者を確認して明示的に取り消す必要があります。復旧専用データは、通常のアクセス、過去の表示、新しいエクスポートから除外します。既存エクスポートは第4.4節に従います。 ",
+                  " 通常の確認手続を経れば、利用要件を満たす同じ資格情報ですぐに再登録できます。作成されるのは新しいアカウントであり、以前の組織への所属や参加情報は引き継がれません。 ",
                 ],
               },
               {
@@ -12575,9 +12524,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["15日間の期限到来時："],
+                    children: ["恒久的な消去処理時："],
                   },
-                  " アカウントは復旧できなくなります。消去処理では、非公開のアカウント情報と復旧用データ、不要なアカウントとの関連付けを削除します。保存済みの結果には、表示が認められる意見文とその既存の翻訳が残る場合がありますが、ユーザー名やプロフィールへのリンクは表示されません。意見文自体を削除した場合は、保存済みの結果でも本文と翻訳は非表示のままです。 ",
+                  " 非公開のアカウントデータと、不要になったアカウントとの関連付けを削除します。保存済みの結果には、表示が認められる意見文とその既存の翻訳が残る場合がありますが、ユーザー名やプロフィールへのリンクは表示されません。意見文自体を削除した場合は、保存済みの結果でも本文と翻訳は非表示のままです。 ",
                 ],
               },
             ],
@@ -12585,19 +12534,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "復旧は、アカウント削除だけを理由に非表示になった、本来許可されるデータを戻します。失効したセッション、個別の削除、撤回、ゲストの統合、モデレーションの判断は元に戻しません。",
+              "組織、プロジェクト、アクティビティとそれらの公開クレジットやロゴ、および他の利用者の投稿は、アカウント削除後も残ります。プロジェクトが所有する初期意見文も残りますが、削除したアカウントの利用者は投稿者として表示されません。これらを削除するには、別途権限が必要です。",
             ],
           },
           {
             tag: "p",
             children: [
-              "共有の組織・プロジェクトや他者の投稿は、アカウント削除後も存続します。プロジェクト所有の初期意見文は利用者の公開の投稿者表示なしで残ります。それらの削除には別途の権限が必要です。",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " 法律上の消去要求に、アカウントの復旧期間の満了を待つ必要はありません。アカウント削除は、法律上のデータ保護の権利の放棄を意味しません。 ",
+              " 法律上の消去要求を行うために、予定されている消去処理を待つ必要はありません。アカウント削除は、法律上のデータ保護の権利の放棄を意味しません。 ",
             ],
           },
           {
@@ -12770,7 +12713,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Коноктор:"],
                   },
-                  " Уруксат берилген жерде түзмөккө негизделген аккаунт аркылуу катышыңыз. Анын сакталган ачкычтарын жоготуу кирүүгө же калыбына келтирүүгө тоскоол болушу мүмкүн. ",
+                  " Уруксат берилген жерде түзмөккө негизделген аккаунт аркылуу катышыңыз. Анын сакталган ачкычтарын жоготуу кирүүгө тоскоол болушу мүмкүн. ",
                 ],
               },
               {
@@ -12873,7 +12816,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Даттануулар, модерациянын себептери жана тиешелүү адамдардын кимдиги уруксат берилген кызматкерлерге же уюштуруучуларга жеткиликтүү. ",
+                  " Agora уюмунун ыйгарым укуктуу кызматкерлери даттанууларды, даттануучунун аккаунтун, тиешелүү мазмунду, котормолорду, сүрөттөрдү, шилтемелерди жана модерация чечимдерин текшерет. Жарыяланган билдирүүлөр жана жооптор, анын ичинде уюштуруучулардыкы боюнча гана алып баруучуларга себеп жана түшүндүрмө берилет, даттануучунун аккаунту же Agora текшерүүсүнүн абалы берилбейт. Өзүңүздү таанытпаңыз. Кире албасаңыз legal@zkorum.com дарегине жазыңыз. Жаңы даттануулардын далилдери жана түшүндүрмөлөрү адатта текшерүү бүткөндөн кийин 180 күн, чектелген аудит жазуулары 12 ай же чектөө бүткөнгө чейин, кайсынысы кеч болсо, сакталат. Документтелген укуктук же тергөө талаптары мөөнөттү узартышы мүмкүн. ",
                 ],
               },
             ],
@@ -13152,7 +13095,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " Аутентификация, калыбына келтирүү жана кыянат пайдалануунун алдын алуу үчүн ачык ачкычтын идентификаторлору, браузер/түзмөк маалыматы жана сеанс абалы. ",
+                          " Аутентификация жана кыянат пайдалануунун алдын алуу үчүн ачык ачкычтын идентификаторлору, браузер/түзмөк маалыматы жана сеанс абалы. ",
                         ],
                       },
                       {
@@ -13509,7 +13452,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Кирүү жана калыбына келтирүү үчүн дарек, аккаунт/түзмөк байланышы, текшерүү коддору/абалы жана кыянат пайдаланууга каршы жазуулар.",
+                          "Аутентификация үчүн дарек, аккаунттун түзмөк менен байланышы, текшерүү коддору, текшерүүнүн абалы жана кыянат пайдаланууга каршы жазуулар.",
                         ],
                       },
                       {
@@ -13641,7 +13584,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "Өчүрүү, калыбына келтирүү жана чектелген иштердин жазуулары",
+                              "Өчүрүү жана жеткиликтүүлүгү чектелген иштер боюнча жазуулар",
                             ],
                           },
                         ],
@@ -13649,7 +13592,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Калыбына келтирүү, өчүрүү жана өчүрүлгөн маалыматтын кайра калыбына келишин алдын алуу үчүн өтүнүчтөр, ээликти текшерүүлөр, акыркы мөөнөттөр жана иш/тазалоо боюнча чектелген далилдер.",
+                          "Өчүрүү жана өчүрүлгөн маалыматтын кайра калыбына келтирилишине жол бербөө үчүн өтүнүчтөр, ээликти текшерүүлөр, акыркы мөөнөттөр жана иштер менен тазалоо боюнча чектелген далилдер.",
                         ],
                       },
                       {
@@ -13762,13 +13705,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. Аккаунт маалыматын 2-бөлүмдөгү максаттар үчүн керек болгончо сактайбыз. Өз алдынча укуктук негиз болбосо, макулдукту кайтарып алуу макулдукка негизделген иштетүүнү токтотот. Аккаунтту өчүрүү жана калыбына келтирүү 6.7-бөлүмдө түшүндүрүлөт. ",
+              " 4.1. Аккаунт маалыматын 2-бөлүмдөгү максаттар үчүн керек болгончо сактайбыз. Өз алдынча укуктук негиз болбосо, макулдукту кайтарып алуу макулдукка негизделген иштетүүнү токтотот. Аккаунтту өчүрүү 6.7-бөлүмдө түшүндүрүлөт. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. Кабыл алынган аккаунтту өчүрүү кирүүнү токтотуп, катышууну жаңы учурдагы эсептөөлөргө жараксыз кылат. Жеке билдирүүлөр учурдагы көрүнүштөрдөн жашырылат. Сакталган көзөмөлдүк кесиндилерде жана көз ирмемдик көчүрмөлөрдө уруксат берилген текст жана бар котормолор аккаунтка ачык шилтемесиз калышы мүмкүн; сандык киргизүүлөр жана сакталган жыйынтыктар өзгөрбөйт. Ачык жыйынтыктар асинхрондуу жаңыртылат. Зарыл калыбына келтирүү маалыматтары 15 күн купуя сакталып, андан кийин биротоло тазалоого жарамдуу болот. ",
+              " 4.2. Аккаунтту өчүрүү өтүнүчү кабыл алынганда аккаунтка кирүү токтотулуп, катышуу учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбей калат. Жеке билдирүүлөр учурдагы көрүнүштөрдөн жашырылат. Сакталган көзөмөлдүк кесиндилерде жана көз ирмемдик көчүрмөлөрдө билдирүүлөрдүн көрсөтүүгө уруксат берилген тексти жана мурдагы котормолору автору көрсөтүлбөстөн калышы мүмкүн; сандык киргизүүлөр жана сакталган жыйынтыктар өзгөрбөйт. Ачык жыйынтыктар асинхрондуу жаңыртылат. Өтүнүч кабыл алынары менен аккаунттун купуя маалыматтарын биротоло өчүрө баштай алабыз жана өчүрүүнү өтүнүч кабыл алынгандан тартып 15 күндүн ичинде аяктайбыз. Бул мөөнөт өчүрүүнү жокко чыгаруу үчүн берилбейт. ",
             ],
           },
           {
@@ -13780,7 +13723,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Тазалоо негизсиз кечиктирбестен жүргүзүлөт, бирок калыбына келтирүүнүн акыркы мөөнөтүндө аякташы шарт эмес. Кечигүү калыбына келтирүү же мыйзамдык мөөнөттөрдү узартпайт.",
+              "Тазалоого жол берилгенден тартып маалыматтар негизсиз кечиктирилбестен тазаланат. Тазалоонун кечигиши мыйзамда белгиленген мөөнөттөрдү узартпайт.",
             ],
           },
           {
@@ -13804,7 +13747,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. Текшерүү коддорунун жана аракет/калыбына келтирүү токендеринин мөөнөтү бүтүп, алар тазаланат. Кыянат пайдаланууга каршы жана ырастоочу маалыматтарды колдонуудан чыгаруу боюнча зарыл жазуулар коргоо максаты үчүн сакталат.",
+              "4.5. Текшерүү коддорунун жана аракет токендеринин мөөнөтү бүтүп, алар тазаланат. Кыянат пайдаланууга каршы жана ырастоочу маалыматтарды колдонуудан чыгаруу боюнча зарыл жазуулар коргоо максаты үчүн сакталат.",
             ],
           },
           {
@@ -13828,7 +13771,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. Катышуучу үчүн алдын ала көрүү режиминин таржымалы түзмөгүңүздө калат. Коноктун таржымалы учурдагы сеанс аяктаганга чейин гана сакталат. Аккаунтка киргенде браузер кайсы барактарга киргениңизди жана кайсы жерде катышканыңызды ошол аккаунт үчүн сактайт. Таржымалды кийинки жолу окуганда 30 күндөн ашкан жазууларды алып салат. Серверде таржымал сактоо иштетилгенде, ар бир коноктун идентификатору же кирген аккаунт үчүн эң көп 50 долбоордун же иш-аракеттин идентификаторун жана ар бирине акыркы жолу кирген убакытты сактайбыз. Ар бир жазуунун мөөнөтү ошол акыркы кирүүдөн 30 күн өткөндө бүтөт. Бул добуштарды же жоопторду өчүрбөйт.",
+              "4.9. Конок катары караганыңызда таржымал ушул өтмөктө гана калат. Аккаунтка киргенде ал кирүүлөр аккаунтуңузга кошулбайт. Аккаунтка киргенде таржымалыңызды ар башка түзмөктөн көрө алышыңыз үчүн ачкан долбоорлор менен иш-аракеттердин идентификаторлорун жана ар бирине акыркы жолу кирген убактыңызды сактайбыз. Ар бир жазуу тиешелүү долбоорго же иш-аракетке акыркы жолу киргенден 30 күндөн кийин өчөт. Кайда катышканыңызды көрсөтүү үчүн буга чейинки салымдарыңызды жана сурамжылоого берген жоопторуңузду колдонобуз. Мөөнөтү бүткөндө кирүү жазуусу гана өчөт, салымдарыңыз жана жоопторуңуз сакталат. Тизмеде жок иш-аракеттердин купуялыгын сактоо үчүн алардын шилтемелерин мурда кирбеген адамдарга бербөө максатында акыркы кирүүлөрүңүз жана катышууңуз тууралуу маалыматты колдонушубуз мүмкүн.",
             ],
           },
         ],
@@ -13923,7 +13866,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. Уруксаттарыңыздын чегинде башкаруу каражаттары мазмунду/каалоолорду башкарууга жана ачык/жабык эрежелерге ылайык колдоого алынган катышууну кайтарып алууга же өзгөртүүгө мүмкүндүк берет. Аккаунтту өчүрүү жана мазмунду өчүрүү — өзүнчө аракеттер. Текстти сакталган көзөмөлдүк кесиндилерден да алып салуу үчүн аккаунтту өчүрүүдөн мурун мазмунду башкарыңыз. Мазмунду ачык өчүрүү текстти, версияларды, котормолорду жана авторлук маалыматты калыбына келтирүү мөөнөтүсүз алып салат. Колдонулуучу өчүрүү өтүнүчтөрү ар бир салымды кол менен өчүрүүнү талап кылбайт. ",
+              " 6.5. Уруксаттарыңыздын чегинде башкаруу каражаттары мазмунду/каалоолорду башкарууга жана ачык/жабык эрежелерге ылайык колдоого алынган катышууну кайтарып алууга же өзгөртүүгө мүмкүндүк берет. Аккаунтту өчүрүү жана мазмунду өчүрүү — өзүнчө аракеттер. Текстти сакталган көзөмөлдүк кесиндилерден да алып салуу үчүн аккаунтту өчүрүүдөн мурун мазмунду башкарыңыз. Мазмунду атайын өчүргөндө анын тексти, версиялары, котормолору жана авторлук маалыматы алып салынат. Колдонулуучу өчүрүү өтүнүчтөрү ар бир салымды кол менен өчүрүүнү талап кылбайт. ",
             ],
           },
           {
@@ -13961,7 +13904,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Аккаунттун башкаруу каражаттары аркылуу өчүрүүнү сураңыз. Уюмдагы милдеттериңиз бул каражаттар аркылуу аккаунтту өчүрүүгө жол бербесе, бизге кайрылыңыз. Кабыл алынган өчүрүү өтүнүчү 15 күндүк калыбына келтирүү мөөнөтүн баштайт; четке кагылган өтүнүч баштабайт. Эмне жашырылып, өчүрүлүп же сакталары 4-бөлүмдө түшүндүрүлөт. ",
+              " Аккаунттун башкаруу каражаттары аркылуу аны өчүрүүгө өтүнүч бериңиз. Эгер уюмдун акыркы активдүү администратору болсоңуз, аккаунтуңузду өчүрөрдөн мурун башкаруу укугун башка адамга өткөрүңүз же уюмду өзүнчө өчүрүңүз. Өтүнүчүңүздү четке каксак, аккаунтуңуз активдүү бойдон калат. Эмне жашырылып, өчүрүлүп же сакталары 4-бөлүмдө түшүндүрүлөт. ",
             ],
           },
           {
@@ -13974,7 +13917,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Кабыл алынганда:"],
                   },
-                  " Сеанстар жокко чыгарылып, аккаунтка байланыштуу кийинки электрондук почта/купуя иштер токтойт; буга чейин жөнөтүлгөн аракеттер аякташы мүмкүн. ",
+                  " Аккаунтту өчүрүүнү артка кайтаруу мүмкүн эмес. Сеанстар жокко чыгарылат, уюмдарга мүчөлүгүңүз токтотулат, аккаунтка байланыштуу электрондук каттарды жөнөтүү жана купуя иштерди аткаруу токтойт. Аткарууга буга чейин жөнөтүлгөн иштер аякташы мүмкүн. ",
                 ],
               },
               {
@@ -13982,16 +13925,16 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["Кийинки 15 күндө:"],
+                    children: ["Кайра катталсаңыз:"],
                   },
-                  " Калыбына келтирүү үчүн колдоого алынган ырастоочу маалымат же коноктун баштапкы түзмөк ачкычтары менен ээлик текшерилип, акыркы мөөнөткө чейин өчүрүү ачык түрдө жокко чыгарылышы керек. Калыбына келтирүүгө гана керектүү маалымат кадимки кирүүдөн, тарыхый көрүнүштөрдөн жана жаңы экспорттордон чыгарылат; учурдагы экспортторго 4.4-бөлүм колдонулат. ",
+                  " Кадимки текшерүүдөн өтүп, каттоого жарактуу ошол эле ырастоочу маалымат менен дароо кайра каттала аласыз. Мурунку мүчөлүгүңүз жана катышууңуз жаңы аккаунтка өтпөйт. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  { tag: "strong", children: ["15 күндүк акыркы мөөнөттө:"] },
-                  " Аккаунтуңузду мындан ары калыбына келтире албайсыз. Тазалоодо аккаунттун жана аны калыбына келтирүүнүн купуя маалыматтары, ошондой эле аккаунт менен керексиз байланыштар өчүрүлөт. Сакталган жыйынтыктарда көрсөтүүгө уруксат берилген билдирүүлөрдүн тексти жана алардын мурдагы котормолору калышы мүмкүн. Колдонуучу атыңыз жана профилиңизге шилтеме көрсөтүлбөйт. Эгер билдирүүнүн өзүн өчүргөн болсоңуз, анын тексти менен котормолору сакталган жыйынтыктарда да көрүнбөйт. ",
+                  { tag: "strong", children: ["Биротоло тазалоодо:"] },
+                  " Аккаунттун купуя маалыматтарын жана аккаунт менен керексиз байланыштарды өчүрөбүз. Сакталган жыйынтыктарда көрсөтүүгө уруксат берилген билдирүүлөрдүн тексти жана алардын мурдагы котормолору калышы мүмкүн. Колдонуучу атыңыз жана профилиңизге шилтеме көрсөтүлбөйт. Эгер билдирүүнүн өзүн өчүргөн болсоңуз, анын тексти менен котормолору сакталган жыйынтыктарда да көрүнбөйт. ",
                 ],
               },
             ],
@@ -13999,19 +13942,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Калыбына келтирүү аккаунт өчүрүлгөндүктөн гана жашырылган, башка жагынан уруксат берилген маалыматты калыбына келтирет; жокко чыгарылган сеанстарды, өзүнчө өчүрүүлөрдү, катышууну кайтарып алууларды, конок бириктирүүлөрүн же модерациянын чечимдерин калыбына келтирбейт.",
+              "Аккаунт өчүрүлгөндө уюмдар, долбоорлор, иш-чаралар, аларда жалпыга көрсөтүлгөн уюмдар менен логотиптер жана башка адамдардын салымдары сакталат. Долбоорго таандык баштапкы билдирүүлөр сакталат, бирок сиз алардын автору катары жалпыга көрсөтүлбөйсүз. Бул ресурстарды өчүрүү үчүн өзүнчө уруксат талап кылынат.",
             ],
           },
           {
             tag: "p",
             children: [
-              "Жалпы уюмдар/долбоорлор жана башкалардын салымдары аккаунт өчүрүлгөндө сакталат. Долбоорго таандык баштапкы билдирүүлөр сиздин жалпыга ачык авторлук маалыматыңызсыз сакталат. Аларды өчүрүү өзүнчө уруксатты талап кылат.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Мыйзамдагы өчүрүү өтүнүчтөрү аккаунтту калыбына келтирүү мөөнөтүнүн бүтүшүн күтүүнү талап кылбайт. Аккаунтту өчүрүү мыйзамдагы маалыматтарды коргоо укуктарыңыздан баш тартуу эмес. ",
+              " Мыйзамда каралган өчүрүү өтүнүчүн берүү үчүн пландалган тазалоону күтүүнүн кереги жок. Аккаунтту өчүрүү мыйзамдагы маалыматтарды коргоо укуктарыңыздан баш тартуу эмес. ",
             ],
           },
           {
@@ -14186,7 +14123,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Гости:"],
                   },
-                  " Если разрешено, участвуйте через учётную запись, привязанную к устройству. Потеря сохранённых ключей может сделать доступ или восстановление невозможными. ",
+                  " Если разрешено, участвуйте через учётную запись, привязанную к устройству. Потеря сохранённых ключей может лишить вас доступа. ",
                 ],
               },
               {
@@ -14287,7 +14224,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " Жалобы, основания модерации и соответствующие сведения о личности доступны уполномоченным сотрудникам или организаторам. ",
+                  " Уполномоченные сотрудники Agora проверяют жалобы, аккаунты заявителей, соответствующие материалы, переводы, изображения, ссылки и решения модераторов. Только при жалобах на опубликованные утверждения и ответы, включая материалы организаторов, ведущим передаются причина и пояснение, но не данные аккаунта заявителя или статус проверки Agora. Не указывайте личные данные. Если вход невозможен, пишите на legal@zkorum.com. Для новых жалоб мы обычно храним доказательства и пояснения 180 дней после завершения проверки, а ограниченные записи аудита — 12 месяцев после завершения или до окончания ограничений, если это позже. Документированные юридические требования или расследования могут продлить эти сроки. ",
                 ],
               },
             ],
@@ -14566,7 +14503,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " Идентификаторы открытых ключей, сведения о браузере и устройстве и состояние сеанса для аутентификации, восстановления и предотвращения злоупотреблений. ",
+                          " Идентификаторы открытых ключей, сведения о браузере и устройстве и состояние сеанса для аутентификации и предотвращения злоупотреблений. ",
                         ],
                       },
                       {
@@ -14919,7 +14856,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Адрес, связь с учётной записью и устройством, коды и статус проверки и записи противодействия злоупотреблениям для входа и восстановления.",
+                          "Адрес, связь с учётной записью и устройством, коды и статус проверки и записи противодействия злоупотреблениям для аутентификации.",
                         ],
                       },
                       {
@@ -15051,7 +14988,7 @@ export const privacyPolicyContent = {
                           {
                             tag: "strong",
                             children: [
-                              "Записи об удалении, восстановлении и делах с ограниченным доступом",
+                              "Записи об удалении и делах с ограниченным доступом",
                             ],
                           },
                         ],
@@ -15059,7 +14996,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "Запросы, проверки владения, сроки и ограниченные подтверждения по делам и очистке для восстановления, удаления и предотвращения возврата удалённых данных.",
+                          "Запросы, проверки владения, сроки и ограниченные подтверждения по делам и очистке для удаления данных и предотвращения их восстановления.",
                         ],
                       },
                       {
@@ -15172,13 +15109,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. Мы храним данные учётной записи, пока они нужны для целей раздела 2. Отзыв согласия прекращает обработку на его основании, если нет самостоятельного правового основания. Удаление и восстановление учётной записи описаны в разделе 6.7. ",
+              " 4.1. Мы храним данные учётной записи, пока они нужны для целей раздела 2. Отзыв согласия прекращает обработку на его основании, если нет самостоятельного правового основания. Удаление учётной записи описано в разделе 6.7. ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. Принятый запрос на удаление учётной записи отключает доступ и исключает участие из новых текущих расчётов. Личные утверждения скрываются из текущих представлений. Сохранённые контрольные точки и снимки могут сохранять допустимый текст и существующие переводы без публичной привязки к учётной записи; числовые входные данные и сохранённые результаты не меняются. Открытые результаты обновляются асинхронно. Необходимые данные восстановления хранятся непублично 15 дней, после чего подлежат окончательной очистке. ",
+              " 4.2. Принятый запрос на удаление учётной записи отключает доступ и исключает участие из новых текущих расчётов. Личные утверждения скрываются из текущих представлений. Сохранённые контрольные точки и снимки могут содержать тексты утверждений, которые разрешено показывать, и их существующие переводы без указания автора; числовые входные данные и сохранённые результаты не меняются. Открытые результаты обновляются асинхронно. Мы можем начать окончательное удаление непубличных данных учётной записи сразу и завершаем его в течение 15 дней с момента принятия запроса. Отменить удаление в этот период нельзя. ",
             ],
           },
           {
@@ -15190,7 +15127,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Очистка проводится без неоправданной задержки, но не обязательно завершается к окончанию срока восстановления. Задержки не продлевают восстановление или законные сроки.",
+              "Когда данные подлежат окончательной очистке, мы проводим её без неоправданной задержки. Задержки при очистке не продлевают установленные законом сроки.",
             ],
           },
           {
@@ -15214,7 +15151,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. Коды подтверждения и токены действий и восстановления имеют срок действия и очищаются. Необходимые записи противодействия злоупотреблениям и вывода учётных данных из обращения сохраняются для защитной цели.",
+              "4.5. Коды подтверждения и токены действий имеют срок действия и очищаются. Необходимые записи противодействия злоупотреблениям и вывода учётных данных из обращения сохраняются для защитной цели.",
             ],
           },
           {
@@ -15238,7 +15175,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. В режиме предварительного просмотра для участников история остаётся на вашем устройстве. Гостевая история хранится только до конца текущего сеанса. После входа браузер сохраняет для вашей учётной записи сведения о посещениях и отметки об участии. Когда он в следующий раз читает историю, записи старше 30 дней удаляются. Там, где включена серверная история, мы храним для каждого гостевого идентификатора или учётной записи пользователя, вошедшего в систему, идентификаторы до 50 проектов или обсуждений и время последнего посещения каждого из них. Каждая запись истекает через 30 дней после этого посещения. Голоса и ответы при этом не удаляются.",
+              "4.9. Для гостей история остаётся в текущей вкладке. При входе в аккаунт эти посещения в него не переносятся. Когда вы вошли в аккаунт, мы сохраняем идентификаторы открытых вами проектов и активностей и время последнего посещения каждого из них, чтобы история была доступна на разных устройствах. Каждая запись удаляется через 30 дней после последнего посещения соответствующего проекта или активности. Чтобы показать, где вы участвовали, мы используем ваши существующие материалы, голоса и ответы на опросы. Удаляется только запись о посещении, а не ваши материалы, голоса или ответы. Чтобы защитить конфиденциальность активностей, не включённых в список, мы можем использовать сведения о ваших недавних посещениях и участии, чтобы не передавать ссылки тем, кто раньше не открывал эти активности.",
             ],
           },
         ],
@@ -15335,7 +15272,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. В пределах ваших полномочий средства управления позволяют менять контент и настройки, отзывать или изменять поддерживаемые виды участия с учётом правил открытых и закрытых активностей. Удаление учётной записи и удаление контента — отдельные действия. Чтобы удалить текст также из сохранённых контрольных точек, управляйте контентом до удаления учётной записи. Явное удаление контента скрывает текст, версии, переводы и авторство без срока восстановления. Применимые запросы на удаление данных не требуют вручную удалять каждый вклад. ",
+              " 6.5. В пределах ваших полномочий средства управления позволяют менять контент и настройки, отзывать или изменять поддерживаемые виды участия с учётом правил открытых и закрытых активностей. Удаление учётной записи и удаление контента — отдельные действия. Чтобы удалить текст также из сохранённых контрольных точек, управляйте контентом до удаления учётной записи. Явное удаление контента скрывает текст, версии, переводы и авторство. Применимые запросы на удаление данных не требуют вручную удалять каждый вклад. ",
             ],
           },
           {
@@ -15373,7 +15310,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Запросите удаление через средства управления учётной записью. Если обязанности в организации мешают удалению через эти средства, свяжитесь с нами. Принятый запрос запускает 15-дневный срок восстановления; отклонённый — нет. Что скрывается, удаляется или сохраняется, описано в разделе 4. ",
+              " Запросите удаление через средства управления учётной записью. Если вы последний действующий администратор организации, передайте полномочия администратора или отдельно удалите организацию, прежде чем удалять свою учётную запись. Если мы отклоним запрос, ваша учётная запись останется действующей. Что скрывается, удаляется или сохраняется, описано в разделе 4. ",
             ],
           },
           {
@@ -15386,7 +15323,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["При принятии запроса:"],
                   },
-                  " Сеансы отзываются, дальнейшая связанная с учётной записью отправка писем и непубличная обработка прекращаются; уже отправленные операции могут завершиться. ",
+                  " Удаление учётной записи нельзя отменить. Мы отзываем сеансы, прекращаем ваше членство в организациях, перестаём отправлять связанные с учётной записью письма и прекращаем непубличную обработку по этой записи. Уже запущенные операции могут завершиться. ",
                 ],
               },
               {
@@ -15394,19 +15331,16 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["В течение следующих 15 дней:"],
+                    children: ["При повторной регистрации:"],
                   },
-                  " Для восстановления нужны подтверждение владения и явная отмена удаления до предельного срока с помощью поддерживаемых учётных данных или исходных ключей гостевого устройства. Данные только для восстановления исключены из обычного доступа, исторических представлений и нового экспорта; существующий экспорт регулируется разделом 4.4. ",
+                  " Вы можете сразу зарегистрироваться с теми же учётными данными, если они подходят для регистрации и пройдут обычную проверку. Вы получите новую учётную запись. Ваше прежнее членство в организациях не восстановится, а ваше прежнее участие не будет связано с новой учётной записью. ",
                 ],
               },
               {
                 tag: "li",
                 children: [
-                  {
-                    tag: "strong",
-                    children: ["По истечении 15-дневного срока:"],
-                  },
-                  " Восстановить учётную запись больше нельзя. При очистке удаляются непубличные данные учётной записи и восстановления, а также ненужные связи с учётной записью. В сохранённых результатах по-прежнему могут отображаться тексты высказываний, которые разрешено показывать, и их существующие переводы, но без вашего имени пользователя и ссылки на профиль. Если вы удалили само высказывание, его текст и переводы остаются скрытыми и в сохранённых результатах. ",
+                  { tag: "strong", children: ["При окончательной очистке:"] },
+                  " Мы удаляем непубличные данные учётной записи и ненужные связи с ней. В сохранённых результатах по-прежнему могут отображаться тексты высказываний, которые разрешено показывать, и их существующие переводы, но без вашего имени пользователя и ссылки на профиль. Если вы удалили само высказывание, его текст и переводы остаются скрытыми и в сохранённых результатах. ",
                 ],
               },
             ],
@@ -15414,19 +15348,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Восстановление возвращает допустимые данные, скрытые исключительно из-за удаления учётной записи, но не отозванные сеансы, независимые удаления, отозванное участие, гостевые объединения или решения модерации.",
+              "При удалении учётной записи сохраняются организации, проекты, активности, указанные в них публичные сведения о причастных организациях и их логотипы, а также вклад других людей. Принадлежащие проекту исходные утверждения сохраняются без публичного указания вашего авторства. Для удаления этих ресурсов нужны отдельные полномочия.",
             ],
           },
           {
             tag: "p",
             children: [
-              "Совместные организации и проекты и вклад других людей сохраняются после удаления учётной записи. Принадлежащие проекту исходные утверждения сохраняются без публичного указания вашего авторства. Для их удаления нужны отдельные полномочия.",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " Предусмотренные законом запросы на удаление не требуют ожидания окончания срока восстановления. Удаление учётной записи не означает отказа от законных прав на защиту данных. ",
+              " Чтобы подать предусмотренный законом запрос на удаление данных, не нужно ждать плановой очистки. Удаление учётной записи не означает отказа от законных прав на защиту данных. ",
             ],
           },
           {
@@ -15597,7 +15525,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["访客："],
                   },
-                  " 在允许的情况下，通过基于设备的账户参与。丢失其存储的密钥可能导致无法访问或恢复。 ",
+                  " 在允许的情况下，通过基于设备的账户参与。丢失其存储的密钥可能导致无法访问账户。 ",
                 ],
               },
               {
@@ -15696,7 +15624,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 举报、审核理由及相关身份信息向经授权的工作人员或组织者提供。 ",
+                  " Agora 授权人员可审查举报、举报人账户、相关内容、翻译、图片、链接及审核决定。仅当举报涉及已发布的陈述或回复（包括组织者发布的内容）时，活动引导员才会收到原因和说明，不会收到举报人账户详情或 Agora 的审查状态。请勿透露身份。无法登录时请联系 legal@zkorum.com。对于新举报，证据和说明通常在审查结束后保存180天，有限的审计记录保存至审查结束后12个月或限制到期，以较晚者为准。有记录的法律或调查保全要求可延长这些期限。 ",
                 ],
               },
             ],
@@ -15971,7 +15899,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " 公钥标识符、浏览器/设备信息和会话状态，用于身份验证、恢复和防止滥用。 ",
+                          " 公钥标识符、浏览器/设备信息和会话状态，用于身份验证和防止滥用。 ",
                         ],
                       },
                       {
@@ -16304,7 +16232,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "地址、账户/设备关联、验证码/状态及反滥用记录，用于登录和恢复。",
+                          "地址、账户/设备关联、验证码/状态及反滥用记录，用于身份验证。",
                         ],
                       },
                       {
@@ -16425,14 +16353,14 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: ["删除、恢复和受限个案记录"],
+                            children: ["删除和受限个案记录"],
                           },
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          "请求、所有权核验、截止时间及有限的个案/清理证据，用于恢复、删除和防止已删除数据被还原。",
+                          "请求、所有权核验、截止时间及有限的个案/清理证据，用于删除数据和防止已删除数据被还原。",
                         ],
                       },
                       {
@@ -16537,13 +16465,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. 我们在实现第2节所述目的所需的期间内保留账户数据。撤回同意会终止基于同意的处理，但存在独立法律依据的情形除外。账户删除和恢复详见第6.7节。 ",
+              " 4.1. 我们在实现第2节所述目的所需的期间内保留账户数据。撤回同意会终止基于同意的处理，但存在独立法律依据的情形除外。账户删除详见第6.7节。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. 账户删除请求获接受后，访问被禁用，相关参与记录不再纳入新的实时计算。个人陈述会从当前视图中隐藏。保留的检查点和快照可以继续保留允许保留的文本及现有译文，但不公开关联账户；数值输入和已保存结果保持不变。开放活动的结果异步更新。必要的恢复数据以私密方式保留15天，此后可进入永久清理。 ",
+              " 4.2. 账户删除请求获接受后，访问被禁用，相关参与记录不再纳入新的实时计算。个人陈述会从当前视图中隐藏。保留的检查点和快照可以继续保留允许保留的陈述文本及现有译文，但不会标明作者身份；数值输入和已保存结果保持不变。开放活动的结果异步更新。删除请求获接受后，我们可立即开始永久清除账户的私密数据，并在请求获接受之日起15天内完成清除。这15天并非可撤销删除的期限。 ",
             ],
           },
           {
@@ -16555,7 +16483,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "清理不得无故拖延，但不一定在恢复截止时间前完成。延迟不会延长恢复期或法定期限。",
+              "数据一旦符合清理条件，清理不得无故拖延。清理延迟不会延长法定期限。",
             ],
           },
           {
@@ -16579,7 +16507,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. 验证码和操作/恢复令牌到期后会被清理。必要的反滥用和凭据停用记录会为其保护目的保留。",
+              "4.5. 验证码和操作令牌到期后会被清理。必要的反滥用和凭据停用记录会为其保护目的保留。",
             ],
           },
           {
@@ -16603,7 +16531,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. 参与者预览的历史记录仅保存在你的设备上。访客历史记录仅在当前会话期间保留。登录时，浏览器会为你的账号保存访问记录和参与标记，并在下次读取历史记录时清除超过30天的访问记录。启用服务器端历史记录时，我们会为每个访客身份或已登录账号保存最多50个项目或活动的标识符，以及上次访问各项的时间。每条记录在该次访问的30天后过期。过期不会删除投票或回答。",
+              "4.9. 访客的历史记录仅保留在当前标签页中，登录时不会将这些访问记录添加到账号。登录后，我们会保存您打开的项目和活动的标识符及各自的最后访问时间，方便您在不同设备上查看历史记录。每条记录在您最后一次访问相应项目或活动的 30 天后过期。我们根据您已有的贡献和问卷回答显示您参与过哪些项目和活动。过期时仅删除访问记录，不会删除您的贡献或回答。 为了保护未列出活动的隐私，我们可能会使用您最近的访问和参与记录，以免向从未访问过这些活动的人分享活动链接。",
             ],
           },
         ],
@@ -16690,7 +16618,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. 在您的权限范围内，相关功能可让您管理内容/偏好，以及撤回或更改受支持的参与记录，但须遵循开放/关闭规则。删除账户与删除内容是两种独立操作。若要同时从保留的检查点中移除文本，请在删除账户前管理内容。明确删除内容会遮蔽文本、各版本、译文和署名，没有恢复期。适用的删除请求不要求您手动删除每项贡献。 ",
+              " 6.5. 在您的权限范围内，相关功能可让您管理内容/偏好，以及撤回或更改受支持的参与记录，但须遵循开放/关闭规则。删除账户与删除内容是两种独立操作。若要同时从保留的检查点中移除文本，请在删除账户前管理内容。明确删除内容会遮蔽文本、各版本、译文和署名。适用的删除请求不要求您手动删除每项贡献。 ",
             ],
           },
           {
@@ -16728,7 +16656,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 请通过账户功能请求删除。如果组织职责导致您无法通过该功能删除账户，请联系我们。获接受的删除请求启动15天恢复期；被拒绝的请求不会启动。第4节说明哪些信息会被隐藏、删除或保留。 ",
+              " 请通过账户功能请求删除。如果您是某个组织最后一位仍在任的管理员，请先移交管理权限或另行删除该组织，再删除您的账户。如果我们拒绝您的请求，您的账户仍可继续使用。第4节说明哪些信息会被隐藏、删除或保留。 ",
             ],
           },
           {
@@ -16741,7 +16669,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["请求获接受时："],
                   },
-                  " 会话被撤销，后续账户相关电子邮件/私密处理停止；已发出的操作可能完成。 ",
+                  " 账户删除无法撤销。您的会话将被撤销，组织成员身份随之终止。我们将停止发送与该账户相关的后续电子邮件，并停止相关的私密处理。已发出的操作仍可能完成。 ",
                 ],
               },
               {
@@ -16749,9 +16677,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["接下来的15天内："],
+                    children: ["如果您重新注册："],
                   },
-                  " 恢复要求使用受支持的凭据或原始访客设备密钥验证所有权，并在截止时间前明确取消删除。仅供恢复的数据不用于常规访问、历史展示或新导出；现有导出遵循第4.4节。 ",
+                  " 您可以立即使用原先符合条件的凭据重新注册，但仍须通过常规验证。您将获得一个新账户，原有的组织成员身份和参与记录不会转入新账户。 ",
                 ],
               },
               {
@@ -16759,9 +16687,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["15天截止时间到达时："],
+                    children: ["永久清理时："],
                   },
-                  " 您无法再恢复账户。清理时会删除账户的私密数据、用于恢复的数据及与账户不再需要的关联。已保存的结果仍可能显示允许保留的陈述原文及已有译文，但不会显示您的用户名或个人资料链接。如果您删除了陈述本身，其原文和译文在已保存的结果中也会保持隐藏。 ",
+                  " 我们会删除账户的私密数据及不再需要的账户关联。已保存的结果仍可能显示允许保留的陈述原文及已有译文，但不会显示您的用户名或个人资料链接。如果您删除了陈述本身，其原文和译文在已保存的结果中也会保持隐藏。 ",
                 ],
               },
             ],
@@ -16769,19 +16697,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "恢复会还原仅因账户删除而隐藏、且原本获准保留的数据，不会还原已撤销的会话、独立删除的内容、已撤回的参与记录、访客合并或审核决定。",
+              "组织、项目、活动及其公开署名和标志，以及他人的贡献，均不会因删除账户而被删除。项目拥有的初始陈述会保留，但不再公开显示您的署名。删除这些资源需要另行授权。",
             ],
           },
           {
             tag: "p",
             children: [
-              "共享的组织/项目及他人的贡献不会随账户删除而消失。项目拥有的初始陈述会保留，但不再公开显示您的署名。删除这些资源需要另行授权。",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " 法定删除请求无须等待账户恢复期届满。删除账户不代表放弃您的法定数据保护权利。 ",
+              " 提出法定删除请求无须等待计划中的清理。删除账户不代表放弃您的法定数据保护权利。 ",
             ],
           },
           {
@@ -16952,7 +16874,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["訪客："],
                   },
-                  " 在允許時，透過以裝置為基礎的帳戶參與。遺失儲存的金鑰可能使您無法存取或復原帳戶。 ",
+                  " 在允許時，透過以裝置為基礎的帳戶參與。遺失儲存的金鑰可能使您無法存取帳戶。 ",
                 ],
               },
               {
@@ -17051,7 +16973,7 @@ export const privacyPolicyContent = {
               {
                 tag: "li",
                 children: [
-                  " 檢舉、內容管理理由及相關身分可供經授權的工作人員或主辦者存取。 ",
+                  " Agora 授權人員可審查檢舉、檢舉人帳戶、相關內容、翻譯、圖片、連結及管理決定。僅當檢舉涉及已發布的陳述或回覆（包括主辦者發布的內容）時，活動引導者才會收到原因及說明，不會收到檢舉人帳戶詳情或 Agora 的審查狀態。請勿透露身分。無法登入時請聯絡 legal@zkorum.com。新檢舉的證據和說明通常在審查結束後保留 180 天，有限的稽核紀錄保留至審查結束後 12 個月或限制到期，以較晚者為準。有紀錄的法律或調查保全要求可延長上述期限。 ",
                 ],
               },
             ],
@@ -17326,7 +17248,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          " 公開金鑰識別碼、瀏覽器／裝置資訊及工作階段狀態，用於身分驗證、復原及防止濫用。 ",
+                          " 公開金鑰識別碼、瀏覽器／裝置資訊及工作階段狀態，用於身分驗證及防止濫用。 ",
                         ],
                       },
                       {
@@ -17657,7 +17579,7 @@ export const privacyPolicyContent = {
                       {
                         tag: "td",
                         children: [
-                          "地址、帳戶／裝置連結、驗證碼／狀態及防濫用紀錄，用於登入及復原。",
+                          "地址、帳戶／裝置連結、驗證碼／狀態及防濫用紀錄，用於身分驗證。",
                         ],
                       },
                       {
@@ -17778,14 +17700,14 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: ["刪除、復原及受限制的案件紀錄"],
+                            children: ["刪除及受限制的案件紀錄"],
                           },
                         ],
                       },
                       {
                         tag: "td",
                         children: [
-                          "請求、所有權查核、期限及有限的案件／清理證據，用於復原、刪除及防止已刪除資料被還原。",
+                          "請求、所有權查核、期限及有限的案件／清理證據，用於刪除及防止已刪除資料被還原。",
                         ],
                       },
                       {
@@ -17890,13 +17812,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 4.1. 我們會在第 2 節目的所需期間保留帳戶資料。撤回同意會終止以同意為依據的處理，除非有獨立的法律依據。第 6.7 節說明帳戶刪除及復原。 ",
+              " 4.1. 我們會在第 2 節目的所需期間保留帳戶資料。撤回同意會終止以同意為依據的處理，除非有獨立的法律依據。第 6.7 節說明帳戶刪除。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              " 4.2. 帳戶刪除請求獲接受後，會停用存取，並使參與資料不再符合新的即時計算資格。個人陳述會從目前檢視中隱藏。保留的檢查點與快照可以保留獲准保留的文字及既有翻譯，但不公開連結帳戶；數值輸入與已儲存結果保持不變。開放中的結果會非同步更新。必要的復原資料會保持非公開 15 天，之後符合永久清理條件。 ",
+              " 4.2. 帳戶刪除請求獲接受後，會停用存取，並使參與資料不再符合新的即時計算資格。個人陳述會從目前檢視中隱藏。保留的檢查點與快照可以保留獲准保留的陳述文字及既有翻譯，但不標示作者身分；數值輸入與已儲存結果保持不變。開放中的結果會非同步更新。刪除請求獲接受後，我們可立即開始永久清除帳戶的私人資料，並在請求獲接受之日起 15 天內完成清除。這 15 天並非可撤銷刪除的期間。 ",
             ],
           },
           {
@@ -17908,7 +17830,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "清理會在無不當延誤的情況下進行，但不一定在復原期限屆滿時完成。延遲不會延長復原期間或法定期限。",
+              "資料符合清理條件後，清理作業不得無故延誤。清理延遲不會延長法定期限。",
             ],
           },
           {
@@ -17932,7 +17854,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.5. 驗證碼及操作／復原權杖會到期並清理。必要的防濫用及憑證停用紀錄會為其保護目的保留。",
+              "4.5. 驗證碼及操作權杖會到期並清理。必要的防濫用及憑證停用紀錄會為其保護目的保留。",
             ],
           },
           {
@@ -17956,7 +17878,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "4.9. 參與者預覽的歷史紀錄只會儲存在你的裝置上。訪客歷史紀錄只會保留到目前的工作階段結束。登入時，瀏覽器會為你的帳戶儲存造訪紀錄和參與標記，並在下次讀取歷史紀錄時清除超過 30 天的造訪紀錄。啟用伺服器端歷史紀錄時，我們會為每個訪客身分或已登入帳戶儲存最多 50 個專案或活動的識別碼，以及上次造訪各項的時間。每筆紀錄會在該次造訪的 30 天後到期。到期不會刪除投票或回答。",
+              "4.9. 訪客的歷史紀錄僅保留在目前的分頁中，登入時不會將這些造訪紀錄加入帳戶。登入後，我們會儲存您開啟的專案和活動的識別碼及各自的最後造訪時間，方便您在不同裝置上查看歷史紀錄。每筆紀錄在您最後一次造訪該專案或活動的 30 天後到期。我們根據您已有的貢獻和問卷回答顯示您參與過哪些專案和活動。到期時僅刪除造訪紀錄，不會刪除您的貢獻或回答。 為了保護未列出活動的隱私，我們可能會使用您最近的造訪和參與紀錄，以免向從未造訪過這些活動的人分享活動連結。",
             ],
           },
         ],
@@ -18045,7 +17967,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 6.5. 在您的權限範圍內，控制項可讓您管理內容／偏好，並依開放／關閉規則撤回或更改支援的參與資料。刪除帳戶與刪除內容是兩種獨立操作。若要同時從保留的檢查點移除文字，請在刪除帳戶前管理內容。明確刪除內容會遮蔽文字、各版本、翻譯及署名，不設復原期間。適用的刪除請求不要求您手動刪除每項貢獻。 ",
+              " 6.5. 在您的權限範圍內，控制項可讓您管理內容／偏好，並依開放／關閉規則撤回或更改支援的參與資料。刪除帳戶與刪除內容是兩種獨立操作。若要同時從保留的檢查點移除文字，請在刪除帳戶前管理內容。明確刪除內容會遮蔽文字、各版本、翻譯及署名。適用的刪除請求不要求您手動刪除每項貢獻。 ",
             ],
           },
           {
@@ -18083,7 +18005,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 請透過帳戶控制項請求刪除。若組織責任使您無法透過控制項刪除帳戶，請聯絡我們。刪除請求獲接受後才會開始 15 天復原期間；遭拒絕的請求不會啟動該期間。第 4 節說明隱藏、刪除或保留的資料。 ",
+              " 請透過帳戶控制項請求刪除。若您是某個組織最後一位仍在任的管理員，請先移交管理權或另行刪除該組織，再刪除您的帳戶。若我們拒絕您的刪除請求，您的帳戶仍可使用。第 4 節說明隱藏、刪除或保留的資料。 ",
             ],
           },
           {
@@ -18096,7 +18018,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["請求獲接受時："],
                   },
-                  " 工作階段會撤銷，後續帳戶相關電子郵件／私密處理會停止；已送出的操作仍可能完成。 ",
+                  " 帳戶刪除無法撤銷。工作階段會遭撤銷，組織成員資格會終止，並停止後續與帳戶相關的電子郵件寄送及非公開處理作業。已送出的操作仍可能完成。 ",
                 ],
               },
               {
@@ -18104,9 +18026,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["接下來的 15 天內："],
+                    children: ["若您重新註冊："],
                   },
-                  " 復原須在期限前，使用受支援的憑證或原始訪客裝置金鑰驗證所有權，並明確取消刪除。僅供復原的資料不會用於一般存取、歷史顯示及新匯出；既有匯出依第 4.4 節處理。 ",
+                  " 您可在完成一般驗證程序後，立即使用原有且符合資格的憑證重新註冊。您取得的是新帳戶，不會恢復原有的成員資格或參與紀錄。 ",
                 ],
               },
               {
@@ -18114,9 +18036,9 @@ export const privacyPolicyContent = {
                 children: [
                   {
                     tag: "strong",
-                    children: ["15 天期限屆滿時："],
+                    children: ["永久清理時："],
                   },
-                  " 您無法再復原帳戶。清理時會刪除帳戶的私人資料、用於復原的資料，以及與帳戶不再需要的關聯。已儲存的結果仍可能顯示允許保留的陳述原文及既有譯文，但不會顯示您的使用者名稱或個人檔案連結。如果您刪除了陳述本身，其原文和譯文在已儲存的結果中也會保持隱藏。 ",
+                  " 我們會刪除帳戶的私人資料，並移除不再需要的帳戶關聯。已儲存的結果仍可能顯示允許保留的陳述原文及既有譯文，但不會顯示您的使用者名稱或個人檔案連結。如果您刪除了陳述本身，其原文和譯文在已儲存的結果中也會保持隱藏。 ",
                 ],
               },
             ],
@@ -18124,19 +18046,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "復原會還原僅因帳戶刪除而隱藏、且原本允許保留的資料，但不會還原已撤銷的工作階段、獨立刪除、撤回、訪客合併或內容管理決定。",
+              "組織、專案、活動及其公開署名與標誌，以及他人的貢獻，均不會因帳戶刪除而移除。專案擁有的初始陳述會保留，但不再公開您的署名。刪除這些資源需要另行授權。",
             ],
           },
           {
             tag: "p",
             children: [
-              "共用組織／專案及他人的貢獻不會因帳戶刪除而消失。專案擁有的初始陳述會保留，但不再公開您的署名。刪除這些內容需要另行授權。",
-            ],
-          },
-          {
-            tag: "p",
-            children: [
-              " 法定刪除請求無須等待帳戶復原期間屆滿。帳戶刪除不表示放棄您的法定資料保護權利。 ",
+              " 提出法定刪除請求無須等待預定的清理作業。帳戶刪除不表示放棄您的法定資料保護權利。 ",
             ],
           },
           {

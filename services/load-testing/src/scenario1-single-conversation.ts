@@ -207,6 +207,7 @@ const surveyFillSuccessRate = new Rate("survey_fill_success_rate");
 
 // Test configuration - each VU executes one user flow.
 export const options = {
+    maxRedirects: 0,
     scenarios: {
         sequential_users: {
             executor: "shared-iterations",

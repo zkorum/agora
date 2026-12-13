@@ -3,7 +3,8 @@ import type { Locale } from "#lib/paraglide/runtime.js";
 /** Only an explicitly public username may seed a personal avatar. */
 export type ContentAuthor = Readonly<
   (
-    { username: string; name?: string } | { username?: undefined; name: string }
+    | { username: string; name?: string; imageUrl?: never }
+    | { username?: undefined; name: string; imageUrl?: string }
   ) & {
     initials?: string;
     detail?: string;

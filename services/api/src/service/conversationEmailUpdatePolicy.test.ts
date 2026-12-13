@@ -1,149 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { resolveConversationEmailPreference } from "@/shared-backend/conversationEmailUpdatePreference.js";
 import {
     decideConversationEmailFinalSend,
     decideConversationEmailTestRateLimit,
     isConversationEmailUpdateConfigured,
     resolveConversationEmailOnboardingAction,
-    resolveConversationEmailParticipantPreferenceScope,
     resolveConversationEmailSendingAvailability,
     type ConversationEmailTestedBasis,
 } from "./conversationEmailUpdatePolicy.js";
 
-describe("resolveConversationEmailPreference", () => {
-    it("preserves lower-level choices while global delivery is paused", () => {
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: true,
-                projectEnabled: true,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(false);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: true,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(true);
-    });
-
-    it("uses an explicit conversation choice before the project fallback", () => {
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: undefined,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(true);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: true,
-                conversationEnabled: false,
-                scopeKind: "project",
-            }),
-        ).toBe(false);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: false,
-                conversationEnabled: true,
-                scopeKind: "project",
-            }),
-        ).toBe(true);
-        expect(
-            resolveConversationEmailPreference({
-                globalPaused: false,
-                projectEnabled: undefined,
-                conversationEnabled: true,
-                scopeKind: "no_project",
-            }),
-        ).toBe(true);
-    });
-});
-
-describe("resolveConversationEmailParticipantPreferenceScope", () => {
-    const cases: {
-        scopeKind: "project" | "no_project";
-        projectDefaultEnabled: boolean;
-        conversationOverrideEnabled: boolean | undefined;
-        expected: "project" | "conversation" | undefined;
-    }[] = [
-        {
-            scopeKind: "no_project",
-            projectDefaultEnabled: true,
-            conversationOverrideEnabled: undefined,
-            expected: "conversation",
-        },
-        {
-            scopeKind: "no_project",
-            projectDefaultEnabled: false,
-            conversationOverrideEnabled: true,
-            expected: "conversation",
-        },
-        {
-            scopeKind: "project",
-            projectDefaultEnabled: true,
-            conversationOverrideEnabled: undefined,
-            expected: "project",
-        },
-        {
-            scopeKind: "project",
-            projectDefaultEnabled: true,
-            conversationOverrideEnabled: true,
-            expected: "project",
-        },
-        {
-            scopeKind: "project",
-            projectDefaultEnabled: false,
-            conversationOverrideEnabled: true,
-            expected: "conversation",
-        },
-        {
-            scopeKind: "project",
-            projectDefaultEnabled: true,
-            conversationOverrideEnabled: false,
-            expected: undefined,
-        },
-        {
-            scopeKind: "project",
-            projectDefaultEnabled: false,
-            conversationOverrideEnabled: undefined,
-            expected: undefined,
-        },
-        {
-            scopeKind: "project",
-            projectDefaultEnabled: false,
-            conversationOverrideEnabled: false,
-            expected: undefined,
-        },
-    ];
-
-    it.each(cases)(
-        "resolves $scopeKind default=$projectDefaultEnabled override=$conversationOverrideEnabled",
-        ({
-            scopeKind,
-            projectDefaultEnabled,
-            conversationOverrideEnabled,
-            expected,
-        }) => {
-            expect(
-                resolveConversationEmailParticipantPreferenceScope({
-                    scopeKind,
-                    projectDefaultEnabled,
-                    conversationOverrideEnabled,
-                }),
-            ).toBe(expected);
+describe("isConversationEmailUpdateConfigured", () => {
+    it.each([
+        [true, null, true],
+        [false, undefined, false],
+        [false, true, true],
+        [true, false, false],
+    ] as const)(
+        "applies default=%s and override=%s",
+        (projectDefaultEnabled, conversationOverrideEnabled, expected) => {
             expect(
                 isConversationEmailUpdateConfigured({
                     projectDefaultEnabled,
                     conversationOverrideEnabled,
                 }),
-            ).toBe(expected !== undefined);
+            ).toBe(expected);
         },
     );
 });
@@ -195,19 +74,15 @@ describe("resolveConversationEmailOnboardingAction", () => {
     it("returns an exact backend-authored preference mutation", () => {
         expect(
             resolveConversationEmailOnboardingAction({
-                hasVerifiedEmail: true,
                 preferenceState: "undisclosed",
                 availability: { available: true },
-                scope: {
-                    kind: "project",
-                    projectSlug: "public-plan",
-                    conversationSlugId: "budget-priorities",
-                },
+                projectSlug: "public-plan",
+                conversationSlugId: "budget01",
             }),
         ).toEqual({
             operation: "set_project_preference",
             projectSlug: "public-plan",
-            conversationSlugId: "budget-priorities",
+            conversationSlugId: "budget01",
             initialEnabled: true,
         });
     });
@@ -215,16 +90,13 @@ describe("resolveConversationEmailOnboardingAction", () => {
     it("does not offer onboarding when delivery is unavailable", () => {
         expect(
             resolveConversationEmailOnboardingAction({
-                hasVerifiedEmail: true,
                 preferenceState: "undisclosed",
                 availability: {
                     available: false,
                     reason: "configuration_disabled",
                 },
-                scope: {
-                    kind: "conversation",
-                    conversationSlugId: "direct01",
-                },
+                projectSlug: "public-plan",
+                conversationSlugId: "direct01",
             }),
         ).toBeUndefined();
     });
@@ -264,7 +136,6 @@ describe("decideConversationEmailTestRateLimit", () => {
 describe("decideConversationEmailFinalSend", () => {
     const basis: ConversationEmailTestedBasis = {
         authorizingOrganizationId: 3,
-        authorizingEntitlementId: 7,
         replyToName: "Public Plan",
         replyToEmail: "contact@example.com",
         conversationIds: [11, 12],
@@ -300,7 +171,7 @@ describe("decideConversationEmailFinalSend", () => {
                 testUsed: false,
                 activeDelivery: false,
                 testedBasis: basis,
-                currentBasis: { ...basis, authorizingEntitlementId: 8 },
+                currentBasis: { ...basis, authorizingOrganizationId: 88 },
                 everyConversationSendingEnabled: true,
             }),
         ).toEqual({ allowed: false, reason: "authorization_changed" });

@@ -1,5 +1,6 @@
+import { notAutoProvisioned } from "./organizationProvisioning.js";
 import {
-    effectiveConversationIndexing,
+    feedConversationIndexing,
     effectiveConversationIndexingWithProjectLookup,
 } from "./conversationDiscovery.js";
 import {
@@ -248,7 +249,7 @@ export function useCommonPost() {
                 organizationWebsiteUrl: organizationTable.websiteUrl,
                 organizationIsFullImagePath: organizationTable.isFullImagePath,
                 organizationDescription: organizationTable.description,
-                isIndexed: effectiveConversationIndexing(),
+                isIndexed: feedConversationIndexing(db),
                 aiLabelingEnabled:
                     polisConversationConfigTable.aiLabelingEnabled,
                 votingPresentation:
@@ -379,7 +380,7 @@ export function useCommonPost() {
                     isNull(projectTable.deletedAt),
                     isNull(organizationTable.deletedAt),
                     or(
-                        isNull(organizationTable.autoProvisionedForUserId),
+                        notAutoProvisioned(),
                         eq(personalOrganizationUserTable.isDeleted, false),
                     ),
                 ),
@@ -453,6 +454,7 @@ export function useCommonPost() {
                     latestViewSnapshotCountsByConversationId,
                 conversationId: postItem.conversationId,
             });
+            const projectContext = projectContextsBySlugId.get(postItem.slugId);
             const metadataBase = {
                 participantStatements:
                     parseStoredParticipantStatements(postItem),
@@ -549,7 +551,10 @@ export function useCommonPost() {
                     );
                     return parsed.success ? parsed.data : null;
                 })(),
-                projectContext: projectContextsBySlugId.get(postItem.slugId),
+                projectContext:
+                    projectContext?.projectSlug === postItem.currentProjectSlug
+                        ? projectContext
+                        : undefined,
                 importInfo:
                     postItem.importUrl !== null ||
                     postItem.importConversationUrl !== null ||

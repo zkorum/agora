@@ -1,6 +1,5 @@
 <script lang="ts">
-  import ExpandableText from "$ui/shared/expandable-text.svelte";
-
+  import OpinionCardBody from "./opinion-card-body.svelte";
   import OpinionVoteBar from "./opinion-vote-bar.svelte";
   import OpinionVoteControls from "./opinion-vote-controls.svelte";
   import StatementCard from "./statement-card.svelte";
@@ -21,22 +20,7 @@
 </script>
 
 <StatementCard {identity} {edited} {actions} compactBallot={voting}>
-  <ExpandableText
-    class={voting
-      ? `
-        mb-4 text-statement text-ink-base
-        compact-ballot:mb-2
-        compact-ballot:@3xs/statement-card:[--preview-lines:5]
-      `
-      : "mb-4 text-statement text-ink-base"}
-    contentClass={voting
-      ? "text-statement-vote compact-ballot:text-base/snug"
-      : undefined}
-    toggleClass={voting
-      ? "compact-ballot:mt-0 compact-ballot:min-h-11"
-      : undefined}
-    {text}
-  />
+  <OpinionCardBody {text} {voting} />
   {#if visibilityNotice}<p
       class="rounded-lg bg-sky-lightest p-3 text-sm text-ink-light"
     >

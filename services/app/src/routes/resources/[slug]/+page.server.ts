@@ -40,6 +40,7 @@ export const load: PageServerLoad = async ({ params }) => {
   const ogImage = resolveImageUrl(post.image ?? post.thumbnail);
 
   const seo: SeoData = {
+    canonicalPath: `/resources/${post.slug}`,
     title: post.title,
     description: post.description,
     ogType: "article",

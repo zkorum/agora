@@ -10,6 +10,44 @@ const baseEnvironment: NodeJS.ProcessEnv = {
 };
 
 describe("Conversation Email Updates simulator configuration", () => {
+    it.each([
+        "http://localhost:5173",
+        "http://localhost:3200",
+        "http://127.0.0.1:53217",
+    ])("allows %s only for simulated delivery", (site) => {
+        const environment = {
+            ...baseEnvironment,
+            CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: site,
+        };
+        expect(() =>
+            parseConversationEmailWorkerEnvironment({
+                ...environment,
+                CONVERSATION_EMAIL_UPDATE_PROVIDER: "simulated",
+                CONVERSATION_EMAIL_UPDATE_SIMULATOR_ENABLED: "true",
+            }),
+        ).not.toThrow();
+        expect(() =>
+            parseConversationEmailWorkerEnvironment({
+                ...environment,
+                CONVERSATION_EMAIL_UPDATE_PROVIDER: "ses",
+                CONVERSATION_EMAIL_UPDATE_EMAIL_FROM_ADDRESS:
+                    "updates@example.com",
+                CONVERSATION_EMAIL_UPDATE_SES_CONFIGURATION_SET: "updates",
+            }),
+        ).toThrow(/HTTPS/);
+    });
+
+    it("rejects remote HTTP links even for the simulator", () => {
+        expect(() =>
+            parseConversationEmailWorkerEnvironment({
+                ...baseEnvironment,
+                CONVERSATION_EMAIL_UPDATE_PROVIDER: "simulated",
+                CONVERSATION_EMAIL_UPDATE_SIMULATOR_ENABLED: "true",
+                CONVERSATION_EMAIL_UPDATE_SITE_BASE_URL: "http://example.com",
+            }),
+        ).toThrow(/HTTPS/);
+    });
+
     it("accepts an explicitly enabled development simulator", () => {
         expect(
             parseConversationEmailWorkerEnvironment({

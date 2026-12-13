@@ -1,4 +1,47 @@
-# Ranking performance and quality investigations
+# Participation and ranking performance
+
+## Measuring participation
+
+Use the [disposable workshop](README.md#disposable-workshop) for a fresh
+dataset, normal signed HTTP requests and the numerical workers. From the root:
+
+```sh
+make sim-load METHOD=mapping PEOPLE=120 RATE=8 VUS=24 STEPS=10
+make sim-load PRESET=analysis VUS=8 RATE=2
+make sim-load PROJECTS=2 SCOPE=all PEOPLE=12 RATE=2 VUS=12
+```
+
+`RATE` is scheduled people per second, **not** HTTP requests or votes per
+second. A person visiting two projects uses one device and takes longer to
+finish. `RATE=0` instead fixes concurrency up to `VUS`; slow responses reduce
+the number of new journeys started. Key generation, signup, project creation,
+database reconciliation and activity closure are outside the timed workload.
+
+1. Compare `participants_started`, `participants_completed`, `dropped_iterations`
+   and `http_req_failed` in `summary.json`. A run with drops fails even if
+   every HTTP request succeeded. Allow roughly `RATE × iteration_duration`
+   virtual users (duration in seconds, with headroom for the slow tail).
+   Repeat with more VUs and monitor the generator before attributing drops to Fastify.
+2. Compare `device_signing` with `submission_http` and `*_confirmation`.
+   Submission HTTP covers individual method writes. Mapping confirmation
+   includes the whole batch and polling delays. Comparisons include the next
+   authorized task read. `FAULT=lost-reply` deliberately adds recovery reads.
+3. Check `outcomes.json` against the plan, including distinct users, comparison
+   answers and input vs processed generations. `drainMs` is remaining wait
+   **after** traffic and the initial database reads, not end-to-end worker lag.
+   `qv.json` records per-project result readiness after closure. Preserve the
+   settings, code revision, hardware and generator resource readings with comparisons.
+
+Local Podman observations (single host, short runs, zero think time): at 8
+starts/s with 24 VUs, 120 Mapping participants persisted all 720 votes at six
+steps (submission p95 26 ms), and all 1,200 at ten steps (p95 56 ms).
+The six-step run correctly reported insufficient data: the default grouping
+specification requires seven votes per person. The ten-step run produced groups.
+Both had zero drops and HTTP failures. In a separate three-step run at 10/s,
+10 VUs dropped four of 24 arrivals; 24 VUs completed all 24. These observations
+illustrate how to interpret the metrics, not a capacity limit or an SLO.
+
+## Ranking performance and quality investigations
 
 Scenario 2 uses the existing `scripts/dev-log-runner.mjs` logging system:
 Pino/Python/k6 write to stdout, `AGORA_LOAD_EVENT` marks structured events,
@@ -211,10 +254,12 @@ budgets, rather than requiring exact recovery in every finite sample.
 Quality metrics are reported for analysis rather than imposing one hardcoded
 pass/fail threshold across unanimous, noisy, and conflicting populations.
 
-The current worker uses `SequentialMaxDiffLearning`, `AffineOvertrust`, and
-`EntitywiseQrQuantile(quantile=0.5)`. Majority and polarized tests must be
-interpreted using that median-like aggregation policy. A majority reference is
-not an unconditional numerical oracle for sparsely observed, conflicting data.
+The current worker uses `JointMaxDiffLearning` for BWS: one observed best–worst
+pair per task, regardless of which selection was made first. It uses
+`AffineOvertrust` and `EntitywiseQrQuantile(quantile=0.5)` to combine personal
+scores. Interpret majority and polarized tests using that median-like policy.
+A majority reference is not an unconditional numerical oracle for sparsely
+observed, conflicting data.
 
 ## Reading the evidence
 

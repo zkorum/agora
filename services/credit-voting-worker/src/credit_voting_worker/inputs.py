@@ -188,13 +188,13 @@ def _load_activity_survey(*, session: Session, conversation_id: int) -> SurveyCo
     )
 
 
-def _activity_survey_eligible_accounts(
+def activity_survey_responses(
     *,
     session: Session,
     conversation_id: int,
     config: SurveyConfigSnapshot,
     account_ids: Collection[UUID],
-) -> set[UUID]:
+) -> list[SurveyResponseSnapshot]:
     # Keep retired selected options: an invalid choice must not turn into an explicit skip.
     rows = session.execute(
         select(
@@ -230,9 +230,8 @@ def _activity_survey_eligible_accounts(
         .order_by(SurveyResponse.participant_id)
         .execution_options(yield_per=500)
     ).tuples()
-    eligible: set[UUID] = set()
-    for participant_id, answers in groupby(rows, key=lambda row: row[0]):
-        response = SurveyResponseSnapshot(
+    return [
+        SurveyResponseSnapshot(
             participant_id=participant_id,
             withdrawn=False,
             answers_by_question_id={
@@ -240,9 +239,8 @@ def _activity_survey_eligible_accounts(
                 for _, question_id, version, choices in answers
             },
         )
-        if is_survey_response_complete_valid(config=config, response=response):
-            eligible.add(participant_id)
-    return eligible
+        for participant_id, answers in groupby(rows, key=lambda row: row[0])
+    ]
 
 
 @dataclass(frozen=True)
@@ -277,12 +275,16 @@ def survey_eligible_accounts(
     )
     if not eligible or surveys.activity is None or not surveys.activity.questions:
         return eligible
-    return _activity_survey_eligible_accounts(
-        session=session,
-        conversation_id=conversation_id,
-        config=surveys.activity,
-        account_ids=eligible,
-    )
+    return {
+        response.participant_id
+        for response in activity_survey_responses(
+            session=session,
+            conversation_id=conversation_id,
+            config=surveys.activity,
+            account_ids=eligible,
+        )
+        if is_survey_response_complete_valid(config=surveys.activity, response=response)
+    }
 
 
 def count_live_participants(*, session: Session, conversation_id: int, project_id: int) -> int:

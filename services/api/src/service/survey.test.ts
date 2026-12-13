@@ -51,8 +51,8 @@ function createChoiceQuestion({
         questionText: slugId,
         constraints: { type: "choice", minSelections: 1, maxSelections: 1 },
         options: [
-            {id: 1, slugId: "yes", displayOrder: 0, optionText: "Yes"},
-            {id: 2, slugId: "no", displayOrder: 1, optionText: "No"},
+            { id: 1, slugId: "yes", displayOrder: 0, optionText: "Yes" },
+            { id: 2, slugId: "no", displayOrder: 1, optionText: "No" },
         ],
     };
 }
@@ -261,49 +261,6 @@ describe("saveSurveyAnswer", () => {
             now: new Date("2026-01-01T00:00:00.000Z"),
             currentDisplayLanguage: "en",
             requireCompletedSurvey: false,
-        });
-        expect(transactionMock).not.toHaveBeenCalled();
-    });
-});
-
-describe("withdrawSurveyResponse", () => {
-    beforeEach(() => {
-        checkConversationParticipationMock.mockReset();
-    });
-
-    it("reuses the shared participation gate before withdrawing", async () => {
-        const { withdrawSurveyResponse } = await surveyModulePromise;
-        const { db, transactionMock } = createSurveyDbStub();
-
-        checkConversationParticipationMock.mockResolvedValue({
-            success: false,
-            reason: "account_required",
-        });
-
-        const result = await withdrawSurveyResponse({
-            db,
-            conversationSlugId: "conv-2",
-            didWrite: "did:test:2",
-            userAgent: "Vitest",
-            now: new Date("2026-01-02T00:00:00.000Z"),
-            currentDisplayLanguage: "es",
-            skipEmailUpdateConsent: false,
-            getEmailUpdateOnboardingAction: () => Promise.resolve(undefined),
-        });
-
-        expect(result).toEqual({
-            success: false,
-            reason: "account_required",
-        });
-        expect(checkConversationParticipationMock).toHaveBeenCalledWith({
-            db,
-            conversationSlugId: "conv-2",
-            didWrite: "did:test:2",
-            userAgent: "Vitest",
-            now: new Date("2026-01-02T00:00:00.000Z"),
-            currentDisplayLanguage: "es",
-            requireCompletedSurvey: false,
-            skipClosedCheck: true,
         });
         expect(transactionMock).not.toHaveBeenCalled();
     });

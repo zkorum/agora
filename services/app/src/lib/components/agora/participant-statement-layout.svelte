@@ -1,13 +1,18 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
+  import type { Client } from "#lib/api/generated/client/index.js";
+  import { postApiV1ConversationParticipantFeedback } from "#lib/api/generated/sdk.gen.js";
+  import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Select from "$ui/shared/select.svelte";
 
+  import ModerationCount from "./moderation-count.svelte";
   import type {
     ParticipantStatementControls,
     ParticipantStatementFilter,
@@ -17,6 +22,7 @@
     dir,
     tabBarHeight,
     controls,
+    feedback,
     filterOpen = $bindable(false),
     composerTrigger = $bindable(null),
     panels,
@@ -24,12 +30,63 @@
     dir: "ltr" | "rtl";
     tabBarHeight: number;
     controls: ParticipantStatementControls | undefined;
+    feedback?: {
+      conversationSlugId: string;
+      viewerId: string | undefined;
+      client: Client | undefined;
+      checkEmptyFilters?: boolean;
+    };
     filterOpen?: boolean;
     composerTrigger?: HTMLElement | null;
     panels: Snippet;
   } = $props();
 
   const toolbarId = $props.id();
+  // Preview has no QueryClient. Only the mode is fixed for this layout's lifetime.
+  const live = untrack(() => feedback !== undefined);
+  const summary = live
+    ? createQuery(() => {
+        const { conversationSlugId, viewerId, client } = feedback ?? {};
+        return {
+          queryKey: [
+            "contribution-submissions",
+            viewerId,
+            conversationSlugId,
+            "counts",
+          ],
+          enabled:
+            (filterOpen || !!feedback?.checkEmptyFilters) &&
+            !!client &&
+            !!conversationSlugId,
+          gcTime: 0,
+          ...safeReadRetry,
+          queryFn: async ({ signal }) => {
+            if (!client || !conversationSlugId)
+              throw new Error("Missing reader");
+            const { data } = await postApiV1ConversationParticipantFeedback({
+              client,
+              signal,
+              throwOnError: true,
+              cache: "no-store",
+              body: { conversationSlugId, view: "counts" },
+            });
+            return data.counts ?? null;
+          },
+        };
+      })
+    : undefined;
+  const counts = $derived(summary?.isError ? undefined : summary?.data);
+  // An empty public list can still have personal submissions or moderation
+  // history. If the count read fails, keep those views reachable.
+  const hideFilters = $derived(
+    feedback?.checkEmptyFilters &&
+      !filterOpen &&
+      (summary?.isPending === true ||
+        (counts && !counts.history && !counts.pending && !counts.rejected)),
+  );
+  const showToolbar = $derived(
+    controls && (!!controls.add || (!hideFilters && controls.items.length > 1)),
+  );
   const desktop = new MediaQuery(desktopMediaQueries.md);
   const floating = $derived(!desktop.current && tabBarHeight > 0);
   let pinnedHeight = $state(0);
@@ -85,36 +142,62 @@
   }
 </script>
 
-{#if controls}
+{#if controls && showToolbar}
   <div
     id={toolbarId}
     class={[
       `
-        flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2
+        @container/statement-toolbar flex max-w-full min-w-0 flex-wrap
+        items-center justify-end gap-2
         md:border-b md:bg-sky-off-white md:py-1
       `,
       pinnedHeight > 0 && "sticky top-(--analysis-sticky-top) z-10",
       listUnderToolbar ? "md:border-sky-light" : "md:border-transparent",
     ]}
   >
-    <Select
-      type="single"
-      items={controls.items}
-      {dir}
-      bind:open={filterOpen}
-      value={controls.value}
-      triggerProps={{ "aria-label": m.polis_filter_title() }}
-      triggerClass="
-        border-none enabled:bg-transparent enabled:text-ink-light
-        enabled:hover:bg-sky-lighter enabled:focus-visible:ring-primary-base
-        focus-visible:outline-hidden pointer-fine:min-h-8 pointer-fine:py-1
-      "
-      placeholder={m.polis_filter_title()}
-      contentClass="w-80"
-      onValueChange={(next: ParticipantStatementFilter | undefined) => {
-        if (next !== undefined) controls.onfilter(next);
-      }}
-    />
+    {#if controls.items.length > 1}
+      <Select
+        type="single"
+        items={controls.items}
+        {dir}
+        bind:open={filterOpen}
+        value={controls.value}
+        triggerProps={{ "aria-label": m.polis_filter_title() }}
+        triggerClass="
+          min-h-11 max-w-full border-none enabled:bg-transparent
+          enabled:text-ink-light enabled:hover:bg-sky-lighter
+          enabled:focus-visible:ring-primary-base focus-visible:outline-hidden
+          pointer-fine:min-h-8 pointer-fine:py-1
+          @max-[9rem]/statement-toolbar:gap-1 @max-[9rem]/statement-toolbar:px-1.5
+        "
+        placeholder={m.polis_filter_title()}
+        contentClass="w-80"
+        onValueChange={(next: ParticipantStatementFilter | undefined) => {
+          if (next !== undefined) controls.onfilter(next);
+        }}
+      >
+        {#snippet itemLabel(
+          item: ParticipantStatementControls["items"][number],
+        )}
+          <span class="flex items-center justify-between gap-2">
+            {item.label}
+            {#if item.value === "moderated" && counts?.history}
+              <ModerationCount count={counts.history} label={item.label} />
+            {/if}
+          </span>
+          {#if item.value === "my_statements" && counts}
+            {#each [{ label: m.submission_pending(), count: counts.pending }, { label: m.submission_rejected(), count: counts.rejected }] as status (status.label)}
+              {#if status.count}
+                <span class="flex items-center gap-1 text-xs font-normal">
+                  {status.label}
+                  <ModerationCount count={status.count} />
+                </span>
+              {/if}
+            {/each}
+          {/if}
+        {/snippet}
+      </Select>
+    {/if}
     {#if controls.add}
       {@const add = controls.add}
       <Button
@@ -132,7 +215,7 @@
         bind:ref={composerTrigger}
         aria-haspopup="dialog"
         disabled={add.disabled}
-        aria-busy={add.busy}
+        loading={add.busy}
         onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
           add.open(event.currentTarget);
         }}
@@ -150,7 +233,7 @@
 {/if}
 <div
   class={[
-    controls &&
+    showToolbar &&
       `
         mt-1
         md:mt-2
@@ -158,7 +241,7 @@
       `,
   ]}
   style:--statement-sticky-height={`${pinnedHeight}px`}
-  {@attach controls && desktop.current && tabBarHeight > 0 && observeList}
+  {@attach showToolbar && desktop.current && tabBarHeight > 0 && observeList}
 >
   {@render panels()}
 </div>

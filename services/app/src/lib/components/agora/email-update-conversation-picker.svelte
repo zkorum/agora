@@ -20,13 +20,17 @@
     triggerId,
     hintId,
     onchange,
+    maxSelection = EMAIL_UPDATE_ACTIVITY_LIMIT,
   }: {
-    activities: readonly EmailUpdateActivity[];
-    selected: readonly EmailUpdateActivity[];
+    activities: readonly PickableActivity[];
+    selected: readonly PickableActivity[];
     triggerId: string;
     hintId: string;
     onchange: (ids: readonly string[]) => void;
+    maxSelection?: number;
   } = $props();
+  type PickableActivity = Pick<EmailUpdateActivity, "id" | "title"> &
+    Partial<Pick<EmailUpdateActivity, "kind" | "method">>;
 
   const uid = $props.id();
   const pageSize = 20;
@@ -51,14 +55,13 @@
   const start = $derived(currentPage * pageSize);
   const visible = $derived(matches.slice(start, start + pageSize));
   const additional = $derived(
-    query.trim() && matches.length <= EMAIL_UPDATE_ACTIVITY_LIMIT
+    query.trim() && matches.length <= maxSelection
       ? matches.filter(({ value }) => !ids.has(value))
       : [],
   );
-  const overLimit = $derived(activities.length > EMAIL_UPDATE_ACTIVITY_LIMIT);
+  const overLimit = $derived(activities.length > maxSelection);
   const canAddMatches = $derived(
-    additional.length > 0 &&
-      ids.size + additional.length <= EMAIL_UPDATE_ACTIVITY_LIMIT,
+    additional.length > 0 && ids.size + additional.length <= maxSelection,
   );
 
   function changeQuery(value: string) {
@@ -78,7 +81,7 @@
   }
   function toggle(id: string) {
     if (ids.has(id)) onchange([...ids].filter((value) => value !== id));
-    else if (ids.size < EMAIL_UPDATE_ACTIVITY_LIMIT) onchange([...ids, id]);
+    else if (ids.size < maxSelection) onchange([...ids, id]);
   }
   function focusFirst() {
     const results = document.getElementById(`${uid}-results`);
@@ -163,7 +166,7 @@
     {#if overLimit}
       <p class="text-sm text-ink-light">
         {m.email_update_selection_limit({
-          limit: formatExactAmount(EMAIL_UPDATE_ACTIVITY_LIMIT),
+          limit: formatExactAmount(maxSelection),
         })}
       </p>
     {/if}
@@ -179,23 +182,22 @@
         <CheckboxField
           label={item.label}
           aria-label={item.label}
-          aria-describedby={`${uid}-${item.value}-kind`}
+          aria-describedby={item.kind ? `${uid}-${item.value}-kind` : undefined}
           labelDir="auto"
           checked={ids.has(item.value)}
-          disabled={!ids.has(item.value) &&
-            ids.size >= EMAIL_UPDATE_ACTIVITY_LIMIT}
+          disabled={!ids.has(item.value) && ids.size >= maxSelection}
           onCheckedChange={() => {
             toggle(item.value);
           }}
         >
           {#snippet leading()}
-            <span id={`${uid}-${item.value}-kind`}>
-              <ConversationBadge
-                kind={item.kind}
-                method={item.method}
-                variant="icon"
-              />
-            </span>
+            {#if item.kind}<span id={`${uid}-${item.value}-kind`}>
+                <ConversationBadge
+                  kind={item.kind}
+                  method={item.method}
+                  variant="icon"
+                />
+              </span>{/if}
           {/snippet}
         </CheckboxField>
       {:else}

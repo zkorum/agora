@@ -12,7 +12,6 @@
     type GatheringResponseFormat,
     getGatheringResponseFields,
   } from "$logic/agora/gathering-format.js";
-  import type { ParticipantDestination } from "$logic/agora/participant-paths.js";
   import {
     formatCharacterCount,
     formatExactAmount,
@@ -40,41 +39,54 @@
 
   let {
     format,
+    approvalRequired = false,
     saved,
     copied,
     publicResponses,
+    collectionRestriction,
     allowNewResponses,
     isAmendment,
     open,
-    destination,
     tab = $bindable("participate"),
     section = $bindable("responses"),
     allowParticipation,
     onsave,
     surveyActions,
+    surveyResults,
     hasConfiguredSurvey,
   }: {
     format: GatheringResponseFormat;
+    approvalRequired?: boolean;
     saved: GatheringParticipantResponse | undefined;
     copied?: GatheringParticipantResponse;
     /** Undefined for a private Gathering; an empty list is public but has no responses. */
     publicResponses: readonly GatheringAnalysisResponse[] | undefined;
+    collectionRestriction?: "while_closed";
     allowNewResponses: boolean;
     isAmendment: boolean;
     open: boolean;
-    destination?: ParticipantDestination;
     tab?: ParticipantActivityTab;
     section?: GatheringAnalysisSection;
     allowParticipation: (trigger?: HTMLElement | null) => boolean;
     onsave: (answers: GatheringParticipantResponse["answers"]) => void;
     surveyActions?: Snippet<[string]>;
+    surveyResults?: Snippet<[string]>;
     hasConfiguredSurvey: boolean;
   } = $props();
 
   const own = $derived(saved ?? copied);
   const canWrite = $derived(open && (own !== undefined || allowNewResponses));
   const visibleResponses = $derived(
-    publicResponses && own ? [...publicResponses, own] : publicResponses,
+    publicResponses && own && !(approvalRequired && saved)
+      ? [...publicResponses, own]
+      : publicResponses,
+  );
+  const counts = $derived(
+    visibleResponses && {
+      kind: "gathering" as const,
+      responseCount: visibleResponses.length,
+      participantCount: visibleResponses.filter((row) => !row.isSeed).length,
+    },
   );
   const tabs = $derived([
     {
@@ -184,7 +196,9 @@
     editing = false;
     showSuccessToast({
       id: toastId,
-      message: m.participant_gather_submitted(),
+      message: approvalRequired
+        ? m.participant_gather_review()
+        : m.participant_gather_submitted(),
     });
     await tick();
     document.getElementById(editId)?.focus();
@@ -192,6 +206,9 @@
 </script>
 
 {#snippet ownAnswers(response: GatheringParticipantResponse)}
+  {#if approvalRequired && saved}<p class="mb-2 text-sm text-ink-light"
+      >{m.submission_pending()}</p
+    >{/if}
   <ExpandableGatheringAnswers
     fields={getGatheringResponseFields({
       responseFormat: format,
@@ -225,7 +242,7 @@
   onValueChange={(next: typeof tab) => (tab = next)}
 >
   {#snippet layout(list: Snippet, panels: Snippet)}
-    <ParticipantActionBar {list} bind:pinnedHeight {destination} />
+    <ParticipantActionBar {list} {counts} bind:pinnedHeight />
     {@render panels()}
   {/snippet}
   {#snippet panel(active)}
@@ -241,10 +258,12 @@
           access={{
             audience: "participant",
             responses: visibleResponses,
+            collectionRestriction,
             me,
             surveyActions,
           }}
           responseFormat={format}
+          {surveyResults}
           {hasConfiguredSurvey}
           bind:section
           emptyDescription={m.gathering_moderation_no_participant_responses()}
@@ -353,13 +372,18 @@
                 </p>
               {/if}
             </div>
+            {#if approvalRequired}<p class="mt-3 text-sm text-ink-light"
+                >{m.submission_hint()}</p
+              >{/if}
             <ParticipationSubmitFooter
               bind:pinnedHeight={footerHeight}
               action={{
                 kind: "submit",
-                label: own
-                  ? m.conversation_settings_save()
-                  : m.participant_gather_submit(),
+                label: approvalRequired
+                  ? m.submission_send()
+                  : own
+                    ? m.conversation_settings_save()
+                    : m.participant_gather_submit(),
                 disabled: !parsed || !changed,
               }}
             />

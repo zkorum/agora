@@ -5,11 +5,13 @@
 
   let {
     seed,
+    imageUrl,
     children,
     compactBallot = false,
     size = "size-9",
   }: {
     seed: string | undefined;
+    imageUrl?: string;
     children?: Snippet;
     compactBallot?: boolean;
     size?: "size-9" | "size-8" | "size-5" | "size-4";
@@ -18,7 +20,7 @@
   let avatar = $derived(
     seed
       ? createAvatar(thumbs, { seed, size: 36, radius: 35 }).toDataUri()
-      : undefined,
+      : imageUrl,
   );
 </script>
 
@@ -28,7 +30,13 @@
     alt=""
     width="36"
     height="36"
-    class={[size, "shrink-0", compactBallot && "compact-ballot:size-6"]}
+    referrerpolicy="no-referrer"
+    class={[
+      size,
+      "shrink-0",
+      imageUrl && "rounded-[35%] object-contain",
+      compactBallot && "compact-ballot:size-6",
+    ]}
     onerror={() => (avatar = undefined)}
   />
 {:else}

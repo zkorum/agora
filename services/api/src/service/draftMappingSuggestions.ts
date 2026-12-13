@@ -54,10 +54,9 @@ export function applyMappingSuggestionReviews({
     return result;
 }
 
-/** Local, extractive mock. Prefer a field mentioning the activity topic when the
- * combined answer is too long for one opinion. Never persist an author or an
- * individual response-to-suggestion mapping. */
-export async function generateMockMappingSuggestions({
+/** For local reviews, extract excerpts from the selected
+ * response versions. Never persist an author or a response-to-suggestion mapping. */
+export async function extractMappingSuggestions({
     tx,
     pins,
     conversationId,

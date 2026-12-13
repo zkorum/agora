@@ -36,8 +36,6 @@ ALTER TABLE "analysis_survey_choice_capture" ADD CONSTRAINT "analysis_survey_cho
 --> statement-breakpoint
 ALTER TABLE "analysis_survey_choice_capture" ADD CONSTRAINT "analysis_survey_choice_capture_vrtRtYWy7o3U_fkey" FOREIGN KEY ("baseline_input_snapshot_id") REFERENCES "analysis_input_baseline"("input_snapshot_id");
 --> statement-breakpoint
-ALTER TABLE "analysis_survey_choice" ADD CONSTRAINT "analysis_survey_choice_SfjaQP4iMcV8_fkey" FOREIGN KEY ("survey_aggregate_snapshot_id") REFERENCES "analysis_survey_choice_capture"("survey_aggregate_snapshot_id");
---> statement-breakpoint
 ALTER TABLE "comparison_analysis_close" ADD CONSTRAINT "comparison_analysis_close_scope_fk" FOREIGN KEY ("close_id","conversation_id") REFERENCES "conversation_analysis_close"("id","conversation_id");
 --> statement-breakpoint
 ALTER TABLE "comparison_analysis_close" ADD CONSTRAINT "comparison_analysis_close_original_stats_fk" FOREIGN KEY ("original_stats_snapshot_id","conversation_id") REFERENCES "ranking_conversation_stats_snapshot"("id","conversation_id");
@@ -306,8 +304,6 @@ ALTER TABLE "conversation" ADD CONSTRAINT "conversation_participation_mode_setti
 --> statement-breakpoint
 ALTER TABLE "conversation" ADD CONSTRAINT "conversation_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null)))) NOT VALID;
 --> statement-breakpoint
-ALTER TABLE "email" ADD CONSTRAINT "email_recovery_reservation_check" CHECK ((("reserved_for_recovery" = false) or ("is_deleted" = true))) NOT VALID;
---> statement-breakpoint
 ALTER TABLE "opinion_group_user" ADD CONSTRAINT "opinion_group_user_identity_check" CHECK (((("user_id" is not null)) or (("participant_id" is not null)))) NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "opinion" ADD CONSTRAINT "opinion_source_owner_check" CHECK (((("author_id" is not null)) or ("is_seed" = true) or (("deleted_at" is not null)) or (("account_hidden_at" is not null)))) NOT VALID;
@@ -316,13 +312,7 @@ ALTER TABLE "opinion" ADD CONSTRAINT "opinion_vote_notification_high_water_mark_
 --> statement-breakpoint
 ALTER TABLE "opinion" ADD CONSTRAINT "opinion_deletion_intent_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null)))) NOT VALID;
 --> statement-breakpoint
-ALTER TABLE "organization" ADD CONSTRAINT "organization_account_retirement_check" CHECK (((("retired_for_account_deletion_at" is null)) or (((("auto_provisioned_for_user_id" is not null)) and (("deleted_at" is not null)) and ("deleted_at" = "retired_for_account_deletion_at"::timestamp(0)))))) NOT VALID;
---> statement-breakpoint
-ALTER TABLE "phone" ADD CONSTRAINT "phone_recovery_reservation_check" CHECK ((("reserved_for_recovery" = false) or ("is_deleted" = true))) NOT VALID;
---> statement-breakpoint
 ALTER TABLE "project_contact" ADD CONSTRAINT "project_contact_identity_or_email_check" CHECK (((((("email" is not null)) and ("email" ~ U&'[^\0009-\000d \00a0\1680\2000-\200a\2028\2029\202f\205f\3000\feff]'))) or (((("first_name" is not null)) and ("first_name" ~ U&'[^\0009-\000d \00a0\1680\2000-\200a\2028\2029\202f\205f\3000\feff]'))) or (((("last_name" is not null)) and ("last_name" ~ U&'[^\0009-\000d \00a0\1680\2000-\200a\2028\2029\202f\205f\3000\feff]'))) or (("organization_id" is not null)))) NOT VALID;
---> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_account_retirement_check" CHECK (((("retired_for_account_deletion_at" is null)) or (((("auto_provisioned_for_organization_id" is not null)) and (("deleted_at" is not null)) and ("deleted_at" = "retired_for_account_deletion_at"::timestamp(0)))))) NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "ranking_conversation_stats_item" ADD CONSTRAINT "ranking_stats_item_redacted_source_check" CHECK (((("ranking_item_content_id" is not null)) or (("external_url" is null)))) NOT VALID;
 --> statement-breakpoint
@@ -350,13 +340,9 @@ ALTER TABLE "survey_aggregate_snapshot" ADD CONSTRAINT "survey_aggregate_snapsho
 --> statement-breakpoint
 ALTER TABLE "user" ADD CONSTRAINT "user_contribution_revision_check" CHECK ("contribution_revision" >= 0) NOT VALID;
 --> statement-breakpoint
-ALTER TABLE "user" ADD CONSTRAINT "user_recovery_lifecycle_check" CHECK (((((((("deletion_requested_at" is null)) and (("recoverable_until" is null)))) or ((("is_deleted" = true) and (("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (("recoverable_until" is not null)) and ("recoverable_until" = "deletion_requested_at" + interval '15 days'))))) and (((("purge_started_at" is null)) or ("is_deleted" = true))))) NOT VALID;
---> statement-breakpoint
 ALTER TABLE "user" ADD CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge')))))) NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "vote" ADD CONSTRAINT "vote_inactive_intent_check" CHECK (((((("withdrawn_at" is null)) and (("retired_at" is null)))) or (("current_content_id" is null)))) NOT VALID;
---> statement-breakpoint
-ALTER TABLE "zk_passport" ADD CONSTRAINT "zk_passport_recovery_reservation_check" CHECK ((("reserved_for_recovery" = false) or ("is_deleted" = true))) NOT VALID;
 --> statement-breakpoint
 ALTER TABLE "content_translation_work" DROP CONSTRAINT "content_translation_work_source_check", ADD CONSTRAINT "content_translation_work_source_check" CHECK ((((("source_kind" = 'conversation') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is not null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'project') and (("conversation_id" is null)) and (("project_content_id" is not null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'opinion') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is not null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'survey_question') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is not null)) and (("survey_question_option_content_ids" is not null)) and (("ranking_item_content_id" is null)))) or ((("source_kind" = 'ranking_item') and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is not null)))) or ((("source_kind" in ('gathering_field', 'gathering_response')) and (("conversation_id" is not null)) and (("project_content_id" is null)) and (("conversation_content_id" is null)) and (("opinion_content_id" is null)) and (("survey_question_content_id" is null)) and (("survey_question_option_content_ids" is null)) and (("ranking_item_content_id" is null)))))) NOT VALID;
 --> statement-breakpoint

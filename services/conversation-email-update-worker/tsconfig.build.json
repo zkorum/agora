@@ -9,6 +9,7 @@
         "dist"
     ],
     "compilerOptions": {
-        "noEmit": false
+        "noEmit": false,
+        "noEmitOnError": true
     }
 }

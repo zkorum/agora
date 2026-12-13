@@ -1,22 +1,21 @@
 // util service to get data about devices, users, emails, etc
 import {
-    conversationTable,
     deviceTable,
     retiredDeviceKeyTable,
     emailTable,
-    opinionTable,
     organizationMembershipTable,
     organizationTable,
     phoneTable,
     userTable,
     zkPassportTable,
 } from "@/shared-backend/schema.js";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { normalizeEmail } from "@/shared/types/zod-email.js";
+import type { ActiveSession } from "@/shared/types/dto-auth.js";
 import { httpErrors } from "@fastify/sensible";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type {
+    DeviceLoginStatus,
     DeviceLoginStatusExtended,
     ParticipationMode,
 } from "@/shared/types/zod.js";
@@ -34,9 +33,9 @@ export type DeviceLoginStatusInternal =
     | DeviceStatusKnownWithSession
     | Extract<DeviceLoginStatusExtended, { isKnown: false }>;
 import * as authService from "@/service/auth.js";
-import { hasConversationCapability } from "@/service/projectAccess.js";
+import { checkExpectedActor } from "./expectedActor.js";
 
-interface IsSiteModeratorParams {
+interface SiteRoleParams {
     db: PostgresDatabase;
     userId: string;
 }
@@ -54,7 +53,7 @@ export function isActiveRegisteredDeviceStatus(
 export async function isSiteModeratorAccount({
     db,
     userId,
-}: IsSiteModeratorParams): Promise<boolean> {
+}: SiteRoleParams): Promise<boolean> {
     const accounts = await getPrimaryDatabase(db)
         .select({ isSiteModerator: userTable.isSiteModerator })
         .from(userTable)
@@ -62,26 +61,15 @@ export async function isSiteModeratorAccount({
     return accounts.at(0)?.isSiteModerator ?? false;
 }
 
-interface IsSiteOrgAdminParams {
-    db: PostgresDatabase;
-    userId: string;
-}
-
 export async function isSiteOrgAdminAccount({
     db,
     userId,
-}: IsSiteOrgAdminParams): Promise<boolean> {
-    const userTableResponse = await db
+}: SiteRoleParams): Promise<boolean> {
+    const accounts = await getPrimaryDatabase(db)
         .select({ isSiteOrgAdmin: userTable.isSiteOrgAdmin })
         .from(userTable)
-        .where(eq(userTable.id, userId));
-    if (userTableResponse.length === 1) {
-        return userTableResponse[0].isSiteOrgAdmin;
-    } else {
-        throw httpErrors.internalServerError(
-            "User table returned more than 1 response while checking if a user is a site org admin",
-        );
-    }
+        .where(and(eq(userTable.id, userId), eq(userTable.isDeleted, false)));
+    return accounts.at(0)?.isSiteOrgAdmin ?? false;
 }
 
 interface GetOrRegisterUserIdFromDeviceStatusProps {
@@ -202,39 +190,6 @@ export async function isCurrentOrganizationMember({
     );
 }
 
-interface IsUserPartOfOrganizationByIdProps {
-    db: PostgresDatabase;
-    userId: string;
-    organizationId: number;
-}
-
-export async function isUserPartOfOrganizationById({
-    db,
-    userId,
-    organizationId,
-}: IsUserPartOfOrganizationByIdProps): Promise<boolean> {
-    const result = await db
-        .select({ id: organizationMembershipTable.id })
-        .from(organizationMembershipTable)
-        .innerJoin(
-            organizationTable,
-            eq(
-                organizationTable.id,
-                organizationMembershipTable.organizationId,
-            ),
-        )
-        .where(
-            and(
-                eq(organizationMembershipTable.userId, userId),
-                eq(organizationMembershipTable.organizationId, organizationId),
-                isNull(organizationMembershipTable.deletedAt),
-                isNull(organizationTable.deletedAt),
-            ),
-        )
-        .limit(1);
-    return result.length > 0;
-}
-
 interface GetDeviceStatusParams {
     db: PostgresDatabase;
     didWrite: string;
@@ -255,14 +210,34 @@ interface GetDeviceStatusParams {
  * - Strong credentials (phone/Rarimo/email): Checked by this function, grant isRegistered: true
  *
  * DELETED USER HANDLING:
- * - Deleted users are treated as unknown devices (isKnown: false)
- * - Recovery is a separate verified action; ordinary access stays denied.
+ * - Deleted or retired keys cannot authenticate or create another guest.
  */
-export async function getDeviceStatus({
+export async function getDeviceStatus(
+    params: GetDeviceStatusParams,
+): Promise<DeviceLoginStatusInternal> {
+    const status = await readDeviceStatus(params);
+    if (status === "retired")
+        throw httpErrors.unauthorized("Device key has been retired");
+    return status;
+}
+
+export function anonymousDeviceStatus(): Extract<
+    DeviceLoginStatusInternal,
+    { isKnown: false }
+> {
+    return {
+        isKnown: false,
+        isLoggedIn: false,
+        isRegistered: false,
+        credentials: { email: null, phone: null, rarimo: null },
+    };
+}
+
+async function readDeviceStatus({
     db,
     didWrite,
     now,
-}: GetDeviceStatusParams): Promise<DeviceLoginStatusInternal> {
+}: GetDeviceStatusParams): Promise<DeviceLoginStatusInternal | "retired"> {
     const resultDevice = await getPrimaryDatabase(db)
         .select({
             sessionExpiry: deviceTable.sessionExpiry,
@@ -308,35 +283,19 @@ export async function getDeviceStatus({
         )
         .where(eq(deviceTable.didWrite, didWrite));
 
+    checkExpectedActor({ didWrite, userId: resultDevice.at(0)?.userId });
     if (resultDevice.length === 0) {
         const retired = await getPrimaryDatabase(db)
             .select({ didWrite: retiredDeviceKeyTable.didWrite })
             .from(retiredDeviceKeyTable)
             .where(eq(retiredDeviceKeyTable.didWrite, didWrite))
             .limit(1);
-        if (retired.length > 0)
-            throw httpErrors.unauthorized("Device key has been retired");
-        return {
-            isKnown: false,
-            isLoggedIn: false,
-            isRegistered: false,
-            credentials: { email: null, phone: null, rarimo: null },
-        };
+        if (retired.length > 0) return "retired";
+        return anonymousDeviceStatus();
     }
 
     const device = resultDevice[0];
-    if (device.retiredKey !== null)
-        throw httpErrors.unauthorized("Device key has been retired");
-
-    // Pending and irreversible deletion never grant an ordinary session.
-    if (device.isDeleted) {
-        return {
-            isKnown: false,
-            isLoggedIn: false,
-            isRegistered: false,
-            credentials: { email: null, phone: null, rarimo: null },
-        };
-    }
+    if (device.retiredKey !== null || device.isDeleted) return "retired";
 
     if (device.authRestrictedAt !== null) {
         throw httpErrors.forbidden("Account access unavailable");
@@ -384,9 +343,47 @@ export async function getDeviceStatus({
     };
 }
 
-/** Only the public identity fields may accompany an accepted participation response. */
+export async function readActiveSession({
+    db,
+    didWrite,
+    now,
+}: Omit<GetDeviceStatusParams, "didWrite"> & {
+    didWrite: string | undefined;
+}): Promise<ActiveSession> {
+    if (didWrite === undefined) return { kind: "visitor" };
+    const status = await readDeviceStatus({ db, didWrite, now });
+    // The browser replaces signed-out keys before signing in again.
+    if (status === "retired") return { kind: "signed-out" };
+    if (!status.isKnown) return { kind: "visitor" };
+    if (!status.isRegistered) return { kind: "guest", userId: status.userId };
+    if (!status.isLoggedIn) return { kind: "signed-out" };
+    return { kind: "signed-in", userId: status.userId };
+}
+
+// Revocation ends the session but keeps the device linked to the account.
+// Only guests can personalize reads without a registered session.
+function getReaderDevice(status: DeviceLoginStatusInternal) {
+    if (!status.isKnown || (status.isRegistered && !status.isLoggedIn))
+        return undefined;
+    return status;
+}
+
+export function getPersonalizationUserId(status: DeviceLoginStatusInternal) {
+    return getReaderDevice(status)?.userId;
+}
+
+export function getReaderLoginStatus(
+    status: DeviceLoginStatusInternal,
+): DeviceLoginStatus {
+    const reader = getReaderDevice(status);
+    return reader === undefined
+        ? anonymousDeviceStatus()
+        : projectKnownDeviceLoginStatus(reader);
+}
+
+/** Project an authorized identity without exposing the internal session expiry. */
 export function projectKnownDeviceLoginStatus(
-    status: Extract<DeviceLoginStatusInternal, { isKnown: true }>,
+    status: DeviceStatusKnownWithSession,
 ) {
     return {
         isKnown: true as const,
@@ -469,179 +466,4 @@ export async function hasEmailVerification({
         return false;
     }
     return result[0].emailId !== null;
-}
-
-export async function getEmailsFromDidWrite(
-    db: PostgresDatabase,
-    didWrite: string,
-): Promise<string[]> {
-    const results = await db
-        .select({ email: emailTable.email })
-        .from(emailTable)
-        .leftJoin(userTable, eq(userTable.id, emailTable.userId))
-        .leftJoin(deviceTable, eq(deviceTable.userId, emailTable.userId))
-        .where(
-            and(
-                eq(deviceTable.didWrite, didWrite),
-                eq(emailTable.isDeleted, false),
-            ),
-        );
-    if (results.length === 0) {
-        return [];
-    } else {
-        return results.map((result) => result.email);
-    }
-}
-
-export async function getEmailsFromUserId(
-    db: PostgresDatabase,
-    userId: string,
-): Promise<string[]> {
-    const results = await db
-        .select({ email: emailTable.email })
-        .from(emailTable)
-        .leftJoin(userTable, eq(emailTable.userId, userTable.id))
-        .where(and(eq(userTable.id, userId), eq(emailTable.isDeleted, false)));
-    if (results.length === 0) {
-        return [];
-    } else {
-        return results.map((result) => result.email);
-    }
-}
-
-export async function isEmailAssociatedWithDevice(
-    db: PostgresDatabase,
-    didWrite: string,
-    email: string,
-): Promise<boolean> {
-    const canonicalEmail = normalizeEmail(email);
-
-    const result = await db
-        .select()
-        .from(userTable)
-        .leftJoin(emailTable, eq(emailTable.userId, userTable.id))
-        .leftJoin(deviceTable, eq(deviceTable.userId, userTable.id))
-        .where(
-            and(
-                eq(emailTable.email, canonicalEmail),
-                eq(deviceTable.didWrite, didWrite),
-                eq(emailTable.isDeleted, false),
-            ),
-        );
-    if (result.length !== 0) {
-        return true;
-    } else {
-        return false;
-    }
-}
-
-export async function getUserIdFromDevice(
-    db: PostgresDatabase,
-    didWrite: string,
-): Promise<string> {
-    const results = await db
-        .select({ userId: userTable.id })
-        .from(userTable)
-        .leftJoin(deviceTable, eq(deviceTable.userId, userTable.id))
-        .where(eq(deviceTable.didWrite, didWrite));
-    if (results.length === 0) {
-        throw new Error("This didWrite is not registered to any user");
-    }
-    return results[0].userId;
-}
-
-interface CanModerateConversationResult {
-    isAuthorized: boolean;
-    isSiteModerator: boolean;
-}
-
-interface CanModerateConversationParams {
-    db: PostgresDatabase;
-    userId: string;
-    conversationSlugId: string;
-}
-
-/**
- * Checks move-style moderation rights. Hide moderation remains site-moderator-only.
- */
-export async function canModerateConversation({
-    db,
-    userId,
-    conversationSlugId,
-}: CanModerateConversationParams): Promise<CanModerateConversationResult> {
-    const isMod = await isSiteModeratorAccount({ db, userId });
-    if (isMod) {
-        return { isAuthorized: true, isSiteModerator: true };
-    }
-
-    const conversation = await db
-        .select({
-            conversationId: conversationTable.id,
-        })
-        .from(conversationTable)
-        .where(
-            and(
-                eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        )
-        .limit(1);
-
-    if (conversation.length === 0) {
-        throw httpErrors.notFound("Conversation not found");
-    }
-
-    const canModerate = await hasConversationCapability({
-        db,
-        userId,
-        conversationId: conversation[0].conversationId,
-        capability: "conversation_moderate",
-    });
-
-    return { isAuthorized: canModerate, isSiteModerator: false };
-}
-
-interface CanModerateConversationByOpinionSlugIdParams {
-    db: PostgresDatabase;
-    userId: string;
-    opinionSlugId: string;
-}
-
-/**
- * Like canModerateConversation but resolves the conversation from an opinion slugId.
- */
-export async function canModerateConversationByOpinionSlugId({
-    db,
-    userId,
-    opinionSlugId,
-}: CanModerateConversationByOpinionSlugIdParams): Promise<CanModerateConversationResult> {
-    const opinionResult = await db
-        .select({
-            conversationSlugId: conversationTable.slugId,
-        })
-        .from(opinionTable)
-        .innerJoin(
-            conversationTable,
-            eq(conversationTable.id, opinionTable.conversationId),
-        )
-        .where(
-            and(
-                eq(opinionTable.slugId, opinionSlugId),
-                isNotNull(opinionTable.currentContentId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        )
-        .limit(1);
-
-    if (opinionResult.length === 0) {
-        throw httpErrors.notFound("Opinion not found");
-    }
-
-    return await canModerateConversation({
-        db,
-        userId,
-        conversationSlugId: opinionResult[0].conversationSlugId,
-    });
 }

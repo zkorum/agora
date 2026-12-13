@@ -213,6 +213,7 @@
                                                 :language="view.language"
                                             />
                                             <h2
+                                                v-if="view.conversations.length"
                                                 style="
                                                     font-size: 17px;
                                                     margin: 20px 0 12px;
@@ -221,6 +222,7 @@
                                                 {{ view.copy.conversations }}
                                             </h2>
                                             <ul
+                                                v-if="view.conversations.length"
                                                 style="
                                                     padding-inline-start: 22px;
                                                     margin: 0;

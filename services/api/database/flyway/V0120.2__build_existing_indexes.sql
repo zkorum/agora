@@ -6,24 +6,6 @@ SET lock_timeout = '5s';
 SET TIME ZONE 'UTC';
 SET search_path = public, pg_temp;
 --> statement-breakpoint
-CREATE UNIQUE INDEX CONCURRENTLY "phone_hash_active_unique__v0120" ON "phone" ("phone_hash") WHERE (("is_deleted" = false) or ("reserved_for_recovery" = true));
---> statement-breakpoint
-DROP INDEX CONCURRENTLY "phone_hash_active_unique";
---> statement-breakpoint
-ALTER INDEX "phone_hash_active_unique__v0120" RENAME TO "phone_hash_active_unique";
---> statement-breakpoint
-CREATE UNIQUE INDEX CONCURRENTLY "zk_passport_nullifier_active_unique__v0120" ON "zk_passport" ("nullifier") WHERE (("is_deleted" = false) or ("reserved_for_recovery" = true));
---> statement-breakpoint
-DROP INDEX CONCURRENTLY "zk_passport_nullifier_active_unique";
---> statement-breakpoint
-ALTER INDEX "zk_passport_nullifier_active_unique__v0120" RENAME TO "zk_passport_nullifier_active_unique";
---> statement-breakpoint
-CREATE UNIQUE INDEX CONCURRENTLY "email_active_unique__v0120" ON "email" ("email") WHERE (("is_deleted" = false) or ("reserved_for_recovery" = true));
---> statement-breakpoint
-DROP INDEX CONCURRENTLY "email_active_unique";
---> statement-breakpoint
-ALTER INDEX "email_active_unique__v0120" RENAME TO "email_active_unique";
---> statement-breakpoint
 CREATE INDEX CONCURRENTLY "realtime_event_outbox_conversation_replay_idx__v0120" ON "realtime_event_outbox" (("payload"->>'conversationSlugId'),"delivery_id") WHERE "event_type" in ('conversation_analysis_updated', 'conversation_settings_updated', 'conversation_survey_updated', 'opinion_updated', 'opinion_source_changed', 'conversation_comment_stats_updated', 'conversation_qv_stats_updated', 'conversation_qv_calculation_updated', 'opinion_vote_counts_updated');
 --> statement-breakpoint
 DROP INDEX CONCURRENTLY "realtime_event_outbox_conversation_replay_idx";

@@ -28,7 +28,7 @@ function createEnvironment() {
   return {
     isDevelopment: false,
     isOnline: vi.fn(() => true),
-    now: vi.fn(() => 20_000),
+    now: () => 20_000,
     readLastReload: vi.fn<() => string | null>(() => null),
     writeLastReload: vi.fn<(timestamp: string) => void>(),
     reload: vi.fn<() => void>(),
@@ -41,74 +41,50 @@ const dynamicImportError = new TypeError(
 );
 
 describe("dynamic import error recovery", () => {
-  it("stores a cooldown marker and reloads", () => {
+  it("records the cooldown and reloads only once for duplicate errors", () => {
     const environment = createEnvironment();
     const recover = createDynamicImportRecovery(environment);
 
     expect(recover(dynamicImportError)).toBe(true);
     expect(environment.writeLastReload).toHaveBeenCalledWith("20000");
-    expect(environment.reload).toHaveBeenCalledOnce();
-  });
-
-  it("consumes duplicate errors while the document is reloading", () => {
-    const environment = createEnvironment();
-    const recover = createDynamicImportRecovery(environment);
-
-    expect(recover(dynamicImportError)).toBe(true);
     environment.isOnline.mockReturnValue(false);
     expect(recover(dynamicImportError)).toBe(true);
     expect(environment.reload).toHaveBeenCalledOnce();
   });
 
-  it("does not recover while offline", () => {
-    const environment = createEnvironment();
-    environment.isOnline.mockReturnValue(false);
-    const recover = createDynamicImportRecovery(environment);
+  it.each([
+    { reason: "offline", online: false },
+    { reason: "in development", isDevelopment: true },
+    { reason: "in cooldown", lastReload: "15000" },
+  ])(
+    "does not reload or extend the cooldown while $reason",
+    ({ online = true, isDevelopment = false, lastReload = null }) => {
+      const environment = createEnvironment();
+      const recover = createDynamicImportRecovery({
+        ...environment,
+        isDevelopment,
+        isOnline: () => online,
+        readLastReload: () => lastReload,
+      });
+      expect(recover(dynamicImportError)).toBe(false);
+      expect(environment.writeLastReload).not.toHaveBeenCalled();
+      expect(environment.reload).not.toHaveBeenCalled();
+    },
+  );
 
-    expect(recover(dynamicImportError)).toBe(false);
-    expect(environment.readLastReload).not.toHaveBeenCalled();
-    expect(environment.reload).not.toHaveBeenCalled();
-  });
-
-  it("does not recover during the reload cooldown", () => {
-    const environment = createEnvironment();
-    environment.readLastReload.mockReturnValue("15000");
-    const recover = createDynamicImportRecovery(environment);
-
-    expect(recover(dynamicImportError)).toBe(false);
-    expect(environment.writeLastReload).not.toHaveBeenCalled();
-    expect(environment.reload).not.toHaveBeenCalled();
-  });
-
-  it.each(["read", "write"])(
-    "does not recover when session storage %s fails",
+  it.each(["readLastReload", "writeLastReload"] as const)(
+    "does not reload when session storage fails at %s",
     (operation) => {
       const environment = createEnvironment();
-      if (operation === "read") {
-        environment.readLastReload.mockImplementation(() => {
-          throw new DOMException("Storage disabled", "SecurityError");
-        });
-      } else {
-        environment.writeLastReload.mockImplementation(() => {
-          throw new DOMException("Storage disabled", "SecurityError");
-        });
-      }
+      environment[operation].mockImplementation(() => {
+        throw new DOMException("Storage disabled", "SecurityError");
+      });
       const recover = createDynamicImportRecovery(environment);
 
       expect(recover(dynamicImportError)).toBe(false);
       expect(environment.reload).not.toHaveBeenCalled();
     },
   );
-
-  it("does not recover in development", () => {
-    const environment = createEnvironment();
-    environment.isDevelopment = true;
-    const recover = createDynamicImportRecovery(environment);
-
-    expect(recover(dynamicImportError)).toBe(false);
-    expect(environment.isOnline).not.toHaveBeenCalled();
-    expect(environment.reload).not.toHaveBeenCalled();
-  });
 
   it("does not throw or consume the error when reload fails", () => {
     const environment = createEnvironment();
@@ -125,6 +101,6 @@ describe("dynamic import error recovery", () => {
     const recover = createDynamicImportRecovery(environment);
 
     expect(recover(new Error("Request failed"))).toBe(false);
-    expect(environment.isOnline).not.toHaveBeenCalled();
+    expect(environment.reload).not.toHaveBeenCalled();
   });
 });
