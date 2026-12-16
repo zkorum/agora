@@ -65,7 +65,7 @@
   let desktopToggle = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(
     null,
   );
-  const compactBack = $derived(!!compactPage);
+  const compactBack = $derived(!!compactPage || !!headerStart);
   const hasWorkspaceStart = $derived(!participant && !!(back ?? headerStart));
   const noDesktopTopbar = $derived(
     !participant &&
@@ -305,23 +305,17 @@
           participant && "md:px-6",
           noDesktopTopbar && "md:hidden",
           hasWorkspaceStart &&
-            `
-              @max-[18em]/workspace-header:flex
-              @max-[18em]/workspace-header:h-auto
-              @max-[18em]/workspace-header:flex-col
-              @max-[18em]/workspace-header:items-stretch
-              @max-[18em]/workspace-header:gap-1
-              @max-[18em]/workspace-header:py-1
-            `,
+            "@max-[18em]/workspace-header:stack-workspace-header",
+          // Reserve room for Back, the switcher icons and an ellipsis before
+          // letting long action labels use the rest of the row. Retry needs
+          // extra space alongside a cached switcher, so stack actions sooner.
           headerStart &&
             header &&
             `
-              @max-[23em]/workspace-header:flex
-              @max-[23em]/workspace-header:h-auto
-              @max-[23em]/workspace-header:flex-col
-              @max-[23em]/workspace-header:items-stretch
-              @max-[23em]/workspace-header:gap-1
-              @max-[23em]/workspace-header:py-1
+              @max-[24em]/workspace-header:has-data-workspace-switcher-retry:stack-workspace-header
+              @max-[23em]/workspace-header:grid-cols-[minmax(7rem,1fr)_minmax(0,auto)]
+              @max-[23em]/workspace-header:gap-x-1
+              @max-[20em]/workspace-header:stack-workspace-header
             `,
         ]}
       >
@@ -337,7 +331,9 @@
           title={compactPage
             ? `${compactPage.title}\n${m.app_nav_scroll_to_top()}`
             : m.app_nav_scroll_to_top()}
-          aria-labelledby={compactPage ? `${id}-scroll ${id}-title` : undefined}
+          aria-labelledby={compactPage && !headerStart
+            ? `${id}-scroll ${id}-title`
+            : undefined}
           onclick={scrollToTop}
           ><span class="sr-only" id="{id}-scroll"
             >{m.app_nav_scroll_to_top()}</span
@@ -431,8 +427,11 @@
                 ]}
           >
             {@render backLink()}
-            {#if compactPage}{@render pageTitle(compactPage)}{/if}
-            {@render headerStart?.()}
+            {#if headerStart}
+              {@render headerStart()}
+            {:else if compactPage}
+              {@render pageTitle(compactPage)}
+            {/if}
           </div>{/if}
         {#if headerCenter}<div
             class={[
@@ -445,7 +444,7 @@
               hasWorkspaceStart && "@max-[18em]/workspace-header:order-last",
               headerStart &&
                 header &&
-                "@max-[23em]/workspace-header:order-last",
+                "@max-[24em]/workspace-header:order-last",
             ]}
           >
             {@render headerCenter()}
@@ -466,6 +465,7 @@
             <div
               class="
                 col-start-2 row-start-1 flex items-center justify-end gap-2
+                @max-[23em]/workspace-header:gap-1
               "
             >
               {@render header()}

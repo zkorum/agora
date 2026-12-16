@@ -23,7 +23,7 @@
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import { prioritizationMethodLabel } from "$ui/agora/prioritization-method.js";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
-  import Button from "$ui/shared/button.svelte";
+  import WorkspaceSwitcherRetry from "$ui/agora/workspace-switcher-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import {
@@ -37,11 +37,13 @@
   let {
     target,
     dir,
+    compactTitle,
   }: {
     target:
       | { draftSlugId: string }
       | PostApiV1ConversationManagementResolveData["body"];
     dir: "ltr" | "rtl";
+    compactTitle: string | undefined;
   } = $props();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
@@ -167,28 +169,15 @@
       <ConversationBadge kind={item.kind} method={item.method} variant="icon" />
     {/snippet}
   </WorkspaceSwitcher>
+{:else if compactTitle}
+  <bdi class="min-w-0 truncate">{compactTitle}</bdi>
 {:else if projectSlugId && navigation.isPending && !showRetry}
-  <Skeleton class="h-8 w-11 shrink-0" />
+  <Skeleton class="h-6 w-36 max-w-full" />
 {/if}
 {#if showRetry}
-  <Button
-    size="sm"
-    variant="quiet"
-    class="max-md:size-10 max-md:shrink-0 max-md:px-2"
-    aria-label={`${m.project_create_conversations()} · ${m.project_create_retry()}`}
-    title={m.project_create_retry()}
+  <WorkspaceSwitcherRetry
+    label={m.project_create_conversations()}
     loading={navigation.isFetching}
-    onclick={() => void navigation.refetch()}
-  >
-    {#if !navigation.isFetching}
-      <span
-        class="
-          icon-[lucide--refresh-cw] size-5
-          md:hidden
-        "
-        aria-hidden="true"
-      ></span>
-    {/if}
-    <span class="max-md:sr-only">{m.project_create_retry()}</span>
-  </Button>
+    onretry={() => void navigation.refetch()}
+  />
 {/if}

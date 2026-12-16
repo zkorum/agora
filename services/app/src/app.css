@@ -364,6 +364,10 @@
   @apply text-lg/normal font-normal tracking-ui md:text-xl/normal;
 }
 
+@utility stack-workspace-header {
+  @apply flex h-auto flex-col items-stretch gap-1 py-1;
+}
+
 @utility compact-composer-writing-height {
   --composer-writing-height: clamp(
     5rem,

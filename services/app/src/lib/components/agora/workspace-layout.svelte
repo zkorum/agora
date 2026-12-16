@@ -57,6 +57,7 @@
     WorkspaceNavigationItem,
   } from "$ui/agora/view-types.js";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
+  import WorkspaceSwitcherRetry from "$ui/agora/workspace-switcher-retry.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
@@ -1234,6 +1235,7 @@
       <WorkspaceConversationSwitcher
         {dir}
         target={{ draftSlugId: page.params.draftSlugId }}
+        compactTitle={compactPage?.title}
       />
     {:else if isManagedConversation && page.params.conversationSlugId}
       <WorkspaceConversationSwitcher
@@ -1242,6 +1244,7 @@
           conversationSlugId: page.params.conversationSlugId,
           section: activityTab,
         }}
+        compactTitle={compactPage?.title}
       />
     {:else}
       {#if currentProjectLink}
@@ -1256,18 +1259,17 @@
         >
           {#snippet icon()}<NavigationIcon name="folder" {dir} />{/snippet}
         </WorkspaceSwitcher>
+      {:else if compactPage}
+        <bdi class="min-w-0 truncate">{compactPage.title}</bdi>
       {:else if projectManagement.fetching && !projectManagement.showRetry}
-        <Skeleton class="h-8 w-11 shrink-0" />
+        <Skeleton class="h-6 w-36 max-w-full" />
       {/if}
       {#if projectManagement.showRetry}
-        <Button
-          size="sm"
-          variant="quiet"
-          aria-label={`${m.app_nav_projects()} · ${m.project_create_retry()}`}
+        <WorkspaceSwitcherRetry
+          label={m.app_nav_projects()}
           loading={projectManagement.fetching}
-          onclick={() => void projectManagement.retry()}
-          >{m.project_create_retry()}</Button
-        >
+          onretry={() => void projectManagement.retry()}
+        />
       {/if}
     {/if}
   {/key}
