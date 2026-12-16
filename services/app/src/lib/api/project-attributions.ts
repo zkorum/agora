@@ -1,4 +1,8 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/svelte-query";
+import {
+  infiniteQueryOptions,
+  type QueryClient,
+  queryOptions,
+} from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
@@ -22,6 +26,18 @@ import { SessionChangedError } from "./session-changed-error.js";
 
 export type OrganizationChoice =
   PostApiV1ProjectManagementAttributionsOrganizationsResponse["organizations"][number];
+
+// Either an explicit credit edit or a change of owners can change these pages.
+export function refreshPublicProjectCredits(cache: QueryClient) {
+  for (const key of [
+    "participant-project-page",
+    "explore-projects",
+    "organization-pages",
+  ]) {
+    void cache.invalidateQueries({ queryKey: [key] });
+  }
+}
+
 interface ReadScope {
   client: Client | undefined;
   projectSlugId: string;

@@ -3459,6 +3459,39 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
                 };
             };
             bannerImageUrl?: string;
+            contact?: {
+                firstName: string;
+                lastName?: string;
+                roleLabel?: string;
+                affiliationName?: string;
+                imageUrl?: string;
+                email?: string;
+                websiteUrl?: string;
+            } | {
+                firstName?: unknown;
+                lastName: string;
+                roleLabel?: string;
+                affiliationName?: string;
+                imageUrl?: string;
+                email?: string;
+                websiteUrl?: string;
+            } | {
+                firstName?: unknown;
+                lastName?: unknown;
+                roleLabel?: string;
+                affiliationName: string;
+                imageUrl?: string;
+                email?: string;
+                websiteUrl?: string;
+            } | {
+                firstName?: unknown;
+                lastName?: unknown;
+                roleLabel?: string;
+                affiliationName?: unknown;
+                imageUrl?: string;
+                email: string;
+                websiteUrl?: string;
+            };
             attributions: Array<{
                 displayName: string;
                 description?: string;

@@ -38,7 +38,7 @@ import {
     latestConversationDisplaySnapshot,
 } from "./conversationDisplayCounts.js";
 import { conversationEngagementScore } from "./recommendationSystem.js";
-import { feedConversationIndexing } from "./conversationDiscovery.js";
+import { effectiveConversationIndexing } from "./conversationDiscovery.js";
 import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 
 interface FeedCandidate {
@@ -88,7 +88,7 @@ function feedVisibilityConditions({
                     conversationTable.projectId,
                 ),
                 isNull(projectOrganizationOwnershipTable.deletedAt),
-                feedConversationIndexing(db),
+                effectiveConversationIndexing(),
                 isNull(organizationTable.deletedAt),
                 or(
                     notAutoProvisioned(),

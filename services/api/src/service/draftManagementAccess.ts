@@ -1,4 +1,5 @@
-import { and, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull } from "drizzle-orm";
+import { legacyPublicationOrganization } from "./organizationProvisioning.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationDraftTable as draftTable,
@@ -66,11 +67,7 @@ export function eligibleOwners({
             organizationSlug: organizationTable.slug,
             organizationSlugId: organizationTable.slugId,
             organizationName: organizationTable.displayName,
-            isPersonalOrganization:
-                sql<boolean>`${or(
-                    isNotNull(organizationTable.autoProvisionedForUserId),
-                    eq(organizationTable.autoProvisionedUserPurged, true),
-                )}`.as("is_personal_organization"),
+            postAsOrganization: legacyPublicationOrganization(),
         })
         .from(projectOrganizationOwnershipTable)
         .innerJoin(

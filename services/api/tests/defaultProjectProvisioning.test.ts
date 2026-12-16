@@ -5,6 +5,7 @@ import {
     organizationTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
+    projectPublicSlugTable,
     projectTable,
 } from "../src/shared-backend/schema.js";
 import { getOrCreateDefaultProjectForOrganization } from "../src/service/projectAccess.js";
@@ -31,6 +32,7 @@ describe("default project provisioning", () => {
     afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
+        await db.delete(projectPublicSlugTable);
         await db.delete(projectOrganizationOwnershipTable);
         await db.update(projectTable).set({ currentContentId: null });
         await db.delete(projectContentTable);
@@ -64,7 +66,18 @@ describe("default project provisioning", () => {
         );
 
         expect(new Set(results.map(({ projectId }) => projectId)).size).toBe(1);
-        await expect(db.select().from(projectTable)).resolves.toHaveLength(1);
+        await expect(db.select().from(projectTable)).resolves.toMatchObject([
+            { directoryVisibility: "listed" },
+        ]);
+        await expect(
+            db.select().from(projectPublicSlugTable),
+        ).resolves.toMatchObject([
+            {
+                projectId: results[0].projectId,
+                slug: results[0].projectSlug,
+                isCurrent: true,
+            },
+        ]);
         await expect(
             db.select().from(projectContentTable),
         ).resolves.toHaveLength(1);
@@ -117,7 +130,8 @@ describe("default project provisioning", () => {
         });
 
         expect(result.projectId).not.toBe(project.id);
-        expect(result.projectSlug).toBe(project.slug);
+        expect(result.projectSlug).not.toBe(project.slug);
+        expect(result.projectTitle).toBe("Untitled project");
         const historicalProjects = await db
             .select()
             .from(projectTable)

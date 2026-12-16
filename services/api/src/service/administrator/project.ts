@@ -6,6 +6,7 @@ import { insertOwnedProject } from "../projectCreation.js";
 import { claimProjectAddress } from "../projectAddress.js";
 import { requireProjectListingAccess } from "../projectDirectoryVisibility.js";
 import { enableNewProjectEmailUpdates } from "../conversationEmailUpdate.js";
+import { hasExplicitlyEnabledConversation } from "../projectEmailContact.js";
 import { organizationsWithCapability, requireProjectCapabilityBySlug } from "../organizationAuthorization.js";
 import { isSiteOrgAdminAccount } from "../authUtil.js";
 import { retireUnusedExternalOrganizations } from "../projectAttributions.js";
@@ -2552,7 +2553,13 @@ export async function saveProjectManagementSettings({
             if (request.contact !== undefined) {
                 const { contact, project } = current;
                 if (request.contact === null) {
-                    if (project.emailUpdatesEnabled)
+                    if (
+                        project.emailUpdatesEnabled ||
+                        (await hasExplicitlyEnabledConversation({
+                            db: tx,
+                            projectId: project.id,
+                        }))
+                    )
                         throw httpErrors.badRequest(
                             "Email updates require a project contact email",
                         );
@@ -2771,6 +2778,16 @@ async function editProject({
     }
     if (snapshot.editRevision !== request.expectedRevision)
         return { success: false, reason: "project_conflict" };
+    if (
+        request.contact === null &&
+        (await hasExplicitlyEnabledConversation({
+            db: tx,
+            projectId: project.projectId,
+        }))
+    )
+        throw httpErrors.badRequest(
+            "Email updates require a project contact email",
+        );
     if (
         project.emailUpdatesEnabled &&
         (request.contact === null ||

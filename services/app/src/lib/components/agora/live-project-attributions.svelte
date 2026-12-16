@@ -18,6 +18,7 @@
     projectAttributionOptions,
     projectAttributionOrganizationOptions,
     projectAttributionsMatch,
+    refreshPublicProjectCredits,
     saveProjectAttributions,
     stageProjectAttributionImage,
   } from "#lib/api/project-attributions.js";
@@ -388,13 +389,7 @@
   }
   function finish(data: ProjectAttributionEditState) {
     cache.setQueryData(readKey, data);
-    for (const key of [
-      "participant-project-page",
-      "explore-projects",
-      "organization-pages",
-    ]) {
-      void cache.invalidateQueries({ queryKey: [key] });
-    }
+    refreshPublicProjectCredits(cache);
     showSuccessToast({
       id: "project-attributions-saved",
       message: m.project_credits_saved(),

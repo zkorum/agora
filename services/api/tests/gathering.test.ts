@@ -997,10 +997,16 @@ describe("Gathering backend", () => {
             );
         expect(await counts(destination.actor.userId)).toEqual(hidden);
     });
-    async function listProject(conversationSlugId: string) {
+    async function setProjectVisibility({
+        conversationSlugId,
+        directoryVisibility,
+    }: {
+        conversationSlugId: string;
+        directoryVisibility: "listed" | "unlisted";
+    }) {
         await db
             .update(schema.projectTable)
-            .set({ directoryVisibility: "listed" })
+            .set({ directoryVisibility })
             .from(schema.conversationTable)
             .where(
                 and(
@@ -1016,7 +1022,10 @@ describe("Gathering backend", () => {
     it("only announces listed public responses and never includes their content", async () => {
         const hidden = await fixture({ visibility: "facilitators" });
         const published = await fixture();
-        await listProject(hidden.conversationSlugId);
+        await setProjectVisibility({
+            conversationSlugId: published.conversationSlugId,
+            directoryVisibility: "unlisted",
+        });
         const submit = async (f: typeof published) =>
             await save({
                 f,
@@ -1036,7 +1045,10 @@ describe("Gathering backend", () => {
         await submit(hidden);
         await submit(published);
         expect(await announcements()).toEqual(before);
-        await listProject(published.conversationSlugId);
+        await setProjectVisibility({
+            conversationSlugId: published.conversationSlugId,
+            directoryVisibility: "listed",
+        });
         await submit(published);
         const after = await announcements();
         const { timestamp } =
@@ -1057,7 +1069,6 @@ describe("Gathering backend", () => {
 
     it("hydrates metadata and both feed orders without requiring numerical analysis snapshots", async () => {
         const f = await fixture({ visibility: "facilitators" });
-        await listProject(f.conversationSlugId);
         await save({
             f,
             actor: await identity(),

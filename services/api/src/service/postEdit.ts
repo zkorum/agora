@@ -3,7 +3,7 @@ import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgre
 import { log } from "@/app.js";
 import { createEagerGatheringTranslationWork } from "./gatheringTranslationScheduling.js";
 import { getEffectiveConversationParticipationMode } from "./conversationParticipationMode.js";
-import { feedConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
+import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import {
     resolveConversationParticipationMode,
     resolveEditedParticipationModeSettingsSource,
@@ -27,7 +27,10 @@ import {
     projectTable,
 } from "@/shared-backend/schema.js";
 import { and, desc, eq, isNull, isNotNull, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import {
+    legacyPostingOwnerOrder,
+    legacyPublicationOrganization,
+} from "./organizationProvisioning.js";
 import { httpErrors } from "@fastify/sensible";
 import { toUnionUndefined } from "@/shared/shared.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
@@ -120,11 +123,12 @@ import {
 import {
     updateConversationEmailUpdateOverrideInTransaction,
     hasActiveDelivery,
-    validateConversationEmailUpdateProjectMove,
+    prepareConversationEmailUpdateProjectMove,
 } from "./conversationEmailUpdate.js";
 import { lockConversationEmailUpdateProject } from "./conversationEmailUpdateProjectLock.js";
 import {
     getConversationProjectOptions,
+    matchesConversationProjectTarget,
     resolveConversationProjectTarget,
 } from "./conversationProject.js";
 import {
@@ -152,10 +156,6 @@ export async function getConversationForEdit({
     userId,
 }: GetConversationForEditProps): Promise<GetConversationForEditResponse> {
     const primaryDb = getPrimaryDatabase(db);
-    const defaultProjectOrganization = alias(
-        organizationTable,
-        "defaultProjectOrganization",
-    );
     const results = await primaryDb
         .select({
             conversationId: conversationTable.id,
@@ -165,7 +165,6 @@ export async function getConversationForEdit({
             projectTitle: projectTable.title,
             defaultProjectOrganizationId:
                 projectTable.autoProvisionedForOrganizationId,
-            defaultProjectOrganizationSlug: defaultProjectOrganization.slug,
             projectSourceLanguageCode: projectContentTable.sourceLanguageCode,
             conversationTitle: conversationContentTable.title,
             conversationBody: conversationContentTable.body,
@@ -201,11 +200,7 @@ export async function getConversationForEdit({
                 rankingConversationConfigTable.allowParticipantStatements,
             preferredOpinionGroupCount:
                 polisConversationConfigTable.preferredOpinionGroupCount,
-            postAsOrganizationSlug: organizationTable.slug,
-            autoProvisionedForUserId:
-                organizationTable.autoProvisionedForUserId,
-            autoProvisionedUserPurged:
-                organizationTable.autoProvisionedUserPurged,
+            postAsOrganizationSlug: legacyPublicationOrganization(),
             createdAt: conversationTable.createdAt,
             updatedAt: conversationTable.updatedAt,
             moderationAction: conversationModerationTable.moderationAction,
@@ -226,13 +221,6 @@ export async function getConversationForEdit({
         .innerJoin(
             projectTable,
             eq(projectTable.id, conversationTable.projectId),
-        )
-        .leftJoin(
-            defaultProjectOrganization,
-            eq(
-                defaultProjectOrganization.id,
-                projectTable.autoProvisionedForOrganizationId,
-            ),
         )
         .leftJoin(
             projectContentTable,
@@ -289,7 +277,9 @@ export async function getConversationForEdit({
                 isNull(organizationTable.deletedAt),
                 isNull(projectTable.deletedAt),
             ),
-        );
+        )
+        .orderBy(...legacyPostingOwnerOrder())
+        .limit(1);
 
     if (results.length === 0) {
         return { success: false, reason: "not_found" };
@@ -335,20 +325,16 @@ export async function getConversationForEdit({
                   },
               }
             : undefined;
+    const postAsOrganizationSlug = toUnionUndefined(
+        conversation.postAsOrganizationSlug,
+    );
     const projectTarget: Extract<
         GetConversationForEditResponse,
         { success: true }
     >["projectTarget"] =
-        conversation.defaultProjectOrganizationSlug === null
+        conversation.defaultProjectOrganizationId === null
             ? { kind: "project", projectSlug: conversation.projectSlug }
-            : {
-                  kind: "no_project",
-                  organizationSlug:
-                      conversation.autoProvisionedForUserId === null &&
-                      !conversation.autoProvisionedUserPurged
-                          ? conversation.defaultProjectOrganizationSlug
-                          : undefined,
-              };
+            : { kind: "no_project", organizationSlug: postAsOrganizationSlug };
     const projectOptions = await getConversationProjectOptions({
         db: primaryDb,
         userId,
@@ -418,12 +404,7 @@ export async function getConversationForEdit({
         aiLabelingEnabled: conversation.aiLabelingEnabled ?? false,
         preferredOpinionGroupCount:
             conversation.preferredOpinionGroupCount ?? null,
-        postAsOrganizationSlug: toUnionUndefined(
-            conversation.autoProvisionedForUserId === null &&
-                !conversation.autoProvisionedUserPurged
-                ? conversation.postAsOrganizationSlug
-                : null,
-        ),
+        postAsOrganizationSlug,
         surveyConfig,
         createdAt: conversation.createdAt,
         updatedAt: conversation.updatedAt,
@@ -638,7 +619,7 @@ export async function updateConversation({
                 } satisfies UpdateConversationServiceResponse;
         }
         const lockedDestination =
-            destination === undefined
+            destination === undefined || projectChange === undefined
                 ? undefined
                 : (
                       await tx
@@ -649,15 +630,18 @@ export async function updateConversation({
                               participationMode: projectTable.participationMode,
                           })
                           .from(projectTable)
-                          .where(eq(projectTable.id, destination.projectId))
+                          .where(
+                              and(
+                                  eq(projectTable.id, destination.projectId),
+                                  matchesConversationProjectTarget({
+                                      db: tx,
+                                      userId,
+                                      target: projectChange.target,
+                                  }),
+                              ),
+                          )
                   ).at(0);
-        if (
-            projectChange !== undefined &&
-            (lockedDestination === undefined ||
-                (projectChange.target.kind === "project" &&
-                    lockedDestination.projectSlug !==
-                        projectChange.target.projectSlug))
-        ) {
+        if (projectChange !== undefined && lockedDestination === undefined) {
             return {
                 success: false,
                 reason: "project_not_available",
@@ -1143,7 +1127,7 @@ export async function updateConversation({
 
         if (projectChanged) {
             const emailUpdateResult =
-                await validateConversationEmailUpdateProjectMove({
+                await prepareConversationEmailUpdateProjectMove({
                     db: tx,
                     conversationSlugId,
                     projectId: destinationProjectId,
@@ -1291,7 +1275,7 @@ export async function updateConversation({
                 .set(conversationUpdateValues)
                 .where(eq(conversationTable.id, conversationId))
                 .returning({
-                    isIndexed: feedConversationIndexingWithProjectLookup(tx),
+                    isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
                 })
         ).at(0);
         if (updatedConversation === undefined) {

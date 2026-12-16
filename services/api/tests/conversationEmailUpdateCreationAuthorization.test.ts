@@ -193,6 +193,31 @@ describe("conversation Email Update creation authorization", () => {
         ).resolves.toBe(false);
     });
 
+    it("requires a contact at publication for inherited and explicit updates", async () => {
+        await db
+            .update(projectContactTable)
+            .set({ deletedAt: NOW })
+            .where(eq(projectContactTable.id, contactId));
+        await db
+            .update(projectTable)
+            .set({ conversationEmailUpdateDefaultEnabled: true })
+            .where(eq(projectTable.id, projectId));
+        const publish = (emailUpdatesOverride: boolean | undefined) =>
+            db.transaction(async (tx) =>
+                lockConversationCreateTarget({
+                    db: tx,
+                    userId: USER_ID,
+                    target: { projectId, organizationId },
+                    publication: { emailUpdatesOverride },
+                }),
+            );
+        await expect(publish(undefined)).rejects.toMatchObject({
+            statusCode: 400,
+        });
+        await expect(publish(true)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(publish(false)).resolves.toBe(true);
+    });
+
     it("rejects a deleted project before creation", async () => {
         await db
             .update(projectTable)

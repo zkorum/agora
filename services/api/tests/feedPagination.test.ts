@@ -462,7 +462,7 @@ describe("server-owned feed pagination", () => {
     );
 
     it.each(["new", "following"] as const)(
-        "shows public No Project posts but keeps draft publications in the same unlisted scopes off %s",
+        "respects project visibility for both clients' publications on %s",
         async (sortAlgorithm) => {
             const personal = await addProject({
                 slug: "personal",
@@ -472,6 +472,14 @@ describe("server-owned feed pagination", () => {
             const organization = await addProject({
                 slug: "team",
                 noProject: true,
+            });
+            const [coOwner] = await db
+                .select({ organizationId: organizationTable.id })
+                .from(organizationTable)
+                .where(eq(organizationTable.slug, "public"));
+            await db.insert(projectOrganizationOwnershipTable).values({
+                projectId: organization,
+                organizationId: coOwner.organizationId,
             });
             await addConversation({ slugId: "personal", projectId: personal });
             await addConversation({
@@ -503,8 +511,23 @@ describe("server-owned feed pagination", () => {
                 cursor: null,
                 polisAndBwsOnly: true,
             };
+            expect(slugs(await page({ request }))[0]).toBe("feed0044");
+            await db
+                .update(projectTable)
+                .set({ directoryVisibility: "listed" })
+                .where(eq(projectTable.id, personal));
+            await db
+                .update(projectTable)
+                .set({ directoryVisibility: "listed" })
+                .where(eq(projectTable.id, organization));
             const first = await page({ request });
-            expect(slugs(first).slice(0, 3)).toEqual([
+            expect(first.feedItemList).toHaveLength(FEED_PAGE_SIZE);
+            expect(
+                first.feedItemList[0].conversationData.metadata.organization
+                    ?.slug,
+            ).toBe("team");
+            expect(slugs(first).slice(0, 4)).toEqual([
+                "started1",
                 "teambws1",
                 "personal",
                 "feed0044",

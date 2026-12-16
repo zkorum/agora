@@ -29,7 +29,6 @@ async function readProjectOwnerOptions({
             organizationSlugId: owner.organizationSlugId,
             slug: owner.slug,
             name: owner.name,
-            autoProvisionedForUserId: owner.autoProvisionedForUserId,
             preferredOrganizationId: projectOwnerPreferenceTable.organizationId,
         })
         .from(owner)
@@ -58,15 +57,12 @@ export async function getManagedProjectCreationOptions(scope: AccountScope) {
     const preferred = options.find(
         (row) => row.preferredOrganizationId === row.organizationId,
     );
-    const personal = options.find(
-        (row) => row.autoProvisionedForUserId === scope.userId,
-    );
     return {
         organizations: options.map(({ organizationSlugId, name }) => ({
             organizationSlugId,
             name,
         })),
-        defaultOwnerOrganizationSlugId: (preferred ?? personal ?? options.at(0))
+        defaultOwnerOrganizationSlugId: (preferred ?? options.at(0))
             ?.organizationSlugId,
     };
 }

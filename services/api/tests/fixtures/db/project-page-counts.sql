@@ -455,6 +455,14 @@ CREATE TABLE "project_organization_attribution" (
 	CONSTRAINT "project_organization_attribution_source_xor_check" CHECK (num_nonnulls("organization_id", "external_organization_id") = 1)
 );
 
+CREATE TABLE "project_organization_ownership" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "project_organization_ownership_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"project_id" integer NOT NULL,
+	"organization_id" integer NOT NULL,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"deleted_at" timestamp(0)
+);
+
 CREATE TABLE "project_public_slug" (
 	"slug" varchar(65) PRIMARY KEY,
 	"project_id" integer NOT NULL,
@@ -675,6 +683,10 @@ CREATE INDEX "project_organization_attribution_organization_idx" ON "project_org
 CREATE UNIQUE INDEX "project_organization_attribution_real_active_unique" ON "project_organization_attribution" ("project_id","role","organization_id") WHERE ((("organization_id" is not null)) and (("deleted_at" is null)));
 
 CREATE UNIQUE INDEX "project_organization_attribution_external_active_unique" ON "project_organization_attribution" ("project_id","role","external_organization_id") WHERE ((("external_organization_id" is not null)) and (("deleted_at" is null)));
+
+CREATE UNIQUE INDEX "project_organization_ownership_active_unique" ON "project_organization_ownership" ("project_id","organization_id") WHERE ("deleted_at" is null);
+
+CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organization_ownership" ("organization_id");
 
 CREATE UNIQUE INDEX "project_public_slug_one_current_per_project" ON "project_public_slug" ("project_id") WHERE "is_current" = true;
 

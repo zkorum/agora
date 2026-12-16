@@ -197,6 +197,7 @@
         "organization_membership_capability",
         "organization_membership_all_project_capability",
         "project",
+        "project_public_slug",
         "project_content",
         "project_organization_ownership",
         "project_contact",
@@ -340,6 +341,7 @@
         "notification_import"
     ],
     "project-page-counts": [
+        "project_organization_ownership",
         "media_asset",
         "content_translation_work",
         "organization_handle",
@@ -592,6 +594,7 @@
     "default-project-provisioning": [
         "organization",
         "project",
+        "project_public_slug",
         "project_content",
         "project_organization_ownership"
     ],

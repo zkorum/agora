@@ -906,6 +906,41 @@ describe("project conversation drafts", () => {
         });
     }
 
+    it("requires a current project email for full draft saves and copies with updates enabled", async () => {
+        const { userId, projectId, projectSlug, createDraft } = await project();
+        const { id: draftId } = await createDraft("polis");
+        const save = () =>
+            post({
+                action: "save",
+                userId,
+                payload: {
+                    draftId,
+                    expectedRevision: 0,
+                    content: {
+                        conversationType: "polis",
+                        conversationTitle: "Garden",
+                        conversationEmailUpdateEnabledOverride: true,
+                    },
+                },
+            });
+        expect((await save()).statusCode).toBe(400);
+        await db.insert(schema.projectContactTable).values({
+            projectId,
+            email: "garden@example.org",
+        });
+        expect((await save()).statusCode).toBe(200);
+        await db
+            .update(schema.projectContactTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(schema.projectContactTable.projectId, projectId));
+        const copy = await post({
+            action: "duplicate",
+            userId,
+            payload: { projectSlug, draftId },
+        });
+        expect(copy.statusCode).toBe(400);
+    });
+
     it("duplicates the saved setup of an incomplete draft with a localized, bounded title and fresh field identities", async () => {
         const { userId, projectSlug, createDraft } = await project();
         const source = await createDraft("gathering");

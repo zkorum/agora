@@ -1,12 +1,11 @@
 import { legacyEmailAccess } from "../legacyFeatureAccess.js";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
-    conversationTable,
     organizationTable,
     projectContactTable,
     projectOrganizationOwnershipTable,
@@ -20,6 +19,7 @@ import type {
 } from "@/shared/types/dto.js";
 import { normalizeEmail } from "@/shared/types/zod-email.js";
 import { getOrCreateDefaultProjectForOrganization } from "../projectAccess.js";
+import { hasExplicitlyEnabledConversation } from "../projectEmailContact.js";
 import { canDeleteConversationEmailUpdateContact } from "./organizationEmailUpdatesLogic.js";
 
 interface NoProjectContainer {
@@ -140,30 +140,6 @@ async function lockNoProjectContainer({
     }
     // Read ownership/contact with a fresh snapshot after the project lock wait.
     return await getNoProjectContainer({ db, organizationId });
-}
-
-async function hasExplicitlyEnabledConversation({
-    db,
-    projectId,
-}: {
-    db: PostgresJsDatabase;
-    projectId: number;
-}): Promise<boolean> {
-    const rows = await db
-        .select({ conversationId: conversationTable.id })
-        .from(conversationTable)
-        .where(
-            and(
-                eq(conversationTable.projectId, projectId),
-                eq(
-                    conversationTable.conversationEmailUpdateEnabledOverride,
-                    true,
-                ),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        )
-        .limit(1);
-    return rows.length === 1;
 }
 
 async function buildConfiguration({

@@ -345,6 +345,27 @@ function checkRevision({
     }
 }
 
+async function requireDraftEmailSetting({
+    tx,
+    projectId,
+    userId,
+    override,
+}: {
+    tx: PostgresTransaction;
+    projectId: number;
+    userId: string;
+    override: boolean | null;
+}) {
+    const defaults = await readConversationSettingsDefaults({
+        db: tx,
+        userId,
+        projectId,
+    });
+    if (!defaults.canConfigureEmailUpdates) throw httpErrors.forbidden();
+    if ((override ?? defaults.emailUpdatesEnabled) && !defaults.hasContactEmail)
+        throw httpErrors.badRequest("Missing project contact email");
+}
+
 async function applyDraftSettings({
     tx,
     projectId,
@@ -372,19 +393,13 @@ async function applyDraftSettings({
         throw httpErrors.badRequest(
             "Approval does not apply to quadratic voting",
         );
-    if (email !== undefined) {
-        const defaults = await readConversationSettingsDefaults({
-            db: tx,
+    if (email !== undefined)
+        await requireDraftEmailSetting({
+            tx,
             userId,
             projectId,
+            override: email,
         });
-        if (!defaults.canConfigureEmailUpdates) throw httpErrors.forbidden();
-        if (
-            (email ?? defaults.emailUpdatesEnabled) &&
-            !defaults.hasContactEmail
-        )
-            throw httpErrors.badRequest("Missing project contact email");
-    }
     return {
         ...document,
         ...(isIndexed !== undefined && { isIndexed }),
@@ -554,7 +569,7 @@ async function getDraftProjectScope({
             organizationSlug: owner.organizationSlug,
             organizationSlugId: owner.organizationSlugId,
             organizationName: owner.organizationName,
-            isPersonalOrganization: owner.isPersonalOrganization,
+            postAsOrganization: owner.postAsOrganization,
         })
         .from(projectTable)
         // Each row is one eligible owner of this single project.
@@ -1073,6 +1088,13 @@ export function createConversationDraftService({
                         "Conversation settings exceed the supported draft format",
                     );
                 const { conversationType, ...content } = parsed.data;
+                if (content.conversationEmailUpdateEnabledOverride)
+                    await requireDraftEmailSetting({
+                        tx,
+                        userId,
+                        projectId,
+                        override: true,
+                    });
                 const stored = {
                     ...content,
                     ...("communityResultsVisibility" in copied && {
@@ -1635,6 +1657,13 @@ export function createConversationDraftService({
                     "Conversation draft type cannot change",
                 );
             }
+            if (settings?.conversationEmailUpdateEnabledOverride)
+                await requireDraftEmailSetting({
+                    tx,
+                    userId,
+                    projectId: project.projectId,
+                    override: true,
+                });
             const now = new Date();
             const before = change.kind === "discard" ? undefined : splitDraftDocument(state.content);
             const planned = before?.content.sourceDraftSlugId;
@@ -2458,9 +2487,7 @@ export function createConversationDraftService({
             mappingSuggestions: stored.mappingSuggestions,
             linkedConversation: selection,
             projectSlug: scope.project.projectSlug,
-            postAsOrganization: owner.isPersonalOrganization
-                ? undefined
-                : owner.organizationSlug,
+            postAsOrganization: owner.postAsOrganization ?? undefined,
             projectParticipationMode: scope.project.participationMode,
             projectLanguageSettings,
         });

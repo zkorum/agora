@@ -17581,7 +17581,7 @@ export interface ApiV1ProjectPageFetchPost200ResponseProject {
     'activityCount': number;
     'documents': Array<ApiV1ProjectPageFetchPost200ResponseProjectDocumentsInner>;
     'attributions': Array<ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInner>;
-    'contact'?: ApiV1ProjectPageFetchPost200ResponseProjectContact;
+    'contact'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectContact;
 }
 
 export const ApiV1ProjectPageFetchPost200ResponseProjectBannerVariantEnum = {
@@ -17610,51 +17610,6 @@ export const ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInnerRoleEnu
 
 export type ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInnerRoleEnum = typeof ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInnerRoleEnum[keyof typeof ApiV1ProjectPageFetchPost200ResponseProjectAttributionsInnerRoleEnum];
 
-export interface ApiV1ProjectPageFetchPost200ResponseProjectContact {
-    'firstName': any;
-    'lastName': any;
-    'roleLabel'?: string;
-    'affiliationName': any;
-    'imageUrl'?: string;
-    'email': string;
-    'websiteUrl'?: string;
-}
-export interface ApiV1ProjectPageFetchPost200ResponseProjectContactAnyOf {
-    'firstName': string;
-    'lastName'?: string;
-    'roleLabel'?: string;
-    'affiliationName'?: string;
-    'imageUrl'?: string;
-    'email'?: string;
-    'websiteUrl'?: string;
-}
-export interface ApiV1ProjectPageFetchPost200ResponseProjectContactAnyOf1 {
-    'firstName'?: any;
-    'lastName': string;
-    'roleLabel'?: string;
-    'affiliationName'?: string;
-    'imageUrl'?: string;
-    'email'?: string;
-    'websiteUrl'?: string;
-}
-export interface ApiV1ProjectPageFetchPost200ResponseProjectContactAnyOf2 {
-    'firstName'?: any;
-    'lastName'?: any;
-    'roleLabel'?: string;
-    'affiliationName': string;
-    'imageUrl'?: string;
-    'email'?: string;
-    'websiteUrl'?: string;
-}
-export interface ApiV1ProjectPageFetchPost200ResponseProjectContactAnyOf3 {
-    'firstName'?: any;
-    'lastName'?: any;
-    'roleLabel'?: string;
-    'affiliationName'?: any;
-    'imageUrl'?: string;
-    'email': string;
-    'websiteUrl'?: string;
-}
 export interface ApiV1ProjectPageFetchPost200ResponseProjectDocumentsInner {
     'documentId': string;
     'languageCode': ApiV1ProjectPageFetchPost200ResponseProjectDocumentsInnerLanguageCodeEnum;
@@ -17815,6 +17770,7 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'bodyHtml'?: string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
     'bannerImageUrl'?: string;
+    'contact'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectContact;
     'attributions': Array<ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInner>;
     'conversationCount': number;
 }
@@ -17837,6 +17793,51 @@ export const ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsI
 
 export type ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInnerRoleEnum = typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInnerRoleEnum[keyof typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectAttributionsInnerRoleEnum];
 
+export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectContact {
+    'firstName': any;
+    'lastName': any;
+    'roleLabel'?: string;
+    'affiliationName': any;
+    'imageUrl'?: string;
+    'email': string;
+    'websiteUrl'?: string;
+}
+export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectContactAnyOf {
+    'firstName': string;
+    'lastName'?: string;
+    'roleLabel'?: string;
+    'affiliationName'?: string;
+    'imageUrl'?: string;
+    'email'?: string;
+    'websiteUrl'?: string;
+}
+export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectContactAnyOf1 {
+    'firstName'?: any;
+    'lastName': string;
+    'roleLabel'?: string;
+    'affiliationName'?: string;
+    'imageUrl'?: string;
+    'email'?: string;
+    'websiteUrl'?: string;
+}
+export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectContactAnyOf2 {
+    'firstName'?: any;
+    'lastName'?: any;
+    'roleLabel'?: string;
+    'affiliationName': string;
+    'imageUrl'?: string;
+    'email'?: string;
+    'websiteUrl'?: string;
+}
+export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectContactAnyOf3 {
+    'firstName'?: any;
+    'lastName'?: any;
+    'roleLabel'?: string;
+    'affiliationName'?: any;
+    'imageUrl'?: string;
+    'email': string;
+    'websiteUrl'?: string;
+}
 export interface ApiV1ProjectParticipantPageFetchPostRequest {
     'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
 }

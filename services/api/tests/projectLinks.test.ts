@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
     createProject,
+    getProjectManagementSettings,
+    saveProjectManagementSettings,
     updateProjectSlug,
 } from "../src/service/administrator/project.js";
 import { readFile } from "node:fs/promises";
@@ -35,8 +37,21 @@ import {
 } from "../src/service/projectLinks.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { participantProjectPageRoutes } from "../src/controller/participantProjectPage.js";
-import { fetchParticipantProject } from "../src/service/projectPage.js";
+import { premiumRoutes } from "../src/controller/premium.js";
+import {
+    fetchParticipantProject,
+    fetchProjectPage,
+} from "../src/service/projectPage.js";
 import { listProjectManagement } from "../src/service/projectManagement.js";
+import {
+    getOrCreateDefaultProjectForOrganization,
+    lockConversationCreateTarget,
+    resolveConversationCreateTarget,
+} from "../src/service/projectAccess.js";
+import {
+    confirmSignupUsername,
+    provisionSignup,
+} from "../src/service/signup.js";
 import { savePublishedParticipationSettings } from "../src/service/publishedParticipationSettings.js";
 import { Dto } from "../src/shared/types/dto.js";
 import {
@@ -78,6 +93,28 @@ describe("project and conversation links", () => {
             { id: userId, username: "facilitator" },
             { id: outsiderId, username: "outstanding-visitor" },
         ]);
+        const [original] = await db
+            .insert(schema.organizationTable)
+            .values({
+                slug: `user-${userId.replaceAll("-", "")}`,
+                autoProvisionedForUserId: userId,
+                displayName: "facilitator",
+                defaultLanguageCode: "en",
+                directoryVisibility: "unlisted",
+                isFullImagePath: false,
+            })
+            .returning({ id: schema.organizationTable.id });
+        await db.insert(schema.organizationLocalizationTable).values({
+            organizationId: original.id,
+            languageCode: "en",
+            displayName: "facilitator",
+            description: "",
+        });
+        await db.insert(schema.organizationMembershipTable).values({
+            userId,
+            organizationId: original.id,
+            role: "admin",
+        });
         const [organization] = await db
             .insert(schema.organizationTable)
             .values({
@@ -101,8 +138,24 @@ describe("project and conversation links", () => {
         unlistedLegacy = await addProject({ slug: unlistedSlug });
         internal = await addProject({
             slug: "org-default",
-            directoryVisibility: "listed",
+            title: "Council",
             autoProvisionedForOrganizationId: ownerOrganizationId,
+        });
+        const standalone = await addProject({
+            slug: "old-standalone",
+            title: "facilitator",
+            autoProvisionedForOrganizationId: original.id,
+            ownerId: original.id,
+        });
+        await db.insert(schema.projectContactTable).values({
+            projectId: standalone.projectId,
+            firstName: "Reply contact",
+            email: "reply@example.com",
+        });
+        await addConversation({
+            projectId: standalone.projectId,
+            slugId: "prior_01",
+            isIndexed: false,
         });
         orderBackfill = await addProject({
             slug: "order-before-migration",
@@ -156,7 +209,9 @@ describe("project and conversation links", () => {
             .update(schema.conversationTable)
             .set({ deletedAt: new Date(), currentContentId: null })
             .where(eq(schema.conversationTable.id, retired.id));
+        await migrate("V0126__allocate_organization_handles");
         await migrate("V0127__reconcile_project_addresses");
+        await migrate("V0134__open_legacy_projects");
     }, 120_000);
 
     afterAll(pg.stop, 120_000);
@@ -208,11 +263,13 @@ describe("project and conversation links", () => {
         title = slug,
         directoryVisibility = "unlisted",
         autoProvisionedForOrganizationId,
+        ownerId = ownerOrganizationId,
     }: {
         slug: string;
         title?: string;
         directoryVisibility?: "listed" | "unlisted";
         autoProvisionedForOrganizationId?: number;
+        ownerId?: number;
     }) {
         const [project] = await db
             .insert(schema.projectTable)
@@ -236,7 +293,7 @@ describe("project and conversation links", () => {
             .where(eq(schema.projectTable.id, project.projectId));
         await db.insert(schema.projectOrganizationOwnershipTable).values({
             projectId: project.projectId,
-            organizationId: ownerOrganizationId,
+            organizationId: ownerId,
         });
         return { ...project, projectContentId: content.id };
     }
@@ -438,7 +495,7 @@ describe("project and conversation links", () => {
             projectSlugId: internal.projectSlugId,
         });
         expect(empty.json()).toEqual({
-            title: "org-default",
+            title: "Untitled project",
             draftCount: 0,
             publishedCount: 0,
             conversations: [],
@@ -513,6 +570,41 @@ describe("project and conversation links", () => {
                 }),
         };
     }
+
+    it("keeps the project contact while an activity alone has email updates enabled", async () => {
+        const { projectId, projectSlugId } = await addProject({
+            slug: "activity-contact",
+        });
+        const activity = await addConversation({
+            projectId,
+            slugId: "contact1",
+        });
+        await db.insert(schema.projectContactTable).values({
+            projectId,
+            email: "public@example.org",
+        });
+        await db
+            .update(schema.conversationTable)
+            .set({ conversationEmailUpdateEnabledOverride: true })
+            .where(eq(schema.conversationTable.id, activity.id));
+        const scope = { db, userId, projectSlugId };
+        const before = await getProjectManagementSettings(scope);
+        expect(before.emailUpdatesEnabled).toBe(false);
+        await expect(
+            saveProjectManagementSettings({
+                db,
+                userId,
+                googleCloudCredentials: undefined,
+                enqueueTranslationWork: async () => {},
+                request: {
+                    projectSlugId,
+                    editToken: before.editToken,
+                    contact: null,
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+        expect(await getProjectManagementSettings(scope)).toEqual(before);
+    });
 
     it("accepts only one concurrent mixed reorder and rejects a cursor from the old order", async () => {
         const { projectId, projectSlugId } = await addProject({
@@ -1332,7 +1424,129 @@ describe("project and conversation links", () => {
         expect(await listed(moderator)).toBeUndefined();
     });
 
-    it("preserves legacy address visibility but excludes No project scopes on upgrade", async () => {
+    function vueStandaloneTarget(userId: string) {
+        return resolveConversationCreateTarget({
+            db,
+            userId,
+            postAsOrganizationSlug: undefined,
+            autoProvisionedDefaultLanguage: "en",
+        });
+    }
+
+    it("checks Vue composer access without creating a public project", async () => {
+        const authorId = randomUUID();
+        await db.insert(schema.userTable).values({
+            id: authorId,
+            username: "new_author",
+        });
+        const server = testServer();
+        server.register(premiumRoutes, {
+            prefix: "/api/v1",
+            db,
+            auth: { requireAuthenticatedUserId: async () => authorId },
+            requireSiteOrgAdmin: async () => {
+                throw new Error("Unexpected admin route");
+            },
+        });
+        const check = (postAsOrganization?: string) =>
+            server.inject({
+                method: "POST",
+                url: "/api/v1/premium-feature/access/check",
+                payload: { feature: "dynamic_translation", postAsOrganization },
+            });
+        expect((await check("council")).statusCode).toBe(403);
+        expect((await check()).json()).toEqual({ hasAccess: true });
+        const managed = () =>
+            listProjectManagement({
+                db,
+                userId: authorId,
+                displayLanguage: "en",
+                baseImageServiceUrl: "https://images.example.test",
+                mediaOrigin: "https://api.example.test",
+            });
+        expect((await managed()).projects).toEqual([]);
+        await vueStandaloneTarget(authorId);
+        expect((await managed()).projects).toMatchObject([
+            { title: "Untitled project", directoryVisibility: "listed" },
+        ]);
+    });
+
+    it("shows the migrated project's contact but not private activity links", async () => {
+        const workspace = await vueStandaloneTarget(userId);
+        const settings = await getProjectShareSettings({
+            db,
+            userId,
+            projectId: workspace.projectId,
+        });
+        if (!settings?.publicSlug) throw new Error("Missing public address");
+        expect(settings.directoryVisibility).toBe("listed");
+        const response = await participantApi().inject({
+            method: "POST",
+            url: "/api/v1/project/participant/page/fetch",
+            payload: { projectAddress: settings.publicSlug },
+        });
+        expect(response.statusCode).toBe(200);
+        const page = Dto.fetchParticipantProjectResponse.parse(response.json());
+        expect(page.project).toMatchObject({
+            attributions: [
+                {
+                    role: "project_owner",
+                    displayName: "facilitator's organization",
+                    organizationHandle: "facilitator",
+                },
+            ],
+            contact: { firstName: "Reply contact", email: "reply@example.com" },
+        });
+        expect(page.conversations).toMatchObject([
+            { title: "Activity", isIndexed: false },
+        ]);
+        expect(page.conversations[0]).not.toHaveProperty("conversationSlugId");
+        const vuePage = await fetchProjectPage({
+            db,
+            request: Dto.fetchProjectPageRequest.parse({
+                projectSlug: settings.publicSlug,
+            }),
+            currentDisplayLanguage: "en",
+            baseImageServiceUrl: "https://images.example",
+            mediaOrigin: "https://api.example",
+            requesterUserId: undefined,
+        });
+        expect(vuePage.project.contact).toMatchObject({
+            firstName: "Reply contact",
+            email: "reply@example.com",
+        });
+        expect(vuePage.activities).toMatchObject([{ isIndexed: false }]);
+        expect(vuePage.activities[0]).not.toHaveProperty("slugId");
+        const [activity] = await db
+            .select({
+                projectId: schema.conversationTable.projectId,
+                isIndexed: schema.conversationTable.isIndexed,
+            })
+            .from(schema.conversationTable)
+            .where(eq(schema.conversationTable.slugId, "prior_01"));
+        expect(activity).toEqual({
+            projectId: workspace.projectId,
+            isIndexed: false,
+        });
+        await expect(
+            resolveConversationLink({ db, conversationSlugId: "prior_01" }),
+        ).resolves.toMatchObject({ kind: "standalone" });
+        expect(
+            await db
+                .select({
+                    name: schema.organizationLocalizationTable.displayName,
+                })
+                .from(schema.organizationLocalizationTable)
+                .where(
+                    eq(
+                        schema.organizationLocalizationTable.organizationId,
+                        workspace.organizationId,
+                    ),
+                ),
+        ).toEqual([{ name: "facilitator's organization" }]);
+    });
+
+    it("preserves chosen addresses and lists empty Vue collections without leaking internal keys", async () => {
         await expect(
             getProjectShareSettings({
                 db,
@@ -1354,38 +1568,40 @@ describe("project and conversation links", () => {
         await expect(
             resolveProjectLink({ db, reference: "legacy-listed" }),
         ).resolves.toMatchObject({ projectId: legacy.projectId });
-        expect(
-            await db
-                .select()
-                .from(schema.projectPublicSlugTable)
-                .where(
-                    eq(
-                        schema.projectPublicSlugTable.projectId,
-                        internal.projectId,
-                    ),
-                ),
-        ).toEqual([]);
+        const settings = await getProjectShareSettings({
+            db,
+            userId,
+            projectId: internal.projectId,
+        });
+        if (!settings?.publicSlug) throw new Error("Missing public address");
+        const { publicSlug } = settings;
+        expect(publicSlug).not.toBe("org-default");
+        await expect(
+            resolveProjectLink({ db, reference: publicSlug }),
+        ).resolves.toMatchObject({ projectId: internal.projectId });
         await expect(
             resolveProjectLink({
                 db,
                 reference: `p_${internal.projectSlugId}`,
             }),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ projectId: internal.projectId });
         await expect(
-            getProjectShareSettings({
-                db,
-                projectId: internal.projectId,
-                userId,
-            }),
-        ).resolves.toBeUndefined();
+            resolveConversationLink({ db, conversationSlugId }),
+        ).resolves.toMatchObject({ shareProjectSlug: publicSlug });
         await expect(
             changeProjectPublication({
                 db,
                 projectId: internal.projectId,
                 userId,
-                change: { kind: "publish", publicSlug: "org-default" },
+                change: { kind: "unpublish" },
             }),
-        ).resolves.toEqual({ success: false, reason: "project_not_found" });
+        ).resolves.toMatchObject({
+            success: true,
+            directoryVisibility: "unlisted",
+        });
+        await expect(
+            resolveProjectLink({ db, reference: publicSlug }),
+        ).resolves.toBeUndefined();
         await expect(
             resolveConversationLink({ db, conversationSlugId }),
         ).resolves.toEqual({
@@ -1400,6 +1616,108 @@ describe("project and conversation links", () => {
                 publicSlug: "org-default",
             }),
         ).resolves.toBeUndefined();
+    });
+
+    it("keeps signup and Vue on one workspace and releases only the shortcut on transfer", async () => {
+        const account = { userId: randomUUID(), attemptId: randomUUID() };
+        await db.insert(schema.userTable).values({
+            id: account.userId,
+            username: "generated_one",
+        });
+        await db.transaction(async (tx) => {
+            await provisionSignup({
+                tx,
+                ...account,
+                currentDisplayLanguage: "en",
+            });
+        });
+        const outcome = await confirmSignupUsername({
+            db,
+            ...account,
+            username: "gardenowner",
+        });
+        const target = await vueStandaloneTarget(account.userId);
+        const { projects } = await listProjectManagement({
+            db,
+            userId: account.userId,
+            displayLanguage: "en",
+            baseImageServiceUrl: "https://images.example.test",
+            mediaOrigin: "https://api.example.test",
+        });
+        expect(projects).toMatchObject([
+            {
+                title: "Untitled project",
+                managingOrganizationNames: ["gardenowner's organization"],
+                directoryVisibility: "unlisted",
+            },
+        ]);
+        expect(outcome).toMatchObject({
+            projectSlugId: projects[0].projectSlugId,
+        });
+        expect(
+            await db
+                .select({
+                    organizationId:
+                        schema.organizationHandleTable.organizationId,
+                })
+                .from(schema.organizationHandleTable)
+                .where(
+                    eq(schema.organizationHandleTable.handle, "gardenowner"),
+                ),
+        ).toEqual([{ organizationId: target.organizationId }]);
+        await db.insert(schema.projectOrganizationOwnershipTable).values({
+            projectId: target.projectId,
+            organizationId: ownerOrganizationId,
+        });
+        await db
+            .update(schema.projectOrganizationOwnershipTable)
+            .set({ deletedAt: new Date() })
+            .where(
+                eq(
+                    schema.projectOrganizationOwnershipTable.organizationId,
+                    target.organizationId,
+                ),
+            );
+        await expect(
+            db.transaction((tx) =>
+                lockConversationCreateTarget({
+                    db: tx,
+                    userId: account.userId,
+                    target,
+                    viaVueShortcut: true,
+                }),
+            ),
+        ).resolves.toBe(false);
+        const replacement = await getOrCreateDefaultProjectForOrganization({
+            db,
+            organizationId: target.organizationId,
+        });
+        expect(replacement.projectId).not.toBe(target.projectId);
+        await expect(
+            resolveProjectLink({ db, reference: replacement.projectSlug }),
+        ).resolves.toMatchObject({
+            kind: "public",
+            projectId: replacement.projectId,
+        });
+        await changeProjectPublication({
+            db,
+            projectId: replacement.projectId,
+            userId: account.userId,
+            change: { kind: "unpublish" },
+        });
+        expect((await vueStandaloneTarget(account.userId)).projectId).toBe(
+            replacement.projectId,
+        );
+        await expect(
+            resolveProjectLink({ db, reference: replacement.projectSlug }),
+        ).resolves.toBeUndefined();
+        await expect(
+            getProjectShareSettings({
+                db,
+                userId,
+                projectId: target.projectId,
+            }),
+        ).resolves.toMatchObject({ directoryVisibility: "unlisted" });
     });
 
     it("keeps a legacy unlisted address reserved across renames from either application", async () => {

@@ -184,6 +184,33 @@ test("defaults recovery keeps staged project details and returns focus after the
   ] satisfies PostApiV1ProjectManagementSettingsSaveData["body"][]);
 });
 
+test("email updates require a public contact even if the contact has no name", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  update({
+    contact: { email: "public@example.org" },
+    participationMode: "email_verification",
+    emailUpdatesEnabled: true,
+  });
+  await page.goto(`${projectPath}/settings`);
+  const email = page.getByRole("textbox", {
+    name: messages.project_create_contact_email,
+  });
+  await expect(email).toHaveAttribute("autocomplete", "off");
+  await email.clear();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", {
+      name: messages.project_workspace_settings_save,
+      exact: true,
+    })
+    .click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveValue("");
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+});
+
 test("settings preserve unrelated changes and recheck a choice if the save loses a race", async ({
   page,
 }) => {

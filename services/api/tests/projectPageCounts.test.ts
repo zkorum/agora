@@ -39,6 +39,7 @@ import {
     organizationLocalizationTable,
     organizationTable,
     projectOrganizationAttributionTable,
+    projectOrganizationOwnershipTable,
     projectContactTable,
     projectExternalOrganizationTable,
     projectTable,
@@ -88,7 +89,7 @@ describe("project published participation counts", () => {
     afterAll(pg.stop, 120_000);
 
     beforeEach(async () => {
-        await db.execute(sql`TRUNCATE project_contact, project_external_organization, project_organization_attribution,
+        await db.execute(sql`TRUNCATE project_contact, project_external_organization, project_organization_attribution, project_organization_ownership,
             organization, organization_handle, organization_localization, project_public_slug,
             conversation, conversation_view_snapshot,
             ranking_conversation_config, ranking_conversation_stats_snapshot,
@@ -191,6 +192,80 @@ describe("project published participation counts", () => {
         });
         return page.projects;
     }
+
+    it("credits current owners only while there are no explicit credits", async () => {
+        for (const slug of ["river", "hills", "trust"]) {
+            const [org] = await db
+                .insert(organizationTable)
+                .values({
+                    slug,
+                    displayName: slug,
+                    defaultLanguageCode: "en",
+                    directoryVisibility: "unlisted",
+                    isFullImagePath: false,
+                })
+                .returning({ id: organizationTable.id });
+            await db.insert(organizationHandleTable).values({
+                organizationId: org.id,
+                handle: slug,
+                isCurrent: true,
+            });
+        }
+        await db.insert(projectPublicSlugTable).values({
+            projectId: 1,
+            slug: "public-project",
+            isCurrent: true,
+        });
+        await db.insert(projectOrganizationOwnershipTable).values([
+            { projectId: 1, organizationId: 1 },
+            { projectId: 1, organizationId: 2 },
+        ]);
+        const profile = () =>
+            organizationProfile({
+                reader: { db, ...settings },
+                organizationHandle: "river",
+            });
+        expect(await searchProjects("river")).toMatchObject([
+            {
+                credits: [
+                    { organizationHandle: "river", role: "project_owner" },
+                    { organizationHandle: "hills", role: "project_owner" },
+                ],
+            },
+        ]);
+        expect(await profile()).toMatchObject({
+            profile: { projectCount: 1 },
+            projects: [{ publicSlug: "public-project" }],
+        });
+        await db.insert(projectOrganizationAttributionTable).values({
+            projectId: 1,
+            organizationId: 3,
+            role: "sponsor",
+        });
+        expect(await searchProjects("river")).toEqual([]);
+        expect(await profile()).toMatchObject({
+            profile: { projectCount: 0 },
+            projects: [],
+        });
+        expect(await searchProjects("trust")).toMatchObject([
+            { credits: [{ organizationHandle: "trust", role: "sponsor" }] },
+        ]);
+        await db
+            .update(projectOrganizationOwnershipTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(projectOrganizationOwnershipTable.organizationId, 1));
+        await db
+            .update(projectOrganizationAttributionTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(projectOrganizationAttributionTable.projectId, 1));
+        expect(await searchProjects("hills")).toMatchObject([
+            {
+                credits: [
+                    { organizationHandle: "hills", role: "project_owner" },
+                ],
+            },
+        ]);
+    });
 
     it("counts a listed project once across multiple credits and only counts discoverable activities", async () => {
         await db.insert(organizationTable).values({
@@ -804,7 +879,7 @@ describe("project published participation counts", () => {
         });
     });
 
-    it("keeps direct links working while an unlisted project exposes summary cards only", async () => {
+    it("keeps direct links working without exposing activity summaries by unlisted project slug", async () => {
         await addConversation({ slugId: "11" });
         await addConversation({ slugId: "12", isIndexed: false });
         const common = {
@@ -828,13 +903,15 @@ describe("project published participation counts", () => {
         await expect(
             isProjectIndexable({ db, projectSlug: "test-project" }),
         ).resolves.toBe(false);
-        expect(unlisted.activities.map(({ isIndexed }) => isIndexed)).toEqual([
-            false,
-            false,
-        ]);
-        expect(
-            unlisted.activities.every((activity) => !("slugId" in activity)),
-        ).toBe(true);
+        expect(unlisted.activities).toEqual([]);
+        await expect(
+            fetchProjectPageActivities({
+                ...common,
+                request: Dto.fetchProjectPageActivitiesRequest.parse({
+                    projectSlug: "test-project",
+                }),
+            }),
+        ).resolves.toMatchObject({ activities: [] });
         await expect(
             fetchProjectConversationPage({
                 ...common,
@@ -857,6 +934,7 @@ describe("project published participation counts", () => {
             { isIndexed: true, slugId: "11" },
             { isIndexed: false },
         ]);
+        expect(relisted.activities[1]).not.toHaveProperty("slugId");
     });
 
     it("loads both complete project payloads from snapshots alone for 57 conversations", async () => {

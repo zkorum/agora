@@ -10662,6 +10662,44 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
             }).optional()
         }).optional(),
         bannerImageUrl: z.url().optional(),
+        contact: z.union([
+            z.object({
+                firstName: z.string().min(1).max(65),
+                lastName: z.string().min(1).max(65).optional(),
+                roleLabel: z.string().min(1).max(150).optional(),
+                affiliationName: z.string().min(1).max(65).optional(),
+                imageUrl: z.url().optional(),
+                email: z.email().max(254).regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/).optional(),
+                websiteUrl: z.url().optional()
+            }),
+            z.object({
+                firstName: z.unknown().optional(),
+                lastName: z.string().min(1).max(65),
+                roleLabel: z.string().min(1).max(150).optional(),
+                affiliationName: z.string().min(1).max(65).optional(),
+                imageUrl: z.url().optional(),
+                email: z.email().max(254).regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/).optional(),
+                websiteUrl: z.url().optional()
+            }),
+            z.object({
+                firstName: z.unknown().optional(),
+                lastName: z.unknown().optional(),
+                roleLabel: z.string().min(1).max(150).optional(),
+                affiliationName: z.string().min(1).max(65),
+                imageUrl: z.url().optional(),
+                email: z.email().max(254).regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/).optional(),
+                websiteUrl: z.url().optional()
+            }),
+            z.object({
+                firstName: z.unknown().optional(),
+                lastName: z.unknown().optional(),
+                roleLabel: z.string().min(1).max(150).optional(),
+                affiliationName: z.unknown().optional(),
+                imageUrl: z.url().optional(),
+                email: z.email().max(254).regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/),
+                websiteUrl: z.url().optional()
+            })
+        ]).optional(),
         attributions: z.array(z.object({
             displayName: z.string().min(1).max(65),
             description: z.string().min(1).optional(),

@@ -278,6 +278,7 @@
           {@render control()}
           <ParticipantProjectCredits
             attributions={project?.attributions ?? []}
+            contact={project?.contact}
             source="public-header"
           />
         {/snippet}

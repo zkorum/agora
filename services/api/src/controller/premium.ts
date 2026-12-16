@@ -6,15 +6,11 @@ import {
     revokePremiumFeatureEntitlement,
     updatePremiumFeatureEntitlement,
 } from "@/service/premiumEntitlement.js";
-import { resolveConversationCreateTarget } from "@/service/projectAccess.js";
-import { getAutoProvisionedDefaultLanguage } from "@/service/projectLanguage.js";
+import { requireConversationDestination } from "@/service/organizationAuthorization.js";
 import { Dto } from "@/shared/types/dto.js";
 import { nowZeroMs } from "@/shared/util.js";
 import type { createManagementAccess } from "./managementAccess.js";
-import {
-    getRequestDisplayLanguage,
-    type RequestAuthentication,
-} from "./request.js";
+import type { RequestAuthentication } from "./request.js";
 
 interface PremiumOptions {
     db: PostgresJsDatabase;
@@ -38,16 +34,14 @@ export const premiumRoutes: FastifyPluginCallbackZod<PremiumOptions> = (
             },
         },
         async (request) => {
-            await resolveConversationCreateTarget({
+            // Vue checks features on editor mount, before any publication.
+            await requireConversationDestination({
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
-                postAsOrganizationSlug: request.body.postAsOrganization,
-                autoProvisionedDefaultLanguage:
-                    getAutoProvisionedDefaultLanguage({
-                        storedUserDisplayLanguage: undefined,
-                        currentDisplayLanguage:
-                            getRequestDisplayLanguage(request),
-                    }),
+                target: {
+                    kind: "no_project",
+                    organizationSlug: request.body.postAsOrganization,
+                },
             });
             return { hasAccess: true };
         },

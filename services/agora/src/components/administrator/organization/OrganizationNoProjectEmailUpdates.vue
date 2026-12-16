@@ -32,7 +32,7 @@
             :model-value="contactName"
             outlined
             :label="t('contactNameLabel')"
-            autocomplete="name"
+            autocomplete="off"
             :disable="isSaving"
             @update:model-value="setContactName"
           />
@@ -41,7 +41,7 @@
             outlined
             type="email"
             :label="t('contactEmailLabel')"
-            autocomplete="email"
+            autocomplete="off"
             :disable="isSaving"
             @update:model-value="setContactEmail"
           />

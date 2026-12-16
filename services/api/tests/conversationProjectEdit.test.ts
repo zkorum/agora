@@ -183,7 +183,7 @@ describe("conversation project editing", () => {
             createEagerContentTranslationWorkForKnownConversation,
         ).mockClear();
         await db.execute(
-            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation_translation_target_language, conversation, polis_conversation_config, project_content, project_contact, project_survey_revision, project_translation_target_language, project_organization_ownership, project, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
+            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation_translation_target_language, conversation, polis_conversation_config, project_content, project_contact, project_survey_revision, project_translation_target_language, project_organization_ownership, project_public_slug, project, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
         );
         await db
             .insert(userTable)
@@ -836,6 +836,32 @@ describe("conversation project editing", () => {
         );
     }
 
+    it("keeps the Vue posting identity when another organization co-owns the project", async () => {
+        const organizationId = await addOrganization({
+            slug: "team",
+            role: "admin",
+        });
+        await db.insert(projectOrganizationOwnershipTable).values({
+            projectId: sourceProjectId,
+            organizationId,
+        });
+        await db
+            .update(projectTable)
+            .set({ autoProvisionedForOrganizationId: organizationId })
+            .where(eq(projectTable.id, sourceProjectId));
+        await expect(
+            getConversationForEdit({
+                db,
+                userId,
+                conversationSlugId: "conv1234",
+            }),
+        ).resolves.toMatchObject({
+            success: true,
+            postAsOrganizationSlug: "team",
+            projectTarget: { kind: "no_project", organizationSlug: "team" },
+        });
+    });
+
     it("provisions one personal scope only on save, even on concurrent first moves", async () => {
         await expectOwnScopes();
         expect(await db.select().from(organizationTable)).toHaveLength(1);
@@ -1165,6 +1191,30 @@ describe("conversation project editing", () => {
                 target: { kind: "no_project", organizationSlug: "owner" },
             },
         });
+    });
+
+    it("rejects a Vue shortcut to a project now owned by another organization", async () => {
+        const newOwner = await addOrganization({ slug: "new-owner" });
+        await db
+            .update(projectTable)
+            .set({ autoProvisionedForOrganizationId: 1 })
+            .where(eq(projectTable.id, destinationProjectId));
+        await db
+            .update(projectOrganizationOwnershipTable)
+            .set({ organizationId: newOwner })
+            .where(
+                eq(
+                    projectOrganizationOwnershipTable.projectId,
+                    destinationProjectId,
+                ),
+            );
+        expect(await save(noProject("owner"))).toMatchObject({
+            success: false,
+            reason: "project_not_available",
+        });
+        expect(await db.select().from(conversationTable)).toMatchObject([
+            { projectId: sourceProjectId },
+        ]);
     });
 
     it("retains historical scope while enforcing current scope for new Email Updates", async () => {

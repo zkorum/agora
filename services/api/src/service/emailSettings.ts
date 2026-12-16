@@ -39,6 +39,7 @@ import { disableProject } from "./conversationEmailUpdateAction.js";
 import { recordEmailReceipt } from "./emailPreferenceReceipt.js";
 import { publishedConversation } from "./participantConversationAccess.js";
 import { resolveProjectLink } from "./projectLinks.js";
+import { normalizeContactEmail } from "./projectEmailContact.js";
 
 interface Reader {
     db: PostgresJsDatabase;
@@ -127,7 +128,6 @@ async function preferenceRows({
     const available = emailAvailabilityConditions({ db });
     const configured = and(
         isNotNull(c.id),
-        isNotNull(contact.email),
         available.feature_available,
         not(available.safety_blocked),
         or(
@@ -181,6 +181,7 @@ async function preferenceRows({
             key,
             projectKey,
             projectId: p.id,
+            contactEmail: contact.email,
             conversationId: activity ? c.id : sql<null>`null`,
             title: activity ? activityTitle : projectTitle,
             projectTitle,
@@ -237,6 +238,7 @@ async function preferenceRows({
             p.id,
             p.title,
             pt.translatedTitle,
+            contact.email,
             projects.enabled,
             ...(activity
                 ? [c.id, activities.enabled, ct.translatedTitle, content.title]
@@ -252,10 +254,13 @@ async function preferenceRows({
         )
         .orderBy(key)
         .limit(pageSize + 1);
-    return rows.map((row) => ({
+    return rows.map(({ contactEmail, ...row }) => ({
         ...row,
         activity,
-        available: sendingEnabled && row.available,
+        available:
+            sendingEnabled &&
+            row.available &&
+            normalizeContactEmail(contactEmail) !== undefined,
     }));
 }
 

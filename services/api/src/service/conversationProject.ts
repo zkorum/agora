@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, isNotNull, or } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, isNotNull, or } from "drizzle-orm";
 import { notAutoProvisioned } from "./organizationProvisioning.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
@@ -19,7 +19,10 @@ import {
     getOrCreateDefaultProjectForOrganization,
     getOrCreatePersonalOrganization,
 } from "./projectAccess.js";
-import type { AllProjectCapability } from "./projectAccessLogic.js";
+import {
+    type AllProjectCapability,
+    getConversationCreateEmailUpdateConfiguration,
+} from "./projectAccessLogic.js";
 import {
     organizationRoleCapabilities,
     projectCapabilityValues,
@@ -289,13 +292,13 @@ export async function getConversationProjectOptions({
                         : undefined,
             },
             premiumFeatures: legacyPremiumFeatures(),
-            emailUpdates: {
+            emailUpdates: getConversationCreateEmailUpdateConfiguration({
                 canConfigure: (scopeProject ?? organization).capabilities.has(
                     "conversation_email_update",
                 ),
-                hasParticipantContactEmail: scope?.email != null,
-                scopeDefaultEnabled: scope?.enabled ?? false,
-            },
+                participantContactEmail: scope?.email,
+                scopeDefaultEnabled: scope?.enabled,
+            }),
         });
     }
     if (
@@ -320,14 +323,56 @@ export async function getConversationProjectOptions({
                 dynamicTranslationEnabled: project.dynamicTranslationEnabled,
                 targetLanguageCodes: languagesByProject.get(project.id) ?? [],
             },
-            emailUpdates: {
+            emailUpdates: getConversationCreateEmailUpdateConfiguration({
                 canConfigure: capabilities.has("conversation_email_update"),
-                hasParticipantContactEmail: project.email !== null,
+                participantContactEmail: project.email,
                 scopeDefaultEnabled: project.enabled,
-            },
+            }),
         });
     }
     return options;
+}
+
+// Recheck the Vue selection after locking the destination: a transfer can
+// release the shortcut while the editor is preparing content.
+export function matchesConversationProjectTarget({
+    db,
+    target,
+    userId,
+}: {
+    db: PostgresJsDatabase;
+    target: ConversationProjectTarget;
+    userId: string;
+}) {
+    if (target.kind === "project")
+        return and(
+            eq(projectTable.slug, target.projectSlug),
+            isNull(projectTable.autoProvisionedForOrganizationId),
+        );
+    const owner = projectOrganizationOwnershipTable;
+    return exists(
+        db
+            .select({ id: owner.id })
+            .from(owner)
+            .innerJoin(
+                organizationTable,
+                eq(organizationTable.id, owner.organizationId),
+            )
+            .where(
+                and(
+                    eq(owner.projectId, projectTable.id),
+                    eq(
+                        owner.organizationId,
+                        projectTable.autoProvisionedForOrganizationId,
+                    ),
+                    isNull(owner.deletedAt),
+                    isNull(organizationTable.deletedAt),
+                    target.organizationSlug === undefined
+                        ? eq(organizationTable.autoProvisionedForUserId, userId)
+                        : eq(organizationTable.slug, target.organizationSlug),
+                ),
+            ),
+    );
 }
 
 export async function resolveConversationProjectTarget({
@@ -352,8 +397,11 @@ export async function resolveConversationProjectTarget({
                 .from(projectTable)
                 .where(
                     and(
-                        eq(projectTable.slug, target.projectSlug),
-                        isNull(projectTable.autoProvisionedForOrganizationId),
+                        matchesConversationProjectTarget({
+                            db,
+                            target,
+                            userId,
+                        }),
                         isNull(projectTable.deletedAt),
                     ),
                 )

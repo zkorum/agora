@@ -612,26 +612,22 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             );
         });
 
-        it("allows ordinary unlisted projects but excludes internal default projects", async () => {
+        it("allows co-ownership of an unlisted project created for Vue standalone activities", async () => {
             await db
                 .update(projectTable)
-                .set({ directoryVisibility: "unlisted" })
+                .set({
+                    directoryVisibility: "unlisted",
+                    autoProvisionedForOrganizationId: 1,
+                })
                 .where(eq(projectTable.id, 2));
             const invitationId = await issueOffer();
-            await db
-                .update(projectTable)
-                .set({ autoProvisionedForOrganizationId: 1 })
-                .where(eq(projectTable.id, 2));
-            await expect(
-                offerProjectOwnership({ ...issueScope(), action: "invite" }),
-            ).rejects.toMatchObject({ statusCode: 403 });
-            expect(
-                await reviewProjectOwnershipInvitation({
-                    db,
-                    userId: carol,
-                    invitationId,
-                }),
-            ).toEqual({ status: "unavailable" });
+            await respondToProjectOwnershipInvitation({
+                db,
+                userId: carol,
+                invitationId,
+                decision: "accept",
+            });
+            expect(await activeOrganizations()).toEqual([1, 2]);
         });
     });
 

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { httpErrors } from "@fastify/sensible";
 import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -18,8 +17,10 @@ import {
     signupOutcomeTable as signup,
     userTable as user,
 } from "@/shared-backend/schema.js";
-import { getOrCreatePersonalOrganization } from "./projectAccess.js";
-import { insertOwnedProject } from "./projectCreation.js";
+import {
+    getOrCreateInitialWorkspace,
+    initialOrganizationName,
+} from "./projectAccess.js";
 import { projectManagementMembership } from "./draftManagementAccess.js";
 import { submitUsernameChange } from "./account.js";
 import { tryMakeOrganizationHandleCurrent } from "./organizationHandles.js";
@@ -35,10 +36,11 @@ export async function provisionSignup({
     attemptId: string;
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }) {
-    const { organizationId } = await getOrCreatePersonalOrganization({
-        db: tx,
+    const { organizationId, projectId } = await getOrCreateInitialWorkspace({
+        tx,
         userId,
-        autoProvisionedDefaultLanguage: currentDisplayLanguage,
+        displayLanguage: currentDisplayLanguage,
+        initialVisibility: "unlisted",
     });
     const owner = (
         await tx
@@ -63,21 +65,11 @@ export async function provisionSignup({
             .for("share", { of: membership })
     ).at(0);
     if (!owner)
-        throw httpErrors.conflict("Personal organization is unavailable");
-    const { insertedProject } = await insertOwnedProject({
-        tx,
-        ownerOrganizationIds: [organizationId],
-        project: {
-            title: "Untitled project",
-            slug: `project-${randomUUID()}`,
-            directoryVisibility: "unlisted",
-        },
-        content: { bodyPlainText: "", sourceLanguageCode: "en" },
-    });
+        throw httpErrors.conflict("Initial organization is unavailable");
     await tx.insert(signup).values({
         userId,
         attemptId,
-        projectId: insertedProject.projectId,
+        projectId,
         organizationId,
         initialUsername: owner.username,
         initialHandle: owner.handle,
@@ -226,10 +218,11 @@ export async function confirmSignupUsername({
                     )
                     .for("share")
             ).at(0);
+            const initialName = initialOrganizationName(receipt.initialUsername);
             if (
                 organization &&
                 admin &&
-                organization.displayName === receipt.initialUsername
+                organization.displayName === initialName
             ) {
                 const current = (
                     await tx
@@ -248,13 +241,14 @@ export async function confirmSignupUsername({
                         organizationId: organization.id,
                         username,
                     });
+                    const displayName = initialOrganizationName(username);
                     await tx
                         .update(org)
-                        .set({ displayName: username, updatedAt: new Date() })
+                        .set({ displayName, updatedAt: new Date() })
                         .where(eq(org.id, organization.id));
                     await tx
                         .update(localization)
-                        .set({ displayName: username, updatedAt: new Date() })
+                        .set({ displayName, updatedAt: new Date() })
                         .where(
                             and(
                                 eq(
@@ -265,10 +259,7 @@ export async function confirmSignupUsername({
                                     localization.languageCode,
                                     organization.defaultLanguageCode,
                                 ),
-                                eq(
-                                    localization.displayName,
-                                    receipt.initialUsername,
-                                ),
+                                eq(localization.displayName, initialName),
                             ),
                         );
                 }

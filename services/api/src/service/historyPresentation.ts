@@ -148,7 +148,6 @@ export async function resolveHistory({
         .where(
             and(
                 isNull(project.deletedAt),
-                isNull(project.autoProvisionedForOrganizationId),
                 or(
                     inArray(project.id, [
                         ...claims.map((c) => c.id),

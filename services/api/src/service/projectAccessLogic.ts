@@ -1,4 +1,5 @@
 import type { projectCapabilityValues } from "@/shared/organizationAccess.js";
+import { normalizeContactEmail } from "./projectEmailContact.js";
 
 export type AllProjectCapability = (typeof projectCapabilityValues)[number];
 
@@ -17,7 +18,8 @@ export function getConversationCreateEmailUpdateConfiguration({
 } {
     return {
         canConfigure,
-        hasParticipantContactEmail: participantContactEmail != null,
+        hasParticipantContactEmail:
+            normalizeContactEmail(participantContactEmail) !== undefined,
         scopeDefaultEnabled: scopeDefaultEnabled ?? false,
     };
 }

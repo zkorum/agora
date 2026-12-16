@@ -1,6 +1,6 @@
 // Interact with a conversation (= post)
 import { getEffectiveConversationParticipationModeWithProjectLookup } from "./conversationParticipationMode.js";
-import { feedConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
+import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
 import {
@@ -56,9 +56,9 @@ import { queueConversationSettingsUpdatedEvent } from "@/service/realtimeEventOu
 import {
     lockConversationCreateTarget,
     getProjectLanguageSettings,
-    lockProjectParticipantContactEmail,
     resolveConversationCreateTarget,
 } from "@/service/projectAccess.js";
+import { recordEmailOverrideActivation } from "./projectEmailContact.js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
@@ -378,6 +378,11 @@ export async function createNewPost({
                 db: tx,
                 userId: authorId,
                 target,
+                viaVueShortcut: projectSlug === undefined,
+                publication: {
+                    emailUpdatesOverride:
+                        request.conversationEmailUpdateEnabledOverride,
+                },
             }))
         ) {
             throw httpErrors.forbidden(
@@ -404,19 +409,11 @@ export async function createNewPost({
             linkedItemCount > seedItems.length
         )
             throw new Error("Linked item origins do not match prepared seeds");
-        if (request.conversationEmailUpdateEnabledOverride !== undefined) {
-            if (
-                request.conversationEmailUpdateEnabledOverride &&
-                !(await lockProjectParticipantContactEmail({
-                    db: tx,
-                    projectId: target.projectId,
-                }))
-            ) {
-                throw httpErrors.badRequest(
-                    "Email Updates require a participant contact email",
-                );
-            }
-        }
+        if (request.conversationEmailUpdateEnabledOverride)
+            await recordEmailOverrideActivation({
+                db: tx,
+                projectId: target.projectId,
+            });
         const gathering =
             request.conversationType === "gathering"
                 ? await prepareGatheringCreation({
@@ -909,7 +906,7 @@ export async function closeConversationInTransaction({
         )
         .returning({
             id: conversationTable.id,
-            isIndexed: feedConversationIndexingWithProjectLookup(tx),
+            isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
             participationMode:
                 getEffectiveConversationParticipationModeWithProjectLookup(tx),
         });
@@ -1062,7 +1059,7 @@ export async function openConversation({
             )
             .returning({
                 id: conversationTable.id,
-                isIndexed: feedConversationIndexingWithProjectLookup(tx),
+                isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
                 participationMode:
                     getEffectiveConversationParticipationModeWithProjectLookup(
                         tx,

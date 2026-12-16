@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { legacyTranslationAccess } from "./legacyFeatureAccess.js";
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
@@ -13,6 +14,7 @@ import {
     projectContactTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
+    projectPublicSlugTable,
     projectTable,
     projectTranslationTargetLanguageTable,
     userTable,
@@ -30,6 +32,8 @@ import {
     getConversationCreateEmailUpdateConfiguration,
 } from "@/service/projectAccessLogic.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
+import { insertOwnedProject } from "./projectCreation.js";
+import { normalizeContactEmail } from "./projectEmailContact.js";
 import { projectListedForDiscovery } from "./conversationDiscovery.js";
 import { sourceLanguageToDisplayLanguage } from "./translationLanguageSetting.js";
 
@@ -51,8 +55,8 @@ function personalOrganizationSlug(userId: string): string {
     return `user-${userId.replaceAll("-", "")}`;
 }
 
-function defaultProjectSlug(organizationId: number): string {
-    return `org-${String(organizationId)}-default`;
+export function initialOrganizationName(username: string): string {
+    return `${username}'s organization`;
 }
 
 async function getOrCreateMembership({
@@ -161,11 +165,12 @@ export async function getOrCreatePersonalOrganization({
             return { organizationId: existing.organizationId };
         }
 
+        const displayName = initialOrganizationName(user.username);
         const insertedRows = await tx
             .insert(organizationTable)
             .values({
                 slug: personalOrganizationSlug(userId),
-                displayName: user.username,
+                displayName,
                 defaultLanguageCode: autoProvisionedDefaultLanguage,
                 directoryVisibility: "unlisted",
                 autoProvisionedForUserId: userId,
@@ -183,7 +188,7 @@ export async function getOrCreatePersonalOrganization({
         await tx.insert(organizationLocalizationTable).values({
             organizationId: inserted.organizationId,
             languageCode: autoProvisionedDefaultLanguage,
-            displayName: user.username,
+            displayName,
             description: "",
             websiteUrl: null,
             imagePath: null,
@@ -200,16 +205,42 @@ export async function getOrCreatePersonalOrganization({
     });
 }
 
+// Use a fresh READ COMMITTED snapshot after the project lock wait. A join
+// in the locking statement can still see a grant revoked during the wait.
+async function stillOwnsLockedProject({
+    db,
+    projectId,
+    organizationId,
+}: ConversationCreateTarget & { db: PostgresTransaction }) {
+    const ownership = await db
+        .select({ id: projectOrganizationOwnershipTable.id })
+        .from(projectOrganizationOwnershipTable)
+        .where(
+            and(
+                eq(projectOrganizationOwnershipTable.projectId, projectId),
+                eq(
+                    projectOrganizationOwnershipTable.organizationId,
+                    organizationId,
+                ),
+                isNull(projectOrganizationOwnershipTable.deletedAt),
+            ),
+        )
+        .limit(1);
+    return ownership.length > 0;
+}
+
 export async function getOrCreateDefaultProjectForOrganization({
     db,
     organizationId,
+    initialVisibility = "listed",
 }: {
     db: PostgresDatabase;
     organizationId: number;
+    initialVisibility?: "listed" | "unlisted";
 }): Promise<{ projectId: number; projectSlug: string; projectTitle: string }> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
         const organizationRows = await tx
-            .select({ displayName: organizationTable.displayName })
+            .select({ id: organizationTable.id })
             .from(organizationTable)
             .where(
                 and(
@@ -243,33 +274,8 @@ export async function getOrCreateDefaultProjectForOrganization({
             )
             .limit(1)
             .for("update");
-        const existing = existingRows.at(0);
-        if (existing !== undefined) {
-            // A separate statement gets a fresh READ COMMITTED snapshot after
-            // any project-lock wait; a subquery in the locking read can be stale.
-            const ownership = await tx
-                .select({ id: projectOrganizationOwnershipTable.id })
-                .from(projectOrganizationOwnershipTable)
-                .where(
-                    and(
-                        eq(
-                            projectOrganizationOwnershipTable.projectId,
-                            existing.projectId,
-                        ),
-                        eq(
-                            projectOrganizationOwnershipTable.organizationId,
-                            organizationId,
-                        ),
-                        isNull(projectOrganizationOwnershipTable.deletedAt),
-                    ),
-                )
-                .limit(1);
-            if (ownership.length === 0)
-                throw httpErrors.conflict(
-                    "Default project ownership is unavailable",
-                );
-        }
-        if (existing === undefined) {
+        const project = existingRows.at(0);
+        if (project === undefined) {
             // Provisioning can run inside a READ COMMITTED caller. Change the
             // parent row so a concurrent serializable deletion cannot use a
             // snapshot from before this new ownership relationship existed.
@@ -277,37 +283,50 @@ export async function getOrCreateDefaultProjectForOrganization({
                 .update(organizationTable)
                 .set({ updatedAt: new Date() })
                 .where(eq(organizationTable.id, organizationId));
+            const projectSlug = `project-${randomUUID()}`;
+            const projectTitle = "Untitled project";
+            const { insertedProject } = await insertOwnedProject({
+                tx,
+                ownerOrganizationIds: [organizationId],
+                project: {
+                    slug: projectSlug,
+                    title: projectTitle,
+                    directoryVisibility: initialVisibility,
+                    autoProvisionedForOrganizationId: organizationId,
+                },
+                content: { bodyPlainText: "", sourceLanguageCode: "en" },
+            });
+            if (initialVisibility === "listed") {
+                await tx.insert(projectPublicSlugTable).values({
+                    projectId: insertedProject.projectId,
+                    slug: projectSlug,
+                    isCurrent: true,
+                });
+            }
+            return {
+                projectId: insertedProject.projectId,
+                projectSlug,
+                projectTitle,
+            };
         }
-        const project =
-            existing ??
-            (
-                await tx
-                    .insert(projectTable)
-                    .values({
-                        slug: defaultProjectSlug(organizationId),
-                        title: organization.displayName,
-                        directoryVisibility: "unlisted",
-                        autoProvisionedForOrganizationId: organizationId,
-                    })
-                    .returning({
-                        projectId: projectTable.id,
-                        currentContentId: projectTable.currentContentId,
-                        projectSlug: projectTable.slug,
-                        projectTitle: projectTable.title,
-                    })
-            ).at(0);
-        if (project === undefined) {
-            throw httpErrors.internalServerError(
-                "Failed to create default project",
+
+        if (
+            !(await stillOwnsLockedProject({
+                db: tx,
+                projectId: project.projectId,
+                organizationId,
+            }))
+        )
+            throw httpErrors.conflict(
+                "Default project ownership is unavailable",
             );
-        }
 
         if (project.currentContentId === null) {
             const insertedContentRows = await tx
                 .insert(projectContentTable)
                 .values({
                     projectId: project.projectId,
-                    title: organization.displayName,
+                    title: project.projectTitle,
                     subtitle: null,
                     body: null,
                     bodyPlainText: "",
@@ -327,12 +346,6 @@ export async function getOrCreateDefaultProjectForOrganization({
                 .where(eq(projectTable.id, project.projectId));
         }
 
-        if (existing === undefined) {
-            await tx
-                .insert(projectOrganizationOwnershipTable)
-                .values({ projectId: project.projectId, organizationId });
-        }
-
         return {
             projectId: project.projectId,
             projectSlug: project.projectSlug,
@@ -341,14 +354,43 @@ export async function getOrCreateDefaultProjectForOrganization({
     });
 }
 
+// Only the first creator chooses visibility. Vue must respect later unlisting.
+export async function getOrCreateInitialWorkspace({
+    tx,
+    userId,
+    displayLanguage,
+    initialVisibility,
+}: {
+    tx: PostgresTransaction;
+    userId: string;
+    displayLanguage: SupportedDisplayLanguageCodes;
+    initialVisibility: "listed" | "unlisted";
+}) {
+    const { organizationId } = await getOrCreatePersonalOrganization({
+        db: tx,
+        userId,
+        autoProvisionedDefaultLanguage: displayLanguage,
+    });
+    const { projectId } = await getOrCreateDefaultProjectForOrganization({
+        db: tx,
+        organizationId,
+        initialVisibility,
+    });
+    return { organizationId, projectId };
+}
+
 export async function lockConversationCreateTarget({
     db,
     userId,
     target,
+    viaVueShortcut = false,
+    publication,
 }: {
     db: PostgresTransaction;
     userId: string;
     target: Readonly<ConversationCreateTarget>;
+    viaVueShortcut?: boolean;
+    publication?: { emailUpdatesOverride: boolean | undefined };
 }): Promise<boolean> {
     // Seed statements update the author's profile counters. Take their eventual
     // write lock up front, before organization/project locks, to avoid upgrades
@@ -371,16 +413,42 @@ export async function lockConversationCreateTarget({
         .for("share");
     if (organizations.length === 0) return false;
     const projects = await db
-        .select({ id: projectTable.id })
+        .select({
+            id: projectTable.id,
+            emailUpdatesEnabled:
+                projectTable.conversationEmailUpdateDefaultEnabled,
+        })
         .from(projectTable)
         .where(
             and(
                 eq(projectTable.id, target.projectId),
                 isNull(projectTable.deletedAt),
+                viaVueShortcut
+                    ? eq(
+                          projectTable.autoProvisionedForOrganizationId,
+                          target.organizationId,
+                      )
+                    : undefined,
             ),
         )
         .for("no key update");
-    if (projects.length === 0) return false;
+    const project = projects.at(0);
+    if (!project) return false;
+    // An explicit selection already identifies its project. An omitted
+    // selection is valid only while this organization still owns its target.
+    if (viaVueShortcut && !(await stillOwnsLockedProject({ db, ...target })))
+        return false;
+    if (
+        publication &&
+        (publication.emailUpdatesOverride ?? project.emailUpdatesEnabled) &&
+        !(await lockProjectParticipantContactEmail({
+            db,
+            projectId: project.id,
+        }))
+    )
+        throw httpErrors.badRequest(
+            "Email Updates require a participant contact email",
+        );
     return true;
 }
 
@@ -418,19 +486,16 @@ export async function resolveConversationCreateTarget({
             postAsOrganizationSlug === undefined ||
             postAsOrganizationSlug === ""
         ) {
-            const organization = await getOrCreatePersonalOrganization({
-                db: tx,
+            const target = await getOrCreateInitialWorkspace({
+                tx,
                 userId,
-                autoProvisionedDefaultLanguage,
-            });
-            const project = await getOrCreateDefaultProjectForOrganization({
-                db: tx,
-                organizationId: organization.organizationId,
+                displayLanguage: autoProvisionedDefaultLanguage,
+                initialVisibility: "listed",
             });
             const canCreate = await hasProjectCapability({
                 db: tx,
                 userId,
-                projectId: project.projectId,
+                projectId: target.projectId,
                 capability: "conversation_create",
             });
             if (!canCreate) {
@@ -438,10 +503,7 @@ export async function resolveConversationCreateTarget({
                     "Missing conversation_create capability",
                 );
             }
-            return {
-                organizationId: organization.organizationId,
-                projectId: project.projectId,
-            };
+            return target;
         }
 
         const organizationRows = await tx
@@ -891,25 +953,31 @@ export async function canConfigureConversationEmailUpdatesForOrganization({
     return rows.length === 1;
 }
 
-export async function hasProjectParticipantContactEmail({
+function projectContactEmailQuery({
     db,
     projectId,
 }: {
     db: PostgresDatabase;
     projectId: number;
-}): Promise<boolean> {
-    const rows = await db
-        .select({ id: projectContactTable.id })
+}) {
+    return db
+        .select({ email: projectContactTable.email })
         .from(projectContactTable)
         .where(
             and(
                 eq(projectContactTable.projectId, projectId),
-                isNotNull(projectContactTable.email),
                 isNull(projectContactTable.deletedAt),
             ),
         )
         .limit(1);
-    return rows.length === 1;
+}
+
+export async function hasProjectParticipantContactEmail(scope: {
+    db: PostgresDatabase;
+    projectId: number;
+}): Promise<boolean> {
+    const contacts = await projectContactEmailQuery(scope);
+    return normalizeContactEmail(contacts.at(0)?.email) !== undefined;
 }
 
 export async function lockProjectParticipantContactEmail({
@@ -919,19 +987,10 @@ export async function lockProjectParticipantContactEmail({
     db: PostgresTransaction;
     projectId: number;
 }): Promise<boolean> {
-    const rows = await db
-        .select({ id: projectContactTable.id })
-        .from(projectContactTable)
-        .where(
-            and(
-                eq(projectContactTable.projectId, projectId),
-                isNotNull(projectContactTable.email),
-                isNull(projectContactTable.deletedAt),
-            ),
-        )
-        .limit(1)
-        .for("share");
-    return rows.length === 1;
+    const contacts = await projectContactEmailQuery({ db, projectId }).for(
+        "share",
+    );
+    return normalizeContactEmail(contacts.at(0)?.email) !== undefined;
 }
 
 export async function getProjectLanguageSettings({

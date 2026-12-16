@@ -149,6 +149,10 @@ import {
     resolveConversationEmailSendingAvailability,
 } from "./conversationEmailUpdatePolicy.js";
 import { lockConversationEmailUpdateProject } from "./conversationEmailUpdateProjectLock.js";
+import {
+    normalizeContactEmail,
+    recordEmailOverrideActivation,
+} from "./projectEmailContact.js";
 import { getConversationEmailUpdateActor } from "./conversationEmailUpdateAuthorization.js";
 import { publishedSource } from "./draftManagementAccess.js";
 import { normalizeUserRichTextInput } from "./richText.js";
@@ -1154,13 +1158,6 @@ function isUniqueViolation(error: unknown): boolean {
     );
 }
 
-function normalizeContactEmail(email: string | null): string | undefined {
-    const normalized = email?.trim().toLowerCase();
-    return normalized === undefined || normalized === ""
-        ? undefined
-        : normalized;
-}
-
 function getProjectScopeKind(
     autoProvisionedForOrganizationId: number | null,
 ): "project" | "no_project" {
@@ -1376,9 +1373,7 @@ async function listAuthorizedConversations({
             project_id: row.project_id,
             project_slug: row.project_slug,
             project_title: row.project_title,
-            project_listed:
-                row.project_visibility === "listed" &&
-                row.auto_provisioned_for_organization_id === null,
+            project_listed: row.project_visibility === "listed",
             scope_kind: getProjectScopeKind(
                 row.auto_provisioned_for_organization_id,
             ),
@@ -4447,13 +4442,13 @@ export type ConversationEmailUpdateOverrideUpdateResult =
               | "active_delivery_conflict";
       };
 
-export async function validateConversationEmailUpdateProjectMove({
+export async function prepareConversationEmailUpdateProjectMove({
     db,
     conversationSlugId,
     projectId,
     enabledOverride,
 }: {
-    db: PostgresJsDatabase;
+    db: PostgresTransaction;
     conversationSlugId: string;
     projectId: number;
     enabledOverride: boolean | null | undefined;
@@ -4483,6 +4478,8 @@ export async function validateConversationEmailUpdateProjectMove({
         return { success: false, reason: "missing_participant_contact_email" };
     if (configured && !row.feature_available)
         return { success: false, reason: "feature_not_available" };
+    if (override === true)
+        await recordEmailOverrideActivation({ db, projectId });
     return { success: true };
 }
 
@@ -4493,7 +4490,7 @@ export async function updateConversationEmailUpdateOverrideInTransaction({
     enabledOverride,
     now,
 }: {
-    db: PostgresJsDatabase;
+    db: PostgresTransaction;
     userId: string;
     conversationSlugId: string;
     enabledOverride: boolean | null;
@@ -4537,6 +4534,8 @@ export async function updateConversationEmailUpdateOverrideInTransaction({
     if (await hasActiveDelivery({ db, projectId: row.project_id })) {
         return { success: false, reason: "active_delivery_conflict" };
     }
+    if (enabledOverride && !row.override_enabled)
+        await recordEmailOverrideActivation({ db, projectId: row.project_id });
     await db
         .update(conversationTable)
         .set({
@@ -4638,15 +4637,15 @@ export function createConversationEmailUpdateService({
     const { siteBaseUrl } = sites;
     const conversationUrl = ({
         row,
-        useProjectLinks = true,
+        useProjectLinks,
         origin = siteBaseUrl,
     }: {
-        row: WorkspaceContextRow;
-        useProjectLinks?: boolean;
+        row: Pick<WorkspaceContextRow, "project_slug" | "conversation_slug_id">;
+        useProjectLinks: boolean;
         origin?: string;
     }): string =>
         new URL(
-            row.scope_kind === "project" && useProjectLinks
+            useProjectLinks
                 ? `/project/${encodeURIComponent(row.project_slug)}/conversation/${encodeURIComponent(row.conversation_slug_id)}/`
                 : `/conversation/${encodeURIComponent(row.conversation_slug_id)}/`,
             origin,
@@ -4682,6 +4681,7 @@ export function createConversationEmailUpdateService({
             ) ?? "en";
         const attributions = await fetchProjectAttributions({
             db: database,
+            source: "explicit",
             projectId: project.project_id,
             effectiveLanguageCode: brandingLanguage,
             defaultLanguageCode: brandingLanguage,
@@ -4689,13 +4689,12 @@ export function createConversationEmailUpdateService({
         });
         return zodEmailBranding.parse({
             name: project.project_title,
-            projectUrl:
-                project.scope_kind === "project" && useProjectLinks
-                    ? new URL(
-                          `/project/${encodeURIComponent(project.project_slug)}/`,
-                          origin,
-                      ).href
-                    : undefined,
+            projectUrl: useProjectLinks
+                ? new URL(
+                      `/project/${encodeURIComponent(project.project_slug)}/`,
+                      origin,
+                  ).href
+                : undefined,
             scopeKind: "project",
             palette: "blue",
             attributions:
@@ -5257,11 +5256,8 @@ export function createConversationEmailUpdateService({
                     url:
                         conversation.url ??
                         conversationUrl({
+                            useProjectLinks: update.scopeKind === "listed_project",
                             row: {
-                                scope_kind:
-                                    update.scopeKind === "listed_project"
-                                        ? "project"
-                                        : "no_project",
                                 project_slug: conversation.projectSlug,
                                 conversation_slug_id: conversation.slug,
                             },
@@ -6723,7 +6719,10 @@ export function createConversationEmailUpdateService({
                         }
                         if (
                             !config.feature_available ||
-                            config.safety_blocked
+                            config.safety_blocked ||
+                            (request.enabled &&
+                                normalizeContactEmail(config.contact_email) ===
+                                    undefined)
                         ) {
                             return {
                                 success: false,
@@ -6834,6 +6833,9 @@ export function createConversationEmailUpdateService({
                     !config.feature_available ||
                     config.safety_blocked ||
                     !configured ||
+                    (request.enabled &&
+                        normalizeContactEmail(config.contact_email) ===
+                            undefined) ||
                     request.source === "onboarding"
                 ) {
                     return {
@@ -7016,7 +7018,10 @@ export function createConversationEmailUpdateService({
                     reason: "feature_not_available",
                 };
             }
+            const hasParticipantContactEmail =
+                normalizeContactEmail(row.contact_email) !== undefined;
             const configured = row.override_enabled ?? row.default_enabled;
+            const canOfferUpdates = configured && hasParticipantContactEmail;
             const [canAccessWorkspace, primaryEmail, preferenceState] =
                 await Promise.all([
                     hasAvailableEmailUpdateScope({
@@ -7049,21 +7054,20 @@ export function createConversationEmailUpdateService({
                 featureAvailable: row.feature_available,
                 safetyBlocked: row.safety_blocked,
                 configuredEnabled: configured,
-                hasParticipantContactEmail:
-                    normalizeContactEmail(row.contact_email) !== undefined,
+                hasParticipantContactEmail,
             });
             return {
                 success: true,
                 authoringAction: resolveConversationEmailUpdateAuthoringAction({
                     canAccessWorkspace,
-                    hasConfiguredConversation: configured,
+                    hasConfiguredConversation: canOfferUpdates,
                     hasHistory,
                 }),
                 participantPreference:
                     !shouldExposeConversationEmailUpdateParticipantPreference({
                         featureAvailable: row.feature_available,
                         hasPrimaryEmail: primaryEmail !== undefined,
-                        configuredEnabled: configured,
+                        configuredEnabled: canOfferUpdates,
                         safetyBlocked: row.safety_blocked,
                     })
                         ? undefined
@@ -7132,9 +7136,9 @@ export function createConversationEmailUpdateService({
             ) {
                 return { success: false, reason: "project_not_found" };
             }
-            const hasConfiguredConversation = accessRows.some(
-                (row) => row.configured,
-            );
+            const hasConfiguredConversation =
+                normalizeContactEmail(configuration.contact_email) !==
+                    undefined && accessRows.some((row) => row.configured);
             if (!configuration.feature_available && !hasHistory) {
                 return {
                     success: false,

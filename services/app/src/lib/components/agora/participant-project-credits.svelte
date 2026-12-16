@@ -14,6 +14,7 @@
 
   import AbuseMenu from "./abuse-menu.svelte";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import ParticipantProjectContact from "./participant-project-contact.svelte";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
 
   type Credit = ParticipantProject["credits"][number] & {
@@ -22,11 +23,11 @@
     description?: string;
     websiteUrl?: string;
   };
-  type Attributions =
-    PostApiV1ProjectParticipantPageFetchResponse["project"]["attributions"];
+  type Project = PostApiV1ProjectParticipantPageFetchResponse["project"];
   let {
     credits: provided,
     attributions,
+    contact,
     source,
   }: {
     source:
@@ -38,8 +39,12 @@
           publicCredits?: boolean;
         };
   } & (
-    | { credits: Credit[]; attributions?: never }
-    | { credits?: never; attributions: Attributions }
+    | { credits: Credit[]; attributions?: never; contact?: never }
+    | {
+        credits?: never;
+        attributions: Project["attributions"];
+        contact: Project["contact"];
+      }
   ) = $props();
   const credits = $derived(
     provided ??
@@ -205,6 +210,9 @@
             </ul>
           </div>
         {/each}
+        {#if contact}
+          <ParticipantProjectContact {contact} />
+        {/if}
       </div>
     </Dialog>
   {/if}

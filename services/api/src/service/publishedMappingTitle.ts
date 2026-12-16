@@ -20,7 +20,7 @@ import {
     resolveConversationTranslationTargetLanguagePolicy,
 } from "./contentTranslation.js";
 import { buildConversationEditLanguageInput } from "./conversationEditLanguagePreparation.js";
-import { feedConversationIndexing } from "./conversationDiscovery.js";
+import { effectiveConversationIndexing } from "./conversationDiscovery.js";
 import {
     getConversationMultilingualSetting,
     upsertConversationMultilingualSetting,
@@ -69,7 +69,7 @@ export async function readPublishedMappingTitleTarget(scope: Scope) {
                 conversationBody: conversationContentTable.body,
                 contentId: conversationContentTable.id,
                 isClosed: conversationTable.isClosed,
-                isIndexed: feedConversationIndexing(db),
+                isIndexed: effectiveConversationIndexing(),
                 sourceVersion: conversationContentTable.publicId,
                 bodyPlainText: conversationContentTable.bodyPlainText,
                 sourceLanguageCode: conversationContentTable.sourceLanguageCode,

@@ -284,6 +284,9 @@
   const populatedContact = $derived(
     Object.values(contactInputs).some((value) => value !== undefined),
   );
+  const contactEmailRequired = $derived(
+    !!query.data?.emailUpdatesEnabled || (dirtyContact && populatedContact),
+  );
   const contactResult = $derived(
     projectParticipantContactSchema.safeParse(contactInputs),
   );
@@ -296,7 +299,7 @@
       const originalBodyError = projectBodyError(bodyStatus.failure);
       if (originalBodyError) errors[bodyId] = originalBodyError;
     }
-    if (dirtyContact && populatedContact && !contactResult.success) {
+    if (dirtyContact && contactEmailRequired && !contactResult.success) {
       for (const { path } of contactResult.error.issues) {
         if (path[0] === "email")
           errors[`${id}-email`] = m.project_form_email_invalid();
@@ -552,6 +555,16 @@
         editing.issue = review;
         // Move the leave attempt into the outer editor; a stale child copy
         // must not be able to undo the user's conflict decisions.
+        if (surveyEdit) surveyEditorEpoch++;
+        return undefined;
+      }
+      // The mail preference can change independently while Settings is open.
+      if (
+        current.emailUpdatesEnabled &&
+        dirtyContact &&
+        !review.draft.contact.email.trim()
+      ) {
+        editing.draft = review.draft;
         if (surveyEdit) surveyEditorEpoch++;
         return undefined;
       }
@@ -1120,6 +1133,7 @@
                     error={errors[`${id}-${field}`]}
                     inputProps={{
                       id: `${id}-${field}`,
+                      autocomplete: "off",
                       type:
                         field === "email"
                           ? "email"
@@ -1132,8 +1146,7 @@
                           : field === "roleLabel"
                             ? MAX_LENGTH_TITLE
                             : undefined,
-                      required:
-                        field === "email" && dirtyContact && populatedContact,
+                      required: field === "email" && contactEmailRequired,
                     }}
                   />
                 {/each}

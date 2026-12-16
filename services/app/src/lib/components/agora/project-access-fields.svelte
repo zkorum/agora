@@ -177,7 +177,7 @@
           if (event.currentTarget instanceof HTMLInputElement)
             emailTypeMismatch = event.currentTarget.validity.typeMismatch;
         },
-        autocomplete: "email",
+        autocomplete: "off",
         required: contactEmailRequired,
         disabled,
       }}

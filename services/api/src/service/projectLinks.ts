@@ -53,10 +53,7 @@ type ProjectPublicationResult =
               | "slug_changed";
       };
 
-// Internal “No project” scopes may be listed to make their conversations
-// discoverable, but never have participant project pages or invitations.
-const explicitProject = isNull(projectTable.autoProvisionedForOrganizationId);
-const shareableProject = and(explicitProject, isNull(projectTable.deletedAt));
+const shareableProject = isNull(projectTable.deletedAt);
 const listedProject = eq(projectTable.directoryVisibility, "listed");
 const currentSlug = and(
     eq(projectPublicSlugTable.projectId, projectTable.id),
@@ -371,7 +368,6 @@ export async function fetchConversationLink({
                       .from(projectPublicSlugTable)
                       .where(
                           and(
-                              explicitProject,
                               eq(
                                   projectPublicSlugTable.projectId,
                                   projectTable.id,
@@ -395,7 +391,7 @@ export async function fetchConversationLink({
         .innerJoin(projectContentTable, activeProjectContent)
         .leftJoin(
             projectPublicSlugTable,
-            and(currentSlug, listedProject, explicitProject),
+            and(currentSlug, listedProject),
         )
         .where(
             and(

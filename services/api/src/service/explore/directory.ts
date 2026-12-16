@@ -24,7 +24,6 @@ export const currentProjectAddress = and(
 export function directoryProject() {
     return and(
         projectListedForDiscovery(),
-        isNull(projectTable.autoProvisionedForOrganizationId),
         eq(projectContentTable.projectId, projectTable.id),
         isNull(projectContentTable.deletedAt),
     );

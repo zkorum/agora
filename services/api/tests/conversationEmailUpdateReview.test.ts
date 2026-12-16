@@ -326,11 +326,12 @@ describe("locked Conversation Email Update reviews", () => {
         ).toBe(true);
     });
 
-    it("freezes the management site for review and test regardless of the sending entry point", async () => {
+    it("freezes listed project links for management reviews even for Vue standalone activities", async () => {
         const [project] = await db
-            .select()
-            .from(projectTable)
-            .where(eq(projectTable.slug, "river"));
+            .update(projectTable)
+            .set({ autoProvisionedForOrganizationId: 1 })
+            .where(eq(projectTable.slug, "river"))
+            .returning();
         const result = await service.prepareManagementDraft({
             userId: owner,
             organizationIds: [1],
@@ -348,7 +349,116 @@ describe("locked Conversation Email Update reviews", () => {
         expect(review.brandingSnapshot).toMatchObject({
             projectUrl: "https://management.example.com/project/river/",
         });
+        expect(result.review.branding.attributions).toBeUndefined();
+        expect(review.replyToEmailSnapshot).toBe("contact@example.com");
+        expect(JSON.stringify(result.review.preview)).not.toMatch(
+            /(?:owner|participant)@example\.com/,
+        );
         await acceptedTest(result.review.updateId);
+    });
+
+    it("never substitutes a verified account or a credited owner for a missing project contact", async () => {
+        await db.insert(projectOrganizationAttributionTable).values({
+            projectId: 1,
+            organizationId: 1,
+            role: "project_owner",
+        });
+        await db.update(projectContactTable).set({ deletedAt: new Date() });
+        for (const request of [
+            { target: "project", projectSlug: "river", defaultEnabled: true },
+            {
+                target: "conversation",
+                conversationSlugId: "convo001",
+                setting: "enabled",
+            },
+        ] satisfies ConversationEmailUpdateConfigurationUpdateRequest[]) {
+            expect(
+                await service.updateConfiguration({ userId: owner, request }),
+            ).toEqual({
+                success: false,
+                reason: "missing_participant_contact_email",
+            });
+        }
+        expect(
+            await service.prepareDraft({ userId: owner, request: draft }),
+        ).toMatchObject({ success: false });
+        expect(await db.select().from(conversationEmailUpdateTable)).toEqual(
+            [],
+        );
+        for (const request of [
+            {
+                operation: "set_project_preference",
+                projectSlug: "river",
+                source: { kind: "settings" },
+            },
+            {
+                operation: "set_conversation_preference",
+                conversationSlugId: "convo001",
+                source: "settings",
+            },
+        ] as const) {
+            expect(
+                await service.updatePreference({
+                    userId: participant,
+                    request: { ...request, enabled: true },
+                }),
+            ).toMatchObject({
+                success: false,
+                reason: "feature_not_available",
+            });
+            expect(
+                await service.updatePreference({
+                    userId: participant,
+                    request: { ...request, enabled: false },
+                }),
+            ).toMatchObject({ success: true });
+        }
+    });
+
+    it("keeps account settings private and rejects opt-in with an invalid legacy contact", async () => {
+        await db.update(projectContactTable).set({ email: "invalid" });
+        const reader = { db, userId: participant, sendingEnabled: true };
+        const target = { kind: "account" } as const;
+        const settings = await readEmailSettings({
+            ...reader,
+            request: { target, language: "en", filter: "all", search: "" },
+        });
+        expect(settings.items).toMatchObject([{ available: false }]);
+        expect(settings.items[0]).not.toHaveProperty("contactEmail");
+        expect(JSON.stringify(settings)).not.toContain("@example.com");
+        await expect(
+            saveEmailSettings({
+                ...reader,
+                request: {
+                    target,
+                    reference: randomUUID(),
+                    resume: false,
+                    change: {
+                        kind: "project",
+                        key: settings.items[0].key,
+                        value: "on",
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("blocks test and final delivery if the contact loses its email after review", async () => {
+        const request = await acceptedTest();
+        await db.update(projectContactTable).set({
+            email: null,
+            websiteUrl: "https://council.example.com",
+        });
+        expect(await sendTest(request.updateId)).toMatchObject({
+            success: false,
+            error: { reason: "review_required" },
+        });
+        expect(await service.send({ userId: owner, request })).toMatchObject({
+            success: false,
+        });
+        expect(
+            await db.select().from(conversationEmailUpdateDeliveryTable),
+        ).toEqual([]);
     });
 
     async function prepare(

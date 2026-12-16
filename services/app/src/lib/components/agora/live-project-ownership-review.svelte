@@ -6,6 +6,7 @@
     hasHttpStatus,
     isUncertainWrite,
   } from "#lib/api/api-request-error.js";
+  import { refreshPublicProjectCredits } from "#lib/api/project-attributions.js";
   import { projectManagementListKey } from "#lib/api/project-management-cache.js";
   import {
     decideProjectOwnership,
@@ -82,6 +83,7 @@
     if (result.isSuccess && result.data.status !== "pending") {
       unconfirmed = false;
       failed = false;
+      if (result.data.status === "accepted") refreshPublicProjectCredits(cache);
       if (
         result.data.status === "accepted" ||
         result.data.status === "declined"

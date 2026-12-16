@@ -189,6 +189,8 @@ test("creation sends the chosen language and email defaults only after explicit 
     name: messages.project_create_submit,
     exact: true,
   });
+  await expect(contact).toHaveValue("");
+  await expect(contact).toHaveAttribute("autocomplete", "off");
   await contact.fill("team@example");
   await submit.click();
   await expect(contact).toBeFocused();

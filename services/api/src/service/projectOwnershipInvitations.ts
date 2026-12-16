@@ -59,10 +59,7 @@ const currentOffer = and(
     eq(invitation.status, "pending"),
     gt(invitation.expiresAt, wallTime),
 );
-const eligibleProject = and(
-    isNull(projectTable.deletedAt),
-    isNull(projectTable.autoProvisionedForOrganizationId),
-);
+const eligibleProject = isNull(projectTable.deletedAt);
 const invitingOrganization = alias(organizationTable, "inviting_organization");
 const targetOrganization = alias(organizationTable, "target_organization");
 

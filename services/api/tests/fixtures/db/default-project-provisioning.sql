@@ -61,6 +61,13 @@ CREATE TABLE "project_organization_ownership" (
 	"deleted_at" timestamp(0)
 );
 
+CREATE TABLE "project_public_slug" (
+	"slug" varchar(65) PRIMARY KEY,
+	"project_id" integer NOT NULL,
+	"is_current" boolean NOT NULL,
+	CONSTRAINT "project_public_slug_format" CHECK ("slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
+);
+
 CREATE TABLE "project" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "project_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
@@ -93,6 +100,8 @@ CREATE INDEX "project_content_banner_media_asset_idx" ON "project_content" ("ban
 CREATE UNIQUE INDEX "project_organization_ownership_active_unique" ON "project_organization_ownership" ("project_id","organization_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organization_ownership" ("organization_id");
+
+CREATE UNIQUE INDEX "project_public_slug_one_current_per_project" ON "project_public_slug" ("project_id") WHERE "is_current" = true;
 
 CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" ("slug") WHERE ("deleted_at" is null);
 

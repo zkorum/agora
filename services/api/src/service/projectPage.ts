@@ -38,7 +38,6 @@ import {
     projectConversationPositionTable,
     projectExternalOrganizationLocalizationTable,
     projectExternalOrganizationTable,
-    projectOrganizationAttributionTable,
     projectTable,
     projectTranslationTargetLanguageTable,
     rankingConversationConfigTable,
@@ -85,6 +84,7 @@ import {
     resolveOrganizationLogoUrl,
 } from "@/utils/organizationLogic.js";
 import { publicOrganizationIdentities } from "./explore/organizations.js";
+import { projectCreditRows } from "./projectPublicCredits.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import { buildTranslationMetadata } from "./contentTranslationContent.js";
@@ -112,7 +112,10 @@ import {
     type ConversationDisplayCounts,
 } from "./conversationDisplayCounts.js";
 import { fetchProjectPageDocuments } from "./projectDocument.js";
-import { effectiveConversationIndexing } from "./conversationDiscovery.js";
+import {
+    effectiveConversationIndexing,
+    projectListedForDiscovery,
+} from "./conversationDiscovery.js";
 import { readPublishedOrderRevision } from "./projectConversationOrderState.js";
 import { resolveProjectLink } from "./projectLinks.js";
 
@@ -1249,6 +1252,9 @@ async function fetchProjectActivityRows({
     return await selectProjectActivityRows(db)
         .where(
             and(
+                // A Vue slug alone is not a project invitation. A direct
+                // activity link can still open that activity independently.
+                projectListedForDiscovery(),
                 getProjectPageConversationWhereClause({ projectId }),
                 getActivityCursorWhereClause({ activityCursor }),
                 polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
@@ -1734,6 +1740,7 @@ export async function fetchProjectAttributions({
     defaultLanguageCode,
     baseImageServiceUrl,
     publicIdentityOrigin,
+    source,
 }: {
     db: PostgresJsDatabase;
     projectId: number;
@@ -1741,6 +1748,7 @@ export async function fetchProjectAttributions({
     defaultLanguageCode: SupportedDisplayLanguageCodes;
     baseImageServiceUrl: string;
     publicIdentityOrigin?: string;
+    source?: "public" | "explicit";
 }): Promise<
     (ProjectPageAttribution & {
         organizationHandle?: string;
@@ -1757,10 +1765,11 @@ export async function fetchProjectAttributions({
                   db,
                   displayLanguage: effectiveLanguageCode,
               });
+    const credit = projectCreditRows({ db, source });
     const credits = db
         .select({
-            role: projectOrganizationAttributionTable.role,
-            sortOrder: projectOrganizationAttributionTable.sortOrder,
+            role: credit.role,
+            sortOrder: credit.sortOrder,
             organizationId: organizationTable.id,
             organizationHandle: identity?.organizationHandle ?? sql<null>`null`,
             organizationSlugId: identity?.organizationSlugId ?? sql<null>`null`,
@@ -1809,13 +1818,10 @@ export async function fetchProjectAttributions({
             externalLocalizationIsFullImagePath:
                 projectExternalOrganizationLocalizationTable.isFullImagePath,
         })
-        .from(projectOrganizationAttributionTable)
+        .from(credit)
         .leftJoin(
             organizationTable,
-            eq(
-                organizationTable.id,
-                projectOrganizationAttributionTable.organizationId,
-            ),
+            eq(organizationTable.id, credit.organizationId),
         )
         .leftJoin(
             organizationLocalizationTable,
@@ -1834,7 +1840,7 @@ export async function fetchProjectAttributions({
             projectExternalOrganizationTable,
             eq(
                 projectExternalOrganizationTable.id,
-                projectOrganizationAttributionTable.externalOrganizationId,
+                credit.externalOrganizationId,
             ),
         )
         .leftJoin(
@@ -1865,8 +1871,7 @@ export async function fetchProjectAttributions({
     )
         .where(
             and(
-                eq(projectOrganizationAttributionTable.projectId, projectId),
-                isNull(projectOrganizationAttributionTable.deletedAt),
+                eq(credit.projectId, projectId),
                 publicIdentityOrigin === undefined
                     ? undefined
                     : and(
@@ -1875,10 +1880,7 @@ export async function fetchProjectAttributions({
                       ),
             ),
         )
-        .orderBy(
-            projectOrganizationAttributionTable.role,
-            projectOrganizationAttributionTable.sortOrder,
-        );
+        .orderBy(credit.role, credit.sortOrder);
 
     const grouped = new Map<string, (typeof rows)[number][]>();
     for (const row of rows) {
@@ -2808,6 +2810,7 @@ export async function fetchParticipantProject({
                 content,
                 bannerImageUrl,
                 attributions,
+                contact,
                 conversationCount,
                 page,
             ] = await Promise.all([
@@ -2828,6 +2831,13 @@ export async function fetchParticipantProject({
                 fetchProjectAttributions({
                     db: tx,
                     publicIdentityOrigin: mediaOrigin,
+                    projectId: project.projectId,
+                    baseImageServiceUrl,
+                    effectiveLanguageCode: currentDisplayLanguage,
+                    defaultLanguageCode,
+                }),
+                fetchProjectContact({
+                    db: tx,
                     projectId: project.projectId,
                     baseImageServiceUrl,
                     effectiveLanguageCode: currentDisplayLanguage,
@@ -2877,6 +2887,7 @@ export async function fetchParticipantProject({
                         ? display.content
                         : projectOriginalContent(project)),
                     bannerImageUrl,
+                    contact,
                     attributions: attributions.map(
                         ({
                             displayName,

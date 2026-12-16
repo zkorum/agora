@@ -20,6 +20,7 @@ const project = ({ slug, owners }: { slug: string; owners: string[] }) =>
   Dto.conversationProjectOption.parse({
     target: { kind: "project", projectSlug: slug },
     title: slug,
+    participationMode: "guest",
     organizationSlugs: owners,
     premiumFeatures: [],
     defaultLanguageCode: "en",

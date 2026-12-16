@@ -207,6 +207,7 @@
       {#if project}
         <ParticipantProjectCredits
           attributions={project.attributions}
+          contact={project.contact}
           source="public-header"
         />
       {/if}

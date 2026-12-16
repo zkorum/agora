@@ -299,7 +299,7 @@
             v-model="contactEmailInput"
             outlined
             type="email"
-            autocomplete="email"
+            autocomplete="off"
             :label="t('contactEmailLabel')"
             :required="contactForm.requiresEmail"
           />
@@ -417,7 +417,7 @@
               v-model="manageContactEmailInput"
               outlined
               type="email"
-              autocomplete="email"
+              autocomplete="off"
               :label="t('contactEmailLabel')"
               :disable="isSavingProject"
               required
@@ -715,7 +715,7 @@
               v-model="manageContactEmailInput"
               outlined
               type="email"
-              autocomplete="email"
+              autocomplete="off"
               :label="t('contactEmailLabel')"
               :required="manageContactForm.requiresEmail"
             />

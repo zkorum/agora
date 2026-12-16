@@ -6,6 +6,7 @@
     hasHttpStatus,
     isUncertainWrite,
   } from "#lib/api/api-request-error.js";
+  import { refreshPublicProjectCredits } from "#lib/api/project-attributions.js";
   import {
     clearUnavailableProjectOwnership,
     projectManagementListKey,
@@ -215,6 +216,8 @@
     change = undefined;
     check = undefined;
     refreshRelated({ userId });
+    if (action === "add" || action === "remove")
+      refreshPublicProjectCredits(cache);
     if (closed) {
       await tick();
       if (active(userId)) document.getElementById(id)?.focus();

@@ -69,6 +69,7 @@ async function seedCredit({
     const credits = await readProjectCredits({
         reader,
         projectIds: [projectId],
+        source: "explicit",
     });
     const owners = credits
         .get(projectId)

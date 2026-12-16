@@ -23,7 +23,7 @@ const en: OrganizationNoProjectEmailUpdatesTranslations = {
   configurationUnavailable:
     "No Project Email Updates settings are unavailable right now.",
   contactDescription:
-    "Used as the monitored participant contact for conversations created without a listed project.",
+    "This contact is public on the project page. Replies to email updates go to this address.",
   contactEmailLabel: "Contact email",
   contactInUse:
     "Turn off the No Project default and all conversation overrides before deleting this contact.",
@@ -49,7 +49,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     configurationUnavailable:
       "Die E-Mail-Einstellungen für Diskussionen ohne Projekt sind derzeit nicht verfügbar.",
     contactDescription:
-      "An diese regelmäßig gelesene Adresse können sich Teilnehmende an Diskussionen ohne zugeordnetes Projekt wenden.",
+      "Dieser Kontakt ist auf der Projektseite öffentlich sichtbar. Antworten auf E-Mail-Updates gehen an diese Adresse.",
     contactEmailLabel: "Kontakt-E-Mail",
     contactInUse:
       "Deaktivieren Sie den Standardwert 'Kein Projekt' und alle Überschreibungen für Diskussionen, bevor Sie diesen Kontakt löschen.",
@@ -73,7 +73,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     configurationUnavailable:
       "बिना प्रोजेक्ट वाली चर्चाओं के लिए ईमेल अपडेट की सेटिंग्स अभी उपलब्ध नहीं हैं।",
     contactDescription:
-      "जिन चर्चाओं का कोई सूचीबद्ध प्रोजेक्ट नहीं है, उनके प्रतिभागी इस पते पर सवाल भेज सकते हैं। ऐसा पता दें जिसे नियमित रूप से देखा जाता हो।",
+      "यह संपर्क परियोजना पेज पर सार्वजनिक रूप से दिखाई देगा। ईमेल अपडेट के जवाब इसी पते पर आएँगे।",
     contactEmailLabel: "संपर्क ईमेल",
     contactInUse:
       "इस संपर्क को हटाने से पहले बिना प्रोजेक्ट वाली चर्चाओं के लिए ईमेल अपडेट बंद करें। जिन चर्चाओं के लिए इसे अलग से चालू किया गया है, वहाँ भी इसे बंद करें।",
@@ -82,7 +82,8 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     deleteConfirmation: "बिना प्रोजेक्ट वाली चर्चाओं के लिए यह संपर्क हटाएँ?",
     deleteContact: "संपर्क हटाएँ",
     entitlementRequired: "इस संगठन के पास ईमेल अपडेट तक पहुँच नहीं है।",
-    missingContact: "ईमेल अपडेट चालू करने से पहले प्रतिभागियों के सवालों के लिए संपर्क जोड़ें।",
+    missingContact:
+      "ईमेल अपडेट चालू करने से पहले प्रतिभागियों के सवालों के लिए संपर्क जोड़ें।",
     organizationNotFound: "संगठन नहीं मिल सका।",
     saveContact: "संपर्क सहेजें",
     saved: "'कोई परियोजना नहीं' ईमेल अपडेट सेटिंग्स सहेजी गईं।",
@@ -93,7 +94,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     configurationUnavailable:
       "إعدادات تحديثات البريد الإلكتروني بلا مشروع غير متاحة الآن.",
     contactDescription:
-      "تُستخدم كجهة اتصال مراقبة للمشاركين في المحادثات المنشأة دون مشروع مدرج.",
+      "تظهر بيانات الاتصال هذه علنًا على صفحة المشروع. تُرسَل الردود على تحديثات البريد الإلكتروني إلى هذا العنوان.",
     contactEmailLabel: "بريد جهة الاتصال",
     contactInUse:
       "أوقف الإعداد الافتراضي بلا مشروع وجميع تجاوزات المحادثات قبل حذف جهة الاتصال.",
@@ -115,7 +116,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     configurationUnavailable:
       "La configuración Sin proyecto no está disponible ahora.",
     contactDescription:
-      "Se usa como contacto supervisado para participantes en conversaciones creadas sin un proyecto listado.",
+      "Este contacto es público en la página del proyecto. Las respuestas a las actualizaciones por correo llegan a esta dirección.",
     contactEmailLabel: "Correo de contacto",
     contactInUse:
       "Desactive el valor predeterminado Sin proyecto y todas las excepciones antes de eliminar este contacto.",
@@ -137,7 +138,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     configurationUnavailable:
       "تنظیمات به‌روزرسانی ایمیلی بدون پروژه اکنون در دسترس نیست.",
     contactDescription:
-      "به‌عنوان راه ارتباطی تحت نظارت برای شرکت‌کنندگان گفتگوهای بدون پروژه فهرست‌شده استفاده می‌شود.",
+      "این اطلاعات تماس در صفحهٔ پروژه به‌صورت عمومی نمایش داده می‌شود. پاسخ‌های ایمیل‌های اطلاع‌رسانی به این نشانی ارسال می‌شوند.",
     contactEmailLabel: "ایمیل تماس",
     contactInUse:
       "پیش از حذف این راه ارتباطی، پیش‌فرض بدون پروژه و همه تغییرات گفتگو را خاموش کنید.",
@@ -158,7 +159,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     configurationUnavailable:
       "Les réglages Sans projet sont indisponibles pour le moment.",
     contactDescription:
-      "Utilisé comme contact suivi des participants pour les conversations créées sans projet répertorié.",
+      "Ce contact est public sur la page du projet. Les réponses aux actualités envoyées par e-mail arrivent à cette adresse.",
     contactEmailLabel: "E-mail de contact",
     contactInUse:
       "Désactivez le réglage Sans projet et tous les réglages spécifiques avant de supprimer ce contact.",
@@ -179,7 +180,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     cancel: "ביטול",
     configurationUnavailable: "הגדרות ללא פרויקט אינן זמינות כרגע.",
     contactDescription:
-      "משמש כאיש קשר מנוטר למשתתפים בשיחות שנוצרו ללא פרויקט רשום.",
+      "פרטי הקשר האלה מוצגים בפומבי בדף הפרויקט. תשובות לעדכונים בדוא״ל יישלחו לכתובת זו.",
     contactEmailLabel: "דוא״ל ליצירת קשר",
     contactInUse:
       "יש לכבות את ברירת המחדל ללא פרויקט ואת כל השינויים בשיחות לפני מחיקת איש הקשר.",
@@ -198,7 +199,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     cancel: "キャンセル",
     configurationUnavailable: "プロジェクトなしの設定は現在利用できません。",
     contactDescription:
-      "一覧表示されるプロジェクトなしで作成された会話の参加者向け連絡先として使用されます。",
+      "この連絡先はプロジェクトページで公開されます。更新通知メールへの返信はこのアドレスに届きます。",
     contactEmailLabel: "連絡先メール",
     contactInUse:
       "この連絡先を削除する前に、プロジェクトなしの既定値とすべての会話の上書きをオフにしてください。",
@@ -218,7 +219,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     cancel: "Жокко чыгаруу",
     configurationUnavailable: "Долбоорсуз жөндөөлөр учурда жеткиликсиз.",
     contactDescription:
-      "Тизмедеги долбоорсуз түзүлгөн талкуулар үчүн көзөмөлдөнгөн байланыш катары колдонулат.",
+      "Бул байланыш маалыматы долбоордун барагында жалпыга ачык көрсөтүлөт. Жаңылыктарга берилген жооптор ушул электрондук дарекке келет.",
     contactEmailLabel: "Байланыш электрондук дареги",
     contactInUse:
       "Байланышты өчүрүүдөн мурун долбоорсуз демейки жөндөөнү жана бардык талкуу өзгөртүүлөрүн өчүрүңүз.",
@@ -238,7 +239,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     cancel: "Отмена",
     configurationUnavailable: "Настройки без проекта сейчас недоступны.",
     contactDescription:
-      "Используется как отслеживаемый контакт для участников обсуждений без указанного проекта.",
+      "Этот контакт виден всем на странице проекта. Ответы на письма с обновлениями приходят на этот адрес.",
     contactEmailLabel: "Контактный адрес",
     contactInUse:
       "Отключите настройку по умолчанию и все переопределения обсуждений перед удалением контакта.",
@@ -259,7 +260,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     cancel: "取消",
     configurationUnavailable: "无项目设置目前不可用。",
     contactDescription:
-      "用于未归入公开项目的对话，作为有人查收的参与者联系方式。",
+      "此联系方式将在项目页面公开显示。对更新邮件的回复将发送至此邮箱。",
     contactEmailLabel: "联系邮箱",
     contactInUse: "删除联系人前，请关闭无项目默认设置和所有对话单独设置。",
     contactNameLabel: "联系人姓名",
@@ -277,7 +278,7 @@ export const organizationNoProjectEmailUpdatesTranslations: Record<
     cancel: "取消",
     configurationUnavailable: "無專案設定目前無法使用。",
     contactDescription:
-      "用於未歸入公開專案的對話，作為有人查收的參與者聯絡方式。",
+      "此聯絡方式將在專案頁面公開顯示。更新通知郵件的回覆將寄至此信箱。",
     contactEmailLabel: "聯絡信箱",
     contactInUse: "刪除聯絡人前，請關閉無專案預設設定和所有對話個別設定。",
     contactNameLabel: "聯絡人姓名",

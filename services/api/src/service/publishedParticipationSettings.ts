@@ -17,7 +17,7 @@ import {
     conversationTable,
     projectTable,
 } from "@/shared-backend/schema.js";
-import { feedConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
+import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import { readConversationSettingsDefaults } from "./conversationSettingsDefaults.js";
 import { lockConversationEmailUpdateProject } from "./conversationEmailUpdateProjectLock.js";
 import { updateConversationEmailUpdateOverrideInTransaction } from "./conversationEmailUpdate.js";
@@ -350,7 +350,7 @@ export async function applyPublishedParticipationSettings({
         })
         .where(eq(conversationTable.id, row.conversationId))
         .returning({
-            isIndexed: feedConversationIndexingWithProjectLookup(tx),
+            isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
         });
     if (language) {
         const projectLanguages = await getProjectLanguageSettings({

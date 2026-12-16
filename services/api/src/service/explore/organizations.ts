@@ -18,7 +18,7 @@ import {
     organizationTable as organization,
     projectExternalOrganizationLocalizationTable as externalLocalization,
     projectExternalOrganizationTable as external,
-    projectOrganizationAttributionTable as credit,
+    type projectOrganizationAttributionTable,
     projectTable as project,
 } from "@/shared-backend/schema.js";
 import {
@@ -27,6 +27,7 @@ import {
 } from "@/shared/languages.js";
 import { toUnionUndefined } from "@/shared/shared.js";
 import { resolveOrganizationLogoUrl } from "@/utils/organizationLogic.js";
+import { projectCreditRows } from "../projectPublicCredits.js";
 import type { ExploreReader } from "./directory.js";
 
 /** Match resolveOrganizationLocalizationRow: a default language earlier in the
@@ -200,8 +201,15 @@ export function publicOrganizationIdentities(
         .as("public_organization_identity");
 }
 
-function publicCredits(reader: ExploreReader) {
+function publicCredits({
+    reader,
+    source,
+}: {
+    reader: ExploreReader;
+    source?: "public" | "explicit";
+}) {
     const { db, displayLanguage } = reader;
+    const credit = projectCreditRows({ db, source });
     const identity = publicOrganizationIdentities(reader);
     const preference = localizationOrder({
         displayLanguage,
@@ -246,8 +254,7 @@ function publicCredits(reader: ExploreReader) {
             logoSlugId: identity.logoSlugId,
         })
         .from(credit)
-        .innerJoin(identity, eq(identity.id, credit.organizationId))
-        .where(isNull(credit.deletedAt));
+        .innerJoin(identity, eq(identity.id, credit.organizationId));
     // Name-only variants inherit the main logo, but localized paths take priority.
     const externalCredits = db
         .select({
@@ -290,8 +297,7 @@ function publicCredits(reader: ExploreReader) {
         .leftJoin(
             mediaAssetTable,
             eq(mediaAssetTable.id, external.logoMediaAssetId),
-        )
-        .where(isNull(credit.deletedAt));
+        );
     return registeredCredits.unionAll(externalCredits).as("public_credit");
 }
 
@@ -302,7 +308,7 @@ export function matchesPublicCredit({
     reader: ExploreReader;
     pattern: string;
 }) {
-    const publicCredit = publicCredits(reader);
+    const publicCredit = publicCredits({ reader });
     return exists(
         reader.db
             .select({ id: publicCredit.projectId })
@@ -317,7 +323,7 @@ export function matchesPublicCredit({
 }
 
 interface ExploreCredit {
-    role: typeof credit.$inferSelect.role;
+    role: typeof projectOrganizationAttributionTable.$inferSelect.role;
     displayName: string;
     organizationHandle: string | undefined;
     organizationSlugId?: string;
@@ -327,13 +333,15 @@ interface ExploreCredit {
 export async function readProjectCredits({
     reader,
     projectIds,
+    source,
 }: {
     reader: ExploreReader;
     projectIds: number[];
+    source?: "public" | "explicit";
 }) {
     const grouped = new Map<number, ExploreCredit[]>();
     if (!projectIds.length) return grouped;
-    const publicCredit = publicCredits(reader);
+    const publicCredit = publicCredits({ reader, source });
     const rows = await reader.db
         .select()
         .from(publicCredit)

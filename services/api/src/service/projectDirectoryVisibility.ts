@@ -55,8 +55,6 @@ export async function setProjectDirectoryVisibility({
             const rows = await tx
                 .select({
                     id: projectTable.id,
-                    internalOwner:
-                        projectTable.autoProvisionedForOrganizationId,
                     directoryVisibility: projectTable.directoryVisibility,
                 })
                 .from(projectTable)
@@ -73,7 +71,6 @@ export async function setProjectDirectoryVisibility({
                 throw httpErrors.notFound("Project not found");
             if (
                 request.directoryVisibility === "listed" &&
-                project.internalOwner === null &&
                 !(await claimProjectAddress({
                     tx,
                     projectId: project.id,

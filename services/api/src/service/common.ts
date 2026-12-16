@@ -1,6 +1,9 @@
-import { notAutoProvisioned } from "./organizationProvisioning.js";
 import {
-    feedConversationIndexing,
+    legacyPostingOwnerOrder,
+    notAutoProvisioned,
+} from "./organizationProvisioning.js";
+import {
+    effectiveConversationIndexing,
     effectiveConversationIndexingWithProjectLookup,
 } from "./conversationDiscovery.js";
 import {
@@ -229,8 +232,10 @@ export function useCommonPost() {
             "personalOrganizationUser",
         );
 
+        // Deduplicate owners before LIMIT, or the feed cursor skips activities.
+        const activityKey = [conversationTable.createdAt, conversationTable.id];
         const postItemsQuery = getReplicaDatabase(db)
-            .select({
+            .selectDistinctOn(activityKey, {
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 conversationContentId: conversationContentTable.id,
@@ -249,7 +254,7 @@ export function useCommonPost() {
                 organizationWebsiteUrl: organizationTable.websiteUrl,
                 organizationIsFullImagePath: organizationTable.isFullImagePath,
                 organizationDescription: organizationTable.description,
-                isIndexed: feedConversationIndexing(db),
+                isIndexed: effectiveConversationIndexing(),
                 aiLabelingEnabled:
                     polisConversationConfigTable.aiLabelingEnabled,
                 votingPresentation:
@@ -373,7 +378,6 @@ export function useCommonPost() {
                     isNull(conversationModerationTable.deletedAt),
                 ),
             )
-            // whereClause = and(whereClause, lt(postTable.createdAt, lastCreatedAt));
             .where(
                 and(
                     where,
@@ -388,6 +392,7 @@ export function useCommonPost() {
             .orderBy(
                 desc(conversationTable.createdAt),
                 desc(conversationTable.id),
+                ...legacyPostingOwnerOrder(),
             );
         if (limit !== undefined) {
             postItems = await postItemsQuery.$dynamic().limit(limit);

@@ -33,9 +33,10 @@ rather than executing the unsplit Drizzle SQL.
 | V0131 | Store save receipts for draft and published activities |
 | V0132 | Add project survey question translations and revision-scoped translation work |
 | V0133 | Add AI budget policy and usage records |
+| V0134 | Open the existing Vue standalone projects in Svelte and release stale Vue shortcuts |
 | V0135–V0136 | Replace pre-launch Svelte project identifiers with a single seven-character ID |
 
-There are 34 migrations after V0118.2 (208 total). Gaps before the pinned
+There are 35 migrations after V0118.2 (209 total). Gaps before the pinned
 retirements are intentional. Never baseline an earlier branch database at
 the latest version or repair its checksums to match this chain. Restore a verified V0118.2
 backup or rebuild a disposable development database.
@@ -154,7 +155,7 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
 1. **Prepare the release.** From the same reviewed revision as the images,
    prepare `services/api` with its dependencies, pnpm and Docker. The API runtime
    image omits the Flyway directory and TypeScript scripts. Check the release
-   artifact against the reviewed files: 174 unchanged released migrations, 34
+   artifact against the reviewed files: 174 unchanged released migrations, 35
    additions through V0136 and [four sidecars](#large-table-execution). Record
    the Flyway image digest used in rehearsal and use the same image at cutover.
    The package script uses an unversioned image name.
@@ -167,7 +168,7 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
 3. **Drain and inventory.** Stop new export requests first. Let queued and
    running exports finish, then stop incompatible API instances, workers,
    scheduled jobs and other clients. Verify a restorable backup of the drained
-   primary. Save the private membership, [project](#shared-project-addresses-v0127),
+   primary. Save the private membership, [project](#shared-project-addresses-v0127-and-v0134),
    [organization](#organization-handles-v0126) and [deleted account](#final-account-deletion-and-public-credits-v0125)
    inventories. Resolve legacy group context and address conflicts before migration.
 4. **Migrate and convert.** From `services/api`, point the private
@@ -274,33 +275,56 @@ and complete the upgrade and item conversion before serving restored data.
   needs no `repair`. If the connection dropped, check for a committed version
   first; do not remove its objects.
 
-## Shared project addresses (V0127)
+## Shared project addresses (V0127 and V0134)
 
 **Production baseline: `main` at V0118.2, before the first Svelte deployment.**
 Every non-deleted, non-internal project has a legacy address, even when unlisted
 or named `project-<uuid>`. V0127 only inserts missing reservations. It never
 changes a slug, listing status, invitation, management identifier or existing
-reservation. It skips deleted projects and internal “No project” scopes.
-
+reservation. It skips deleted projects and Vue “No project” scopes.
+V0134 lists all active Vue “No project” collections, including empty ones
+and those containing only private activities. It replaces their internal keys
+with reserved public addresses, preserving activity IDs, assignments and
+indexing preferences. Private activity titles and descriptions can appear
+on the project page without links. The activities stay out of the feed.
+It also replaces untouched generated titles and organization display names.
 V0135–V0136 remove the separate management ID and shorten the invitation
 IDs introduced by V0125. These IDs did not exist on V0118.2.
 Do not distribute Svelte links before the upgrade finishes; pre-launch links
 using the old IDs will not resolve afterward.
+Keep writers stopped through the full upgrade. Rehearse the project/content updates and
+deferred ownership checks on a restore to measure transaction time and WAL.
+
+V0134 supersedes V0120.3's intermediate activity-based listing. Do not rerun
+either backfill once facilitators can change project visibility.
+Check generated names on the restore: `nicobao's organization`, handle
+`@nicobao` if available, and `Untitled project`. Review differing historical
+names privately: a username or organization rename can make an old generated
+name indistinguishable from a chosen one. V0134 preserves those differences.
 
 1. **Before `pnpm db:migrate`**, drain all project writers, including old API
    instances. Back up the primary and privately save this inventory. It runs on
    V0118.2, which has no `project_public_slug` table yet.
 
 ```sql
-SELECT id, slug, directory_visibility
-FROM project
-WHERE deleted_at IS NULL AND auto_provisioned_for_organization_id IS NULL
-ORDER BY id;
+SELECT id, slug, directory_visibility FROM project
+WHERE deleted_at IS NULL AND auto_provisioned_for_organization_id IS NULL ORDER BY id;
+
+-- Record these separately. An existing owner must be verified for each
+-- project; V0134 detaches the stale shortcut, never the actual ownership.
+SELECT p.id, p.auto_provisioned_for_organization_id FROM project p
+WHERE p.deleted_at IS NULL AND p.auto_provisioned_for_organization_id IS NOT NULL
+AND NOT EXISTS (
+    SELECT FROM project_organization_ownership po JOIN organization o ON o.id = po.organization_id
+    WHERE po.project_id = p.id AND po.organization_id = p.auto_provisioned_for_organization_id
+      AND po.deleted_at IS NULL AND o.deleted_at IS NULL
+);
 ```
 
-2. **After migration, before reopening writes**, repeat the inventory and
-   require an exact match. The check below must return zero rows. It also
-   diagnoses a V0127 conflict once V0125 has created the reservation table.
+2. **After migration, before reopening writes**, require an exact match for
+   the original explicitly named IDs and no remaining stale shortcuts. The
+   check below must return zero rows. At this cutover every active project
+   has a reserved address, including unlisted projects with a chosen Vue slug.
 
 ```sql
 SELECT p.id, p.slug, a.slug AS current_reservation,
@@ -310,8 +334,8 @@ FROM project p
 LEFT JOIN project_public_slug a ON a.project_id = p.id AND a.is_current
 LEFT JOIN project_public_slug r ON r.slug = p.slug
 WHERE p.deleted_at IS NULL AND (
-       (p.auto_provisioned_for_organization_id IS NULL AND a.slug IS DISTINCT FROM p.slug)
-    OR (p.auto_provisioned_for_organization_id IS NOT NULL AND a.slug IS NOT NULL)
+       a.slug IS DISTINCT FROM p.slug
+    OR (p.auto_provisioned_for_organization_id IS NOT NULL AND p.directory_visibility <> 'listed')
     OR r.project_id <> p.id OR r.is_current = false
 )
 ORDER BY p.id;
@@ -319,16 +343,18 @@ ORDER BY p.id;
 
    On failure, keep writers stopped. Missing reservations alone are expected
    before V0127 commits. Investigate different current addresses, retired or
-   cross-project claims and internal reservations against the backup with the
+   cross-project claims against the backup with the
    owners before retrying. Never transfer a reservation. Check retired addresses
    against published links; the database cannot
    reconstruct addresses discarded before reservation tracking.
 
 3. **Deploy the new API before reopening writes.** Check both sites against the
    same `project.slug` and current reservation, including rename, unlist and
-   relist on a test project. Unlisted legacy URLs still open directly; the new
-   site requires the permanent invitation. Never roll back to independent slug
-   writers with traffic enabled.
+   relist on a test project. A listed project can show unindexed activity
+   summaries without links. After unlisting, check that Explore, the feed and
+   Vue's slug-only project pages return no activity summaries. Direct activity
+   links and permanent project invitations still work. Never roll back to
+   independent slug writers with traffic enabled.
 
 **Branch databases:** an earlier unreleased draft used a UUID heuristic.
 For data worth keeping, stop and compare with a pre-draft backup before planning
@@ -339,6 +365,29 @@ publication, and their shape does not establish their origin.
 
 ### Coexistence deployment
 
+- Signup and Vue standalone creation share one initial project. When another
+  owner takes over, `release_vue_project_shortcut` clears only the former
+  owner's lookup at commit. Verify that the former owner's next standalone
+  post uses a new project and that existing activity IDs and owners are intact.
+- A new Vue **No project** collection starts listed. A Svelte signup project
+  starts unlisted. Both clients reuse an existing project as-is. Verify that
+  opening the Vue editor alone creates no project, posting in Vue after
+  unlisting in Svelte does not relist the project, and adding a co-owner
+  preserves the Vue posting identity and pagination.
+- Both clients display the configured project contact on migrated **No project**
+  pages, including after an ownership transfer. In Svelte, verify the contact
+  at the bottom of **Public credits**. An empty credit list shows all current
+  managing organizations as **Project Owners**, even if their profiles are
+  unlisted. Any explicit credit replaces the entire default list.
+- Email updates use only explicit credits. Verify that a project without a
+  contact email cannot enable updates, even with a verified owner. With a
+  separate public contact address, check that it alone supplies Reply-To and
+  that the contact cannot be removed while the project default or any published
+  activity enables updates. Account emails are private delivery destinations.
+- After retiring Vue writers and draining imports, switch signup to direct
+  creation and retire the shortcut trigger, Vue pickers and publication
+  adapter. Check email preferences, historical deliveries, account deletion
+  and entitlements before removing provisioning markers.
 - Configure Svelte `VITE_API_ORIGIN` for the shared Fastify endpoint and
   `VITE_BACK_DID=did:web:agoracitizen.app`. The signing audience is the API,
   independent of the frontend. Allow both sites in CORS and in the Turnstile

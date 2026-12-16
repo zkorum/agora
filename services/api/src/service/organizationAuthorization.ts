@@ -99,8 +99,6 @@ export function organizationsWithCapability({
             slug: organizationTable.slug,
             organizationSlugId: organizationTable.slugId,
             directoryVisibility: organizationTable.directoryVisibility,
-            autoProvisionedForUserId:
-                organizationTable.autoProvisionedForUserId,
             name: organizationTable.displayName,
             createdAt: organizationTable.createdAt,
             userId: organizationMembershipTable.userId,

@@ -26,7 +26,6 @@ import {
     projectTable as project,
     projectContentTable as content,
     projectContentTranslationTable as translation,
-    projectOrganizationAttributionTable as credit,
     projectPublicSlugTable as address,
 } from "@/shared-backend/schema.js";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
@@ -43,6 +42,7 @@ import {
 } from "./explore/directory.js";
 import { publicOrganizationIdentities } from "./explore/organizations.js";
 import { localizedProjectContent } from "./explore/projects.js";
+import { projectCreditRows } from "./projectPublicCredits.js";
 
 const pageSize = 24;
 const current = eq(handles.isCurrent, true);
@@ -65,19 +65,14 @@ async function publicProfiles({
     const { db } = reader;
     const profile = publicOrganizationIdentities(reader);
     const old = alias(handles, "requested_handle");
+    const credit = projectCreditRows({ db });
     const projectCount = db
         .select({ count: countDistinct(project.id) })
         .from(credit)
         .innerJoin(project, eq(project.id, credit.projectId))
         .innerJoin(content, eq(content.id, project.currentContentId))
         .innerJoin(address, currentProjectAddress)
-        .where(
-            and(
-                eq(credit.organizationId, profile.id),
-                isNull(credit.deletedAt),
-                directoryProject(),
-            ),
-        );
+        .where(and(eq(credit.organizationId, profile.id), directoryProject()));
     const rows = await db
         .select({
             id: profile.id,
@@ -187,6 +182,7 @@ export async function organizationProfile({
         localizedProjectContent(reader);
     const pattern = query?.trim() ? literalSearch(query) : undefined;
     // One project may credit the same organization in multiple roles.
+    const credit = projectCreditRows({ db: reader.db });
     const credited = reader.db
         .select({ id: credit.projectId })
         .from(credit)
@@ -194,7 +190,6 @@ export async function organizationProfile({
             and(
                 eq(credit.organizationId, row.id),
                 eq(credit.projectId, project.id),
-                isNull(credit.deletedAt),
             ),
         );
     const matches = await reader.db

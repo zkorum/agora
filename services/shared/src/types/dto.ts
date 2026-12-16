@@ -6176,6 +6176,7 @@ export class Dto {
                     bodyHtml: z.string().optional(),
                     translation: readingTranslation.optional(),
                     bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
+                    contact: zodProjectPageContact.optional(),
                     attributions: z.array(
                         zodProjectPageAttribution
                             .pick({

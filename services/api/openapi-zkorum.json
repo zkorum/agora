@@ -23482,6 +23482,170 @@
                                                     "type": "string",
                                                     "format": "uri"
                                                 },
+                                                "contact": {
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "firstName": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 65
+                                                                },
+                                                                "lastName": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 65
+                                                                },
+                                                                "roleLabel": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 150
+                                                                },
+                                                                "affiliationName": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 65
+                                                                },
+                                                                "imageUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                },
+                                                                "email": {
+                                                                    "type": "string",
+                                                                    "maxLength": 254,
+                                                                    "format": "email",
+                                                                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                                                                },
+                                                                "websiteUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "firstName"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "firstName": {
+                                                                    "not": {}
+                                                                },
+                                                                "lastName": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 65
+                                                                },
+                                                                "roleLabel": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 150
+                                                                },
+                                                                "affiliationName": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 65
+                                                                },
+                                                                "imageUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                },
+                                                                "email": {
+                                                                    "type": "string",
+                                                                    "maxLength": 254,
+                                                                    "format": "email",
+                                                                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                                                                },
+                                                                "websiteUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "lastName"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "firstName": {
+                                                                    "not": {}
+                                                                },
+                                                                "lastName": {
+                                                                    "not": {}
+                                                                },
+                                                                "roleLabel": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 150
+                                                                },
+                                                                "affiliationName": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 65
+                                                                },
+                                                                "imageUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                },
+                                                                "email": {
+                                                                    "type": "string",
+                                                                    "maxLength": 254,
+                                                                    "format": "email",
+                                                                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                                                                },
+                                                                "websiteUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "affiliationName"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "firstName": {
+                                                                    "not": {}
+                                                                },
+                                                                "lastName": {
+                                                                    "not": {}
+                                                                },
+                                                                "roleLabel": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 150
+                                                                },
+                                                                "affiliationName": {
+                                                                    "not": {}
+                                                                },
+                                                                "imageUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                },
+                                                                "email": {
+                                                                    "type": "string",
+                                                                    "maxLength": 254,
+                                                                    "format": "email",
+                                                                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                                                                },
+                                                                "websiteUrl": {
+                                                                    "type": "string",
+                                                                    "format": "uri"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "email"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        }
+                                                    ]
+                                                },
                                                 "attributions": {
                                                     "type": "array",
                                                     "items": {
