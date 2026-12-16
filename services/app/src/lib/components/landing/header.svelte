@@ -17,6 +17,7 @@
   let { hideOnScroll = false, variant = "default" }: Props = $props();
 
   let mobileMenuOpen = $state(false);
+  let logo: HTMLAnchorElement;
 
   const loginHref = "https://www.agoracitizen.app/welcome";
 
@@ -48,7 +49,11 @@
 <TopBar {hideOnScroll} links={navLinks}>
   {#snippet start()}
     <!-- Logo -->
-    <a href={localizeHref("/")} class="flex shrink-0 items-center gap-3">
+    <a
+      bind:this={logo}
+      href={localizeHref("/")}
+      class="flex min-w-max items-center gap-3"
+    >
       <img src={agoraIcon} alt="" class="h-[29px] w-auto" />
       <img src={agoraText} alt={m.brand_name()} class="h-[25px] w-auto" />
     </a>
@@ -56,27 +61,14 @@
 
   {#snippet end()}
     {#if variant !== "resources"}
-      <div
-        class="
-          hidden
-          lg:block
-        "
-      >
-        <GradientButton href={loginHref} size="sm">
-          {m.nav_login()}
-        </GradientButton>
-      </div>
+      <GradientButton href={loginHref} size="sm">
+        {m.nav_login()}
+      </GradientButton>
     {/if}
-    <div
-      class="
-        hidden
-        lg:block
-      "
-    >
-      <LanguageSwitcher />
-    </div>
+    <LanguageSwitcher />
+  {/snippet}
 
-    <!-- Mobile hamburger button -->
+  {#snippet menu(desktop)}
     <Button
       variant="unstyled"
       type="button"
@@ -84,7 +76,6 @@
         inline-flex items-center justify-center rounded-md p-2
         hover:bg-sky-lightest
         focus-visible:outline-primary-base
-        lg:hidden
       "
       onclick={() => (mobileMenuOpen = true)}
       aria-label={m.nav_open_menu()}
@@ -92,21 +83,26 @@
     >
       <span class="icon-[lucide--menu] size-6 gradient-primary"></span>
     </Button>
+    <MobileNavDrawer
+      bind:open={mobileMenuOpen}
+      {desktop}
+      links={navLinks}
+      contentProps={{
+        onCloseAutoFocus(event: Event) {
+          if (!desktop) return;
+          event.preventDefault();
+          logo.focus({ preventScroll: true });
+        },
+      }}
+    >
+      {#snippet action()}
+        {#if variant !== "resources"}
+          <GradientButton href={loginHref} size="sm">
+            {m.nav_login()}
+          </GradientButton>
+        {/if}
+      {/snippet}
+      <LanguageSwitcher />
+    </MobileNavDrawer>
   {/snippet}
 </TopBar>
-
-<!-- Mobile drawer -->
-<MobileNavDrawer
-  bind:open={mobileMenuOpen}
-  links={navLinks}
-  onNavigate={() => (mobileMenuOpen = false)}
->
-  {#snippet action()}
-    {#if variant !== "resources"}
-      <GradientButton href={loginHref} size="sm">
-        {m.nav_login()}
-      </GradientButton>
-    {/if}
-  {/snippet}
-  <LanguageSwitcher />
-</MobileNavDrawer>

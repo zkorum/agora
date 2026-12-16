@@ -34,7 +34,14 @@
         md:max-w-137.5 md:px-20 md:py-24
       "
     >
-      <Text size="title-md" element="h1">
+      <Text
+        size="title-md"
+        element="h1"
+        class="
+          wrap-anywhere
+          max-sm:hyphens-auto
+        "
+      >
         <GradientText>{m.hero_tagline()}</GradientText>
       </Text>
 

@@ -91,7 +91,7 @@
       class="
         relative mx-auto min-h-[560px] max-w-[1376px] overflow-hidden
         rounded-3xl
-        lg:h-[445px] lg:min-h-0
+        lg:min-h-[445px]
       "
     >
       <img
@@ -115,7 +115,7 @@
       <article
         class="
           relative z-10 m-6 flex max-w-[539px] flex-col gap-8 rounded-2xl
-          bg-white/80 p-6
+          bg-white/80 p-6 wrap-anywhere
           sm:m-10
           lg:ms-14 lg:mt-11
         "
@@ -124,7 +124,15 @@
           <Text size="base" weight="bold" element="p">
             <GradientText>{getFeaturedLabel(featuredPost)}</GradientText>
           </Text>
-          <Text size="title-lg" weight="medium" element="h1">
+          <Text
+            size="title-lg"
+            weight="medium"
+            element="h1"
+            class="
+              hyphens-auto
+              max-sm:text-title-md
+            "
+          >
             <GradientText>{featuredPost.title}</GradientText>
           </Text>
         </div>

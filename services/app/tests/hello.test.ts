@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
+import de from "../messages/de.json" with { type: "json" };
 import messages from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
 
@@ -64,6 +65,7 @@ test("landing mobile drawer traps focus, restores it and closes at desktop width
 }) => {
   await page.setViewportSize({ width: 402, height: 874 });
   await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
   const trigger = page.getByRole("button", {
     name: messages.nav_open_menu,
     exact: true,
@@ -101,6 +103,30 @@ test("landing mobile drawer traps focus, restores it and closes at desktop width
   await close.click();
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
+});
+
+test("long navigation labels keep the language picker reachable at tablet width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/de");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  const header = page.getByRole("banner");
+  await header.getByRole("button", { name: de.nav_open_menu }).click();
+  const drawer = page.getByRole("dialog", { name: de.mobile_nav_title });
+  await expect(drawer).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(
+    drawer.getByRole("button", { name: de.language_label }),
+  ).toBeInViewport();
+
+  await page.setViewportSize({ width: 1440, height: 768 });
+  await expect(drawer).toBeHidden();
+  await expect(header.getByRole("link", { name: de.brand_name })).toBeFocused();
+  await expect(
+    header.getByRole("button", { name: de.language_label }),
+  ).toBeInViewport();
 });
 
 test("the production app does not emit Storybook data", async () => {

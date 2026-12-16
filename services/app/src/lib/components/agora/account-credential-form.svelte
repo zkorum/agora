@@ -266,8 +266,8 @@
 {/snippet}
 {#if codeEntry && candidate}
   {@const target = candidate}
-  <form class="grid gap-4" onsubmit={verify}>
-    <bdi dir="ltr"
+  <form class="grid min-w-0 grid-cols-1 gap-4" onsubmit={verify}>
+    <bdi dir="ltr" class="wrap-anywhere"
       >{target.method === "email"
         ? target.email
         : target.phone.phoneNumber}</bdi
@@ -276,7 +276,7 @@
       <SixDigitInput
         inputId={`${id}-code`}
         label={m.auth_code_label()}
-        autocomplete="off"
+        autocomplete="one-time-code"
         required
         bind:value={code}
         disabled={!!busy}
@@ -285,12 +285,17 @@
       <Button
         type="button"
         variant="neutral"
+        class="h-auto min-h-10 wrap-anywhere whitespace-normal"
         disabled={!!busy || seconds > 0 || (needsToken && !token)}
         onclick={() => send(target, true)}
         >{seconds ? m.auth_resend_wait({ seconds }) : m.auth_resend()}</Button
       >
     {/if}
-    <Button variant="neutral" type="button" onclick={backFromCode}
+    <Button
+      variant="neutral"
+      type="button"
+      class="h-auto min-h-10 wrap-anywhere whitespace-normal"
+      onclick={backFromCode}
       >{method === "phone"
         ? m.auth_change_phone()
         : m.auth_change_email()}</Button
