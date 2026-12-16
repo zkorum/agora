@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks());
 const converseClient: {
     send(
         command: ConverseCommand,
-    ): Promise<Pick<ConverseCommandOutput, "output" | "stopReason">>;
+    ): Promise<Pick<ConverseCommandOutput, "output" | "stopReason" | "usage">>;
 } = BedrockRuntimeClient.prototype;
 const context: ModelTurn["context"] = {
     protocol: 1,
@@ -28,8 +28,11 @@ const context: ModelTurn["context"] = {
 it.each(["model_context_window_exceeded", "max_tokens"] as const)(
     "treats %s as a size failure before parsing partial output",
     async (stopReason) => {
+        const usage = { inputTokens: 300, outputTokens: 20, totalTokens: 320 };
+        const settle = vi.fn().mockResolvedValue(undefined);
         vi.spyOn(converseClient, "send").mockResolvedValue({
             stopReason,
+            usage,
             output: {
                 message: { role: "assistant", content: [{ text: "[" }] },
             },
@@ -56,9 +59,10 @@ it.each(["model_context_window_exceeded", "max_tokens"] as const)(
                     attempt: 1,
                     signal: new AbortController().signal,
                     read: vi.fn(),
-                    reserve: vi.fn().mockResolvedValue(undefined),
+                    reserve: vi.fn().mockResolvedValue(settle),
                 }),
             ).rejects.toMatchObject({ reason: "too_large" });
+            expect(settle).toHaveBeenCalledExactlyOnceWith(usage);
         } finally {
             provider.close();
         }
@@ -72,6 +76,7 @@ it.each([7, 8])(
             .spyOn(converseClient, "send")
             .mockResolvedValueOnce({
                 stopReason: "tool_use",
+                usage: undefined,
                 output: {
                     message: {
                         role: "assistant",
@@ -96,6 +101,7 @@ it.each([7, 8])(
             })
             .mockResolvedValueOnce({
                 stopReason: "end_turn",
+                usage: undefined,
                 output: {
                     message: { role: "assistant", content: [{ text: "[]" }] },
                 },
@@ -115,7 +121,7 @@ it.each([7, 8])(
         const reservations: number[] = [];
         const reserve = vi.fn<ModelTurn["reserve"]>((input) => {
             reservations.push(tokenReservation(input));
-            return Promise.resolve();
+            return Promise.resolve(undefined);
         });
         try {
             const reply = provider.generate({

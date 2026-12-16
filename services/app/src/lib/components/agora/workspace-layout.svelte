@@ -861,6 +861,16 @@
         (from?.route.id === managementConversationRoute &&
           from.params?.conversationSlugId !== undefined &&
           from.params.conversationSlugId === to?.params?.conversationSlugId));
+    // Opening or closing AI usage keeps the statement editor mounted. Only
+    // skip the discard prompt when the rest of the URL is exactly the same.
+    if (
+      staysInPreviewVisit &&
+      (getAccountAction(from.url) === "ai-usage" ||
+        getAccountAction(to.url) === "ai-usage") &&
+      accountSettingsUrl({ url: from.url, open: false }).href ===
+        accountSettingsUrl({ url: to.url, open: false }).href
+    )
+      return;
     const dialogEditor = navigationGuard(!staysInPreviewVisit);
     const workspaceOrigin =
       privateOrganizationEntry(navigation) ??

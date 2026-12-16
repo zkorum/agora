@@ -130,9 +130,6 @@ async function runQualityBenchmark() {
             ? "Library opening hours"
             : "Transport experiences",
         sourceBody: null,
-        mappingTitle: library
-            ? "Untitled activity"
-            : "How should we trial timetable changes?",
         language: "en",
     };
     const started = performance.now();
@@ -175,7 +172,7 @@ async function runQualityBenchmark() {
                         calls++;
                         reservedTokens += tokens;
                         reservations.push({ stage, tokens });
-                        return Promise.resolve();
+                        return Promise.resolve(undefined);
                     },
                 });
             },

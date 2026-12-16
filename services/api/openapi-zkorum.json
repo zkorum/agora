@@ -85726,6 +85726,8 @@
                                                                         "invalid_output",
                                                                         "input_too_large",
                                                                         "budget_exhausted",
+                                                                        "allowance_exceeded",
+                                                                        "platform_limit",
                                                                         "provider_configuration",
                                                                         "selection_unavailable"
                                                                     ]
@@ -86161,6 +86163,8 @@
                                                 "invalid_output",
                                                 "input_too_large",
                                                 "budget_exhausted",
+                                                "allowance_exceeded",
+                                                "platform_limit",
                                                 "provider_configuration",
                                                 "selection_unavailable"
                                             ]
@@ -95518,6 +95522,8 @@
                                                         "invalid_output",
                                                         "input_too_large",
                                                         "budget_exhausted",
+                                                        "allowance_exceeded",
+                                                        "platform_limit",
                                                         "provider_configuration",
                                                         "selection_unavailable"
                                                     ]
@@ -97210,6 +97216,8 @@
                                                         "invalid_output",
                                                         "input_too_large",
                                                         "budget_exhausted",
+                                                        "allowance_exceeded",
+                                                        "platform_limit",
                                                         "provider_configuration",
                                                         "selection_unavailable"
                                                     ]
@@ -99649,6 +99657,8 @@
                                                         "invalid_output",
                                                         "input_too_large",
                                                         "budget_exhausted",
+                                                        "allowance_exceeded",
+                                                        "platform_limit",
                                                         "provider_configuration",
                                                         "selection_unavailable"
                                                     ]
@@ -101311,6 +101321,8 @@
                                                         "invalid_output",
                                                         "input_too_large",
                                                         "budget_exhausted",
+                                                        "allowance_exceeded",
+                                                        "platform_limit",
                                                         "provider_configuration",
                                                         "selection_unavailable"
                                                     ]
@@ -104503,6 +104515,8 @@
                                                         "invalid_output",
                                                         "input_too_large",
                                                         "budget_exhausted",
+                                                        "allowance_exceeded",
+                                                        "platform_limit",
                                                         "provider_configuration",
                                                         "selection_unavailable"
                                                     ]
@@ -104650,6 +104664,8 @@
                                                 "invalid_output",
                                                 "input_too_large",
                                                 "budget_exhausted",
+                                                "allowance_exceeded",
+                                                "platform_limit",
                                                 "provider_configuration",
                                                 "selection_unavailable"
                                             ]
@@ -114966,6 +114982,51 @@
                 "responses": {
                     "200": {
                         "description": "Default Response"
+                    }
+                }
+            }
+        },
+        "/api/v1/conversation/ai/usage": {
+            "post": {
+                "description": "Read the signed-in user's rolling AI allowance across projects",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "usedPercent": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 100
+                                        },
+                                        "nextReleaseAt": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                                        }
+                                    },
+                                    "required": [
+                                        "usedPercent"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     }
                 }
             }

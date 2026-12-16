@@ -41,13 +41,7 @@ export function buildConverseInput({
     context: Context;
     request: GenerationRequest;
 }) {
-    const {
-        mappingTitle: polisTitle,
-        mappingBody: polisBody,
-        sourceTitle,
-        sourceBody,
-        language,
-    } = context;
+    const { sourceTitle, sourceBody, language } = context;
     const messages: Message[] = [
         {
             role: "user",
@@ -55,8 +49,6 @@ export function buildConverseInput({
                 {
                     text: JSON.stringify({
                         context: {
-                            polisTitle,
-                            polisBody,
                             sourceTitle,
                             sourceBody,
                         },
@@ -87,17 +79,18 @@ export function buildConverseInput({
 
 export type GenerationModelInput = ReturnType<typeof buildConverseInput>;
 
-/** A local admission estimate, not a Bedrock usage or billing measurement.
- * Include every UTF-8 byte of context, tools and history, framing headroom,
- * and the entire output allowance before each dispatch. */
-export function tokenReservation(
-    input: GenerationModelInput,
-    { planning = false }: { planning?: boolean } = {},
-) {
+/** Measure the complete envelope, including tools and reread history, once. */
+export function measureTurn(input: GenerationModelInput) {
     const inputBytes = Buffer.byteLength(JSON.stringify(input));
-    // An oversized batch will split at dispatch. Its serialized size is
-    // still a lower bound for the children, which each repeat the envelope.
-    if (!planning && inputBytes > inputBudgetBytes * 2)
+    if (inputBytes > inputBudgetBytes * 2)
         throw new GenerationError("too_large");
-    return inputBytes + 256 + input.inferenceConfig.maxTokens;
+    return {
+        inputBytes,
+        tokens: inputBytes + 256 + input.inferenceConfig.maxTokens,
+    };
+}
+
+/** Historical diagnostic, never a Bedrock charge. */
+export function tokenReservation(input: GenerationModelInput) {
+    return measureTurn(input).tokens;
 }

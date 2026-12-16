@@ -9,8 +9,9 @@ import { z } from "zod";
 import { gatheringToPolisGenerationProviders } from "@/shared/gatheringToPolisGeneration.js";
 import { ZodSupportedSpokenLanguageCodes } from "@/shared/languages.js";
 import { TURNSTILE_CHALLENGE_REQUIRED } from "@/shared/types/turnstile.js";
+import { releaseAiHold } from "./aiBudget.js";
 
-export const generationColumns = {
+const generationColumns = {
     id: jobs.id,
     status: jobs.status,
     stateVersion: jobs.stateVersion,
@@ -21,6 +22,17 @@ export type GenerationRow = Pick<
     typeof jobs.$inferSelect,
     keyof typeof generationColumns
 >;
+// A shared draft reports the failure to everyone, but only the requester
+// should see a personal allowance reason or be directed to their Settings.
+export function generationColumnsFor(userId: string) {
+    return {
+        ...generationColumns,
+        failure: sql<GenerationRow["failure"]>`case
+            when ${eq(jobs.failure, "allowance_exceeded")}
+                and ${jobs.requestedBy} is distinct from ${userId}
+            then null else ${jobs.failure} end`,
+    };
+}
 export const generationSummary = (row: GenerationRow) => ({
     ...row,
     failure: row.failure ?? undefined,
@@ -31,10 +43,9 @@ export const nextGenerationVersion = sql<number>`${jobs.stateVersion} + 1`;
 export const generationLimits = {
     calls: 256,
     attempts: 8,
-    reservedTokens: 2_000_000,
 } as const;
 // Legacy workers capped messages at 96,000 bytes and output at 4,096 tokens.
-// Charge each unmetered call at its ceiling plus framing, including lost replies.
+// Preserve that diagnostic for jobs with no recorded byte counter.
 export const previouslyReservedTokens = sql<number>`coalesce(${jobs.reservedTokens}, ${jobs.calls} * 102400)`;
 export const withinGenerationLifetime = gte(
     jobs.createdAt,
@@ -42,14 +53,14 @@ export const withinGenerationLifetime = gte(
 );
 // The linked review offers a retry only while the same conditional update
 // could requeue this job. The write still rechecks the draft and source.
-export const retryableGeneration = and(
-    eq(jobs.status, "failed"),
-    isNotNull(jobs.context),
-    lt(jobs.calls, generationLimits.calls),
-    lt(previouslyReservedTokens, generationLimits.reservedTokens),
-    lt(jobs.attempts, generationLimits.attempts),
-    withinGenerationLifetime,
-) ?? sql`false`;
+export const retryableGeneration =
+    and(
+        eq(jobs.status, "failed"),
+        isNotNull(jobs.context),
+        lt(jobs.calls, generationLimits.calls),
+        lt(jobs.attempts, generationLimits.attempts),
+        withinGenerationLifetime,
+    ) ?? sql`false`;
 export const generationContext = z.strictObject({
     protocol: z.literal(1),
     provider: z.enum(gatheringToPolisGenerationProviders),
@@ -93,7 +104,10 @@ export async function retireGatheringToPolisGeneration(
             .where(activeGeneration(draftId))
             .returning({ id: jobs.id })
     ).at(0);
-    if (retired) await clearGenerationEvidence(tx, retired.id);
+    if (retired) {
+        await releaseAiHold({ tx, ids: [retired.id] });
+        await clearGenerationEvidence(tx, retired.id);
+    }
 }
 
 function requireGenerationVerification(verified: boolean) {
@@ -121,15 +135,13 @@ export async function enqueueGatheringToPolisGeneration({
     sourceId: number;
     context: z.infer<typeof generationContext>;
 }) {
-    // The draft save already holds the actor and project locks. Count retired
-    // jobs too: relinking must not reset the daily admission budget.
-    const today = gte(jobs.createdAt, sql`now() - interval '24 hours'`);
-    if (
-        (await tx.$count(jobs, and(eq(jobs.requestedBy, userId), today))) >=
-            20 ||
-        (await tx.$count(jobs, and(eq(jobs.projectId, projectId), today))) >= 60
-    )
-        throw httpErrors.tooManyRequests("Mapping generation budget exhausted");
+    // The actor lock serializes admissions. Limit queue bursts even for
+    // requests cancelled before the worker can reserve any spending.
+    const recent = gte(jobs.createdAt, sql`now() - interval '1 minute'`);
+    if ((await tx.$count(jobs, and(eq(jobs.requestedBy, userId), recent))) >= 5)
+        throw httpErrors.tooManyRequests(
+            "Mapping generation rate limit exceeded",
+        );
     requireGenerationVerification(generationVerified);
     const job = (
         await tx
@@ -151,6 +163,7 @@ export async function enqueueGatheringToPolisGeneration({
 
 export async function retryFailedGatheringToPolisGeneration({
     tx,
+    userId,
     generationVerified,
     draftId,
     generationId,
@@ -159,12 +172,14 @@ export async function retryFailedGatheringToPolisGeneration({
     generationVerified: boolean;
     draftId: string;
     generationId: string;
+    userId: string;
 }) {
     const job = (
         await tx
             .update(jobs)
             .set({
                 status: "queued",
+                requestedBy: userId,
                 failure: null,
                 availableAt: sql`now()`,
                 stateVersion: nextGenerationVersion,

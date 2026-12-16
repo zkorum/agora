@@ -1,8 +1,19 @@
-import type { CreateQueryOptions } from "@tanstack/svelte-query";
+import type {
+  CreateQueryOptions,
+  CreateQueryResult,
+} from "@tanstack/svelte-query";
 
 import { ApiRequestError } from "./api-request-error.js";
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
+
+// Without cached data, TanStack switches back to pending during a retry.
+// Keep the focused Retry control mounted instead of restoring the first-load UI.
+export function showReadRetry(
+  query: Pick<CreateQueryResult, "isError" | "isPending" | "errorUpdateCount">,
+): boolean {
+  return query.isError || (query.isPending && query.errorUpdateCount > 0);
+}
 
 export function isTransientReadFailure(error: unknown): boolean {
   return (

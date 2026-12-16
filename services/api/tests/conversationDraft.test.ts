@@ -50,6 +50,15 @@ import {
     type GenerationProvider,
 } from "../src/gathering-to-polis-worker/protocol.js";
 import { createTestPostgres } from "./testPostgres.js";
+import {
+    aiLimit,
+    readAiUsage,
+    releaseAiHold,
+    reserveAi,
+    settleAi,
+    type AiDispatch,
+} from "../src/service/aiBudget.js";
+import { aiPrice } from "../src/service/aiPricing.js";
 
 describe("project conversation drafts", () => {
     const pg = createTestPostgres("conversation_draft_test");
@@ -1601,14 +1610,18 @@ describe("project conversation drafts", () => {
         expect((await get()).mappingSuggestions).toHaveLength(1);
     });
 
-    it("authorizes retries before revision checks, preserves spend ownership and concurrent manual edits", async () => {
+    it("authorizes manual retries, charges only new calls to the retrying facilitator and preserves edits", async () => {
         const { worker, service, get, content, draft, userId, organizationId } =
             await queuedGatheringToPolisDraft();
         const success = createSimulatedProvider("success");
-        await worker(createSimulatedProvider("invalid-output")).runOne();
+        await worker(async (turn) => {
+            await success(turn);
+            throw aiLimit("allowance_exceeded");
+        }).runOne();
         const failed = await get();
         if (failed.mappingGeneration?.status !== "failed")
             throw new Error("Expected failed job");
+        expect(failed.mappingGeneration.failure).toBe("allowance_exceeded");
         const manager = await createUser();
         const retryRequest = {
             draftId: draft.id,
@@ -1627,6 +1640,12 @@ describe("project conversation drafts", () => {
             organizationId,
             role: "manager",
         });
+        const shared = await service.get({
+            userId: manager,
+            request: { draftId: draft.id },
+        });
+        expect(shared.mappingGeneration?.status).toBe("failed");
+        expect(shared.mappingGeneration?.failure).toBeUndefined();
         const retry = () =>
             service.retryGatheringToPolisGeneration({
                 userId: manager,
@@ -1645,7 +1664,7 @@ describe("project conversation drafts", () => {
                     retryRequest.generationId,
                 ),
             );
-        expect(job.requestedBy).toBe(userId);
+        expect(job.requestedBy).toBe(manager);
         let saved = false;
         await worker(async (turn) => {
             const result = await success(turn);
@@ -1666,6 +1685,15 @@ describe("project conversation drafts", () => {
             return result;
         }).runOne();
         const ready = await get();
+        const usage = schema.aiUsageTable;
+        const attempts = await db
+            .select({ userId: usage.userId, stage: usage.stage })
+            .from(usage)
+            .where(eq(usage.operationId, retryRequest.generationId));
+        expect(attempts.filter((row) => row.userId === userId)).toEqual([
+            { userId, stage: "extract" },
+        ]);
+        expect(attempts).toContainEqual({ userId: manager, stage: "write" });
         expect(ready).toMatchObject({
             revision: failed.revision + 2,
             mappingGeneration: { status: "ready" },
@@ -1855,15 +1883,10 @@ describe("project conversation drafts", () => {
         expect(job.calls).toBe(255);
     });
 
-    it.each([
-        // Extraction alone fits, but checking the originals is mandatory.
-        { calls: 255, reservedTokens: 1_500_000 },
-        { calls: 2, reservedTokens: 1_992_000 },
-        { calls: 2, reservedTokens: 1_999_999 },
-        { calls: 20, reservedTokens: null },
-    ])(
-        "refuses to start work that cannot fit the remaining allowance ($reservedTokens reserved)",
-        async (spent) => {
+    it.each([1_500_000, null])(
+        "refuses to spend the last call before a mandatory omission pass (legacy reservations: %s)",
+        async (reservedTokens) => {
+            const spent = { calls: 255, reservedTokens };
             const { worker, service, get, draft, userId, queued } =
                 await queuedGatheringToPolisDraft();
             const jobs = schema.gatheringToPolisGenerationTable;
@@ -1900,6 +1923,187 @@ describe("project conversation drafts", () => {
             ).rejects.toMatchObject({ statusCode: 409 });
         },
     );
+
+    it("uses monetary capacity before dispatch, not the historical byte counter", async () => {
+        const { worker, get, draft } = await queuedGatheringToPolisDraft();
+        const jobs = schema.gatheringToPolisGenerationTable;
+        await db
+            .update(jobs)
+            .set({ reservedTokens: 2_000_000 })
+            .where(eq(jobs.draftId, draft.id));
+        await worker(createSimulatedProvider("success")).runOne();
+        expect((await get()).mappingGeneration?.status).toBe("ready");
+        const policy = schema.aiBudgetPolicyTable;
+        const [original] = await db
+            .select()
+            .from(policy)
+            .where(eq(policy.provider, "simulated"));
+        const next = await queuedGatheringToPolisDraft();
+        try {
+            await db
+                .update(policy)
+                .set({ operationMicros: 1 })
+                .where(eq(policy.provider, "simulated"));
+            await next.worker(createSimulatedProvider("success")).runOne();
+            expect((await next.get()).mappingGeneration?.failure).toBe(
+                "budget_exhausted",
+            );
+            const [row] = await db
+                .select({ calls: jobs.calls })
+                .from(jobs)
+                .where(eq(jobs.draftId, next.draft.id));
+            expect(row.calls).toBe(0);
+        } finally {
+            await db
+                .update(policy)
+                .set({ operationMicros: original.operationMicros })
+                .where(eq(policy.provider, "simulated"));
+        }
+    });
+
+    it("enforces the shared allowance on every turn and retains lost replies", async () => {
+        const userId = await createUser();
+        const provider = "bedrock";
+        const model = "mistral.mistral-large-3-675b-instruct";
+        const region = "us-east-1";
+        const price = aiPrice({ model, region, simulated: false });
+        if (!price) throw new Error("Missing test price");
+        await db.insert(schema.aiBudgetPolicyTable).values({
+            provider,
+            userMicros: 1000,
+            operationMicros: 1000,
+            platformMicros: 2000,
+        });
+        const personal = () => readAiUsage({ database: db, userId, provider });
+        const reserve = (dispatch: AiDispatch) =>
+            db.transaction(async (tx) => await reserveAi({ tx, dispatch }));
+        const base = {
+            userId,
+            provider,
+            model,
+            region,
+            reserveMicros: 600,
+            futureMicros: 0,
+        } as const;
+        const results = await Promise.allSettled([
+            reserve({ ...base, operationId: randomUUID(), stage: "seed" }),
+            reserve({ ...base, operationId: randomUUID(), stage: "extract" }),
+        ]);
+        expect(results.filter((r) => r.status === "rejected")).toMatchObject([
+            { reason: { reason: "allowance_exceeded" } },
+        ]);
+        const winner = results.find((r) => r.status === "fulfilled");
+        if (!winner) throw new Error("Neither dispatch was admitted");
+        const debit = schema.aiUsageTable;
+        const [row] = await db
+            .select()
+            .from(debit)
+            .where(eq(debit.id, winner.value));
+        const settle = settleAi({ database: db, id: winner.value, price });
+        await settle({ inputTokens: 200, outputTokens: 0, totalTokens: 200 });
+        await settle({ inputTokens: 400, outputTokens: 0, totalTokens: 400 });
+        await db.transaction(
+            async (tx) => await releaseAiHold({ tx, ids: [row.operationId] }),
+        );
+        expect(await personal()).toMatchObject({
+            usedPercent: 10,
+            nextReleaseAt: expect.any(String),
+        });
+        const operationId = randomUUID();
+        const extraction = await reserve({
+            ...base,
+            operationId,
+            stage: "extract",
+            reserveMicros: 800,
+            futureMicros: 50,
+        });
+        // The lost extraction costs 800. Its forecast protects 50 for the
+        // writer, leaving exactly 50 for an independent suggestion.
+        await reserve({
+            ...base,
+            operationId: randomUUID(),
+            stage: "seed",
+            reserveMicros: 50,
+        });
+        await expect(
+            reserve({
+                ...base,
+                operationId,
+                stage: "write",
+                reserveMicros: 51,
+            }),
+        ).rejects.toMatchObject({ reason: "allowance_exceeded" });
+        const other = await createUser();
+        expect(
+            (await readAiUsage({ database: db, userId: other, provider }))
+                ?.usedPercent,
+        ).toBe(0);
+        await reserve({
+            ...base,
+            userId: other,
+            operationId: randomUUID(),
+            stage: "seed",
+            reserveMicros: 50,
+        });
+        // A new hard ceiling applies even when the next turn fits in a hold.
+        const setPlatformLimit = (platformMicros: number) =>
+            db
+                .update(schema.aiBudgetPolicyTable)
+                .set({ platformMicros })
+                .where(eq(schema.aiBudgetPolicyTable.provider, provider));
+        const write = () =>
+            reserve({
+                ...base,
+                operationId,
+                stage: "write",
+                reserveMicros: 50,
+            });
+        await setPlatformLimit(1000);
+        await expect(write()).rejects.toMatchObject({ reason: "platform_limit" });
+        await setPlatformLimit(1950);
+        const writing = await write();
+        expect((await personal())?.usedPercent).toBe(100);
+        await expect(
+            reserve({
+                ...base,
+                operationId: randomUUID(),
+                stage: "seed",
+                reserveMicros: 1,
+            }),
+        ).rejects.toMatchObject({ reason: "allowance_exceeded" });
+        await expect(
+            reserve({
+                ...base,
+                userId: other,
+                operationId: randomUUID(),
+                stage: "seed",
+                reserveMicros: 901,
+            }),
+        ).rejects.toMatchObject({ reason: "platform_limit" });
+        // After a policy reduction, the first expiry may not free capacity.
+        await db
+            .update(schema.aiBudgetPolicyTable)
+            .set({ userMicros: 950, operationMicros: 950 })
+            .where(eq(schema.aiBudgetPolicyTable.provider, provider));
+        const day = 86_400_000;
+        const time = Date.now();
+        await db
+            .update(debit)
+            .set({ createdAt: new Date(time - 2 * day) })
+            .where(eq(debit.id, writing));
+        await db
+            .update(debit)
+            .set({ createdAt: new Date(time - day) })
+            .where(eq(debit.id, extraction));
+        expect((await personal())?.nextReleaseAt).toBe(
+            new Date(time + 29 * day).toISOString(),
+        );
+        await db
+            .update(debit)
+            .set({ createdAt: new Date(0) })
+            .where(eq(debit.userId, userId));
+        expect((await personal())?.usedPercent).toBe(0);
+    });
 
     it.each(["before writing", "after checking"] as const)(
         "discards work when a selected response is hidden %s",

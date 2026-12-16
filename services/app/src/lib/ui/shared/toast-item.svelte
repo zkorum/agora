@@ -14,8 +14,8 @@
   let previousFocus: HTMLElement | undefined;
 
   // A replacement notice starts a fresh lifetime without remounting its button.
-  function lifetime({ id }: ToastNotice) {
-    let remaining = 4000;
+  function lifetime({ id, link }: ToastNotice) {
+    let remaining = link ? 8000 : 4000;
     return () => {
       if (hovered || focused) return;
       const start = performance.now();
@@ -27,6 +27,16 @@
         remaining -= performance.now() - start;
       };
     };
+  }
+
+  function rememberFocus(event: FocusEvent) {
+    focused = true;
+    if (
+      event.relatedTarget instanceof HTMLElement &&
+      event.target instanceof HTMLElement &&
+      !event.target.closest("li")?.contains(event.relatedTarget)
+    )
+      previousFocus = event.relatedTarget;
   }
 </script>
 
@@ -47,7 +57,19 @@
     ></span>
   {/if}
   <span class="min-w-0 flex-1 leading-normal wrap-anywhere"
-    >{notice.message}</span
+    >{notice.message}
+    {#if notice.link}
+      <Button
+        variant="unstyled"
+        class="block underline underline-offset-2"
+        href={notice.link.href}
+        onfocus={rememberFocus}
+        onblur={() => (focused = false)}
+        onclick={() => {
+          onDismiss(notice.id);
+        }}>{notice.link.label}</Button
+      >
+    {/if}</span
   >
   <Button
     variant="unstyled"
@@ -59,13 +81,7 @@
       focus-visible:text-ink-dark focus-visible:outline-2
       focus-visible:outline-offset-2 focus-visible:outline-primary-base
     "
-    onfocus={(event: FocusEvent) => {
-      focused = true;
-      previousFocus =
-        event.relatedTarget instanceof HTMLElement
-          ? event.relatedTarget
-          : undefined;
-    }}
+    onfocus={rememberFocus}
     onblur={() => (focused = false)}
     onclick={() => {
       // Only a manually dismissed, focused toast needs a return target.

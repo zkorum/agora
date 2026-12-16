@@ -431,6 +431,47 @@ On the Add Seed Statements page, authors can ask a model for statements drawn fr
 - **Usage**: privacy-filtered structured logs use the static `AGORA_AI_SUGGESTION_EVENT` message and a `seedSuggestion` object containing approved identifiers, source, duration, outcome and confidence. No title, description, provider error text or suggestion text is logged. Added events require an issued suggestion matching the user, draft and generation, and are counted once. Issuance identifiers expire after 24 hours and are ephemeral; this metric records acceptance into the draft, not publication. Locally: `rg AGORA_AI_SUGGESTION_EVENT .local/logs/latest/api.log`.
 - **Switching off**: set `AI_SUGGESTIONS_ENABLED=false` (and `VITE_AI_SUGGESTIONS_ENABLED=false` to hide the button).
 
+### Shared AI allowance
+
+Standalone seed suggestions (including legacy clients) and Gathering → Mapping
+use the same personal allowance across projects and organizations. Only the
+account initiating a request is charged. Automatic retries keep that account;
+an explicit retry by a different facilitator charges that facilitator for new
+calls only. Reading or editing a review costs nothing. Signed
+`POST /api/v1/conversation/ai/usage` with `{}` returns the caller's percentage
+used and when the next portion becomes available. Settings → AI usage shows
+this information. Other facilitators can retry a failed generation without
+seeing a personal allowance failure reason.
+
+**Before enabling paid generation**, apply V0133 and provision the `bedrock`
+row in `ai_budget_policy` on the primary. Choose an operation ceiling, a rolling
+30-day personal allowance and a platform ceiling per UTC calendar month. All
+three use integer millionths of a US dollar; `1_000_000` represents USD 1.
+Missing policy or unpriced model/region blocks paid calls. The separate
+`simulated` policy is initialized automatically for local testing.
+
+```sql
+-- psql variables supplied by the operator; no default spending authorization
+INSERT INTO ai_budget_policy (provider, operation_micros, user_micros, platform_micros)
+VALUES ('bedrock', :operation_micros, :user_micros, :platform_micros)
+ON CONFLICT (provider) DO UPDATE SET
+    operation_micros = excluded.operation_micros,
+    user_micros = excluded.user_micros,
+    platform_micros = excluded.platform_micros;
+```
+
+`src/service/aiPricing.ts` uses [standard on-demand US East (N. Virginia) prices](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.json)
+for Mistral Large 3 and Nova Micro. Review prices before changing models or
+regions. `ai_usage` stores amounts and token counts, never prompts or responses.
+Reservations cover the next call and a forecast for later turns. Every call,
+including continuations and retries, must fit the current personal, operation
+and platform limits. If the estimate rises above a limit, generation stops
+before the next call. The API and worker reserve each dispatch before
+contacting Bedrock and settle from `Converse.usage` before parsing the
+answer. A timeout or missing usage retains the dispatch debit. Unspent holds
+are released at completion, replacement or terminal failure and expire after
+a crash. These are application cost estimates, not an AWS invoice.
+
 ### Gathering → Mapping seed suggestions
 
 Saving a linked Mapping draft commits its selected Gathering response versions and enqueues a generation together. Reading the picker or draft does not enqueue work. The worker reads complete responses in field order, checkpoints extraction in PostgreSQL, and attaches unaccepted suggestions to the latest draft. Reordering the same pins preserves the review. A replaced selection fences off the old worker. Read the draft after a lost save reply; `/api/v1/conversation/draft/retry-mapping-generation` takes the draft ID, expected revision, and failed generation ID.
@@ -453,16 +494,23 @@ enabled. Disabling asynchronous generation also blocks manual retries of
 previously failed jobs.
 
 This is a separate workflow from the interactive `ai_seed_suggestions` action.
-New jobs are limited to 20 per requester and 60 per project in a rolling
-24-hour window, including retired jobs.
+Queue admission is limited to five new jobs per requester per minute,
+including retired jobs. No separate daily project or account count applies.
 
 Run `make dev-api` and `make dev-gathering-to-polis-worker` after the local database has completed the [coordinated upgrade](database/flyway/COORDINATED_UPGRADE.md). Both targets select the simulated provider; no AWS credentials or model calls are needed with the local PostgreSQL connection string. Select a worker scenario with `make dev-gathering-to-polis-worker SCENARIO=retry-then-success`. Available scenarios: `success`, `empty`, `slow`, `retry-then-success`, `always-retry`, `unknown-outcome` (loses a writer reply after extraction), `invalid-output`, `truncated` (forces a multi-response extraction to split), and `permanent-failure`. Simulated text exercises the workflow; it does not measure model quality.
 
 Production Compose starts the worker by default. It runs as its own process from the API package (`pnpm start:gathering-to-polis-worker` after building). It uses the shared database configuration and only claims jobs for its configured `GATHERING_TO_POLIS_PROVIDER`. For Bedrock, use `bedrock` on both processes. The API snapshots `AI_SUGGESTIONS_BEDROCK_MODEL_ID` and `GATHERING_TO_POLIS_CHECK_MODEL`; the worker uses `AI_SUGGESTIONS_BEDROCK_REGION`. A timeout after dispatch may incur a second charge on retry.
 
-Each generation has a 24-hour dispatch window, up to 256 model calls, and a cumulative allowance of 2,000,000 estimated tokens. PostgreSQL reserves each request before dispatch, including tool continuations: one unit per serialized UTF-8 input byte, 256 for framing and 4,096 for the output allowance. These are conservative admission units, not provider-reported usage. Retries reuse the same allowance even after a lost reply. When upgrading, stop old workers before starting metered workers; calls already made without token accounting are charged at 102,400 units each. Exhaustion leaves an explicit failure with no partial review.
+Each generation has a 24-hour dispatch window, up to 256 model calls and eight
+attempts, subject to the [shared allowance](#shared-ai-allowance). The old
+`reserved_tokens` byte counter remains a diagnostic, not a spending limit.
+Stop old workers before starting metered workers. Past byte counters are
+not converted to money. The model uses the Gathering title, body and fields
+with generic Polis instructions, independent of a placeholder Mapping title.
+The preferred opening set is 8–15 independently votable statements, with
+fewer or more when the evidence warrants it (at most 40).
 
-Before dispatch, the worker sizes outstanding extraction batches and mandatory checks against the originals. It reuses the initial reads, accounts for saved and split batches, and updates the minimum as evidence and suggested statements arrive. If even that minimum exceeds the remaining calls or units, the job stops early. Fitting the minimum does not guarantee completion. The linked draft review reports `mappingGeneration.canRetry` from current server eligibility. Reordering the same response versions retains the job; changing the selection replaces the linked review, including edited or accepted suggestions.
+Before dispatch, the worker sizes outstanding extraction batches and mandatory checks against the originals. It reuses the initial reads, accounts for saved and split batches, and updates its forecast as evidence and suggested statements arrive. Admission does not guarantee completion. The linked draft review reports `mappingGeneration.canRetry` from current server eligibility. Reordering the same response versions retains the job; changing the selection replaces the linked review, including edited or accepted suggestions.
 
 Set `GATHERING_TO_POLIS_ENABLED=false` on the API during upgrade preparation or to stop new jobs and manual retries. New selections then use local excerpts without a model call or challenge. Existing reviews remain readable and the worker can finish queued jobs. Apply the coordinated upgrade (including the provider-specific claim index) and replace old draft writers before accepting new jobs.
 
@@ -471,11 +519,11 @@ For the Gathering → Mapping quality benchmark, run `pnpm exec tsx scripts/benc
 Two simulation-only modes use the same command:
 
 - `--library` exercises conflicting conditions, minority choices, an embedded instruction and an existing manual statement across four languages. The rubric stays out of the model input. The canned provider copies excerpts and approves them; score meaning against the original responses, not its verdicts.
-- `--matrix` runs 30 deterministic workloads. For each of 10, 100 and 1,000 responses it varies one factor from 250 English code points in one field: total length (50 to 5,000), fields (1, 3, 6), or language (English, French, Japanese, Arabic, mixed). Compare calls, reserved units by stage, reads and checkpoint bytes across runs. Budget exhaustion records the first blocked stage. Times and peak RSS are local process measurements; reads and checkpoints are in memory. The simulator does not model network latency, output token limits, retries or quality in this mode. Neither flag can be combined with `--bedrock`.
+- `--matrix` runs 30 deterministic workloads. For each of 10, 100 and 1,000 responses it varies one factor from 250 English code points in one field: total length (50 to 5,000), fields (1, 3, 6), or language (English, French, Japanese, Arabic, mixed). Compare calls, simulated micro-USD, reserved units by stage, reads and checkpoint bytes across runs. The simulated operation ceiling applies independently to each workload. Budget exhaustion records the first blocked stage. Times and peak RSS are local process measurements; reads and checkpoints are in memory. Token counts are synthetic. The simulator does not model network latency, output truncation, retries or quality in this mode. Neither flag can be combined with `--bedrock`.
 
 The read-only `list-linked-conversations` response includes `sourceLanguageCode` when the published source's current content has a known language. For Gathering → Mapping, this previews the default for suggested statements. Saving the selection snapshots the Gathering's then-current detected language. If it is unknown, the worker omits the output-language instruction and lets the model decide. Every selected response is included regardless of language.
 
-The generation worker logs claims, expired lease reclaims, committed retries and terminal outcomes. `queueWaitMs` is time past the attempt's scheduled availability (lease expiry for a reclaim). `ageMs` is total time since enqueue, including offline periods and earlier attempts. `calls` and `reservedTokens` are cumulative admission counters. No prompt, response, model output or account identifier is needed for these events.
+The generation worker logs claims, expired lease reclaims, committed retries and terminal outcomes. `queueWaitMs` is time past the attempt's scheduled availability (lease expiry for a reclaim). `ageMs` is total time since enqueue, including offline periods and earlier attempts. `calls` and `reservedTokens` are cumulative diagnostics. No prompt, response, model output or account identifier is needed for these events.
 
 ### LLM Integration
 

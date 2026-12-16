@@ -14445,7 +14445,7 @@ export type PostApiV1ConversationDraftLinkedReviewResponses = {
             mappingGeneration?: {
                 id: string;
                 status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-                failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+                failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
                 omittedCandidates: number;
                 stateVersion: number;
                 canRetry: boolean;
@@ -14548,7 +14548,7 @@ export type PostApiV1ConversationDraftLinkedRetryMappingGenerationResponses = {
     200: {
         id: string;
         status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-        failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+        failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
         omittedCandidates: number;
         stateVersion: number;
     };
@@ -16449,7 +16449,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
         mappingGeneration?: {
             id: string;
             status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
             omittedCandidates: number;
             stateVersion: number;
         };
@@ -16748,7 +16748,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         mappingGeneration?: {
             id: string;
             status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
             omittedCandidates: number;
             stateVersion: number;
         };
@@ -17206,7 +17206,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         mappingGeneration?: {
             id: string;
             status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
             omittedCandidates: number;
             stateVersion: number;
         };
@@ -17501,7 +17501,7 @@ export type PostApiV1ConversationDraftGetResponses = {
         mappingGeneration?: {
             id: string;
             status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
             omittedCandidates: number;
             stateVersion: number;
         };
@@ -18064,7 +18064,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
         mappingGeneration?: {
             id: string;
             status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+            failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
             omittedCandidates: number;
             stateVersion: number;
         };
@@ -18102,7 +18102,7 @@ export type PostApiV1ConversationDraftRetryMappingGenerationResponses = {
     200: {
         id: string;
         status: 'queued' | 'running' | 'ready' | 'failed' | 'needs_refresh';
-        failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'provider_configuration' | 'selection_unavailable';
+        failure?: 'provider_unavailable' | 'invalid_output' | 'input_too_large' | 'budget_exhausted' | 'allowance_exceeded' | 'platform_limit' | 'provider_configuration' | 'selection_unavailable';
         omittedCandidates: number;
         stateVersion: number;
     };
@@ -19475,6 +19475,27 @@ export type PostApiV1ConversationExportDeleteResponses = {
      */
     200: unknown;
 };
+
+export type PostApiV1ConversationAiUsageData = {
+    body: {
+        [key: string]: never;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/ai/usage';
+};
+
+export type PostApiV1ConversationAiUsageResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        usedPercent: number;
+        nextReleaseAt?: string;
+    };
+};
+
+export type PostApiV1ConversationAiUsageResponse = PostApiV1ConversationAiUsageResponses[keyof PostApiV1ConversationAiUsageResponses];
 
 export type PostApiV1ConversationManagementMappingSeedSuggestionsGenerateData = {
     body: {

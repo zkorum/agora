@@ -104,12 +104,14 @@ export function createSeedSuggestionSource(
 }
 
 interface GenerateSeedSuggestionsParams {
+    generationId?: string;
     source: SeedSuggestionSource;
     request: GenerateSeedSuggestionsRequest;
     signal?: AbortSignal;
 }
 
 export async function generateSeedSuggestions({
+    generationId = randomUUID(),
     source,
     request,
     signal,
@@ -134,7 +136,6 @@ export async function generateSeedSuggestions({
         return result;
     }
 
-    const generationId = randomUUID();
     const { answer } = result;
     if (!answer.confidence) {
         const tip = selectUsableSeedTip(answer.userFeedback);
@@ -176,8 +177,7 @@ export async function generateSeedSuggestions({
 }
 
 /**
- * Usage of AI suggestions is recorded as marked lines in the API log, not in the
- * database: how often they are requested, and how many are taken as statements.
+ * Acceptance analytics are independent of the provider spending ledger.
  * No conversation or suggestion text is logged.
  */
 export const SEED_SUGGESTION_EVENT_MARKER = "AGORA_AI_SUGGESTION_EVENT";

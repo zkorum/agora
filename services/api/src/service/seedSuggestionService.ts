@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { httpErrors } from "@fastify/sensible";
+import { isAiLimit, type AiLimit } from "./aiBudget.js";
 import type { BaseLogger } from "pino";
 import type { z } from "zod";
 import { logApiError } from "@/logging/privacy.js";
@@ -132,6 +134,7 @@ export type SeedSuggestionServiceFailure =
           success: false;
           reason:
               | GenerateSeedSuggestionsFailureReason
+              | AiLimit
               | "disabled"
               | "organization_not_available"
               | "security_challenge_failed";
@@ -143,14 +146,19 @@ export type GenerateSeedSuggestionsServiceResult =
     | SeedSuggestionServiceFailure;
 
 export function createSeedSuggestionService({
-    source,
+    sourceFor,
     isOrganizationMember,
     consumeRateLimit,
     verifyChallenge,
     usageTracker,
     logger,
 }: {
-    source: SeedSuggestionSource | undefined;
+    sourceFor:
+        | ((scope: {
+              userId: string;
+              operationId: string;
+          }) => SeedSuggestionSource)
+        | undefined;
     isOrganizationMember: (params: {
         userId: string;
         organizationSlug: string;
@@ -176,7 +184,7 @@ export function createSeedSuggestionService({
         turnstileToken: string | undefined;
         signal: AbortSignal;
     }): Promise<GenerateSeedSuggestionsServiceResult> => {
-        if (source === undefined) return { success: false, reason: "disabled" };
+        if (!sourceFor) return { success: false, reason: "disabled" };
         if (
             request.postAsOrganization !== undefined &&
             !(await isOrganizationMember({
@@ -204,11 +212,21 @@ export function createSeedSuggestionService({
         }
 
         const startedAt = performance.now();
-        const result = await generateSeedSuggestions({
-            source,
-            request,
-            signal,
-        });
+        const generationId = randomUUID();
+        const source = sourceFor({ userId, operationId: generationId });
+        let result;
+        try {
+            result = await generateSeedSuggestions({
+                source,
+                request,
+                signal,
+                generationId,
+            });
+        } catch (error) {
+            if (isAiLimit(error))
+                return { success: false, reason: error.reason };
+            throw error;
+        }
         const requestEvent = {
             userId,
             draftId: request.draftId,
@@ -265,7 +283,7 @@ export function createSeedSuggestionService({
         userId: string;
         request: RecordSeedSuggestionUseRequest;
     }): Promise<{ success: true } | SeedSuggestionServiceFailure> => {
-        if (source === undefined) return { success: false, reason: "disabled" };
+        if (!sourceFor) return { success: false, reason: "disabled" };
         const rateLimit = await consumeRateLimit({
             userId,
             operation: "record_acceptance",
@@ -305,7 +323,9 @@ export function createMappingDraftSeedSuggestionService({
             signal,
         }: {
             userId: string;
-            request: z.infer<typeof Dto.generateMappingDraftSeedSuggestionsRequest>;
+            request: z.infer<
+                typeof Dto.generateMappingDraftSeedSuggestionsRequest
+            >;
             turnstileToken: string | undefined;
             signal: AbortSignal;
         }) {

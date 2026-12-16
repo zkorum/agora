@@ -1,5 +1,6 @@
 import { generationLimits } from "../service/gatheringToPolisGeneration.js";
-import { buildConverseInput, tokenReservation } from "./converseInput.js";
+import { buildConverseInput } from "./converseInput.js";
+import type { AiPrice } from "../service/aiPricing.js";
 import {
     GenerationError,
     createBatchSizer,
@@ -10,45 +11,55 @@ import {
     type GenerationRequest,
 } from "./protocol.js";
 
-// Only count work that cannot be skipped. Splits, repairs, tool calls and
-// additional merge rounds can increase the cost; the lease still meters
-// every actual dispatch, including on a reclaimed job.
+// Call counts are mandatory work. Monetary amounts for future turns are
+// forecasts; the lease authorizes and debits the next actual dispatch.
 export function createGenerationBudget({
     context,
     manual,
     calls,
-    reservedTokens,
+    writerPrice,
+    checkerPrice,
 }: {
     context: Context;
     manual: string[];
     calls: number;
-    reservedTokens: number;
+    writerPrice: AiPrice;
+    checkerPrice: AiPrice;
 }) {
     let remainingCalls = generationLimits.calls - calls;
-    let remainingTokens = generationLimits.reservedTokens - reservedTokens;
+    let plannedMicros = 0;
     let auditCount = 0;
-    let shortlistTokens = 0;
-    let writingTokens = 0;
+    let shortlistBytes = 0;
+    let writingMicros = 0;
     let writingCalls = 0;
+    let extracting = true;
+    let verificationMicros = cost({
+        stage: "check",
+        responses: [],
+        candidates: [],
+    });
+    const writerOverhead = cost({ stage: "write", evidence: [], manual });
     const startsWriterGroup = createBatchSizer();
 
     function cost(request: GenerationRequest) {
-        return tokenReservation(buildConverseInput({ context, request }), {
-            planning: true,
-        });
+        const price = request.stage === "check" ? checkerPrice : writerPrice;
+        const bytes = Buffer.byteLength(
+            JSON.stringify(buildConverseInput({ context, request })),
+        );
+        // A forecast, never used to authorize the current turn. Extraction
+        // generally generates more text than checking and omissions.
+        return (
+            (bytes / 3) * price.input +
+            (request.stage === "extract" ? 2048 : 1024) * price.output
+        );
     }
 
     function check() {
-        if (
-            remainingCalls < writingCalls ||
-            remainingTokens < auditCount * shortlistTokens + writingTokens
-        )
-            throw new GenerationError("limit");
+        if (remainingCalls < writingCalls) throw new GenerationError("limit");
     }
 
-    function debit(tokens: number) {
+    function debit() {
         remainingCalls--;
-        remainingTokens -= tokens;
         check();
     }
 
@@ -56,16 +67,36 @@ export function createGenerationBudget({
     // split or request another turn. Release only the turn about to run;
     // dispatch charges its actual size before the lease reserves it.
     function planTurn(request: GenerationRequest) {
-        const tokens = cost(request);
-        debit(tokens);
+        const micros = cost(request);
+        debit();
+        plannedMicros += micros;
         return () => {
             remainingCalls++;
-            remainingTokens += tokens;
+            plannedMicros -= micros;
         };
     }
 
     return {
-        dispatch: debit,
+        dispatch(stage: GenerationRequest["stage"]) {
+            debit();
+            // Forecast one synthesis and verification even before the first
+            // finding arrives. Don't count these as mandatory calls: empty
+            // evidence can legitimately skip both.
+            if (stage === "check") verificationMicros = 0;
+            const writing =
+                extracting && writingCalls === 0
+                    ? writerOverhead
+                    : writingMicros;
+            return Math.ceil(
+                Math.max(
+                    0,
+                    plannedMicros +
+                        writing +
+                        verificationMicros +
+                        ((auditCount * shortlistBytes) / 3) * writerPrice.input,
+                ),
+            );
+        },
         planTurn,
         plan({
             responses,
@@ -99,23 +130,20 @@ export function createGenerationBudget({
                 if (!row.findings.length) continue;
                 if (startsWriterGroup(row)) {
                     writingCalls++;
-                    writingTokens += cost({
-                        stage: "write",
-                        evidence: [],
-                        manual,
-                    });
-                } else writingTokens++; // comma between rows
-                writingTokens += embeddedBytes(row);
+                    writingMicros += writerOverhead;
+                } else writingMicros += writerPrice.input / 3; // comma
+                writingMicros += (embeddedBytes(row) / 3) * writerPrice.input;
             }
             check();
         },
         beginWriting() {
-            writingTokens = 0;
+            extracting = false;
+            writingMicros = 0;
             writingCalls = 0;
         },
         beginOmissions(candidates: Candidate[]) {
             // Every batch receives the same shortlist in place of [].
-            shortlistTokens = embeddedBytes(candidates) - 2;
+            shortlistBytes = embeddedBytes(candidates) - 2;
             check();
         },
     };

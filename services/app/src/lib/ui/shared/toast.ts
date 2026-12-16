@@ -1,6 +1,7 @@
 interface ToastMessage {
   readonly id: string;
   readonly message: string;
+  readonly link?: { href: string; label: string };
 }
 
 export interface ToastNotice extends ToastMessage {

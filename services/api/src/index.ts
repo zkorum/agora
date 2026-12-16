@@ -58,6 +58,7 @@ import { qvRoutes } from "@/controller/qv.js";
 import { realtimeRoutes } from "@/controller/realtime.js";
 import { createRequestAuthentication } from "@/controller/requestAuthentication.js";
 import { seedSuggestionRoutes } from "@/controller/seedSuggestion.js";
+import { readAiUsage } from "@/service/aiBudget.js";
 import { surveyRoutes } from "@/controller/survey.js";
 import { translationRoutes } from "@/controller/translation.js";
 import { userRoutes } from "@/controller/user.js";
@@ -430,6 +431,14 @@ server.register(conversationExportRoutes, {
 server.register(seedSuggestionRoutes, {
     prefix: `${apiPrefix}/conversation`,
     auth,
+    usageFor: (userId) =>
+        readAiUsage({
+            database: db,
+            userId,
+            provider: config.GATHERING_TO_POLIS_ENABLED
+                ? config.GATHERING_TO_POLIS_PROVIDER
+                : config.AI_SUGGESTIONS_SOURCE,
+        }),
     published: createPublishedMappingSeedSuggestionService({
         db,
         suggestions: seedSuggestionService,

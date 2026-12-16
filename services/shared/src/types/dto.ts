@@ -2276,6 +2276,10 @@ export class Dto {
         content: gatheringText.max(MAX_BYTES_RICH_TEXT_HTML),
         accepted: z.boolean(),
     });
+    static aiUsage = z.strictObject({
+        usedPercent: z.int().min(0).max(100),
+        nextReleaseAt: z.iso.datetime().optional(),
+    });
     static gatheringToPolisGeneration = z.strictObject({
         id: z.uuid(),
         status: z.enum(gatheringToPolisGenerationStates),

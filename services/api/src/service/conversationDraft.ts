@@ -82,7 +82,7 @@ import type { createConversationWriteService } from "./conversationWrite.js";
 import { gatheringSourceVisibility } from "./communityResultsVisibility.js";
 import {
     activeGeneration,
-    generationColumns,
+    generationColumnsFor,
     generationSummary,
     retryableGeneration,
     type GenerationRow,
@@ -1234,7 +1234,7 @@ export function createConversationDraftService({
                             }),
                             conversationSlugId: conversationTable.slugId,
                             publishedPrioritizationType: conversationTable.prioritizationType,
-                            generation: generationColumns,
+                            generation: generationColumnsFor(userId),
                         })
                         .from(draftTable)
                         .leftJoin(
@@ -1656,7 +1656,7 @@ export function createConversationDraftService({
                 state.conversationType === "polis"
                     ? (
                           await tx
-                              .select(generationColumns)
+                              .select(generationColumnsFor(userId))
                               .from(jobs)
                               .where(activeGeneration(draftId))
                       ).at(0)
@@ -2135,6 +2135,7 @@ export function createConversationDraftService({
                 );
             return await retryFailedGatheringToPolisGeneration({
                 tx,
+                userId,
                 generationVerified,
                 draftId,
                 generationId,
@@ -2215,8 +2216,6 @@ export function createConversationDraftService({
                     ...gatheringToPolisConfig,
                     sourceTitle: source.title,
                     sourceBody: source.body,
-                    mappingTitle: draftContent.conversationTitle,
-                    mappingBody: draftContent.conversationBody,
                     language: toUnionUndefined(source.sourceLanguageCode),
                 },
             }),
@@ -2920,7 +2919,7 @@ export function createConversationDraftService({
     >): Promise<z.infer<typeof Dto.readLinkedDraftReviewResponse>> {
         return await primary.transaction(async (tx) => {
             const row = (await tx.select({ draft: { ...summaryColumns, content: draftTable.content },
-                projectId: projectTable.id, projectSlug: projectTable.slug, generation: generationColumns,
+                projectId: projectTable.id, projectSlug: projectTable.slug, generation: generationColumnsFor(userId),
                 canRetry: retryableGeneration.mapWith(Boolean) })
                 .from(draftTable).innerJoin(projectTable, eq(projectTable.id, draftTable.projectId))
                 .leftJoin(jobs, and(eq(jobs.draftId, draftTable.id), isNull(jobs.deletedAt)))

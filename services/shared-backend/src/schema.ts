@@ -4174,6 +4174,64 @@ export const conversationDraftTable = pgTable(
     ],
 );
 
+// Separate test budgets from paid inference, even on a shared development DB.
+export const aiBudgetPolicyTable = pgTable(
+    "ai_budget_policy",
+    {
+        provider: text("provider", { enum: gatheringToPolisGenerationProviders }).primaryKey(),
+        userMicros: bigint("user_micros", { mode: "number" }).notNull(),
+        operationMicros: bigint("operation_micros", { mode: "number" }).notNull(),
+        platformMicros: bigint("platform_micros", { mode: "number" }).notNull(),
+    },
+    (t) => [
+        check("ai_budget_provider", inArray(t.provider, [...gatheringToPolisGenerationProviders])),
+        check("ai_budget_limits", sqlAnd(
+            gt(t.operationMicros, 0), lte(t.operationMicros, t.userMicros),
+            lte(t.userMicros, t.platformMicros), lte(t.platformMicros, Number.MAX_SAFE_INTEGER),
+        )),
+    ],
+);
+
+const aiStages = ["hold", "seed", "extract", "write", "omissions", "check"] as const;
+// One expiring hold per operation plus one independent debit per dispatch.
+// The hold shrinks as debits are made. Missing replies retain their debit.
+export const aiUsageTable = pgTable(
+    "ai_usage",
+    {
+        id: uuid("id").primaryKey().defaultRandom(),
+        operationId: uuid("operation_id").notNull(),
+        userId: uuid("user_id").references(() => userTable.id, { onDelete: "set null" }),
+        provider: text("provider", { enum: gatheringToPolisGenerationProviders })
+            .notNull().references(() => aiBudgetPolicyTable.provider),
+        stage: text("stage", { enum: aiStages }).notNull(),
+        model: text("model"),
+        region: text("region"),
+        reservedMicros: bigint("reserved_micros", { mode: "number" }).notNull(),
+        amountMicros: bigint("amount_micros", { mode: "number" }).notNull(),
+        inputTokens: integer("input_tokens"),
+        outputTokens: integer("output_tokens"),
+        createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+        expiresAt: timestamp("expires_at", { withTimezone: true }),
+        settledAt: timestamp("settled_at", { withTimezone: true }),
+    },
+    (t) => [
+        index("ai_usage_personal").on(t.provider, t.userId, t.createdAt),
+        index("ai_usage_platform").on(t.provider, t.createdAt),
+        index("ai_usage_operation").on(t.operationId),
+        check("ai_usage_stage", inArray(t.stage, [...aiStages])),
+        check("ai_usage_amount", sqlAnd(
+            gt(t.reservedMicros, 0), gte(t.amountMicros, 0),
+            gte(t.inputTokens, 0), gte(t.outputTokens, 0),
+        )),
+        check("ai_usage_kind", sqlOr(
+            sqlAnd(eq(t.stage, "hold"), eq(t.id, t.operationId), isNotNull(t.expiresAt),
+                isNull(t.model), isNull(t.region), isNull(t.inputTokens), isNull(t.outputTokens)),
+            sqlAnd(ne(t.stage, "hold"), ne(t.id, t.operationId), isNull(t.expiresAt),
+                isNotNull(t.model), isNotNull(t.region)),
+        )),
+    ],
+);
+
 /** One non-retired generation per draft; a lease identifies a worker attempt. */
 export const gatheringToPolisGenerationTable = pgTable(
     "mapping_generation",

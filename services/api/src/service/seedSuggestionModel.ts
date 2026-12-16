@@ -10,6 +10,7 @@ import {
     type SeedSuggestionModelInput,
 } from "./seedSuggestionPrompt.js";
 import type { SeedSuggestionSourceName } from "./seedSuggestionSourceName.js";
+import { isAiLimit, meteredConverse, type SettleAi } from "./aiBudget.js";
 
 export type SeedSuggestionFailureReason =
     | "model_failure"
@@ -31,7 +32,7 @@ export interface SeedSuggestionSource {
     ) => Promise<SeedSuggestionModelResult>;
 }
 
-const MAX_OUTPUT_TOKENS = 1024;
+export const MAX_OUTPUT_TOKENS = 1024;
 const BEDROCK_ATTEMPT_TIMEOUT_MS = 12_000;
 
 function isTimeoutError(error: unknown): boolean {
@@ -63,21 +64,28 @@ export type BedrockConverse = (
     params: BedrockConverseParams,
 ) => Promise<string>;
 
-export function createBedrockConverse(
-    client: BedrockRuntimeClient,
-): BedrockConverse {
+export function createBedrockConverse({
+    client,
+    reserve,
+}: {
+    client: BedrockRuntimeClient;
+    reserve: (bytes: number) => Promise<SettleAi>;
+}): BedrockConverse {
     return async ({ modelId, messages, temperature, signal }) => {
-        const output = await client.send(
-            new ConverseCommand({
-                modelId,
-                system: [{ text: messages.system }],
-                messages: [
-                    { role: "user", content: [{ text: messages.user }] },
-                ],
-                inferenceConfig: { temperature, maxTokens: MAX_OUTPUT_TOKENS },
-            }),
-            { abortSignal: signal },
+        const command = new ConverseCommand({
+            modelId,
+            system: [{ text: messages.system }],
+            messages: [{ role: "user", content: [{ text: messages.user }] }],
+            inferenceConfig: { temperature, maxTokens: MAX_OUTPUT_TOKENS },
+        });
+        const settle = await reserve(
+            Buffer.byteLength(JSON.stringify(command.input)),
         );
+        const output = await meteredConverse({
+            settle,
+            signal,
+            send: () => client.send(command, { abortSignal: signal }),
+        });
         const text = (output.output?.message?.content ?? [])
             .map((block) => block.text ?? "")
             .join("");
@@ -134,12 +142,17 @@ export function createBedrockSeedSuggestionSource({
             try {
                 text = await attempt(firstAttemptDeadline);
             } catch (error) {
-                if (signal.aborted || !firstAttemptDeadline.aborted)
+                if (
+                    isAiLimit(error) ||
+                    signal.aborted ||
+                    !firstAttemptDeadline.aborted
+                )
                     throw error;
                 text = await attempt(AbortSignal.timeout(attemptTimeoutMs));
             }
             return toModelResult(text);
         } catch (error: unknown) {
+            if (isAiLimit(error)) throw error;
             if (!input.signal?.aborted) logError(error);
             return {
                 success: false,

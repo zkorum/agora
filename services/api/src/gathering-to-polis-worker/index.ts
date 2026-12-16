@@ -40,6 +40,10 @@ async function runWorker() {
                 database: database.db,
                 provider: provider.generate,
                 providerKind: config.GATHERING_TO_POLIS_PROVIDER,
+                region:
+                    config.GATHERING_TO_POLIS_PROVIDER === "bedrock"
+                        ? config.AI_SUGGESTIONS_BEDROCK_REGION
+                        : undefined,
                 signal: shutdown.signal,
                 onEvent: (gatheringToPolis) => {
                     log.info(

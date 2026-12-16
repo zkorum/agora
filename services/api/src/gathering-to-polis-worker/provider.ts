@@ -5,6 +5,7 @@ import {
     type Message,
 } from "@aws-sdk/client-bedrock-runtime";
 import { z } from "zod";
+import { meteredConverse } from "../service/aiBudget.js";
 import {
     GenerationError,
     type GenerationProvider,
@@ -92,12 +93,17 @@ export function createBedrockProvider({
                   )
                 : undefined;
         for (let turn = 1; ; turn++) {
-            await reserve(input);
-            const output = await client.send(new ConverseCommand(input), {
-                abortSignal: AbortSignal.any([
-                    signal,
-                    AbortSignal.timeout(45_000),
-                ]),
+            const settle = await reserve(input);
+            const output = await meteredConverse({
+                settle,
+                signal,
+                send: () =>
+                    client.send(new ConverseCommand(input), {
+                        abortSignal: AbortSignal.any([
+                            signal,
+                            AbortSignal.timeout(45_000),
+                        ]),
+                    }),
             });
             onUsage?.({
                 model: input.modelId,

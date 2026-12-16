@@ -22,7 +22,8 @@ export function createSimulatedProvider(
     scenario: z.infer<typeof simulationScenario>,
 ): GenerationProvider {
     return async ({ context, request, attempt, signal, reserve }) => {
-        await reserve(buildConverseInput({ context, request }));
+        const input = buildConverseInput({ context, request });
+        const settle = await reserve(input);
         if (scenario === "slow") await sleep(3000, undefined, { signal });
         if (
             scenario === "always-retry" ||
@@ -31,6 +32,24 @@ export function createSimulatedProvider(
             throw new GenerationError("transient");
         if (scenario === "permanent-failure")
             throw new GenerationError("configuration");
+        if (
+            settle &&
+            !(
+                scenario === "unknown-outcome" &&
+                request.stage === "write" &&
+                attempt === 1
+            )
+        ) {
+            const inputTokens = Math.ceil(
+                Buffer.byteLength(JSON.stringify(input)) / 3,
+            );
+            const outputTokens = Math.min(4096, Math.ceil(inputTokens / 3));
+            await settle({
+                inputTokens,
+                outputTokens,
+                totalTokens: inputTokens + outputTokens,
+            });
+        }
         if (scenario === "invalid-output") return { invalid: true };
         if (request.stage === "extract") {
             if (scenario === "truncated" && request.responses.length > 1)
@@ -64,7 +83,7 @@ export function createSimulatedProvider(
                     for (const f of row.findings)
                         candidates.push({ text: f.choice, refs: [row.ref] });
             }
-            return candidates.slice(0, 20);
+            return candidates.slice(0, 15);
         }
         if (request.stage === "omissions") return [];
         return request.candidates.map((_, index) => ({

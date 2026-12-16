@@ -3945,6 +3945,10 @@ export const ApiV1ContentTranslationRequestPostRequestSubjectOneOf6KindEnum = {
 
 export type ApiV1ContentTranslationRequestPostRequestSubjectOneOf6KindEnum = typeof ApiV1ContentTranslationRequestPostRequestSubjectOneOf6KindEnum[keyof typeof ApiV1ContentTranslationRequestPostRequestSubjectOneOf6KindEnum];
 
+export interface ApiV1ConversationAiUsagePost200Response {
+    'usedPercent': number;
+    'nextReleaseAt'?: string;
+}
 export interface ApiV1ConversationAnalysisInputModeSetPostRequest {
     'conversationSlugId': string;
     'closeId': number;
@@ -5154,6 +5158,8 @@ export const ApiV1ConversationDraftLinkedRetryMappingGenerationPost200ResponseFa
     InvalidOutput: 'invalid_output',
     InputTooLarge: 'input_too_large',
     BudgetExhausted: 'budget_exhausted',
+    AllowanceExceeded: 'allowance_exceeded',
+    PlatformLimit: 'platform_limit',
     ProviderConfiguration: 'provider_configuration',
     SelectionUnavailable: 'selection_unavailable',
 } as const;
@@ -5248,6 +5254,8 @@ export const ApiV1ConversationDraftLinkedReviewPost200ResponseReviewOneOf1Mappin
     InvalidOutput: 'invalid_output',
     InputTooLarge: 'input_too_large',
     BudgetExhausted: 'budget_exhausted',
+    AllowanceExceeded: 'allowance_exceeded',
+    PlatformLimit: 'platform_limit',
     ProviderConfiguration: 'provider_configuration',
     SelectionUnavailable: 'selection_unavailable',
 } as const;
@@ -23112,6 +23120,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             };
         },
         /**
+         * Read the signed-in user\'s rolling AI allowance across projects
+         * @param {object} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationAiUsagePost: async (body: object, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'body' is not null or undefined
+            assertParamExists('apiV1ConversationAiUsagePost', 'body', body)
+            const localVarPath = `/api/v1/conversation/ai/usage`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(body, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * 
          * @param {ApiV1ConversationAnalysisInputModeSetPostRequest} apiV1ConversationAnalysisInputModeSetPostRequest 
          * @param {*} [options] Override http request option.
@@ -34630,6 +34676,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Read the signed-in user\'s rolling AI allowance across projects
+         * @param {object} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationAiUsagePost(body: object, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationAiUsagePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationAiUsagePost(body, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationAiUsagePost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * 
          * @param {ApiV1ConversationAnalysisInputModeSetPostRequest} apiV1ConversationAnalysisInputModeSetPostRequest 
          * @param {*} [options] Override http request option.
@@ -38599,6 +38657,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
             return localVarFp.apiV1ContentTranslationRequestPost(apiV1ContentTranslationRequestPostRequest, xTurnstileToken, options).then((request) => request(axios, basePath));
         },
         /**
+         * Read the signed-in user\'s rolling AI allowance across projects
+         * @param {object} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationAiUsagePost(body: object, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationAiUsagePost200Response> {
+            return localVarFp.apiV1ConversationAiUsagePost(body, options).then((request) => request(axios, basePath));
+        },
+        /**
          * 
          * @param {ApiV1ConversationAnalysisInputModeSetPostRequest} apiV1ConversationAnalysisInputModeSetPostRequest 
          * @param {*} [options] Override http request option.
@@ -41761,6 +41828,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ContentTranslationRequestPost(apiV1ContentTranslationRequestPostRequest: ApiV1ContentTranslationRequestPostRequest, xTurnstileToken?: string, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ContentTranslationRequestPost(apiV1ContentTranslationRequestPostRequest, xTurnstileToken, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Read the signed-in user\'s rolling AI allowance across projects
+     * @param {object} body 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationAiUsagePost(body: object, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationAiUsagePost(body, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

@@ -42,7 +42,8 @@ for reconciliation, lease and retry behavior.
    enqueue by default. To stage the rollout, set `GATHERING_TO_POLIS_ENABLED=false`
    during preparation. Stop old generators and review queued work: the
    worker can finish paid jobs even while new jobs and manual retries are disabled.
-2. Verify production Turnstile (`gathering_to_mapping`), the provider-specific
+2. Provision the [shared AI allowance](../../services/api/README.md#shared-ai-allowance)
+   after V0133. Verify production Turnstile (`gathering_to_mapping`), the provider-specific
    claim index and compatible draft writers. Check the approved region
    (`AI_SUGGESTIONS_BEDROCK_REGION`) and grant the worker `bedrock:InvokeModel`
    for both the extraction and check models, including any queued model IDs.

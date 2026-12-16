@@ -10,9 +10,11 @@ import type {
     SeedSuggestionServiceFailure,
 } from "@/service/seedSuggestionService.js";
 import { Dto } from "@/shared/types/dto.js";
+import type { readAiUsage } from "@/service/aiBudget.js";
 import type { RequestAuthenticator } from "./requestAuthentication.js";
 
 interface SeedSuggestionOptions {
+    usageFor: (userId: string) => ReturnType<typeof readAiUsage>;
     auth: Pick<
         RequestAuthenticator,
         "requireAuthenticatedUserId" | "requireRegisteredDevice"
@@ -51,6 +53,16 @@ function throwSeedSuggestionFailure({
             reply.header("Retry-After", Math.ceil(failure.retryAfterMs / 1000));
             throw httpErrors.tooManyRequests(
                 "AI suggestion rate limit exceeded",
+            );
+        case "allowance_exceeded":
+            throw httpErrors.unprocessableEntity("Insufficient AI allowance");
+        case "platform_limit":
+            throw httpErrors.serviceUnavailable(
+                "AI suggestions temporarily unavailable",
+            );
+        case "budget_exhausted":
+            throw httpErrors.payloadTooLarge(
+                "AI request exceeds the generation limit",
             );
         case "description_too_long":
             throw httpErrors.badRequest("Conversation description is too long");
@@ -94,7 +106,27 @@ async function generateSuggestions({
 
 export const seedSuggestionRoutes: FastifyPluginCallbackZod<
     SeedSuggestionOptions
-> = (api, { auth, published, draft, legacy }, done) => {
+> = (api, { auth, usageFor, published, draft, legacy }, done) => {
+    api.post(
+        "/ai/usage",
+        {
+            schema: {
+                description:
+                    "Read the signed-in user's rolling AI allowance across projects",
+                body: z.strictObject({}),
+                response: { 200: Dto.aiUsage },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            const usage = await usageFor(
+                await auth.requireAuthenticatedUserId(request),
+            );
+            if (!usage)
+                throw httpErrors.serviceUnavailable("AI usage unavailable");
+            return usage;
+        },
+    );
     api.post(
         "/management/mapping/seed-suggestions/generate",
         {

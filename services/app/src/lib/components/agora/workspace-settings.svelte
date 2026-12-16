@@ -20,6 +20,7 @@
 
   import AccountDeletionDangerZone from "./account-deletion-danger-zone.svelte";
   import AccountSessions from "./account-sessions.svelte";
+  import AiUsage from "./ai-usage.svelte";
   import EditorDialog from "./editor-dialog.svelte";
   import EmailSubscriptions from "./email-subscriptions.svelte";
   import MyAbuseReports from "./my-abuse-reports.svelte";
@@ -65,13 +66,20 @@
     | "language"
     | "account"
     | "email"
+    | "ai-usage"
     | "delete"
     | (typeof legalDocuments)[number]["id"];
   // Back/Forward can switch account actions without leaving the settings URL.
   const accountPage = $derived(
     accountLocation ? (accountAction ?? "details") : undefined,
   );
-  let section = $derived<Section>(accountPage ? "account" : "language");
+  let section = $derived<Section>(
+    accountPage === "ai-usage"
+      ? "ai-usage"
+      : accountPage
+        ? "account"
+        : "language",
+  );
   const desktop = new MediaQuery(desktopMediaQueries.md);
   let detail = $derived(!!accountPage);
   const mobileIndex = $derived(!desktop.current && !detail);
@@ -103,18 +111,22 @@
     "flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-start text-sm font-medium text-ink-dark hover:bg-sky-lightest focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-base";
   const detailTitle = $derived(
     activeDocument?.label ??
-      (section === "delete"
-        ? deletion?.kind === "guest"
-          ? m.account_deletion_danger_zone()
-          : m.language_label()
-        : section === "email"
-          ? m.settings_email_updates()
-          : section === "language"
-            ? m.language_label()
-            : m.settings_account_details()),
+      (section === "ai-usage"
+        ? m.settings_ai_usage()
+        : section === "delete"
+          ? deletion?.kind === "guest"
+            ? m.account_deletion_danger_zone()
+            : m.language_label()
+          : section === "email"
+            ? m.settings_email_updates()
+            : section === "language"
+              ? m.language_label()
+              : m.settings_account_details()),
   );
   const activeAction = $derived(
-    section === "account" && account ? accountAction : undefined,
+    section === "account" && account && accountAction !== "ai-usage"
+      ? accountAction
+      : undefined,
   );
   const sessionsPage = $derived(activeAction === "sessions");
   const actionTitle = $derived(
@@ -221,6 +233,10 @@
   }
   function focusAccountControl() {
     const panel = document.getElementById(formId);
+    if (panel && section === "ai-usage") {
+      panel.focus({ preventScroll: true });
+      return true;
+    }
     if (panel && returnAction === "sessions") {
       const body = desktop.current ? panel : scrollBody(panel);
       if (body) body.scrollTop = accountScroll;
@@ -340,195 +356,214 @@
   </Combobox>
 {/snippet}
 
-<EditorDialog
-  bind:open={
-    () => openedFor === ownerToken || (accountLocation && !!account),
-    (next: boolean) => {
-      if (!next && accountLocation) oncloseAccountLocation?.();
-      openedFor = next ? ownerToken : undefined;
-    }
-  }
-  dirty={false}
-  dismissPolicy="close"
-  {dir}
-  variant={desktop.current && !sessionsPage ? "settings" : "auth"}
-  headerSummary={sessionsPage ? sessionsHeader : undefined}
-  title={sessionsPage
-    ? actionTitle
-    : desktop.current || mobileIndex
-      ? m.app_account_settings()
-      : activeAction
-        ? actionTitle
-        : detailTitle}
-  backAction={!sessionsPage && !desktop.current && detail
-    ? backButton
-    : undefined}
-  description={desktop.current && !sessionsPage
-    ? m.settings_description()
-    : undefined}
-  closeLabel={m.workspace_dialog_close()}
-  contentProps={{
-    onOpenAutoFocus(event: Event) {
-      if (accountLocation && focusAccountControl()) event.preventDefault();
-    },
-    onCloseAutoFocus(event: Event) {
-      if (!accountAction && opener?.isConnected) {
-        event.preventDefault();
-        opener.focus({ preventScroll: true });
+<!-- The AI usage link can be followed from an open statement editor.
+     Mount the Settings portal after it so the editor stays underneath. -->
+{#key accountPage === "ai-usage"}
+  <EditorDialog
+    bind:open={
+      () => openedFor === ownerToken || (accountLocation && !!account),
+      (next: boolean) => {
+        if (!next && accountLocation) oncloseAccountLocation?.();
+        openedFor = next ? ownerToken : undefined;
       }
-    },
-  }}
->
-  {#if sessionsPage && account}
-    <section id={formId} class="grid min-w-0 gap-5">
-      <h3
-        tabindex="-1"
-        class="text-lg font-semibold text-ink-darker"
-        {@attach watchSessionHeading}>{actionTitle}</h3
-      >
-      {#key account.userId}
-        <AccountSessions
-          userId={account.userId}
-          client={account.settingsClient}
-          actions={account.sessionActions}
-          {dir}
-        />
-      {/key}
-    </section>
-  {:else}
-    <div class={desktop.current ? "flex h-full min-h-0 gap-6" : "min-w-0"}>
-      {#if desktop.current || mobileIndex}
-        <nav
-          aria-label={m.app_account_settings()}
-          class={desktop.current
-            ? "flex w-48 shrink-0 flex-col overflow-y-auto"
-            : "flex flex-col gap-1"}
+    }
+    dirty={false}
+    dismissPolicy="close"
+    {dir}
+    variant={desktop.current && !sessionsPage ? "settings" : "auth"}
+    headerSummary={sessionsPage ? sessionsHeader : undefined}
+    title={sessionsPage
+      ? actionTitle
+      : desktop.current || mobileIndex
+        ? m.app_account_settings()
+        : activeAction
+          ? actionTitle
+          : detailTitle}
+    backAction={!sessionsPage && !desktop.current && detail
+      ? backButton
+      : undefined}
+    description={desktop.current && !sessionsPage
+      ? m.settings_description()
+      : undefined}
+    closeLabel={m.workspace_dialog_close()}
+    contentProps={{
+      onOpenAutoFocus(event: Event) {
+        if (accountLocation && focusAccountControl()) event.preventDefault();
+      },
+      onCloseAutoFocus(event: Event) {
+        if (!accountAction && opener?.isConnected) {
+          event.preventDefault();
+          opener.focus({ preventScroll: true });
+        }
+      },
+    }}
+  >
+    {#if sessionsPage && account}
+      <section id={formId} class="grid min-w-0 gap-5">
+        <h3
+          tabindex="-1"
+          class="text-lg font-semibold text-ink-darker"
+          {@attach watchSessionHeading}>{actionTitle}</h3
         >
-          {#if account}{@render sectionLink(
-              "account",
-              m.settings_account_details(),
-            )}{/if}
-          {#if desktop.current || account}
-            {@render sectionLink("language", m.language_label())}
-          {:else}
-            <div class="py-2">{@render languageControl()}</div>
-          {/if}
-          {#if account}{@render sectionLink(
-              "email",
-              m.settings_email_updates(),
-            )}{/if}
-          <hr class="col-span-full my-2 border-sky-lighter" />
-          {#each legalDocuments as policy (policy.id)}
-            {#if desktop.current}
-              {@render sectionLink(policy.id, policy.label)}
-            {:else}
-              <Button
-                variant="unstyled"
-                href={policy.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                class={rowClass}
-              >
-                {policy.label}<span
-                  class="
-                    icon-[lucide--external-link] size-4 shrink-0 text-ink-light
-                  "
-                  aria-hidden="true"
-                ></span>
-              </Button>
-            {/if}
-          {/each}
-          <Button
-            variant="unstyled"
-            class={desktop.current ? navClass : rowClass}
-            href="https://www.agoracitizen.app/conversation/nRAynpw"
-            target="_blank"
-            rel="noopener noreferrer"
+        {#key account.userId}
+          <AccountSessions
+            userId={account.userId}
+            client={account.settingsClient}
+            actions={account.sessionActions}
+            {dir}
+          />
+        {/key}
+      </section>
+    {:else}
+      <div class={desktop.current ? "flex h-full min-h-0 gap-6" : "min-w-0"}>
+        {#if desktop.current || mobileIndex}
+          <nav
+            aria-label={m.app_account_settings()}
+            class={desktop.current
+              ? "flex w-48 shrink-0 flex-col overflow-y-auto"
+              : "flex flex-col gap-1"}
           >
-            {m.settings_product_roadmap()}
-            <span
-              class="icon-[lucide--external-link] size-4 shrink-0"
-              aria-hidden="true"
-            ></span>
-          </Button>
-          {#if deletion?.kind === "guest"}
-            <hr class="col-span-full my-2 border-sky-lighter" />
-            {@render sectionLink("delete", m.account_deletion_danger_zone())}
-          {/if}
-        </nav>
-      {/if}
-      {#if !mobileIndex && section === "account" && account && accountHref && onbackToAccount}
-        <section id={formId} class={panelClass}>
-          {#if desktop.current && activeAction}
-            <DialogBackButton
-              label={m.settings_account_details()}
-              onclick={backFromAction}
-            />
-          {/if}
-          {@render sectionHeading(
-            activeAction ? actionTitle : m.settings_account_details(),
-          )}
-          {#key account.userId}<WorkspaceAccountDetails
-              bind:this={detailsPanel}
-              {dir}
-              {account}
-              action={activeAction}
-              href={accountHref}
-              onback={onbackToAccount}
-            />{/key}
-          {#if !activeAction}
-            {#key account.userId}<MyAbuseReports
-                userId={account.userId}
-                client={account.settingsClient}
-              />{/key}
-            {@render dangerZone()}
-          {/if}
-        </section>
-      {:else if !mobileIndex && section === "delete" && deletion?.kind === "guest"}
-        <section id={formId} class={panelClass}>
-          {@render dangerZone()}
-        </section>
-      {:else if !mobileIndex}
-        <section id={formId} class={panelClass}>
-          {#if activeDocument}
-            {@render sectionHeading(activeDocument.label)}
-            <Button
-              variant="neutral"
-              size="control"
-              class="self-start"
-              href={activeDocument.href}
-              target="_blank"
-              rel="noopener noreferrer">{m.settings_read_published()}</Button
-            >
-          {:else if section === "email" && account}
-            {#key account.userId}
-              <EmailSubscriptions
-                client={account.settingsClient}
-                userId={account.userId}
-                target={{ kind: "account" }}
-                verifyHref={accountHref?.("add-email")}
-                onverify={() => {
-                  verifyingForUpdates = ownerToken;
-                }}
-              />
-            {/key}
-          {:else}
-            {@render sectionHeading(m.language_label())}
-            <div class="w-full max-w-md min-w-0">
-              {@render languageControl()}
-            </div>
-            {#if account}
-              <div class="w-full max-w-md min-w-0">
-                {#key account.spokenLanguages.userId}<WorkspaceSpokenLanguages
-                    preferences={account.spokenLanguages}
-                    {locale}
-                    {dir}
-                  />{/key}
-              </div>
+            {#if account}{@render sectionLink(
+                "account",
+                m.settings_account_details(),
+              )}{/if}
+            {#if desktop.current || account}
+              {@render sectionLink("language", m.language_label())}
+            {:else}
+              <div class="py-2">{@render languageControl()}</div>
             {/if}
-          {/if}
-        </section>
-      {/if}
-    </div>
-  {/if}
-</EditorDialog>
+            {#if account}{@render sectionLink(
+                "email",
+                m.settings_email_updates(),
+              )}{/if}
+            {#if account}{@render sectionLink(
+                "ai-usage",
+                m.settings_ai_usage(),
+              )}{/if}
+            <hr class="col-span-full my-2 border-sky-lighter" />
+            {#each legalDocuments as policy (policy.id)}
+              {#if desktop.current}
+                {@render sectionLink(policy.id, policy.label)}
+              {:else}
+                <Button
+                  variant="unstyled"
+                  href={policy.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class={rowClass}
+                >
+                  {policy.label}<span
+                    class="
+                      icon-[lucide--external-link] size-4 shrink-0
+                      text-ink-light
+                    "
+                    aria-hidden="true"
+                  ></span>
+                </Button>
+              {/if}
+            {/each}
+            <Button
+              variant="unstyled"
+              class={desktop.current ? navClass : rowClass}
+              href="https://www.agoracitizen.app/conversation/nRAynpw"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {m.settings_product_roadmap()}
+              <span
+                class="icon-[lucide--external-link] size-4 shrink-0"
+                aria-hidden="true"
+              ></span>
+            </Button>
+            {#if deletion?.kind === "guest"}
+              <hr class="col-span-full my-2 border-sky-lighter" />
+              {@render sectionLink("delete", m.account_deletion_danger_zone())}
+            {/if}
+          </nav>
+        {/if}
+        {#if !mobileIndex && section === "account" && account && accountHref && onbackToAccount}
+          <section id={formId} class={panelClass}>
+            {#if desktop.current && activeAction}
+              <DialogBackButton
+                label={m.settings_account_details()}
+                onclick={backFromAction}
+              />
+            {/if}
+            {@render sectionHeading(
+              activeAction ? actionTitle : m.settings_account_details(),
+            )}
+            {#key account.userId}<WorkspaceAccountDetails
+                bind:this={detailsPanel}
+                {dir}
+                {account}
+                action={activeAction}
+                href={accountHref}
+                onback={onbackToAccount}
+              />{/key}
+            {#if !activeAction}
+              {#key account.userId}<MyAbuseReports
+                  userId={account.userId}
+                  client={account.settingsClient}
+                />{/key}
+              {@render dangerZone()}
+            {/if}
+          </section>
+        {:else if !mobileIndex && section === "ai-usage" && account}
+          <section
+            id={formId}
+            tabindex="-1"
+            aria-label={m.settings_ai_usage()}
+            class={panelClass}
+          >
+            {@render sectionHeading(m.settings_ai_usage())}
+            {#key account.userId}<AiUsage {account} />{/key}
+          </section>
+        {:else if !mobileIndex && section === "delete" && deletion?.kind === "guest"}
+          <section id={formId} class={panelClass}>
+            {@render dangerZone()}
+          </section>
+        {:else if !mobileIndex}
+          <section id={formId} class={panelClass}>
+            {#if activeDocument}
+              {@render sectionHeading(activeDocument.label)}
+              <Button
+                variant="neutral"
+                size="control"
+                class="self-start"
+                href={activeDocument.href}
+                target="_blank"
+                rel="noopener noreferrer">{m.settings_read_published()}</Button
+              >
+            {:else if section === "email" && account}
+              {#key account.userId}
+                <EmailSubscriptions
+                  client={account.settingsClient}
+                  userId={account.userId}
+                  target={{ kind: "account" }}
+                  verifyHref={accountHref?.("add-email")}
+                  onverify={() => {
+                    verifyingForUpdates = ownerToken;
+                  }}
+                />
+              {/key}
+            {:else}
+              {@render sectionHeading(m.language_label())}
+              <div class="w-full max-w-md min-w-0">
+                {@render languageControl()}
+              </div>
+              {#if account}
+                <div class="w-full max-w-md min-w-0">
+                  {#key account.spokenLanguages.userId}<WorkspaceSpokenLanguages
+                      preferences={account.spokenLanguages}
+                      {locale}
+                      {dir}
+                    />{/key}
+                </div>
+              {/if}
+            {/if}
+          </section>
+        {/if}
+      </div>
+    {/if}
+  </EditorDialog>
+{/key}

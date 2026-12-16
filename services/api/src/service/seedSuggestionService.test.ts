@@ -45,7 +45,7 @@ function setup({
     const consumeScript = new Script(CONSUME_ISSUED_SEED_SUGGESTION_SCRIPT);
     scripts.push(consumeScript);
     const service = createSeedSuggestionService({
-        source: enabled ? source : undefined,
+        sourceFor: enabled ? () => source : undefined,
         isOrganizationMember: () => Promise.resolve(member),
         consumeRateLimit: () => Promise.resolve(rateLimit),
         verifyChallenge,
@@ -157,7 +157,7 @@ describe("seed suggestion service", () => {
             mapping.generate({
                 userId,
                 request: {
-                    draftSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+                    draftSlugId: "qB-lWum",
                     expectedRevision: 1,
                     existingStatements: [],
                 },

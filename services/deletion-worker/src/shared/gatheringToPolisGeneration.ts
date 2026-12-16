@@ -12,6 +12,8 @@ export const gatheringToPolisGenerationFailures = [
     "invalid_output",
     "input_too_large",
     "budget_exhausted",
+    "allowance_exceeded",
+    "platform_limit",
     "provider_configuration",
     "selection_unavailable",
 ] as const;

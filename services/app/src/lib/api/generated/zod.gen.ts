@@ -27484,6 +27484,8 @@ export const zPostApiV1ConversationDraftLinkedReviewResponse = z.object({
                     'invalid_output',
                     'input_too_large',
                     'budget_exhausted',
+                    'allowance_exceeded',
+                    'platform_limit',
                     'provider_configuration',
                     'selection_unavailable'
                 ]).optional(),
@@ -27528,6 +27530,8 @@ export const zPostApiV1ConversationDraftLinkedRetryMappingGenerationResponse = z
         'invalid_output',
         'input_too_large',
         'budget_exhausted',
+        'allowance_exceeded',
+        'platform_limit',
         'provider_configuration',
         'selection_unavailable'
     ]).optional(),
@@ -29132,6 +29136,8 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             'invalid_output',
             'input_too_large',
             'budget_exhausted',
+            'allowance_exceeded',
+            'platform_limit',
             'provider_configuration',
             'selection_unavailable'
         ]).optional(),
@@ -29558,6 +29564,8 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             'invalid_output',
             'input_too_large',
             'budget_exhausted',
+            'allowance_exceeded',
+            'platform_limit',
             'provider_configuration',
             'selection_unavailable'
         ]).optional(),
@@ -30195,6 +30203,8 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             'invalid_output',
             'input_too_large',
             'budget_exhausted',
+            'allowance_exceeded',
+            'platform_limit',
             'provider_configuration',
             'selection_unavailable'
         ]).optional(),
@@ -30621,6 +30631,8 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             'invalid_output',
             'input_too_large',
             'budget_exhausted',
+            'allowance_exceeded',
+            'platform_limit',
             'provider_configuration',
             'selection_unavailable'
         ]).optional(),
@@ -31047,6 +31059,8 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             'invalid_output',
             'input_too_large',
             'budget_exhausted',
+            'allowance_exceeded',
+            'platform_limit',
             'provider_configuration',
             'selection_unavailable'
         ]).optional(),
@@ -31077,6 +31091,8 @@ export const zPostApiV1ConversationDraftRetryMappingGenerationResponse = z.objec
         'invalid_output',
         'input_too_large',
         'budget_exhausted',
+        'allowance_exceeded',
+        'platform_limit',
         'provider_configuration',
         'selection_unavailable'
     ]).optional(),
@@ -31577,6 +31593,14 @@ export const zPostApiV1ConversationExportReadinessResponse = z.union([
         canIncludeVotes: z.boolean().optional()
     })
 ]);
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationAiUsageResponse = z.object({
+    usedPercent: z.int().gte(0).lte(100),
+    nextReleaseAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/).optional()
+});
 
 /**
  * Default Response

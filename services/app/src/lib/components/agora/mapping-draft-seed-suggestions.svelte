@@ -13,12 +13,14 @@
   import { turnstileSiteKey } from "#lib/api/phone-turnstile.js";
   import { clearDeniedMappingAccess } from "#lib/api/published-mapping-setup.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { page } from "$app/state";
   import Button from "$ui/shared/button.svelte";
 
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
   import { getSeedOpinionComparisonKey } from "../../../../../shared/src/seedOpinions.js";
   import { MAX_SEED_SUGGESTION_EXISTING_STATEMENTS } from "../../../../../shared/src/types/dto.js";
   import { SEED_SUGGESTIONS_TURNSTILE_ACTION } from "../../../../../shared/src/types/turnstile.js";
+  import { aiUsageHref, showAiNotice } from "./ai-allowance-notice.js";
   import PhoneSecurityCheck from "./phone-security-check.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
@@ -63,10 +65,11 @@
   let suggestions = $state.raw<readonly MappingDraftSeedSuggestion[]>([]);
   let history = $state.raw<readonly string[]>([]);
   let tip = $state<string>();
-  let failure = $state<"retry" | "unavailable">();
+  let failure = $state<"retry" | "unavailable" | "allowance">();
   let pending = $state(false);
   let token = $state<string>();
   let controller: AbortController | undefined;
+  let dismissNotice: (() => void) | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let coolingDown = $state(false);
   let requestButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(
@@ -87,6 +90,7 @@
   );
 
   onDestroy(() => {
+    dismissNotice?.();
     controller?.abort();
     clearTimeout(retryTimer);
   });
@@ -106,9 +110,9 @@
     controller = attempt;
     const requested = target;
     const active = () => !attempt.signal.aborted && session.userId === userId;
+    dismissNotice?.();
     pending = true;
     failure = undefined;
-    suggestions = [];
     tip = undefined;
     try {
       const data = await generateMappingSeedSuggestions({
@@ -145,6 +149,20 @@
       if (!active()) return;
       session.reportSessionError(error);
       const status = httpStatus(error);
+      if (status === 422 || status === 503 || status === 413) {
+        if (status === 422) failure = "allowance";
+        dismissNotice = showAiNotice({
+          id,
+          personal: status === 422,
+          message:
+            status === 422
+              ? m.ai_allowance_insufficient()
+              : status === 413
+                ? m.authoring_seed_suggestions_unavailable()
+                : m.ai_temporarily_unavailable(),
+        });
+        return;
+      }
       const delay = seedSuggestionRetryDelay(error);
       if (delay > 0) {
         coolingDown = true;
@@ -156,8 +174,15 @@
         status === 401 || status === 403 || status === 404
           ? "unavailable"
           : "retry";
-      if (status === 409 || status === 401 || status === 403 || status === 404)
+      if (
+        status === 409 ||
+        status === 401 ||
+        status === 403 ||
+        status === 404
+      ) {
+        suggestions = [];
         handleStale(requested, userId, status);
+      }
     } finally {
       if (active()) {
         pending = false;
@@ -239,7 +264,15 @@
       }}
     />
   {/if}
-  {#if failure}
+  {#if failure === "allowance"}
+    <!-- Keyboard focus is confined to the editor, outside the toast portal. -->
+    <Button
+      variant="unstyled"
+      class="justify-self-start text-sm text-primary-dark underline"
+      href={aiUsageHref(page.url)}
+      onclick={() => dismissNotice?.()}>{m.settings_ai_usage()}</Button
+    >
+  {:else if failure}
     <p role="status"
       >{failure === "unavailable"
         ? "draftSlugId" in target
@@ -250,7 +283,7 @@
   {:else if tip}
     <p role="status"><bdi>{tip}</bdi></p>
   {/if}
-  {#if visible.length}
+  {#if visible.length && !pending}
     {#if editorText.trim()}
       <p class="text-sm">{m.authoring_seed_suggestions_empty_editor()}</p>
     {/if}

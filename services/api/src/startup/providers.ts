@@ -2,7 +2,7 @@ import { Script } from "@valkey/valkey-glide";
 import { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import { config, log, turnstileConfig } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
-import { createSeedSuggestionSource } from "@/service/seedSuggestion.js";
+import { createBudgetedSeedSource } from "@/service/seedSuggestionBudget.js";
 import { createSeedSuggestionService } from "@/service/seedSuggestionService.js";
 import { isCurrentOrganizationMember } from "@/service/authUtil.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -21,7 +21,6 @@ import {
     SEED_SUGGESTIONS_TURNSTILE_ACTION,
     type TurnstileAction,
 } from "@/shared/types/turnstile.js";
-import { createBedrockConverse } from "@/service/seedSuggestionModel.js";
 import type { ValkeyRef } from "@/service/valkeyRef.js";
 import {
     initializeGoogleCloudCredentials,
@@ -119,17 +118,16 @@ export async function configureSeedSuggestions({
     }
     const seedSuggestionSource = !config.AI_SUGGESTIONS_ENABLED
         ? undefined
-        : seedSuggestionClient === undefined
-          ? createSeedSuggestionSource({ source: "simulated" })
-          : createSeedSuggestionSource({
-                source: "bedrock",
-                systemPrompt: config.AI_SUGGESTIONS_PROMPT,
-                temperature: config.AI_SUGGESTIONS_TEMPERATURE,
-                timeoutMs: config.AI_SUGGESTIONS_TIMEOUT_MS,
-                modelId: config.AI_SUGGESTIONS_BEDROCK_MODEL_ID,
-                converse: createBedrockConverse(seedSuggestionClient),
-                logError: logProviderError,
-            });
+        : createBudgetedSeedSource({
+              database: db,
+              client: seedSuggestionClient,
+              region: config.AI_SUGGESTIONS_BEDROCK_REGION,
+              systemPrompt: config.AI_SUGGESTIONS_PROMPT,
+              temperature: config.AI_SUGGESTIONS_TEMPERATURE,
+              timeoutMs: config.AI_SUGGESTIONS_TIMEOUT_MS,
+              modelId: config.AI_SUGGESTIONS_BEDROCK_MODEL_ID,
+              logError: logProviderError,
+          });
     const seedSuggestionTurnstile = configuredTurnstile(
         SEED_SUGGESTIONS_TURNSTILE_ACTION,
     );
@@ -150,7 +148,7 @@ export async function configureSeedSuggestions({
     });
 
     const seedSuggestionService = createSeedSuggestionService({
-        source: seedSuggestionSource,
+        sourceFor: seedSuggestionSource,
         isOrganizationMember: (scope) =>
             isCurrentOrganizationMember({ db, ...scope }),
         consumeRateLimit: createSeedSuggestionLimitConsumer({

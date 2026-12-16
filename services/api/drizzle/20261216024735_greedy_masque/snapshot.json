@@ -1,0 +1,700 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d4f9ecc4-7337-4113-a408-cdf1877f631f",
+  "prevIds": [
+    "29c007c8-179f-4e18-a3da-5282d0a0e6bc"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ai_budget_policy"
+      ],
+      "writes": [
+        "s|tbl|public.ai_budget_policy",
+        "n|tbl|public.ai_budget_policy",
+        "e|tbl|public.ai_budget_policy",
+        "n|rel|public.ai_budget_policy",
+        "n|type|public.ai_budget_policy",
+        "n|rel|public.ai_budget_policy_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ai_usage"
+      ],
+      "writes": [
+        "s|tbl|public.ai_usage",
+        "n|tbl|public.ai_usage",
+        "e|tbl|public.ai_usage",
+        "n|rel|public.ai_usage",
+        "n|type|public.ai_usage",
+        "n|rel|public.ai_usage_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ai_usage",
+        "ai_usage_personal"
+      ],
+      "writes": [
+        "s|idx|public.ai_usage_personal",
+        "n|idx|public.ai_usage_personal",
+        "e|idx|public.ai_usage_personal",
+        "n|rel|public.ai_usage_personal"
+      ],
+      "reads": [
+        "n|tbl|public.ai_usage",
+        "n|sch|public",
+        "n|col|public.ai_usage.provider",
+        "n|col|public.ai_usage.user_id",
+        "n|col|public.ai_usage.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ai_usage",
+        "ai_usage_platform"
+      ],
+      "writes": [
+        "s|idx|public.ai_usage_platform",
+        "n|idx|public.ai_usage_platform",
+        "e|idx|public.ai_usage_platform",
+        "n|rel|public.ai_usage_platform"
+      ],
+      "reads": [
+        "n|tbl|public.ai_usage",
+        "n|sch|public",
+        "n|col|public.ai_usage.provider",
+        "n|col|public.ai_usage.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ai_usage",
+        "ai_usage_operation"
+      ],
+      "writes": [
+        "s|idx|public.ai_usage_operation",
+        "n|idx|public.ai_usage_operation",
+        "e|idx|public.ai_usage_operation",
+        "n|rel|public.ai_usage_operation"
+      ],
+      "reads": [
+        "n|tbl|public.ai_usage",
+        "n|sch|public",
+        "n|col|public.ai_usage.operation_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ai_usage"
+      ],
+      "writes": [
+        "s|fk|public.ai_usage.ai_usage_user_id_user_id_fkey",
+        "n|fk|public.ai_usage.ai_usage_user_id_user_id_fkey",
+        "e|fk|public.ai_usage.ai_usage_user_id_user_id_fkey",
+        "n|con|public.ai_usage.ai_usage_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ai_usage",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.ai_usage.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ai_usage"
+      ],
+      "writes": [
+        "s|fk|public.ai_usage.ai_usage_provider_ai_budget_policy_provider_fkey",
+        "n|fk|public.ai_usage.ai_usage_provider_ai_budget_policy_provider_fkey",
+        "e|fk|public.ai_usage.ai_usage_provider_ai_budget_policy_provider_fkey",
+        "n|con|public.ai_usage.ai_usage_provider_ai_budget_policy_provider_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ai_usage",
+        "n|sch|public",
+        "n|tbl|public.ai_budget_policy",
+        "n|sch|public",
+        "n|col|public.ai_usage.provider",
+        "n|col|public.ai_budget_policy.provider",
+        "e|uniqueness|public.ai_budget_policy.provider"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "mapping_generation"
+      ],
+      "writes": [
+        "s|ck|public.mapping_generation.mapping_generation_failure_check"
+      ],
+      "reads": [
+        "n|tbl|public.mapping_generation",
+        "n|sch|public",
+        "n|col|public.mapping_generation.failure",
+        "e|col|public.mapping_generation.failure"
+      ],
+      "sqlHash": "2ee125909c92a76d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ai_budget_policy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ai_usage",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_budget_policy",
+        "name": "provider",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_budget_policy",
+        "name": "user_micros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_budget_policy",
+        "name": "operation_micros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_budget_policy",
+        "name": "platform_micros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "operation_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "provider",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "stage",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "region",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "reserved_micros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "amount_micros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "input_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "output_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "settled_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_personal",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provider",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_platform",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provider",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_operation",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "operation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_provider_ai_budget_policy_provider_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "provider"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ai_budget_policy",
+        "columnsTo": [
+          "provider"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_budget_policy",
+        "name": "ai_budget_policy_pkey",
+        "columns": [
+          "provider"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_budget_policy",
+        "name": "ai_budget_provider",
+        "value": "\"provider\" in ('bedrock', 'simulated')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_budget_policy",
+        "name": "ai_budget_limits",
+        "value": "((\"operation_micros\" > 0) and (\"operation_micros\" <= \"user_micros\") and (\"user_micros\" <= \"platform_micros\") and (\"platform_micros\" <= 9007199254740991))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_stage",
+        "value": "\"stage\" in ('hold', 'seed', 'extract', 'write', 'omissions', 'check')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_amount",
+        "value": "((\"reserved_micros\" > 0) and (\"amount_micros\" >= 0) and (\"input_tokens\" >= 0) and (\"output_tokens\" >= 0))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ai_usage",
+        "name": "ai_usage_kind",
+        "value": "((((\"stage\" = 'hold') and (\"id\" = \"operation_id\") and ((\"expires_at\" is not null)) and ((\"model\" is null)) and ((\"region\" is null)) and ((\"input_tokens\" is null)) and ((\"output_tokens\" is null)))) or (((\"stage\" <> 'hold') and (\"id\" <> \"operation_id\") and ((\"expires_at\" is null)) and ((\"model\" is not null)) and ((\"region\" is not null)))))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"mapping_generation\",\"mapping_generation_failure_check\"]",
+      "set": {
+        "value": "\"failure\" in ('provider_unavailable', 'invalid_output', 'input_too_large', 'budget_exhausted', 'allowance_exceeded', 'platform_limit', 'provider_configuration', 'selection_unavailable')"
+      }
+    }
+  ]
+}

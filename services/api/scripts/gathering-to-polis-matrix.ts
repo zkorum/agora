@@ -1,5 +1,5 @@
 import { createGenerationBudget } from "../src/gathering-to-polis-worker/budget.js";
-import { tokenReservation } from "../src/gathering-to-polis-worker/converseInput.js";
+import { measureTurn } from "../src/gathering-to-polis-worker/converseInput.js";
 import { generateSeedSuggestions } from "../src/gathering-to-polis-worker/generate.js";
 import {
     GenerationError,
@@ -9,16 +9,21 @@ import {
 } from "../src/gathering-to-polis-worker/protocol.js";
 import { createSimulatedProvider } from "../src/gathering-to-polis-worker/simulator.js";
 import { generationLimits } from "../src/service/gatheringToPolisGeneration.js";
+import {
+    aiPrice,
+    dispatchMicros,
+    usageMicros,
+} from "../src/service/aiPricing.js";
+import { simulatedAiPolicy } from "../src/service/aiBudget.js";
 import { MAX_GATHERING_TEXT_LENGTH } from "../src/shared/gatheringLimits.js";
 
 const context: Context = {
     protocol: 1,
     provider: "simulated",
-    model: "simulated",
-    checkModel: "simulated",
+    model: "mistral.mistral-large-3-675b-instruct",
+    checkModel: "amazon.nova-micro-v1:0",
     sourceTitle: "How should the crossing change?",
     sourceBody: null,
-    mappingTitle: "Untitled activity",
     language: "en",
 };
 
@@ -62,7 +67,7 @@ function fixture({ count, fields, codePoints, language }: Shape) {
 }
 
 function counters() {
-    return { calls: 0, reservedTokens: 0, simulatedMs: 0 };
+    return { calls: 0, reservedTokens: 0, simulatedMs: 0, simulatedMicros: 0 };
 }
 
 async function measure(shape: Shape) {
@@ -77,11 +82,25 @@ async function measure(shape: Shape) {
     };
     let calls = 0;
     let reservedTokens = 0;
+    let simulatedMicros = 0;
+    const writerPrice = aiPrice({
+        model: context.model,
+        region: "us-east-1",
+        simulated: true,
+    });
+    const checkerPrice = aiPrice({
+        model: context.checkModel,
+        region: "us-east-1",
+        simulated: true,
+    });
+    if (!writerPrice || !checkerPrice)
+        throw new Error("Missing simulated pricing");
     const budget = createGenerationBudget({
         context,
         manual: [],
         calls,
-        reservedTokens,
+        writerPrice,
+        checkerPrice,
     });
     let reads = 0;
     let responsesRead = 0;
@@ -121,13 +140,35 @@ async function measure(shape: Shape) {
                         read,
                         reserve: (input) => {
                             signal.throwIfAborted();
-                            const tokens = tokenReservation(input);
-                            budget.dispatch(tokens);
+                            const { tokens, inputBytes } = measureTurn(input);
+                            const price =
+                                request.stage === "check"
+                                    ? checkerPrice
+                                    : writerPrice;
+                            const planned =
+                                budget.dispatch(request.stage) +
+                                dispatchMicros({
+                                    price,
+                                    bytes: inputBytes,
+                                    maxTokens: input.inferenceConfig.maxTokens,
+                                });
+                            if (
+                                simulatedMicros + planned >
+                                simulatedAiPolicy.operationMicros
+                            )
+                                throw new GenerationError("limit");
                             calls++;
                             reservedTokens += tokens;
                             stage.calls++;
                             stage.reservedTokens += tokens;
-                            return Promise.resolve();
+                            return Promise.resolve((usage) => {
+                                const cost = usageMicros({ price, usage });
+                                if (cost === undefined)
+                                    throw new Error("Simulator omitted usage");
+                                stage.simulatedMicros += cost;
+                                simulatedMicros += cost;
+                                return Promise.resolve();
+                            });
                         },
                     });
                 } finally {
@@ -149,6 +190,7 @@ async function measure(shape: Shape) {
         suggestions: result?.texts.length,
         calls,
         reservedTokens,
+        simulatedMicros,
         stages,
         reads,
         responsesRead,
@@ -178,7 +220,10 @@ export async function runSimulationMatrix() {
     process.stdout.write(
         JSON.stringify({
             provider: "simulated",
-            limits: generationLimits,
+            limits: {
+                ...generationLimits,
+                operationMicros: simulatedAiPolicy.operationMicros,
+            },
             rows,
             processPeakRssKiB: process.resourceUsage().maxRSS,
         }) + "\n",

@@ -24,10 +24,9 @@ import {
 import { authorizedGenerationDraft, parseGenerationDraft } from "./source.js";
 import { generateSeedSuggestions } from "./generate.js";
 import { createGenerationBudget } from "./budget.js";
-import {
-    tokenReservation,
-    type GenerationModelInput,
-} from "./converseInput.js";
+import { aiPrice, dispatchMicros } from "../service/aiPricing.js";
+import { settleAi } from "../service/aiBudget.js";
+import { measureTurn, type GenerationModelInput } from "./converseInput.js";
 import { GenerationError, type GenerationProvider } from "./protocol.js";
 import type { GatheringToPolisLogEvent } from "@/shared-backend/logPrivacy.js";
 
@@ -62,12 +61,14 @@ export function createGatheringToPolisWorker({
     database,
     provider,
     providerKind,
+    region = "us-east-1",
     signal,
     onEvent,
 }: {
     database: PostgresJsDatabase;
     provider: GenerationProvider;
     providerKind: typeof jobs.$inferSelect.provider;
+    region?: string;
     signal: AbortSignal;
     onEvent: (event: GatheringToPolisLogEvent) => void;
 }) {
@@ -110,18 +111,58 @@ export function createGatheringToPolisWorker({
                 return { ref: refs[i], fields };
             });
         }
+        const userId = job.requestedBy;
+        if (!userId) throw new GenerationError("needs_refresh");
+        const simulated = providerKind === "simulated";
+        const writerPrice = aiPrice({
+            model: context.model,
+            region,
+            simulated,
+        });
+        const checkerPrice = aiPrice({
+            model: context.checkModel,
+            region,
+            simulated,
+        });
+        if (!writerPrice || !checkerPrice)
+            throw new GenerationError("configuration");
         const budget = createGenerationBudget({
             context,
             manual: initial.manual,
             calls: job.calls,
-            reservedTokens: job.reservedTokens,
+            writerPrice,
+            checkerPrice,
         });
-        async function reserve(input: GenerationModelInput) {
+        const reserve = async ({
+            input,
+            stage,
+        }: {
+            input: GenerationModelInput;
+            stage: Parameters<GenerationProvider>[0]["request"]["stage"];
+        }) => {
             signal.throwIfAborted();
-            const tokens = tokenReservation(input);
-            budget.dispatch(tokens);
-            await lease.reserve({ tokens, sourceAvailable });
-        }
+            const { tokens, inputBytes } = measureTurn(input);
+            const price = stage === "check" ? checkerPrice : writerPrice;
+            const id = await lease.reserve({
+                tokens,
+                sourceAvailable,
+                dispatch: {
+                    userId,
+                    operationId: job.id,
+                    provider: providerKind,
+                    stage,
+                    region,
+                    model: input.modelId,
+                    futureMicros: budget.dispatch(stage),
+                    reserveMicros: dispatchMicros({
+                        price,
+                        bytes: inputBytes,
+                        maxTokens: input.inferenceConfig.maxTokens,
+                    }),
+                },
+            });
+            return settleAi({ database: db, id, price });
+        };
         const result = await generateSeedSuggestions({
             budget,
             responseCount: versions.length,
@@ -136,7 +177,8 @@ export function createGatheringToPolisWorker({
                     attempt: job.attempts,
                     signal,
                     read,
-                    reserve,
+                    reserve: (input) =>
+                        reserve({ input, stage: request.stage }),
                 }),
         });
         return await db.transaction(

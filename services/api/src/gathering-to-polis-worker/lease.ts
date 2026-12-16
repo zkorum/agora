@@ -15,6 +15,12 @@ import {
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
+import {
+    isAiLimit,
+    releaseAiHold,
+    reserveAi,
+    type AiDispatch,
+} from "../service/aiBudget.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
     gatheringToPolisGenerationTable as jobs,
@@ -73,6 +79,7 @@ export async function expireGenerationWork(db: PostgresJsDatabase) {
             .for("update", { skipLocked: true });
         if (!expired.length) return { more: false, abandonedCount: 0 };
         const ids = expired.map((row) => row.id);
+        await releaseAiHold({ tx, ids });
         const failed = expired
             .filter((row) => row.status === "failed")
             .map((row) => row.id);
@@ -196,21 +203,20 @@ export async function claimGeneration({
         async reserve({
             tokens,
             sourceAvailable,
+            dispatch,
         }: {
             tokens: number;
             sourceAvailable: SQL;
+            dispatch: AiDispatch;
         }) {
             const hasBudget = and(
                 lt(jobs.calls, generationLimits.calls),
-                lte(
-                    previouslyReservedTokens,
-                    generationLimits.reservedTokens - tokens,
-                ),
                 withinGenerationLifetime,
             );
-            await db.transaction(
+            return await db.transaction(
                 async (tx) => {
                     await lockAttempt(tx);
+                    const debit = await reserveAi({ tx, dispatch });
                     const rows = await tx
                         .update(jobs)
                         .set({
@@ -220,7 +226,7 @@ export async function claimGeneration({
                         })
                         .where(and(owns, hasBudget, sourceAvailable))
                         .returning({ id: jobs.id });
-                    if (rows.length) return;
+                    if (rows.length) return debit;
                     // Only diagnose rejected reservations. On success authorization,
                     // exact-version eligibility and charging share one statement snapshot.
                     const matching = await tx
@@ -294,23 +300,27 @@ export async function claimGeneration({
             // A replaced or expired lease cannot persist this failure either.
             const totals = rows.at(0);
             if (!totals) throw new GenerationError("needs_refresh");
+            await releaseAiHold({ tx, ids: [job.id] });
             await clearGenerationEvidence(tx, job.id);
             return { outcome: "ready" as const, ...totals };
         },
         async fail(error: unknown) {
-            const reason =
-                error instanceof GenerationError
-                    ? error.reason
-                    : error instanceof z.ZodError ||
-                        error instanceof SyntaxError
-                      ? "invalid"
-                      : "transient";
+            const reason = isAiLimit(error)
+                ? error.reason
+                : error instanceof GenerationError
+                  ? error.reason
+                  : error instanceof z.ZodError || error instanceof SyntaxError
+                    ? "invalid"
+                    : "transient";
             if (reason === "lease_lost") return;
             const failure = {
                 transient: "provider_unavailable",
                 invalid: "invalid_output",
                 too_large: "input_too_large",
                 limit: "budget_exhausted",
+                budget_exhausted: "budget_exhausted",
+                platform_limit: "platform_limit",
+                allowance_exceeded: "allowance_exceeded",
                 configuration: "provider_configuration",
                 needs_refresh: "selection_unavailable",
             } as const;
@@ -332,7 +342,9 @@ export async function claimGeneration({
                         stateVersion: nextGenerationVersion,
                         availableAt: sql`clock_timestamp() + ${seconds} * interval '1 second'`,
                         context:
-                            reason === "needs_refresh" || reason === "limit"
+                            reason === "needs_refresh" ||
+                            reason === "limit" ||
+                            reason === "budget_exhausted"
                                 ? null
                                 : undefined,
                     })
@@ -340,7 +352,10 @@ export async function claimGeneration({
                     .returning(generationTotals);
                 const totals = updated.at(0);
                 if (!totals) return;
-                if (!retry) await clearGenerationEvidence(tx, job.id);
+                if (!retry) {
+                    await releaseAiHold({ tx, ids: [job.id] });
+                    await clearGenerationEvidence(tx, job.id);
+                }
                 return { outcome, reason: failure[reason], ...totals } as const;
             });
         },

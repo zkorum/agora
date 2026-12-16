@@ -16,6 +16,7 @@
   } from "#lib/api/linked-draft.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { page } from "$app/state";
   import {
     encodePlainText,
     prioritizationItemText,
@@ -26,6 +27,7 @@
   import Field from "$ui/shared/field.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
 
+  import { aiUsageHref, showAiNotice } from "./ai-allowance-notice.js";
   import LiveLinkedContributionPicker from "./live-linked-contribution-picker.svelte";
   import {
     managementConversationHref,
@@ -56,6 +58,22 @@
   let generationCheck = $state.raw<MappingGenerationVerifier>();
   const cache = useQueryClient();
   const headingId = $props.id();
+  let lastLimitNotice: string | undefined;
+  function notifyLimit({
+    key,
+    personal,
+    message,
+  }: {
+    key: string;
+    personal: boolean;
+    message: string;
+  }) {
+    return () => {
+      if (lastLimitNotice === key) return;
+      lastLimitNotice = key;
+      return showAiNotice({ id: headingId, personal, message });
+    };
+  }
   const failed = $derived(error !== null);
   const disabled = $derived(editorDisabled || failed);
   const review = $derived(
@@ -359,15 +377,38 @@
         <p role="status">{m.linked_mapping_generation_preparing()}</p>
       {:else if review.mappingGeneration?.status === "failed"}
         {@const generation = review.mappingGeneration}
-        <p role="alert">
-          {#if generation.failure === "budget_exhausted" || generation.failure === "input_too_large"}
-            {m.linked_mapping_generation_limit()}
-          {:else if generation.canRetry}
-            {m.authoring_action_failed()}
-          {:else}
-            {m.linked_mapping_generation_stopped()}
-          {/if}
-        </p>
+        {#if generation.canRetry && (generation.failure === "allowance_exceeded" || generation.failure === "platform_limit")}
+          {@const personal = generation.failure === "allowance_exceeded"}
+          {@const message = personal
+            ? m.ai_allowance_selection()
+            : m.ai_temporarily_unavailable()}
+          <p
+            {@attach notifyLimit({
+              key: `${generation.id}-${generation.stateVersion}`,
+              personal,
+              message,
+            })}
+          >
+            {message}
+            {#if personal}
+              <Button
+                variant="unstyled"
+                class="text-primary-dark underline"
+                href={aiUsageHref(page.url)}>{m.settings_ai_usage()}</Button
+              >
+            {/if}
+          </p>
+        {:else}
+          <p role="alert">
+            {#if generation.failure === "budget_exhausted" || generation.failure === "input_too_large"}
+              {m.linked_mapping_generation_limit()}
+            {:else if generation.canRetry}
+              {m.authoring_action_failed()}
+            {:else}
+              {m.linked_mapping_generation_stopped()}
+            {/if}
+          </p>
+        {/if}
         {#if generation.canRetry}
           <Button
             variant="neutral"
