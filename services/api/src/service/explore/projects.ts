@@ -47,7 +47,7 @@ export function localizedProjectContent({
     db,
     displayLanguage,
     requirePublicAddress,
-}: ExploreReader) {
+}: Pick<ExploreReader, "db" | "displayLanguage" | "requirePublicAddress">) {
     // The detected project language is a configured target even without a target row.
     // An absent or unsupported source language gets the implicit project default.
     const defaultLanguage = getImplicitDefaultDisplayLanguage();
@@ -74,6 +74,7 @@ export function localizedProjectContent({
             ),
         );
     return {
+        configuredLanguage: or(matchesDefault, exists(configuredLanguage)),
         translationMatch: and(
             eq(translation.projectContentId, content.id),
             eq(translation.displayLanguageCode, displayLanguage),

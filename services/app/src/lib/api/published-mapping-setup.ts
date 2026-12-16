@@ -6,6 +6,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -125,7 +126,7 @@ function publishedMappingOptions<T>({
                 body: { conversationSlugId },
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (userId !== getUserId()) throw new SessionChangedError();
               return data;
             } catch (error) {

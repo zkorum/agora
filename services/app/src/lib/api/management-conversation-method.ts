@@ -1,5 +1,6 @@
 import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import type { Client } from "./generated/client/index.js";
 import { postApiV1ConversationManagementResolve } from "./generated/sdk.gen.js";
@@ -55,7 +56,7 @@ export function managementConversationMethodOptions({
                 signal,
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (getUserId() !== userId) throw new SessionChangedError();
               return access.revoked(data.projectSlugId)
                 ? ("unavailable" as const)

@@ -99,12 +99,12 @@
   const matchingInvitations = $derived(
     needle
       ? invitations.filter(
-          ({ sender, recipient, recipientEmail }) =>
-            matches(ownershipOrganizationLabel(sender)) ||
+          (item) =>
+            matches(ownershipOrganizationLabel(item.sender)) ||
             matches(
-              recipient
-                ? ownershipOrganizationLabel(recipient)
-                : (recipientEmail ?? ""),
+              item.recipientKind === "organization"
+                ? ownershipOrganizationLabel(item.recipient)
+                : item.recipientEmail,
             ),
         )
       : invitations,
@@ -263,7 +263,7 @@
         class="flex min-w-0 flex-wrap items-center justify-between gap-2 p-3"
       >
         <div class="grid min-w-0 flex-1 basis-60 gap-1 wrap-anywhere">
-          {#if item.recipient}
+          {#if item.recipientKind === "organization"}
             <OrganizationIdentity organization={item.recipient} />
           {:else}
             <span class="flex min-w-0 items-center gap-2 font-medium">

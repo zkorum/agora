@@ -88,6 +88,7 @@
   } from "$ui/shared/toast.js";
   import Toaster from "$ui/shared/toaster.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { setupDialogHistory } from "./dialog-history.js";
   import LiveDeletionDialog from "./live-deletion-dialog.svelte";
   import { createLiveRefresh, provideLiveRefresh } from "./live-refresh.js";
@@ -409,7 +410,7 @@
         queryClient,
         scope: device,
         assertCurrent() {
-          lifetime.signal.throwIfAborted();
+          throwIfAborted(lifetime.signal);
           if (client !== original) throw new SessionChangedError();
         },
       });
@@ -486,7 +487,7 @@
       queryClient,
       userId: ownerId,
       assertCurrent() {
-        lifetime.signal.throwIfAborted();
+        throwIfAborted(lifetime.signal);
         if (userId !== ownerId || client !== ownerClient)
           throw new SessionChangedError();
       },
@@ -626,7 +627,9 @@
     signIn = undefined;
     dismissToast(loginToastId);
   }
-  beforeNavigate(({ from, to }) => {
+  beforeNavigate((navigation) => {
+    if (dialogHistory?.handles(navigation)) return;
+    const { from, to } = navigation;
     if (from?.url.href !== to?.url.href) {
       subscriptionOwner = undefined;
       if (to?.url.href !== postSignInDestination) cancelLogin();
@@ -901,7 +904,7 @@
         signal: lifetime.signal,
         onReadError: reportSessionError,
       });
-      lifetime.signal.throwIfAborted();
+      throwIfAborted(lifetime.signal);
       if (!confirmed) {
         pendingLogoutAll = operationId;
         markLogoutUnconfirmed();

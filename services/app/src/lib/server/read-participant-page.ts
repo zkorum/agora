@@ -3,6 +3,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { ApiRequestError } from "#lib/api/api-request-error.js";
 import { safeReadRetry } from "#lib/api/safe-read-retry.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+
 // Bound the wait for the first HTML. A confirmed denial is a page result;
 // undefined leaves the section available for a browser retry.
 export async function readParticipantPage<T>({
@@ -17,7 +19,7 @@ export async function readParticipantPage<T>({
     try {
       return await read(signal);
     } catch (cause) {
-      request.signal.throwIfAborted();
+      throwIfAborted(request.signal);
       const failure = signal.aborted
         ? new ApiRequestError({ kind: "network" })
         : cause;

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from threading import Event, Thread
 from typing import TYPE_CHECKING, Literal
 
+from google.api_core.exceptions import BadRequest
 from sqlalchemy.orm import Session
 
 from content_translation_worker.db import (
@@ -17,6 +18,7 @@ from content_translation_worker.db import (
 )
 from content_translation_worker.generation import generate_translation_bundle
 from content_translation_worker.models import ProcessWorkResult
+from content_translation_worker.translation import NonRetryableTranslationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -82,11 +84,13 @@ def process_claimed_work(
     settings: Settings,
 ) -> ProcessWorkResult:
     phase: Literal["prepare", "generate", "publish"] = "prepare"
+    prepared_source = None
     try:
         with Session(engine) as session, session.begin():
             prepared = prepare_claimed_work(session, claim=claim)
         if isinstance(prepared, ProcessWorkResult):
             return prepared
+        prepared_source = prepared.source
 
         with maintain_translation_lease(
             engine=engine, claim=claim, settings=settings
@@ -116,6 +120,15 @@ def process_claimed_work(
         try:
             # The failed prepare/publication transaction has already rolled back.
             with Session(engine) as session, session.begin():
-                return fail_claimed_work(session, claim=claim, error_type=type(error).__name__)
+                return fail_claimed_work(
+                    session,
+                    claim=claim,
+                    error_type=(
+                        "non_retryable_provider"
+                        if isinstance(error, (NonRetryableTranslationError, BadRequest))
+                        else type(error).__name__
+                    ),
+                    prepared_source=prepared_source,
+                )
         except LostContentTranslationWorkLeaseError:
             return ProcessWorkResult(work_id=claim.id, status="lost_lease")

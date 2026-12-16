@@ -6,6 +6,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -119,19 +120,21 @@ export function participantProjectPageOptions({
   projectAddress,
   locale,
   search,
+  expectedIdentity,
   userId,
 }: {
   client: Client | undefined;
   projectAddress: string;
   locale: Locale;
   search: string;
+  expectedIdentity?: string;
   userId?: string;
 }) {
   const addressKey = ["participant-project-page", projectAddress];
+  const readerKey = [...addressKey, userId, locale];
+  const overviewKey = [...readerKey, ""];
   return infiniteQueryOptions({
-    queryKey: userId
-      ? [...addressKey, userId, locale, search]
-      : [...addressKey, locale, search],
+    queryKey: search ? [...readerKey, search, expectedIdentity] : overviewKey,
     staleTime: 30_000,
     refetchOnReconnect: true,
     initialPageParam: firstPageCursor(),
@@ -149,8 +152,10 @@ export function participantProjectPageOptions({
               headers: apiLanguageHeaders(locale),
               body: {
                 projectAddress,
+                expectedIdentity:
+                  pageParam?.expectedIdentity ?? expectedIdentity,
                 search: search || undefined,
-                cursor: pageParam,
+                cursor: pageParam?.cursor,
               },
               signal,
               throwOnError: true,
@@ -165,12 +170,21 @@ export function participantProjectPageOptions({
         });
         if (page.kind !== "unavailable") return page;
       } catch (cause) {
+        // A search without a cursor cannot recover from a changed claimant
+        // by retrying the same identity. Re-read the address instead.
+        if (search && !pageParam && hasHttpStatus(cause, 409)) {
+          throwIfAborted(signal);
+          void cache.invalidateQueries(
+            { queryKey: overviewKey, exact: true },
+            { cancelRefetch: false },
+          );
+        }
         if (!isProjectDenied(cause)) throw cause;
       }
 
       // Stop even an in-flight append: it would otherwise put the old pages
       // back alongside the denial. Admission is independent of locale/search.
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       void cache.cancelQueries({ queryKey: addressKey });
       cache.setQueriesData<InfiniteData<ProjectRead>>(
         { queryKey: addressKey },
@@ -181,12 +195,27 @@ export function participantProjectPageOptions({
       );
       return { kind: "unavailable" };
     },
-    getNextPageParam: (lastPage) =>
-      "data" in lastPage ? lastPage.data.nextCursor : undefined,
+    getNextPageParam: (lastPage, [first]) => {
+      if (!("data" in lastPage) || !lastPage.data.nextCursor) return;
+      // During a refetch the cache still contains the previous overview.
+      // Bind each continuation to the first page of this fetch instead.
+      return {
+        cursor: lastPage.data.nextCursor,
+        expectedIdentity:
+          first.kind === "overview"
+            ? first.data.project.sourceVersion
+            : expectedIdentity,
+      };
+    },
     ...safeReadRetry,
   });
 }
 
-function firstPageCursor(): Conversations["data"]["nextCursor"] {
+function firstPageCursor():
+  | {
+      cursor: NonNullable<Conversations["data"]["nextCursor"]>;
+      expectedIdentity: string | undefined;
+    }
+  | undefined {
   return undefined;
 }

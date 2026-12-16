@@ -4,6 +4,7 @@ import {
   DefaultApiFactory,
 } from "src/api";
 import type { VoteClientAction } from "src/composables/opinion/types";
+import { throwIfAborted } from "src/shared/browser/abort";
 import {
   type CastVoteResponse,
   Dto,
@@ -110,7 +111,7 @@ export function useBackendVoteApi() {
     const { url, options } =
       await DefaultApiAxiosParamCreator().apiV1VoteWithdrawStatusPost(params);
     const encodedUcan = await buildEncodedUcan(url, options);
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     const response = await DefaultApiFactory(
       undefined,
       undefined,

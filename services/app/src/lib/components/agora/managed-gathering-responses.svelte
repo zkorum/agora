@@ -3,7 +3,10 @@
   import { onDestroy } from "svelte";
 
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
-  import { isUncertainWrite } from "#lib/api/api-request-error.js";
+  import {
+    hasHttpStatus,
+    isUncertainWrite,
+  } from "#lib/api/api-request-error.js";
   import { publicGatheringResponsesKey } from "#lib/api/gathering-participant-read.js";
   import {
     managedGatheringHistoryOptions,
@@ -112,15 +115,30 @@
   ] as const);
   let selected = $state.raw<Response>();
   let versionCursors = $state<string[]>([]);
-  const historyQuery = createQuery(() =>
+  function reportResponseError(error: unknown) {
+    if (section === "moderation" && hasHttpStatus(error, [401, 403])) {
+      feed.reportError(error);
+      open = false;
+      selected = undefined;
+      reason = "";
+      return;
+    }
+    session.reportSessionError(error);
+    // A 404 can mean a missing response or cursor, not just lost access.
+    if (section === "moderation" && hasHttpStatus(error, 404))
+      void feed.refresh();
+  }
+  const historyOptions = $derived(
     managedGatheringHistoryOptions({
       ...scope,
+      onSessionError: reportResponseError,
       client: selected && rows ? scope.client : undefined,
       responseSlugId: selected?.responseSlugId ?? "",
       beforeSourceVersion: versionCursors.at(-1),
       scope: section,
     }),
   );
+  const historyQuery = createQuery(() => historyOptions);
   const history = $derived(
     selected &&
       rows &&
@@ -177,8 +195,9 @@
       (checkOnly ? stage !== "unknown" : stage !== "review")
     )
       return;
+    const { queryKey } = historyOptions;
     const active = () =>
-      mounted && session.userId === userId && selected === response;
+      mounted && session.userId === userId && selected === response && !!rows;
     stage = checkOnly ? "checking" : "saving";
     try {
       if (!checkOnly) {
@@ -198,6 +217,10 @@
       if (!active()) return;
       if (checkOnly) {
         stage = "checking";
+        // The dialog may still be loading the first page from before the
+        // write. Refetch alone can join that request when no data is cached.
+        await cache.cancelQueries({ queryKey, exact: true });
+        if (!active()) return;
         const { data } = await historyQuery.refetch({ throwOnError: true });
         if (!active()) return;
         const latest =
@@ -224,9 +247,10 @@
       });
     } catch (error) {
       if (!active()) return;
-      session.reportSessionError(error);
+      if (!checkOnly) reportResponseError(error);
+      if (feed.denied) return;
       stage = checkOnly ? "unknown" : "failed";
-      if (!checkOnly) void query.refetch();
+      if (!checkOnly && !hasHttpStatus(error, 404)) void query.refetch();
     }
   }
 </script>

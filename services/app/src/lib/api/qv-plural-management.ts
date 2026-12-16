@@ -7,6 +7,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { refreshActivityReports } from "./activity-report-cache.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -223,7 +224,7 @@ export function qvPluralManagementOptions({
                   throwOnError: true,
                 },
               );
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (userId !== getUserId()) throw new SessionChangedError();
               if (data.batchStatus === "ready") {
                 const previous = cache.getQueryData<

@@ -49,7 +49,6 @@
         :organization-list="organizationList"
         :selected-organization="selectedOrganization"
         :is-loading-organizations="isLoadingOrganizations"
-        @deleted="refreshOrganizations"
         @saved="refreshOrganizations"
       />
     </template>

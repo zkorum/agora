@@ -1,9 +1,9 @@
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 import type { Dto } from "@/shared/types/dto.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
-import { knownActivityIds } from "@/shared-backend/activityParticipation.js";
+import { readKnownActivities } from "@/shared-backend/activityParticipation.js";
 import {
     visitKey,
     visitRetentionSeconds,
@@ -19,6 +19,7 @@ import {
     rankingConversationConfigTable as ranking,
     projectContentTranslationTable as pt,
     conversationContentTranslationTable as ct,
+    conversationTranslationTargetLanguageTable as target,
     organizationTable as org,
     organizationLocalizationTable as localized,
     projectOrganizationOwnershipTable as ownership,
@@ -27,6 +28,7 @@ import {
     activeProjectContent,
     publishedConversation,
 } from "./participantConversationAccess.js";
+import { localizedProjectContent } from "./explore/projects.js";
 
 type GuestRequest = z.infer<typeof Dto.guestHistoryRequest>;
 export type HistoryDestination = GuestRequest["visits"][number] & {
@@ -67,6 +69,12 @@ export async function resolveHistory({
     const primary = getPrimaryDatabase(db);
     const cutoff = Date.now() - visitRetentionSeconds * 1000;
     const recent = destinations.filter((v) => v.visitedAt > cutoff);
+    if (recent.length === 0) return [];
+    const localizedProject = localizedProjectContent({
+        db: primary,
+        displayLanguage: language,
+        requirePublicAddress: true,
+    });
     const projects = recent.filter((v) => v.kind === "project");
     const slugs = recent.flatMap((v) =>
         v.kind === "activity" ? [v.conversationSlugId] : [],
@@ -74,10 +82,26 @@ export async function resolveHistory({
     const invitations = projects.flatMap((v) =>
         v.projectAddress.startsWith("p_") ? [v.projectAddress.slice(2)] : [],
     );
+    // A public address can be reassigned. A version the visitor actually saw
+    // identifies the original project, but never grants invitation access.
+    const sourceVersions = projects.flatMap((v) =>
+        v.projectIdentity && !v.projectAddress.startsWith("p_")
+            ? [v.projectIdentity]
+            : [],
+    );
+    const identities = sourceVersions.length
+        ? await primary
+              .select({ version: overview.publicId, id: overview.projectId })
+              .from(overview)
+              .where(inArray(overview.publicId, sourceVersions))
+        : [];
+    const byVersion = new Map(identities.map((row) => [row.version, row.id]));
     const publicVisits = projects
         .filter(
             (v) =>
-                v.projectId === undefined && !v.projectAddress.startsWith("p_"),
+                v.projectId === undefined &&
+                !v.projectIdentity &&
+                !v.projectAddress.startsWith("p_"),
         )
         .map((v) => v.projectAddress);
     const claims = publicVisits.length
@@ -111,6 +135,40 @@ export async function resolveHistory({
                   and(
                       eq(ct.conversationContentId, content.id),
                       eq(ct.displayLanguageCode, language),
+                      // Match the active source, including unknown language on both sides.
+                      sql`${ct.sourceLanguageCode} is not distinct from ${content.sourceLanguageCode}`,
+                      or(
+                          and(
+                              eq(
+                                  activity.languageSettingsSource,
+                                  "project_inherited",
+                              ),
+                              eq(project.dynamicTranslationEnabled, true),
+                              localizedProject.configuredLanguage,
+                          ),
+                          and(
+                              eq(
+                                  activity.languageSettingsSource,
+                                  "conversation_override",
+                              ),
+                              eq(activity.dynamicTranslationEnabled, true),
+                              exists(
+                                  primary
+                                      .select({ id: target.id })
+                                      .from(target)
+                                      .where(
+                                          and(
+                                              eq(
+                                                  target.conversationId,
+                                                  activity.id,
+                                              ),
+                                              eq(target.languageCode, language),
+                                              isNull(target.deletedAt),
+                                          ),
+                                      ),
+                              ),
+                          ),
+                      ),
                   ),
               )
               .where(
@@ -122,10 +180,8 @@ export async function resolveHistory({
             id: project.id,
             slugId: project.slugId,
             publicSlug: address.slug,
-            title: overview.title,
-            description: overview.bodyPlainText,
-            translatedTitle: pt.translatedTitle,
-            translatedBody: pt.translatedBodyPlainText,
+            title: localizedProject.title,
+            description: localizedProject.description,
         })
         .from(project)
         .innerJoin(overview, activeProjectContent)
@@ -137,20 +193,14 @@ export async function resolveHistory({
                 eq(project.directoryVisibility, "listed"),
             ),
         )
-        .leftJoin(
-            pt,
-            and(
-                eq(pt.projectContentId, overview.id),
-                eq(pt.displayLanguageCode, language),
-                isNull(pt.deletedAt),
-            ),
-        )
+        .leftJoin(pt, localizedProject.translationMatch)
         .where(
             and(
                 isNull(project.deletedAt),
                 or(
                     inArray(project.id, [
                         ...claims.map((c) => c.id),
+                        ...byVersion.values(),
                         ...activities.map((a) => a.projectId),
                         ...projects.flatMap((p) =>
                             p.projectId ? [p.projectId] : [],
@@ -199,7 +249,10 @@ export async function resolveHistory({
     }
     const opened = projects.flatMap((v) => {
         const id =
-            v.projectId ?? claims.find((c) => c.slug === v.projectAddress)?.id;
+            v.projectId ??
+            (v.projectIdentity && !v.projectAddress.startsWith("p_")
+                ? byVersion.get(v.projectIdentity)
+                : claims.find((c) => c.slug === v.projectAddress)?.id);
         const parent = parents.find((p) =>
             id !== undefined
                 ? p.id === id
@@ -208,11 +261,11 @@ export async function resolveHistory({
         const link = parent && links.get(parent.id);
         return parent && link ? [{ parent, link, visit: v }] : [];
     });
-    const ids = opened.map((p) => p.parent.id);
-    const [children, answers, owners] = ids.length
+    const ids = [...new Set(opened.map((p) => p.parent.id))];
+    const [counts, answers, owners] = ids.length
         ? await Promise.all([
               primary
-                  .select({ id: activity.id, parent: activity.projectId })
+                  .select({ projectId: activity.projectId, total: count() })
                   .from(activity)
                   .innerJoin(project, eq(project.id, activity.projectId))
                   .where(
@@ -220,7 +273,8 @@ export async function resolveHistory({
                           publishedConversation,
                           inArray(activity.projectId, ids),
                       ),
-                  ),
+                  )
+                  .groupBy(activity.projectId),
               userId
                   ? primary
                         .selectDistinct({ id: survey.projectId })
@@ -259,36 +313,38 @@ export async function resolveHistory({
                   ),
           ])
         : [[], [], []];
-    const participated = userId
-        ? await knownActivityIds({
+    const known = userId
+        ? await readKnownActivities({
               db: primary,
               userId,
               ids: activities.map((a) => a.id),
               projectIds: ids,
           })
-        : new Set<number>();
+        : [];
+    const totals = new Map(counts.map((row) => [row.projectId, row.total]));
+    const participated = new Set(known.map((row) => row.id));
+    const participatedProjects = new Set([
+        ...answers.map((row) => row.id),
+        ...known.map((row) => row.projectId),
+    ]);
     const visits: Visits = [];
     for (const v of recent) {
         if (v.kind === "project") {
             const match = opened.find((p) => p.visit === v);
             if (!match) continue;
             const { parent, link } = match;
-            const group = children.filter((a) => a.parent === parent.id);
             visits.push({
                 kind: v.kind,
                 ...link,
                 visitedAt: v.visitedAt,
-                title: parent.translatedTitle ?? parent.title,
-                description:
-                    parent.translatedBody ?? parent.description ?? undefined,
+                title: parent.title,
+                description: parent.description ?? undefined,
                 organization: owners
                     .filter((o) => o.id === parent.id)
                     .map((o) => o.translation ?? o.name)
                     .join(", "),
-                conversationCount: group.length,
-                participated:
-                    answers.some((a) => a.id === parent.id) ||
-                    group.some((a) => participated.has(a.id)),
+                conversationCount: totals.get(parent.id) ?? 0,
+                participated: participatedProjects.has(parent.id),
             });
         } else {
             const row = activities.find(
@@ -302,7 +358,7 @@ export async function resolveHistory({
                 visitedAt: v.visitedAt,
                 title: row.translatedTitle ?? row.title,
                 description: row.translatedBody ?? row.description ?? undefined,
-                projectTitle: parent?.translatedTitle ?? parent?.title,
+                projectTitle: parent?.title,
                 projectAddress: links.get(row.projectId)?.projectAddress,
                 invitationExpiresAt: links.get(row.projectId)
                     ?.invitationExpiresAt,

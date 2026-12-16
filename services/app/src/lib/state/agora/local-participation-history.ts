@@ -17,6 +17,7 @@ type StandaloneConversationVisitEntry = StandaloneConversationVisit & {
 };
 export interface ProjectInvitationVisit {
   projectInvitationAddress: string;
+  projectIdentity?: string;
   title: string;
   conversationCount: number;
   description?: string;
@@ -29,9 +30,13 @@ type ProjectInvitationVisitEntry = ProjectInvitationVisit & {
 export type ParticipationHistoryEntry =
   StandaloneConversationVisitEntry | ProjectInvitationVisitEntry;
 function destinationKey(entry: ParticipationHistoryEntry) {
-  return "conversationSlugId" in entry
-    ? `activity/${entry.conversationSlugId}`
-    : `project/${entry.projectInvitationAddress}`;
+  if ("conversationSlugId" in entry)
+    return `activity/${entry.conversationSlugId}`;
+  // Public addresses can change hands. Keep the original visit through a
+  // rename, separately from proof that this guest opened an invitation.
+  if (entry.projectIdentity && !entry.projectInvitationAddress.startsWith("p_"))
+    return `project-version/${entry.projectIdentity}`;
+  return `project/${entry.projectInvitationAddress}`;
 }
 export function nextHistoryExpiry(
   entries: readonly ParticipationHistoryEntry[],
@@ -76,7 +81,7 @@ export function createLocalParticipationHistory() {
           { ...visit, visitedAt: Date.now(), participated: false },
           ...entries,
         ]);
-      else if (deniedProjectInvitationAddress)
+      else if (deniedProjectInvitationAddress?.startsWith("p_"))
         entries = entries.filter(
           (e) =>
             !("projectInvitationAddress" in e) ||

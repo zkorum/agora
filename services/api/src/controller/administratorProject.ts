@@ -116,12 +116,15 @@ export const administratorProjectRoutes: FastifyPluginCallbackZod<
             },
         },
         async (request) => {
-            await requireProjectAccess({
+            const { userId } = await requireProjectAccess({
                 request,
                 projectSlug: request.body.projectSlug,
                 capability: "project_update",
             });
-            return await projectWrite.updateLanguageSettings(request.body);
+            return await projectWrite.updateLanguageSettings({
+                userId,
+                request: request.body,
+            });
         },
     );
 

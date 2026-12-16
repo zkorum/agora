@@ -476,6 +476,8 @@ describe("type safety and suppression policy", () => {
   });
   test.each(["src/hooks.client.test.ts", "tests/home.test.ts"])(
     "rejects floating promises in %s",
+    // The first typed lint run builds the full TypeScript project on a cold cache.
+    { timeout: 20_000 },
     async (file) => {
       expect(
         await messages({

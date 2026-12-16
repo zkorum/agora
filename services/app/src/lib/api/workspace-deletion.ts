@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { projectSlugIdSchema } from "../../../../shared/src/types/project-links.js";
 import {
   shortSlugIdSchema,
@@ -120,7 +121,7 @@ export function deletionReviewOptions({
               body: { target },
               throwOnError: true,
             });
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (!current()) throw new SessionChangedError();
             return data;
           } catch (error) {

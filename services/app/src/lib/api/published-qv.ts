@@ -1,5 +1,6 @@
 import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -88,7 +89,7 @@ export function qvResultsOptions({
     queryFn:
       client && (audience === "participant" || userId)
         ? async ({ signal, client: cache, queryKey }) => {
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (userId !== getUserId()) throw new SessionChangedError();
             let result;
             try {
@@ -106,7 +107,7 @@ export function qvResultsOptions({
               if (!hasHttpStatus(error, [401, 403, 404])) throw error;
               result = { status: "unavailable" } as const;
             }
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (userId !== getUserId()) throw new SessionChangedError();
             if (result.status !== "ready") {
               if (
@@ -122,7 +123,7 @@ export function qvResultsOptions({
                   query.queryKey[3] !== queryKey[3],
               };
               await cache.cancelQueries(otherLanguages);
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (userId !== getUserId()) throw new SessionChangedError();
               cache.setQueriesData(otherLanguages, result);
             }

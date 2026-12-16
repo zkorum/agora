@@ -21,7 +21,6 @@ from content_translation_worker.events import (
 from content_translation_worker.gathering_sources import (
     fetch_gathering_field_source,
     fetch_gathering_response_source,
-    gathering_translation_targets,
 )
 from content_translation_worker.generated_models import (
     AnalysisSnapshotOpinion,
@@ -58,6 +57,7 @@ from content_translation_worker.generated_models import (
     RealtimeEventOutbox,
     RealtimeEventOutboxTopic,
     SpokenLanguageCode,
+    SurveyConfig,
     SurveyQuestion,
     SurveyQuestionContent,
     SurveyQuestionContentTranslation,
@@ -96,6 +96,10 @@ from content_translation_worker.project_survey import (
     fetch_project_survey_question,
     has_project_survey_translation,
     persist_project_survey_translation,
+)
+from content_translation_worker.target_policy import (
+    conversation_translation_targets,
+    project_target_allowed,
 )
 from content_translation_worker.translation import ContentTranslationProviderError
 from content_translation_worker.work_policy import (
@@ -272,37 +276,22 @@ class TranslationSourceMetadata:
 GOOGLE_TRANSLATE_LANGUAGE_ALIASES = {
     "iw": "he",
     "tl": "fil",
-    "zh": "zh-Hans",
-    "zh-CN": "zh-Hans",
-    "zh-cn": "zh-Hans",
-    "zh-SG": "zh-Hans",
-    "zh-sg": "zh-Hans",
-    "zh-HK": "zh-Hant",
-    "zh-hk": "zh-Hant",
-    "zh-MO": "zh-Hant",
-    "zh-mo": "zh-Hant",
-    "zh-TW": "zh-Hant",
-    "zh-tw": "zh-Hant",
 }
 
 
 def _normalize_google_translate_source_language_code(
     raw_language_code: str,
 ) -> SpokenLanguageCode | None:
-    trimmed_code = raw_language_code.strip().replace("_", "-")
-    if trimmed_code == "":
-        return None
-    normalized_code = GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(
-        trimmed_code,
-        GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(trimmed_code.lower(), trimmed_code),
-    )
-    try:
-        return SpokenLanguageCode(normalized_code)
-    except ValueError:
-        pass
-
-    primary_code = normalized_code.split("-", maxsplit=1)[0]
-    primary_code = GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(primary_code, primary_code)
+    parts = raw_language_code.strip().lower().replace("_", "-").split("-")
+    primary_code = GOOGLE_TRANSLATE_LANGUAGE_ALIASES.get(parts[0], parts[0])
+    if primary_code == "zh":
+        # As in shared-backend/translate.ts, explicit script takes precedence
+        # over region (including zh-Hans-HK and zh-Hant-CN).
+        if len(parts) > 1 and parts[1] in {"hant", "tw", "hk", "mo"}:
+            return SpokenLanguageCode.zh_hant
+        return SpokenLanguageCode.zh_hans
+    if parts[:2] == ["mni", "mtei"]:
+        return SpokenLanguageCode.mni_mtei
     try:
         return SpokenLanguageCode(primary_code)
     except ValueError:
@@ -497,7 +486,14 @@ def retry_failed_eager_work(
                     or_(
                         ContentTranslationWork.last_error_code.is_(None),
                         ContentTranslationWork.last_error_code.not_in(
-                            ["missing_source", "ineligible_source"]
+                            [
+                                "missing_source",
+                                "ineligible_source",
+                                "non_retryable_provider",
+                                "InvalidArgument",
+                                "BadRequest",
+                                "SimulatedNonRetryableContentTranslationProviderError",
+                            ]
                         ),
                     ),
                     ContentTranslationWork.failed_at.is_not(None),
@@ -525,6 +521,7 @@ def retry_failed_eager_work(
             lease_expires_at=None,
             last_error_code=None,
             last_error_message=None,
+            failed_at=None,
             updated_at=func.now(),
         )
         .returning(ContentTranslationWork.id)
@@ -602,27 +599,11 @@ def claim_content_translation_work(
     lease_ttl_seconds: int,
     priority_rank: int | None = None,
 ) -> ClaimedContentTranslationWork | None:
+    # Claim obsolete revisions too: preparation must settle them as terminal
+    # failures instead of leaving permanently pending rows in the FIFO index.
     conditions = [
         ContentTranslationWork.status == ContentTranslationWorkStatus.pending,
         ContentTranslationWork.source_kind.in_(SUPPORTED_SOURCE_KINDS),
-        or_(
-            ContentTranslationWork.source_kind
-            == ContentTranslationSourceKind.project_survey_question,
-            and_(
-                ContentTranslationWork.source_kind == ContentTranslationSourceKind.project,
-                ContentTranslationWork.project_content_id.is_not(None),
-            ),
-            and_(
-                ContentTranslationWork.source_kind != ContentTranslationSourceKind.project,
-                ContentTranslationWork.conversation_id.is_not(None),
-                Conversation.current_content_id.is_not(None),
-                or_(
-                    ContentTranslationWork.source_kind != ContentTranslationSourceKind.conversation,
-                    Conversation.current_content_id
-                    == ContentTranslationWork.conversation_content_id,
-                ),
-            ),
-        ),
     ]
     if work_ids is not None:
         if not work_ids:
@@ -721,7 +702,10 @@ def claim_content_translation_work(
             member.status == ContentTranslationWorkStatus.running for member in group
         ):
             continue
-        if not any(member.status == ContentTranslationWorkStatus.pending for member in group):
+        pending = [
+            member for member in group if member.status == ContentTranslationWorkStatus.pending
+        ]
+        if not pending:
             continue
         lease_token = create_lease_token()
         next_attempt_count = max(member.attempt_count for member in group) + 1
@@ -730,7 +714,12 @@ def claim_content_translation_work(
             .where(ContentTranslationWork.id.in_([member.id for member in group]))
             .values(
                 status=ContentTranslationWorkStatus.running,
+                priority_rank=min(member.priority_rank for member in pending),
                 attempt_count=next_attempt_count,
+                completed_at=None,
+                failed_at=None,
+                last_error_code=None,
+                last_error_message=None,
                 lease_owner=worker_id,
                 lease_token=lease_token,
                 lease_expires_at=func.clock_timestamp() + timedelta(seconds=lease_ttl_seconds),
@@ -794,11 +783,21 @@ def prepare_claimed_work(
     if source is None:
         _mark_missing_source(session, claim=claim)
         return ProcessWorkResult(work_id=claim.id, status="missing_source")
-    if all(
+    targets = translation_target_languages(claim.display_language_code)
+    # Another target can promote a detected source while this job is pending.
+    # Never skip a mixed-language survey or the other half of a script pair.
+    already_in_target_language = (
+        len(targets) == 1
+        and isinstance(
+            source, (ProjectSource, ConversationSource, OpinionSource, RankingItemSource)
+        )
+        and source.source_language_code == claim.display_language_code.value
+    )
+    if already_in_target_language or all(
         _has_fresh_translation(
             session, claim=replace(claim, display_language_code=target), source=source
         )
-        for target in translation_target_languages(claim.display_language_code)
+        for target in targets
     ):
         _mark_completed(session, claim=claim)
         return ProcessWorkResult(work_id=claim.id, status="completed")
@@ -810,20 +809,41 @@ def _fetch_source_for_active_claim(
     *,
     claim: ClaimedContentTranslationWork,
 ) -> TranslationSource | None:
-    lifecycle_locked = claim.source_kind in {
-        ContentTranslationSourceKind.project,
-        ContentTranslationSourceKind.project_survey_question,
-        ContentTranslationSourceKind.ranking_item,
-        ContentTranslationSourceKind.gathering_field,
-        ContentTranslationSourceKind.gathering_response,
-    }
     # Producers acquire source lifecycle locks before work rows. Reverse ordering
     # here would deadlock language-setting edits against publication or failure handling.
-    if not lifecycle_locked:
-        lock_active_claim(session, claim=claim)
+    if claim.source_kind in {
+        ContentTranslationSourceKind.conversation,
+        ContentTranslationSourceKind.opinion,
+        ContentTranslationSourceKind.survey_question,
+    }:
+        session.scalar(
+            select(Conversation.id)
+            .where(Conversation.slug_id == claim.conversation_slug_id)
+            .with_for_update(read=True)
+        )
     source = _fetch_claim_source(session, claim=claim)
-    if lifecycle_locked:
-        lock_active_claim(session, claim=claim)
+    lock_active_claim(session, claim=claim)
+    if source is None:
+        return None
+    # Either configured Chinese script admits the shared execution group.
+    targets = translation_target_languages(claim.display_language_code)
+    if isinstance(source, (ProjectSource, ProjectSurveyQuestionSource)):
+        project_id = (
+            source.project_id if isinstance(source, ProjectSource) else source.key.project_id
+        )
+        if not project_target_allowed(
+            session,
+            project_id=project_id,
+            targets=targets,
+            survey=isinstance(source, ProjectSurveyQuestionSource),
+        ):
+            return None
+    elif source.conversation_slug_id != claim.conversation_slug_id or not (
+        conversation_translation_targets(
+            session, conversation_slug_id=source.conversation_slug_id
+        ).intersection(targets)
+    ):
+        return None
     return source
 
 
@@ -837,24 +857,11 @@ def _fetch_claim_source(
         isinstance(revision, GatheringFieldRevision)
         or revision.kind == ContentTranslationSourceKind.gathering_response
     ):
-        source = (
+        return (
             fetch_gathering_field_source(session, field_id=revision.content_id)
             if isinstance(revision, GatheringFieldRevision)
             else fetch_gathering_response_source(session, content_id=revision.content_id)
         )
-        if source is None or source.conversation_slug_id != claim.conversation_slug_id:
-            return None
-        allowed_targets = gathering_translation_targets(
-            session,
-            conversation_slug_id=source.conversation_slug_id,
-        )
-        # Chinese-script work shares a lease and local conversion.
-        # Either configured script admits the pair.
-        if not allowed_targets.intersection(
-            translation_target_languages(claim.display_language_code)
-        ):
-            return None
-        return source
     if isinstance(revision, SurveyRevision):
         return _fetch_survey_question_source(
             session,
@@ -918,6 +925,24 @@ class GatheringAnswerTranslationValues(TypedDict):
     source_language_code: SpokenLanguageCode | None
 
 
+def _requeue_changed_source(
+    session: Session, *, claim: ClaimedContentTranslationWork
+) -> ProcessWorkResult:
+    _update_claimed_work(
+        session,
+        claim=claim,
+        values={
+            "status": ContentTranslationWorkStatus.pending,
+            "lease_owner": None,
+            "lease_token": None,
+            "lease_expires_at": None,
+            "attempt_count": 0,
+            "updated_at": func.now(),
+        },
+    )
+    return ProcessWorkResult(work_id=claim.id, status="source_changed")
+
+
 def publish_translation_bundle(
     session: Session, *, claim: ClaimedContentTranslationWork, bundle: TranslationBundle
 ) -> ProcessWorkResult:
@@ -925,18 +950,7 @@ def publish_translation_bundle(
     if isinstance(prepared, ProcessWorkResult):
         return prepared
     if prepared.source != bundle.source:
-        _update_claimed_work(
-            session,
-            claim=claim,
-            values={
-                "status": ContentTranslationWorkStatus.pending,
-                "lease_owner": None,
-                "lease_token": None,
-                "lease_expires_at": None,
-                "updated_at": func.now(),
-            },
-        )
-        return ProcessWorkResult(work_id=claim.id, status="source_changed")
+        return _requeue_changed_source(session, claim=claim)
     if isinstance(bundle, ConversationTranslationBundle):
         _persist_conversation_translation(session, bundle=bundle)
     elif isinstance(bundle, ProjectTranslationBundle):
@@ -994,15 +1008,29 @@ def publish_translation_bundle(
 
 
 def fail_claimed_work(
-    session: Session, *, claim: ClaimedContentTranslationWork, error_type: str
+    session: Session,
+    *,
+    claim: ClaimedContentTranslationWork,
+    error_type: str,
+    prepared_source: TranslationSource | None,
 ) -> ProcessWorkResult:
-    source = _fetch_source_for_active_claim(session, claim=claim)
+    if prepared_source is None:
+        # Repeating a failed source query here can strand the lease in a loop.
+        # There is no verified source for which we can emit a public event.
+        lock_active_claim(session, claim=claim)
+    else:
+        current = prepare_claimed_work(session, claim=claim)
+        if isinstance(current, ProcessWorkResult):
+            return current
+        if current.source != prepared_source:
+            return _requeue_changed_source(session, claim=claim)
     _mark_failed(
         session,
         claim=claim,
         error_code=error_type,
         error_message="Translation attempt failed; see worker phase and error type in logs",
     )
+    source = prepared_source
     if source is not None:
         for target in translation_target_languages(claim.display_language_code):
             if isinstance(source, ProjectSource):
@@ -1073,6 +1101,16 @@ def _fetch_project_source(
     *,
     project_content_id: int,
 ) -> ProjectSource | None:
+    # Match project edits' parent-before-content lock order and start the
+    # source query after any wait, so a replacement revision is visible.
+    parent = session.scalar(
+        select(Project.id)
+        .join(ProjectContent, ProjectContent.project_id == Project.id)
+        .where(ProjectContent.id == project_content_id)
+        .with_for_update(read=True, of=Project)
+    )
+    if parent is None:
+        return None
     row = session.execute(
         select(
             Project.id.label("project_id"),
@@ -1091,7 +1129,10 @@ def _fetch_project_source(
         .where(
             and_(
                 ProjectContent.id == project_content_id,
+                Project.id == parent,
                 Project.current_content_id == ProjectContent.id,
+                Project.deleted_at.is_(None),
+                ProjectContent.deleted_at.is_(None),
             )
         )
         .limit(1)
@@ -1217,6 +1258,9 @@ def _fetch_opinion_source(
             )
         )
         .limit(1)
+        # Serialize source promotion across target languages. FOR NO KEY
+        # UPDATE still permits foreign-key checks by concurrent producers.
+        .with_for_update(of=OpinionContent, key_share=True)
     ).one_or_none()
     if row is None:
         return None
@@ -1294,11 +1338,13 @@ def _fetch_survey_question_source(
             SurveyQuestion.id.label("question_id"),
         )
         .join(SurveyQuestion, SurveyQuestion.id == SurveyQuestionContent.survey_question_id)
+        .join(SurveyConfig, SurveyConfig.id == SurveyQuestion.survey_config_id)
         .join(Conversation, Conversation.id == SurveyQuestion.conversation_id)
         .where(
             and_(
                 SurveyQuestionContent.id == survey_question_content_id,
                 SurveyQuestion.current_content_id == SurveyQuestionContent.id,
+                SurveyConfig.deleted_at.is_(None),
             )
         )
         .limit(1)
@@ -1515,6 +1561,7 @@ def fetch_ranking_item_source(
             )
         )
         .limit(1)
+        .with_for_update(of=RankingItemContent, key_share=True)
     ).one_or_none()
     if row is None:
         return None
@@ -2212,24 +2259,33 @@ def _mark_failed(
     error_code: str,
     error_message: str,
 ) -> None:
-    _update_claimed_work(
-        session,
-        claim=claim,
-        values={
-            "status": ContentTranslationWorkStatus.failed,
-            "lease_owner": None,
-            "lease_token": None,
-            "lease_expires_at": None,
-            "failed_at": func.now(),
-            "last_error_code": error_code[:100],
-            "last_error_message": error_message,
-            "updated_at": func.now(),
-        },
-    )
+    # A reader can promote either script while generation is in progress.
+    # Both rows must then follow the interactive (explicit retry) policy.
+    values: ClaimedWorkUpdate = {
+        "status": ContentTranslationWorkStatus.failed,
+        "lease_owner": None,
+        "lease_token": None,
+        "lease_expires_at": None,
+        "failed_at": func.now(),
+        "last_error_code": error_code[:100],
+        "last_error_message": error_message,
+        "updated_at": func.now(),
+    }
+    if len(claim.work_ids) > 1:
+        priority = session.scalar(
+            select(func.min(ContentTranslationWork.priority_rank)).where(
+                ContentTranslationWork.id.in_(claim.work_ids)
+            )
+        )
+        if priority is not None:
+            values["priority_rank"] = priority
+    _update_claimed_work(session, claim=claim, values=values)
 
 
 class ClaimedWorkUpdate(TypedDict, total=False):
     status: ContentTranslationWorkStatus
+    priority_rank: int
+    attempt_count: int
     lease_owner: str | None
     lease_token: uuid.UUID | None
     lease_expires_at: datetime | ColumnElement[datetime] | None

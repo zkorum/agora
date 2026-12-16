@@ -115,13 +115,19 @@ export async function configureHttp(server: FastifyInstance) {
         const status = error.statusCode ?? 500;
         const { httpErrors } = server;
         const projected =
-            status >= 500
-                ? httpErrors.internalServerError()
-                : status === 401
-                  ? httpErrors.unauthorized()
-                  : status === 403
-                    ? httpErrors.forbidden()
-                    : undefined;
+            status === 502
+                ? httpErrors.badGateway()
+                : status === 503
+                  ? httpErrors.serviceUnavailable()
+                  : status === 504
+                    ? httpErrors.gatewayTimeout()
+                    : status >= 500
+                      ? httpErrors.internalServerError()
+                      : status === 401
+                        ? httpErrors.unauthorized()
+                        : status === 403
+                          ? httpErrors.forbidden()
+                          : undefined;
         if (projected) projected.cause = error;
         reply.send(projected ?? error);
     });

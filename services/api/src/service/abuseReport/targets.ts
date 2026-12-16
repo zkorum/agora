@@ -33,7 +33,7 @@ import {
     publishedConversation,
 } from "../participantConversationAccess.js";
 import { resolveProjectLink } from "../projectLinks.js";
-import { fetchParticipantProject } from "../projectPage.js";
+import { readParticipantProjectOverview } from "../projectPage.js";
 import {
     gatheringResponseVisibilityCondition,
     getGatheringPermissions,
@@ -191,7 +191,7 @@ export async function resolveReportTarget({
         ).at(0);
         if (!row) throw httpErrors.notFound();
         checkVersion({ actual: row.version, expected: target.sourceVersion });
-        const page = await fetchParticipantProject({
+        const page = await readParticipantProjectOverview({
             db: tx,
             request: { projectAddress: target.projectAddress },
             baseImageServiceUrl: presentation.baseImageServiceUrl,
@@ -199,6 +199,11 @@ export async function resolveReportTarget({
             currentDisplayLanguage: presentation.displayLanguage,
             readerId: userId,
         });
+        if (
+            page.projectId !== link.projectId ||
+            page.project.sourceVersion !== row.version
+        )
+            throw httpErrors.conflict("Project changed");
         return {
             key: { projectId: link.projectId },
             field: target.field,

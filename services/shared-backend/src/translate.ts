@@ -46,6 +46,7 @@ const LANGUAGE_NAME_TO_COMPARISON_CODE: ReadonlyMap<string, string> = new Map([
     ["hebrew", "he"],
     ["hindi", "hi"],
     ["japanese", "ja"],
+    ["kyrgyz", "ky"],
     ["persian", "fa"],
     ["russian", "ru"],
     ["spanish", "es"],
@@ -57,7 +58,7 @@ function canonicalizeLanguageCode({
 }: {
     languageCode: string;
 }): string | undefined {
-    const trimmedLanguageCode = languageCode.trim();
+    const trimmedLanguageCode = languageCode.trim().replaceAll("_", "-");
     if (trimmedLanguageCode.length === 0) {
         return undefined;
     }
@@ -96,15 +97,16 @@ function normalizeSourceLanguageCodeForGoogle({
         return "zh-TW";
     }
 
-    if (normalizedLanguageCode.startsWith("zh-")) {
-        const locale = new Intl.Locale(normalizedLanguageCode);
-        if (locale.script === "Hant") {
-            return "zh-TW";
-        }
-        if (locale.region === "TW" || locale.region === "HK") {
-            return "zh-TW";
-        }
-        return "zh-CN";
+    if (normalizedLanguageCode === "zh" || normalizedLanguageCode.startsWith("zh-")) {
+        // A detector can supply an invalid locale. Only interpret recognized
+        // script/region subtags, and keep an explicit script ahead of the region.
+        const [, scriptOrRegion] = normalizedLanguageCode.split("-");
+        return scriptOrRegion === "Hant" ||
+            scriptOrRegion === "TW" ||
+            scriptOrRegion === "HK" ||
+            scriptOrRegion === "MO"
+            ? "zh-TW"
+            : "zh-CN";
     }
 
     return normalizedLanguageCode;

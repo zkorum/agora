@@ -874,9 +874,11 @@ test("the first guest vote keeps its breakdown through a slow history read and r
 async function openMappingOnboarding({
   page,
   projectApi,
+  embedded = false,
 }: {
   page: Page;
   projectApi: ProjectApi;
+  embedded?: boolean;
 }) {
   projectApi.conversationType = "polis";
   projectApi.allowSignedRead = true;
@@ -886,15 +888,48 @@ async function openMappingOnboarding({
   await page.route("**/participant/mapping/votes", (route) =>
     route.fulfill({ json: [] }),
   );
-  await openInteractivePage({ page, path: `/project/${listedAddress}` });
-  await openLink({ page, href: brandedActivity });
+  if (embedded) {
+    await openInteractivePage({ page, path: "/conversation/activity/embed" });
+  } else {
+    await openInteractivePage({ page, path: `/project/${listedAddress}` });
+    await openLink({ page, href: brandedActivity });
+  }
   const add = page.getByRole("button", {
     name: en.participant_statement_add,
     exact: true,
   });
+  const historyLength = await page.evaluate(() => history.length);
   await add.click();
-  return add;
+  return { add, historyLength };
 }
+
+test("embedded onboarding leaves the host's history untouched", async ({
+  page,
+  projectApi,
+}) => {
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({
+      json: {
+        status: "onboarding_required",
+        nextStep: { kind: "account", purpose: "login" },
+      } satisfies PostApiV1ConversationParticipantOnboardingStatusResponse,
+    }),
+  );
+  const { add, historyLength } = await openMappingOnboarding({
+    page,
+    projectApi,
+    embedded: true,
+  });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("link")).toHaveAttribute(
+    "href",
+    "/conversation/activity?login=1",
+  );
+  expect(await page.evaluate(() => history.length)).toBe(historyLength);
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  await expect(page).toHaveURL("/conversation/activity/embed");
+});
 
 test("participant onboarding Back edits the recipient, then returns to the activity", async ({
   page,
@@ -913,7 +948,7 @@ test("participant onboarding Back edits the recipient, then returns to the activ
   page.on("request", (request) => {
     if (request.url().endsWith("/auth/email/authenticate")) sends++;
   });
-  const add = await openMappingOnboarding({ page, projectApi });
+  const { add } = await openMappingOnboarding({ page, projectApi });
   const dialog = page.getByRole("dialog");
   const email = dialog.getByRole("textbox", { name: en.auth_email });
   const code = dialog.getByRole("textbox", { name: en.auth_code_label });
@@ -1050,7 +1085,7 @@ test("participant onboarding revisits saved survey questions and Close skips the
       json: { saved: true, participationStatus: question("last") },
     });
   });
-  const add = await openMappingOnboarding({ page, projectApi });
+  const { add } = await openMappingOnboarding({ page, projectApi });
   const dialog = page.getByRole("dialog");
   const yes = dialog.getByRole("radio", { name: "yes" });
   const progress = dialog.getByRole("progressbar");
@@ -1085,7 +1120,7 @@ test("Mapping writing tips share the composer and return to the unsent selection
   await page.route("**/participant/onboarding/status", (route) =>
     route.fulfill({ json: { status: "ready" } }),
   );
-  const add = await openMappingOnboarding({ page, projectApi });
+  const { add } = await openMappingOnboarding({ page, projectApi });
   const editor = page.getByRole("dialog", {
     name: en.participant_statement_add,
   });
@@ -2445,6 +2480,58 @@ test("Gathering waits for a confirmed signed-out session before showing no perso
 // Keep the pager below the fold until the reader scrolls or loads manually.
 const projectTest = test.extend({ viewport: { width: 1024, height: 280 } });
 
+test("a project search recovers from a reused address with the new overview and the same input", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.singleCard = true;
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  const search = page.getByRole("searchbox", { name: "Search activities" });
+  await expect(search).toBeVisible();
+  const replacement = "1b907977-39d3-4dcc-a528-7dfb0e1e0003";
+  await page.route(`**${firstPath}`, (route) =>
+    route.fulfill({
+      json: {
+        project: {
+          sourceVersion: replacement,
+          title: "New neighbourhood",
+          attributions: [],
+          conversationCount: 1,
+        },
+        conversations: [],
+      } satisfies PostApiV1ProjectParticipantPageFetchResponse,
+    }),
+  );
+  const searches: unknown[] = [];
+  await page.route(`**${nextPath}`, (route) => {
+    searches.push(route.request().postDataJSON());
+    return searches.length === 1
+      ? route.fulfill({ status: 409, json: {} })
+      : route.fulfill({ json: { conversations: [] } });
+  });
+  await search.fill("flowers");
+  await search.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "New neighbourhood" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(en.participant_project_search_empty),
+  ).toBeVisible();
+  await expect(search).toHaveValue("flowers");
+  expect(searches).toEqual([
+    {
+      projectAddress: listedAddress,
+      expectedIdentity: "0581fb22-f0a0-4790-9722-28a77c118851",
+      search: "flowers",
+    },
+    {
+      projectAddress: listedAddress,
+      expectedIdentity: replacement,
+      search: "flowers",
+    },
+  ]);
+});
+
 test("a short project automatically continues and keeps its first card on failure", async ({
   page,
   projectApi,
@@ -2947,7 +3034,8 @@ test("only a confirmed, visited invitation links an activity to an unlisted proj
       } satisfies PostApiV1ParticipantHistoryResolveResponse,
     });
   });
-  await page.getByRole("banner").getByRole("link", { name: "History" }).click();
+  // The scrolled activity uses the compact Back label for this same link.
+  await page.getByRole("banner").locator('a[href="/history"]').click();
   await expect(main.getByRole("article")).toHaveCount(1);
   await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
     "href",

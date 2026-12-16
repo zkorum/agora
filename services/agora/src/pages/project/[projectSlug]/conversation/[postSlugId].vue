@@ -21,7 +21,6 @@
       :language-options="projectConversationData.languageOptions"
       :access-document="accessProjectDocument"
       :take-project-translation-request="takeProjectTranslationRequest"
-      @conversation-deleted="handleConversationDeleted"
     >
       <template #conversation-actions>
         <ConversationStickyActionBar
@@ -119,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useQuery } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
 import { storeToRefs } from "pinia";
 import FloatingBottomContainer from "src/components/navigation/FloatingBottomContainer.vue";
@@ -169,7 +168,6 @@ usePageLayout({
 });
 const route = useRoute();
 const router = useRouter();
-const queryClient = useQueryClient();
 const { fetchProjectConversationPage, accessProjectDocument } =
   useBackendProjectPageApi();
 const { isAuthInitialized, isGuestOrLoggedIn, userId } = storeToRefs(
@@ -438,12 +436,6 @@ function handleSameTabActionBarClick(): void {
   if (currentTab.value === "comment") {
     void refetchCommentStats();
   }
-}
-
-function handleConversationDeleted(): void {
-  void queryClient.invalidateQueries({
-    queryKey: ["projectPage", projectSlug.value],
-  });
 }
 
 function canStartConversationRefresh(): boolean {

@@ -7,6 +7,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { httpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -74,7 +75,7 @@ export function publishedManagementOptions<
       client && userId
         ? async ({ signal, client: cache, queryKey }) => {
             function checkSession() {
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (userId !== getUserId()) throw new SessionChangedError();
             }
             checkSession();

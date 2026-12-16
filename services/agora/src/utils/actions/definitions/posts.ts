@@ -13,7 +13,7 @@ import type { ContentAction, ContentActionContext } from "../core/types";
  */
 interface PostActionTranslations {
   report: string;
-  delete: string;
+  reviewDeletion: string;
   edit: string;
   share: string;
   moderationHistory: string;
@@ -35,7 +35,7 @@ export function getPostActions({
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
-  deletePostCallback,
+  reviewDeletionCallback,
   editConversationCallback,
   exportConversationCallback,
   openInAgoraCallback,
@@ -52,7 +52,7 @@ export function getPostActions({
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
-  deletePostCallback: () => void | Promise<void>;
+  reviewDeletionCallback: () => void;
   editConversationCallback: () => void | Promise<void>;
   exportConversationCallback: () => void | Promise<void>;
   openInAgoraCallback: (() => void | Promise<void>) | null;
@@ -170,11 +170,12 @@ export function getPostActions({
       isVisible: () => true,
     },
     {
-      id: "delete",
-      label: translations.delete,
+      id: "reviewConversationDeletion",
+      label: translations.reviewDeletion,
       icon: "mdi-delete",
+      trailingIcon: "mdi-open-in-new",
       variant: "destructive",
-      handler: deletePostCallback,
+      handler: reviewDeletionCallback,
       isVisible: (context: ContentActionContext) =>
         conversationCapabilities.canDelete && !context.isEmbeddedMode,
     }
@@ -193,7 +194,7 @@ export function getAvailablePostActions({
   moderatePostCallback,
   moderationHistoryCallback,
   copyEmbedLinkCallback,
-  deletePostCallback,
+  reviewDeletionCallback,
   editConversationCallback,
   exportConversationCallback,
   openInAgoraCallback,
@@ -211,7 +212,7 @@ export function getAvailablePostActions({
   moderatePostCallback: () => void | Promise<void>;
   moderationHistoryCallback: () => void | Promise<void>;
   copyEmbedLinkCallback: () => void | Promise<void>;
-  deletePostCallback: () => void | Promise<void>;
+  reviewDeletionCallback: () => void;
   editConversationCallback: () => void | Promise<void>;
   exportConversationCallback: () => void | Promise<void>;
   openInAgoraCallback: (() => void | Promise<void>) | null;
@@ -229,7 +230,7 @@ export function getAvailablePostActions({
     moderatePostCallback,
     moderationHistoryCallback,
     copyEmbedLinkCallback,
-    deletePostCallback,
+    reviewDeletionCallback,
     editConversationCallback,
     exportConversationCallback,
     openInAgoraCallback,

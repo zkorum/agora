@@ -21,6 +21,7 @@ export async function readManagedImageMultipart({
     })) {
         if (
             ![scopeField, "assetSlugId", "file"].includes(part.fieldname) ||
+            (part.type === "field" && part.valueTruncated) ||
             Object.hasOwn(body, part.fieldname) ||
             (part.fieldname === "file") !== (part.type === "file")
         ) {

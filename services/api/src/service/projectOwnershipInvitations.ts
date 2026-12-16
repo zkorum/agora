@@ -946,6 +946,10 @@ export async function reviewManagedProjectOwnership({
                     status: "accepted" as const,
                     invitationSlugId: row.offerSlugId,
                     projectSlugId: row.projectSlugId,
+                    targetSlugId:
+                        "targetOrganization" in row
+                            ? row.targetOrganization.slugId
+                            : (row.acceptedTarget ?? undefined),
                 };
             if (row?.status === "pending") {
                 const [presented] = await presentInvitations({

@@ -6,17 +6,12 @@ from sqlalchemy import and_, or_, select
 
 from content_translation_worker.generated_models import (
     Conversation,
-    ConversationContent,
-    ConversationTranslationTargetLanguage,
-    DisplayLanguageCode,
     GatheringAnswer,
     GatheringConfig,
     GatheringField,
     GatheringResponse,
     GatheringResponseContent,
     Project,
-    ProjectContent,
-    ProjectTranslationTargetLanguage,
     User,
 )
 from content_translation_worker.models import (
@@ -24,6 +19,7 @@ from content_translation_worker.models import (
     GatheringFieldSource,
     GatheringResponseSource,
 )
+from content_translation_worker.target_policy import enabled_conversation_conditions
 
 if TYPE_CHECKING:
     import uuid
@@ -33,21 +29,8 @@ if TYPE_CHECKING:
 
 def _enabled_parent_conditions():
     return and_(
-        Conversation.current_content_id.is_not(None),
-        Conversation.deleted_at.is_(None),
-        Conversation.is_importing.is_(False),
+        enabled_conversation_conditions(),
         Conversation.conversation_type == "gathering",
-        Project.deleted_at.is_(None),
-        or_(
-            and_(
-                Conversation.language_settings_source == "project_inherited",
-                Project.dynamic_translation_enabled.is_(True),
-            ),
-            and_(
-                Conversation.language_settings_source != "project_inherited",
-                Conversation.dynamic_translation_enabled.is_(True),
-            ),
-        ),
     )
 
 
@@ -88,7 +71,11 @@ def fetch_gathering_response_source(
     session: Session, *, content_id: int
 ) -> GatheringResponseSource | None:
     observed = session.execute(
-        select(GatheringResponse.author_id, GatheringResponse.conversation_id)
+        select(
+            GatheringResponse.author_id,
+            GatheringResponse.conversation_id,
+            GatheringResponse.is_seed,
+        )
         .join(
             GatheringResponseContent, GatheringResponseContent.response_id == GatheringResponse.id
         )
@@ -97,7 +84,7 @@ def fetch_gathering_response_source(
     if observed is None:
         return None
     # Match the API/account lifecycle's author-before-conversation lock ordering.
-    if observed.author_id is not None:
+    if not observed.is_seed and observed.author_id is not None:
         account = session.scalar(
             select(User.id)
             .where(
@@ -123,6 +110,7 @@ def fetch_gathering_response_source(
             GatheringResponse.conversation_id == observed.conversation_id,
             # A merge must not let an unlocked replacement author pass this check.
             GatheringResponse.author_id.is_not_distinct_from(observed.author_id),
+            GatheringResponse.is_seed == observed.is_seed,
             GatheringResponse.current_content_id.is_not(None),
             GatheringResponse.deleted_at.is_(None),
             GatheringResponse.account_hidden_at.is_(None),
@@ -167,59 +155,3 @@ def fetch_gathering_response_source(
         public_id=content.public_id,
         answers=tuple(answers),
     )
-
-
-def _display_language(code: str | None) -> DisplayLanguageCode | None:
-    if code is None:
-        return None
-    try:
-        return DisplayLanguageCode(code)
-    except ValueError:
-        return None
-
-
-def gathering_translation_targets(
-    session: Session, *, conversation_slug_id: str
-) -> frozenset[DisplayLanguageCode]:
-    """Mirror the API's current default-plus-two-manual target policy."""
-    parent = session.execute(
-        select(
-            Conversation.id,
-            Conversation.project_id,
-            Conversation.language_settings_source,
-            ConversationContent.source_language_code.label("conversation_language"),
-            ProjectContent.source_language_code.label("project_language"),
-        )
-        .join(Project, Project.id == Conversation.project_id)
-        .join(ConversationContent, ConversationContent.id == Conversation.current_content_id)
-        .outerjoin(ProjectContent, ProjectContent.id == Project.current_content_id)
-        .where(Conversation.slug_id == conversation_slug_id, _enabled_parent_conditions())
-    ).one_or_none()
-    if parent is None:
-        return frozenset()
-    if parent.language_settings_source == "project_inherited":
-        detected = _display_language(parent.project_language) or DisplayLanguageCode.en
-        manual = list(
-            session.scalars(
-                select(ProjectTranslationTargetLanguage.language_code)
-                .where(
-                    ProjectTranslationTargetLanguage.project_id == parent.project_id,
-                    ProjectTranslationTargetLanguage.deleted_at.is_(None),
-                )
-                .order_by(ProjectTranslationTargetLanguage.id)
-                .limit(2)
-            )
-        )
-    else:
-        detected = _display_language(parent.conversation_language)
-        materialized = session.scalars(
-            select(ConversationTranslationTargetLanguage.language_code)
-            .where(
-                ConversationTranslationTargetLanguage.conversation_id == parent.id,
-                ConversationTranslationTargetLanguage.deleted_at.is_(None),
-            )
-            .order_by(ConversationTranslationTargetLanguage.id)
-            .limit(3)
-        )
-        manual = [language for language in materialized if language != detected][:2]
-    return frozenset(([detected] if detected is not None else []) + manual)

@@ -32,6 +32,7 @@
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import EditorDialog from "./editor-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
@@ -96,7 +97,7 @@
   );
 
   function verifyScope(signal: AbortSignal) {
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     if (!isCurrent()) throw new SessionChangedError();
   }
   function isCurrent() {

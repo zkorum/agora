@@ -548,18 +548,6 @@ function preserveDraftForOnboarding(): void {
   saveOpinionDraft(props.postSlugId, opinionBody.value);
 }
 
-function discardDraft(): void {
-  opinionBody.value = "";
-  characterCount.value = 0;
-  innerFocus.value = false;
-  deleteOpinionDraft(props.postSlugId);
-  unlockRoute();
-}
-
-defineExpose({
-  discardDraft,
-});
-
 function onBeforeRouteLeaveCallback(to: RouteGuardDestination): boolean {
   if (editingOpinion.value !== undefined) {
     if (isSameConversationTabRoute(to)) return true;

@@ -3,7 +3,6 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import { parseJSONObject } from "parse-json-object";
-import { requireProjectDocumentUploadAccess } from "@/service/administrator/access.js";
 import {
     deleteProjectDocument,
     listProjectDocuments,
@@ -15,7 +14,6 @@ import {
     PROJECT_DOCUMENT_UPLOAD_FIELD_NAMES,
 } from "@/shared/projectDocument.js";
 import { Dto, type ProjectDocumentUploadMetadata } from "@/shared/types/dto.js";
-import type { createManagementAccess } from "./managementAccess.js";
 import type { RequestAuthentication } from "./request.js";
 
 function parseMetadata(value: string) {
@@ -48,6 +46,7 @@ async function readDocumentUpload(request: FastifyRequest) {
         if (part.type === "field") {
             if (
                 part.fieldname !== METADATA ||
+                part.valueTruncated ||
                 metadata !== undefined ||
                 typeof part.value !== "string"
             ) {
@@ -66,12 +65,16 @@ async function readDocumentUpload(request: FastifyRequest) {
             (participant && participantFile !== undefined) ||
             (owner && ownerFile !== undefined)
         ) {
+            part.file.resume();
             throw httpErrors.badRequest(
                 "Unexpected project document file field",
             );
         }
         const buffer = await part.toBuffer();
-        if (buffer.length > MAX_PROJECT_DOCUMENT_FILE_SIZE) {
+        if (
+            part.file.truncated ||
+            buffer.length > MAX_PROJECT_DOCUMENT_FILE_SIZE
+        ) {
             throw httpErrors.payloadTooLarge(
                 "Project document exceeds the maximum file size",
             );
@@ -95,14 +98,11 @@ async function readDocumentUpload(request: FastifyRequest) {
 interface ProjectDocumentOptions {
     db: PostgresJsDatabase;
     auth: Pick<RequestAuthentication, "requireAuthenticatedUserId">;
-    requireProjectAccess: ReturnType<
-        typeof createManagementAccess
-    >["requireProjectAccess"];
 }
 
 export const projectDocumentRoutes: FastifyPluginCallbackZod<
     ProjectDocumentOptions
-> = (api, { db, auth, requireProjectAccess }, done) => {
+> = (api, { db, auth }, done) => {
     api.post(
         "/list",
         {
@@ -113,12 +113,11 @@ export const projectDocumentRoutes: FastifyPluginCallbackZod<
         },
         async (request) => {
             const { projectSlug } = request.body;
-            await requireProjectAccess({
-                request,
+            return await listProjectDocuments({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
                 projectSlug,
-                capability: "project_update",
             });
-            return await listProjectDocuments({ db, projectSlug });
         },
     );
 
@@ -134,11 +133,6 @@ export const projectDocumentRoutes: FastifyPluginCallbackZod<
         async (request) => {
             const userId = await auth.requireAuthenticatedUserId(request);
             const upload = await readDocumentUpload(request);
-            await requireProjectDocumentUploadAccess({
-                db,
-                userId,
-                projectSlug: upload.metadata.projectSlug,
-            });
             return await uploadProjectDocument({
                 db,
                 createdByUserId: userId,
@@ -152,12 +146,12 @@ export const projectDocumentRoutes: FastifyPluginCallbackZod<
         { schema: { body: Dto.deleteProjectDocumentRequest } },
         async (request) => {
             const { projectSlug, documentId } = request.body;
-            await requireProjectAccess({
-                request,
+            await deleteProjectDocument({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
                 projectSlug,
-                capability: "project_update",
+                documentId,
             });
-            await deleteProjectDocument({ db, projectSlug, documentId });
         },
     );
     done();

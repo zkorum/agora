@@ -93,17 +93,13 @@ export function createBedrockProvider({
                   )
                 : undefined;
         for (let turn = 1; ; turn++) {
+            const command = new ConverseCommand(input);
             const settle = await reserve(input);
             const output = await meteredConverse({
+                client,
+                command,
                 settle,
-                signal,
-                send: () =>
-                    client.send(new ConverseCommand(input), {
-                        abortSignal: AbortSignal.any([
-                            signal,
-                            AbortSignal.timeout(45_000),
-                        ]),
-                    }),
+                signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
             });
             onUsage?.({
                 model: input.modelId,

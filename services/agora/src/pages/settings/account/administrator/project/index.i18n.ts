@@ -84,10 +84,7 @@ export interface AdministratorProjectTranslations {
   slugWarningTitle: string;
   slugWarningDescription: string;
   confirmSlugChangeButton: string;
-  deleteProjectButton: string;
-  deleteProjectTitle: string;
-  deleteProjectDescription: string;
-  confirmDeleteProjectButton: string;
+  openProjects: string;
   cancelButton: string;
   dangerZoneTitle: string;
   changeSlugDangerTitle: string;
@@ -194,11 +191,7 @@ const en: AdministratorProjectTranslations = {
   slugWarningDescription:
     "Another project can claim your old address. Public links on both sites may stop working or open that project. Your invitation link stays the same.",
   confirmSlugChangeButton: "Change slug",
-  deleteProjectButton: "Delete project",
-  deleteProjectTitle: "Delete project?",
-  deleteProjectDescription:
-    "This will delete the project and make its conversations, documents, and historical reports inaccessible. This action cannot be undone.",
-  confirmDeleteProjectButton: "Confirm delete",
+  openProjects: "Open projects",
   cancelButton: "Cancel",
   dangerZoneTitle: "Danger zone",
   changeSlugDangerTitle: "Change project slug",
@@ -206,7 +199,7 @@ const en: AdministratorProjectTranslations = {
     "Changing this slug can break public links that were already visited or shared.",
   deleteDangerTitle: "Delete this project",
   deleteDangerDescription:
-    "Delete the project and its conversations, documents, and historical reports.",
+    "Select this project and open Settings to review what will be deleted before you confirm.",
 };
 
 const ar: AdministratorProjectTranslations = {
@@ -307,18 +300,15 @@ const ar: AdministratorProjectTranslations = {
   slugWarningDescription:
     "يمكن لمشروع آخر استخدام العنوان السابق. قد تتوقف الروابط العامة على كلا الموقعين عن العمل أو تفتح ذلك المشروع. يبقى رابط الدعوة كما هو.",
   confirmSlugChangeButton: "تغيير المعرّف النصي",
-  deleteProjectButton: "حذف المشروع",
-  deleteProjectTitle: "هل تريد حذف المشروع؟",
-  deleteProjectDescription:
-    "سيؤدي هذا إلى حذف المشروع ومنع الوصول إلى محادثاته ومستنداته وتقاريره السابقة. لا يمكن التراجع عن هذا الإجراء.",
-  confirmDeleteProjectButton: "تأكيد الحذف",
+  openProjects: "فتح المشاريع",
   cancelButton: "إلغاء",
   dangerZoneTitle: "منطقة الخطر",
   changeSlugDangerTitle: "تغيير المعرّف النصي للمشروع",
   changeSlugDangerDescription:
     "قد يؤدي تغيير هذا المعرّف النصي إلى تعطيل الروابط العامة التي تمت زيارتها أو مشاركتها بالفعل.",
   deleteDangerTitle: "حذف هذا المشروع",
-  deleteDangerDescription: "احذف المشروع ومحادثاته ومستنداته وتقاريره السابقة.",
+  deleteDangerDescription:
+    "اختر هذا المشروع وافتح الإعدادات لمراجعة ما سيُحذف قبل التأكيد.",
 };
 
 const es: AdministratorProjectTranslations = {
@@ -423,11 +413,7 @@ const es: AdministratorProjectTranslations = {
   slugWarningDescription:
     "Otro proyecto podrá usar la dirección anterior. Los enlaces públicos de ambos sitios podrían dejar de funcionar o abrir ese otro proyecto. El enlace de invitación no cambia.",
   confirmSlugChangeButton: "Cambiar slug",
-  deleteProjectButton: "Eliminar proyecto",
-  deleteProjectTitle: "¿Eliminar proyecto?",
-  deleteProjectDescription:
-    "Esto eliminará el proyecto e impedirá acceder a sus conversaciones, documentos e informes históricos. Esta acción no se puede deshacer.",
-  confirmDeleteProjectButton: "Confirmar eliminación",
+  openProjects: "Abrir proyectos",
   cancelButton: "Cancelar",
   dangerZoneTitle: "Zona de peligro",
   changeSlugDangerTitle: "Cambiar el slug del proyecto",
@@ -435,7 +421,7 @@ const es: AdministratorProjectTranslations = {
     "Cambiar este slug puede romper enlaces públicos que ya se hayan visitado o compartido.",
   deleteDangerTitle: "Eliminar este proyecto",
   deleteDangerDescription:
-    "Elimine el proyecto y sus conversaciones, documentos e informes históricos.",
+    "Selecciona este proyecto y abre la configuración para revisar qué se eliminará antes de confirmar.",
 };
 
 const fa: AdministratorProjectTranslations = {
@@ -538,11 +524,7 @@ const fa: AdministratorProjectTranslations = {
   slugWarningDescription:
     "پروژهٔ دیگری می‌تواند نشانی قبلی را بگیرد. ممکن است پیوندهای عمومی در هر دو سایت از کار بیفتند یا آن پروژه را باز کنند. پیوند دعوت تغییر نمی‌کند.",
   confirmSlugChangeButton: "تغییر نامک",
-  deleteProjectButton: "حذف پروژه",
-  deleteProjectTitle: "پروژه حذف شود؟",
-  deleteProjectDescription:
-    "این کار پروژه را حذف می‌کند و گفتگوها، اسناد و گزارش‌های پیشین آن را از دسترس خارج می‌کند. این کار قابل بازگشت نیست.",
-  confirmDeleteProjectButton: "تأیید حذف",
+  openProjects: "مشاهدهٔ پروژه‌ها",
   cancelButton: "لغو",
   dangerZoneTitle: "محدوده خطر",
   changeSlugDangerTitle: "تغییر نامک پروژه",
@@ -550,7 +532,7 @@ const fa: AdministratorProjectTranslations = {
     "تغییر این نامک ممکن است پیوندهای عمومی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد.",
   deleteDangerTitle: "حذف این پروژه",
   deleteDangerDescription:
-    "پروژه و گفتگوها، اسناد و گزارش‌های پیشین آن را حذف کنید.",
+    "این پروژه را انتخاب کنید و در تنظیمات، پیش از تأیید بررسی کنید چه چیزهایی حذف می‌شوند.",
 };
 
 const fr: AdministratorProjectTranslations = {
@@ -656,11 +638,7 @@ const fr: AdministratorProjectTranslations = {
   slugWarningDescription:
     "Un autre projet pourra reprendre votre ancienne adresse. Sur les deux sites, les liens publics risquent de ne plus fonctionner ou de mener à cet autre projet. Le lien d’invitation reste le même.",
   confirmSlugChangeButton: "Modifier le slug",
-  deleteProjectButton: "Supprimer le projet",
-  deleteProjectTitle: "Supprimer le projet ?",
-  deleteProjectDescription:
-    "Cette action supprimera le projet et rendra ses conversations, documents et rapports historiques inaccessibles. Elle est irréversible.",
-  confirmDeleteProjectButton: "Confirmer la suppression",
+  openProjects: "Voir les projets",
   cancelButton: "Annuler",
   dangerZoneTitle: "Zone de danger",
   changeSlugDangerTitle: "Modifier le slug du projet",
@@ -668,7 +646,7 @@ const fr: AdministratorProjectTranslations = {
     "La modification de ce slug peut rompre les liens publics déjà consultés ou partagés.",
   deleteDangerTitle: "Supprimer ce projet",
   deleteDangerDescription:
-    "Supprimez le projet ainsi que ses conversations, documents et rapports historiques.",
+    "Sélectionnez ce projet et ouvrez les paramètres pour vérifier ce qui sera supprimé avant de confirmer.",
 };
 
 const he: AdministratorProjectTranslations = {
@@ -768,11 +746,7 @@ const he: AdministratorProjectTranslations = {
   slugWarningDescription:
     "פרויקט אחר יוכל להשתמש בכתובת הקודמת. קישורים ציבוריים בשני האתרים עלולים להפסיק לפעול או להוביל לפרויקט האחר. קישור ההזמנה לא ישתנה.",
   confirmSlugChangeButton: "שינוי המזהה",
-  deleteProjectButton: "מחיקת הפרויקט",
-  deleteProjectTitle: "למחוק את הפרויקט?",
-  deleteProjectDescription:
-    "פעולה זו תמחק את הפרויקט ותחסום את הגישה לשיחות, למסמכים ולדוחות ההיסטוריים שלו. לא ניתן לבטל פעולה זו.",
-  confirmDeleteProjectButton: "אישור המחיקה",
+  openProjects: "פתיחת רשימת הפרויקטים",
   cancelButton: "ביטול",
   dangerZoneTitle: "אזור מסוכן",
   changeSlugDangerTitle: "שינוי מזהה הפרויקט",
@@ -780,7 +754,7 @@ const he: AdministratorProjectTranslations = {
     "שינוי המזהה הזה עלול לשבור קישורים ציבוריים שכבר נפתחו או שותפו.",
   deleteDangerTitle: "מחיקת הפרויקט הזה",
   deleteDangerDescription:
-    "מחקו את הפרויקט ואת השיחות, המסמכים והדוחות ההיסטוריים שלו.",
+    "בחרו בפרויקט הזה ופתחו את ההגדרות כדי לבדוק מה יימחק לפני האישור.",
 };
 
 const ja: AdministratorProjectTranslations = {
@@ -881,11 +855,7 @@ const ja: AdministratorProjectTranslations = {
   slugWarningDescription:
     "以前のアドレスは別のプロジェクトが取得できます。両サイトの公開リンクが使えなくなったり、別のプロジェクトが開いたりする場合があります。招待リンクは変わりません。",
   confirmSlugChangeButton: "スラッグを変更",
-  deleteProjectButton: "プロジェクトを削除",
-  deleteProjectTitle: "プロジェクトを削除しますか？",
-  deleteProjectDescription:
-    "プロジェクトが削除され、その会話、ドキュメント、過去のレポートにアクセスできなくなります。この操作は取り消せません。",
-  confirmDeleteProjectButton: "削除を確定",
+  openProjects: "プロジェクト一覧を開く",
   cancelButton: "キャンセル",
   dangerZoneTitle: "危険な操作",
   changeSlugDangerTitle: "プロジェクトのスラッグを変更",
@@ -893,7 +863,7 @@ const ja: AdministratorProjectTranslations = {
     "このスラッグを変更すると、すでにアクセスまたは共有された公開リンクが機能しなくなる可能性があります。",
   deleteDangerTitle: "このプロジェクトを削除",
   deleteDangerDescription:
-    "プロジェクトとその会話、ドキュメント、過去のレポートを削除します。",
+    "このプロジェクトを選択し、設定で削除される内容を確認してから削除を確定してください。",
 };
 
 const zhHans: AdministratorProjectTranslations = {
@@ -990,18 +960,14 @@ const zhHans: AdministratorProjectTranslations = {
   slugWarningDescription:
     "其他项目可以使用原地址。两个网站上的公开链接可能会失效或打开其他项目。邀请链接保持不变。",
   confirmSlugChangeButton: "更改标识符",
-  deleteProjectButton: "删除项目",
-  deleteProjectTitle: "删除项目？",
-  deleteProjectDescription:
-    "这将删除项目，并使其对话、文档和历史报告无法访问。此操作无法撤销。",
-  confirmDeleteProjectButton: "确认删除",
+  openProjects: "打开项目列表",
   cancelButton: "取消",
   dangerZoneTitle: "危险区域",
   changeSlugDangerTitle: "更改项目标识符",
   changeSlugDangerDescription:
     "更改此标识符可能会导致已访问或已分享的公开链接失效。",
   deleteDangerTitle: "删除此项目",
-  deleteDangerDescription: "删除项目及其对话、文档和历史报告。",
+  deleteDangerDescription: "选择此项目并打开设置，在确认前查看将被删除的内容。",
 };
 
 const zhHant: AdministratorProjectTranslations = {
@@ -1098,18 +1064,14 @@ const zhHant: AdministratorProjectTranslations = {
   slugWarningDescription:
     "其他專案可以使用原本的地址。兩個網站上的公開連結可能會失效或開啟其他專案。邀請連結維持不變。",
   confirmSlugChangeButton: "變更識別字串",
-  deleteProjectButton: "刪除專案",
-  deleteProjectTitle: "刪除專案？",
-  deleteProjectDescription:
-    "這將刪除專案，並使其對話、文件和歷史報告無法存取。此操作無法復原。",
-  confirmDeleteProjectButton: "確認刪除",
+  openProjects: "開啟專案清單",
   cancelButton: "取消",
   dangerZoneTitle: "危險區域",
   changeSlugDangerTitle: "變更專案識別字串",
   changeSlugDangerDescription:
     "變更此識別字串可能會使已造訪或分享的公開連結失效。",
   deleteDangerTitle: "刪除此專案",
-  deleteDangerDescription: "刪除專案及其對話、文件和歷史報告。",
+  deleteDangerDescription: "選取這個專案並開啟設定，在確認前查看將刪除的內容。",
 };
 
 const ky: AdministratorProjectTranslations = {
@@ -1212,11 +1174,7 @@ const ky: AdministratorProjectTranslations = {
   slugWarningDescription:
     "Эски даректи башка долбоор ала алат. Эки сайттагы ачык шилтемелер иштебей калышы же ошол долбоорду ачышы мүмкүн. Чакыруу шилтемеси өзгөрбөйт.",
   confirmSlugChangeButton: "Слагды өзгөртүү",
-  deleteProjectButton: "Долбоорду өчүрүү",
-  deleteProjectTitle: "Долбоор өчүрүлсүнбү?",
-  deleteProjectDescription:
-    "Долбоор өчүрүлүп, анын талкуулары, документтери жана мурунку отчёттору жеткиликсиз болот. Бул аракетти артка кайтаруу мүмкүн эмес.",
-  confirmDeleteProjectButton: "Өчүрүүнү ырастоо",
+  openProjects: "Долбоорлорду ачуу",
   cancelButton: "Жокко чыгаруу",
   dangerZoneTitle: "Кооптуу аймак",
   changeSlugDangerTitle: "Долбоордун слагын өзгөртүү",
@@ -1224,7 +1182,7 @@ const ky: AdministratorProjectTranslations = {
     "Бул слагды өзгөртүү буга чейин ачылган же бөлүшүлгөн жалпыга ачык шилтемелерди иштен чыгарышы мүмкүн.",
   deleteDangerTitle: "Бул долбоорду өчүрүү",
   deleteDangerDescription:
-    "Долбоорду, анын талкууларын, документтерин жана мурунку отчётторун өчүрүңүз.",
+    "Бул долбоорду тандап, жөндөөлөрдү ачыңыз. Ырастоодон мурун эмнелер өчүрүлөрүн текшериңиз.",
 };
 
 const ru: AdministratorProjectTranslations = {
@@ -1330,11 +1288,7 @@ const ru: AdministratorProjectTranslations = {
   slugWarningDescription:
     "Другой проект сможет занять прежний адрес. Публичные ссылки на обоих сайтах могут перестать работать или вести на другой проект. Ссылка для приглашения не изменится.",
   confirmSlugChangeButton: "Изменить слаг",
-  deleteProjectButton: "Удалить проект",
-  deleteProjectTitle: "Удалить проект?",
-  deleteProjectDescription:
-    "Проект будет удалён, а его обсуждения, документы и исторические отчёты станут недоступны. Это действие нельзя отменить.",
-  confirmDeleteProjectButton: "Подтвердить удаление",
+  openProjects: "Открыть проекты",
   cancelButton: "Отмена",
   dangerZoneTitle: "Опасная зона",
   changeSlugDangerTitle: "Изменить слаг проекта",
@@ -1342,7 +1296,7 @@ const ru: AdministratorProjectTranslations = {
     "Изменение этого слага может нарушить работу публичных ссылок, которые уже открывали или которыми делились.",
   deleteDangerTitle: "Удалить этот проект",
   deleteDangerDescription:
-    "Удалите проект, его обсуждения, документы и исторические отчёты.",
+    "Выберите этот проект и откройте настройки. Перед подтверждением проверьте, что будет удалено.",
 };
 
 export const administratorProjectTranslations: Record<
@@ -1452,11 +1406,7 @@ export const administratorProjectTranslations: Record<
     slugWarningDescription:
       "Ein anderes Projekt kann die bisherige Adresse übernehmen. Öffentliche Links auf beiden Websites funktionieren dann möglicherweise nicht mehr oder führen zu diesem anderen Projekt. Der Einladungslink bleibt gleich.",
     confirmSlugChangeButton: "Slug ändern",
-    deleteProjectButton: "Projekt löschen",
-    deleteProjectTitle: "Projekt löschen?",
-    deleteProjectDescription:
-      "Dadurch wird das Projekt gelöscht. Seine Diskussionen, Dokumente und historischen Berichte sind dann nicht mehr zugänglich. Dieser Schritt lässt sich nicht rückgängig machen.",
-    confirmDeleteProjectButton: "Löschen bestätigen",
+    openProjects: "Projekte öffnen",
     cancelButton: "Abbrechen",
     dangerZoneTitle: "Gefahrenzone",
     changeSlugDangerTitle: "Projekt-Slug ändern",
@@ -1464,7 +1414,7 @@ export const administratorProjectTranslations: Record<
       "Die Änderung dieses Slugs kann öffentliche Links, die bereits besucht oder geteilt wurden, ungültig machen.",
     deleteDangerTitle: "Dieses Projekt löschen",
     deleteDangerDescription:
-      "Projekt samt Diskussionen, Dokumenten und historischen Berichten löschen.",
+      "Wählen Sie dieses Projekt aus und prüfen Sie in den Einstellungen, was gelöscht wird, bevor Sie bestätigen.",
   },
   hi: {
     administrator: "प्रशासक",
@@ -1566,11 +1516,7 @@ export const administratorProjectTranslations: Record<
     slugWarningDescription:
       "कोई दूसरा प्रोजेक्ट आपका पुराना पता ले सकता है। दोनों साइटों पर सार्वजनिक लिंक काम करना बंद कर सकते हैं या उस प्रोजेक्ट को खोल सकते हैं। आमंत्रण लिंक नहीं बदलेगा।",
     confirmSlugChangeButton: "स्लग बदलें",
-    deleteProjectButton: "परियोजना हटाएं",
-    deleteProjectTitle: "परियोजना हटाएं?",
-    deleteProjectDescription:
-      "इससे परियोजना हट जाएगी और उसकी चर्चाएँ, दस्तावेज़ और पुराने रिपोर्ट उपलब्ध नहीं रहेंगे। यह कार्रवाई वापस नहीं ली जा सकती।",
-    confirmDeleteProjectButton: "हटाने की पुष्टि करें",
+    openProjects: "परियोजनाएँ खोलें",
     cancelButton: "रद्द करें",
     dangerZoneTitle: "खतरा क्षेत्र",
     changeSlugDangerTitle: "परियोजना स्लग बदलें",
@@ -1578,7 +1524,7 @@ export const administratorProjectTranslations: Record<
       "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए सार्वजनिक लिंक टूट सकते हैं।",
     deleteDangerTitle: "इस परियोजना को हटाएं",
     deleteDangerDescription:
-      "परियोजना और उसकी चर्चाएँ, दस्तावेज़ व पुरानी रिपोर्ट हटाएँ।",
+      "यह परियोजना चुनें और सेटिंग खोलें। पुष्टि करने से पहले जाँचें कि क्या हटाया जाएगा।",
   },
   ar,
   es,

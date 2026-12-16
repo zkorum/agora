@@ -63,6 +63,14 @@
   });
   const busy = $derived(stage === "saving" || stage === "checking");
 
+  function onCloseAutoFocus(event: Event) {
+    const opener = selection?.opener;
+    if (opener?.isConnected) {
+      event.preventDefault();
+      opener.focus({ preventScroll: true });
+    }
+  }
+
   function show({
     item,
     opener,
@@ -161,7 +169,13 @@
       });
     } catch (error) {
       if (!active()) return;
-      session.reportSessionError(error);
+      feed.reportError(error);
+      if (feed.denied) {
+        open = false;
+        selected = undefined;
+        reason = "";
+        return;
+      }
       stage = checking ? "unknown" : "failed";
       if (!checking) void query.refetch();
     }
@@ -224,7 +238,6 @@
 </section>
 
 {#if selection}
-  {@const opener = selection.opener}
   <EditorDialog
     bind:open
     dirty={false}
@@ -239,14 +252,7 @@
       ? m.moderation_comparison_undo_confirm_description()
       : m.moderation_comparison_moderate_effect()}
     closeLabel={m.workspace_dialog_close()}
-    contentProps={{
-      onCloseAutoFocus(event: Event) {
-        if (opener.isConnected) {
-          event.preventDefault();
-          opener.focus({ preventScroll: true });
-        }
-      },
-    }}
+    contentProps={{ onCloseAutoFocus }}
     {footer}
   >
     <div class="grid gap-3">

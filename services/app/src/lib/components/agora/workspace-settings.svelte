@@ -136,10 +136,8 @@
       : undefined,
   );
   const sessionsPage = $derived(activeAction === "sessions");
-  const enteringCode = $derived(
-    (activeAction === "add-email" || activeAction === "add-phone") &&
-      !!page.state.accountPhoneCode,
-  );
+  let detailsPanel = $state<{ enteringCode(): boolean }>();
+  const enteringCode = $derived(detailsPanel?.enteringCode());
   const hasBack = $derived(!!activeAction || (!desktop.current && detail));
   const actionTitle = $derived(
     enteringCode
@@ -184,10 +182,11 @@
       accountScroll =
         (desktop.current ? panel : scrollBody(panel))?.scrollTop ?? 0;
   });
-  let detailsPanel = $state<{ backFromCode(): boolean }>();
   function back() {
     if (activeAction && onbackToAccount) {
-      if (!detailsPanel?.backFromCode()) onbackToAccount();
+      if (enteringCode) history.back();
+      // A retired code entry still counts toward the return distance.
+      else onbackToAccount(!!page.state.accountPhoneCode);
     } else if (accountLocation && openedFor === ownerToken) {
       oncloseAccountLocation?.();
     } else void backToIndex();

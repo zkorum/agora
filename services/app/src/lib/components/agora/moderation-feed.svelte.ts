@@ -23,6 +23,7 @@ import { safeReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
 import { SessionChangedError } from "#lib/api/session-changed-error.js";
 import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
 
+import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
 import { getProjectManagementSession } from "./project-management-session.js";
 
 type Request = PostApiV1ConversationManagementModerationFeedData["body"];
@@ -139,7 +140,7 @@ export function createModerationFeed(getSlug: () => string | undefined) {
             throwOnError: true,
             body: { conversationSlugId, ...applied, cursor: pageParam },
           });
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           if (userId !== session.userId) throw new SessionChangedError();
           return data;
         } catch (error) {
@@ -199,7 +200,7 @@ export function createModerationFeed(getSlug: () => string | undefined) {
                     sinceRevision,
                   },
                 });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (userId !== session.userId) throw new SessionChangedError();
               if (data.changed || data.count > 0) {
                 // Mark badges stale for Back without fetching project pages

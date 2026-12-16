@@ -32,7 +32,7 @@ import {
 
 // Current personal contributions, independent of public moderation and
 // analysis eligibility. Never use aggregate participation counts as evidence.
-export async function knownActivityIds({
+export async function readKnownActivities({
     db,
     userId,
     ids,
@@ -43,7 +43,7 @@ export async function knownActivityIds({
     ids: number[];
     projectIds?: number[];
 }) {
-    if (!ids.length && !projectIds.length) return new Set<number>();
+    if (!ids.length && !projectIds.length) return [];
     const pending = [
         opinionSubmissionTable,
         gatheringResponseSubmissionTable,
@@ -62,8 +62,8 @@ export async function knownActivityIds({
                 ),
         ),
     );
-    const rows = await db
-        .select({ id: activity.id })
+    return await db
+        .select({ id: activity.id, projectId: activity.projectId })
         .from(activity)
         .innerJoin(
             viewer,
@@ -221,5 +221,11 @@ export async function knownActivityIds({
                 ),
             ),
         );
+}
+
+export async function knownActivityIds(
+    params: Parameters<typeof readKnownActivities>[0],
+) {
+    const rows = await readKnownActivities(params);
     return new Set(rows.map((row) => row.id));
 }

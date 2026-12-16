@@ -1146,53 +1146,79 @@ async function insertSurveyQuestion({
         .set({ currentContentId: insertedContent[0].id })
         .where(eq(surveyQuestionTable.id, surveyQuestionId));
 
-    const options = question.options;
+    const options = question.options.map((option) => ({
+        ...option,
+        slugId: option.optionSlugId ?? generateRandomSlugId(),
+    }));
     const optionSources: SurveyQuestionContentSource["options"] = [];
-    for (const option of options) {
-        const optionSlugId = option.optionSlugId ?? generateRandomSlugId();
+    if (options.length > 0) {
         const insertedOptions = await db
             .insert(surveyQuestionOptionTable)
-            .values({
-                slugId: optionSlugId,
-                surveyQuestionId,
-                currentContentId: null,
-                displayOrder: option.displayOrder,
-                createdAt: now,
-                updatedAt: now,
-            })
-            .returning({ id: surveyQuestionOptionTable.id });
-
-        const surveyQuestionOptionId = insertedOptions[0].id;
-        const insertedOptionContent = await db
-            .insert(surveyQuestionOptionContentTable)
-            .values({
+            .values(
+                options.map(({ slugId, displayOrder }) => ({
+                    slugId,
+                    surveyQuestionId,
+                    displayOrder,
+                    createdAt: now,
+                    updatedAt: now,
+                })),
+            )
+            .returning({
+                id: surveyQuestionOptionTable.id,
+                slugId: surveyQuestionOptionTable.slugId,
+            });
+        // Correlate by identifiers, not by the order of RETURNING rows.
+        const ids = new Map(insertedOptions.map((row) => [row.slugId, row.id]));
+        const values = options.map(({ slugId, optionText }) => {
+            const surveyQuestionOptionId = ids.get(slugId);
+            if (surveyQuestionOptionId === undefined)
+                throw new Error("Missing inserted survey option");
+            return {
                 surveyQuestionOptionId,
-                optionText: option.optionText,
+                optionText,
                 ...contentLanguageMetadataUpdateValues(sourceLanguageMetadata),
                 createdAt: now,
-            })
+            };
+        });
+        const contents = await db
+            .insert(surveyQuestionOptionContentTable)
+            .values(values)
             .returning({
+                optionId:
+                    surveyQuestionOptionContentTable.surveyQuestionOptionId,
                 id: surveyQuestionOptionContentTable.id,
                 publicId: surveyQuestionOptionContentTable.publicId,
             });
-
         await db
             .update(surveyQuestionOptionTable)
-            .set({ currentContentId: insertedOptionContent[0].id })
-            .where(eq(surveyQuestionOptionTable.id, surveyQuestionOptionId));
-
-        optionSources.push({
-            optionSlugId,
-            contentId: insertedOptionContent[0].id,
-            publicId: insertedOptionContent[0].publicId,
-            optionText: option.optionText,
-            sourceLanguageCode: sourceLanguageMetadata.sourceLanguageCode,
-            sourceRawLanguageCode: sourceLanguageMetadata.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                sourceLanguageMetadata.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                sourceLanguageMetadata.sourceLanguageConfidence,
-        });
+            .set({ currentContentId: surveyQuestionOptionContentTable.id })
+            .from(surveyQuestionOptionContentTable)
+            .where(
+                and(
+                    eq(
+                        surveyQuestionOptionTable.id,
+                        surveyQuestionOptionContentTable.surveyQuestionOptionId,
+                    ),
+                    inArray(
+                        surveyQuestionOptionContentTable.id,
+                        contents.map((row) => row.id),
+                    ),
+                ),
+            );
+        const byOption = new Map(contents.map((row) => [row.optionId, row]));
+        for (const { slugId, optionText } of options) {
+            const id = ids.get(slugId);
+            const content = id === undefined ? undefined : byOption.get(id);
+            if (!content)
+                throw new Error("Missing inserted survey option content");
+            optionSources.push({
+                optionSlugId: slugId,
+                contentId: content.id,
+                publicId: content.publicId,
+                optionText,
+                ...contentLanguageMetadataUpdateValues(sourceLanguageMetadata),
+            });
+        }
     }
 
     return {
@@ -2947,18 +2973,18 @@ export async function withdrawSurveyResponse({
             forUpdate: true,
         });
         if (!owner) throw httpErrors.unauthorized("Survey owner unavailable");
-        const participantId = owner.userId;
+        const { userId } = owner;
         await lockSurveyParticipantWrite({
             db: tx,
             conversationId: conversation.conversationId,
-            participantId,
+            participantId: userId,
             expectedParticipationMode: metadata.participationMode,
             allowClosed: true,
         });
         const walkthrough = await loadWalkthrough({
             db: tx,
             conversationId: conversation.conversationId,
-            participantId,
+            participantId: userId,
         });
         const previousSurveyState = walkthrough.activity;
         const previousRecovery = walkthrough.recoveryFor(previousSurveyState);
@@ -2968,7 +2994,7 @@ export async function withdrawSurveyResponse({
             (previousRecovery.kind !== "survey" ||
                 surveyReviewToken({
                     form: previousRecovery.form,
-                    userId: participantId,
+                    userId,
                 }) !== review.reviewToken ||
                 !previousRecovery.form.questions.some(
                     (q) =>
@@ -2999,7 +3025,7 @@ export async function withdrawSurveyResponse({
             const comparisonRefreshes =
                 await withdrawProjectAnswersInTransaction({
                     db: tx,
-                    userId: participantId,
+                    userId,
                     projectId: walkthrough.project.projectId,
                     now,
                 });
@@ -3012,7 +3038,7 @@ export async function withdrawSurveyResponse({
                 participationStatus: await getSurveyWriteParticipationStatus({
                     db: tx,
                     status: walkthroughStatus(recovery),
-                    participantId,
+                    participantId: userId,
                     conversationSlugId,
                     skipEmailUpdateConsent,
                     getEmailUpdateOnboardingAction,
@@ -3035,7 +3061,7 @@ export async function withdrawSurveyResponse({
                             surveyResponseTable.conversationId,
                             conversation.conversationId,
                         ),
-                        eq(surveyResponseTable.participantId, participantId),
+                        eq(surveyResponseTable.participantId, userId),
                     ),
                 )
                 .returning({ id: surveyResponseTable.id });
@@ -3063,7 +3089,7 @@ export async function withdrawSurveyResponse({
                 participationStatus: await getSurveyWriteParticipationStatus({
                     db: tx,
                     status: previousStatus,
-                    participantId,
+                    participantId: userId,
                     conversationSlugId,
                     skipEmailUpdateConsent,
                     getEmailUpdateOnboardingAction,
@@ -3073,7 +3099,7 @@ export async function withdrawSurveyResponse({
         const surveyResponseId = previousSurveyState.response.id;
         const previousSurveyGate = deriveSurveyGate({
             surveyState: previousSurveyState,
-            participantId,
+            participantId: userId,
         });
 
         await softDeleteSurveyResponseAnswers({
@@ -3099,7 +3125,7 @@ export async function withdrawSurveyResponse({
         };
         const nextSurveyGate = deriveSurveyGate({
             surveyState: nextSurveyState,
-            participantId,
+            participantId: userId,
         });
         const recovery = walkthrough.recoveryFor(nextSurveyState);
         const status = walkthroughStatus(recovery);
@@ -3128,7 +3154,7 @@ export async function withdrawSurveyResponse({
                       {
                           db: tx,
                           conversation,
-                          participantId,
+                          participantId: userId,
                       },
                   )
                 : false;
@@ -3138,7 +3164,7 @@ export async function withdrawSurveyResponse({
             participationStatus: await getSurveyWriteParticipationStatus({
                 db: tx,
                 status,
-                participantId,
+                participantId: userId,
                 conversationSlugId,
                 skipEmailUpdateConsent,
                 getEmailUpdateOnboardingAction,

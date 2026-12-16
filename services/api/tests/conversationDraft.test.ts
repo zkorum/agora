@@ -2024,8 +2024,31 @@ describe("project conversation drafts", () => {
         expect(failed.mappingSuggestions).toBeUndefined();
     });
 
+    it("releases the hold and charges nothing when the provider cannot start inference", async () => {
+        const { worker, get, userId } = await queuedGatheringToPolisDraft();
+        await worker(createSimulatedProvider("permanent-failure")).runOne();
+        expect((await get()).mappingGeneration?.failure).toBe(
+            "provider_configuration",
+        );
+        const usage = schema.aiUsageTable;
+        const rows = await db
+            .select({
+                stage: usage.stage,
+                amount: usage.amountMicros,
+                settled: usage.settledAt,
+            })
+            .from(usage)
+            .where(eq(usage.userId, userId))
+            .orderBy(usage.stage);
+        expect(rows).toEqual([
+            { stage: "extract", amount: 0, settled: expect.any(Date) },
+            { stage: "hold", amount: 0, settled: expect.any(Date) },
+        ]);
+    });
+
     it("keeps the reservation for a lost writer reply and resumes from extraction", async () => {
-        const { worker, get, draft } = await queuedGatheringToPolisDraft();
+        const { worker, get, draft, userId } =
+            await queuedGatheringToPolisDraft();
         const jobs = schema.gatheringToPolisGenerationTable;
         const counters = async () => {
             const [job] = await db
@@ -2042,6 +2065,13 @@ describe("project conversation drafts", () => {
         const lost = await counters();
         expect(lost).toMatchObject({ status: "queued", calls: 2 });
         expect(lost.tokens).toBeGreaterThan(8192);
+        const usage = schema.aiUsageTable;
+        const [writing] = await db
+            .select()
+            .from(usage)
+            .where(and(eq(usage.userId, userId), eq(usage.stage, "write")));
+        expect(writing.settledAt).toBeNull();
+        expect(writing.amountMicros).toBe(writing.reservedMicros);
         await db
             .update(jobs)
             .set({ availableAt: new Date(0) })

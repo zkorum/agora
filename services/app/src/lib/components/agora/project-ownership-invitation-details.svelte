@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PostApiV1ProjectManagementOwnershipIncomingResponse } from "#lib/api/generated/types.gen.js";
+  import type { ProjectOwnershipInvitation } from "#lib/api/project-ownership.js";
   import * as m from "#lib/paraglide/messages.js";
 
   import OrganizationIdentity from "./organization-identity.svelte";
@@ -8,7 +8,7 @@
   let {
     invitation,
   }: {
-    invitation: PostApiV1ProjectManagementOwnershipIncomingResponse[number];
+    invitation: ProjectOwnershipInvitation;
   } = $props();
 </script>
 
@@ -19,7 +19,7 @@
     >
     <dd><OrganizationIdentity organization={invitation.sender} /></dd>
   </div>
-  {#if invitation.recipient}
+  {#if invitation.recipientKind === "organization"}
     <div class="grid min-w-0 gap-1">
       <dt class="text-sm text-ink-light"
         >{m.project_ownership_target_organization()}</dt
@@ -32,6 +32,6 @@
   createdAt={Date.parse(invitation.createdAt)}
   expiresAt={Date.parse(invitation.expiresAt)}
 />
-{#if !invitation.recipient}
+{#if invitation.recipientKind === "email"}
   <p>{m.project_ownership_choose_owner()}</p>
 {/if}

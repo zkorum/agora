@@ -2,6 +2,7 @@ import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -97,7 +98,7 @@ export function mappingLabelsOptions({
                 body: { conversationSlugId, descriptionCursor },
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (scope.getUserId?.() !== userId)
                 throw new SessionChangedError();
               return data;
@@ -196,13 +197,13 @@ export function mappingReportOptions({
                 body: { conversationSlugId, analysisView, checkpointSlugId },
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (sessionChanged()) throw new SessionChangedError();
               if (data.kind === "restricted") {
                 if (audience === "participant")
                   retireParticipantSurvey({ cache, conversationSlugId });
                 await cache.cancelQueries(otherFrames);
-                signal.throwIfAborted();
+                throwIfAborted(signal);
                 cache.setQueriesData(otherFrames, data);
               }
               return data;
@@ -219,7 +220,7 @@ export function mappingReportOptions({
                 retireParticipantSurvey({ cache, conversationSlugId });
               const unavailable = { kind: "unavailable" } as const;
               await cache.cancelQueries(otherFrames);
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               cache.setQueriesData(otherFrames, unavailable);
               return unavailable;
             }

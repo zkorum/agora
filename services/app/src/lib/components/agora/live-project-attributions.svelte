@@ -52,6 +52,7 @@
   import Select from "$ui/shared/select.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { ZodSupportedDisplayLanguageCodes } from "../../../../../shared/src/languages.js";
   import {
     MAX_LENGTH_DESCRIPTION_CREATOR,
@@ -144,7 +145,7 @@
     return mounted && open && session.userId === userId;
   }
   function verifyScope(signal: AbortSignal) {
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     if (!active()) throw new SessionChangedError();
   }
   function denied(error: unknown) {

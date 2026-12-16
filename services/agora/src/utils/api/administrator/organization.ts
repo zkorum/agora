@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/vue-query";
-import { isAxiosError } from "axios";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type {
   OrganizationManagementPermissions,
@@ -22,7 +21,7 @@ import type { OrganizationProperties } from "src/shared/types/zod";
 import { invalidateManagementPermissions } from "src/utils/api/invalidateManagementPermissions";
 import { buildAuthorizationHeader } from "src/utils/crypto/ucan/operation";
 import { useNotify } from "src/utils/ui/notify";
-import { z } from "zod";
+import type { z } from "zod";
 
 import { api } from "../client";
 import { useCommonApi } from "../common";
@@ -234,40 +233,6 @@ export function useBackendAdministratorOrganizationApi() {
     }
   }
 
-  async function deleteOrganization({
-    organizationName,
-  }: {
-    organizationName: string;
-  }): Promise<boolean> {
-    try {
-      const params = Dto.deleteOrganizationRequest.parse({
-        organizationName,
-      } satisfies z.input<typeof Dto.deleteOrganizationRequest>);
-      await postWithUcan({
-        url: "/api/v1/administrator/organization/delete-organization",
-        data: params,
-      });
-      showNotifyMessage(t("deletedOrganization"));
-      await invalidateManagementPermissions(queryClient);
-      return true;
-    } catch (e) {
-      console.error(e);
-      const failure = z
-        .object({
-          message: z.literal("organization_has_solely_owned_projects"),
-        })
-        .safeParse(isAxiosError<unknown>(e) ? e.response?.data : undefined);
-      showNotifyMessage(
-        t(
-          failure.success
-            ? "organizationHasSolelyOwnedProjects"
-            : "failedToDeleteOrganization"
-        )
-      );
-      return false;
-    }
-  }
-
   async function createOrganization(
     data: CreateOrganizationRequest
   ): Promise<boolean> {
@@ -358,7 +323,6 @@ export function useBackendAdministratorOrganizationApi() {
   }
 
   return {
-    deleteOrganization,
     createOrganization,
     updateOrganizationLocalization,
     updateOrganizationSlug,

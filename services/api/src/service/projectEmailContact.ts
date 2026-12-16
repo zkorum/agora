@@ -16,11 +16,14 @@ interface ProjectScope {
     projectId: number;
 }
 
-export async function hasExplicitlyEnabledConversation({
+export function explicitlyEnabledConversations({
     db,
     projectId,
-}: ProjectScope): Promise<boolean> {
-    const rows = await db
+}: {
+    db: PostgresJsDatabase;
+    projectId: number | typeof projectTable.id;
+}) {
+    return db
         .select({ id: conversationTable.id })
         .from(conversationTable)
         .where(
@@ -33,8 +36,13 @@ export async function hasExplicitlyEnabledConversation({
                 isNull(conversationTable.deletedAt),
                 isNotNull(conversationTable.currentContentId),
             ),
-        )
-        .limit(1);
+        );
+}
+
+export async function hasExplicitlyEnabledConversation(
+    scope: ProjectScope,
+): Promise<boolean> {
+    const rows = await explicitlyEnabledConversations(scope).limit(1);
     return rows.length > 0;
 }
 

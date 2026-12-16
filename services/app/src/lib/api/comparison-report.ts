@@ -2,6 +2,7 @@ import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -83,7 +84,7 @@ export function comparisonReportOptions({
                 body: { conversationSlugId, checkpointSlugId },
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (
                 scope.audience === "management" &&
                 userId !== scope.getUserId()
@@ -93,7 +94,7 @@ export function comparisonReportOptions({
                 if (audience === "participant")
                   retireParticipantSurvey({ cache, conversationSlugId });
                 await cache.cancelQueries(otherReportReads);
-                signal.throwIfAborted();
+                throwIfAborted(signal);
                 cache.setQueriesData(otherReportReads, data);
               }
               return data;
@@ -111,7 +112,7 @@ export function comparisonReportOptions({
                 retireParticipantSurvey({ cache, conversationSlugId });
               const unavailable = { kind: "unavailable" } as const;
               await cache.cancelQueries(otherReportReads);
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               cache.setQueriesData(otherReportReads, unavailable);
               return unavailable;
             }

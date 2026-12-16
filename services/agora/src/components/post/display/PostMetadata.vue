@@ -56,15 +56,6 @@
     @dialog-closed="shareActions.closeDialog"
   />
 
-  <!-- Confirmation Dialog -->
-  <ZKConfirmDialog
-    v-model="postActions.confirmationState.value.isVisible"
-    :message="postActions.confirmationState.value.message"
-    :actions="postActions.confirmationState.value.actions"
-    @confirm="postActions.handleConfirmation"
-    @cancel="postActions.handleConfirmationCancel"
-  />
-
   <!-- Close Conversation Confirmation Dialog -->
   <ZKConfirmDialog
     v-model="showCloseDialog"
@@ -175,7 +166,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   openModerationHistory: [];
-  conversationDeleted: [];
 }>();
 
 const router = useRouter();
@@ -357,20 +347,6 @@ async function syncGitHubCallback(): Promise<void> {
   }
 }
 
-async function conversationDeletedCallback(): Promise<void> {
-  emit("conversationDeleted");
-
-  if (props.projectSlug !== undefined) {
-    await router.push({ path: `/project/${props.projectSlug}` });
-    return;
-  }
-
-  const slugPrefix = `/conversation/${props.postSlugId}`;
-  if (route.path === slugPrefix || route.path.startsWith(`${slugPrefix}/`)) {
-    await router.push({ name: "/" });
-  }
-}
-
 type ConversationEmailUpdateSummary = Extract<
   ConversationEmailUpdateConversationSummaryResponse,
   { success: true }
@@ -417,7 +393,6 @@ async function clickedMoreIcon(): Promise<void> {
       isConversationClosed: props.isClosed,
       isConversationExportAvailable:
         props.conversationTypeConfig.conversationType === "polis",
-      conversationDeletedCallback,
     },
   });
 

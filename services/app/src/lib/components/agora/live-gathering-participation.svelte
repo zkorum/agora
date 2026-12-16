@@ -58,6 +58,7 @@
   import Popover from "$ui/shared/popover.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
   import { MAX_GATHERING_TEXT_LENGTH } from "../../../../../shared/src/gatheringLimits.js";
   import {
@@ -122,7 +123,7 @@
                   throwOnError: true,
                   body: { conversationSlugId: slug, audience: "author" },
                 });
-                signal.throwIfAborted();
+                throwIfAborted(signal);
                 return { latest: data.submissions.at(0) };
               } catch (error) {
                 if (!signal.aborted) {

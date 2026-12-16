@@ -45,7 +45,9 @@ export function createParticipationHistoryScope({
   let openingAccount: string | undefined;
   let confirmedGuest:
     (ReturnType<typeof createGuestHistory> & { userId?: string }) | undefined;
-  let recorded = false;
+  // A refreshed public address can display another project without navigation.
+  // Activities and invitation links have one fixed destination per navigation.
+  let recorded: (string | undefined)[] = [];
   const cache = $derived.by(() => {
     const owner = identity;
     const key =
@@ -76,15 +78,15 @@ export function createParticipationHistoryScope({
       // The workspace remounts on activity navigation. Keep private view
       // state with the opening identity; Kit persists only an opaque key.
       views: new SvelteMap<string, HistoryView>(),
-      claimVisit() {
+      claimVisit(projectIdentity: string | undefined) {
         if (
-          recorded ||
+          recorded.includes(projectIdentity) ||
           (key !== undefined
             ? key !== openingAccount
             : guest?.scope !== openingScope)
         )
           return false;
-        recorded = true;
+        recorded.push(projectIdentity);
         return true;
       },
       get visitScope() {
@@ -103,7 +105,7 @@ export function createParticipationHistoryScope({
     ) {
       openingScope = cache.matchScope;
       openingAccount = cache.key;
-      recorded = false;
+      recorded = [];
     }
   });
   $effect(() => {
@@ -111,7 +113,7 @@ export function createParticipationHistoryScope({
     if (initial) {
       initial = false;
       openingAccount = cache.key;
-      if (cache.key !== undefined) recorded = false;
+      if (cache.key !== undefined) recorded = [];
     }
     confirmedGuest =
       cache.key === undefined && cache.matchScope !== undefined
@@ -212,16 +214,23 @@ export function createParticipationHistory({
         if (!changed) sync();
         return local;
       },
-      claimAccountVisit() {
+      claimAccountVisit(projectIdentity: string | undefined) {
         return (
-          active === scope() && active.key !== undefined && active.claimVisit()
+          active === scope() &&
+          active.key !== undefined &&
+          active.claimVisit(projectIdentity)
         );
       },
       recordStandalone(visit: StandaloneConversationVisit) {
-        if (matchScope !== undefined && active.claimVisit()) sync({ visit });
+        if (matchScope !== undefined && active.claimVisit(undefined))
+          sync({ visit });
       },
       recordProjectInvitation(visit: ProjectInvitationVisit) {
-        if (matchScope !== undefined && active.claimVisit()) sync({ visit });
+        if (
+          matchScope !== undefined &&
+          active.claimVisit(visit.projectIdentity)
+        )
+          sync({ visit });
       },
       denyProjectInvitation(projectInvitationAddress: string) {
         if (matchScope !== undefined)

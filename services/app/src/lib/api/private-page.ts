@@ -1,5 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/svelte-query";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
 
 // Keys start with the collection and its reader. Denial applies to all
@@ -17,7 +18,7 @@ export async function readPrivatePage<T>({
 }): Promise<T> {
   try {
     const data = await read();
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     return data;
   } catch (error) {
     if (

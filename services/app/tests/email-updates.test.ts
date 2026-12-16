@@ -178,10 +178,9 @@ test("leaving a fixed composer asks before discarding and keeps the sent scope",
     name: fr.email_update_compose_subject,
   });
   await subject.fill("Un brouillon non envoyé");
-  const sent = page.getByRole("link", {
-    name: fr.email_update_sent,
-    exact: true,
-  });
+  const sent = page
+    .getByRole("navigation", { name: fr.email_update_section })
+    .getByRole("link", { name: fr.email_update_sent, exact: true });
   await sent.click();
   const discard = page.getByRole("dialog", { name: fr.editor_discard_title });
   await discard.getByRole("button", { name: fr.editor_keep_editing }).click();

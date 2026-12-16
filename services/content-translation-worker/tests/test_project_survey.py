@@ -15,8 +15,10 @@ from content_translation_worker.generated_models import (
     ContentTranslationWork,
     DisplayLanguageCode,
     Project,
+    ProjectContent,
     ProjectSurveyQuestionTranslation,
     ProjectSurveyRevision,
+    ProjectTranslationTargetLanguage,
 )
 from content_translation_worker.generation import generate_translation_bundle
 from content_translation_worker.models import (
@@ -37,6 +39,8 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
     engine = create_engine("sqlite://")
     tables = (
         Project,
+        ProjectContent,
+        ProjectTranslationTargetLanguage,
         ProjectSurveyRevision,
         ContentTranslationWork,
         ProjectSurveyQuestionTranslation,
@@ -68,12 +72,18 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
             Project(
                 id=1,
                 current_content_id=1,
+                dynamic_translation_enabled=True,
                 slug="example",
                 title="Not survey content",
                 directory_visibility="unlisted",
                 participation_mode="guest",
                 created_at=now,
                 updated_at=now,
+            )
+        )
+        session.add(
+            ProjectContent(
+                id=1, project_id=1, title="Project", source_language_code="fr", created_at=now
             )
         )
         session.add(

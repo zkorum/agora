@@ -94,7 +94,11 @@ export const projectOwnershipReviewResponse = z.discriminatedUnion("status", [
                 (row.recipient === undefined) !==
                 (row.organizations === undefined),
         ),
-    project.extend({ status: z.literal("accepted"), invitationSlugId: slugId }),
+    project.extend({
+        status: z.literal("accepted"),
+        invitationSlugId: slugId,
+        targetSlugId: slugId.optional(),
+    }),
     z.strictObject({ status: z.literal("declined"), invitationSlugId: slugId }),
     z.strictObject({ status: z.literal("unavailable") }),
 ]);

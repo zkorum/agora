@@ -31,6 +31,7 @@
   import Button from "$ui/shared/button.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
@@ -95,7 +96,7 @@
           locale,
           signal,
         });
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         if (result.viewerId !== owner) throw new Error("Ballot owner changed");
         if (result.isClosed !== closed) refresh();
         return result;

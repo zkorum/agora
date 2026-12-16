@@ -43,11 +43,21 @@
   // participant-visible change should remount the isolated practice session.
   let previous: ActivityPreviewInput | undefined;
   function snapshot(next: ActivityPreviewInput | undefined) {
-    previous = replaceEqualDeep(previous, next);
+    const shared = replaceEqualDeep(previous, next);
+    // Wait for all reads before starting practice, including on re-entry.
+    // During a refresh only an unchanged, already admitted frame can remain.
+    previous =
+      preparation?.kind === "refreshing" && shared !== previous
+        ? undefined
+        : shared;
     return previous;
   }
   const input = $derived(
-    snapshot(open && !preparation ? getInput() : undefined),
+    snapshot(
+      open && (!preparation || preparation.kind === "refreshing")
+        ? getInput()
+        : undefined,
+    ),
   );
   let connection = $state<"loading" | "ready" | "unavailable" | "retrying">(
     "loading",
@@ -115,6 +125,7 @@
   title={m.activity_preview_title()}
   contentProps={{
     onCloseAutoFocus: (event: Event) => {
+      previous = undefined;
       preferMobile = false;
       connection = "loading";
       if (opener?.isConnected) {
@@ -136,7 +147,7 @@
         mobile && "max-w-[390px] border-x border-sky-lighter",
       ]}
     >
-      {#if !preparation && connection !== "unavailable"}
+      {#if input && connection !== "unavailable"}
         {#key input}
           <iframe
             {@attach connectFrame}
@@ -148,7 +159,7 @@
           ></iframe>
         {/key}
       {/if}
-      {#if preparation !== undefined || connection !== "ready"}
+      {#if !input || connection !== "ready"}
         <div class="absolute inset-0 bg-sky-off-white">
           {#if failure}
             <div class="grid justify-items-center gap-2 p-4">

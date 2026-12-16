@@ -22,6 +22,32 @@ test("guest visits stay in their tab and an invitation denial removes the destin
   ).toEqual([]);
 });
 
+test("a reused public address keeps both visits without replacing an invitation proof", () => {
+  const guest = createLocalParticipationHistory();
+  const original = {
+    projectInvitationAddress: "garden",
+    projectIdentity: "00000000-0000-4000-8000-000000000001",
+    title: "Garden",
+    conversationCount: 1,
+  };
+  const invitation = { ...original, projectInvitationAddress: "p_abcdefg" };
+  const claimant = {
+    ...original,
+    projectIdentity: "00000000-0000-4000-8000-000000000002",
+  };
+  guest.update({ visit: invitation });
+  guest.update({ visit: original });
+  guest.update({ deniedProjectInvitationAddress: "garden" });
+  expect(guest.update({ visit: claimant })).toMatchObject([
+    claimant,
+    original,
+    invitation,
+  ]);
+  expect(
+    guest.update({ deniedProjectInvitationAddress: "p_abcdefg" }),
+  ).toMatchObject([claimant, original]);
+});
+
 test("a repeat visit refreshes only that destination and no count limit displaces recent visits", () => {
   const now = Date.now();
   const active = Array.from({ length: 86 }, (_, i) => ({

@@ -1,5 +1,5 @@
 import { legacyEmailAccess } from "../legacyFeatureAccess.js";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, exists, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     getPrimaryDatabase,
@@ -18,17 +18,13 @@ import type {
     UpdateAdminNoProjectEmailUpdatesResponse,
 } from "@/shared/types/dto.js";
 import { normalizeEmail } from "@/shared/types/zod-email.js";
+import { authorizeOrganizationManagement } from "../organizationAuthorization.js";
+import { lockActor } from "../projectOwnership.js";
 import { getOrCreateDefaultProjectForOrganization } from "../projectAccess.js";
-import { hasExplicitlyEnabledConversation } from "../projectEmailContact.js";
+import { explicitlyEnabledConversations } from "../projectEmailContact.js";
 import { canDeleteConversationEmailUpdateContact } from "./organizationEmailUpdatesLogic.js";
 
-interface NoProjectContainer {
-    projectId: number;
-    defaultEnabled: boolean;
-    contactId: number | null;
-    contactName: string | null;
-    contactEmail: string | null;
-}
+type NoProjectContainer = Awaited<ReturnType<typeof getNoProjectContainer>>;
 
 function buildOrganizationEmailUpdateContextQuery({
     db,
@@ -51,17 +47,23 @@ function buildOrganizationEmailUpdateContextQuery({
         .limit(1);
 }
 
-function buildNoProjectContainerQuery({
+async function getNoProjectContainer({
     db,
     organizationId,
 }: {
     db: PostgresJsDatabase;
     organizationId: number;
 }) {
-    return db
+    const rows = await db
         .select({
             projectId: projectTable.id,
             defaultEnabled: projectTable.conversationEmailUpdateDefaultEnabled,
+            hasExplicitlyEnabledConversation: exists(
+                explicitlyEnabledConversations({
+                    db,
+                    projectId: projectTable.id,
+                }),
+            ).mapWith(Boolean),
             contactId: projectContactTable.id,
             contactName: projectContactTable.firstName,
             contactEmail: projectContactTable.email,
@@ -98,16 +100,6 @@ function buildNoProjectContainerQuery({
             ),
         )
         .limit(1);
-}
-
-async function getNoProjectContainer({
-    db,
-    organizationId,
-}: {
-    db: PostgresJsDatabase;
-    organizationId: number;
-}): Promise<NoProjectContainer | undefined> {
-    const rows = await buildNoProjectContainerQuery({ db, organizationId });
     return rows.at(0);
 }
 
@@ -117,7 +109,7 @@ async function lockNoProjectContainer({
 }: {
     db: PostgresTransaction;
     organizationId: number;
-}): Promise<NoProjectContainer | undefined> {
+}): Promise<NoProjectContainer> {
     const projectRows = await db
         .select({
             projectId: projectTable.id,
@@ -142,13 +134,9 @@ async function lockNoProjectContainer({
     return await getNoProjectContainer({ db, organizationId });
 }
 
-async function buildConfiguration({
-    db,
-    container,
-}: {
-    db: PostgresJsDatabase;
-    container: NoProjectContainer | undefined;
-}): Promise<AdminNoProjectEmailUpdatesConfiguration> {
+function buildConfiguration(
+    container: NoProjectContainer,
+): AdminNoProjectEmailUpdatesConfiguration {
     if (container === undefined) {
         return {
             ...legacyEmailAccess,
@@ -157,55 +145,58 @@ async function buildConfiguration({
             canDeleteContact: true,
         };
     }
-    const explicitlyEnabled = await hasExplicitlyEnabledConversation({
-        db,
-        projectId: container.projectId,
-    });
     const contact =
-        container.contactName === null || container.contactEmail === null
+        container.contactEmail === null
             ? undefined
             : {
-                  name: container.contactName,
+                  name: container.contactName ?? undefined,
                   email: container.contactEmail,
               };
     return {
         ...legacyEmailAccess,
         defaultEnabled: container.defaultEnabled,
         contact,
-        canDeleteContact: canDeleteConversationEmailUpdateContact({
-            defaultEnabled: container.defaultEnabled,
-            hasExplicitlyEnabledConversation: explicitlyEnabled,
-        }),
+        canDeleteContact: canDeleteConversationEmailUpdateContact(container),
     };
 }
 
 export async function getAdminNoProjectEmailUpdates({
     db,
+    userId,
     organizationSlug,
 }: {
     db: PostgresJsDatabase;
+    userId: string;
     organizationSlug: string;
 }): Promise<GetAdminNoProjectEmailUpdatesResponse> {
-    const context = (
-        await buildOrganizationEmailUpdateContextQuery({
-            db,
-            organizationSlug,
-        })
-    ).at(0);
-    if (context === undefined) {
-        return { success: false, reason: "organization_not_found" };
-    }
-    const container = await getNoProjectContainer({
-        db,
-        organizationId: context.organizationId,
-    });
-    return {
-        success: true,
-        configuration: await buildConfiguration({
-            db,
-            container,
-        }),
-    };
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            await authorizeOrganizationManagement({
+                db: tx,
+                userId,
+                organizationSlug,
+                capability: "conversation_email_update",
+            });
+            const context = (
+                await buildOrganizationEmailUpdateContextQuery({
+                    db: tx,
+                    organizationSlug,
+                })
+            ).at(0);
+            if (context === undefined) {
+                return { success: false, reason: "organization_not_found" };
+            }
+            const container = await getNoProjectContainer({
+                db: tx,
+                organizationId: context.organizationId,
+            });
+            return {
+                success: true,
+                configuration: buildConfiguration(container),
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function updateAdminNoProjectEmailUpdates({
@@ -220,30 +211,35 @@ export async function updateAdminNoProjectEmailUpdates({
     now: Date;
 }): Promise<UpdateAdminNoProjectEmailUpdatesResponse> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
+        await lockActor({ db: tx, userId });
         const context = (
             await buildOrganizationEmailUpdateContextQuery({
                 db: tx,
                 organizationSlug: request.organizationSlug,
-            }).for("share", { of: organizationTable })
+            }).for("update", { of: organizationTable })
         ).at(0);
         if (context === undefined) {
             return { success: false, reason: "organization_not_found" };
         }
+        await authorizeOrganizationManagement({
+            db: tx,
+            userId,
+            organizationSlug: request.organizationSlug,
+            capability: "conversation_email_update",
+        });
         let container = await lockNoProjectContainer({
             db: tx,
             organizationId: context.organizationId,
         });
-        if (
-            container === undefined &&
-            request.contact === undefined &&
-            !request.defaultEnabled
-        ) {
+        if (container === undefined && request.action !== "save_contact") {
+            if (request.action === "set_default" && request.defaultEnabled)
+                return {
+                    success: false,
+                    reason: "missing_participant_contact_email",
+                };
             return {
                 success: true,
-                configuration: await buildConfiguration({
-                    db: tx,
-                    container: undefined,
-                }),
+                configuration: buildConfiguration(undefined),
             };
         }
         if (container === undefined) {
@@ -260,45 +256,27 @@ export async function updateAdminNoProjectEmailUpdates({
             }
         }
 
-        const hasEnabledConversation = await hasExplicitlyEnabledConversation({
-            db: tx,
-            projectId: container.projectId,
-        });
-        const canDeleteContact = canDeleteConversationEmailUpdateContact({
-            defaultEnabled: request.defaultEnabled,
-            hasExplicitlyEnabledConversation: hasEnabledConversation,
-        });
-        const savedContact =
-            request.contact === undefined
-                ? undefined
-                : {
-                      name: request.contact.name,
-                      email: normalizeEmail(request.contact.email),
-                  };
-        if (savedContact === undefined && container.contactId !== null) {
-            if (!canDeleteContact) {
+        if (request.action === "delete_contact") {
+            if (!canDeleteConversationEmailUpdateContact(container)) {
                 return { success: false, reason: "contact_in_use" };
             }
-            await tx
-                .update(projectContactTable)
-                .set({ deletedAt: now, updatedAt: now })
-                .where(eq(projectContactTable.id, container.contactId));
-        } else if (savedContact !== undefined) {
+            if (container.contactId !== null)
+                await tx
+                    .update(projectContactTable)
+                    .set({ deletedAt: now, updatedAt: now })
+                    .where(eq(projectContactTable.id, container.contactId));
+            container.contactName = null;
+            container.contactEmail = null;
+        } else if (request.action === "save_contact") {
             const contactValues = {
-                firstName: savedContact.name,
-                lastName: null,
-                roleLabel: null,
-                email: savedContact.email,
-                websiteUrl: null,
-                imagePath: null,
-                isFullImagePath: false,
-                organizationId: null,
-                externalOrganizationId: null,
+                firstName: request.contact.name ?? null,
+                email: normalizeEmail(request.contact.email),
                 updatedAt: now,
             };
             if (container.contactId === null) {
                 await tx.insert(projectContactTable).values({
                     projectId: container.projectId,
+                    isFullImagePath: false,
                     ...contactValues,
                 });
             } else {
@@ -307,26 +285,32 @@ export async function updateAdminNoProjectEmailUpdates({
                     .set(contactValues)
                     .where(eq(projectContactTable.id, container.contactId));
             }
+            container.contactName = contactValues.firstName;
+            container.contactEmail = contactValues.email;
+        } else {
+            if (request.defaultEnabled && !container.contactEmail)
+                return {
+                    success: false,
+                    reason: "missing_participant_contact_email",
+                };
+            container.defaultEnabled = request.defaultEnabled;
         }
-
         await tx
             .update(projectTable)
             .set({
-                conversationEmailUpdateDefaultEnabled: request.defaultEnabled,
-                conversationEmailUpdateDefaultUpdatedAt: now,
-                conversationEmailUpdateDefaultUpdatedByUserId: userId,
+                ...(request.action === "set_default" && {
+                    conversationEmailUpdateDefaultEnabled:
+                        request.defaultEnabled,
+                    conversationEmailUpdateDefaultUpdatedAt: now,
+                    conversationEmailUpdateDefaultUpdatedByUserId: userId,
+                }),
                 updatedAt: now,
             })
             .where(eq(projectTable.id, container.projectId));
 
         return {
             success: true,
-            configuration: {
-                ...legacyEmailAccess,
-                defaultEnabled: request.defaultEnabled,
-                contact: savedContact,
-                canDeleteContact,
-            },
+            configuration: buildConfiguration(container),
         };
     });
 }

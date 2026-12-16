@@ -1594,7 +1594,8 @@ describe("OTP destination throttling", () => {
                 userId,
                 didWrite,
                 transition: { type: "reauthentication" },
-                now: currentNow,
+                // Verification started before the logout recorded above.
+                now: new Date(currentNow.getTime() - 60_000),
                 sessionExpiry: new Date("2026-04-01T00:00:00.000Z"),
             }),
         ).rejects.toThrow("Cannot start a session for an inactive device");

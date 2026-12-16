@@ -397,30 +397,22 @@
         ? m.mapping_publish_back()
         : m.workspace_dialog_close()}
   </Button>
-  {#if stage === "review" || stage === "publishing"}
+  {#if stage !== "still-draft" && stage !== "rejected"}
     <Button
       variant="solid"
-      loading={stage === "publishing"}
-      disabled={!ownerAvailable ||
-        disabled ||
-        !sameDraft ||
-        stage === "publishing"}
-      onclick={publish}
+      class={stage === "checking" || stage === "unknown" ? "min-w-36" : ""}
+      loading={stage === "publishing" || stage === "checking"}
+      disabled={stage === "review" &&
+        (!ownerAvailable || disabled || !sameDraft)}
+      onclick={stage === "unknown" ? check : publish}
     >
       {stage === "publishing"
         ? m.mapping_publish_pending()
-        : m.authoring_create()}
+        : stage === "checking"
+          ? m.mapping_publish_check_pending()
+          : stage === "unknown"
+            ? m.project_create_check_again()
+            : m.authoring_create()}
     </Button>
-  {:else if stage === "checking" || stage === "unknown"}
-    <Button
-      variant="solid"
-      class="min-w-36"
-      loading={stage === "checking"}
-      disabled={stage === "checking"}
-      onclick={check}
-      >{stage === "checking"
-        ? m.mapping_publish_check_pending()
-        : m.project_create_check_again()}</Button
-    >
   {/if}
 {/snippet}

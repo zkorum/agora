@@ -250,7 +250,7 @@
       draftSave: {
         save: () => void save(),
         disabled: () => !draft || !dirty || locked || !!editor || settings,
-        busy: () => busy,
+        operation: () => operation,
       },
       getInput: () =>
         previewDraft &&

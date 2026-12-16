@@ -116,7 +116,9 @@ async function sweep() {
         )
       )
     )
-    .orderBy(asc(media.id))
+    // Unattempted assets first, then the least recently attempted retries.
+    // Keep the rotation durable across one-shot runs and worker restarts.
+    .orderBy(sql`${media.retiredAt} asc nulls first`, asc(media.id))
     .limit(100);
   let failures = 0;
   for (const { id } of candidates) {
@@ -132,7 +134,7 @@ async function sweep() {
         const [claimed] = await tx
           .update(media)
           .set({
-            retiredAt: sql`coalesce(${media.retiredAt}, clock_timestamp())`,
+            retiredAt: sql`clock_timestamp()`,
           })
           .where(
             and(

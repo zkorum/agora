@@ -34841,7 +34841,8 @@ export const zPostApiV1ProjectManagementOwnershipReviewResponse = z.union([
     z.object({
         projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         status: z.enum(['accepted']),
-        invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+        invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        targetSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
     }),
     z.object({
         status: z.enum(['declined']),

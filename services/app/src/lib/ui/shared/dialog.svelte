@@ -256,10 +256,19 @@
     rootProps.onOpenChange?.(next);
   }
 
+  function goBack() {
+    if (locked) return;
+    // Hosted views belong to this dialog; their own local steps are tracked
+    // by the nested dialog that supplied the Back action.
+    if (typeof back === "object") {
+      if (!history?.back(active?.id ?? id)) back.dismiss();
+    } else if (active && !history?.back(id)) active.dismiss();
+  }
+
   function escape(event: KeyboardEvent) {
     if (typeof back === "object") {
       event.preventDefault();
-      if (!locked) back.dismiss();
+      goBack();
       return;
     }
     if (!active) {
@@ -269,7 +278,7 @@
     active.onEscape?.(event);
     if (event.defaultPrevented) return;
     event.preventDefault();
-    if (!locked) active.dismiss();
+    goBack();
   }
 
   const settings = $derived(variant === "settings");
@@ -539,10 +548,7 @@
                       label={back?.label ?? previousTitle}
                       disabled={locked || !!back?.guarded?.()}
                       bind:ref={backRef}
-                      onclick={() => {
-                        if (typeof back === "object") back.dismiss();
-                        else active?.dismiss();
-                      }}
+                      onclick={goBack}
                     />
                   {/if}
                   {#if compact}

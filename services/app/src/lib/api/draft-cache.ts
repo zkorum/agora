@@ -8,6 +8,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { ApiRequestError, hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -191,7 +192,7 @@ export function draftQuery<K extends keyof ResolutionByKey>({
             }
             if (key === "mapping-draft" && signal.aborted)
               throw new SessionChangedError();
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (userId !== getUserId()) throw new SessionChangedError();
 
             if (result.kind === "draft") {

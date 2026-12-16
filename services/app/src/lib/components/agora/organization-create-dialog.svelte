@@ -35,6 +35,7 @@
   import Field from "$ui/shared/field.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { MAX_LENGTH_NAME_CREATOR } from "../../../../../shared/src/shared.js";
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { organizationHandleFromName } from "../../../../../shared/src/types/organization-creation.js";
@@ -95,7 +96,7 @@
           ? async ({ signal }) => {
               // Only send a candidate once typing has paused.
               await new Promise<void>((resolve) => setTimeout(resolve, 300));
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               const { data } = await postApiV1OrganizationHandleSuggest({
                 client,
                 signal,

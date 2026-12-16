@@ -1,4 +1,5 @@
 import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
+import { throwIfAborted } from "src/shared/browser/abort";
 import { Dto } from "src/shared/types/dto";
 import type { z } from "zod";
 
@@ -20,7 +21,7 @@ export function useRankingItemModerationApi() {
     const operation = "apiV1PrioritizationComparisonsStatementsModeratePost";
     const { url, options } = await params[operation](request);
     const encodedUcan = await buildEncodedUcan(url, options);
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     await client[operation](
       request,
       createRawAxiosRequestConfig({ encodedUcan, signal })

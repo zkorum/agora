@@ -8,6 +8,7 @@
   } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet } from "svelte";
 
+  import { ApiRequestError } from "#lib/api/api-request-error.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import type { PublishedMethod } from "$logic/agora/published-activity-review.js";
 
@@ -62,7 +63,10 @@
   const result = $derived(
     session.userId &&
       query.data === cache.getQueryData(queryKey) &&
-      (!query.isError || isTransientReadFailure(query.error))
+      (!query.isError ||
+        isTransientReadFailure(query.error) ||
+        (query.error instanceof ApiRequestError &&
+          query.error.failure.kind === "invalid-response"))
       ? query.data
       : undefined,
   );
@@ -105,7 +109,7 @@
   />
   {#each editors as editor (`${editor.userId}:${editor.setup.projectSlugId}`)}
     {@const { setup, userId } = editor}
-    <!-- Keep edits across tabs and transient refresh failures. A denied Setup
+    <!-- Keep edits across tabs and unreadable refreshes. A denied Setup
          read retires Settings and its review even if section access is cached. -->
     <PublishedActivityEditor
       {conversationSlugId}

@@ -3,6 +3,7 @@ import type {
   CreateQueryResult,
 } from "@tanstack/svelte-query";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { ApiRequestError } from "./api-request-error.js";
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
@@ -70,7 +71,7 @@ export async function readUncachedOutcome<T>({
     await new Promise<void>((resolve) =>
       setTimeout(resolve, retryDelayMs(error)),
     );
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     return await read();
   }
 }

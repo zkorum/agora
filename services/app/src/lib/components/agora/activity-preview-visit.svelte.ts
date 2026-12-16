@@ -5,6 +5,7 @@ import type {
   PublishedContributor,
   PublishedMethod,
 } from "$logic/agora/published-activity-review.js";
+import type { DraftSaveOperation } from "$state/agora/draft-save.js";
 
 import type { ActivityPreviewInput } from "./activity-preview-input.js";
 
@@ -14,7 +15,7 @@ export interface PreviewRetry {
 }
 
 export type PreviewPreparation =
-  | { kind: "loading" }
+  | { kind: "loading" | "refreshing" }
   | { kind: "unavailable"; message: string; recovery?: PreviewRetry };
 
 export interface ActivityPreviewSource {
@@ -29,7 +30,7 @@ export interface ActivityPreviewSource {
   draftSave?: {
     save: () => void;
     disabled: () => boolean;
-    busy: () => boolean;
+    operation: () => DraftSaveOperation | undefined;
   };
 }
 
@@ -133,7 +134,7 @@ function createVisit(getScope: () => PreviewScope) {
     },
     get draftBusy() {
       return (
-        source?.draftSave?.busy() === true ||
+        source?.draftSave?.operation() !== undefined ||
         currentPublication?.busy() === true
       );
     },

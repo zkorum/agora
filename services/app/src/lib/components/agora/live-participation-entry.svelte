@@ -72,17 +72,39 @@
     focusFallback?: () => HTMLElement | null;
   }
   const session = getProjectManagementSession();
-  const navigation = createOnboardingNavigation((participationVisit) =>
-    goto(page.url.href, {
-      shallow: true,
-      state: {
-        ...page.state,
-        participationVisit,
-        participationCode: undefined,
-        accountPhoneCode: undefined,
-      },
-    }),
+  // An iframe shares its host's browser history. Keep the same question
+  // trail and Back controls there, but move only the local cursor.
+  let embeddedVisit = $state<string>();
+  const visitToken = $derived(
+    continuationHref ? embeddedVisit : page.state.participationVisit,
   );
+  const navigation = createOnboardingNavigation({
+    currentToken: () => visitToken,
+    async push(participationVisit) {
+      if (continuationHref) {
+        embeddedVisit = participationVisit;
+        return;
+      }
+      await goto(page.url.href, {
+        shallow: true,
+        state: {
+          ...page.state,
+          participationVisit,
+          participationCode: undefined,
+          accountPhoneCode: undefined,
+        },
+      });
+    },
+    move({ delta, token }) {
+      if (continuationHref) {
+        embeddedVisit = token;
+        return;
+      }
+      // A credential form can own one extra shallow entry above the trail.
+      const code = page.state.participationCode ?? page.state.accountPhoneCode;
+      history.go(!token && code ? delta - 1 : delta);
+    },
+  });
   const loginLabel = $derived(signInEntry(session.isGuest).label);
   const cache = useQueryClient();
   let visit = $state.raw<Visit>();
@@ -110,8 +132,8 @@
   const hasPreviousQuestion = $derived(
     step?.kind === "survey" &&
       firstEntry !== undefined &&
-      page.state.participationVisit !== undefined &&
-      page.state.participationVisit !== firstEntry,
+      visitToken !== undefined &&
+      visitToken !== firstEntry,
   );
   const title = $derived.by(() => {
     if (step?.kind === "email_updates")
@@ -147,6 +169,7 @@
     visit?.settle?.(result);
     visit?.controller.abort();
     visit = undefined;
+    embeddedVisit = undefined;
     firstEntry = undefined;
     working = false;
     slowCheck = false;
@@ -170,7 +193,7 @@
 
   // Shallow Back/Forward updates page.state without remounting this page.
   function observeStep() {
-    const token = page.state.participationVisit;
+    const token = visitToken;
     untrack(() => {
       navigation.restore({
         token,
@@ -277,7 +300,7 @@
         resolution?.kind === "question" ? resolution.questionSlugId : undefined,
       );
       if (!current || !isCurrent(current)) return;
-      firstEntry ??= page.state.participationVisit;
+      firstEntry ??= visitToken;
     }
     status = next;
     if (next.status === "ready") {
@@ -417,6 +440,7 @@
   function recheckAfterVerification(current: Visit) {
     status = undefined;
     navigation.leave(() => {
+      firstEntry = undefined;
       if (isCurrent(current)) void check(current);
     });
   }
@@ -578,7 +602,7 @@
 {#if visit && owned && showLogin && session.client}
   <SignInDialog
     client={session.client}
-    participationVisit={page.state.participationVisit}
+    participationVisit={visitToken}
     opener={visit.opener}
     returnTo="current"
     activeUserId={session.userId}
@@ -709,9 +733,7 @@
     <DialogBackButton
       label={m.participant_activity_back()}
       disabled={working}
-      onclick={() => {
-        history.back();
-      }}
+      onclick={navigation.back}
     />
   {/snippet}
   <Dialog
@@ -735,7 +757,7 @@
       onEscapeKeydown(event: KeyboardEvent) {
         if (!hasPreviousQuestion) return;
         event.preventDefault();
-        if (!working) history.back();
+        if (!working) navigation.back();
       },
       onCloseAutoFocus: (event: Event) => {
         event.preventDefault();

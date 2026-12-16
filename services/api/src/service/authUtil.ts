@@ -40,6 +40,15 @@ interface SiteRoleParams {
     userId: string;
 }
 
+// Restrictions can take effect after request authentication, including while
+// a management operation waits for a lock.
+export function activeManagementAccount() {
+    return and(
+        eq(userTable.isDeleted, false),
+        isNull(userTable.authRestrictedAt),
+    );
+}
+
 export function isActiveRegisteredDeviceStatus(
     deviceStatus: DeviceLoginStatusInternal,
 ): boolean {
@@ -57,7 +66,7 @@ export async function isSiteModeratorAccount({
     const accounts = await getPrimaryDatabase(db)
         .select({ isSiteModerator: userTable.isSiteModerator })
         .from(userTable)
-        .where(and(eq(userTable.id, userId), eq(userTable.isDeleted, false)));
+        .where(and(eq(userTable.id, userId), activeManagementAccount()));
     return accounts.at(0)?.isSiteModerator ?? false;
 }
 
@@ -68,7 +77,7 @@ export async function isSiteOrgAdminAccount({
     const accounts = await getPrimaryDatabase(db)
         .select({ isSiteOrgAdmin: userTable.isSiteOrgAdmin })
         .from(userTable)
-        .where(and(eq(userTable.id, userId), eq(userTable.isDeleted, false)));
+        .where(and(eq(userTable.id, userId), activeManagementAccount()));
     return accounts.at(0)?.isSiteOrgAdmin ?? false;
 }
 

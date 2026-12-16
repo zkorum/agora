@@ -35,6 +35,7 @@ export interface TrackedDialogVisit extends DialogVisit {
 }
 export interface DialogHistory {
   track: (visit: TrackedDialogVisit) => (resume?: () => void) => void;
+  back: (owner: string) => boolean;
   forget: (owner: string) => void;
 }
 const [getHistory, setHistory, hasHistory] = createContext<DialogHistory>();

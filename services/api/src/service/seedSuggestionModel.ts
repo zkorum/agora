@@ -82,9 +82,10 @@ export function createBedrockConverse({
             Buffer.byteLength(JSON.stringify(command.input)),
         );
         const output = await meteredConverse({
+            client,
+            command,
             settle,
             signal,
-            send: () => client.send(command, { abortSignal: signal }),
         });
         const text = (output.output?.message?.content ?? [])
             .map((block) => block.text ?? "")

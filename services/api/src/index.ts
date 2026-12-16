@@ -584,7 +584,6 @@ server.register(projectDocumentRoutes, {
     prefix: `${apiPrefix}/administrator/project/document`,
     db,
     auth,
-    requireProjectAccess,
 });
 
 // Email updates and webhooks

@@ -7,17 +7,30 @@ import { claimProjectAddress } from "../projectAddress.js";
 import { requireProjectListingAccess } from "../projectDirectoryVisibility.js";
 import { enableNewProjectEmailUpdates } from "../conversationEmailUpdate.js";
 import { hasExplicitlyEnabledConversation } from "../projectEmailContact.js";
-import { organizationsWithCapability, requireProjectCapabilityBySlug } from "../organizationAuthorization.js";
+import {
+    authorizeProjectManagement,
+    organizationsWithCapability,
+    requireProjectCapabilityBySlug,
+    requireProjectCreation,
+} from "../organizationAuthorization.js";
 import { isSiteOrgAdminAccount } from "../authUtil.js";
 import { retireUnusedExternalOrganizations } from "../projectAttributions.js";
 import { isDeepStrictEqual } from "node:util";
 import { Dto } from "@/shared/types/dto.js";
-import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
+import {
+    and,
+    asc,
+    eq,
+    inArray,
+    isNotNull,
+    isNull,
+    notInArray,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { alias } from "drizzle-orm/pg-core";
 import {
     conversationTable,
     conversationTranslationTargetLanguageTable,
-    contentTranslationWorkTable,
     organizationTable,
     organizationMembershipTable,
     projectContentBannerLocalizationTable,
@@ -31,7 +44,6 @@ import {
     projectPublicSlugTable,
     projectTable,
     projectTranslationTargetLanguageTable,
-    userTable,
 } from "@/shared-backend/schema.js";
 import type {
     AdminProjectOption,
@@ -58,12 +70,14 @@ import {
     contentLanguageMetadataUpdateValues,
     type ContentLanguageMetadata,
     UNKNOWN_CONTENT_LANGUAGE_METADATA,
-    resolveContentLanguageMetadata,
 } from "../contentLanguageMetadata.js";
 import {
-    buildConversationLanguageDetectionCorpus,
-    buildGoogleConversationLanguageDetectionCorpus,
-} from "../conversationLanguage.js";
+    checkedProjectLanguage,
+    prepareProjectLanguage,
+    resolveProjectContentLanguageMetadata,
+    storedProjectBodyText,
+    type PreparedLanguage,
+} from "./projectLanguageDetection.js";
 import { getImplicitDefaultDisplayLanguage } from "../projectLanguage.js";
 import {
     getProjectTranslationTargetLanguagePolicy,
@@ -75,12 +89,10 @@ import {
     normalizeUserRichTextInput,
 } from "../richText.js";
 import {
-    createEagerContentTranslationWorkForConversation,
+    scheduleInheritedConversationTranslations,
     createEagerContentTranslationWorkForKnownProject,
     type ProjectContentSource,
 } from "../contentTranslation.js";
-import { createEagerGatheringTranslationWork } from "../gatheringTranslationScheduling.js";
-import { log } from "@/app.js";
 import { wakeTranslationWorker } from "../translationWakeup.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import {
@@ -88,6 +100,7 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
+    lockActor,
     lockListedProjectOrganizations,
     revokeProjectOwnershipInvitations,
     withProjectOwnershipTransaction,
@@ -210,10 +223,12 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 function getUniqueViolationReason(error: unknown): CreateProjectFailureReason {
-    const constraint = getStringErrorProperty({ error, property: "constraint_name" }) ?? getStringErrorProperty({
-        error,
-        property: "constraint",
-    });
+    const constraint =
+        getStringErrorProperty({ error, property: "constraint_name" }) ??
+        getStringErrorProperty({
+            error,
+            property: "constraint",
+        });
     if (constraint?.includes("slug") === true) {
         return "project_slug_already_exists";
     }
@@ -261,7 +276,9 @@ async function insertProjectContact({
                       organizationsBySlug,
                       slug: contact.organizationSlug,
                   }),
-        externalOrganizationId: contact.organizationSlug ? null : externalOrganizationId,
+        externalOrganizationId: contact.organizationSlug
+            ? null
+            : externalOrganizationId,
     });
 }
 
@@ -510,18 +527,18 @@ async function syncProjectContentLocalizations({
     removableLanguageCodes: readonly SupportedDisplayLanguageCodes[];
     sourceLanguageMetadata: ContentLanguageMetadata;
     now: Date;
-}): Promise<void> {
+}): Promise<SupportedDisplayLanguageCodes[]> {
     const textLocalizations = localizations.filter(
         (
             localization,
         ): localization is SanitizedProjectContentTextLocalization =>
             localization.projectTitle !== null,
     );
-    const textLocalizationLanguageCodeSet = new Set(
-        textLocalizations.map((localization) => localization.languageCode),
+    const manualLanguages = textLocalizations.map(
+        (localization) => localization.languageCode,
     );
     const omittedTargetLanguageCodes = removableLanguageCodes.filter(
-        (languageCode) => !textLocalizationLanguageCodeSet.has(languageCode),
+        (languageCode) => !manualLanguages.includes(languageCode),
     );
     if (omittedTargetLanguageCodes.length > 0) {
         await db
@@ -543,19 +560,24 @@ async function syncProjectContentLocalizations({
             );
     }
 
-    for (const localization of textLocalizations) {
+    if (textLocalizations.length > 0) {
+        const excluded = alias(projectContentTranslationTable, "excluded");
         await db
             .insert(projectContentTranslationTable)
-            .values({
-                projectContentId,
-                displayLanguageCode: localization.languageCode,
-                translatedTitle: localization.projectTitle,
-                translatedSubtitle: localization.subtitle,
-                translatedBody: localization.body,
-                translatedBodyPlainText: localization.bodyPlainText ?? null,
-                sourceKind: "manual",
-                ...contentLanguageMetadataUpdateValues(sourceLanguageMetadata),
-            })
+            .values(
+                textLocalizations.map((localization) => ({
+                    projectContentId,
+                    displayLanguageCode: localization.languageCode,
+                    translatedTitle: localization.projectTitle,
+                    translatedSubtitle: localization.subtitle,
+                    translatedBody: localization.body,
+                    translatedBodyPlainText: localization.bodyPlainText ?? null,
+                    sourceKind: "manual" as const,
+                    ...contentLanguageMetadataUpdateValues(
+                        sourceLanguageMetadata,
+                    ),
+                })),
+            )
             .onConflictDoUpdate({
                 target: [
                     projectContentTranslationTable.projectContentId,
@@ -563,10 +585,10 @@ async function syncProjectContentLocalizations({
                 ],
                 targetWhere: isNull(projectContentTranslationTable.deletedAt),
                 set: {
-                    translatedTitle: localization.projectTitle,
-                    translatedSubtitle: localization.subtitle,
-                    translatedBody: localization.body,
-                    translatedBodyPlainText: localization.bodyPlainText ?? null,
+                    translatedTitle: excluded.translatedTitle,
+                    translatedSubtitle: excluded.translatedSubtitle,
+                    translatedBody: excluded.translatedBody,
+                    translatedBodyPlainText: excluded.translatedBodyPlainText,
                     sourceKind: "manual",
                     deletedAt: null,
                     ...contentLanguageMetadataUpdateValues(
@@ -575,34 +597,8 @@ async function syncProjectContentLocalizations({
                     updatedAt: now,
                 },
             });
-
-        await db
-            .update(contentTranslationWorkTable)
-            .set({
-                status: "completed",
-                leaseOwner: null,
-                leaseToken: null,
-                leaseExpiresAt: null,
-                lastErrorCode: null,
-                lastErrorMessage: null,
-                completedAt: now,
-                failedAt: null,
-                updatedAt: now,
-            })
-            .where(
-                and(
-                    eq(contentTranslationWorkTable.sourceKind, "project"),
-                    eq(
-                        contentTranslationWorkTable.projectContentId,
-                        projectContentId,
-                    ),
-                    eq(
-                        contentTranslationWorkTable.displayLanguageCode,
-                        localization.languageCode,
-                    ),
-                ),
-            );
     }
+    return manualLanguages;
 }
 
 async function deleteMachineProjectContentTranslations({
@@ -650,7 +646,10 @@ async function syncProjectBannerLocalizations({
         requestedRows.map((row) => [row.languageCode, row]),
     );
     const targetLanguageCodes = [
-        ...new Set([...removableLanguageCodes, ...requestedRowsByLanguageCode.keys()]),
+        ...new Set([
+            ...removableLanguageCodes,
+            ...requestedRowsByLanguageCode.keys(),
+        ]),
     ];
     const activeRows =
         targetLanguageCodes.length === 0
@@ -715,38 +714,6 @@ async function syncProjectBannerLocalizations({
     }
 }
 
-async function resolveProjectContentLanguageMetadata({
-    projectTitle,
-    subtitle,
-    bodyPlainText,
-    googleCloudCredentials,
-    useGoogleLanguageDetection,
-}: {
-    projectTitle: string;
-    subtitle: string | null | undefined;
-    bodyPlainText: string;
-    googleCloudCredentials: GoogleCloudCredentials | undefined;
-    useGoogleLanguageDetection: boolean;
-}): Promise<ContentLanguageMetadata> {
-    const projectBodyPlainText = [subtitle ?? "", bodyPlainText]
-        .map((text) => text.trim())
-        .filter((text) => text.length > 0)
-        .join("\n\n");
-
-    return await resolveContentLanguageMetadata({
-        text: buildConversationLanguageDetectionCorpus({
-            conversationTitle: projectTitle,
-            bodyPlainText: projectBodyPlainText,
-        }),
-        googleText: buildGoogleConversationLanguageDetectionCorpus({
-            conversationTitle: projectTitle,
-            bodyPlainText: projectBodyPlainText,
-        }),
-        googleCloudCredentials,
-        useGoogleLanguageDetection,
-    });
-}
-
 async function refreshInheritedConversationLanguageSettings({
     db,
     projectId,
@@ -776,7 +743,6 @@ async function refreshInheritedConversationLanguageSettings({
         )
         .returning({
             conversationId: conversationTable.id,
-            conversationSlugId: conversationTable.slugId,
             conversationType: conversationTable.conversationType,
             isImporting: conversationTable.isImporting,
         });
@@ -787,63 +753,45 @@ async function refreshInheritedConversationLanguageSettings({
         return [];
     }
 
-    await db
-        .update(conversationTranslationTargetLanguageTable)
-        .set({ deletedAt: now })
-        .where(
-            and(
-                inArray(
-                    conversationTranslationTargetLanguageTable.conversationId,
-                    conversationIds,
+    // Bound the number of parameters for large inherited projects.
+    for (let start = 0; start < conversationIds.length; start += 1000) {
+        const batch = conversationIds.slice(start, start + 1000);
+        await db
+            .update(conversationTranslationTargetLanguageTable)
+            .set({ deletedAt: now })
+            .where(
+                and(
+                    inArray(
+                        conversationTranslationTargetLanguageTable.conversationId,
+                        batch,
+                    ),
+                    isNull(
+                        conversationTranslationTargetLanguageTable.deletedAt,
+                    ),
                 ),
-                isNull(conversationTranslationTargetLanguageTable.deletedAt),
+            );
+
+        if (targetLanguageCodes.length === 0) continue;
+        await db.insert(conversationTranslationTargetLanguageTable).values(
+            batch.flatMap((conversationId) =>
+                targetLanguageCodes.map((languageCode) => ({
+                    conversationId,
+                    languageCode,
+                    createdAt: now,
+                })),
             ),
         );
-
-    if (targetLanguageCodes.length === 0) {
-        return [];
     }
-
-    await db.insert(conversationTranslationTargetLanguageTable).values(
-        conversationIds.flatMap((conversationId) =>
-            targetLanguageCodes.map((languageCode) => ({
-                conversationId,
-                languageCode,
-                createdAt: now,
-            })),
-        ),
-    );
 
     if (!dynamicTranslationEnabled) return [];
     // The update locked precisely the inheriting activities. Keep work for
     // their current versions in this transaction; wake the worker after commit.
-    const workIds: number[] = [];
-    for (const {
-        conversationSlugId,
-        conversationType,
-        isImporting,
-    } of inheritedConversationRows) {
-        if (isImporting) continue;
-        workIds.push(
-            ...(await createEagerContentTranslationWorkForConversation({
-                db,
-                conversationSlugId,
-                now,
-                log,
-            })),
-        );
-        if (conversationType === "gathering") {
-            workIds.push(
-                ...(await createEagerGatheringTranslationWork({
-                    tx: db,
-                    conversationSlugId,
-                    now,
-                    scope: { kind: "conversation" },
-                })),
-            );
-        }
-    }
-    return workIds;
+    return await scheduleInheritedConversationTranslations({
+        db,
+        inheritedConversationRows,
+        targetLanguageCodes,
+        now,
+    });
 }
 
 async function writeProjectLanguageTargets({
@@ -938,8 +886,11 @@ async function getListedOrganizationsBySlug({
     }
 
     const unlistedSlugs = rows
-        .filter((organization) => organization.directoryVisibility !== "listed" &&
-            !allowUnlistedSlugs.includes(organization.slug))
+        .filter(
+            (organization) =>
+                organization.directoryVisibility !== "listed" &&
+                !allowUnlistedSlugs.includes(organization.slug),
+        )
         .map((organization) => organization.slug);
     if (unlistedSlugs.length > 0) {
         return {
@@ -1041,15 +992,16 @@ function buildAttributions({
 
 export async function createProject({
     db,
+    userId,
     data,
     googleCloudCredentials,
     management,
 }: {
     db: ProjectOwnershipDatabase;
+    userId: string;
     data: CreateProjectRequest;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     management?: {
-        userId: string;
         organization: OrganizationRecord & { slugId: string };
         projectSlugId: string;
         enableEmailUpdates: boolean;
@@ -1114,7 +1066,7 @@ export async function createProject({
     const projectLanguageMetadata = await resolveProjectContentLanguageMetadata(
         {
             projectTitle: data.projectTitle,
-            subtitle: data.subtitle,
+            subtitle: data.subtitle ?? null,
             bodyPlainText,
             googleCloudCredentials,
             useGoogleLanguageDetection:
@@ -1146,7 +1098,10 @@ export async function createProject({
         localizedSubtitleRequired: sourceSubtitleRequired,
         localizedBodyRequired: sourceBodyRequired,
     });
-    if (management === undefined && !normalizedLanguageSettings.dynamicTranslationEnabled) {
+    if (
+        management === undefined &&
+        !normalizedLanguageSettings.dynamicTranslationEnabled
+    ) {
         assertCompleteManualProjectContentLocalizations({
             targetLanguageCodes: normalizedLanguageSettings.targetLanguageCodes,
             localizations: contentLocalizations,
@@ -1159,14 +1114,8 @@ export async function createProject({
         const persistProject = async (
             tx: PostgresTransaction,
         ): Promise<CreateProjectServiceResponse> => {
+            await lockActor({ db: tx, userId });
             if (management) {
-                // Match membership/ownership fences: acquire the account and
-                // organization locks before inserting ownership.
-                await tx
-                    .select({ id: userTable.id })
-                    .from(userTable)
-                    .where(eq(userTable.id, management.userId))
-                    .for("no key update");
                 await tx
                     .select({ id: organizationTable.id })
                     .from(organizationTable)
@@ -1174,11 +1123,15 @@ export async function createProject({
                     .for("update");
                 const owners = await organizationsWithCapability({
                     db: tx,
-                    userId: management.userId,
+                    userId,
                     organizationSlugId: management.organization.slugId,
                     capability: "project_create",
                 }).for("share", { of: organizationMembershipTable });
-                if (!owners.some((owner) => owner.id === management.organization.id))
+                if (
+                    !owners.some(
+                        (owner) => owner.id === management.organization.id,
+                    )
+                )
                     throw httpErrors.forbidden("Project owner is unavailable");
             } else if (
                 !(await lockListedProjectOrganizations({
@@ -1196,32 +1149,48 @@ export async function createProject({
                     ],
                 };
             }
-            const { insertedProject, insertedContent } = await insertOwnedProject({
-                tx,
-                project: {
-                    slug: data.projectSlug,
-                    slugId: management?.projectSlugId,
-                    title: data.projectTitle,
-                    directoryVisibility: data.directoryVisibility ?? "listed",
-                    participationMode: data.participationMode,
-                    autoProvisionedForOrganizationId: null,
-                    currentContentId: null,
-                    dynamicTranslationEnabled:
-                        normalizedLanguageSettings.dynamicTranslationEnabled,
-                },
-                content: {
-                    subtitle: normalizeOptionalString(data.subtitle),
-                    body: sanitizedProjectBody.body ?? null,
-                    bodyPlainText,
-                    bannerPath: normalizeOptionalString(data.bannerPath),
-                    bannerIsFullPath: data.bannerIsFullPath,
-                    ...contentLanguageMetadataUpdateValues(
-                        projectLanguageMetadata,
+            if (
+                !management &&
+                !(await isSiteOrgAdminAccount({ db: tx, userId }))
+            )
+                await requireProjectCreation({
+                    db: tx,
+                    userId,
+                    ownerOrganizationSlugs,
+                });
+            const { insertedProject, insertedContent } =
+                await insertOwnedProject({
+                    tx,
+                    project: {
+                        slug: data.projectSlug,
+                        slugId: management?.projectSlugId,
+                        title: data.projectTitle,
+                        directoryVisibility:
+                            data.directoryVisibility ?? "listed",
+                        participationMode: data.participationMode,
+                        autoProvisionedForOrganizationId: null,
+                        currentContentId: null,
+                        dynamicTranslationEnabled:
+                            normalizedLanguageSettings.dynamicTranslationEnabled,
+                    },
+                    content: {
+                        subtitle: normalizeOptionalString(data.subtitle),
+                        body: sanitizedProjectBody.body ?? null,
+                        bodyPlainText,
+                        bannerPath: normalizeOptionalString(data.bannerPath),
+                        bannerIsFullPath: data.bannerIsFullPath,
+                        ...contentLanguageMetadataUpdateValues(
+                            projectLanguageMetadata,
+                        ),
+                    },
+                    ownerOrganizationIds: ownerOrganizationSlugs.map((slug) =>
+                        getOrganizationId({
+                            organizationsBySlug:
+                                organizationLookup.organizationsBySlug,
+                            slug,
+                        }),
                     ),
-                },
-                ownerOrganizationIds: ownerOrganizationSlugs.map(slug =>
-                    getOrganizationId({ organizationsBySlug: organizationLookup.organizationsBySlug, slug })),
-            });
+                });
             // Only a caller choosing an address reserves it. Managed creation
             // supplies an internal UUID placeholder until first publication.
             if (!management) {
@@ -1258,7 +1227,7 @@ export async function createProject({
                 now: new Date(),
             });
 
-            await syncProjectContentLocalizations({
+            const manualLanguages = await syncProjectContentLocalizations({
                 db: tx,
                 projectContentId: insertedContent.contentId,
                 localizations: contentLocalizations,
@@ -1382,7 +1351,7 @@ export async function createProject({
                 await enableNewProjectEmailUpdates({
                     db: tx,
                     projectSlug: data.projectSlug,
-                    userId: management.userId,
+                    userId,
                 });
             }
 
@@ -1391,15 +1360,14 @@ export async function createProject({
                     db: tx,
                     source: projectSource,
                     targetLanguagePolicy,
+                    manualLanguages,
                     now: new Date(),
-                    log,
                 });
 
             return {
                 success: true,
                 projectId: insertedProject.projectId,
-                projectSlugId:
-                    insertedProject.projectSlugId,
+                projectSlugId: insertedProject.projectSlugId,
                 projectSlug: data.projectSlug,
                 eagerContentTranslationWorkIds,
             };
@@ -1414,9 +1382,11 @@ export async function createProject({
             error instanceof Error &&
             isUniqueViolation(error.cause)
         ) {
-            throw httpErrors.conflict("Project creation could not be completed");
+            throw httpErrors.conflict(
+                "Project creation could not be completed",
+            );
         }
-        const cause = error instanceof Error ? error.cause ?? error : error;
+        const cause = error instanceof Error ? (error.cause ?? error) : error;
         if (isUniqueViolation(cause)) {
             return {
                 success: false,
@@ -2088,12 +2058,23 @@ export async function getProjectDetails({
     userId: string;
     projectSlug: string;
 }): Promise<Omit<GetProjectDetailsResponse, "permissions">> {
-    return await getPrimaryDatabase(db).transaction(async tx => {
-        await requireProjectListingAccess({ tx, userId, projectSlug });
-        const { projectList, editRevision } = await readProjects({ db: tx, projectSlug });
-        const project = projectList.at(0);
-        return { project: project && editRevision ? { ...project, editRevision } : undefined };
-    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            await requireProjectListingAccess({ tx, userId, projectSlug });
+            const { projectList, editRevision } = await readProjects({
+                db: tx,
+                projectSlug,
+            });
+            const project = projectList.at(0);
+            return {
+                project:
+                    project && editRevision
+                        ? { ...project, editRevision }
+                        : undefined,
+            };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 type ProjectSettings = z.infer<typeof Dto.projectManagementSettings>;
@@ -2241,14 +2222,14 @@ async function applyManagedProjectDefaults({
     tx,
     current: { project, settings },
     request,
-    googleCloudCredentials,
+    prepared,
     replacingContent,
     now,
 }: {
     tx: PostgresTransaction;
     current: Awaited<ReturnType<typeof readProjectSettings>>;
     request: NonNullable<ProjectSettingsSave["defaults"]>;
-    googleCloudCredentials: GoogleCloudCredentials | undefined;
+    prepared: PreparedLanguage;
     replacingContent: boolean;
     now: Date;
 }): Promise<{ workIds: number[]; languageChanged: boolean }> {
@@ -2291,17 +2272,15 @@ async function applyManagedProjectDefaults({
         source &&
         dynamicTranslationEnabled &&
         !project.dynamicTranslationEnabled
-            ? await resolveProjectContentLanguageMetadata({
-                  projectTitle: source.title,
-                  subtitle: source.subtitle,
-                  bodyPlainText:
-                      source.bodyPlainText ??
-                      htmlToCountedTextWithWarning({
-                          html: settings.body,
-                          context: "project localization requirement",
-                      }),
-                  googleCloudCredentials,
-                  useGoogleLanguageDetection: true,
+            ? checkedProjectLanguage({
+                  prepared,
+                  projectId: project.id,
+                  source: {
+                      projectTitle: source.title,
+                      subtitle: source.subtitle,
+                      bodyPlainText: storedProjectBodyText(source),
+                      useGoogleLanguageDetection: true,
+                  },
               })
             : undefined;
     if (source && sourceLanguageMetadata) {
@@ -2351,7 +2330,6 @@ async function applyManagedProjectDefaults({
                   },
                   targetLanguagePolicy,
                   now,
-                  log,
               })
             : [];
     return {
@@ -2364,21 +2342,21 @@ async function saveManagedProjectContent({
     db,
     current: { project, settings },
     content,
-    googleCloudCredentials,
+    prepared,
     now,
     languageChanged,
     languageSettings,
 }: {
     db: PostgresTransaction;
     current: Awaited<ReturnType<typeof readProjectSettings>>;
-    content: NonNullable<ProjectSettingsSave["content"]>;
+    content: SanitizedProjectBody & { projectTitle: string };
     languageChanged: boolean;
     languageSettings: ProjectSettings["languageSettings"];
-    googleCloudCredentials: GoogleCloudCredentials | undefined;
+    prepared: PreparedLanguage;
     now: Date;
 }): Promise<number[]> {
     const { targetLanguageCodes, dynamicTranslationEnabled } = languageSettings;
-    const { body, bodyPlainText } = sanitizeProjectBody(content.body);
+    const { body, bodyPlainText } = content;
     const subtitle = project.content?.subtitle ?? null;
 
     const sourceChanged =
@@ -2386,13 +2364,19 @@ async function saveManagedProjectContent({
         settings.projectTitle !== content.projectTitle ||
         project.content.body !== (body ?? null);
     const sourceLanguageMetadata =
-        sourceChanged || languageChanged || project.content === null
-            ? await resolveProjectContentLanguageMetadata({
-                  projectTitle: content.projectTitle,
-                  subtitle,
-                  bodyPlainText,
-                  googleCloudCredentials,
-                  useGoogleLanguageDetection: dynamicTranslationEnabled,
+        project.content === null ||
+        settings.projectTitle !== content.projectTitle ||
+        storedProjectBodyText(project.content) !== bodyPlainText ||
+        (dynamicTranslationEnabled && !project.dynamicTranslationEnabled)
+            ? checkedProjectLanguage({
+                  prepared,
+                  projectId: project.id,
+                  source: {
+                      projectTitle: content.projectTitle,
+                      subtitle,
+                      bodyPlainText,
+                      useGoogleLanguageDetection: dynamicTranslationEnabled,
+                  },
               })
             : project.content;
     const values = {
@@ -2484,7 +2468,6 @@ async function saveManagedProjectContent({
             },
             targetLanguagePolicy,
             now,
-            log,
         });
     return inheritedWorkIds.concat(projectWorkIds);
 }
@@ -2507,6 +2490,26 @@ async function saveProjectSettingsBatch({
 }: ProjectSettingsWrite & {
     request: ProjectSettingsSave;
 }): Promise<ProjectDefaultsSaveResult> {
+    const dynamicTranslationEnabled =
+        request.defaults?.languageSettings.dynamicTranslationEnabled;
+    const content = request.content && {
+        projectTitle: request.content.projectTitle,
+        ...sanitizeProjectBody(request.content.body),
+    };
+    const prepared =
+        content || dynamicTranslationEnabled
+            ? await prepareProjectLanguage({
+                  db,
+                  userId,
+                  googleCloudCredentials,
+                  target: { projectSlugId: request.projectSlugId },
+                  changes: {
+                      projectTitle: content?.projectTitle,
+                      bodyPlainText: content?.bodyPlainText,
+                      dynamicTranslationEnabled,
+                  },
+              })
+            : undefined;
     const { result, workIds } = await withProjectOwnershipTransaction({
         db,
         operation: async (
@@ -2559,18 +2562,18 @@ async function saveProjectSettingsBatch({
                       tx,
                       current,
                       request: request.defaults,
-                      googleCloudCredentials,
-                      replacingContent: request.content !== undefined,
+                      prepared,
+                      replacingContent: content !== undefined,
                       now,
                   })
                 : { workIds: [], languageChanged: false };
-            if (request.content !== undefined) {
+            if (content !== undefined) {
                 workIds.push(
                     ...(await saveManagedProjectContent({
                         db: tx,
                         current,
-                        content: request.content,
-                        googleCloudCredentials,
+                        content,
+                        prepared,
                         languageChanged,
                         languageSettings:
                             request.defaults?.languageSettings ??
@@ -2761,6 +2764,23 @@ export async function updateProject({
     // The address is changed exclusively by the dedicated rename operation.
     if (!data.expectedRevision || data.currentProjectSlug !== data.projectSlug)
         return { success: false, reason: "project_conflict" };
+    const replacementBody =
+        data.body === undefined
+            ? undefined
+            : sanitizeProjectBody(data.body ?? undefined);
+    const prepared = await prepareProjectLanguage({
+        db,
+        userId,
+        googleCloudCredentials,
+        target: { projectSlug: data.currentProjectSlug },
+        changes: {
+            projectTitle: data.projectTitle,
+            subtitle: data.subtitle,
+            bodyPlainText: replacementBody?.bodyPlainText,
+            dynamicTranslationEnabled:
+                data.languageSettings?.dynamicTranslationEnabled,
+        },
+    });
     try {
         return await withProjectOwnershipTransaction({
             db,
@@ -2769,7 +2789,8 @@ export async function updateProject({
                     tx,
                     userId,
                     request: data,
-                    googleCloudCredentials,
+                    replacementBody,
+                    prepared,
                 }),
         });
     } catch (error) {
@@ -2783,12 +2804,14 @@ async function editProject({
     tx,
     userId,
     request,
-    googleCloudCredentials,
+    replacementBody,
+    prepared,
 }: {
     tx: PostgresTransaction;
     userId: string;
     request: UpdateProjectRequest;
-    googleCloudCredentials: GoogleCloudCredentials | undefined;
+    replacementBody: SanitizedProjectBody | undefined;
+    prepared: PreparedLanguage;
 }): Promise<UpdateProjectServiceResponse> {
     const snapshot = await readProjects({
         db: tx,
@@ -2887,37 +2910,34 @@ async function editProject({
         }),
     );
 
-    const currentBodyPlainText =
-        current.bodyPlainText ??
-        htmlToCountedTextWithWarning({
-            html: current.body ?? "",
-            context: "current project body comparison",
-        });
-    const sanitizedProjectBody =
-        data.body === undefined
-            ? { body: current.body, bodyPlainText: currentBodyPlainText }
-            : sanitizeProjectBody(data.body ?? undefined);
+    const currentBodyPlainText = storedProjectBodyText(project);
+    const sanitizedProjectBody = replacementBody ?? {
+        body: current.body,
+        bodyPlainText: currentBodyPlainText,
+    };
     const bodyPlainText = sanitizedProjectBody.bodyPlainText;
     const languageTextChanged =
         project.projectContentId === null ||
-        current.projectTitle !== data.projectTitle ||
+        project.contentTitle !== data.projectTitle ||
+        current.subtitle !== data.subtitle ||
         currentBodyPlainText !== bodyPlainText;
     const translatedContentChanged =
-        languageTextChanged ||
-        current.subtitle !== data.subtitle ||
-        current.body !== sanitizedProjectBody.body;
+        languageTextChanged || current.body !== sanitizedProjectBody.body;
     const shouldRefreshLanguageMetadata =
         languageTextChanged ||
         (data.languageSettings.dynamicTranslationEnabled &&
             !project.dynamicTranslationEnabled);
     const projectLanguageMetadata = shouldRefreshLanguageMetadata
-        ? await resolveProjectContentLanguageMetadata({
-              projectTitle: data.projectTitle,
-              subtitle: data.subtitle,
-              bodyPlainText,
-              googleCloudCredentials,
-              useGoogleLanguageDetection:
-                  data.languageSettings.dynamicTranslationEnabled,
+        ? checkedProjectLanguage({
+              prepared,
+              projectId: project.projectId,
+              source: {
+                  projectTitle: data.projectTitle,
+                  subtitle: data.subtitle ?? null,
+                  bodyPlainText,
+                  useGoogleLanguageDetection:
+                      data.languageSettings.dynamicTranslationEnabled,
+              },
           })
         : undefined;
     const normalizedLanguageSettings = normalizeProjectLanguageSettings({
@@ -3084,11 +3104,13 @@ async function editProject({
         await tx
             .update(projectContentTable)
             .set({
-                title: current.projectTitle === data.projectTitle ? undefined : data.projectTitle,
+                title:
+                    project.contentTitle === data.projectTitle
+                        ? undefined
+                        : data.projectTitle,
                 subtitle: request.subtitle,
-                ...(request.body === undefined
-                    ? {}
-                    : { body: sanitizedProjectBody.body ?? null, bodyPlainText }),
+                body: replacementBody && (replacementBody.body ?? null),
+                bodyPlainText: replacementBody?.bodyPlainText,
                 ...(bannerChanged
                     ? {
                           bannerPath: data.bannerPath ?? null,
@@ -3116,12 +3138,14 @@ async function editProject({
         throw httpErrors.internalServerError(
             "Project content was not persisted",
         );
+    let manualLanguages: SupportedDisplayLanguageCodes[] = [];
     if (contentLocalizations) {
         // Vue only receives active variants. An omission can mean removal
         // only for a language visible both before and after the edit.
-        const removableLanguageCodes = current.languageSettings.targetLanguageCodes.filter(
-            (code) => normalizedLanguageSettings.targetLanguageCodes.includes(code),
-        );
+        const removableLanguageCodes =
+            current.languageSettings.targetLanguageCodes.filter((code) =>
+                normalizedLanguageSettings.targetLanguageCodes.includes(code),
+            );
         await syncProjectBannerLocalizations({
             db: tx,
             projectContentId,
@@ -3130,7 +3154,7 @@ async function editProject({
             now,
         });
 
-        await syncProjectContentLocalizations({
+        manualLanguages = await syncProjectContentLocalizations({
             db: tx,
             projectContentId,
             localizations: contentLocalizations,
@@ -3255,15 +3279,17 @@ async function editProject({
                   db: tx,
                   source: projectSource,
                   targetLanguagePolicy,
+                  manualLanguages,
                   now,
-                  log,
               })
             : [];
     return {
         success: true,
         projectId: project.projectId,
         projectSlug: data.projectSlug,
-        eagerContentTranslationWorkIds: inheritedWorkIds.concat(eagerContentTranslationWorkIds),
+        eagerContentTranslationWorkIds: inheritedWorkIds.concat(
+            eagerContentTranslationWorkIds,
+        ),
     };
 }
 
@@ -3454,222 +3480,223 @@ async function saveLegacyCredits({
 
 export async function updateProjectLanguageSettings({
     db,
+    userId,
     data,
     googleCloudCredentials,
 }: {
     db: PostgresJsDatabase;
+    userId: string;
     data: UpdateProjectLanguageSettingsRequest;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
 }): Promise<UpdateProjectLanguageSettingsServiceResponse> {
-    const projectRows = await db
-        .select({ projectId: projectTable.id })
-        .from(projectTable)
-        .where(
-            and(
-                eq(projectTable.slug, data.projectSlug),
-                isNull(projectTable.deletedAt),
-            ),
-        )
-        .limit(1);
-    const project = projectRows.at(0);
-    if (project === undefined) {
-        return { success: false, reason: "project_not_found" };
-    }
-
-    const languageSettingsUpdate = await db.transaction(async (tx) => {
-        const now = new Date();
-        const currentContentRows = await tx
-            .select({
-                contentId: projectContentTable.id,
-                publicId: projectContentTable.publicId,
-                title: projectContentTable.title,
-                subtitle: projectContentTable.subtitle,
-                body: projectContentTable.body,
-                bodyPlainText: projectContentTable.bodyPlainText,
-                sourceLanguageCode: projectContentTable.sourceLanguageCode,
-                sourceRawLanguageCode:
-                    projectContentTable.sourceRawLanguageCode,
-                sourceLanguageProvider:
-                    projectContentTable.sourceLanguageProvider,
-                sourceLanguageConfidence:
-                    projectContentTable.sourceLanguageConfidence,
-            })
-            .from(projectTable)
-            .innerJoin(
-                projectContentTable,
-                eq(projectContentTable.id, projectTable.currentContentId),
-            )
-            .where(eq(projectTable.id, project.projectId))
-            .limit(1);
-        const currentContent = currentContentRows.at(0);
-        let sourceLanguageMetadata: ContentLanguageMetadata | undefined;
-
-        if (
-            currentContent !== undefined &&
-            data.languageSettings.dynamicTranslationEnabled
-        ) {
-            const bodyPlainText =
-                currentContent.bodyPlainText ??
-                htmlToCountedTextWithWarning({
-                    html: currentContent.body ?? "",
-                    context: "project language settings source body",
-                });
-            sourceLanguageMetadata =
-                await resolveProjectContentLanguageMetadata({
-                    projectTitle: currentContent.title,
-                    subtitle: currentContent.subtitle,
-                    bodyPlainText,
-                    googleCloudCredentials,
-                    useGoogleLanguageDetection: true,
-                });
-        }
-
-        const normalizedLanguageSettings = normalizeProjectLanguageSettings({
-            languageSettings: data.languageSettings,
-        });
-
-        if (!normalizedLanguageSettings.dynamicTranslationEnabled) {
-            if (currentContent === undefined) {
-                return { success: false as const };
-            }
-
-            const bodyPlainText =
-                currentContent.bodyPlainText ??
-                htmlToCountedTextWithWarning({
-                    html: currentContent.body ?? "",
-                    context: "project language settings source body",
-                });
-            if (
-                !(await hasCompleteStoredManualProjectContentLocalizations({
-                    db: tx,
-                    projectContentId: currentContent.contentId,
-                    targetLanguageCodes:
-                        normalizedLanguageSettings.targetLanguageCodes,
-                    sourceSubtitleRequired: projectSubtitleRequiresLocalization(
-                        currentContent.subtitle,
+    const prepared = data.languageSettings.dynamicTranslationEnabled
+        ? await prepareProjectLanguage({
+              db,
+              userId,
+              googleCloudCredentials,
+              target: { projectSlug: data.projectSlug },
+              changes: { dynamicTranslationEnabled: true },
+          })
+        : undefined;
+    const languageSettingsUpdate = await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            await lockActor({ db: tx, userId });
+            const projects = await tx
+                .select({ projectId: projectTable.id })
+                .from(projectTable)
+                .where(
+                    and(
+                        eq(projectTable.slug, data.projectSlug),
+                        isNull(projectTable.deletedAt),
                     ),
-                    sourceBodyRequired:
-                        projectBodyRequiresLocalization(bodyPlainText),
-                }))
-            ) {
-                return { success: false as const };
-            }
-        }
-
-        await tx
-            .update(projectTable)
-            .set({
-                dynamicTranslationEnabled:
-                    normalizedLanguageSettings.dynamicTranslationEnabled,
-                updatedAt: now,
-            })
-            .where(eq(projectTable.id, project.projectId));
-
-        if (
-            sourceLanguageMetadata !== undefined &&
-            currentContent !== undefined
-        ) {
-            await tx
-                .update(projectContentTable)
-                .set(
-                    contentLanguageMetadataUpdateValues(sourceLanguageMetadata),
                 )
-                .where(eq(projectContentTable.id, currentContent.contentId));
-        }
+                .for("no key update");
+            const project = projects.at(0);
+            if (!project)
+                return { success: false, reason: "project_not_found" } as const;
+            await authorizeProjectManagement({
+                db: tx,
+                userId,
+                projectSlug: data.projectSlug,
+                capability: "project_update",
+            });
+            const now = new Date();
+            const currentContentRows = await tx
+                .select({
+                    contentId: projectContentTable.id,
+                    publicId: projectContentTable.publicId,
+                    title: projectContentTable.title,
+                    subtitle: projectContentTable.subtitle,
+                    body: projectContentTable.body,
+                    bodyPlainText: projectContentTable.bodyPlainText,
+                    sourceLanguageCode: projectContentTable.sourceLanguageCode,
+                    sourceRawLanguageCode:
+                        projectContentTable.sourceRawLanguageCode,
+                    sourceLanguageProvider:
+                        projectContentTable.sourceLanguageProvider,
+                    sourceLanguageConfidence:
+                        projectContentTable.sourceLanguageConfidence,
+                })
+                .from(projectTable)
+                .innerJoin(
+                    projectContentTable,
+                    eq(projectContentTable.id, projectTable.currentContentId),
+                )
+                .where(eq(projectTable.id, project.projectId))
+                .limit(1);
+            const currentContent = currentContentRows.at(0);
+            let sourceLanguageMetadata: ContentLanguageMetadata | undefined;
 
-        await writeProjectLanguageTargets({
-            db: tx,
-            projectId: project.projectId,
-            targetLanguageCodes: normalizedLanguageSettings.targetLanguageCodes,
-            now,
-        });
-        const defaultLanguageCode =
-            sourceLanguageToDisplayLanguage({
-                sourceLanguageCode:
-                    sourceLanguageMetadata?.sourceLanguageCode ??
-                    currentContent?.sourceLanguageCode ??
-                    null,
-            }) ?? getImplicitDefaultDisplayLanguage();
-        const inheritedTargetLanguagePolicy =
-            getProjectTranslationTargetLanguagePolicy({
-                languageSettings: {
+            if (
+                currentContent !== undefined &&
+                data.languageSettings.dynamicTranslationEnabled
+            ) {
+                sourceLanguageMetadata = checkedProjectLanguage({
+                    prepared,
+                    projectId: project.projectId,
+                    source: {
+                        projectTitle: currentContent.title,
+                        subtitle: currentContent.subtitle,
+                        bodyPlainText: storedProjectBodyText(currentContent),
+                        useGoogleLanguageDetection: true,
+                    },
+                });
+            }
+
+            const normalizedLanguageSettings = normalizeProjectLanguageSettings(
+                {
+                    languageSettings: data.languageSettings,
+                },
+            );
+
+            if (!normalizedLanguageSettings.dynamicTranslationEnabled) {
+                if (currentContent === undefined) {
+                    return {
+                        success: false,
+                        reason: "missing_manual_project_content_localization",
+                    } as const;
+                }
+
+                const bodyPlainText = storedProjectBodyText(currentContent);
+                if (
+                    !(await hasCompleteStoredManualProjectContentLocalizations({
+                        db: tx,
+                        projectContentId: currentContent.contentId,
+                        targetLanguageCodes:
+                            normalizedLanguageSettings.targetLanguageCodes,
+                        sourceSubtitleRequired:
+                            projectSubtitleRequiresLocalization(
+                                currentContent.subtitle,
+                            ),
+                        sourceBodyRequired:
+                            projectBodyRequiresLocalization(bodyPlainText),
+                    }))
+                ) {
+                    return {
+                        success: false,
+                        reason: "missing_manual_project_content_localization",
+                    } as const;
+                }
+            }
+
+            await tx
+                .update(projectTable)
+                .set({
                     dynamicTranslationEnabled:
                         normalizedLanguageSettings.dynamicTranslationEnabled,
-                    defaultLanguageCode,
-                    targetLanguageCodes:
-                        normalizedLanguageSettings.targetLanguageCodes,
-                },
-            });
-        const inheritedWorkIds = await refreshInheritedConversationLanguageSettings({
-            db: tx,
-            projectId: project.projectId,
-            dynamicTranslationEnabled:
-                inheritedTargetLanguagePolicy.dynamicTranslationEnabled,
-            targetLanguageCodes:
-                inheritedTargetLanguagePolicy.effectiveTargetLanguageCodes,
-            now,
-        });
+                    updatedAt: now,
+                })
+                .where(eq(projectTable.id, project.projectId));
 
-        if (currentContent === undefined) {
+            if (
+                sourceLanguageMetadata !== undefined &&
+                currentContent !== undefined
+            ) {
+                await tx
+                    .update(projectContentTable)
+                    .set(
+                        contentLanguageMetadataUpdateValues(
+                            sourceLanguageMetadata,
+                        ),
+                    )
+                    .where(
+                        eq(projectContentTable.id, currentContent.contentId),
+                    );
+            }
+
+            await writeProjectLanguageTargets({
+                db: tx,
+                projectId: project.projectId,
+                targetLanguageCodes:
+                    normalizedLanguageSettings.targetLanguageCodes,
+                now,
+            });
+            const defaultLanguageCode =
+                sourceLanguageToDisplayLanguage({
+                    sourceLanguageCode:
+                        (sourceLanguageMetadata ?? currentContent)
+                            ?.sourceLanguageCode ?? null,
+                }) ?? getImplicitDefaultDisplayLanguage();
+            const inheritedTargetLanguagePolicy =
+                getProjectTranslationTargetLanguagePolicy({
+                    languageSettings: {
+                        dynamicTranslationEnabled:
+                            normalizedLanguageSettings.dynamicTranslationEnabled,
+                        defaultLanguageCode,
+                        targetLanguageCodes:
+                            normalizedLanguageSettings.targetLanguageCodes,
+                    },
+                });
+            const inheritedWorkIds =
+                await refreshInheritedConversationLanguageSettings({
+                    db: tx,
+                    projectId: project.projectId,
+                    dynamicTranslationEnabled:
+                        inheritedTargetLanguagePolicy.dynamicTranslationEnabled,
+                    targetLanguageCodes:
+                        inheritedTargetLanguagePolicy.effectiveTargetLanguageCodes,
+                    now,
+                });
+
+            if (currentContent === undefined) {
+                return {
+                    success: true as const,
+                    projectId: project.projectId,
+                    eagerContentTranslationWorkIds: inheritedWorkIds,
+                };
+            }
+
+            const projectSource: ProjectContentSource = {
+                projectId: project.projectId,
+                projectSlug: data.projectSlug,
+                dynamicTranslationEnabled:
+                    inheritedTargetLanguagePolicy.dynamicTranslationEnabled,
+                contentId: currentContent.contentId,
+                publicId: currentContent.publicId,
+                title: currentContent.title,
+                subtitle: currentContent.subtitle,
+                body: currentContent.body,
+                ...contentLanguageMetadataUpdateValues(
+                    sourceLanguageMetadata ?? currentContent,
+                ),
+            };
+
             return {
                 success: true as const,
-                eagerContentTranslationWorkIds: inheritedWorkIds,
+                projectId: project.projectId,
+                eagerContentTranslationWorkIds: inheritedWorkIds.concat(
+                    await createEagerContentTranslationWorkForKnownProject({
+                        db: tx,
+                        source: projectSource,
+                        targetLanguagePolicy: inheritedTargetLanguagePolicy,
+                        now,
+                    }),
+                ),
             };
-        }
+        },
+    );
 
-        const sourceLanguageMetadataForWork = sourceLanguageMetadata ?? {
-            sourceLanguageCode: currentContent.sourceLanguageCode,
-            sourceRawLanguageCode: currentContent.sourceRawLanguageCode,
-            sourceLanguageProvider: currentContent.sourceLanguageProvider,
-            sourceLanguageConfidence: currentContent.sourceLanguageConfidence,
-        };
-        const projectSource: ProjectContentSource = {
-            projectId: project.projectId,
-            projectSlug: data.projectSlug,
-            dynamicTranslationEnabled:
-                inheritedTargetLanguagePolicy.dynamicTranslationEnabled,
-            contentId: currentContent.contentId,
-            publicId: currentContent.publicId,
-            title: currentContent.title,
-            subtitle: currentContent.subtitle,
-            body: currentContent.body,
-            sourceLanguageCode:
-                sourceLanguageMetadataForWork.sourceLanguageCode,
-            sourceRawLanguageCode:
-                sourceLanguageMetadataForWork.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                sourceLanguageMetadataForWork.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                sourceLanguageMetadataForWork.sourceLanguageConfidence,
-        };
-
-        return {
-            success: true as const,
-            eagerContentTranslationWorkIds: inheritedWorkIds.concat(
-                await createEagerContentTranslationWorkForKnownProject({
-                    db: tx,
-                    source: projectSource,
-                    targetLanguagePolicy: inheritedTargetLanguagePolicy,
-                    now,
-                    log,
-                }),
-            ),
-        };
-    });
-
-    if (!languageSettingsUpdate.success) {
-        return {
-            success: false,
-            reason: "missing_manual_project_content_localization",
-        };
-    }
-
-    return {
-        success: true,
-        projectId: project.projectId,
-        eagerContentTranslationWorkIds:
-            languageSettingsUpdate.eagerContentTranslationWorkIds,
-    };
+    return languageSettingsUpdate;
 }
 
 export async function updateProjectExternalOrganizationLocalization({
@@ -3694,7 +3721,12 @@ export async function updateProjectExternalOrganizationLocalization({
                 projectTable,
                 eq(projectTable.id, projectExternalOrganizationTable.projectId),
             )
-            .where(eq(projectExternalOrganizationTable.id, data.externalOrganizationId))
+            .where(
+                eq(
+                    projectExternalOrganizationTable.id,
+                    data.externalOrganizationId,
+                ),
+            )
             .for("update", { of: projectTable });
         await tx
             .insert(projectExternalOrganizationLocalizationTable)

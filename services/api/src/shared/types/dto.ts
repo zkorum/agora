@@ -450,7 +450,7 @@ const zodAdminOrganizationOption = z
     .strict();
 const zodAdminNoProjectEmailUpdatesContact = z
     .object({
-        name: z.string().trim().min(1).max(MAX_LENGTH_NAME_CREATOR),
+        name: z.string().trim().min(1).max(MAX_LENGTH_NAME_CREATOR).optional(),
         email: zodEmail,
     })
     .strict();
@@ -2675,8 +2675,13 @@ export class Dto {
                         };
                     }
                     if (typeof val === "string") {
-                        const parsed: unknown = JSON.parse(val);
-                        return parsed;
+                        try {
+                            const parsed: unknown = JSON.parse(val);
+                            return parsed;
+                        } catch {
+                            // Let the object schema reject malformed form input.
+                            return val;
+                        }
                     }
                     return val;
                 },
@@ -4392,22 +4397,22 @@ export class Dto {
         ],
     );
     static updateAdminNoProjectEmailUpdatesRequest = z.discriminatedUnion(
-        "defaultEnabled",
+        "action",
         [
-            z
-                .object({
-                    organizationSlug: zodOrganizationSlug,
-                    defaultEnabled: z.literal(true),
-                    contact: zodAdminNoProjectEmailUpdatesContact,
-                })
-                .strict(),
-            z
-                .object({
-                    organizationSlug: zodOrganizationSlug,
-                    defaultEnabled: z.literal(false),
-                    contact: zodAdminNoProjectEmailUpdatesContact.optional(),
-                })
-                .strict(),
+            z.strictObject({
+                organizationSlug: zodOrganizationSlug,
+                action: z.literal("set_default"),
+                defaultEnabled: z.boolean(),
+            }),
+            z.strictObject({
+                organizationSlug: zodOrganizationSlug,
+                action: z.literal("save_contact"),
+                contact: zodAdminNoProjectEmailUpdatesContact,
+            }),
+            z.strictObject({
+                organizationSlug: zodOrganizationSlug,
+                action: z.literal("delete_contact"),
+            }),
         ],
     );
     static updateAdminNoProjectEmailUpdatesResponse = z.discriminatedUnion(
@@ -4426,6 +4431,7 @@ export class Dto {
                         "organization_not_found",
                         "entitlement_required",
                         "contact_in_use",
+                        "missing_participant_contact_email",
                     ]),
                 })
                 .strict(),
@@ -6207,6 +6213,7 @@ export class Dto {
         .strict();
     static fetchParticipantProjectConversationsRequest = participantProjectRead
         .extend({
+            expectedIdentity: z.uuid().optional(),
             cursor: participantProjectCursor.optional(),
             search: z.string().trim().max(200).optional(),
         })
@@ -8090,15 +8097,20 @@ export class Dto {
                 .strict(),
         ],
     );
+    private static projectAddressTarget = z.strictObject({
+        kind: z.literal("project"),
+        projectAddress: projectAddressSchema,
+    });
+    private static projectVisit = Dto.projectAddressTarget.extend({
+        projectIdentity: z.uuid().optional(),
+    });
+    private static conversationTarget = z.strictObject({
+        kind: z.literal("activity"),
+        conversationSlugId: zodSlugId.min(1),
+    });
     static participantVisit = z.discriminatedUnion("kind", [
-        z.strictObject({
-            kind: z.literal("project"),
-            projectAddress: projectAddressSchema,
-        }),
-        z.strictObject({
-            kind: z.literal("activity"),
-            conversationSlugId: zodSlugId.min(1),
-        }),
+        Dto.projectVisit,
+        Dto.conversationTarget,
     ]);
     static participantHistoryRequest = z.strictObject({
         before: z.number().int().positive().optional(),
@@ -8108,14 +8120,10 @@ export class Dto {
         visits: z
             .array(
                 z.discriminatedUnion("kind", [
-                    z.strictObject({
-                        kind: z.literal("activity"),
-                        conversationSlugId: zodSlugId.min(1),
+                    Dto.conversationTarget.extend({
                         visitedAt: z.number().int().nonnegative(),
                     }),
-                    z.strictObject({
-                        kind: z.literal("project"),
-                        projectAddress: projectAddressSchema,
+                    Dto.projectVisit.extend({
                         visitedAt: z.number().int().nonnegative(),
                     }),
                 ]),
@@ -8160,7 +8168,10 @@ export class Dto {
         ),
     });
     static emailSettingsTarget = z.union([
-        Dto.participantVisit,
+        z.discriminatedUnion("kind", [
+            Dto.projectAddressTarget,
+            Dto.conversationTarget,
+        ]),
         z.strictObject({ kind: z.literal("account") }),
         z.strictObject({
             kind: z.literal("group"),

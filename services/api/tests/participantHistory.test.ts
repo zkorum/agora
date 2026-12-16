@@ -211,6 +211,7 @@ async function createMappingVisit({
         userId,
         projectId,
         parent,
+        sourceVersion: overview.publicId,
         conversationId: child.id,
         polisConfigId: config.id,
         conversationContentId: content.id,
@@ -287,6 +288,39 @@ it("distinguishes a pending statement from rejection, seeds and moderation of pu
         .set({ deletedAt: new Date(), currentContentId: null })
         .where(sameStatement);
     expect(await read()).toMatchObject([{ participated: false }]);
+}, 60_000);
+
+it("does not record a cached public overview against a new address holder", async ({
+    valkey,
+}) => {
+    const original = await createMappingVisit({ valkey, slugId: "oldpark" });
+    const current = await createMappingVisit({ valkey, slugId: "newpark" });
+    const projectAddress = "park-garden";
+    await db.insert(schema.projectPublicSlugTable).values({
+        projectId: current.projectId,
+        slug: projectAddress,
+        isCurrent: true,
+    });
+    await db
+        .update(schema.projectTable)
+        .set({ directoryVisibility: "listed" })
+        .where(eq(schema.projectTable.id, current.projectId));
+    const record = (projectIdentity: string) =>
+        saveAccountVisit({
+            ...original.owner,
+            target: { kind: "project", projectAddress, projectIdentity },
+        });
+    await expect(record(original.sourceVersion)).resolves.toEqual({
+        confirmed: false,
+    });
+    expect(await original.read()).toMatchObject([{ kind: "activity" }]);
+    await expect(record(current.sourceVersion)).resolves.toEqual({
+        confirmed: true,
+    });
+    expect(await original.read()).toMatchObject([
+        { kind: "project", projectAddress },
+        { kind: "activity" },
+    ]);
 }, 60_000);
 
 it("keeps project survey answers and invitation links scoped to a real overview visit", async ({

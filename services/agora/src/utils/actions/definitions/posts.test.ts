@@ -13,10 +13,12 @@ const context: ContentActionContext = {
 
 function visibleActionIds({
   conversationCapabilities,
+  isEmbeddedMode = false,
 }: {
   conversationCapabilities: Parameters<
     typeof getPostActions
   >[0]["conversationCapabilities"];
+  isEmbeddedMode?: boolean;
 }): string[] {
   const handler = vi.fn();
   return getPostActions({
@@ -25,7 +27,7 @@ function visibleActionIds({
     moderatePostCallback: handler,
     moderationHistoryCallback: handler,
     copyEmbedLinkCallback: handler,
-    deletePostCallback: handler,
+    reviewDeletionCallback: handler,
     editConversationCallback: handler,
     exportConversationCallback: handler,
     openInAgoraCallback: null,
@@ -37,7 +39,7 @@ function visibleActionIds({
     isConversationExportAvailable: false,
     translations: {
       report: "Report",
-      delete: "Delete",
+      reviewDeletion: "Review deletion in settings",
       edit: "Edit",
       share: "Share",
       moderationHistory: "History",
@@ -50,12 +52,12 @@ function visibleActionIds({
       closeConversation: "Close",
     },
   })
-    .filter((action) => action.isVisible(context))
+    .filter((action) => action.isVisible({ ...context, isEmbeddedMode }))
     .map((action) => action.id);
 }
 
 describe("conversation action capabilities", () => {
-  it("shows edit, close and delete for a project owner without matching displayed attribution", () => {
+  it("shows edit, close and deletion review for a project owner without matching displayed attribution", () => {
     const actions = visibleActionIds({
       conversationCapabilities: {
         canEdit: true,
@@ -70,7 +72,7 @@ describe("conversation action capabilities", () => {
       expect.arrayContaining([
         "edit",
         "closeConversation",
-        "delete",
+        "reviewConversationDeletion",
         "syncGitHub",
       ])
     );
@@ -89,7 +91,7 @@ describe("conversation action capabilities", () => {
 
     expect(actions).toContain("edit");
     expect(actions).toContain("closeConversation");
-    expect(actions).not.toContain("delete");
+    expect(actions).not.toContain("reviewConversationDeletion");
     expect(actions).toContain("syncGitHub");
   });
 
@@ -106,6 +108,21 @@ describe("conversation action capabilities", () => {
 
     expect(actions).not.toContain("edit");
     expect(actions).not.toContain("closeConversation");
-    expect(actions).not.toContain("delete");
+    expect(actions).not.toContain("reviewConversationDeletion");
+  });
+
+  it("hides deletion review in embeds even for owners", () => {
+    expect(
+      visibleActionIds({
+        isEmbeddedMode: true,
+        conversationCapabilities: {
+          canEdit: true,
+          canDelete: true,
+          canModerate: true,
+          canClose: true,
+          canReopen: true,
+        },
+      })
+    ).not.toContain("reviewConversationDeletion");
   });
 });

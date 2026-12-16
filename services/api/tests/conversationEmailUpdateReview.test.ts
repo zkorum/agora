@@ -334,7 +334,6 @@ describe("locked Conversation Email Update reviews", () => {
             .returning();
         const result = await service.prepareManagementDraft({
             userId: owner,
-            organizationIds: [1],
             projectSlugId: project.slugId,
             request: draft,
         });
@@ -479,7 +478,7 @@ describe("locked Conversation Email Update reviews", () => {
             setting: "disabled",
         },
     ] satisfies ConversationEmailUpdateConfigurationUpdateRequest[])(
-        "authorizes $target configuration before core work without membership rechecks or locks",
+        "rejects $target configuration if membership was revoked after preflight",
         async (request) => {
             const canConfigure = () =>
                 hasScopedProjectCapability({
@@ -502,16 +501,9 @@ describe("locked Conversation Email Update reviews", () => {
             await db
                 .update(organizationMembershipTable)
                 .set({ role: "moderator" });
-            queries.length = 0;
-            expect(
-                await service.updateConfiguration({ userId: owner, request }),
-            ).toMatchObject({
-                success: true,
-                configuration: { target: request.target, canConfigure: true },
-            });
-            expect(queries.join("\n")).not.toContain(
-                '"organization_membership"',
-            );
+            await expect(
+                service.updateConfiguration({ userId: owner, request }),
+            ).rejects.toMatchObject({ statusCode: 403 });
             expect(await canConfigure()).toBe(false);
         },
     );
@@ -823,7 +815,7 @@ describe("locked Conversation Email Update reviews", () => {
             });
         });
 
-        it.each(["role", "membership", "user", "project"])(
+        it.each(["role", "membership", "user", "restriction", "project"])(
             "returns scope_not_found for inactive %s authorization",
             async (kind) => {
                 if (kind === "role")
@@ -838,6 +830,14 @@ describe("locked Conversation Email Update reviews", () => {
                     await db
                         .update(userTable)
                         .set({ isDeleted: true })
+                        .where(eq(userTable.id, owner));
+                if (kind === "restriction")
+                    await db
+                        .update(userTable)
+                        .set({
+                            authRestrictedAt: new Date(),
+                            authRestrictionReason: "test restriction",
+                        })
                         .where(eq(userTable.id, owner));
                 if (kind === "project")
                     await db
@@ -1252,7 +1252,7 @@ describe("locked Conversation Email Update reviews", () => {
         );
     });
 
-    it("uses controller-authorized review access without rechecking membership in the test transaction", async () => {
+    it("does not queue a test after the author's membership has been demoted", async () => {
         const review = await prepare();
         const actor = await getConversationEmailUpdateActor({
             db,
@@ -1265,15 +1265,16 @@ describe("locked Conversation Email Update reviews", () => {
         });
         await db.update(organizationMembershipTable).set({ role: "moderator" });
         const core = createCoreService({ db, ...options });
-        queries.length = 0;
         expect(
             await core.sendTest({
                 ...actor,
                 ownedReviewId,
                 request: { updateId: review.updateId, requestId: randomUUID() },
             }),
-        ).toMatchObject({ success: true });
-        expect(queries.join("\n")).not.toContain('"organization_membership"');
+        ).toMatchObject({
+            success: false,
+            error: { reason: "review_required" },
+        });
     });
 
     it("does not bind new reviews to a grant or lock it during acceptance", async () => {

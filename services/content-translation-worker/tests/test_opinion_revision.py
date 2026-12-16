@@ -20,6 +20,7 @@ from content_translation_worker.generated_models import (
     ContentTranslationWork,
     ContentTranslationWorkStatus,
     Conversation,
+    ConversationContent,
     ConversationLanguageSettingsSource,
     ConversationType,
     ConversationViewSnapshot,
@@ -32,6 +33,7 @@ from content_translation_worker.generated_models import (
     OpinionModeration,
     OpinionModerationAction,
     ParticipationMode,
+    Project,
     SpokenLanguageCode,
     User,
 )
@@ -70,6 +72,10 @@ def opinion_revision_session() -> Iterator[Session]:
         tables=[
             Conversation.metadata.tables["content_translation_work"],
             Conversation.metadata.tables["conversation"],
+            Conversation.metadata.tables["conversation_content"],
+            Conversation.metadata.tables["conversation_translation_target_language"],
+            Conversation.metadata.tables["project"],
+            Conversation.metadata.tables["project_content"],
             Conversation.metadata.tables["opinion"],
             Conversation.metadata.tables["opinion_content"],
             Conversation.metadata.tables["opinion_content_translation"],
@@ -99,11 +105,32 @@ def opinion_revision_session() -> Iterator[Session]:
             )
         )
         session.add(
+            Project(
+                id=1,
+                slug="project",
+                title="Project",
+                directory_visibility="unlisted",
+                participation_mode=ParticipationMode.guest,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        session.add(
+            ConversationContent(
+                id=1,
+                conversation_id=CONVERSATION_ID,
+                title="Mapping",
+                source_language_code=SpokenLanguageCode.en,
+                created_at=now,
+            )
+        )
+        session.add(
             Conversation(
                 id=CONVERSATION_ID,
                 slug_id="conv1234",
                 project_id=1,
                 current_content_id=1,
+                dynamic_translation_enabled=True,
                 is_importing=False,
                 language_settings_source=(ConversationLanguageSettingsSource.conversation_override),
                 participation_mode=ParticipationMode.guest,
@@ -365,6 +392,53 @@ def test_rechecks_hide_moderation_before_publication(
     assert work.status == ContentTranslationWorkStatus.failed
     assert work.last_error_code == "ineligible_source"
     assert work.last_error_message == "Opinion is hidden"
+
+
+@pytest.mark.parametrize("provider_failed", [False, True])
+def test_revoked_target_blocks_publication_and_provider_failure_events(
+    opinion_revision_session: Session,
+    provider_failed: bool,
+) -> None:
+    session = opinion_revision_session
+    claim = _opinion_claim(opinion_content_id=CURRENT_CONTENT_ID)
+    _add_claimed_work(session, claim=claim)
+    prepared = prepare_claimed_work(session, claim=claim)
+    assert isinstance(prepared, PreparedContentTranslation)
+    session.commit()
+    session.execute(update(Conversation).values(dynamic_translation_enabled=False))
+    if provider_failed:
+        result = translation_db.fail_claimed_work(
+            session, claim=claim, error_type="TimeoutError", prepared_source=prepared.source
+        )
+    else:
+        bundle = generate_translation_bundle(
+            prepared=prepared, translation_service=_translation_service(), check_active=lambda: None
+        )
+        result = publish_translation_bundle(session, claim=claim, bundle=bundle)
+    assert result.status == "missing_source"
+    work = session.get(ContentTranslationWork, claim.id)
+    assert work is not None and work.last_error_code == "missing_source"
+    assert work.lease_token is None
+
+
+def test_promoted_source_matching_target_needs_no_provider_call(
+    opinion_revision_session: Session,
+) -> None:
+    session = opinion_revision_session
+    claim = _opinion_claim(opinion_content_id=CURRENT_CONTENT_ID)
+    _add_claimed_work(session, claim=claim)
+    session.execute(
+        update(OpinionContent)
+        .where(OpinionContent.id == CURRENT_CONTENT_ID)
+        .values(
+            source_language_code="en",
+            source_raw_language_code="en-US",
+            source_language_provider="google_translate",
+        )
+    )
+    assert prepare_claimed_work(session, claim=claim) == ProcessWorkResult(
+        work_id=claim.id, status="completed"
+    )
 
 
 def _add_claimed_work(

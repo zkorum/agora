@@ -2118,6 +2118,7 @@ export type PostApiV1ParticipantHistoryRecordData = {
     body: {
         kind: 'project';
         projectAddress: string | string;
+        projectIdentity?: string;
     } | {
         kind: 'activity';
         conversationSlugId: string;
@@ -2192,6 +2193,7 @@ export type PostApiV1ParticipantHistoryResolveData = {
         } | {
             kind: 'project';
             projectAddress: string | string;
+            projectIdentity?: string;
             visitedAt: number;
         }>;
         language: 'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es';
@@ -3512,6 +3514,7 @@ export type PostApiV1ProjectParticipantPageFetchResponse = PostApiV1ProjectParti
 export type PostApiV1ProjectParticipantPageConversationsFetchData = {
     body: {
         projectAddress: string | string;
+        expectedIdentity?: string;
         cursor?: {
             position: number;
             revision: number;
@@ -22863,6 +22866,7 @@ export type PostApiV1ProjectManagementOwnershipReviewResponses = {
         projectSlugId: string;
         status: 'accepted';
         invitationSlugId: string;
+        targetSlugId?: string;
     } | {
         status: 'declined';
         invitationSlugId: string;

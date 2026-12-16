@@ -34,6 +34,7 @@ export async function createManagedProject({
 
     const result = await createProject({
         db,
+        userId,
         googleCloudCredentials,
         data: {
             projectSlug: `project-${randomUUID()}`,
@@ -54,7 +55,6 @@ export async function createManagedProject({
                 : undefined,
         },
         management: {
-            userId,
             organization: {
                 id: owner.id,
                 slug: owner.slug,

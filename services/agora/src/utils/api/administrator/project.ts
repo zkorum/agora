@@ -8,7 +8,6 @@ import type {
   CreateProjectFailureReason,
   CreateProjectRequest,
   DeleteProjectDocumentRequest,
-  DeleteProjectRequest,
   GetProjectDetailsRequest,
   GetProjectDetailsResponse,
   ListProjectDocumentsRequest,
@@ -224,29 +223,6 @@ export function useBackendAdministratorProjectApi() {
     }
   }
 
-  async function deleteProject(
-    request: DeleteProjectRequest
-  ): Promise<boolean> {
-    try {
-      const params = Dto.deleteProjectRequest.parse(request);
-      const url = "/api/v1/administrator/project/delete-project";
-      const options = { method: "POST" };
-      const encodedUcan = await buildEncodedUcan(url, options);
-      await api.post(url, params, {
-        headers: {
-          ...buildAuthorizationHeader(encodedUcan),
-        },
-      });
-      showNotifyMessage(t("deletedProject"));
-      await invalidateManagementPermissions(queryClient);
-      return true;
-    } catch (error) {
-      console.error(error);
-      showNotifyMessage(t("failedToDeleteProject"));
-      return false;
-    }
-  }
-
   async function updateProject(
     request: UpdateProjectRequest
   ): Promise<string | undefined> {
@@ -351,7 +327,6 @@ export function useBackendAdministratorProjectApi() {
   }
 
   return {
-    deleteProject,
     createProject,
     getProjectDetails,
     getProjectOptions,

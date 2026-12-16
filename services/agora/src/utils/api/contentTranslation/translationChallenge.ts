@@ -1,3 +1,4 @@
+import { throwIfAborted } from "src/shared/browser/abort";
 import { loadTurnstile } from "src/shared/browser/turnstile";
 import { TRANSLATION_TURNSTILE_ACTION } from "src/shared/types/turnstile";
 import { processEnv } from "src/utils/processEnv";
@@ -7,9 +8,9 @@ import { processEnv } from "src/utils/processEnv";
 export async function translationChallenge(signal: AbortSignal) {
   const sitekey = processEnv.VITE_TURNSTILE_SITE_KEY;
   if (!sitekey) throw new Error("Translation verification unavailable");
-  signal.throwIfAborted();
+  throwIfAborted(signal);
   const widget = await loadTurnstile();
-  signal.throwIfAborted();
+  throwIfAborted(signal);
   const container = document.createElement("div");
   container.classList.add("fixed-center", "z-max");
   document.body.append(container);

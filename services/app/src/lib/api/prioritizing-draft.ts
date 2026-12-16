@@ -1,3 +1,4 @@
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { draftQuery, type DraftRead } from "./draft-cache.js";
 import {
   postApiV1ConversationDraftComparisonsResolve,
@@ -41,7 +42,7 @@ export function prioritizingDraftQuery({
         ? await postApiV1ConversationDraftQvResolve(options)
         : await postApiV1ConversationDraftComparisonsResolve(options);
       if (result.data.kind !== "unavailable") return result;
-      options.signal.throwIfAborted();
+      throwIfAborted(options.signal);
       return qv
         ? await postApiV1ConversationDraftComparisonsResolve(options)
         : await postApiV1ConversationDraftQvResolve(options);

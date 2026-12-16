@@ -168,6 +168,33 @@ const test = base.extend<{ historyApi: undefined }>({
   ],
 });
 
+test("guest History resolves a public visit by the content version that was opened", async ({
+  page,
+}) => {
+  await openInteractivePage({ page, path: projectUrl });
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: projectTitle })).toBeVisible();
+  const request = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/participant/history/resolve") &&
+      request.method() === "POST",
+  );
+  await page.route("**/participant/history/resolve", (route) =>
+    route.fulfill({ json: { visits: [] } }),
+  );
+  await openLink({ page, href: "/history?tab=projects" });
+  expect((await request).postDataJSON()).toMatchObject({
+    visits: [
+      {
+        kind: "project",
+        projectAddress: publicSlug,
+        projectIdentity: project.project.sourceVersion,
+      },
+    ],
+  });
+  await expect(main.getByText(messages.history_no_projects)).toBeVisible();
+});
+
 test("the Back link from an organization restores History's exact fragment and preserves Forward", async ({
   page,
 }) => {
@@ -330,6 +357,38 @@ async function openPagedHistory({
   return main;
 }
 
+test("recent History pages survive repeated focus and reconnect without replaying every cursor", async ({
+  page,
+}) => {
+  await page.clock.install();
+  let reads = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/participant/history/list")
+    )
+      reads++;
+  });
+  const main = await openPagedHistory({ page });
+  await main.getByRole("button", { name: messages.explore_load_more }).click();
+  const all = main.getByRole("tab", { name: /Activities.*41/ });
+  await expect(all).toBeVisible();
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  });
+  await page.clock.fastForward(31_000);
+  await expect(all).toBeVisible();
+  expect(reads).toBe(2);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await expect.poll(() => reads).toBe(4);
+  await expect(all).toBeVisible();
+});
+
 test("History retains keyboard focus through a failed page and retry in list view", async ({
   page,
 }) => {
@@ -391,7 +450,11 @@ test("History drops its private pages on denial even if Retry goes offline", asy
     if (status === 503) unavailable++;
     return route.fulfill({ status, json: {} });
   });
-  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    ),
+  );
   const retry = main.getByRole("button", {
     name: messages.project_create_retry,
   });

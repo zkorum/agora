@@ -68,13 +68,13 @@ export async function issueOwnershipEmail({
         await tx
             .select({
                 invitationSlugId: invitation.slugId,
-                ownershipId: source.id,
                 current: gt(invitation.expiresAt, now).mapWith(Boolean),
             })
             .from(invitation)
             .innerJoin(source, eq(source.id, invitation.invitingOwnershipId))
             .where(
                 and(
+                    eq(invitation.invitingOwnershipId, ownershipId),
                     eq(source.projectId, projectId),
                     isNull(source.deletedAt),
                     eq(invitation.recipientEmail, email),
@@ -86,10 +86,6 @@ export async function issueOwnershipEmail({
             .for("update", { of: invitation })
     ).at(0);
     if (duplicate?.current) {
-        if (duplicate.ownershipId !== ownershipId)
-            throw httpErrors.conflict(
-                "A project invitation is already pending",
-            );
         return {
             status: "pending",
             invitationSlugId: duplicate.invitationSlugId,
@@ -160,7 +156,7 @@ export function emailOwnershipOffers(
         isNull(source.deletedAt),
     );
     const currentGrant = db
-        .select({ id: grant.id })
+        .select({ slugId: admin.organizationSlugId })
         .from(grant)
         .innerJoin(admin, eq(admin.id, grant.organizationId))
         .where(
@@ -217,6 +213,7 @@ export function emailOwnershipOffers(
             createdAt: invitation.createdAt,
             expiresAt: invitation.expiresAt,
             ...(outgoing ? { recipientEmail: invitation.recipientEmail } : {}),
+            acceptedTarget: sql<string | null>`(${currentGrant})`,
             projectId: project.id,
             projectSlugId: project.slugId,
             projectTitle: project.title,

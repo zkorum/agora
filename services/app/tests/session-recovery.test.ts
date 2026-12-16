@@ -13,6 +13,7 @@ import { provisionExistingDevice } from "./scenarios/existing-device.js";
 import {
   mockEmptyProjectList,
   mockSession,
+  provisionSignedInDevice,
   signedInSession as signedIn,
 } from "./scenarios/workspace-session.js";
 
@@ -259,6 +260,61 @@ test("losing access to the only cached project does not confirm an empty list", 
   } finally {
     reply.resolve(undefined);
   }
+});
+
+test("Forward after editing a credential never advertises the old code step", async ({
+  page,
+}) => {
+  await mockEmptyProjectList(page);
+  await provisionSignedInDevice(page);
+  await page.route("**/api/v1/auth/check-login-status", (route) =>
+    route.fulfill({
+      json: {
+        loggedInStatus: {
+          isRegistered: true,
+          isLoggedIn: true,
+          isKnown: true,
+          userId: signedIn.userId,
+          credentials: {
+            email: null,
+            rarimo: null,
+            phone: { countryCallingCode: "1", lastTwoDigits: 3 },
+          },
+        },
+      },
+    }),
+  );
+  await page.route("**/api/v1/account/email/request-code", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        codeExpiry: new Date(Date.now() + 300_000).toISOString(),
+        nextCodeSoonestTime: new Date().toISOString(),
+      },
+    }),
+  );
+  await page.goto("/manage?settings=account");
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("link", { name: messages.notification_add_email })
+    .click();
+  const email = dialog.getByRole("textbox", { name: messages.auth_email });
+  await email.fill("first@example.org");
+  await dialog.getByRole("button", { name: messages.auth_continue }).click();
+  await expect(dialog).toHaveAccessibleName(messages.auth_code_title);
+  await page.goBack();
+  await expect(email).toHaveValue("first@example.org");
+  await page.goForward();
+  await expect(dialog).toHaveAccessibleName(messages.auth_code_title);
+  await dialog.getByTitle(messages.notification_add_email).click();
+  await email.fill("second@example.org");
+  await page.goForward();
+  await expect(email).toHaveValue("second@example.org");
+  await expect(dialog).toHaveAccessibleName(messages.notification_add_email);
+  await dialog.getByTitle(messages.settings_account_details).click();
+  await expect(
+    dialog.getByRole("link", { name: messages.notification_add_email }),
+  ).toBeVisible();
 });
 
 test("invitation sign-in keeps contact details private until requested", async ({

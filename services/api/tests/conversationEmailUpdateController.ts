@@ -32,31 +32,26 @@ export function createConversationEmailUpdateService(
         };
     }
     function authorizeReview<Request extends { updateId: string }, Response>(
-        method: (
-            params: AuthoringRequest<Request> & {
-                ownedReviewId: number | undefined;
-            },
-        ) => Promise<Response>,
+        method: (params: {
+            userId: string;
+            request: Request;
+            ownedReviewId: number | undefined;
+        }) => Promise<Response>,
     ) {
         return async (params: {
             userId: string;
             request: Request;
         }): Promise<Response> => {
-            const actor = await getConversationEmailUpdateActor({
-                db: options.db,
-                userId: params.userId,
-            });
             const ownedReviewId = await getOwnedEmailUpdateReviewId({
                 db: options.db,
                 userId: params.userId,
                 updateId: params.request.updateId,
             });
-            return await method({ ...params, ...actor, ownedReviewId });
+            return await method({ ...params, ownedReviewId });
         };
     }
     return {
         ...core,
-        prepareDraft: authorize(core.prepareDraft),
         previewHistory: authorize(core.previewHistory),
         compareDev: authorize(core.compareDev),
         getWorkspace: authorize(core.getWorkspace),

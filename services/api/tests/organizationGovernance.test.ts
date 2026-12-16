@@ -737,6 +737,46 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         return { post, roster, ownership };
     }
 
+    it("keeps ownership email invitations private to each sending co-owner", async () => {
+        const { ownership } = rosterApi();
+        const [project] = await db
+            .select({ projectSlugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.id, 1));
+        const [secondSender] = await db
+            .select({ senderSlugId: organizationTable.slugId })
+            .from(organizationTable)
+            .where(eq(organizationTable.id, 2));
+        const request = {
+            path: "email",
+            ...project,
+            email: "guest@example.org",
+        };
+        const first = await ownership({
+            ...request,
+            actor: alice,
+            senderSlugId: rosterOrganizationSlugId,
+        });
+        const second = await ownership({
+            ...request,
+            actor: carol,
+            ...secondSender,
+        });
+        const firstOffer = projectOwnershipEmailResponse.parse(first.json());
+        const secondOffer = projectOwnershipEmailResponse.parse(second.json());
+        expect(firstOffer.invitationSlugId).not.toEqual(
+            secondOffer.invitationSlugId,
+        );
+        const read = async (actor: string) =>
+            (await ownership({ path: "read", actor, ...project })).json();
+        await expect(read(alice)).resolves.toMatchObject({
+            invitations: [{ invitationSlugId: firstOffer.invitationSlugId }],
+        });
+        await expect(read(carol)).resolves.toMatchObject({
+            invitations: [{ invitationSlugId: secondOffer.invitationSlugId }],
+        });
+    });
+
     it("requires a verified email and a current admin choice without granting membership", async () => {
         const { ownership } = rosterApi();
         const [project] = await db
@@ -872,6 +912,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             status: "accepted",
             ...reference,
             ...project,
+            ...target,
         });
         expect((await ownership(accept)).statusCode).toBe(404);
         expect(

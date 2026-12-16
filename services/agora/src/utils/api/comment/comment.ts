@@ -6,6 +6,7 @@ import type {
   ApiV1OpinionNextUnansweredPostRequest,
 } from "src/api";
 import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
+import { throwIfAborted } from "src/shared/browser/abort";
 import type {
   AnalysisFrameContent,
   AnalysisFrameGroupLabels,
@@ -338,7 +339,7 @@ export function useBackendCommentApi() {
     }>;
   }) {
     const checkScope = () => {
-      scope.signal.throwIfAborted();
+      throwIfAborted(scope.signal);
       if (
         scope.viewerUserId !== undefined &&
         (!isGuestOrLoggedIn.value || userId.value !== scope.viewerUserId)

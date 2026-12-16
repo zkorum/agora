@@ -21,17 +21,42 @@ import {
 async function readCsvUpload(request: FastifyRequest) {
     const files: Partial<Record<string, string>> = {};
     const fields: Record<string, unknown> = {};
-    for await (const part of request.parts()) {
+    const fieldCount = Object.keys(
+        Dto.importCsvConversationFormRequest.shape,
+    ).length;
+    const fileCount = Object.keys(zodCsvFiles.shape).length;
+    for await (const part of request.parts({
+        limits: {
+            fileSize: MAX_CSV_FILE_SIZE,
+            files: fileCount,
+            fields: fieldCount,
+            fieldSize: 4096,
+            parts: fieldCount + fileCount + 1,
+        },
+    })) {
         if (part.type === "field") {
+            if (
+                part.valueTruncated ||
+                !Object.hasOwn(
+                    Dto.importCsvConversationFormRequest.shape,
+                    part.fieldname,
+                ) ||
+                Object.hasOwn(fields, part.fieldname)
+            )
+                throw httpErrors.badRequest("Invalid CSV import field");
             fields[part.fieldname] = part.value;
             continue;
         }
-        const buffer = await part.toBuffer();
-        if (buffer.length > MAX_CSV_FILE_SIZE) {
-            throw httpErrors.payloadTooLarge(
-                `File '${part.fieldname}' exceeds maximum size of 50MB`,
-            );
+        if (
+            !Object.hasOwn(zodCsvFiles.shape, part.fieldname) ||
+            Object.hasOwn(files, part.fieldname)
+        ) {
+            part.file.resume();
+            throw httpErrors.badRequest("Unexpected CSV file");
         }
+        const buffer = await part.toBuffer();
+        if (part.file.truncated)
+            throw httpErrors.payloadTooLarge("CSV file too large");
         files[part.fieldname] = buffer.toString("utf8");
     }
     return { files, fields };
@@ -112,10 +137,13 @@ export const conversationImportRoutes: FastifyPluginCallbackZod<
                     `Invalid CSV files: ${parsed.error.message}`,
                 );
             }
+            const form = Dto.importCsvConversationFormRequest.safeParse(fields);
+            if (!form.success)
+                throw httpErrors.badRequest("Invalid CSV import settings");
             return await submit({
                 ...actor,
                 input: {
-                    ...Dto.importCsvConversationFormRequest.parse(fields),
+                    ...form.data,
                     files: parsed.data,
                 },
             });

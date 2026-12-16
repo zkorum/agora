@@ -19,7 +19,6 @@
         extendedPostData.interaction.conversationCapabilities
       "
       @open-moderation-history="$emit('openModerationHistory')"
-      @conversation-deleted="$emit('conversationDeleted')"
     />
 
     <div class="postDiv">
@@ -119,7 +118,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   openModerationHistory: [];
-  conversationDeleted: [];
   verified: [payload: { userIdChanged: boolean; needsCacheRefresh: boolean }];
   "update:contentTranslationMode": [mode: ContentTranslationDisplayMode];
 }>();

@@ -69,15 +69,17 @@
   onDestroy(() => {
     clearTimeout(timer);
   });
-  const codeEntry = $derived(
+  const codeVisit = $derived(
     visit !== undefined && page.state.accountPhoneCode === visit,
   );
+  const activeCandidate = $derived(codeVisit ? candidate : undefined);
   const needsToken = $derived(method === "phone" && !!turnstileSiteKey);
 
-  export function backFromCode() {
-    if (!codeEntry) return false;
-    history.back();
-    return true;
+  export function enteringCode() {
+    return !!activeCandidate;
+  }
+  function backFromCode() {
+    if (activeCandidate) history.back();
   }
   function edit() {
     candidate = undefined;
@@ -146,7 +148,7 @@
     uncertain = false;
     code = "";
     if (!resend) {
-      const replace = codeEntry;
+      const replace = codeVisit;
       visit ??= crypto.randomUUID();
       await goto(page.url.href, {
         shallow: true,
@@ -160,7 +162,7 @@
   function finish(target: AccountCredential) {
     if (controller.signal.aborted) return;
     onattached(target);
-    if (codeEntry) onreturn(true);
+    if (activeCandidate) onreturn(true);
   }
   async function check(target: AccountCredential) {
     const client = account.settingsClient;
@@ -188,8 +190,8 @@
   }
   async function verify(event: SubmitEvent) {
     event.preventDefault();
-    const target = candidate;
-    if (!target || busy || !codeEntry) return;
+    const target = activeCandidate;
+    if (!target || busy) return;
     if (uncertain) {
       await check(target);
       return;
@@ -236,7 +238,7 @@
     variant="neutral"
     size="control"
     onclick={() => {
-      onreturn(codeEntry);
+      onreturn(codeVisit);
     }}>{m.project_create_cancel()}</Button
   >
 {/snippet}
@@ -264,8 +266,8 @@
     >
   </div>
 {/snippet}
-{#if codeEntry && candidate}
-  {@const target = candidate}
+{#if activeCandidate}
+  {@const target = activeCandidate}
   <form class="grid min-w-0 grid-cols-1 gap-4" onsubmit={verify}>
     <bdi dir="ltr" class="wrap-anywhere"
       >{target.method === "email"

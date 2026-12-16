@@ -266,28 +266,19 @@
             color="negative"
             outline
             no-caps
-            :label="t('deleteButton')"
-            :loading="isDeleting"
-            @click="deleteButtonClicked"
+            :label="t('openOrganizations')"
+            icon-right="mdi-open-in-new"
+            v-bind="
+              deletionReviewLink({
+                language: languageStore.displayLanguage,
+                target: 'organization',
+              })
+            "
           />
         </div>
       </ZKCard>
     </template>
   </div>
-
-  <ZKConfirmDialog
-    v-model="showDeleteConfirmDialog"
-    :title="t('deleteButton')"
-    :message="t('deleteConfirmMessage')"
-    :actions="{
-      cancel: {
-        label: t('cancelButton'),
-        appearance: 'secondary-outlined',
-      },
-      confirm: { label: t('confirmDeleteButton'), appearance: 'danger' },
-    }"
-    @confirm="confirmDeleteOrganization"
-  />
 
   <ZKConfirmDialog
     v-model="showSlugConfirmDialog"
@@ -346,6 +337,7 @@ import {
 import { useLanguageStore } from "src/stores/language";
 import { useBackendAdministratorOrganizationApi } from "src/utils/api/administrator/organization";
 import { isOptionalHttpsUrl } from "src/utils/url";
+import { deletionReviewLink } from "src/utils/url/deletionReviewUrl";
 import { computed, reactive, ref, watch } from "vue";
 
 import { organizationRoleTranslations } from "./organizationRoles.i18n";
@@ -366,7 +358,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:selectedOrganizationSlug": [organizationSlug: string | undefined];
-  deleted: [];
   saved: [options?: { refreshSelectedDetails?: boolean }];
 }>();
 
@@ -376,7 +367,6 @@ const { t } = useComponentI18n<AdministratorOrganizationTranslations>(
 const languageStore = useLanguageStore();
 const {
   addUserOrganizationMapping,
-  deleteOrganization,
   getOrganizationMembers,
   removeUserOrganizationMapping,
   updateOrganizationLocalization,
@@ -409,13 +399,11 @@ function selectMemberRole(member: OrganizationMember): void {
 const organizationMembers = ref<OrganizationMember[]>([]);
 const hasLoadedMembers = ref(false);
 const removingMemberUsername = ref<string | undefined>(undefined);
-const showDeleteConfirmDialog = ref(false);
 const showSlugConfirmDialog = ref(false);
 const isSaving = ref(false);
 const isSavingSlug = ref(false);
 const isAddingMember = ref(false);
 const isLoadingMembers = ref(false);
-const isDeleting = ref(false);
 
 const editForm = reactive<OrganizationLocalizationFormState>({
   displayName: "",
@@ -568,7 +556,6 @@ function setSelectedOrganizationSlug(
   organizationSlug: string | undefined
 ): void {
   emit("update:selectedOrganizationSlug", organizationSlug);
-  showDeleteConfirmDialog.value = false;
   showSlugConfirmDialog.value = false;
 }
 
@@ -741,33 +728,6 @@ async function removeFetchedMember(username: string): Promise<void> {
 
   if (success) {
     await fetchMembers();
-  }
-}
-
-function deleteButtonClicked(): void {
-  const organization = selectedOrganization.value;
-  if (organization === undefined || isDeleting.value) {
-    return;
-  }
-
-  showDeleteConfirmDialog.value = true;
-}
-
-async function confirmDeleteOrganization(): Promise<void> {
-  const organization = selectedOrganization.value;
-  if (organization === undefined || isDeleting.value) {
-    return;
-  }
-
-  isDeleting.value = true;
-  const success = await deleteOrganization({
-    organizationName: organization.slug,
-  });
-  isDeleting.value = false;
-
-  if (success) {
-    showDeleteConfirmDialog.value = false;
-    emit("deleted");
   }
 }
 </script>

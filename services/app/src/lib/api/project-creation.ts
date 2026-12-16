@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { CreateProjectInput } from "$logic/agora/project-creation.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { projectSlugIdSchema } from "../../../../shared/src/types/project-links.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import type { Client } from "./generated/client/index.js";
@@ -53,10 +54,10 @@ export function projectCreationOptions({
           body: {},
           throwOnError: true,
         });
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         return data;
       } catch (error) {
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         onError?.(error);
         if (hasHttpStatus(error, [401, 403, 404])) return null;
         throw error;

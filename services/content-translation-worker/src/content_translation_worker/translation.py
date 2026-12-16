@@ -50,6 +50,10 @@ class ContentTranslationProviderError(RuntimeError):
     pass
 
 
+class NonRetryableTranslationError(ContentTranslationProviderError):
+    """The same provider input cannot succeed on an automatic retry."""
+
+
 @dataclass(frozen=True)
 class ContentTranslationResult:
     translated_text: str
@@ -515,7 +519,7 @@ def _translation_request_chunks(
                 f"index={item.index} codepoints={item_codepoints} "
                 f"max={GOOGLE_TRANSLATE_MAX_TEXT_CODEPOINTS}"
             )
-            raise ContentTranslationProviderError(msg)
+            raise NonRetryableTranslationError(msg)
         would_exceed_request = (
             current_items
             and current_codepoints + item_codepoints > GOOGLE_TRANSLATE_MAX_REQUEST_CODEPOINTS

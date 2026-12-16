@@ -4679,7 +4679,7 @@ export const rankingItemExternalSourceTable = pgTable(
 );
 
 /** @service scoring-worker, api, shared-analysis-worker, credit-voting-worker */
-/** @service export-worker */
+/** @service export-worker, content-translation-worker */
 export const surveyConfigTable = pgTable(
     "survey_config",
     {

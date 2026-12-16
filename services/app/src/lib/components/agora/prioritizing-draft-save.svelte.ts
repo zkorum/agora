@@ -428,7 +428,7 @@ export function createPrioritizingDraftSave({
     close,
     draftSave: {
       save: () => void submit(false),
-      busy: () => busy,
+      operation: () => request?.operation,
       disabled: saveDisabled,
     },
     check: () => void submit(true),

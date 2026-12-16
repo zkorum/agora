@@ -12,7 +12,6 @@ from content_translation_worker.db import prepare_claimed_work, publish_translat
 from content_translation_worker.gathering_sources import (
     fetch_gathering_field_source,
     fetch_gathering_response_source,
-    gathering_translation_targets,
 )
 from content_translation_worker.generated_models import (
     Base,
@@ -46,6 +45,10 @@ from content_translation_worker.models import (
     GatheringResponseTranslationBundle,
     PreparedContentTranslation,
     ProcessWorkResult,
+)
+from content_translation_worker.target_policy import (
+    conversation_translation_targets,
+    project_target_allowed,
 )
 from content_translation_worker.translation import (
     ContentTranslationProviderError,
@@ -310,14 +313,14 @@ def test_target_revocation_and_project_inheritance_are_rechecked(
     gathering_session: Session,
 ) -> None:
     session = gathering_session
-    assert gathering_translation_targets(session, conversation_slug_id="gather01") == {
+    assert conversation_translation_targets(session, conversation_slug_id="gather01") == {
         DisplayLanguageCode.en,
         DisplayLanguageCode.fr,
     }
     session.execute(
         update(ConversationTranslationTargetLanguage).values(deleted_at=datetime.now(UTC))
     )
-    assert gathering_translation_targets(session, conversation_slug_id="gather01") == {
+    assert conversation_translation_targets(session, conversation_slug_id="gather01") == {
         DisplayLanguageCode.en
     }
     session.execute(update(Conversation).values(language_settings_source="project_inherited"))
@@ -330,12 +333,35 @@ def test_target_revocation_and_project_inheritance_are_rechecked(
         )
     )
     session.flush()
-    assert gathering_translation_targets(session, conversation_slug_id="gather01") == {
+    assert conversation_translation_targets(session, conversation_slug_id="gather01") == {
         DisplayLanguageCode.en,
         DisplayLanguageCode.es,
     }
     session.execute(update(Project).values(dynamic_translation_enabled=False))
-    assert gathering_translation_targets(session, conversation_slug_id="gather01") == frozenset()
+    assert conversation_translation_targets(session, conversation_slug_id="gather01") == frozenset()
+
+
+def test_override_can_enable_shared_questions_but_not_disabled_project_text(
+    gathering_session: Session,
+) -> None:
+    session = gathering_session
+    session.add(
+        ProjectContent(
+            id=1,
+            project_id=1,
+            title="Project",
+            source_language_code="en",
+            created_at=datetime.now(UTC),
+        )
+    )
+    session.execute(update(Project).values(current_content_id=1, dynamic_translation_enabled=False))
+    targets = (DisplayLanguageCode.fr,)
+    assert project_target_allowed(session, project_id=1, targets=targets, survey=True)
+    assert not project_target_allowed(session, project_id=1, targets=targets, survey=False)
+    session.execute(update(Project).values(dynamic_translation_enabled=True))
+    assert project_target_allowed(session, project_id=1, targets=targets, survey=False)
+    session.execute(update(Conversation).values(deleted_at=datetime.now(UTC)))
+    assert not project_target_allowed(session, project_id=1, targets=targets, survey=True)
 
 
 def test_author_rebinding_cannot_admit_an_unlocked_replacement(

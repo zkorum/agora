@@ -1,5 +1,8 @@
 import {
+    type BedrockRuntimeClient,
     BedrockRuntimeServiceException,
+    type ConverseCommand,
+    type ConverseCommandOutput,
     type TokenUsage,
 } from "@aws-sdk/client-bedrock-runtime";
 import {
@@ -373,39 +376,61 @@ export function settleAi({
     };
 }
 
-// Account before parsing: a malformed or truncated answer is still billed.
-export async function meteredConverse<T extends { usage?: TokenUsage }>({
-    send,
+export const zeroTokenUsage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+} satisfies TokenUsage;
+
+function failedBeforeInference(error: unknown) {
+    if (error instanceof BedrockRuntimeServiceException)
+        return [
+            "AccessDeniedException",
+            "ValidationException",
+            "ResourceNotFoundException",
+            "ThrottlingException",
+        ].includes(error.name);
+    // With SDK retries disabled, failed DNS or TCP setup rules out a
+    // delivered request. A socket timeout or reset alone cannot do that.
+    return (
+        error instanceof Error &&
+        "syscall" in error &&
+        (error.syscall === "getaddrinfo" || error.syscall === "connect")
+    );
+}
+
+export async function meteredConverse({
+    client,
+    command,
     settle,
     signal,
 }: {
-    send: () => Promise<T>;
+    client: BedrockRuntimeClient;
+    command: ConverseCommand;
     settle: SettleAi | undefined;
     signal: AbortSignal;
 }) {
-    // The deadline can pass waiting for the reservation lock. Only an
-    // interruption after send starts leaves the charge uncertain.
-    if (signal.aborted) {
-        await settle?.({ inputTokens: 0, outputTokens: 0, totalTokens: 0 });
-        signal.throwIfAborted();
-    }
-    let output: T;
+    const attempt = { transportStarted: false };
+    let output: ConverseCommandOutput;
     try {
-        output = await send();
+        signal.throwIfAborted();
+        // send() also resolves credentials, serializes and signs. Smithy's
+        // last middleware wraps the HTTP handler, after those local steps.
+        command.middlewareStack.add(
+            (next) => (args) => {
+                signal.throwIfAborted();
+                attempt.transportStarted = true;
+                return next(args);
+            },
+            { name: "markAiDispatch", step: "deserialize", priority: "low" },
+        );
+        output = await client.send(command, { abortSignal: signal });
     } catch (error) {
-        if (
-            error instanceof BedrockRuntimeServiceException &&
-            [
-                "AccessDeniedException",
-                "ValidationException",
-                "ResourceNotFoundException",
-                "ThrottlingException",
-            ].includes(error.name)
-        ) {
-            await settle?.({ inputTokens: 0, outputTokens: 0, totalTokens: 0 });
-        }
+        if (!attempt.transportStarted || failedBeforeInference(error))
+            await settle?.(zeroTokenUsage);
         throw error;
     }
+    // Account before parsing: a malformed or truncated answer is still billed.
     if (output.usage) await settle?.(output.usage);
     return output;
 }

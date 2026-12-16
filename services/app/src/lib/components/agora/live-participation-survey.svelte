@@ -22,6 +22,7 @@
   import Button from "$ui/shared/button.svelte";
   import ProgressBar from "$ui/shared/progress-bar.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
 
@@ -165,7 +166,7 @@
     try {
       // A background refresh started before the write cannot confirm it.
       await cache.cancelQueries({ queryKey: scope.queryKey, exact: true });
-      controller.signal.throwIfAborted();
+      throwIfAborted(controller.signal);
       if (scope !== options) return;
       const snapshot = await cache.query(scope);
       if (controller.signal.aborted || scope !== options || !snapshot.success)

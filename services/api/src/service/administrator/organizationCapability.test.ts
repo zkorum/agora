@@ -50,10 +50,13 @@ describe("admin organization management and membership capabilities", () => {
                 "id" uuid PRIMARY KEY,
                 "username" varchar(50) NOT NULL,
                 "is_site_org_admin" boolean NOT NULL DEFAULT false,
+                "auth_restricted_at" timestamp,
                 "is_deleted" boolean NOT NULL DEFAULT false
             );
             CREATE TABLE "organization" (
                 "id" integer PRIMARY KEY,
+                "slug_id" text,
+                "created_at" timestamp DEFAULT now(),
                 "slug" varchar(100) NOT NULL,
                 "display_name" varchar(100) NOT NULL DEFAULT 'Zulu',
                 "default_language_code" text NOT NULL DEFAULT 'en',
@@ -281,6 +284,7 @@ describe("admin organization management and membership capabilities", () => {
         await expect(
             getAdminNoProjectEmailUpdates({
                 db,
+                userId: siteAdmin,
                 organizationSlug: "user-personal",
             }),
         ).resolves.toEqual({
@@ -295,6 +299,7 @@ describe("admin organization management and membership capabilities", () => {
         await expect(
             getAdminNoProjectEmailUpdates({
                 db,
+                userId: siteAdmin,
                 organizationSlug: "deleted-personal",
             }),
         ).resolves.toEqual({
@@ -303,18 +308,19 @@ describe("admin organization management and membership capabilities", () => {
         });
     });
 
-    it("allows personal organization Email Updates without a grant", async () => {
+    it("rejects a personal organization Email Updates write without membership", async () => {
         await expect(
             updateAdminNoProjectEmailUpdates({
                 db,
                 userId: "00000000-0000-4000-8000-000000000002",
                 request: {
                     organizationSlug: "user-personal",
+                    action: "set_default",
                     defaultEnabled: false,
                 },
                 now: new Date(),
             }),
-        ).resolves.toMatchObject({ success: true, configuration: { defaultEnabled: false } });
+        ).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it("grants and revokes full personal conversation access through explicit membership", async () => {

@@ -1,5 +1,6 @@
 import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationManagementComparisonsResultsVisibilityGet,
@@ -60,7 +61,7 @@ export function resultsVisibilityOptions({
                 body: { conversationSlugId },
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (userId !== getUserId()) throw new SessionChangedError();
               return "kind" in data ? data : { kind: "standalone", ...data };
             } catch (error) {

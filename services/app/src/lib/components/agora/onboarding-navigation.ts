@@ -1,5 +1,3 @@
-import { page } from "$app/state";
-
 interface Entry {
   token: string;
   questionId?: string;
@@ -7,9 +5,15 @@ interface Entry {
 
 /** One mounted activity owns the trail. History holds opaque markers only;
  * returning to an earlier question reads the viewer's current answers. */
-export function createOnboardingNavigation(
-  push: (token: string) => Promise<void>,
-) {
+export function createOnboardingNavigation({
+  currentToken,
+  push,
+  move,
+}: {
+  currentToken: () => string | undefined;
+  push: (token: string) => Promise<void>;
+  move: (target: { delta: number; token: string | undefined }) => void;
+}) {
   const entries: Entry[] = [];
   let position = -1;
   let pushing: string | undefined;
@@ -37,7 +41,7 @@ export function createOnboardingNavigation(
     pushing = token;
     try {
       await push(token);
-      if (pushing === token && page.state.participationVisit === token) {
+      if (pushing === token && currentToken() === token) {
         position++;
         entries.splice(position, entries.length, { token, questionId });
       }
@@ -50,17 +54,22 @@ export function createOnboardingNavigation(
     }
   }
 
+  function back() {
+    if (position > 0 && !returning && !pushing)
+      move({ delta: -1, token: entries[position - 1]?.token });
+  }
+
   function forwardToQuestion(questionIds: readonly string[]) {
-    const next = entries[position + 1]?.questionId;
+    const next = entries.at(position + 1);
     if (
       returning ||
       pushing ||
-      entries[position]?.token !== page.state.participationVisit ||
-      !next ||
-      !questionIds.includes(next)
+      entries[position]?.token !== currentToken() ||
+      !next?.questionId ||
+      !questionIds.includes(next.questionId)
     )
       return false;
-    history.forward();
+    move({ delta: 1, token: next.token });
     return true;
   }
 
@@ -93,20 +102,15 @@ export function createOnboardingNavigation(
 
   function leave(finish: () => void) {
     if (returning) return;
-    if (
-      position < 0 ||
-      entries[position]?.token !== page.state.participationVisit
-    ) {
+    if (position < 0 || entries[position]?.token !== currentToken()) {
       reset();
       finish();
       return;
     }
-    // The code screen is a nested shallow entry owned by its form. Wait
-    // for traversal before resuming an editor or starting another navigation.
+    // Wait for traversal before resuming an editor or starting another navigation.
     returning = finish;
-    const code = page.state.participationCode ?? page.state.accountPhoneCode;
-    history.go(-(position + 1 + (code ? 1 : 0)));
+    move({ delta: -(position + 1), token: undefined });
   }
 
-  return { enter, restore, forwardToQuestion, leave, reset };
+  return { enter, restore, back, forwardToQuestion, leave, reset };
 }

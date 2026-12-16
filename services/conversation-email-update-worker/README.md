@@ -8,7 +8,7 @@ The worker claims and materializes delivery work with Drizzle, renders localized
 
 - Claim leased delivery and SNS inbox work from PostgreSQL.
 - Materialize subscribers from project defaults and activity overrides. Only previously accepted legacy deliveries use the participation-based audience.
-- Filter unlisted activity links per subscriber. Set `QUEUE_VALKEY_URL` to the API's queue Valkey to check recent visits to selected activities. Without it, only an explicit activity subscription or a current contribution can authorize an unlisted link. Delivery can proceed with no visible links.
+- Filter unlisted activity links per subscriber. Set `QUEUE_VALKEY_URL` to the API's queue Valkey to check recent visits to selected activities. The worker waits up to 500 ms before taking delivery locks. Without visit evidence, only an explicit activity subscription or a current contribution can authorize an unlisted link. Delivery can proceed with no visible links.
 - Render localized owner, test, and participant messages.
 - Send messages through Amazon SESv2 with bounded concurrency and rate limiting.
 - Apply SES delivery, bounce, complaint, and rejection events to durable delivery state.
@@ -51,6 +51,8 @@ The API prepares preview documents with a restrictive content security policy, c
 ### Locked Review Sessions
 
 Preparing a review persists immutable authored content, branding, unsubscribe scope, template version, conversation URLs, and the verified test destination/credential without queueing a test or delivery. The production prepare request has no language field: the API reads the authenticated sender's current saved display language, falling back to English, and returns `review.language` only as rendered preview metadata. Language is not part of the locked snapshot.
+
+At delivery the worker validates the reviewed origin and exact activity routes, including links hidden from a subscriber. A project link must still be the current public address of the same listed project. If the project was unlisted or renamed, the worker omits the header link and uses standalone URLs on the reviewed origin for visible activities. It never substitutes a private invitation or a new public address. The stored review stays intact.
 
 A test references that review and uses its frozen destination, but the worker reads the sender's current saved display language when claiming the test, falling back to English. Changing display language does not invalidate the review; preparing another review uses the newly saved language. Final owner and participant copies retain their existing per-recipient language behavior. Both dev preview endpoints keep explicit language selection.
 

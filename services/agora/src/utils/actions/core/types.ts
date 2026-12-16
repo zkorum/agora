@@ -72,10 +72,3 @@ export interface ContentActionDialogState {
   context: ContentActionContext | null;
   actions: ContentAction[];
 }
-
-// Content action execution result
-export interface ContentActionResult {
-  success: boolean;
-  message?: string;
-  error?: string;
-}

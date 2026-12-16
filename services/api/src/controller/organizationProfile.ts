@@ -60,7 +60,13 @@ export const organizationProfileRoutes: FastifyPluginCallbackZod<
                 body: dto.uploadOrganizationImageRequest,
                 response: { 200: dto.uploadOrganizationImageResponse },
             },
-            config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
+            config: {
+                rateLimit: {
+                    hook: "onRequest",
+                    max: 12,
+                    timeWindow: "1 minute",
+                },
+            },
             // Authenticate before buffering multipart input. Parse here so the
             // route's normal Zod validator and OpenAPI share the same DTO.
             preValidation: async (request: FastifyRequest) => {

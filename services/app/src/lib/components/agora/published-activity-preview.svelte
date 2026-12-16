@@ -78,7 +78,7 @@
       if (!publicClient || showReadRetry(analysis))
         return { kind: "unavailable" };
       const report = analysis.data;
-      if (analysis.isFetching || !report) return undefined;
+      if (!report) return undefined;
       const preference = kept.mappingPreference.current;
       if (
         report.kind === "mapping" &&
@@ -249,7 +249,7 @@
       !projected ||
       !publishedAnalysis ||
       conflict ||
-      reads.some((read) => read.isFetching || read.isError)
+      reads.some((read) => read.isError)
     )
       return;
     const { project, participation: mode, emailUpdatesEnabled } = context.data;
@@ -329,7 +329,9 @@
       getInput: () => input,
       getPreparation: () =>
         input
-          ? undefined
+          ? analysis.isFetching || reads.some((read) => read.isFetching)
+            ? { kind: "refreshing" }
+            : undefined
           : retryMessage || conflict
             ? {
                 kind: "unavailable",

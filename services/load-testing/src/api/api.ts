@@ -551,7 +551,7 @@ export interface ApiV1AdministratorOrganizationNoProjectEmailUpdatesGetPost200Re
     'canDeleteContact': boolean;
 }
 export interface ApiV1AdministratorOrganizationNoProjectEmailUpdatesGetPost200ResponseOneOfConfigurationContact {
-    'name': string;
+    'name'?: string;
     'email': string;
 }
 /**
@@ -568,6 +568,7 @@ export const ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePost200Res
     OrganizationNotFound: 'organization_not_found',
     EntitlementRequired: 'entitlement_required',
     ContactInUse: 'contact_in_use',
+    MissingParticipantContactEmail: 'missing_participant_contact_email',
 } as const;
 
 export type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePost200ResponseOneOfReasonEnum = typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePost200ResponseOneOfReasonEnum[keyof typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePost200ResponseOneOfReasonEnum];
@@ -575,18 +576,43 @@ export type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePost200Resp
 /**
  * @type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequest
  */
-export type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequest = ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf | ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1;
+export type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequest = ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf | ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1 | ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf2;
 
 export interface ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf {
     'organizationSlug': string;
+    'action': ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOfActionEnum;
     'defaultEnabled': boolean;
-    'contact': ApiV1AdministratorOrganizationNoProjectEmailUpdatesGetPost200ResponseOneOfConfigurationContact;
 }
+
+export const ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOfActionEnum = {
+    SetDefault: 'set_default',
+} as const;
+
+export type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOfActionEnum = typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOfActionEnum[keyof typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOfActionEnum];
+
 export interface ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1 {
     'organizationSlug': string;
-    'defaultEnabled': boolean;
-    'contact'?: ApiV1AdministratorOrganizationNoProjectEmailUpdatesGetPost200ResponseOneOfConfigurationContact;
+    'action': ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1ActionEnum;
+    'contact': ApiV1AdministratorOrganizationNoProjectEmailUpdatesGetPost200ResponseOneOfConfigurationContact;
 }
+
+export const ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1ActionEnum = {
+    SaveContact: 'save_contact',
+} as const;
+
+export type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1ActionEnum = typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1ActionEnum[keyof typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf1ActionEnum];
+
+export interface ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf2 {
+    'organizationSlug': string;
+    'action': ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf2ActionEnum;
+}
+
+export const ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf2ActionEnum = {
+    DeleteContact: 'delete_contact',
+} as const;
+
+export type ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf2ActionEnum = typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf2ActionEnum[keyof typeof ApiV1AdministratorOrganizationNoProjectEmailUpdatesUpdatePostRequestOneOf2ActionEnum];
+
 export interface ApiV1AdministratorOrganizationRemoveUserOrganizationMappingPostRequest {
     'username': string;
     'organizationName': string;
@@ -13041,26 +13067,42 @@ export const ApiV1EmailSettingsReadPostRequestTargetKindEnum = {
 
 export type ApiV1EmailSettingsReadPostRequestTargetKindEnum = typeof ApiV1EmailSettingsReadPostRequestTargetKindEnum[keyof typeof ApiV1EmailSettingsReadPostRequestTargetKindEnum];
 
-export interface ApiV1EmailSettingsReadPostRequestTargetAnyOf {
-    'kind': ApiV1EmailSettingsReadPostRequestTargetAnyOfKindEnum;
-}
-
-export const ApiV1EmailSettingsReadPostRequestTargetAnyOfKindEnum = {
-    Account: 'account',
-} as const;
-
-export type ApiV1EmailSettingsReadPostRequestTargetAnyOfKindEnum = typeof ApiV1EmailSettingsReadPostRequestTargetAnyOfKindEnum[keyof typeof ApiV1EmailSettingsReadPostRequestTargetAnyOfKindEnum];
+/**
+ * @type ApiV1EmailSettingsReadPostRequestTargetAnyOf
+ */
+export type ApiV1EmailSettingsReadPostRequestTargetAnyOf = ApiV1EmailSettingsReadPostRequestTargetAnyOfOneOf | ApiV1ParticipantHistoryRecordPostRequestOneOf1;
 
 export interface ApiV1EmailSettingsReadPostRequestTargetAnyOf1 {
     'kind': ApiV1EmailSettingsReadPostRequestTargetAnyOf1KindEnum;
-    'projectKey': string;
 }
 
 export const ApiV1EmailSettingsReadPostRequestTargetAnyOf1KindEnum = {
-    Group: 'group',
+    Account: 'account',
 } as const;
 
 export type ApiV1EmailSettingsReadPostRequestTargetAnyOf1KindEnum = typeof ApiV1EmailSettingsReadPostRequestTargetAnyOf1KindEnum[keyof typeof ApiV1EmailSettingsReadPostRequestTargetAnyOf1KindEnum];
+
+export interface ApiV1EmailSettingsReadPostRequestTargetAnyOf2 {
+    'kind': ApiV1EmailSettingsReadPostRequestTargetAnyOf2KindEnum;
+    'projectKey': string;
+}
+
+export const ApiV1EmailSettingsReadPostRequestTargetAnyOf2KindEnum = {
+    Group: 'group',
+} as const;
+
+export type ApiV1EmailSettingsReadPostRequestTargetAnyOf2KindEnum = typeof ApiV1EmailSettingsReadPostRequestTargetAnyOf2KindEnum[keyof typeof ApiV1EmailSettingsReadPostRequestTargetAnyOf2KindEnum];
+
+export interface ApiV1EmailSettingsReadPostRequestTargetAnyOfOneOf {
+    'kind': ApiV1EmailSettingsReadPostRequestTargetAnyOfOneOfKindEnum;
+    'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+}
+
+export const ApiV1EmailSettingsReadPostRequestTargetAnyOfOneOfKindEnum = {
+    Project: 'project',
+} as const;
+
+export type ApiV1EmailSettingsReadPostRequestTargetAnyOfOneOfKindEnum = typeof ApiV1EmailSettingsReadPostRequestTargetAnyOfOneOfKindEnum[keyof typeof ApiV1EmailSettingsReadPostRequestTargetAnyOfOneOfKindEnum];
 
 export interface ApiV1EmailSettingsSavePostRequest {
     'target': ApiV1EmailSettingsReadPostRequestTarget;
@@ -15535,6 +15577,7 @@ export type ApiV1ParticipantHistoryRecordPostRequest = ApiV1ParticipantHistoryRe
 export interface ApiV1ParticipantHistoryRecordPostRequestOneOf {
     'kind': ApiV1ParticipantHistoryRecordPostRequestOneOfKindEnum;
     'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+    'projectIdentity'?: string;
 }
 
 export const ApiV1ParticipantHistoryRecordPostRequestOneOfKindEnum = {
@@ -15599,6 +15642,7 @@ export type ApiV1ParticipantHistoryResolvePostRequestVisitsInnerOneOfKindEnum = 
 export interface ApiV1ParticipantHistoryResolvePostRequestVisitsInnerOneOf1 {
     'kind': ApiV1ParticipantHistoryResolvePostRequestVisitsInnerOneOf1KindEnum;
     'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+    'projectIdentity'?: string;
     'visitedAt': number;
 }
 
@@ -17178,6 +17222,7 @@ export interface ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf1 {
     'projectSlugId': string;
     'status': ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf1StatusEnum;
     'invitationSlugId': string;
+    'targetSlugId'?: string;
 }
 
 export const ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf1StatusEnum = {
@@ -17770,6 +17815,7 @@ export interface ApiV1ProjectParticipantPageConversationsFetchPost200Response {
 }
 export interface ApiV1ProjectParticipantPageConversationsFetchPostRequest {
     'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+    'expectedIdentity'?: string;
     'cursor'?: ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor;
     'search'?: string;
 }

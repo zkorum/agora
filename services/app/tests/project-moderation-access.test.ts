@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import messages from "../messages/en.json" with { type: "json" };
 import type {
@@ -10,6 +10,163 @@ import {
   expectBearerToken,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
+
+const conversationSlugId = "parks01";
+const contributionSlugId = "trees01";
+const sourceVersion = "e6a558a1-656f-4352-bcff-7d37e9d68002";
+const reason = "Duplicate suggestion";
+const content = "More trees near schools";
+
+async function reviewContribution({
+  page,
+  published,
+}: {
+  page: Page;
+  published: PostApiV1ConversationManagementModerationFeedResponse["published"];
+}) {
+  await provisionSignedInDevice(page);
+  await page.route("**/conversation/management/resolve", (route) =>
+    route.fulfill({
+      json: { method: published.kind, projectSlugId: "qB-lWum" },
+    }),
+  );
+  await page.route("**/management/moderation/feed", (route) =>
+    route.fulfill({
+      json: {
+        isQv: false,
+        isClosed: false,
+        submissions: [],
+        reviews: [
+          {
+            contributionSlugId,
+            sourceVersion,
+            openCount: 0,
+            hasHistory: false,
+            canModerate: true,
+            isSeed: false,
+          },
+        ],
+        published,
+      } satisfies PostApiV1ConversationManagementModerationFeedResponse,
+    }),
+  );
+  await page.goto(`/manage/conversation/${conversationSlugId}/moderation`);
+  const move = { name: messages.moderation_moderate, exact: true };
+  await page.getByRole("article").getByRole("button", move).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill(reason);
+  return { dialog, submit: dialog.getByRole("button", move) };
+}
+
+test("a denied comparison confirmation retires the dialog and private feed", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/**", (route) => route.abort());
+  const { dialog, submit } = await reviewContribution({
+    page,
+    published: {
+      kind: "comparisons",
+      title: "School grounds",
+      canEditConversation: false,
+      items: [
+        { itemSlugId: contributionSlugId, content, state: { kind: "visible" } },
+      ],
+    },
+  });
+  await page.route("**/comparisons/moderation/change", (route) =>
+    route.fulfill({ json: { success: true } }),
+  );
+  await page.route("**/comparisons/moderation/list", (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toEqual({
+      conversationSlugId,
+      itemSlugId: contributionSlugId,
+    });
+    return route.fulfill({ status: 403 });
+  });
+  await submit.click();
+  await expect(
+    page.getByText(messages.participant_conversation_not_found),
+  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(content)).toHaveCount(0);
+  await expect(page.getByText("School grounds")).toHaveCount(0);
+});
+
+test("Gathering checks a lost move reply without waiting for pre-write history", async ({
+  page,
+}) => {
+  const fieldId = "79adaad5-29c8-4d3e-860f-1ec291faec2b";
+  const answers = [{ fieldId, value: content }];
+  const response = {
+    responseSlugId: contributionSlugId,
+    sourceVersion,
+    isSeed: false,
+    isOwn: false,
+    answers,
+    displayContent: {
+      sourceVersion,
+      status: "available",
+      mode: "original",
+      content: { answers },
+      translationControl: null,
+    },
+    savedAt: "2026-01-01T12:00:00.000Z",
+  } as const;
+  const stale = Promise.withResolvers<undefined>();
+  let writes = 0;
+  let reads = 0;
+  await page.route("**/api/v1/**", (route) => route.abort());
+  await page.route("**/gathering/response-history", async (route) => {
+    expectBearerToken(route.request());
+    reads++;
+    if (!writes) {
+      await stale.promise;
+      return route.fulfill({ json: { versions: [response], moderation: [] } });
+    }
+    return route.fulfill({
+      json: {
+        versions: [{ ...response, moderation: "move" }],
+        moderation: [
+          { action: "move", reason, createdAt: "2026-01-02T12:00:00.000Z" },
+        ],
+      },
+    });
+  });
+  const { dialog, submit } = await reviewContribution({
+    page,
+    published: {
+      kind: "gathering",
+      conversationTitle: "School grounds",
+      responseFormat: [
+        {
+          fieldId,
+          label: "Where is shade needed?",
+          required: true,
+          characterLimit: 160,
+        },
+      ],
+      responseVisibility: "facilitators",
+      allowNewResponses: true,
+      isClosed: false,
+      hasConfiguredSurvey: false,
+      responses: [response],
+    },
+  });
+  await page.route("**/gathering/moderate", (route) => {
+    writes++;
+    return route.abort("connectionreset");
+  });
+  try {
+    await expect.poll(() => reads).toBe(1);
+    await submit.click();
+    await expect(dialog).toBeHidden();
+    expect(reads).toBeGreaterThan(1);
+    expect(writes).toBe(1);
+  } finally {
+    stale.resolve(undefined);
+  }
+});
 
 test("a moderator can find closed activities but cannot open the project editor", async ({
   page,

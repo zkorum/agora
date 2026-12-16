@@ -66,7 +66,6 @@
               :conversation-data="conversationData"
               :initial-display-content="initialDisplayContent"
               :selected-language="selectedLanguage"
-              @conversation-deleted="emit('conversationDeleted')"
             />
 
             <section class="project-conversation-view__conversation-stream">
@@ -164,9 +163,6 @@ const props = defineProps<{
   takeProjectTranslationRequest: () => boolean;
   bannerImageUrl?: string;
   reportLayout?: boolean;
-}>();
-const emit = defineEmits<{
-  conversationDeleted: [];
 }>();
 
 const { displayLanguage } = storeToRefs(useLanguageStore());

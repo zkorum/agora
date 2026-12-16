@@ -28,10 +28,8 @@ export interface AdministratorOrganizationTranslations {
   websiteUrlError: string;
   createButton: string;
   saveButton: string;
-  deleteButton: string;
-  confirmDeleteButton: string;
+  openOrganizations: string;
   cancelButton: string;
-  deleteConfirmMessage: string;
   addMemberTitle: string;
   membershipDescription: string;
   usernameLabel: string;
@@ -85,11 +83,8 @@ const en: AdministratorOrganizationTranslations = {
     "Website URL must use HTTPS and cannot contain embedded credentials.",
   createButton: "Create organization",
   saveButton: "Save changes",
-  deleteButton: "Delete organization",
-  confirmDeleteButton: "Confirm delete",
+  openOrganizations: "Open organizations",
   cancelButton: "Cancel",
-  deleteConfirmMessage:
-    "Transfer projects owned only by this organization before deleting it. Projects with other owners will remain available. This action cannot be undone.",
   addMemberTitle: "Memberships",
   membershipDescription: "Add one username to the selected organization.",
   usernameLabel: "Username",
@@ -111,7 +106,7 @@ const en: AdministratorOrganizationTranslations = {
     "Changing this slug can break public links that were already visited or shared.",
   deleteDangerTitle: "Delete this organization",
   deleteDangerDescription:
-    "Transfer solely owned projects first. Projects with other owners will be preserved.",
+    "Select this organization and open Settings to review what will be deleted before you confirm.",
 };
 
 const ar: AdministratorOrganizationTranslations = {
@@ -148,11 +143,8 @@ const ar: AdministratorOrganizationTranslations = {
     "يجب أن يستخدم عنوان URL للموقع الإلكتروني HTTPS وألا يحتوي على بيانات اعتماد مضمنة.",
   createButton: "إنشاء منظمة",
   saveButton: "حفظ التغييرات",
-  deleteButton: "حذف المنظمة",
-  confirmDeleteButton: "تأكيد الحذف",
+  openOrganizations: "فتح المنظمات",
   cancelButton: "إلغاء",
-  deleteConfirmMessage:
-    "انقل ملكية المشاريع التي تملكها هذه المنظمة وحدها قبل حذفها. ستبقى المشاريع التي لها مالكون آخرون متاحة. لا يمكن التراجع عن هذا الإجراء.",
   addMemberTitle: "العضويات",
   membershipDescription: "أضف اسم مستخدم واحدًا إلى المنظمة المحددة.",
   usernameLabel: "اسم المستخدم",
@@ -174,7 +166,7 @@ const ar: AdministratorOrganizationTranslations = {
     "قد يؤدي تغيير هذا المعرّف المختصر إلى تعطيل الروابط العامة التي تمت زيارتها أو مشاركتها بالفعل.",
   deleteDangerTitle: "حذف هذه المنظمة",
   deleteDangerDescription:
-    "انقل أولاً المشاريع المملوكة حصرياً لهذه المنظمة. ستُحفظ المشاريع التي لها مالكون آخرون.",
+    "اختر هذه المنظمة وافتح الإعدادات لمراجعة ما سيُحذف قبل التأكيد.",
 };
 
 const es: AdministratorOrganizationTranslations = {
@@ -212,11 +204,8 @@ const es: AdministratorOrganizationTranslations = {
     "La URL del sitio web debe usar HTTPS y no puede contener credenciales incrustadas.",
   createButton: "Crear organización",
   saveButton: "Guardar cambios",
-  deleteButton: "Eliminar organización",
-  confirmDeleteButton: "Confirmar eliminación",
+  openOrganizations: "Abrir organizaciones",
   cancelButton: "Cancelar",
-  deleteConfirmMessage:
-    "Transfiera los proyectos que pertenecen únicamente a esta organización antes de eliminarla. Los proyectos con otros propietarios seguirán disponibles. Esta acción no se puede deshacer.",
   addMemberTitle: "Membresías",
   membershipDescription:
     "Añada un nombre de usuario a la organización seleccionada.",
@@ -239,7 +228,7 @@ const es: AdministratorOrganizationTranslations = {
     "Cambiar este slug puede inutilizar enlaces públicos que ya se hayan visitado o compartido.",
   deleteDangerTitle: "Eliminar esta organización",
   deleteDangerDescription:
-    "Transfiera primero los proyectos de propiedad exclusiva. Los proyectos con otros propietarios se conservarán.",
+    "Selecciona esta organización y abre la configuración para revisar qué se eliminará antes de confirmar.",
 };
 
 const fa: AdministratorOrganizationTranslations = {
@@ -276,11 +265,8 @@ const fa: AdministratorOrganizationTranslations = {
     "نشانی وب‌سایت باید از HTTPS استفاده کند و نمی‌تواند شامل اطلاعات ورود تعبیه‌شده باشد.",
   createButton: "ایجاد سازمان",
   saveButton: "ذخیره تغییرات",
-  deleteButton: "حذف سازمان",
-  confirmDeleteButton: "تأیید حذف",
+  openOrganizations: "مشاهدهٔ سازمان‌ها",
   cancelButton: "لغو",
-  deleteConfirmMessage:
-    "پیش از حذف سازمان، مالکیت پروژه‌هایی را که تنها متعلق به این سازمان هستند منتقل کنید. پروژه‌های دارای مالکان دیگر در دسترس می‌مانند. این کار قابل بازگشت نیست.",
   addMemberTitle: "عضویت‌ها",
   membershipDescription: "یک نام کاربری به سازمان انتخاب‌شده اضافه کنید.",
   usernameLabel: "نام کاربری",
@@ -302,7 +288,7 @@ const fa: AdministratorOrganizationTranslations = {
     "تغییر این نامک ممکن است پیوندهای عمومی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد.",
   deleteDangerTitle: "حذف این سازمان",
   deleteDangerDescription:
-    "ابتدا پروژه‌های با مالکیت انحصاری را منتقل کنید. پروژه‌های دارای مالکان دیگر حفظ می‌شوند.",
+    "این سازمان را انتخاب کنید و در تنظیمات، پیش از تأیید بررسی کنید چه چیزهایی حذف می‌شوند.",
 };
 
 const fr: AdministratorOrganizationTranslations = {
@@ -340,11 +326,8 @@ const fr: AdministratorOrganizationTranslations = {
     "L’URL du site web doit utiliser HTTPS et ne peut pas contenir d’identifiants intégrés.",
   createButton: "Créer une organisation",
   saveButton: "Enregistrer les modifications",
-  deleteButton: "Supprimer l’organisation",
-  confirmDeleteButton: "Confirmer la suppression",
+  openOrganizations: "Voir les organisations",
   cancelButton: "Annuler",
-  deleteConfirmMessage:
-    "Transférez les projets détenus uniquement par cette organisation avant de la supprimer. Les projets ayant d’autres propriétaires resteront accessibles. Cette action est irréversible.",
   addMemberTitle: "Adhésions",
   membershipDescription:
     "Ajoutez un nom d’utilisateur à l’organisation sélectionnée.",
@@ -367,7 +350,7 @@ const fr: AdministratorOrganizationTranslations = {
     "La modification de ce slug peut rompre des liens publics déjà consultés ou partagés.",
   deleteDangerTitle: "Supprimer cette organisation",
   deleteDangerDescription:
-    "Transférez d’abord les projets détenus exclusivement. Les projets ayant d’autres propriétaires seront conservés.",
+    "Sélectionnez cette organisation et ouvrez les paramètres pour vérifier ce qui sera supprimé avant de confirmer.",
 };
 
 const he: AdministratorOrganizationTranslations = {
@@ -403,11 +386,8 @@ const he: AdministratorOrganizationTranslations = {
     "כתובת האתר חייבת להשתמש ב-HTTPS ואינה יכולה להכיל פרטי התחברות מוטמעים.",
   createButton: "יצירת ארגון",
   saveButton: "שמירת השינויים",
-  deleteButton: "מחיקת הארגון",
-  confirmDeleteButton: "אישור המחיקה",
+  openOrganizations: "פתיחת רשימת הארגונים",
   cancelButton: "ביטול",
-  deleteConfirmMessage:
-    "לפני מחיקת הארגון יש להעביר את הבעלות על פרויקטים שבבעלותו הבלעדית. פרויקטים עם בעלים נוספים יישארו זמינים. לא ניתן לבטל פעולה זו.",
   addMemberTitle: "חברויות",
   membershipDescription: "יש להוסיף שם משתמש אחד לארגון שנבחר.",
   usernameLabel: "שם משתמש",
@@ -429,7 +409,7 @@ const he: AdministratorOrganizationTranslations = {
     "שינוי מזהה ה-URL הזה עלול לשבור קישורים ציבוריים שכבר נפתחו או שותפו.",
   deleteDangerTitle: "מחיקת הארגון הזה",
   deleteDangerDescription:
-    "יש להעביר תחילה פרויקטים בבעלות בלעדית. פרויקטים עם בעלים נוספים יישמרו.",
+    "בחרו בארגון הזה ופתחו את ההגדרות כדי לבדוק מה יימחק לפני האישור.",
 };
 
 const ja: AdministratorOrganizationTranslations = {
@@ -466,11 +446,8 @@ const ja: AdministratorOrganizationTranslations = {
     "ウェブサイトURLには HTTPS を使用し、認証情報を埋め込まないでください。",
   createButton: "組織を作成",
   saveButton: "変更を保存",
-  deleteButton: "組織を削除",
-  confirmDeleteButton: "削除を確定",
+  openOrganizations: "組織一覧を開く",
   cancelButton: "キャンセル",
-  deleteConfirmMessage:
-    "この組織のみが所有するプロジェクトは、組織を削除する前に所有権を移譲してください。他の所有者がいるプロジェクトは引き続き利用できます。この操作は取り消せません。",
   addMemberTitle: "メンバーシップ",
   membershipDescription: "選択した組織にユーザー名を1件追加します。",
   usernameLabel: "ユーザー名",
@@ -492,7 +469,7 @@ const ja: AdministratorOrganizationTranslations = {
     "このスラッグを変更すると、すでにアクセスまたは共有された公開リンクが機能しなくなる可能性があります。",
   deleteDangerTitle: "この組織を削除",
   deleteDangerDescription:
-    "単独所有のプロジェクトを先に移譲してください。他の所有者がいるプロジェクトは保持されます。",
+    "この組織を選択し、設定で削除される内容を確認してから削除を確定してください。",
 };
 
 const ky: AdministratorOrganizationTranslations = {
@@ -530,11 +507,8 @@ const ky: AdministratorOrganizationTranslations = {
     "Вебсайттын URL дареги HTTPS колдонушу керек жана камтылган кирүү дайындарын камтыбашы керек.",
   createButton: "Уюм түзүү",
   saveButton: "Өзгөртүүлөрдү сактоо",
-  deleteButton: "Уюмду өчүрүү",
-  confirmDeleteButton: "Өчүрүүнү ырастоо",
+  openOrganizations: "Уюмдарды ачуу",
   cancelButton: "Жокко чыгаруу",
-  deleteConfirmMessage:
-    "Уюмду өчүрүүдөн мурун ага гана таандык долбоорлорду башка ээсине өткөрүңүз. Башка ээлери бар долбоорлор жеткиликтүү бойдон калат. Бул аракетти артка кайтаруу мүмкүн эмес.",
   addMemberTitle: "Мүчөлүктөр",
   membershipDescription: "Тандалган уюмга бир колдонуучунун атын кошуңуз.",
   usernameLabel: "Колдонуучунун аты",
@@ -556,7 +530,7 @@ const ky: AdministratorOrganizationTranslations = {
     "Бул слагды өзгөртүү мурда ачылган же бөлүшүлгөн жалпыга ачык шилтемелерди иштен чыгарышы мүмкүн.",
   deleteDangerTitle: "Бул уюмду өчүрүү",
   deleteDangerDescription:
-    "Адегенде жалгыз ушул уюмга таандык долбоорлорду өткөрүңүз. Башка ээлери бар долбоорлор сакталат.",
+    "Бул уюмду тандап, жөндөөлөрдү ачыңыз. Ырастоодон мурун эмнелер өчүрүлөрүн текшериңиз.",
 };
 
 const ru: AdministratorOrganizationTranslations = {
@@ -594,11 +568,8 @@ const ru: AdministratorOrganizationTranslations = {
     "URL-адрес сайта должен использовать HTTPS и не может содержать встроенные учетные данные.",
   createButton: "Создать организацию",
   saveButton: "Сохранить изменения",
-  deleteButton: "Удалить организацию",
-  confirmDeleteButton: "Подтвердить удаление",
+  openOrganizations: "Открыть организации",
   cancelButton: "Отмена",
-  deleteConfirmMessage:
-    "Перед удалением организации передайте проекты, принадлежащие только ей, другому владельцу. Проекты с другими владельцами останутся доступны. Это действие нельзя отменить.",
   addMemberTitle: "Членство",
   membershipDescription:
     "Добавьте одно имя пользователя в выбранную организацию.",
@@ -621,7 +592,7 @@ const ru: AdministratorOrganizationTranslations = {
     "Изменение этого слага может нарушить работу общедоступных ссылок, по которым уже переходили или которыми делились.",
   deleteDangerTitle: "Удалить эту организацию",
   deleteDangerDescription:
-    "Сначала передайте проекты в единоличном владении. Проекты с другими владельцами сохранятся.",
+    "Выберите эту организацию и откройте настройки. Перед подтверждением проверьте, что будет удалено.",
 };
 
 const zhHans: AdministratorOrganizationTranslations = {
@@ -656,11 +627,8 @@ const zhHans: AdministratorOrganizationTranslations = {
   websiteUrlError: "网站 URL 必须使用 HTTPS，且不能包含嵌入的凭据。",
   createButton: "创建组织",
   saveButton: "保存更改",
-  deleteButton: "删除组织",
-  confirmDeleteButton: "确认删除",
+  openOrganizations: "打开组织列表",
   cancelButton: "取消",
-  deleteConfirmMessage:
-    "删除组织前，请先转移仅由该组织拥有的项目。拥有其他所有者的项目将继续可用。此操作无法撤销。",
   addMemberTitle: "成员关系",
   membershipDescription: "向所选组织添加一个用户名。",
   usernameLabel: "用户名",
@@ -680,7 +648,7 @@ const zhHans: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "更改此 URL 标识符可能会导致已访问或已分享的公开链接失效。",
   deleteDangerTitle: "删除此组织",
-  deleteDangerDescription: "请先转移独有项目。拥有其他所有者的项目将被保留。",
+  deleteDangerDescription: "选择此组织并打开设置，在确认前查看将被删除的内容。",
 };
 
 const zhHant: AdministratorOrganizationTranslations = {
@@ -715,11 +683,8 @@ const zhHant: AdministratorOrganizationTranslations = {
   websiteUrlError: "網站 URL 必須使用 HTTPS，且不可包含內嵌的憑證。",
   createButton: "建立組織",
   saveButton: "儲存變更",
-  deleteButton: "刪除組織",
-  confirmDeleteButton: "確認刪除",
+  openOrganizations: "開啟組織清單",
   cancelButton: "取消",
-  deleteConfirmMessage:
-    "刪除組織前，請先移轉僅由該組織擁有的專案。擁有其他擁有者的專案將繼續可用。此操作無法復原。",
   addMemberTitle: "成員資格",
   membershipDescription: "將一個使用者名稱新增至所選組織。",
   usernameLabel: "使用者名稱",
@@ -739,7 +704,7 @@ const zhHant: AdministratorOrganizationTranslations = {
   changeSlugDangerDescription:
     "變更此 URL 識別字可能會使已造訪或分享的公開連結失效。",
   deleteDangerTitle: "刪除這個組織",
-  deleteDangerDescription: "請先移轉獨有專案。擁有其他擁有者的專案將被保留。",
+  deleteDangerDescription: "選取這個組織並開啟設定，在確認前查看將刪除的內容。",
 };
 
 export const administratorOrganizationTranslations: Record<
@@ -782,11 +747,8 @@ export const administratorOrganizationTranslations: Record<
       "Die Website-URL muss HTTPS verwenden und darf keine eingebetteten Anmeldeinformationen enthalten.",
     createButton: "Organisation erstellen",
     saveButton: "Änderungen speichern",
-    deleteButton: "Organisation löschen",
-    confirmDeleteButton: "Löschen bestätigen",
+    openOrganizations: "Organisationen öffnen",
     cancelButton: "Abbrechen",
-    deleteConfirmMessage:
-      "Übertragen Sie vor dem Löschen alle Projekte, die allein dieser Organisation gehören. Projekte mit weiteren Eigentümern bleiben verfügbar. Dieser Schritt lässt sich nicht rückgängig machen.",
     addMemberTitle: "Teilnehmende",
     membershipDescription:
       "Fügen Sie einen Benutzernamen zu der ausgewählten Organisation hinzu.",
@@ -810,7 +772,7 @@ export const administratorOrganizationTranslations: Record<
       "Die Änderung dieses Slugs kann öffentliche Links, die bereits besucht oder geteilt wurden, ungültig machen.",
     deleteDangerTitle: "Diese Organisation löschen",
     deleteDangerDescription:
-      "Übertragen Sie zuerst die Projekte im Alleineigentum. Projekte mit weiteren Eigentümern bleiben erhalten.",
+      "Wählen Sie diese Organisation aus und prüfen Sie in den Einstellungen, was gelöscht wird, bevor Sie bestätigen.",
   },
   hi: {
     administrator: "संगठन",
@@ -847,11 +809,8 @@ export const administratorOrganizationTranslations: Record<
       "वेबसाइट URL में HTTPS का उपयोग होना चाहिए और इसमें एम्बेडेड क्रेडेंशियल नहीं होने चाहिए।",
     createButton: "संगठन बनाएँ",
     saveButton: "परिवर्तन सहेजें",
-    deleteButton: "संगठन हटाएं",
-    confirmDeleteButton: "हटाने की पुष्टि करें",
+    openOrganizations: "संगठन खोलें",
     cancelButton: "रद्द करें",
-    deleteConfirmMessage:
-      "संगठन हटाने से पहले उन परियोजनाओं का स्वामित्व हस्तांतरित करें जिनका यह अकेला स्वामी है। अन्य स्वामियों वाली परियोजनाएँ उपलब्ध रहेंगी। यह कार्रवाई वापस नहीं ली जा सकती।",
     addMemberTitle: "सदस्यताएँ",
     membershipDescription: "चयनित संगठन में एक उपयोगकर्ता नाम जोड़ें।",
     usernameLabel: "उपयोगकर्ता नाम",
@@ -873,7 +832,7 @@ export const administratorOrganizationTranslations: Record<
       "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए सार्वजनिक लिंक टूट सकते हैं।",
     deleteDangerTitle: "इस संगठन को हटाएं",
     deleteDangerDescription:
-      "पहले उन परियोजनाओं का स्वामित्व हस्तांतरित करें जिनका संगठन अकेला स्वामी है। अन्य स्वामियों वाली परियोजनाएँ बनी रहेंगी।",
+      "यह संगठन चुनें और सेटिंग खोलें। पुष्टि करने से पहले जाँचें कि क्या हटाया जाएगा।",
   },
   ar,
   es,

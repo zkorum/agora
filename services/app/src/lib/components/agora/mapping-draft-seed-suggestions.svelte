@@ -243,11 +243,11 @@
     class="justify-self-start"
     bind:ref={requestButton}
     loading={pending}
-    disabled={disabled ||
-      pending ||
-      coolingDown ||
-      !conversationTitle.trim() ||
-      !!(turnstileSiteKey && !token)}
+    disabled={!pending &&
+      (disabled ||
+        coolingDown ||
+        !conversationTitle.trim() ||
+        !!(turnstileSiteKey && !token))}
     onclick={generate}
   >
     <span class="icon-[lucide--sparkles] size-4" aria-hidden="true"></span>

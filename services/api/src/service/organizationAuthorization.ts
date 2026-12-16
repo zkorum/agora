@@ -26,7 +26,7 @@ import type { ConversationProjectTarget } from "@/shared/types/zod.js";
 import { canManageOpinion } from "./opinionPermissions.js";
 import { Dto } from "@/shared/types/dto.js";
 import type { z } from "zod";
-import { isSiteOrgAdminAccount } from "./authUtil.js";
+import { activeManagementAccount, isSiteOrgAdminAccount } from "./authUtil.js";
 
 // Only these management operations grant site administrators an override.
 // Other callers of the capability checks require actual membership.
@@ -130,7 +130,7 @@ export function organizationsWithCapability({
                     ? eq(organizationTable.directoryVisibility, "listed")
                     : undefined,
                 isNull(organizationMembershipTable.deletedAt),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
                 inArray(
                     organizationMembershipTable.role,
                     organizationRolesWithCapability(capability),
@@ -208,7 +208,7 @@ export async function requireProjectCapabilityBySlug({
                 isNull(projectTable.deletedAt),
                 isNull(projectOrganizationOwnershipTable.deletedAt),
                 isNull(organizationTable.deletedAt),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
             ),
         );
     const hasCapability = (required: ProjectCapability): boolean =>
@@ -320,7 +320,7 @@ export async function hasScopedProjectCapability({
                 isNull(organizationTable.deletedAt),
                 eq(organizationMembershipTable.userId, userId),
                 isNull(organizationMembershipTable.deletedAt),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
                 inArray(
                     organizationMembershipTable.role,
                     organizationRolesWithCapability(capability),
@@ -438,7 +438,7 @@ export async function getOrganizationIdsWithCapability({
                 eq(organizationMembershipTable.userId, userId),
                 isNull(organizationMembershipTable.deletedAt),
                 isNull(organizationTable.deletedAt),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
                 inArray(
                     organizationMembershipTable.role,
                     organizationRolesWithCapability(capability),
@@ -477,7 +477,7 @@ export async function requireProjectCreation({
                 eq(organizationMembershipTable.userId, userId),
                 isNull(organizationMembershipTable.deletedAt),
                 isNull(organizationTable.deletedAt),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
                 inArray(
                     organizationMembershipTable.role,
                     organizationRolesWithCapability("project_create"),
@@ -558,7 +558,7 @@ export async function getManagementAccess({
                 ),
             ),
         )
-        .where(and(eq(userTable.id, userId), eq(userTable.isDeleted, false)));
+        .where(and(eq(userTable.id, userId), activeManagementAccount()));
     const teamAccess = rows.some((row) => row.isSiteOrgAdmin);
     const organizations = rows.flatMap((row) =>
         row.slug === null || row.name === null || row.role === null

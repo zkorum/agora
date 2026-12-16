@@ -21,7 +21,10 @@ import {
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import {
     conversationContentTable,
     conversationContentTranslationTable,
@@ -2777,142 +2780,148 @@ export async function readProjectPracticePresentation({
     };
 }
 
-export async function fetchParticipantProject({
-    db,
+interface ParticipantProjectRead extends ProjectPageServiceParams {
+    mediaOrigin: string;
+    request: FetchParticipantProjectRequest;
+    currentDisplayLanguage: SupportedDisplayLanguageCodes;
+    readerId?: string;
+}
+
+export async function readParticipantProjectOverview({
+    db: tx,
     baseImageServiceUrl,
     mediaOrigin,
     request,
     currentDisplayLanguage,
     readerId,
-}: ProjectPageServiceParams & {
-    mediaOrigin: string;
-    request: FetchParticipantProjectRequest;
-    currentDisplayLanguage: SupportedDisplayLanguageCodes;
-    readerId?: string;
-}): Promise<FetchParticipantProjectResponse> {
+}: ParticipantProjectRead & { db: PostgresTransaction }) {
+    const spokenLanguages = readerId
+        ? await readSpokenLanguages({ db: tx, userId: readerId })
+        : [];
+    const { project, additionalLanguageCodes, projectTranslationPolicy } =
+        await readParticipantProjectAddress({
+            db: tx,
+            projectAddress: request.projectAddress,
+        });
+    const defaultLanguageCode = getProjectDefaultDisplayLanguage({
+        sourceLanguageCode: project.sourceLanguageCode,
+    });
+    const [content, bannerImageUrl, attributions, contact] = await Promise.all([
+        fetchResolvedProjectContent({
+            db: tx,
+            project,
+            additionalLanguageCodes,
+            effectiveLanguageCode: currentDisplayLanguage,
+        }),
+        fetchResolvedBannerImageUrl({
+            db: tx,
+            project,
+            baseImageServiceUrl,
+            mediaOrigin,
+            // Legacy artwork is independent of the project's text translation targets.
+            languageCodes: [currentDisplayLanguage],
+        }),
+        fetchProjectAttributions({
+            db: tx,
+            publicIdentityOrigin: mediaOrigin,
+            projectId: project.projectId,
+            baseImageServiceUrl,
+            effectiveLanguageCode: currentDisplayLanguage,
+            defaultLanguageCode,
+        }),
+        fetchProjectContact({
+            db: tx,
+            projectId: project.projectId,
+            baseImageServiceUrl,
+            effectiveLanguageCode: currentDisplayLanguage,
+            defaultLanguageCode,
+        }),
+    ]);
+    const display = toProjectDisplayContent({
+        content: content.localizedContent,
+        translationAllowed: true,
+        displayLanguage: currentDisplayLanguage,
+        spokenLanguages,
+    });
+    const alternate =
+        display.translationControl &&
+        content.localizedContent.kind === "translatable"
+            ? content.localizedContent.variants[
+                  display.translationControl.alternateMode
+              ]
+            : undefined;
+    return {
+        projectId: project.projectId,
+        projectTranslationPolicy,
+        spokenLanguages,
+        project: {
+            sourceVersion: project.projectContentPublicId,
+            translation: readingTranslationControl({
+                display,
+                alternate,
+                sourceVersion: projectTranslationRevision({
+                    publicId: project.projectContentPublicId,
+                    title: project.projectTitle,
+                    subtitle: project.subtitle,
+                    body: project.bodyHtml,
+                }),
+            }),
+            ...(display.status === "available"
+                ? display.content
+                : projectOriginalContent(project)),
+            bannerImageUrl,
+            contact,
+            attributions: attributions.map(
+                ({
+                    displayName,
+                    description,
+                    websiteUrl,
+                    initials,
+                    imageUrl,
+                    role,
+                    organizationHandle,
+                    organizationSlugId,
+                }) => ({
+                    displayName,
+                    description,
+                    websiteUrl,
+                    organizationHandle,
+                    organizationSlugId,
+                    initials,
+                    imageUrl,
+                    role,
+                }),
+            ),
+        },
+    };
+}
+
+export async function fetchParticipantProject({
+    db,
+    ...params
+}: ParticipantProjectRead): Promise<FetchParticipantProjectResponse> {
     return await getPrimaryDatabase(db).transaction(
         async (tx) => {
-            const spokenLanguages = readerId
-                ? await readSpokenLanguages({ db: tx, userId: readerId })
-                : [];
             const {
                 project,
-                additionalLanguageCodes,
+                projectId,
+                spokenLanguages,
                 projectTranslationPolicy,
-            } = await readParticipantProjectAddress({
-                db: tx,
-                projectAddress: request.projectAddress,
-            });
-            const defaultLanguageCode = getProjectDefaultDisplayLanguage({
-                sourceLanguageCode: project.sourceLanguageCode,
-            });
-            const [
-                content,
-                bannerImageUrl,
-                attributions,
-                contact,
-                conversationCount,
-                page,
-            ] = await Promise.all([
-                fetchResolvedProjectContent({
-                    db: tx,
-                    project,
-                    additionalLanguageCodes,
-                    effectiveLanguageCode: currentDisplayLanguage,
-                }),
-                fetchResolvedBannerImageUrl({
-                    db: tx,
-                    project,
-                    baseImageServiceUrl,
-                    mediaOrigin,
-                    // Legacy artwork is independent of the project's text translation targets.
-                    languageCodes: [currentDisplayLanguage],
-                }),
-                fetchProjectAttributions({
-                    db: tx,
-                    publicIdentityOrigin: mediaOrigin,
-                    projectId: project.projectId,
-                    baseImageServiceUrl,
-                    effectiveLanguageCode: currentDisplayLanguage,
-                    defaultLanguageCode,
-                }),
-                fetchProjectContact({
-                    db: tx,
-                    projectId: project.projectId,
-                    baseImageServiceUrl,
-                    effectiveLanguageCode: currentDisplayLanguage,
-                    defaultLanguageCode,
-                }),
+            } = await readParticipantProjectOverview({ db: tx, ...params });
+            const [conversationCount, page] = await Promise.all([
                 tx.$count(
                     conversationTable,
-                    getProjectPageConversationWhereClause({
-                        projectId: project.projectId,
-                    }),
+                    getProjectPageConversationWhereClause({ projectId }),
                 ),
                 readParticipantProjectConversations({
                     db: tx,
-                    projectId: project.projectId,
-                    displayLanguage: currentDisplayLanguage,
+                    projectId,
+                    displayLanguage: params.currentDisplayLanguage,
                     spokenLanguages,
                     projectTranslationPolicy,
                 }),
             ]);
-            const display = toProjectDisplayContent({
-                content: content.localizedContent,
-                translationAllowed: true,
-                displayLanguage: currentDisplayLanguage,
-                spokenLanguages,
-            });
-            const alternate =
-                display.translationControl &&
-                content.localizedContent.kind === "translatable"
-                    ? content.localizedContent.variants[
-                          display.translationControl.alternateMode
-                      ]
-                    : undefined;
-            return {
-                project: {
-                    sourceVersion: project.projectContentPublicId,
-                    translation: readingTranslationControl({
-                        display,
-                        alternate,
-                        sourceVersion: projectTranslationRevision({
-                            publicId: project.projectContentPublicId,
-                            title: project.projectTitle,
-                            subtitle: project.subtitle,
-                            body: project.bodyHtml,
-                        }),
-                    }),
-                    ...(display.status === "available"
-                        ? display.content
-                        : projectOriginalContent(project)),
-                    bannerImageUrl,
-                    contact,
-                    attributions: attributions.map(
-                        ({
-                            displayName,
-                            description,
-                            websiteUrl,
-                            initials,
-                            imageUrl,
-                            role,
-                            organizationHandle,
-                            organizationSlugId,
-                        }) => ({
-                            displayName,
-                            description,
-                            websiteUrl,
-                            organizationHandle,
-                            organizationSlugId,
-                            initials,
-                            imageUrl,
-                            role,
-                        }),
-                    ),
-                    conversationCount,
-                },
-                ...page,
-            };
+            return { project: { ...project, conversationCount }, ...page };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );
@@ -2939,6 +2948,12 @@ export async function fetchParticipantProjectConversations({
                     db: tx,
                     projectAddress: request.projectAddress,
                 });
+            if (
+                request.expectedIdentity !== undefined &&
+                request.expectedIdentity !== project.projectContentPublicId
+            ) {
+                throw httpErrors.conflict("Project changed");
+            }
             return await readParticipantProjectConversations({
                 db: tx,
                 projectId: project.projectId,

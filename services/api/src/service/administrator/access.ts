@@ -2,10 +2,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { OrganizationAccessCapability } from "@/shared/organizationAccess.js";
 import { isSiteOrgAdminAccount } from "../authUtil.js";
-import {
-    getOrganizationIdsWithCapability,
-    requireProjectCapabilityBySlug,
-} from "../organizationAuthorization.js";
+import { getOrganizationIdsWithCapability } from "../organizationAuthorization.js";
 import { getProjectIdsWithCapability } from "../projectAccess.js";
 
 interface Actor {
@@ -36,16 +33,4 @@ export async function getAdministrableOrganizationIds(
     if (await isSiteOrgAdminAccount({ db: getPrimaryDatabase(db), userId }))
         return undefined;
     return await getOrganizationIdsWithCapability(scope);
-}
-
-export async function requireProjectDocumentUploadAccess(
-    scope: Actor & { projectSlug: string },
-) {
-    const { db, userId } = scope;
-    if (await isSiteOrgAdminAccount({ db: getPrimaryDatabase(db), userId }))
-        return;
-    await requireProjectCapabilityBySlug({
-        ...scope,
-        capability: "project_update",
-    });
 }

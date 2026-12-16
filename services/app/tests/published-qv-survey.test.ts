@@ -89,6 +89,144 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("a malformed Setup refresh offers Retry without losing staged items", async ({
+  page,
+}) => {
+  await page.goto(setupPath);
+  await page
+    .getByRole("button", { name: messages.authoring_add_statement })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const proposal = "Plant shade trees";
+  await dialog.getByRole("textbox").fill(proposal);
+  await dialog
+    .getByRole("button", { name: messages.authoring_done, exact: true })
+    .click();
+  const undo = page.getByRole("button", {
+    name: `${messages.published_activity_review_undo} · ${proposal}`,
+  });
+  await expect(undo).toBeVisible();
+  await page.route(setupReadPath, (route) => route.fulfill({ json: {} }), {
+    times: 1,
+  });
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  const retry = page.getByRole("button", {
+    name: messages.auth_retry,
+    description: messages.participant_conversation_load_error,
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  await expect(undo).toBeVisible();
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(undo).toBeVisible();
+});
+
+test("published Preview preserves the frame on refresh but replaces changed content and retires on denial", async ({
+  page,
+}) => {
+  const contextPath = "**/management/preview/context";
+  const release = Promise.withResolvers<undefined>();
+  let title = publishedSetup.conversationTitle;
+  let delayed = false;
+  await page.route(contextPath, async (route) => {
+    if (delayed) await release.promise;
+    return route.fulfill({
+      json: {
+        linkedGathering: false,
+        project: {
+          title: "Town planning",
+          preModerationEnabled: false,
+          emailUpdatesEnabled: false,
+          attributions: [],
+        },
+        emailUpdatesEnabled: false,
+        participation: participation(true),
+      },
+    });
+  });
+  await page.route("**/management/survey/get", (route) =>
+    route.fulfill({
+      json: {
+        projectSlugId,
+        access: "edit",
+        version,
+        confirmed: false,
+        affectsVotes: true,
+        semanticVersions: {},
+        surveyConfig: null,
+      } satisfies PostApiV1ConversationManagementSurveyGetResponse,
+    }),
+  );
+  await page.route("**/conversation/page/fetch", (route) =>
+    route.fulfill({
+      json: {
+        preModerationEnabled: false,
+        participantStatements: { supported: false },
+        conversationSlugId,
+        presentation: {
+          conversationType: "prioritizing",
+          prioritizationType: "qv",
+          creditPricing: "quadratic",
+          allowOpposition: true,
+        },
+        isClosed: false,
+        displayContent: {
+          sourceVersion: publishedSetup.sourceVersion,
+          status: "available",
+          mode: "original",
+          content: { title },
+          translationControl: null,
+        },
+      },
+    }),
+  );
+  await page.route("**/prioritization/items/fetch", (route) =>
+    route.fulfill({ json: { items: [] } }),
+  );
+  await page.route("**/participant/qv/results", (route) =>
+    route.fulfill({ json: { status: "restricted", reason: "while_closed" } }),
+  );
+  await page.goto(setupPath);
+  await page
+    .getByRole("button", { name: messages.activity_preview_title, exact: true })
+    .click();
+  const frame = page.locator("iframe");
+  const practice = frame.contentFrame();
+  await expect(
+    practice.getByText(title, { exact: true }).first(),
+  ).toBeVisible();
+  const originalFrame = page
+    .frames()
+    .find((entry) => entry.url().endsWith("/activity-preview"));
+  const refresh = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  delayed = true;
+  const started = page.waitForRequest(contextPath);
+  const finished = page.waitForResponse(contextPath);
+  try {
+    await refresh();
+    await started;
+    expect(originalFrame?.isDetached()).toBe(false);
+  } finally {
+    delayed = false;
+    release.resolve(undefined);
+  }
+  await (await finished).finished();
+  expect(originalFrame?.isDetached()).toBe(false);
+  title = "New park improvements";
+  await refresh();
+  await expect(
+    practice.getByText(title, { exact: true }).first(),
+  ).toBeVisible();
+  expect(originalFrame?.isDetached()).toBe(true);
+  await page.route(contextPath, (route) => route.fulfill({ status: 403 }));
+  await refresh();
+  await expect(frame).toHaveCount(0);
+});
+
 test("activity Share confirms the live status by read and links only to the standalone activity", async ({
   page,
   context,

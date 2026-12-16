@@ -7,6 +7,7 @@ import {
 import type { Locale } from "#lib/paraglide/runtime.js";
 import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import {
   finalizeSurveyEdit,
   projectSurveySchema,
@@ -100,7 +101,7 @@ export function projectManagementSettingsOptions({
                 signal,
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (getUserId() !== userId) throw new SessionChangedError();
               return data;
             } catch (error) {

@@ -35,6 +35,7 @@
   import type { BwsSelection } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
   import LiveMappingComposer from "./live-mapping-composer.svelte";
@@ -119,7 +120,7 @@
         locale,
         signal,
       });
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       // The signed read can finish before the onboarding dialog closes. Keep
       // the public offer in place so the original focus target stays mounted.
       if (

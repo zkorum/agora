@@ -2,6 +2,7 @@ import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
@@ -62,7 +63,7 @@ export function projectShareOptions({
               body: { projectSlugId },
               throwOnError: true,
             });
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (!current()) throw new SessionChangedError();
             return data;
           } catch (error) {

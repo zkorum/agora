@@ -66,6 +66,7 @@ export function createProjectWriteService({
             });
         const result = await createProject({
             db,
+            userId,
             data: request,
             googleCloudCredentials,
         });
@@ -78,11 +79,13 @@ export function createProjectWriteService({
         };
     }
 
-    async function updateLanguageSettings(
-        request: UpdateProjectLanguageSettingsRequest,
-    ): Promise<UpdateProjectLanguageSettingsResponse> {
+    async function updateLanguageSettings({
+        userId,
+        request,
+    }: ProjectWrite<UpdateProjectLanguageSettingsRequest>): Promise<UpdateProjectLanguageSettingsResponse> {
         const result = await updateProjectLanguageSettings({
             db,
+            userId,
             data: request,
             googleCloudCredentials,
         });

@@ -24,14 +24,12 @@ const api = vi.hoisted(() => ({
         typeof useBackendContentTranslationApi
       >["requestContentTranslation"]
     >(),
-  ensureParticipationAuthState: vi.fn(),
   showNotifyMessage: vi.fn(),
 }));
 
 vi.mock("src/utils/api/contentTranslation/contentTranslation", () => ({
   useBackendContentTranslationApi: () => api,
 }));
-vi.mock("src/utils/api/auth", () => ({ useBackendAuthApi: () => api }));
 vi.mock("src/utils/ui/notify", () => ({ useNotify: () => api }));
 vi.mock("src/utils/api/post/useConversationQuery", () => ({
   updateConversationQueryCache: vi.fn(),
@@ -208,7 +206,7 @@ describe("survey answer review translations", () => {
       );
 
       await vi.waitFor(() =>
-        expect(api.ensureParticipationAuthState).toHaveBeenCalledOnce()
+        expect(api.requestContentTranslation).toHaveBeenCalledOnce()
       );
       publishContentTranslationEvent({
         subject: {
@@ -271,7 +269,7 @@ describe("survey answer review translations", () => {
       },
       targetLanguageCode: "en",
       requestMode: "queue_if_missing",
-    });
+    }, expect.any(AbortSignal));
   });
 
   it("shows original content without a translation control when translation is unavailable", () => {
@@ -352,9 +350,7 @@ describe("survey answer review translations", () => {
     };
     await nextTick();
     pendingResponse.resolve(translationResponse());
-    await vi.waitFor(() =>
-      expect(api.ensureParticipationAuthState).toHaveBeenCalled()
-    );
+    await pendingResponse.promise;
     await nextTick();
 
     expect(container.textContent).toContain("Nouvelle question ?");

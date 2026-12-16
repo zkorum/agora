@@ -7,7 +7,8 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
-import { hasHttpStatus } from "./api-request-error.js";
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import { ApiRequestError, hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
@@ -22,7 +23,6 @@ import {
 } from "./generated/sdk.gen.js";
 import type {
   PostApiV1ProjectManagementOwnershipChangeData,
-  PostApiV1ProjectManagementOwnershipDecideData,
   PostApiV1ProjectManagementOwnershipEmailData,
   PostApiV1ProjectManagementOwnershipIncomingResponse,
   PostApiV1ProjectManagementOwnershipReadResponse,
@@ -32,8 +32,92 @@ import { isTransientReadFailure, safeReadRetry } from "./safe-read-retry.js";
 import { SessionChangedError } from "./session-changed-error.js";
 
 export const projectOwnershipKey = "project-ownership";
-export type ProjectOwnershipState =
-  PostApiV1ProjectManagementOwnershipReadResponse;
+type Incoming = PostApiV1ProjectManagementOwnershipIncomingResponse[number];
+type Pending = Extract<
+  PostApiV1ProjectManagementOwnershipReviewResponse,
+  { status: "pending" }
+>;
+
+// OpenAPI loses the recipient exclusivity refinements. Only senders see
+// an email address; only the recipient's pending review has a choice list.
+export type ProjectOwnershipInvitation<EmailFields = unknown> = Omit<
+  Incoming,
+  "recipient"
+> &
+  (
+    | {
+        recipientKind: "organization";
+        recipient: NonNullable<Incoming["recipient"]>;
+      }
+    | ({ recipientKind: "email" } & EmailFields)
+  );
+type OutgoingInvitation = ProjectOwnershipInvitation<{
+  recipientEmail: string;
+}>;
+export type ProjectOwnershipState = Omit<
+  PostApiV1ProjectManagementOwnershipReadResponse,
+  "invitations"
+> & { invitations: OutgoingInvitation[] };
+type ProjectOwnershipReview =
+  | Exclude<PostApiV1ProjectManagementOwnershipReviewResponse, Pending>
+  | ({ status: "pending" } & ProjectOwnershipInvitation<{
+      organizations: NonNullable<Pending["organizations"]>;
+    }>);
+
+function outgoingInvitation({
+  recipient,
+  recipientEmail,
+  ...invitation
+}: PostApiV1ProjectManagementOwnershipReadResponse["invitations"][number]): OutgoingInvitation {
+  if (recipient && recipientEmail === undefined)
+    return { ...invitation, recipientKind: "organization", recipient };
+  if (!recipient && recipientEmail !== undefined)
+    return { ...invitation, recipientKind: "email", recipientEmail };
+  throw new ApiRequestError({ kind: "invalid-response" });
+}
+
+function ownershipReview(
+  data: PostApiV1ProjectManagementOwnershipReviewResponse,
+): ProjectOwnershipReview {
+  if (data.status !== "pending") return data;
+  const { recipient, organizations, ...invitation } = data;
+  if (recipient && organizations === undefined)
+    return { ...invitation, recipientKind: "organization", recipient };
+  if (!recipient && organizations !== undefined)
+    return { ...invitation, recipientKind: "email", organizations };
+  throw new ApiRequestError({ kind: "invalid-response" });
+}
+
+export type ProjectOwnershipDecision = { invitationSlugId: string } & (
+  | { decision: "decline" }
+  | {
+      decision: "accept";
+      recipientKind: "organization" | "email";
+      targetSlugId: string;
+    }
+);
+
+export function confirmsOwnershipDecision({
+  review,
+  submitted,
+}: {
+  review: ProjectOwnershipReview;
+  submitted: ProjectOwnershipDecision;
+}) {
+  if (
+    review.status === "unavailable" ||
+    review.invitationSlugId !== submitted.invitationSlugId
+  )
+    return false;
+  if (submitted.decision === "decline") return review.status === "declined";
+  // Older receipts omitted the target. Only a fixed recipient is implicit.
+  return (
+    review.status === "accepted" &&
+    (review.targetSlugId === submitted.targetSlugId ||
+      (review.targetSlugId === undefined &&
+        submitted.recipientKind === "organization"))
+  );
+}
 
 // Invitation details require an Admin grant on the sender or recipient,
 // independently of ordinary project access through any other owner.
@@ -62,30 +146,27 @@ export function clearUnavailableOwnershipGrants({
         );
       }
       if (section === "incoming") {
-        const rows =
-          cache.getQueryData<PostApiV1ProjectManagementOwnershipIncomingResponse>(
-            queryKey,
-          );
+        const rows = cache.getQueryData<ProjectOwnershipInvitation[]>(queryKey);
         return (
           state.fetchStatus !== "idle" ||
           !!rows?.some(
             (row) =>
-              row.recipient && lostAdmin(row.recipient.organizationSlugId),
+              row.recipientKind === "organization" &&
+              lostAdmin(row.recipient.organizationSlugId),
           )
         );
       }
       if (section === "review") {
-        const data =
-          cache.getQueryData<PostApiV1ProjectManagementOwnershipReviewResponse>(
-            queryKey,
-          );
+        const data = cache.getQueryData<ProjectOwnershipReview>(queryKey);
         if (state.fetchStatus !== "idle") return true;
+        if (data?.status === "accepted")
+          return (
+            data.targetSlugId === undefined || lostAdmin(data.targetSlugId)
+          );
         if (data?.status !== "pending") return false;
-        return data.recipient
+        return data.recipientKind === "organization"
           ? lostAdmin(data.recipient.organizationSlugId)
-          : !!data.organizations?.some((org) =>
-              lostAdmin(org.organizationSlugId),
-            );
+          : data.organizations.some((org) => lostAdmin(org.organizationSlugId));
       }
       return false;
     },
@@ -112,7 +193,7 @@ function projectOwnershipQuery<T>({
   read,
   reconcile,
 }: ReadScope & {
-  key: readonly string[];
+  key: readonly (string | undefined)[];
   read:
     | ((options: {
         client: Client;
@@ -150,7 +231,7 @@ function projectOwnershipQuery<T>({
                 signal,
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (session.userId !== userId) throw new SessionChangedError();
               reconcile?.({
                 cache,
@@ -251,11 +332,18 @@ export function projectOwnershipOptions(
           typeof queryKey[4] === "string" && !senders.has(queryKey[4]),
       });
     },
-    read: (options) =>
-      postApiV1ProjectManagementOwnershipRead({
+    read: async (options) => {
+      const { data } = await postApiV1ProjectManagementOwnershipRead({
         ...options,
         body: { projectSlugId },
-      }),
+      });
+      return {
+        data: {
+          ...data,
+          invitations: data.invitations.map(outgoingInvitation),
+        },
+      };
+    },
   });
 }
 
@@ -269,7 +357,7 @@ export function searchProjectOwnershipOptions(
   const { projectSlugId, senderSlugId, query } = scope;
   return projectOwnershipQuery({
     ...scope,
-    key: ["search", projectSlugId, senderSlugId ?? "", query],
+    key: ["search", projectSlugId, senderSlugId, query],
     read:
       !senderSlugId || !query
         ? undefined
@@ -277,7 +365,7 @@ export function searchProjectOwnershipOptions(
             // TanStack cancels the previous term as the input changes. Let it
             // settle before asking the API to search localized names and handles.
             await new Promise<void>((resolve) => setTimeout(resolve, 250));
-            options.signal.throwIfAborted();
+            throwIfAborted(options.signal);
             return await postApiV1ProjectManagementOwnershipSearch({
               ...options,
               body: { projectSlugId, senderSlugId, query },
@@ -286,100 +374,128 @@ export function searchProjectOwnershipOptions(
   });
 }
 
+// A legacy UUID and the current invitation slug can open the same review.
+export function retireOwnershipInvitation({
+  cache,
+  userId,
+  reference,
+  invitationSlugId,
+  outcome,
+  readingLocale,
+}: {
+  cache: QueryClient;
+  userId: string;
+  reference: string;
+  invitationSlugId: string;
+  outcome: Exclude<ProjectOwnershipReview, { status: "pending" }>;
+  readingLocale?: Locale;
+}) {
+  const language =
+    readingLocale && apiLanguageHeaders(readingLocale)["Accept-Language"];
+  const reviews = {
+    queryKey: [projectOwnershipKey, userId, "review"],
+    predicate: ({ queryKey }) => {
+      if (queryKey[3] === reference) return queryKey.at(-1) !== language;
+      if (queryKey[3] === invitationSlugId) return true;
+      const cached = cache.getQueryData<ProjectOwnershipReview>(queryKey);
+      return (
+        !!cached &&
+        cached.status !== "unavailable" &&
+        cached.invitationSlugId === invitationSlugId
+      );
+    },
+  } satisfies QueryFilters;
+  void cache.cancelQueries(reviews);
+  cache.setQueriesData<ProjectOwnershipReview>(reviews, outcome);
+  const lists = { queryKey: [projectOwnershipKey, userId, "incoming"] };
+  void cache.cancelQueries(lists);
+  cache.setQueriesData<ProjectOwnershipInvitation[]>(lists, (rows) =>
+    rows?.filter((row) => row.invitationSlugId !== invitationSlugId),
+  );
+  void cache.invalidateQueries(lists);
+}
+
 export function reviewProjectOwnershipOptions(
   scope: ReadScope & { invitationSlugId: string; enabled: boolean },
 ) {
-  return projectOwnershipQuery<PostApiV1ProjectManagementOwnershipReviewResponse>(
-    {
-      ...scope,
-      key: ["review", scope.invitationSlugId],
-      reconcile: ({ cache, userId, data, previous }) => {
-        if (data.status === "pending") return;
-        const slug =
+  return projectOwnershipQuery<ProjectOwnershipReview>({
+    ...scope,
+    key: ["review", scope.invitationSlugId],
+    reconcile: ({ cache, userId, data, previous }) => {
+      if (data.status === "pending") return;
+      retireOwnershipInvitation({
+        cache,
+        userId,
+        reference: scope.invitationSlugId,
+        invitationSlugId:
           data.status !== "unavailable"
             ? data.invitationSlugId
             : previous && previous.status !== "unavailable"
               ? previous.invitationSlugId
-              : scope.invitationSlugId;
-        // A legacy UUID and the current invitation slug can open the same review.
-        const language = apiLanguageHeaders(scope.locale)["Accept-Language"];
-        const otherReviews = {
-          queryKey: [projectOwnershipKey, userId, "review"],
-          predicate: ({ queryKey }) => {
-            const reference = queryKey[3];
-            if (reference === scope.invitationSlugId)
-              return queryKey.at(-1) !== language;
-            if (reference === slug) return true;
-            const cached =
-              cache.getQueryData<PostApiV1ProjectManagementOwnershipReviewResponse>(
-                queryKey,
-              );
-            return (
-              !!cached &&
-              cached.status !== "unavailable" &&
-              cached.invitationSlugId === slug
-            );
-          },
-        } satisfies QueryFilters;
-        void cache.cancelQueries(otherReviews);
-        cache.setQueriesData<PostApiV1ProjectManagementOwnershipReviewResponse>(
-          otherReviews,
-          () => data,
-        );
-        const lists = { queryKey: [projectOwnershipKey, userId, "incoming"] };
-        void cache.cancelQueries(lists);
-        cache.setQueriesData<PostApiV1ProjectManagementOwnershipIncomingResponse>(
-          lists,
-          (rows) => rows?.filter((row) => row.invitationSlugId !== slug),
-        );
-        void cache.invalidateQueries(lists);
-      },
-      read: scope.enabled
-        ? (options) =>
-            postApiV1ProjectManagementOwnershipReview({
+              : scope.invitationSlugId,
+        outcome: data,
+        readingLocale: scope.locale,
+      });
+    },
+    read: scope.enabled
+      ? async (options) => {
+          try {
+            const { data } = await postApiV1ProjectManagementOwnershipReview({
               ...options,
               body: { invitationSlugId: scope.invitationSlugId },
-            })
-        : undefined,
-    },
-  );
+            });
+            return { data: ownershipReview(data) };
+          } catch (error) {
+            if (!hasHttpStatus(error, [403, 404])) throw error;
+            return { data: { status: "unavailable" } };
+          }
+        }
+      : undefined,
+  });
 }
 
 export function incomingProjectOwnershipOptions(scope: ReadScope) {
-  return projectOwnershipQuery<PostApiV1ProjectManagementOwnershipIncomingResponse>(
-    {
-      ...scope,
-      key: ["incoming"],
-      reconcile: ({ cache, userId, data, otherLocales }) => {
-        const pending = new Set(data.map((row) => row.invitationSlugId));
-        void cache.cancelQueries(otherLocales);
-        cache.setQueriesData<PostApiV1ProjectManagementOwnershipIncomingResponse>(
-          otherLocales,
-          (rows) => rows?.filter((row) => pending.has(row.invitationSlugId)),
-        );
-        const filters = { queryKey: [projectOwnershipKey, userId, "review"] };
-        for (const [
-          queryKey,
-          review,
-        ] of cache.getQueriesData<PostApiV1ProjectManagementOwnershipReviewResponse>(
-          filters,
-        )) {
-          if (
-            review?.status !== "pending" ||
-            pending.has(review.invitationSlugId)
-          )
-            continue;
-          // The list does not distinguish a decision from lost recipient access.
-          // Discard the pending details and let an open review check its receipt.
-          const exact = { queryKey, exact: true };
-          cache.removeQueries({ ...exact, type: "inactive" });
-          void cache.resetQueries({ ...exact, type: "active" });
-        }
-      },
-      read: (options) =>
-        postApiV1ProjectManagementOwnershipIncoming({ ...options, body: {} }),
+  return projectOwnershipQuery<ProjectOwnershipInvitation[]>({
+    ...scope,
+    key: ["incoming"],
+    reconcile: ({ cache, userId, data, otherLocales }) => {
+      const pending = new Set(data.map((row) => row.invitationSlugId));
+      void cache.cancelQueries(otherLocales);
+      cache.setQueriesData<ProjectOwnershipInvitation[]>(otherLocales, (rows) =>
+        rows?.filter((row) => pending.has(row.invitationSlugId)),
+      );
+      const filters = { queryKey: [projectOwnershipKey, userId, "review"] };
+      for (const [
+        queryKey,
+        review,
+      ] of cache.getQueriesData<ProjectOwnershipReview>(filters)) {
+        if (
+          review?.status !== "pending" ||
+          pending.has(review.invitationSlugId)
+        )
+          continue;
+        // The list does not distinguish a decision from lost recipient access.
+        // Discard the pending details and let an open review check its receipt.
+        const exact = { queryKey, exact: true };
+        cache.removeQueries({ ...exact, type: "inactive" });
+        void cache.resetQueries({ ...exact, type: "active" });
+      }
     },
-  );
+    read: async (options) => {
+      const { data } = await postApiV1ProjectManagementOwnershipIncoming({
+        ...options,
+        body: {},
+      });
+      return {
+        data: data.map(
+          ({ recipient, ...invitation }): ProjectOwnershipInvitation =>
+            recipient
+              ? { ...invitation, recipientKind: "organization", recipient }
+              : { ...invitation, recipientKind: "email" },
+        ),
+      };
+    },
+  });
 }
 
 export async function changeProjectOwnership({
@@ -417,11 +533,18 @@ export async function decideProjectOwnership({
   body,
 }: {
   client: Client;
-  body: PostApiV1ProjectManagementOwnershipDecideData["body"];
+  body:
+    ProjectOwnershipDecision | { decision: "cancel"; invitationSlugId: string };
 }) {
   const { data } = await postApiV1ProjectManagementOwnershipDecide({
     client,
-    body,
+    body: {
+      invitationSlugId: body.invitationSlugId,
+      decision: body.decision,
+      ...(body.decision === "accept" && body.recipientKind === "email"
+        ? { targetSlugId: body.targetSlugId }
+        : {}),
+    },
     throwOnError: true,
   });
   return data;

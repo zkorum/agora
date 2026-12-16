@@ -6,13 +6,14 @@
 import { storeToRefs } from "pinia";
 import type { ConfirmDialogActions } from "src/components/ui-library/ZKConfirmDialog.types";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { parseSupportedDisplayLanguageOrUndefined } from "src/shared/languages";
 import type { ConversationCapabilities } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useUserStore } from "src/stores/user";
 import { useEmbedMode } from "src/utils/ui/embedMode";
+import { deletionReviewUrl } from "src/utils/url/deletionReviewUrl";
 import { ref } from "vue";
 
-import { useActionHandlers } from "../core/handlers";
 import type {
   ContentAction,
   ContentActionContext,
@@ -43,8 +44,8 @@ export function useContentActions() {
   const { profileData } = storeToRefs(useUserStore());
   const { isLoggedIn } = storeToRefs(useAuthenticationStore());
   const { isEmbeddedMode } = useEmbedMode();
-  const handlers = useActionHandlers();
-  const { t } = useComponentI18n<ActionsTranslations>(actionsTranslations);
+  const { t, locale } =
+    useComponentI18n<ActionsTranslations>(actionsTranslations);
 
   // Dialog state management
   const dialogState = ref<ContentActionDialogState>({
@@ -141,7 +142,6 @@ export function useContentActions() {
       closeConversationCallback: () => void | Promise<void>;
       isConversationClosed: boolean;
       isConversationExportAvailable: boolean;
-      conversationDeletedCallback: () => void | Promise<void>;
     };
   }): void => {
     const context: ContentActionContext = {
@@ -152,18 +152,9 @@ export function useContentActions() {
       isEmbeddedMode: isEmbeddedMode(),
     };
 
-    // Create delete callback for posts
-    const deletePostCallback = async () => {
-      const result = await handlers.handlePostDelete(context);
-      if (result.success) {
-        closeDialog();
-        await callbacks.conversationDeletedCallback();
-      }
-    };
-
     const postTranslations = {
       report: t("report"),
-      delete: t("delete"),
+      reviewDeletion: t("reviewConversationDeletion"),
       edit: t("edit"),
       share: t("share"),
       moderationHistory: t("moderationHistory"),
@@ -183,7 +174,14 @@ export function useContentActions() {
       moderatePostCallback: callbacks.moderatePostCallback,
       moderationHistoryCallback: callbacks.moderationHistoryCallback,
       copyEmbedLinkCallback: callbacks.copyEmbedLinkCallback,
-      deletePostCallback,
+      reviewDeletionCallback: () => {
+        const url = deletionReviewUrl({
+          language:
+            parseSupportedDisplayLanguageOrUndefined(locale.value) ?? "en",
+          target: { conversationSlugId: targetId },
+        });
+        window.open(url, "_blank", "noopener,noreferrer");
+      },
       editConversationCallback: callbacks.editConversationCallback,
       exportConversationCallback: callbacks.exportConversationCallback,
       openInAgoraCallback: callbacks.openInAgoraCallback,
@@ -223,14 +221,9 @@ export function useContentActions() {
    * Show confirmation dialog for destructive actions
    */
   const showConfirmationDialog = (action: ContentAction): void => {
-    const targetType = dialogState.value.context?.targetType;
-
     confirmationState.value = {
       isVisible: true,
-      message:
-        targetType === "post"
-          ? t("confirmDeletePost")
-          : t("confirmDeleteComment"),
+      message: t("confirmDeleteComment"),
       actions: {
         cancel: {
           label: t("cancel"),
@@ -341,8 +334,5 @@ export function useContentActions() {
     handleConfirmation,
     handleConfirmationCancel,
     closeConfirmationDialog,
-
-    // Utilities
-    handlers,
   };
 }

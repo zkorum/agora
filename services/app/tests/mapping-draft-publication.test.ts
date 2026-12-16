@@ -160,11 +160,18 @@ for (const outcome of ["published", "unavailable"] as const) {
       .getByRole("combobox", { name: messages.mapping_publish_owner })
       .click();
     await page.getByRole("option", { name: "Town council" }).click();
-    await publish.click();
+    await publish.press("Enter");
     await checkStarted.promise;
     await expect(
       dialog.getByText(messages.mapping_publish_checking),
     ).toBeVisible();
+    const checking = dialog.getByRole("button", {
+      name: messages.mapping_publish_check_pending,
+    });
+    await expect(checking).toHaveAttribute("aria-busy", "true");
+    await expect(checking).toBeDisabled();
+    await expect(checking).toBeFocused();
+    await checking.press("Enter");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     const checked = page.waitForResponse((response) =>

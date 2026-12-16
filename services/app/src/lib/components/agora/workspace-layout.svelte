@@ -156,6 +156,7 @@
     page.params.projectSlugId ?? toolbar.projectSlugId,
   );
   const draftSave = $derived(preview.source?.draftSave);
+  const savingDraft = $derived(draftSave?.operation() === "saving");
   const activityDirty = $derived(preview.dirty);
   // A denial can retire all edits without changing the URL. A new edit after
   // access returns must never revive an old prompt or its pending navigation.
@@ -494,7 +495,7 @@
       (preview.publishedDirty || preview.publishedBusy),
   );
   const showSave = $derived(
-    publishedSave || (!!draftSave && (activityDirty || draftSave.busy())),
+    publishedSave || (!!draftSave && (activityDirty || savingDraft)),
   );
   const showActivityActions = $derived(
     publishedSave ||
@@ -1300,7 +1301,7 @@
       <ManagementEditActions
         scope={publishedSave ? "published" : "draft"}
         {saveDisabled}
-        saving={draftSave?.busy() ?? false}
+        saving={savingDraft}
         discardDisabled={editorBusy}
         onsave={saveActivity}
         ondiscard={() => {

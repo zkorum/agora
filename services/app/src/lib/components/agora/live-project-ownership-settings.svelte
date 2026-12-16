@@ -82,12 +82,12 @@
     ) ?? [],
   );
   let dialog = $state.raw<Dialog>();
-  let senderSlugId = $state("");
+  let senderSlugId = $state<string>();
   let check = $state.raw<{ change: Change; userId: string }>();
   let working = $state(false);
   let status = $state("");
   let error = $state("");
-  let trigger: HTMLElement | null;
+  let trigger: HTMLElement | undefined;
   const sender = $derived(
     senders.find((org) => org.organizationSlugId === senderSlugId),
   );
@@ -108,7 +108,7 @@
   const decision = $derived.by((): Change | undefined => {
     if (dialog?.action === "cancel" && invitation) return dialog;
     if (dialog?.action === "remove" && owner && sender)
-      return { ...dialog, senderSlugId };
+      return { ...dialog, senderSlugId: sender.organizationSlugId };
   });
 
   function open({
@@ -119,8 +119,9 @@
     opener: HTMLElement | null;
   }) {
     if (working || check) return;
-    trigger = opener;
-    senderSlugId = senders.length === 1 ? senders[0].organizationSlugId : "";
+    trigger = opener ?? undefined;
+    senderSlugId =
+      senders.length === 1 ? senders[0].organizationSlugId : undefined;
     error = "";
     status = "";
     dialog = next;
@@ -143,7 +144,7 @@
     )
       trigger.focus({ preventScroll: true });
     else void focusFeedback();
-    trigger = null;
+    trigger = undefined;
   }
 
   async function focusFeedback() {
@@ -227,12 +228,13 @@
     if (!read.isSuccess) return false;
     if (change.action === "invite" || change.action === "email") {
       return read.data.invitations.some(
-        ({ sender, recipient, recipientEmail }) =>
-          sender.organizationSlugId === change.senderSlugId &&
+        (invitation) =>
+          invitation.sender.organizationSlugId === change.senderSlugId &&
           (change.action === "email"
-            ? recipientEmail !== undefined &&
-              normalizeEmail(recipientEmail) === change.email
-            : recipient?.organizationSlugId === change.targetSlugId),
+            ? invitation.recipientKind === "email" &&
+              normalizeEmail(invitation.recipientEmail) === change.email
+            : invitation.recipientKind === "organization" &&
+              invitation.recipient.organizationSlugId === change.targetSlugId),
       );
     }
     const owned = read.data.owners.some(
@@ -457,7 +459,10 @@
                 organizations={senders}
                 label={m.project_ownership_sending_organization()}
                 placeholder={m.project_create_choose_organization()}
-                bind:value={senderSlugId}
+                bind:value={
+                  () => senderSlugId ?? "",
+                  (next: string) => (senderSlugId = next || undefined)
+                }
                 disabled={working || !!check}
                 required
               />
@@ -465,9 +470,10 @@
               <p
                 >{m.project_ownership_invitation_summary({
                   sender: ownershipOrganizationLabel(invitation.sender),
-                  recipient: invitation.recipient
-                    ? ownershipOrganizationLabel(invitation.recipient)
-                    : (invitation.recipientEmail ?? ""),
+                  recipient:
+                    invitation.recipientKind === "organization"
+                      ? ownershipOrganizationLabel(invitation.recipient)
+                      : invitation.recipientEmail,
                 })}</p
               >
             {:else if !owner && !working && !error}

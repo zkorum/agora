@@ -7,6 +7,7 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import { getOrganizationIdsWithCapability } from "./organizationAuthorization.js";
+import { activeManagementAccount } from "./authUtil.js";
 
 export interface ConversationEmailUpdateActor {
     userId: string;
@@ -33,7 +34,7 @@ export async function getOwnedEmailUpdateReviewId({
                         userTable.id,
                         conversationEmailUpdateTable.createdByUserId,
                     ),
-                    eq(userTable.isDeleted, false),
+                    activeManagementAccount(),
                 ),
             )
             .where(
@@ -67,7 +68,7 @@ export async function getOwnedEmailUpdateTestId({
                         userTable.id,
                         conversationEmailUpdateTestAttemptTable.requestedByUserId,
                     ),
-                    eq(userTable.isDeleted, false),
+                    activeManagementAccount(),
                 ),
             )
             .where(

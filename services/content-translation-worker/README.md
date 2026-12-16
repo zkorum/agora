@@ -40,7 +40,10 @@ a repeated provider call; database publication is protected by ownership and uni
 Project survey work is scoped to a project, immutable revision and question UUID. Only that
 question's prompt and option labels go to the provider. The worker rechecks project availability
 and the exact source at publication, then inserts the prompt and UUID-keyed option labels together
-without overwriting an active translation. The API controls target languages and authorized reads.
+without overwriting an active translation. The worker rechecks current targets during preparation,
+publication and failure handling. Enabled activity overrides can supply targets for shared questions
+even when project translation is off. Project text itself requires project translation to be on.
+The API controls authorized reads.
 Project survey work emits no realtime events on success or failure.
 
 This worker does not activate analysis snapshots. Analysis first-pass enrichment and snapshot
@@ -67,7 +70,9 @@ All settings below use the `CONTENT_TRANSLATION_WORKER_` prefix:
 
 Heartbeats stop at the generation deadline; an in-flight provider request remains subject to its
 own timeout. Expired leases are recovered at startup and periodically. Only eager rows (rank 1)
-trigger automatic retries. Promoted rows use the interactive (rank 0) API-driven retry policy.
+trigger automatic retries. Missing or ineligible sources and permanent provider input errors are
+excluded. Eager scheduling can reopen source rejections after eligibility changes, without resetting
+provider backoff. Promoted rows use the interactive (rank 0) API-driven retry policy.
 Retry eligibility is evaluated against PostgreSQL time before applying the batch limit, with row
 locking to keep concurrent retry scans from resetting a newer attempt. Claims and heartbeats also
 use PostgreSQL time for lease expiry, which is checked again on the final work update.

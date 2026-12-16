@@ -46,6 +46,7 @@ import {
     createProject,
     getProjectDetails,
     updateProject,
+    updateProjectLanguageSettings,
 } from "../src/service/administrator/project.js";
 import {
     getOrCreateDefaultProjectForOrganization,
@@ -346,7 +347,11 @@ describe("project and organization deletion", () => {
     }
 
     async function projectRequest(ownerOrganizationSlugs: string[]) {
-        const { project } = await getProjectDetails({ db, userId: OWNER, projectSlug: "test-project" });
+        const { project } = await getProjectDetails({
+            db,
+            userId: OWNER,
+            projectSlug: "test-project",
+        });
         if (!project) throw new Error("Missing project");
         return Dto.updateProjectRequest.parse({
             expectedRevision: project.editRevision,
@@ -407,7 +412,9 @@ describe("project and organization deletion", () => {
 
     it("closes direct and leased email offers only for the deleted project", async () => {
         await getOrCreateDefaultProjectForOrganization({ db, organizationId });
-        const grants = await db.select().from(projectOrganizationOwnershipTable);
+        const grants = await db
+            .select()
+            .from(projectOrganizationOwnershipTable);
         const expiresAt = new Date(Date.now() + 86_400_000);
         const recipientEmail = "recipient@example.org";
         const deliveryLeaseToken = "7b8bd647-7ec5-47a0-8083-8117faba879e";
@@ -433,12 +440,12 @@ describe("project and organization deletion", () => {
         const deletedGrant = first(
             grants.filter((row) => row.projectId === projectId),
         );
-        expect(
-            direct.find((row) => row.projectId === projectId)?.status,
-        ).toBe("revoked");
-        expect(
-            direct.find((row) => row.projectId !== projectId)?.status,
-        ).toBe("pending");
+        expect(direct.find((row) => row.projectId === projectId)?.status).toBe(
+            "revoked",
+        );
+        expect(direct.find((row) => row.projectId !== projectId)?.status).toBe(
+            "pending",
+        );
         expect(
             email.find((row) => row.invitingOwnershipId === deletedGrant.id),
         ).toMatchObject({
@@ -748,13 +755,86 @@ describe("project and organization deletion", () => {
         const data = await projectRequest(["first-org"]);
         const edit = { db, userId: OWNER, googleCloudCredentials: undefined };
         const conflict = { success: false, reason: "project_conflict" };
-        expect(await updateProject({
-            ...edit,
-            data: { ...data, expectedRevision: undefined },
-        })).toEqual(conflict);
+        expect(
+            await updateProject({
+                ...edit,
+                data: { ...data, expectedRevision: undefined },
+            }),
+        ).toEqual(conflict);
         await addCoOwner();
         expect(await updateProject({ ...edit, data })).toEqual(conflict);
-        expect(new Set(await activeOwners())).toEqual(new Set([organizationId, otherOrganizationId]));
+        expect(new Set(await activeOwners())).toEqual(
+            new Set([organizationId, otherOrganizationId]),
+        );
+    });
+
+    it("clears an older project body even when its plain text was never stored", async () => {
+        await db
+            .update(projectContentTable)
+            .set({ body: "<p>Original description</p>", bodyPlainText: null })
+            .where(eq(projectContentTable.projectId, projectId));
+        const result = await updateProject({
+            db,
+            userId: OWNER,
+            googleCloudCredentials: undefined,
+            data: { ...(await projectRequest(["first-org"])), body: null },
+        });
+        expect(result.success).toBe(true);
+        expect(
+            first(await db.select().from(projectContentTable)),
+        ).toMatchObject({
+            body: null,
+            bodyPlainText: "",
+        });
+    });
+
+    it("settles manual translations without taking over a running worker's lease", async () => {
+        const work = schema.contentTranslationWorkTable;
+        const projectContentId = first(
+            await db.select().from(projectContentTable),
+        ).id;
+        const source = { sourceKind: "project", projectContentId } as const;
+        const leaseToken = "00000000-0000-4000-8000-000000000001";
+        await db.insert(work).values([
+            { ...source, displayLanguageCode: "fr", status: "failed" },
+            {
+                ...source,
+                displayLanguageCode: "de",
+                status: "running",
+                leaseToken,
+                leaseOwner: "worker",
+                leaseExpiresAt: new Date(Date.now() + 60_000),
+            },
+        ]);
+        const result = await updateProject({
+            db,
+            userId: OWNER,
+            googleCloudCredentials: undefined,
+            data: {
+                ...(await projectRequest(["first-org"])),
+                languageSettings: {
+                    dynamicTranslationEnabled: false,
+                    targetLanguageCodes: ["de", "fr"],
+                },
+                contentLocalizations: [
+                    {
+                        languageCode: "de",
+                        projectTitle: "Stadt",
+                        bannerIsFullPath: false,
+                    },
+                    {
+                        languageCode: "fr",
+                        projectTitle: "Ville",
+                        bannerIsFullPath: false,
+                    },
+                ],
+            },
+        });
+        expect(result.success).toBe(true);
+        expect(await db.select().from(work).orderBy(work.id)).toMatchObject([
+            { displayLanguageCode: "fr", status: "completed" },
+            { displayLanguageCode: "de", status: "running", leaseToken },
+        ]);
     });
 
     it("keeps hidden text and artwork when a language returns, but allows removing visible variants", async () => {
@@ -763,7 +843,9 @@ describe("project and organization deletion", () => {
             projectTitle: "Consultation",
             bannerPath: "https://example.org/fr.png",
             bannerIsFullPath: true,
-        } satisfies NonNullable<UpdateProjectRequest["contentLocalizations"]>[number];
+        } satisfies NonNullable<
+            UpdateProjectRequest["contentLocalizations"]
+        >[number];
         const save = async ({
             targetLanguageCodes,
             contentLocalizations,
@@ -792,10 +874,33 @@ describe("project and organization deletion", () => {
             });
             return project?.contentLocalizations;
         };
-        await save({ targetLanguageCodes: ["fr"], contentLocalizations: [french] });
-        expect(await save({ targetLanguageCodes: [], contentLocalizations: [] })).toEqual([]);
-        expect(await save({ targetLanguageCodes: ["fr"], contentLocalizations: [] })).toEqual([french]);
-        expect(await save({ targetLanguageCodes: ["fr"], contentLocalizations: [] })).toEqual([]);
+        await save({
+            targetLanguageCodes: ["fr"],
+            contentLocalizations: [
+                { ...french, projectTitle: "Premier titre" },
+            ],
+        });
+        expect(
+            await save({
+                targetLanguageCodes: ["fr"],
+                contentLocalizations: [french],
+            }),
+        ).toEqual([french]);
+        expect(
+            await save({ targetLanguageCodes: [], contentLocalizations: [] }),
+        ).toEqual([]);
+        expect(
+            await save({
+                targetLanguageCodes: ["fr"],
+                contentLocalizations: [],
+            }),
+        ).toEqual([french]);
+        expect(
+            await save({
+                targetLanguageCodes: ["fr"],
+                contentLocalizations: [],
+            }),
+        ).toEqual([]);
     });
 
     it("allows transfer through the project update service before organization deletion", async () => {
@@ -853,6 +958,7 @@ describe("project and organization deletion", () => {
         });
         const create = await createProject({
             db,
+            userId: OWNER,
             data: Dto.createProjectRequest.parse({
                 projectSlug: "new-project",
                 projectTitle: "New",
@@ -876,6 +982,20 @@ describe("project and organization deletion", () => {
                 userId: OWNER,
                 data,
                 googleCloudCredentials: undefined,
+            }),
+        ).resolves.toEqual({ success: false, reason: "project_not_found" });
+        await expect(
+            updateProjectLanguageSettings({
+                db,
+                userId: OWNER,
+                googleCloudCredentials: undefined,
+                data: {
+                    projectSlug: data.projectSlug,
+                    languageSettings: {
+                        dynamicTranslationEnabled: true,
+                        targetLanguageCodes: ["fr"],
+                    },
+                },
             }),
         ).resolves.toEqual({ success: false, reason: "project_not_found" });
     });
@@ -1312,6 +1432,65 @@ describe("project and organization deletion", () => {
         });
     });
 
+    it("keeps contact information through No project toggles and email-only edits", async () => {
+        await db
+            .update(projectTable)
+            .set({
+                autoProvisionedForOrganizationId: organizationId,
+                conversationEmailUpdateDefaultEnabled: true,
+            })
+            .where(eq(projectTable.id, projectId));
+        const contact = {
+            projectId,
+            email: "contact@example.com",
+            roleLabel: "Coordinator",
+            websiteUrl: "https://example.com/",
+            organizationId,
+        };
+        await db.insert(projectContactTable).values(contact);
+        const scope = { db, userId: OWNER, now: NOW };
+        const organizationSlug = "first-org";
+        await expect(
+            updateAdminNoProjectEmailUpdates({
+                ...scope,
+                request: {
+                    organizationSlug,
+                    action: "set_default",
+                    defaultEnabled: false,
+                },
+            }),
+        ).resolves.toMatchObject({
+            success: true,
+            configuration: {
+                defaultEnabled: false,
+                canDeleteContact: true,
+                contact: { email: contact.email },
+            },
+        });
+        const email = "changed@example.com";
+        await updateAdminNoProjectEmailUpdates({
+            ...scope,
+            request: {
+                organizationSlug,
+                action: "save_contact",
+                contact: { email },
+            },
+        });
+        expect(await db.select().from(projectContactTable)).toMatchObject([
+            { ...contact, email, deletedAt: null },
+        ]);
+        await db
+            .update(conversationTable)
+            .set({ conversationEmailUpdateEnabledOverride: true })
+            .where(eq(conversationTable.id, conversationId));
+        await expect(
+            updateAdminNoProjectEmailUpdates({
+                ...scope,
+                request: { organizationSlug, action: "delete_contact" },
+            }),
+        ).resolves.toEqual({ success: false, reason: "contact_in_use" });
+    });
+
     it("does not read or change a transferred default's contact through its former organization", async () => {
         await addCoOwner();
         await db
@@ -1332,6 +1511,7 @@ describe("project and organization deletion", () => {
         });
         const before = await getAdminNoProjectEmailUpdates({
             db,
+            userId: OWNER,
             organizationSlug: "first-org",
         });
         expect(before).toMatchObject({
@@ -1349,6 +1529,7 @@ describe("project and organization deletion", () => {
             );
         const after = await getAdminNoProjectEmailUpdates({
             db,
+            userId: OWNER,
             organizationSlug: "first-org",
         });
         expect(after).toMatchObject({
@@ -1361,7 +1542,7 @@ describe("project and organization deletion", () => {
                 userId: OWNER,
                 request: {
                     organizationSlug: "first-org",
-                    defaultEnabled: false,
+                    action: "save_contact",
                     contact: {
                         name: "Replacement",
                         email: "replacement@example.com",

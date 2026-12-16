@@ -7,6 +7,57 @@ import { createApiClient } from "./create-api-client.js";
 import type { PostApiV1ProjectParticipantPageFetchResponse } from "./generated/types.gen.js";
 import { participantProjectPageOptions } from "./participant-project-page.js";
 
+it("binds every continuation to the overview being fetched, not a cached claimant", async () => {
+  const cache = new QueryClient();
+  const versions = [
+    "00000000-0000-4000-8000-000000000001",
+    "00000000-0000-4000-8000-000000000002",
+  ];
+  const continuations: unknown[] = [];
+  let overview = 0;
+  const client = createApiClient({
+    apiOrigin: new URL("https://api.example"),
+    fetch: async (input) => {
+      const request = new Request(input);
+      if (request.url.endsWith("/conversations/fetch")) {
+        continuations.push(await request.json());
+        return Response.json({ conversations: [] });
+      }
+      return Response.json({
+        project: {
+          sourceVersion: versions[overview++],
+          title: "Garden",
+          attributions: [],
+          conversationCount: 2,
+        },
+        conversations: [],
+        nextCursor: { position: 0, revision: 1 },
+      } satisfies PostApiV1ProjectParticipantPageFetchResponse);
+    },
+  });
+  const options = participantProjectPageOptions({
+    client,
+    projectAddress: "garden",
+    locale: "en",
+    search: "",
+  });
+  try {
+    const observer = new InfiniteQueryObserver(cache, options);
+    await observer.refetch();
+    await observer.fetchNextPage();
+    await observer.refetch();
+    expect(continuations).toEqual(
+      versions.map((expectedIdentity) => ({
+        projectAddress: "garden",
+        expectedIdentity,
+        cursor: { position: 0, revision: 1 },
+      })),
+    );
+  } finally {
+    cache.clear();
+  }
+});
+
 it("a denied continuation removes earlier pages, searches and an in-flight translation for the same address", async () => {
   const cache = new QueryClient();
   const started = Promise.withResolvers<undefined>();

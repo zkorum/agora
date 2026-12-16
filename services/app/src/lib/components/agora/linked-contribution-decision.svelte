@@ -15,6 +15,7 @@
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import { decisionTitles } from "./notification-presentation.js";
   import { moderationReasons } from "./opinion-moderation.js";
@@ -57,7 +58,7 @@
             cache: "no-store",
             throwOnError: true,
           });
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           if (owner !== userId) throw new SessionChangedError();
           return data;
         } catch (error) {

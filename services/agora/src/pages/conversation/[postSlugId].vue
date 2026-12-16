@@ -38,7 +38,6 @@
               :initial-display-content="loadedConversationDisplayContent"
               :compact-mode="false"
               @open-moderation-history="openModerationHistory()"
-              @conversation-deleted="handleConversationDeleted"
             />
 
             <div ref="sentinelElement"></div>
@@ -115,7 +114,6 @@
               :anchor-element="undefined"
             >
               <CommentComposer
-                ref="commentComposerRef"
                 :participant-statements="
                   loadedConversationData.metadata.participantStatements
                 "
@@ -206,7 +204,6 @@ const { resetDraft } = useNewPostDraftsStore();
 const { safeNavigateBack } = useGoBackButtonHandler();
 
 const { reveal: headerRevealed } = storeToRefs(useLayoutHeaderStore());
-const commentComposerRef = ref<InstanceType<typeof CommentComposer>>();
 const pausedAnalysisActionBarStats = ref<
   ConversationActionBarStats | undefined
 >();
@@ -408,10 +405,6 @@ function handleBack(event: MouseEvent): void {
   } else {
     void safeNavigateBack({ name: "/" });
   }
-}
-
-function handleConversationDeleted(): void {
-  commentComposerRef.value?.discardDraft();
 }
 
 // Handle conversation creation navigation

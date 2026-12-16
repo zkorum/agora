@@ -16,6 +16,7 @@ import {
 import { openInteractivePage } from "./scenarios/participant-navigation.js";
 import {
   expectBearerToken,
+  mockReturningLogin,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -227,6 +228,45 @@ test("organization search keeps the exhausted server retry budget through hydrat
   expect(organizationApi.requests).toHaveLength(3);
 });
 
+test("sign-in keeps the shallow directory filter through Escape and Forward", async ({
+  page,
+  organizationApi,
+}) => {
+  await mockReturningLogin(page);
+  await openInteractivePage({ page, path: "/explore/organizations" });
+  const search = page.getByRole("searchbox", { name: "Search organizations" });
+  await search.fill("Council");
+  await search.press("Enter");
+  await expect
+    .poll(() => organizationApi.requests.at(-1)?.body.query)
+    .toBe("Council");
+  let sends = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/auth/email/authenticate")) sends++;
+  });
+  await page.getByRole("button", { name: messages.app_account_login }).click();
+  const dialog = page.getByRole("dialog");
+  const email = dialog.getByRole("textbox", { name: messages.auth_email });
+  const code = dialog.getByRole("textbox", { name: messages.auth_code_label });
+  await email.fill("member@example.org");
+  await dialog.getByRole("button", { name: messages.auth_continue }).click();
+  await code.fill("123");
+  await page.keyboard.press("Escape");
+  await expect(email).toBeFocused();
+  await page.goForward();
+  await expect(code).toBeFocused();
+  await expect(code).toHaveValue("");
+  await page.goBack();
+  await expect(email).toHaveValue("member@example.org");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.goForward();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL("/explore/organizations?q=Council");
+  await expect(search).toHaveValue("Council");
+  expect(sends).toBe(1);
+});
+
 test("the directory pages matching organizations and restores the filter from a profile", async ({
   page,
   organizationApi,
@@ -338,8 +378,8 @@ test("the public profile renders Explore cards on the server and pages them by k
   page,
   organizationApi,
 }) => {
-  // Keep the automatic paging marker below the fold until keyboard focus
-  // reaches Load more. SvelteKit also needs IntersectionObserver for routing.
+  // Keep the automatic paging marker below the fold until Enter. Opening
+  // the credits dialog first can scroll the marker into view.
   await page.setViewportSize({ width: 1024, height: 420 });
   const hydrated = page.waitForResponse("**/api/v1/auth/session");
   const response = await page.goto("/explore/organizations/river-council");
@@ -356,16 +396,12 @@ test("the public profile renders Explore cards on the server and pages them by k
   await expect(
     card.getByRole("button", { name: messages.abuse_actions }),
   ).toBeVisible();
-  await card
-    .getByRole("button", { name: "Public credits: River Council" })
-    .click();
-  await expect(
-    page.getByRole("dialog").getByRole("link", { name: "River Council" }),
-  ).toHaveAttribute("href", "/explore/organizations/river-council");
-  await page.keyboard.press("Escape");
-  await main
-    .getByRole("button", { name: messages.explore_load_more })
-    .press("Enter");
+  const more = main.getByRole("button", { name: messages.explore_load_more });
+  await more.evaluate((button) => {
+    button.focus({ preventScroll: true });
+  });
+  await expect(more).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(
     main.getByRole("link", { name: "Bridge repairs" }),
   ).toBeFocused();
@@ -374,6 +410,13 @@ test("the public profile renders Explore cards on the server and pages them by k
     undefined,
     "riverNext",
   ]);
+  await card
+    .getByRole("button", { name: "Public credits: River Council" })
+    .click();
+  await expect(
+    page.getByRole("dialog").getByRole("link", { name: "River Council" }),
+  ).toHaveAttribute("href", "/explore/organizations/river-council");
+  await page.keyboard.press("Escape");
 });
 
 test("project searches keep the profile through failure and restore list view and focus on Back", async ({

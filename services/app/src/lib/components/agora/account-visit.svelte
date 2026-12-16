@@ -17,7 +17,9 @@
     if (
       !client ||
       !userId ||
-      !workspace.participationHistory.claimAccountVisit()
+      !workspace.participationHistory.claimAccountVisit(
+        target.kind === "project" ? target.projectIdentity : undefined,
+      )
     )
       return;
     try {

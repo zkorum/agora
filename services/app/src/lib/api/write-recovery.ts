@@ -1,3 +1,4 @@
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { ApiRequestError, isUncertainWrite } from "./api-request-error.js";
 import { readUncachedOutcome } from "./safe-read-retry.js";
 
@@ -14,13 +15,13 @@ export async function boundedBallotRequest<T>({
   const stop = () => {
     controller.abort();
   };
-  signal.throwIfAborted();
+  throwIfAborted(signal);
   signal.addEventListener("abort", stop, { once: true });
   const timer = setTimeout(stop, ballotTiming.requestTimeoutMs);
   try {
     return await request(controller.signal);
   } catch (error) {
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     if (controller.signal.aborted)
       throw new ApiRequestError({ kind: "network" });
     throw error;
@@ -43,7 +44,7 @@ export async function confirmWrite({
   signal: AbortSignal;
   onReadError: (error: unknown) => void;
 }): Promise<boolean> {
-  signal.throwIfAborted();
+  throwIfAborted(signal);
   if (write) {
     try {
       await write();

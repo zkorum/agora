@@ -14,6 +14,7 @@ import {
 } from "$logic/agora/linked-conversation.js";
 import { encodePlainText } from "$logic/agora/prioritization-item.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { TURNSTILE_CHALLENGE_REQUIRED } from "../../../../shared/src/types/turnstile.js";
 import { ApiRequestError, hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -206,7 +207,7 @@ async function readLinkedResource<T>({
 }) {
   try {
     const data = await read();
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     if (getUserId() !== userId) throw new SessionChangedError();
     return data;
   } catch (error) {

@@ -18,6 +18,7 @@
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import type { ProjectSettingsLink } from "./project-settings-target.js";
@@ -46,7 +47,7 @@
       enabled: !!client,
       queryKey: ["project-attributions", userId, projectSlugId, "edit"],
       verifyScope(signal) {
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         if (session.userId !== userId) throw new SessionChangedError();
       },
       onError(error) {

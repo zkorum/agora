@@ -593,8 +593,17 @@ management requires authorization.
 ### publicSlug (project)
 
 The customizable part of a project's public URL, such as `river-park` in
-`/project/river-park`. Changing it does not change the project's identity or
-its permanent invitation link.
+`/project/river-park`. Renaming releases the old slug for reuse; the project's
+permanent invitation link stays the same.
+
+### sourceVersion (project)
+
+The UUID of the project content row a visitor saw. It identifies the owning
+project, but isn't an invitation or a revision token: edits can update the
+same row.
+
+- Other code names: `projectIdentity` (History), `expectedIdentity`
+  (project search and pagination).
 
 ### isIndexed
 

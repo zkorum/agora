@@ -2,6 +2,7 @@ import { queryOptions, skipToken } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { activitySurveyReportOptions } from "./activity-survey-report.js";
 import {
   type ComparisonReport,
@@ -127,7 +128,7 @@ export function publishedPreviewAnalysisOptions({
           )
             return { kind: "restricted", reason: visibility };
           const readSurvey = () => {
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             return cache.query(
               activitySurveyReportOptions({
                 ...scope,
@@ -142,7 +143,7 @@ export function publishedPreviewAnalysisOptions({
                 kind: "restricted",
                 reason: format.collectionRestriction,
               };
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             const responses =
               format.responseVisibility === "everyone"
                 ? (
@@ -208,7 +209,7 @@ export function publishedPreviewAnalysisOptions({
                 : { kind: "unavailable" as const };
             const history: FrameSet<R>["history"] = [];
             for (const { checkpointSlugId } of current.checkpoints) {
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               const report = await read(checkpointSlugId);
               if (report.kind === "restricted") return report;
               if (report.kind === "unavailable")

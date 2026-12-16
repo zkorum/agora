@@ -144,6 +144,7 @@ test("an invitee with no memberships can create an organization without acceptin
   const creations: string[] = [];
   const decisions: unknown[] = [];
   let receiptAvailable = false;
+  let receiptTarget: string | undefined;
   const organization = {
     name: "Association des rives",
     organizationHandle: "association-des-rives",
@@ -192,6 +193,7 @@ test("an invitee with no memberships can create an organization without acceptin
             status: "accepted",
             invitationSlugId: invitation.invitationSlugId,
             projectSlugId,
+            targetSlugId: receiptTarget,
           }
         : ({
             ...emailInvitation,
@@ -258,14 +260,31 @@ test("an invitee with no memberships can create an organization without acceptin
   await expect(main.getByText(fr.project_ownership_unconfirmed)).toBeVisible();
   await expect(accept).toBeDisabled();
   await expect(picker).toBeDisabled();
-  receiptAvailable = true;
-  await main
-    .getByRole("button", { name: fr.project_create_check_again })
-    .press("Enter");
-  await expect(main.getByText(fr.project_ownership_accepted)).toBeVisible();
+  const check = main.getByRole("button", {
+    name: fr.project_create_check_again,
+  });
   const openProject = main.getByRole("link", {
     name: fr.project_ownership_open_project,
   });
+  receiptAvailable = true;
+  // The first receipt omits the target; another names a different organization.
+  // Neither can stand in for the submitted choice, even after the picker is gone.
+  for (const target of [undefined, invitation.recipient.organizationSlugId]) {
+    receiptTarget = target;
+    const read = page.waitForResponse(`${ownership}/review`);
+    await check.press("Enter");
+    await read;
+    await expect(picker).toHaveCount(0);
+    await expect(check).toBeEnabled();
+    await expect(
+      main.getByText(fr.project_ownership_unconfirmed),
+    ).toBeVisible();
+    await expect(main.getByText(fr.project_ownership_accepted)).toHaveCount(0);
+    await expect(openProject).toHaveCount(0);
+  }
+  receiptTarget = creations[0];
+  await check.press("Enter");
+  await expect(main.getByText(fr.project_ownership_accepted)).toBeVisible();
   await expect(openProject).toBeFocused();
   expect(decisions).toEqual([
     {
@@ -278,6 +297,42 @@ test("an invitee with no memberships can create an organization without acceptin
     "href",
     `/fr/manage/project/${projectSlugId}`,
   );
+});
+
+test("a denied email choice hides private details even if the fresh review fails", async ({
+  page,
+}) => {
+  await provisionSignedInDevice(page);
+  const decisions: unknown[] = [];
+  await page.route(`${ownership}/review`, (route) =>
+    decisions.length
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({
+          json: {
+            ...emailInvitation,
+            status: "pending",
+            organizations: [{ ...invitation.recipient, alreadyOwner: false }],
+          } satisfies PostApiV1ProjectManagementOwnershipReviewResponse,
+        }),
+  );
+  await page.route(`${ownership}/decide`, (route) => {
+    decisions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 403, json: {} });
+  });
+  await page.goto(slugPath);
+  const main = page.getByRole("main");
+  await main
+    .getByRole("combobox", {
+      name: fr.project_ownership_target_organization,
+    })
+    .click();
+  await page.getByRole("option", { name: "@access_association" }).click();
+  await main.getByRole("button", { name: fr.project_ownership_accept }).click();
+  await expect(main.getByRole("button", { name: fr.auth_retry })).toBeVisible();
+  await expect(main.getByText(emailInvitation.projectTitle)).toHaveCount(0);
+  await expect(main.getByText("@access_association")).toHaveCount(0);
+  await expect(main.getByText(fr.project_ownership_accepted)).toHaveCount(0);
+  expect(decisions).toHaveLength(1);
 });
 
 test("the searchable picker prevents choosing an owner and a decline never sends the selection", async ({

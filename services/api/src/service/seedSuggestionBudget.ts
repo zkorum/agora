@@ -1,7 +1,13 @@
 import type { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
-import { aiLimit, releaseAiHold, reserveAi, settleAi } from "./aiBudget.js";
+import {
+    aiLimit,
+    releaseAiHold,
+    reserveAi,
+    settleAi,
+    zeroTokenUsage,
+} from "./aiBudget.js";
 import { aiPrice, dispatchMicros } from "./aiPricing.js";
 import { createSeedSuggestionSource } from "./seedSuggestion.js";
 import {
@@ -88,6 +94,10 @@ export function createBudgetedSeedSource({
                     const bytes = Buffer.byteLength(JSON.stringify(input));
                     const settle = await reserve(bytes);
                     const result = await source.generate(input);
+                    if (!result.success) {
+                        await settle(zeroTokenUsage);
+                        return result;
+                    }
                     const inputTokens = Math.ceil(bytes / 3);
                     const outputTokens = Math.ceil(
                         Buffer.byteLength(JSON.stringify(result)) / 3,

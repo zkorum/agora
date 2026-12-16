@@ -17,7 +17,6 @@ import {
     getAdminNoProjectEmailUpdates,
     updateAdminNoProjectEmailUpdates,
 } from "@/service/administrator/organizationEmailUpdates.js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { Dto } from "@/shared/types/dto.js";
 import { nowZeroMs } from "@/shared/util.js";
 import type { createManagementAccess } from "./managementAccess.js";
@@ -191,15 +190,10 @@ export const administratorOrganizationRoutes: FastifyPluginCallbackZod<
             },
         },
         async (request) => {
-            const { organizationSlug } = request.body;
-            await requireOrganizationAccess({
-                request,
-                organizationSlug,
-                capability: "conversation_email_update",
-            });
             return await getAdminNoProjectEmailUpdates({
-                db: getPrimaryDatabase(db),
-                organizationSlug,
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                organizationSlug: request.body.organizationSlug,
             });
         },
     );
@@ -213,14 +207,9 @@ export const administratorOrganizationRoutes: FastifyPluginCallbackZod<
             },
         },
         async (request) => {
-            const { userId } = await requireOrganizationAccess({
-                request,
-                organizationSlug: request.body.organizationSlug,
-                capability: "conversation_email_update",
-            });
             return await updateAdminNoProjectEmailUpdates({
                 db,
-                userId,
+                userId: await auth.requireAuthenticatedUserId(request),
                 request: request.body,
                 now: nowZeroMs(),
             });

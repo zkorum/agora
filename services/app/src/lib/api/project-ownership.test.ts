@@ -4,11 +4,79 @@ import { expect, it, vi } from "vitest";
 import { createApiClient } from "./create-api-client.js";
 import { projectManagementQueryOptions } from "./project-management-query.js";
 import {
+  clearUnavailableOwnershipGrants,
   incomingProjectOwnershipOptions,
   projectOwnershipOptions,
   reviewProjectOwnershipOptions,
   searchProjectOwnershipOptions,
 } from "./project-ownership.js";
+
+it("rejects missing and ambiguous recipients before caching ownership data", async () => {
+  const cache = new QueryClient();
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const client = createApiClient({
+    apiOrigin: new URL("https://api.example"),
+    fetch,
+  });
+  const session = {
+    client,
+    userId: "facilitator",
+    reportSessionError: vi.fn(),
+  };
+  const sender = {
+    organizationSlugId: "senderOrganization000A",
+    name: "Sender",
+  };
+  const invitation = {
+    invitationSlugId: "ownerInviteFixture000A",
+    sender,
+    projectTitle: "Private project",
+    createdAt: "2026-03-03T09:00:00.000Z",
+    expiresAt: "2026-03-10T09:00:00.000Z",
+  };
+  const project = projectOwnershipOptions({
+    session,
+    projectSlugId: "tR4eeOT",
+    locale: "en",
+  });
+  const review = reviewProjectOwnershipOptions({
+    session,
+    invitationSlugId: invitation.invitationSlugId,
+    locale: "en",
+    enabled: true,
+  });
+  try {
+    for (const fields of [
+      {},
+      { recipient: sender, recipientEmail: "example@example.org" },
+    ]) {
+      fetch.mockResolvedValueOnce(
+        Response.json({
+          owners: [sender],
+          senderSlugIds: [sender.organizationSlugId],
+          invitations: [{ ...invitation, ...fields }],
+        }),
+      );
+      await expect(cache.query(project)).rejects.toMatchObject({
+        failure: { kind: "invalid-response" },
+      });
+    }
+    for (const fields of [{}, { recipient: sender, organizations: [] }]) {
+      fetch.mockResolvedValueOnce(
+        Response.json({
+          ...invitation,
+          status: "pending",
+          ...fields,
+        }),
+      );
+      await expect(cache.query(review)).rejects.toMatchObject({
+        failure: { kind: "invalid-response" },
+      });
+    }
+  } finally {
+    cache.clear();
+  }
+});
 
 it("keeps denied ownership details out of cached returns without clearing independent recipient access", async () => {
   const cache = new QueryClient();
@@ -111,6 +179,27 @@ it("keeps denied ownership details out of cached returns without clearing indepe
       status: "unavailable",
     });
     expect(cache.getQueryData(incoming.queryKey)).toEqual([]);
+
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        status: "accepted",
+        invitationSlugId: pending.invitationSlugId,
+        projectSlugId,
+        targetSlugId: pending.recipient.organizationSlugId,
+      }),
+    );
+    await cache.query(legacy);
+    expect(cache.getQueryData(review.queryKey)).toMatchObject({
+      status: "accepted",
+      targetSlugId: pending.recipient.organizationSlugId,
+    });
+    clearUnavailableOwnershipGrants({
+      cache,
+      userId,
+      lostAdmin: (slugId) => slugId === pending.recipient.organizationSlugId,
+    });
+    expect(cache.getQueryData(legacy.queryKey)).toBeUndefined();
+    expect(cache.getQueryData(review.queryKey)).toBeUndefined();
   } finally {
     cache.clear();
   }

@@ -12718,6 +12718,11 @@
                                                         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                     }
                                                 ]
+                                            },
+                                            "projectIdentity": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                             }
                                         },
                                         "required": [
@@ -13040,6 +13045,11 @@
                                                                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                 }
                                                             ]
+                                                        },
+                                                        "projectIdentity": {
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                                         },
                                                         "visitedAt": {
                                                             "type": "integer",
@@ -23755,6 +23765,11 @@
                                                 "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                             }
                                         ]
+                                    },
+                                    "expectedIdentity": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                     },
                                     "cursor": {
                                         "type": "object",
@@ -131288,6 +131303,10 @@
                                                 "invitationSlugId": {
                                                     "type": "string",
                                                     "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                },
+                                                "targetSlugId": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
                                                 }
                                             },
                                             "required": [
@@ -135012,7 +135031,6 @@
                                                                 }
                                                             },
                                                             "required": [
-                                                                "name",
                                                                 "email"
                                                             ],
                                                             "additionalProperties": false
@@ -135081,10 +135099,35 @@
                                                 "maxLength": 65,
                                                 "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                             },
-                                            "defaultEnabled": {
-                                                "type": "boolean",
+                                            "action": {
+                                                "type": "string",
                                                 "enum": [
-                                                    true
+                                                    "set_default"
+                                                ]
+                                            },
+                                            "defaultEnabled": {
+                                                "type": "boolean"
+                                            }
+                                        },
+                                        "required": [
+                                            "organizationSlug",
+                                            "action",
+                                            "defaultEnabled"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "organizationSlug": {
+                                                "type": "string",
+                                                "maxLength": 65,
+                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                            },
+                                            "action": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "save_contact"
                                                 ]
                                             },
                                             "contact": {
@@ -135103,7 +135146,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "name",
                                                     "email"
                                                 ],
                                                 "additionalProperties": false
@@ -135111,7 +135153,7 @@
                                         },
                                         "required": [
                                             "organizationSlug",
-                                            "defaultEnabled",
+                                            "action",
                                             "contact"
                                         ],
                                         "additionalProperties": false
@@ -135124,37 +135166,16 @@
                                                 "maxLength": 65,
                                                 "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                             },
-                                            "defaultEnabled": {
-                                                "type": "boolean",
+                                            "action": {
+                                                "type": "string",
                                                 "enum": [
-                                                    false
+                                                    "delete_contact"
                                                 ]
-                                            },
-                                            "contact": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "name": {
-                                                        "type": "string",
-                                                        "minLength": 1,
-                                                        "maxLength": 65
-                                                    },
-                                                    "email": {
-                                                        "type": "string",
-                                                        "maxLength": 254,
-                                                        "format": "email",
-                                                        "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
-                                                    }
-                                                },
-                                                "required": [
-                                                    "name",
-                                                    "email"
-                                                ],
-                                                "additionalProperties": false
                                             }
                                         },
                                         "required": [
                                             "organizationSlug",
-                                            "defaultEnabled"
+                                            "action"
                                         ],
                                         "additionalProperties": false
                                     }
@@ -135204,7 +135225,6 @@
                                                                 }
                                                             },
                                                             "required": [
-                                                                "name",
                                                                 "email"
                                                             ],
                                                             "additionalProperties": false
@@ -135241,7 +135261,8 @@
                                                     "enum": [
                                                         "organization_not_found",
                                                         "entitlement_required",
-                                                        "contact_in_use"
+                                                        "contact_in_use",
+                                                        "missing_participant_contact_email"
                                                     ]
                                                 }
                                             },

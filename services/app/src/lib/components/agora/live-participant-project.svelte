@@ -119,34 +119,39 @@
     refetchOnMount: (query) =>
       query.state.data?.pages[0]?.kind !== "initial-failure",
   }));
+  const page = $derived(overview.data?.pages[0]);
+  const unavailable = $derived(page?.kind === "unavailable");
+  const project = $derived(
+    page?.kind === "overview" ? page.data.project : undefined,
+  );
   const searchResults = createInfiniteQuery(() => ({
     ...participantProjectPageOptions({
       client: userId ? session.client : client,
       userId,
       projectAddress,
+      expectedIdentity: project?.sourceVersion,
       locale,
       search,
     }),
-    enabled: browser && !!search,
+    enabled: browser && !!search && !!project && !overview.isPlaceholderData,
   }));
   const selected = $derived(search ? searchResults : overview);
   const showSelectedRetry = $derived(showReadRetry(selected));
   async function loadNextPage() {
     const activeQuery = selected;
     const requestedSearch = search;
+    const reader = userId;
+    const identity = project?.sourceVersion;
     const result = await activeQuery.fetchNextPage();
     if (
       hasHttpStatus(result.error, 409) &&
       requestedSearch === search &&
+      reader === userId &&
+      identity === project?.sourceVersion &&
       projectAddress === routeProjectAddress
     )
       await activeQuery.refetch();
   }
-  const page = $derived(overview.data?.pages[0]);
-  const unavailable = $derived(page?.kind === "unavailable");
-  const project = $derived(
-    page?.kind === "overview" ? page.data.project : undefined,
-  );
   // Without a search, the activities list already owns the retry for a
   // failed refresh or continuation once the project has loaded.
   const showOverviewRetry = $derived(
@@ -155,6 +160,9 @@
   );
   const publicSlug = $derived(
     publicProjectSlugSchema.safeParse(projectAddress).data,
+  );
+  const projectIdentity = $derived(
+    publicSlug ? project?.sourceVersion : undefined,
   );
   const recordGuestVisit = createGuestVisitRecorder(
     () => context.participationHistory,
@@ -169,6 +177,7 @@
         if (overviewProject) {
           history.recordProjectInvitation({
             projectInvitationAddress: address,
+            projectIdentity,
             title: overviewProject.title,
             conversationCount: overviewProject.conversationCount,
           });
@@ -215,9 +224,9 @@
       class="grid min-w-0 grid-cols-1 gap-2"
       {@attach trackInvitation(project)}
     >
-      {#key projectAddress}
+      {#key projectIdentity ?? projectAddress}
         {#if !overview.isPlaceholderData}<AccountVisit
-            target={{ kind: "project", projectAddress }}
+            target={{ kind: "project", projectAddress, projectIdentity }}
           />{/if}
       {/key}
       <ParticipantTranslation
@@ -227,7 +236,12 @@
           : project.translation}
         subject={{ kind: "project", projectAddress }}
         {locale}
-        readScope={JSON.stringify(["participant-project", projectAddress, ""])}
+        readScope={JSON.stringify([
+          "participant-project",
+          projectAddress,
+          project.sourceVersion,
+          "",
+        ])}
         refresh={() => overview.refetch({ cancelRefetch: false })}
       >
         {#snippet children(text: ReadingText, control: Snippet)}
@@ -339,6 +353,7 @@
           readScope={JSON.stringify([
             "participant-project",
             projectAddress,
+            project.sourceVersion,
             search,
           ])}
           refresh={() => selected.refetch({ cancelRefetch: false })}

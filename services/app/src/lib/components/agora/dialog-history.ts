@@ -101,6 +101,23 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
   };
   provideDialogHistory({
     track,
+    back(owner) {
+      const entry = current && visits.get(current);
+      if (
+        !entry ||
+        entry.visit.owner !== owner ||
+        !entry.visit.reopen ||
+        entry.visit.guarded?.() ||
+        !previousWorkspaceEntryMatches({
+          matches: (url) => url.href === (page.shallow?.url ?? page.url).href,
+          fallback: true,
+        })
+      )
+        return false;
+      // Use the same dismissal and Forward registration as browser Back.
+      if (!resumeAfterPop && !closing.size && !pushing) history.back();
+      return true;
+    },
     forget(owner) {
       for (const [id, entry] of forward) {
         if (entry.owner === owner) forward.delete(id);
@@ -123,7 +140,7 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     if (restoring?.id === id) restoring = undefined;
   }
 
-  // SvelteKit shallow pops update page.state without running navigation hooks.
+  // Same-URL shallow pops can update page.state without running navigation hooks.
   function sync(id: string | undefined) {
     if (current === id) return;
     const previous = current;
@@ -158,14 +175,20 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     }
   }
 
-  setDialogNavigation(
-    (navigation) =>
-      !!pushing &&
+  function handles(navigation: BeforeNavigate) {
+    // Kit's from.url is the underlying route, not a shallow directory filter.
+    // With a filter, traversal between dialog entries also runs navigation hooks.
+    return (
       navigation.shallow &&
-      navigation.type === "goto" &&
-      navigation.from?.url.href === navigation.to?.url.href,
-  );
+      navigation.to?.url.href === (page.shallow?.url ?? page.url).href &&
+      ((navigation.type === "goto" && !!pushing) ||
+        (navigation.type === "popstate" &&
+          (navigation.delta < 0 ? !!current : forward.size > 0)))
+    );
+  }
+  setDialogNavigation(handles);
   return {
+    handles,
     observe: () => {
       const id = page.state.dialogVisit;
       untrack(() => {

@@ -560,11 +560,23 @@ async function startSessionWithinTransaction({
         return;
     }
 
+    if (reauthenticating) {
+        // Provider verification and lock waits can span a logout. Compare
+        // expiry with a fresh clock only after acquiring the device lock.
+        await db
+            .select({ didWrite: deviceTable.didWrite })
+            .from(deviceTable)
+            .where(eq(deviceTable.didWrite, didWrite))
+            .for("update");
+    }
     const sessionStartCondition = reauthenticating
         ? and(
               eq(deviceTable.didWrite, didWrite),
               eq(deviceTable.userId, userId),
-              gt(deviceTable.sessionExpiry, now),
+              gt(
+                  deviceTable.sessionExpiry,
+                  new Date(Math.max(now.getTime(), Date.now())),
+              ),
           )
         : and(
               eq(deviceTable.didWrite, didWrite),

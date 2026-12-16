@@ -823,9 +823,14 @@
               color="negative"
               outline
               no-caps
-              :label="t('deleteProjectButton')"
-              :loading="isDeletingProject"
-              @click="showProjectDeleteConfirmDialog = true"
+              :label="t('openProjects')"
+              icon-right="mdi-open-in-new"
+              v-bind="
+                deletionReviewLink({
+                  language: languageStore.displayLanguage,
+                  target: 'project',
+                })
+              "
             />
           </div>
         </ZKCard>
@@ -859,23 +864,6 @@
         },
       }"
       @confirm="saveProjectSlug"
-    />
-
-    <ZKConfirmDialog
-      v-model="showProjectDeleteConfirmDialog"
-      :title="t('deleteProjectTitle')"
-      :message="t('deleteProjectDescription')"
-      :actions="{
-        cancel: {
-          label: t('cancelButton'),
-          appearance: 'secondary-outlined',
-        },
-        confirm: {
-          label: t('confirmDeleteProjectButton'),
-          appearance: 'danger',
-        },
-      }"
-      @confirm="deleteSelectedProject"
     />
   </div>
 </template>
@@ -939,6 +927,7 @@ import { useManagementAccess } from "src/utils/api/useManagementAccess";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import { useNotify } from "src/utils/ui/notify";
 import { isOptionalHttpsUrl } from "src/utils/url";
+import { deletionReviewLink } from "src/utils/url/deletionReviewUrl";
 import { computed, type Ref, ref, watch, type WritableComputedRef } from "vue";
 
 import { displayLanguageOptions } from "../organization/organizationAdminForm";
@@ -982,7 +971,6 @@ const { t: tConversationUpdates } =
   );
 const { getOrganizationOptions } = useBackendAdministratorOrganizationApi();
 const {
-  deleteProject,
   createProject,
   getProjectDetails,
   getProjectOptions,
@@ -1096,7 +1084,6 @@ const contactImagePath = ref("");
 const contactImageIsFullPath = ref(true);
 const contactOrganizationSlug = ref<string | null>(null);
 const isCreating = ref(false);
-const isDeletingProject = ref(false);
 const activeTab = ref<"create" | "manage">("manage");
 const selectedProjectSlug = ref<string | undefined>(undefined);
 const selectedProjectSlugDraft = ref("");
@@ -1128,7 +1115,6 @@ let latestOrganizationOptionsRequest = 0;
 const showCreateLanguageSettingDialog = ref(false);
 const showManageLanguageSettingDialog = ref(false);
 const showProjectSlugConfirmDialog = ref(false);
-const showProjectDeleteConfirmDialog = ref(false);
 const createMultilingualSetting = ref<ConversationMultilingualSetting>({
   additionalLanguageCodes: [],
   dynamicTranslationEnabled: false,
@@ -2529,23 +2515,6 @@ async function saveSelectedProject(): Promise<void> {
     await refreshProjects();
   } finally {
     isSavingProject.value = false;
-  }
-}
-
-async function deleteSelectedProject(): Promise<void> {
-  const project = selectedProject.value;
-  if (project === undefined || isDeletingProject.value) {
-    return;
-  }
-
-  isDeletingProject.value = true;
-  const success = await deleteProject({ projectSlug: project.projectSlug });
-  isDeletingProject.value = false;
-
-  if (success) {
-    showProjectDeleteConfirmDialog.value = false;
-    selectedProjectSlug.value = undefined;
-    await refreshProjects();
   }
 }
 </script>

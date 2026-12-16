@@ -184,7 +184,9 @@ describe("project document representation lifecycle", () => {
                 expiresAt: new Date("2099-01-01"),
             }),
         );
-        await db.insert(userTable).values({ id: ownerId, username: "owner" });
+        await db
+            .insert(userTable)
+            .values({ id: ownerId, username: "owner", isSiteOrgAdmin: true });
         const project = first(
             await db
                 .insert(projectTable)
@@ -611,6 +613,7 @@ describe("project document representation lifecycle", () => {
         const { document } = await upload();
         await deleteProjectDocument({
             db,
+            userId: ownerId,
             projectSlug: metadata.projectSlug,
             documentId: document.documentId,
         });
@@ -816,6 +819,7 @@ describe("project document representation lifecycle", () => {
                 if (contentEncoding === "br") {
                     await deleteProjectDocument({
                         db,
+                        userId: ownerId,
                         projectSlug: metadata.projectSlug,
                         documentId: document.documentId,
                     });
@@ -1193,6 +1197,7 @@ describe("project document representation lifecycle", () => {
                 );
                 await deleteProjectDocument({
                     db,
+                    userId: ownerId,
                     projectSlug: metadata.projectSlug,
                     documentId: document.publicId,
                 });
@@ -1205,6 +1210,23 @@ describe("project document representation lifecycle", () => {
             first(await db.select().from(projectDocumentFileTable))
                 .objectDeletedAt,
         ).not.toBeNull();
+    });
+
+    it("discards the pending PDF if the uploader loses access during storage", async () => {
+        mocks.upload.mockImplementation(
+            async ({ s3Key, buffer, contentEncoding }) => {
+                objects.set(s3Key, { buffer, encoding: contentEncoding });
+                await db
+                    .update(userTable)
+                    .set({ isSiteOrgAdmin: false })
+                    .where(eq(userTable.id, ownerId));
+            },
+        );
+        await expect(uploadPdf()).rejects.toMatchObject({ statusCode: 403 });
+        const document = first(await db.select().from(projectDocumentTable));
+        expect(document.publishedAt).toBeNull();
+        expect(document.deletedAt).not.toBeNull();
+        expect(objects.size).toBe(0);
     });
 
     it("does not publish a PDF after its upload deadline expires", async () => {

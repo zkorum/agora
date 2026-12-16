@@ -12,6 +12,7 @@
   import Button from "$ui/shared/button.svelte";
   import { adaptivePillLinkClass } from "$ui/shared/tabs.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { managementConversationHref } from "./management-navigation.js";
   import ModerationCount from "./moderation-count.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -44,7 +45,7 @@
               throwOnError: true,
               body: { conversationSlugId: slug },
             });
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           if (userId !== session.userId) throw new SessionChangedError();
           return data;
         } catch (error) {

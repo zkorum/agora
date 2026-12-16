@@ -43,6 +43,7 @@ import {
     fetchProjectPage,
 } from "../src/service/projectPage.js";
 import { listProjectManagement } from "../src/service/projectManagement.js";
+import { resolveHistory } from "../src/service/historyPresentation.js";
 import {
     getOrCreateDefaultProjectForOrganization,
     lockConversationCreateTarget,
@@ -137,7 +138,7 @@ describe("project and conversation links", () => {
         });
         unlistedLegacy = await addProject({ slug: unlistedSlug });
         internal = await addProject({
-            slug: "org-default",
+            slug: `org-${String(ownerOrganizationId)}-default`,
             title: "Council",
             autoProvisionedForOrganizationId: ownerOrganizationId,
         });
@@ -203,15 +204,14 @@ describe("project and conversation links", () => {
             );
             await client.begin(async (tx) => await tx.unsafe(sql));
         }
+        await migrate("V0126__allocate_organization_handles");
+        await migrate("V0127__reconcile_project_addresses");
         await migrate("V0128__maintain_project_conversation_order");
         // Retiring the first member must close gaps and invalidate public cursors.
         await db
             .update(schema.conversationTable)
             .set({ deletedAt: new Date(), currentContentId: null })
             .where(eq(schema.conversationTable.id, retired.id));
-        await migrate("V0126__allocate_organization_handles");
-        await migrate("V0127__reconcile_project_addresses");
-        await migrate("V0134__open_legacy_projects");
     }, 120_000);
 
     afterAll(pg.stop, 120_000);
@@ -1522,6 +1522,7 @@ describe("project and conversation links", () => {
         });
         if (!settings?.publicSlug) throw new Error("Missing public address");
         expect(settings.directoryVisibility).toBe("listed");
+        expect(settings.publicSlug).toBe("old-standalone");
         const response = await participantApi().inject({
             method: "POST",
             url: "/api/v1/project/participant/page/fetch",
@@ -1617,7 +1618,7 @@ describe("project and conversation links", () => {
         });
         if (!settings?.publicSlug) throw new Error("Missing public address");
         const { publicSlug } = settings;
-        expect(publicSlug).not.toBe("org-default");
+        expect(publicSlug).toMatch(/^project-[0-9a-f-]{36}$/);
         await expect(
             resolveProjectLink({ db, reference: publicSlug }),
         ).resolves.toMatchObject({ projectId: internal.projectId });
@@ -1655,9 +1656,34 @@ describe("project and conversation links", () => {
             resolveConversationLink({
                 db,
                 conversationSlugId,
-                publicSlug: "org-default",
+                publicSlug: `org-${String(ownerOrganizationId)}-default`,
             }),
         ).resolves.toBeUndefined();
+    });
+
+    it("reprovisions one personal shortcut after deletion without reviving the old workspace", async () => {
+        const id = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id, username: "returning_author" });
+        const original = await vueStandaloneTarget(id);
+        const deletedAt = new Date();
+        await db
+            .update(schema.organizationTable)
+            .set({ deletedAt })
+            .where(eq(schema.organizationTable.id, original.organizationId));
+        const [first, second] = await Promise.all([
+            vueStandaloneTarget(id),
+            vueStandaloneTarget(id),
+        ]);
+        expect(first).toEqual(second);
+        expect(first.organizationId).not.toBe(original.organizationId);
+        expect(first.projectId).not.toBe(original.projectId);
+        const [old] = await db
+            .select()
+            .from(schema.organizationTable)
+            .where(eq(schema.organizationTable.id, original.organizationId));
+        expect(old.deletedAt).not.toBeNull();
     });
 
     it("keeps signup and Vue on one workspace and releases only the shortcut on transfer", async () => {
@@ -1765,6 +1791,7 @@ describe("project and conversation links", () => {
         const create = (projectSlug: string) =>
             createProject({
                 db,
+                userId,
                 googleCloudCredentials: undefined,
                 data: Dto.createProjectRequest.parse({
                     projectTitle: "Town Hall",
@@ -1907,6 +1934,78 @@ describe("project and conversation links", () => {
         await expect(
             resolveProjectLink({ db, reference: "new-name" }),
         ).resolves.toMatchObject({ projectId: winner.projectId });
+    });
+
+    it("keeps guest history and follow-up reads bound to the original project after address reuse", async () => {
+        const original = await addProject({
+            slug: "first-park",
+            title: "Parks",
+        });
+        const replacement = await addProject({
+            slug: "first-road",
+            title: "Roads",
+        });
+        const projectAddress = "town-updates";
+        const publish = async (projectId: number) =>
+            await changeProjectPublication({
+                db,
+                userId,
+                projectId,
+                change: { kind: "publish", publicSlug: projectAddress },
+            });
+        await publish(original.projectId);
+        const server = participantApi();
+        const page = await server.inject({
+            method: "POST",
+            url: "/api/v1/project/participant/page/fetch",
+            payload: { projectAddress },
+        });
+        const projectIdentity = Dto.fetchParticipantProjectResponse.parse(
+            page.json(),
+        ).project.sourceVersion;
+        const read = () =>
+            resolveHistory({
+                db,
+                userId: undefined,
+                language: "en",
+                destinations: [
+                    {
+                        kind: "project",
+                        projectAddress,
+                        projectIdentity,
+                        visitedAt: Date.now(),
+                    },
+                ],
+            });
+        await changeProjectPublication({
+            db,
+            userId,
+            projectId: original.projectId,
+            change: {
+                kind: "rename",
+                publicSlug: "parks-updates",
+                expectedPublicSlug: projectAddress,
+            },
+        });
+        await expect(publish(replacement.projectId)).resolves.toMatchObject({
+            success: true,
+        });
+        await expect(read()).resolves.toMatchObject([
+            { title: "Parks", projectAddress: "parks-updates" },
+        ]);
+        const next = await server.inject({
+            method: "POST",
+            url: "/api/v1/project/participant/page/conversations/fetch",
+            payload: { projectAddress, expectedIdentity: projectIdentity },
+        });
+        expect(next.statusCode).toBe(409);
+        await changeProjectPublication({
+            db,
+            userId,
+            projectId: original.projectId,
+            change: { kind: "unpublish" },
+        });
+        await expect(read()).resolves.toEqual([]);
     });
 
     it("serves localized participant pages by invitation and public address without exposing private data", async () => {

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import type { PostApiV1ProjectManagementOwnershipIncomingResponse } from "#lib/api/generated/types.gen.js";
+  import type { ProjectOwnershipInvitation } from "#lib/api/project-ownership.js";
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { projectOwnershipOfferHref } from "./organization-links.js";
@@ -13,8 +14,7 @@
     fetching,
     retry,
   }: {
-    invitations:
-      PostApiV1ProjectManagementOwnershipIncomingResponse | undefined;
+    invitations: readonly ProjectOwnershipInvitation[] | undefined;
     failed: boolean;
     fetching: boolean;
     retry: () => void;
@@ -25,15 +25,11 @@
   <h2 class="text-lg font-semibold">{m.org_invitations_for_organizations()}</h2>
   <p class="text-sm text-ink-light">{m.project_ownership_invitations()}</p>
   {#if failed}
-    <div class="flex flex-wrap items-center gap-2">
-      <p role="status">{m.authoring_action_failed()}</p>
-      <Button
-        variant="neutral"
-        size="control"
-        loading={fetching}
-        onclick={retry}>{m.auth_retry()}</Button
-      >
-    </div>
+    <ReadRetry
+      message={m.authoring_action_failed()}
+      loading={fetching}
+      {retry}
+    />
   {:else if !invitations}
     <div role="progressbar" aria-label={m.project_ownership_invitations()}>
       <Skeleton class="h-20 w-full rounded-xl" />

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { zeroTokenUsage } from "../service/aiBudget.js";
 import { buildConverseInput } from "./converseInput.js";
 import {
     GenerationError,
@@ -24,14 +25,21 @@ export function createSimulatedProvider(
     return async ({ context, request, attempt, signal, reserve }) => {
         const input = buildConverseInput({ context, request });
         const settle = await reserve(input);
-        if (scenario === "slow") await sleep(3000, undefined, { signal });
         if (
+            signal.aborted ||
+            scenario === "permanent-failure" ||
             scenario === "always-retry" ||
             (scenario === "retry-then-success" && attempt === 1)
-        )
-            throw new GenerationError("transient");
-        if (scenario === "permanent-failure")
-            throw new GenerationError("configuration");
+        ) {
+            await settle?.(zeroTokenUsage);
+            signal.throwIfAborted();
+            throw new GenerationError(
+                scenario === "permanent-failure"
+                    ? "configuration"
+                    : "transient",
+            );
+        }
+        if (scenario === "slow") await sleep(3000, undefined, { signal });
         if (
             settle &&
             !(

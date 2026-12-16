@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
+import { throwIfAborted } from "src/shared/browser/abort";
 import type {
   ConversationContentFetchRequest,
   ProjectContentFetchRequest,
@@ -65,7 +66,7 @@ export function useBackendContentTranslationApi() {
       )
         throw translationFailure(error);
       const token = await translationChallenge(signal);
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       if (userId !== auth.userId || locale !== language.displayLanguage)
         throw translationFailure(error);
       try {

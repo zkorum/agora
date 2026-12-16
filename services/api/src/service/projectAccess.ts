@@ -157,12 +157,17 @@ export async function getOrCreatePersonalOrganization({
             .from(organizationTable)
             .where(eq(organizationTable.autoProvisionedForUserId, userId))
             .limit(1)
-            .for("share");
+            .for("update");
         const existing = existingRows.at(0);
         if (existing !== undefined) {
-            if (existing.deletedAt !== null)
-                throw httpErrors.notFound("Organization not found");
-            return { organizationId: existing.organizationId };
+            if (existing.deletedAt === null)
+                return { organizationId: existing.organizationId };
+            // Release the unique shortcut only on reprovisioning. Never restore
+            // a deleted organization's grants, projects or public profile.
+            await tx
+                .update(organizationTable)
+                .set({ autoProvisionedForUserId: null, updatedAt: new Date() })
+                .where(eq(organizationTable.id, existing.organizationId));
         }
 
         const displayName = initialOrganizationName(user.username);

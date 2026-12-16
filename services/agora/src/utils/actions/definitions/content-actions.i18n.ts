@@ -15,7 +15,7 @@ export interface ActionsTranslations {
   openConversation: string;
   closeConversation: string;
   cancel: string;
-  confirmDeletePost: string;
+  reviewConversationDeletion: string;
   confirmDeleteComment: string;
 }
 
@@ -38,7 +38,7 @@ export const actionsTranslations: Record<
     openConversation: "Open Conversation",
     closeConversation: "Close Conversation",
     cancel: "Cancel",
-    confirmDeletePost: "Are you sure you want to delete this conversation?",
+    reviewConversationDeletion: "Review deletion in settings",
     confirmDeleteComment: "Are you sure you want to delete this statement?",
   },
   de: {
@@ -56,8 +56,7 @@ export const actionsTranslations: Record<
     openConversation: "Diskussion öffnen",
     closeConversation: "Diskussion schließen",
     cancel: "Abbrechen",
-    confirmDeletePost:
-      "Sind Sie sicher, dass Sie diese Diskussion löschen möchten?",
+    reviewConversationDeletion: "Löschung in den Einstellungen prüfen",
     confirmDeleteComment: "Möchten Sie diese Aussage wirklich löschen?",
   },
   hi: {
@@ -75,7 +74,7 @@ export const actionsTranslations: Record<
     openConversation: "चर्चा खोलें",
     closeConversation: "चर्चा बंद करें",
     cancel: "रद्द करें",
-    confirmDeletePost: "क्या आप इस चर्चा को हटाना चाहते हैं?",
+    reviewConversationDeletion: "सेटिंग में हटाने की समीक्षा करें",
     confirmDeleteComment: "क्या आप इस कथन को हटाना चाहते हैं?",
   },
   ar: {
@@ -93,7 +92,7 @@ export const actionsTranslations: Record<
     openConversation: "فتح المحادثة",
     closeConversation: "إغلاق المحادثة",
     cancel: "إلغاء",
-    confirmDeletePost: "هل أنت متأكد أنك تريد حذف هذه المحادثة؟",
+    reviewConversationDeletion: "مراجعة الحذف في الإعدادات",
     confirmDeleteComment: "هل أنت متأكد أنك تريد حذف هذا المقترح؟",
   },
   es: {
@@ -111,7 +110,7 @@ export const actionsTranslations: Record<
     openConversation: "Abrir conversación",
     closeConversation: "Cerrar conversación",
     cancel: "Cancelar",
-    confirmDeletePost: "¿Está seguro de que desea eliminar esta conversación?",
+    reviewConversationDeletion: "Revisar la eliminación en la configuración",
     confirmDeleteComment:
       "¿Está seguro de que desea eliminar esta proposición?",
   },
@@ -130,7 +129,7 @@ export const actionsTranslations: Record<
     openConversation: "باز کردن گفتگو",
     closeConversation: "بستن گفتگو",
     cancel: "لغو",
-    confirmDeletePost: "آیا مطمئن هستید که می‌خواهید این گفتگو را حذف کنید؟",
+    reviewConversationDeletion: "بررسی حذف در تنظیمات",
     confirmDeleteComment: "آیا مطمئن هستید که می‌خواهید این گزاره را حذف کنید؟",
   },
   he: {
@@ -148,7 +147,7 @@ export const actionsTranslations: Record<
     openConversation: "פתיחת שיחה",
     closeConversation: "סגירת שיחה",
     cancel: "ביטול",
-    confirmDeletePost: "האם ברצונכם למחוק שיחה זו?",
+    reviewConversationDeletion: "בדיקת המחיקה בהגדרות",
     confirmDeleteComment: "האם ברצונכם למחוק הצהרה זו?",
   },
   fr: {
@@ -166,8 +165,7 @@ export const actionsTranslations: Record<
     openConversation: "Ouvrir la Conversation",
     closeConversation: "Fermer la Conversation",
     cancel: "Annuler",
-    confirmDeletePost:
-      "Êtes-vous sûr de vouloir supprimer cette conversation ?",
+    reviewConversationDeletion: "Examiner la suppression dans les paramètres",
     confirmDeleteComment:
       "Êtes-vous sûr de vouloir supprimer cette proposition ?",
   },
@@ -186,7 +184,7 @@ export const actionsTranslations: Record<
     openConversation: "打开对话",
     closeConversation: "关闭对话",
     cancel: "取消",
-    confirmDeletePost: "您确定要删除此对话吗？",
+    reviewConversationDeletion: "在设置中查看删除详情",
     confirmDeleteComment: "您确定要删除此意见吗？",
   },
   "zh-Hant": {
@@ -204,7 +202,7 @@ export const actionsTranslations: Record<
     openConversation: "打開對話",
     closeConversation: "關閉對話",
     cancel: "取消",
-    confirmDeletePost: "您確定要刪除此對話嗎？",
+    reviewConversationDeletion: "在設定中查看刪除詳情",
     confirmDeleteComment: "您確定要刪除此意見嗎？",
   },
   ja: {
@@ -222,7 +220,7 @@ export const actionsTranslations: Record<
     openConversation: "会話を開く",
     closeConversation: "会話を閉じる",
     cancel: "キャンセル",
-    confirmDeletePost: "この会話を削除してもよろしいですか？",
+    reviewConversationDeletion: "設定で削除内容を確認",
     confirmDeleteComment: "この意見を削除してもよろしいですか？",
   },
   ky: {
@@ -240,7 +238,7 @@ export const actionsTranslations: Record<
     openConversation: "Талкууну ачуу",
     closeConversation: "Талкууну жабуу",
     cancel: "Жокко чыгаруу",
-    confirmDeletePost: "Бул талкууну жок кылганыңызга ишенесизби?",
+    reviewConversationDeletion: "Өчүрүүнү жөндөөлөрдөн текшерүү",
     confirmDeleteComment: "Бул пикирди жок кылганыңызга ишенесизби?",
   },
   ru: {
@@ -258,7 +256,7 @@ export const actionsTranslations: Record<
     openConversation: "Открыть обсуждение",
     closeConversation: "Закрыть обсуждение",
     cancel: "Отмена",
-    confirmDeletePost: "Вы уверены, что хотите удалить это обсуждение?",
+    reviewConversationDeletion: "Проверить удаление в настройках",
     confirmDeleteComment: "Вы уверены, что хотите удалить это высказывание?",
   },
 };

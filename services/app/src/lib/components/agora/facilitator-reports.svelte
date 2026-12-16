@@ -19,6 +19,7 @@
   import Button from "$ui/shared/button.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { localStatuses, reasons } from "./abuse-report.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   let {
@@ -74,7 +75,7 @@
             signal,
             throwOnError: true,
           });
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           if (session.userId !== userId) throw new SessionChangedError();
           return data.reports;
         } catch (error) {

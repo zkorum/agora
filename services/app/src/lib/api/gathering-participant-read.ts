@@ -6,6 +6,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
@@ -89,14 +90,14 @@ export function gatheringFormatOptions({
                 signal,
                 throwOnError: true,
               });
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (
               data.collectionRestriction !== undefined ||
               data.responseVisibility !== "everyone"
             ) {
               retireParticipantSurvey({ cache, conversationSlugId });
               await cache.cancelQueries(collection);
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               cache.removeQueries(collection);
             }
             return data;
@@ -149,7 +150,7 @@ export function publicGatheringResponsesOptions({
               cursor: pageParam,
               getRequiredCount,
             });
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (page.accessibleCount === 0) {
               retireOtherLanguages();
               if (pageParam.offset > 0) {
@@ -269,7 +270,7 @@ async function readGatheringWindow({
       signal,
       throwOnError: true,
     });
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     accessibleCount = data.accessibleCount;
     if (accessibleCount === 0)
       return { responses: [], accessibleCount, next: undefined };
@@ -329,7 +330,7 @@ export function ownGatheringResponseOptions({
                   signal,
                   throwOnError: true,
                 });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (userId !== getUserId()) throw new SessionChangedError();
               return data;
             } catch (error) {

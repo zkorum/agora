@@ -50,9 +50,9 @@
       ? undefined
       : contacts.data,
   );
-  let credentialForm = $state<{ backFromCode(): boolean }>();
-  export function backFromCode() {
-    return credentialForm?.backFromCode() ?? false;
+  let credentialForm = $state<{ enteringCode(): boolean }>();
+  export function enteringCode() {
+    return credentialForm?.enteringCode() ?? false;
   }
   function attached(target: AccountCredential) {
     const key = ["account-contacts", account.userId];

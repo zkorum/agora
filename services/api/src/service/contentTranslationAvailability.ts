@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationContentTable,
@@ -55,6 +55,10 @@ export function createContentTranslationAvailabilityService(
                     conversationTable.currentContentId,
                 ),
             )
+            .innerJoin(
+                projectTable,
+                eq(projectTable.id, conversationTable.projectId),
+            )
             .leftJoin(
                 conversationTranslationTargetLanguageTable,
                 and(
@@ -74,8 +78,11 @@ export function createContentTranslationAvailabilityService(
                         ? undefined
                         : eq(conversationTable.projectId, expectedProjectId),
                     eq(conversationTable.isImporting, false),
+                    isNull(conversationTable.deletedAt),
+                    isNull(projectTable.deletedAt),
                 ),
-            );
+            )
+            .orderBy(asc(conversationTranslationTargetLanguageTable.id));
         const firstRow = rows.at(0);
         if (firstRow === undefined) {
             throw httpErrors.notFound("Content translation subject not found");
@@ -176,7 +183,8 @@ export function createContentTranslationAvailabilityService(
                     isNull(projectTable.deletedAt),
                     isNull(projectContentTable.deletedAt),
                 ),
-            );
+            )
+            .orderBy(asc(projectTranslationTargetLanguageTable.id));
         const firstRow = rows.at(0);
         if (firstRow === undefined) {
             throw httpErrors.notFound("Content translation subject not found");

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { z } from "zod";
 
 import type {
@@ -243,6 +243,31 @@ type MappingResolution = Extract<
 >;
 const mappingReceipt = z.object({ saveId: z.uuidv4() });
 
+async function saveWithKeyboard(save: Locator) {
+  const release = Promise.withResolvers<undefined>();
+  const started = Promise.withResolvers<undefined>();
+  await save.page().route(
+    "**/api/v1/conversation/draft/**/save",
+    async (route) => {
+      started.resolve(undefined);
+      await release.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  try {
+    await expect(save).toBeEnabled();
+    await save.press("Enter");
+    await started.promise;
+    await expect(save).toHaveAttribute("aria-busy", "true");
+    await expect(save).toBeDisabled();
+    await expect(save).toBeFocused();
+    await save.press("Enter");
+  } finally {
+    release.resolve(undefined);
+  }
+}
+
 async function openMappingEditor({
   page,
   current,
@@ -424,7 +449,7 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
   ).toHaveCount(0);
   await expect(page.getByText("Plant trees by the library")).toBeVisible();
   expect(writes).toEqual([]);
-  await save.click();
+  await saveWithKeyboard(save);
   await expect(
     page.getByText(messages.mapping_draft_unconfirmed),
   ).toBeVisible();
@@ -437,6 +462,9 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
   try {
     await check.press("Enter");
     await expect(check).toHaveAttribute("aria-busy", "true");
+    await expect(check).toBeDisabled();
+    await expect(save).not.toHaveAttribute("aria-busy", "true");
+    await expect(save).toBeDisabled();
     await expect(check).toBeFocused();
     await expect(check).toHaveAccessibleDescription(
       messages.mapping_draft_unconfirmed,
@@ -789,7 +817,7 @@ test("Gathering saves Setup, visibility and Settings once even when the reply is
     name: messages.participant_statement_draft_save,
     exact: true,
   });
-  await save.click();
+  await saveWithKeyboard(save);
   await expect(
     page.getByText(messages.mapping_draft_unconfirmed),
   ).toBeVisible();
@@ -997,7 +1025,7 @@ test("Prioritizing switches only on Save and recovers a lost reply on the same d
     exact: true,
   });
   expect(writes).toEqual([]);
-  await save.click();
+  await saveWithKeyboard(save);
   const check = page.getByRole("button", {
     name: messages.project_create_check_again,
   });

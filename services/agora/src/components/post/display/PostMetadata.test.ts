@@ -81,14 +81,6 @@ vi.mock("src/utils/actions/definitions/content-actions", () => ({
     });
     return {
       dialogState,
-      confirmationState: ref({
-        isVisible: false,
-        message: "",
-        actions: {
-          cancel: { label: "Cancel", appearance: "secondary-outlined" },
-          confirm: { label: "Confirm", appearance: "primary" },
-        },
-      }),
       showPostActions: () => {
         dialogState.value = {
           isVisible: true,
@@ -108,8 +100,6 @@ vi.mock("src/utils/actions/definitions/content-actions", () => ({
           actions: [],
         };
       },
-      handleConfirmation: vi.fn(),
-      handleConfirmationCancel: vi.fn(),
     };
   },
 }));

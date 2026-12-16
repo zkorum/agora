@@ -18,6 +18,7 @@
   import Dialog from "$ui/shared/dialog.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import type { AccountSettingsUser } from "./view-types.js";
 
   let {
@@ -105,7 +106,7 @@
           expectedStartedAt: target.startedAt,
         },
       });
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       if (!data.revoked) {
         // A concurrent logout or reauthentication can make the selection stale.
         if (!(await read()))
@@ -113,7 +114,7 @@
         return;
       }
       await cache.cancelQueries({ queryKey: key });
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       cache.setQueryData<typeof sessions.data>(key, (previous) =>
         !previous || previous === "denied"
           ? previous

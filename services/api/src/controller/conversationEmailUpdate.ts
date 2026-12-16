@@ -8,11 +8,6 @@ import {
     getOwnedEmailUpdateTestId,
 } from "@/service/conversationEmailUpdateAuthorization.js";
 import { saveConversationOnboardingPreference } from "@/service/conversationOnboarding.js";
-import {
-    hasScopedProjectCapability,
-    requireConversationCapabilityBySlug,
-    requireProjectCapabilityBySlug,
-} from "@/service/organizationAuthorization.js";
 import { Dto } from "@/shared/types/dto.js";
 import type { RequestAuthentication } from "./request.js";
 
@@ -50,12 +45,12 @@ export const conversationEmailUpdateRoutes: FastifyPluginCallbackZod<
         request: FastifyRequest;
         updateId: string;
     }) {
-        const actor = await requireActor(request);
+        const userId = await auth.requireAuthenticatedUserId(request);
         return {
-            ...actor,
+            userId,
             ownedReviewId: await getOwnedEmailUpdateReviewId({
                 db,
-                userId: actor.userId,
+                userId,
                 updateId,
             }),
         };
@@ -74,7 +69,7 @@ export const conversationEmailUpdateRoutes: FastifyPluginCallbackZod<
         async (request, reply) => {
             reply.header("Cache-Control", "no-store");
             return await service.prepareDraft({
-                ...(await requireActor(request)),
+                userId: await auth.requireAuthenticatedUserId(request),
                 request: Dto.conversationEmailUpdatePrepareDraftRequest.parse(
                     request.body,
                 ),
@@ -363,21 +358,9 @@ export const conversationEmailUpdateRoutes: FastifyPluginCallbackZod<
         },
         async (request) => {
             const userId = await auth.requireAuthenticatedUserId(request);
-            const { body } = request;
             return await service.getConfiguration({
-                canConfigure: await hasScopedProjectCapability({
-                    db,
-                    userId,
-                    capability: "conversation_email_update",
-                    target:
-                        body.target === "project"
-                            ? { kind: "project", projectSlug: body.projectSlug }
-                            : {
-                                  kind: "conversation",
-                                  conversationSlugId: body.conversationSlugId,
-                              },
-                }),
-                request: body,
+                userId,
+                request: request.body,
             });
         },
     );
@@ -393,21 +376,6 @@ export const conversationEmailUpdateRoutes: FastifyPluginCallbackZod<
         },
         async (request) => {
             const userId = await auth.requireAuthenticatedUserId(request);
-            if (request.body.target === "project") {
-                await requireProjectCapabilityBySlug({
-                    db,
-                    userId,
-                    projectSlug: request.body.projectSlug,
-                    capability: "conversation_email_update",
-                });
-            } else {
-                await requireConversationCapabilityBySlug({
-                    db,
-                    userId,
-                    conversationSlugId: request.body.conversationSlugId,
-                    capability: "conversation_email_update",
-                });
-            }
             return await service.updateConfiguration({
                 userId,
                 request: request.body,

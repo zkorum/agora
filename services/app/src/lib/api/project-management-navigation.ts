@@ -7,6 +7,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -95,7 +96,7 @@ export function projectManagementNavigationOptions({
               if (!hasHttpStatus(error, [400, 401, 403, 404])) throw error;
               result = null;
             }
-            signal.throwIfAborted();
+            throwIfAborted(signal);
             if (userId !== getUserId()) throw new SessionChangedError();
             if (result?.access !== "managing") {
               const unavailable = (id: string) => id === projectSlugId;

@@ -56,7 +56,6 @@
             "
             :show-identity-card="false"
             :project-slug="project.slug"
-            @conversation-deleted="emit('conversationDeleted')"
           />
         </div>
       </div>
@@ -162,10 +161,6 @@ const props = defineProps<{
   conversationData: ExtendedConversation | ExtendedConversationDisplayData;
   initialDisplayContent?: ConversationContentFetchResponse;
   selectedLanguage: SupportedDisplayLanguageCodes;
-}>();
-
-const emit = defineEmits<{
-  conversationDeleted: [];
 }>();
 
 const selectedSupportedLanguage = computed(

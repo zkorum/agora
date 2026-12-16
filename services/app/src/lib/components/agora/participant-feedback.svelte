@@ -30,6 +30,7 @@
   import Button from "$ui/shared/button.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
 
+  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ContributionSubmissions from "./contribution-submissions.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -102,7 +103,7 @@
             cache: "no-store",
             throwOnError: true,
           });
-          signal.throwIfAborted();
+          throwIfAborted(signal);
           return data;
         } catch (error) {
           if (!signal.aborted) {

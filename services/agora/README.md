@@ -122,7 +122,16 @@ Copy `env.example` to create your local environment files:
 cp env.example .env.dev
 ```
 
-Edit the files with your configuration values. Environment variables are accessed via the typed `processEnv` export, which wraps `import.meta.env` at runtime.
+Edit the files with your configuration values. The typed `processEnv` export reads the values injected by Quasar at build time.
+
+Project, organization and conversation deletion reviews open in SvelteKit in a
+new tab. Set `VITE_MANAGEMENT_ORIGIN` to the SvelteKit origin serving the **same
+API** for custom deployments. Use a bare HTTPS origin without a trailing slash;
+local development also accepts HTTP on loopback. The defaults are
+`http://localhost:5173` in development or with a loopback API,
+`https://staging.agoracitizen.network` on staging, and
+`https://www.agoracitizen.network` in production. Run `make dev-app` alongside
+`make dev-legacy` locally. Users may need to sign in again on the other origin.
 
 **Build Process**:
 
@@ -167,7 +176,7 @@ Environment variables are validated using a multi-layer approach:
    - Env object generated dynamically from schema keys (line 247-249)
 
 4. **Runtime Access** ([src/utils/processEnv.ts](src/utils/processEnv.ts)):
-   - Exported `processEnv` object casts `import.meta.env` to `ProcessEnv` type
+   - Explicit `process.env.KEY` reads keep staging and production values separate
    - Provides typed access to environment variables in browser runtime
    - No validation at import time (validation already completed at build time)
 

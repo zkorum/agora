@@ -7,6 +7,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -62,7 +63,7 @@ export function projectManagementQueryOptions({
                 signal,
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (!isCurrentOwner()) throw new SessionChangedError();
               // Fastify returns the complete authorized list for the account.
               const availableProjects = new Map(

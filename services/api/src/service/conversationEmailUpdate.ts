@@ -5,6 +5,11 @@ import {
 } from "@/shared-backend/email/linkOrigin.js";
 import type { z } from "zod";
 import { httpErrors } from "@fastify/sensible";
+import { hasScopedProjectCapability } from "./organizationAuthorization.js";
+import {
+    lockActor,
+    lockListedProjectOrganizations,
+} from "./projectOwnership.js";
 import { getEffectiveConversationParticipationMode } from "./conversationParticipationMode.js";
 import { effectiveConversationIndexing } from "./conversationDiscovery.js";
 import {
@@ -12,6 +17,10 @@ import {
     organizationRolesWithCapability,
 } from "@/shared/organizationAccess.js";
 import { parseSupportedDisplayLanguageOrUndefined } from "@/shared/languages.js";
+import {
+    conversationLinkSlugIdSchema,
+    publicProjectSlugSchema,
+} from "@/shared/types/project-links.js";
 import {
     fetchProjectAttributions,
     readManagedProjectPresentation,
@@ -209,10 +218,10 @@ export interface AuthoringRequest<
 
 export interface ConversationEmailUpdateService {
     prepareDraft: (
-        params: AuthoringRequest<ConversationEmailUpdatePrepareDraftRequest>,
+        params: AuthenticatedRequest<ConversationEmailUpdatePrepareDraftRequest>,
     ) => Promise<ConversationEmailUpdatePrepareDraftResponse>;
     prepareManagementDraft: (
-        params: AuthoringRequest<ConversationEmailUpdatePrepareDraftRequest> & {
+        params: AuthenticatedRequest<ConversationEmailUpdatePrepareDraftRequest> & {
             projectSlugId?: string;
         },
     ) => Promise<PreparedEmailUpdate>;
@@ -250,7 +259,7 @@ export interface ConversationEmailUpdateService {
         },
     ) => Promise<ConversationEmailUpdateAudienceEstimateResponse>;
     sendTest: (
-        params: AuthoringRequest<ConversationEmailUpdateSendTestRequest> & {
+        params: AuthenticatedRequest<ConversationEmailUpdateSendTestRequest> & {
             ownedReviewId: number | undefined;
         },
     ) => Promise<ConversationEmailUpdateSendTestResponse>;
@@ -258,7 +267,7 @@ export interface ConversationEmailUpdateService {
         ownedTestId: number | undefined;
     }) => Promise<ConversationEmailUpdateTestStatusResponse>;
     send: (
-        params: AuthoringRequest<ConversationEmailUpdateSendRequest> & {
+        params: AuthenticatedRequest<ConversationEmailUpdateSendRequest> & {
             ownedReviewId: number | undefined;
         },
     ) => Promise<ConversationEmailUpdateSendResponse>;
@@ -273,7 +282,7 @@ export interface ConversationEmailUpdateService {
     ) => Promise<ConversationEmailUpdatePreferenceUpdateResponse>;
     getConfiguration: (params: {
         request: ConversationEmailUpdateConfigurationRequest;
-        canConfigure: boolean;
+        userId: string;
     }) => Promise<ConversationEmailUpdateConfigurationResponse>;
     updateConfiguration: (
         params: AuthenticatedRequest<ConversationEmailUpdateConfigurationUpdateRequest>,
@@ -519,10 +528,7 @@ export function createManagementEmailUpdateService({
                 ),
             )
             .limit(1);
-        const review = rows.at(0);
-        return review === undefined
-            ? undefined
-            : { ...review, actor: scope.actor };
+        return rows.at(0);
     }
 
     return {
@@ -610,7 +616,7 @@ export function createManagementEmailUpdateService({
                     error: { reason: scope.reason },
                 } as const;
             const result = await service.prepareManagementDraft({
-                ...scope.actor,
+                userId,
                 projectSlugId: request.projectSlugId,
                 request: {
                     selection: scope.selection,
@@ -635,7 +641,7 @@ export function createManagementEmailUpdateService({
                     error: { reason: "review_not_found" },
                 } as const;
             const result = await service.sendTest({
-                ...review.actor,
+                userId,
                 ownedReviewId: review.id,
                 request: {
                     updateId: review.updateId,
@@ -668,7 +674,7 @@ export function createManagementEmailUpdateService({
             if (!review)
                 return { success: false, reason: "review_not_found" } as const;
             const result = await service.send({
-                ...review.actor,
+                userId,
                 ownedReviewId: review.id,
                 request: {
                     updateId: review.updateId,
@@ -795,10 +801,7 @@ type HistoryContext =
 
 function historyProjectPredicate(context: HistoryContext) {
     if (context.kind === "management_project")
-        return eq(
-            projectTable.slugId,
-            context.projectSlugId,
-        );
+        return eq(projectTable.slugId, context.projectSlugId);
     if (context.kind === "project")
         return and(
             eq(projectTable.slug, context.projectSlug),
@@ -1206,12 +1209,16 @@ async function listAuthorizedConversations({
     organizationIds,
     projectId,
     conversationId,
+    conversationIds,
+    selection,
 }: {
     db: PostgresJsDatabase;
     userId: string;
     organizationIds: readonly number[];
     projectId?: number;
     conversationId?: number;
+    conversationIds?: readonly number[];
+    selection?: ConversationEmailUpdateSelection;
 }) {
     const authorizedProject = db
         .selectDistinctOn([projectTable.id], {
@@ -1251,6 +1258,9 @@ async function listAuthorizedConversations({
                 projectId === undefined
                     ? undefined
                     : eq(projectTable.id, projectId),
+                selection?.kind === "project"
+                    ? eq(projectTable.slug, selection.projectSlug)
+                    : undefined,
             ),
         )
         .orderBy(
@@ -1351,6 +1361,20 @@ async function listAuthorizedConversations({
                 conversationId === undefined
                     ? undefined
                     : eq(conversationTable.id, conversationId),
+                conversationIds === undefined
+                    ? undefined
+                    : inArray(conversationTable.id, [...conversationIds]),
+                selection === undefined
+                    ? undefined
+                    : selection.kind === "project"
+                      ? inArray(
+                            conversationTable.slugId,
+                            selection.conversationSlugIds,
+                        )
+                      : eq(
+                            conversationTable.slugId,
+                            selection.conversationSlugId,
+                        ),
             ),
         )
         .innerJoin(
@@ -1507,39 +1531,57 @@ type ResolveSelectionResult =
           reason: "scope_not_found" | "conversation_not_in_scope";
       };
 
-function resolveSelection({
-    rows,
-    selection,
-}: {
-    rows: readonly AuthorizedConversationDao[];
+async function readAuthorizedSelection(params: {
+    db: PostgresJsDatabase;
+    userId: string;
+    organizationIds: readonly number[];
+    projectId: number | undefined;
     selection: ConversationEmailUpdateSelection;
-}): ResolveSelectionResult {
+}): Promise<ResolveSelectionResult> {
+    const { db, organizationIds, projectId, selection } = params;
+    const rows = await listAuthorizedConversations(params);
     if (selection.kind === "project") {
-        const scopeRows = rows.filter(
-            (row) => row.project_slug === selection.projectSlug,
-        );
-        const project = scopeRows.at(0);
+        const project = rows.at(0);
         if (project === undefined) {
-            return { success: false, reason: "scope_not_found" };
+            // Only an empty selection result needs a second query to distinguish
+            // a visible workspace from an inaccessible project.
+            const visible = await db
+                .select({ id: projectTable.id })
+                .from(projectTable)
+                .innerJoin(
+                    conversationTable,
+                    eq(conversationTable.projectId, projectTable.id),
+                )
+                .where(
+                    and(
+                        historyProjectVisibilityPredicate({
+                            db,
+                            organizationIds,
+                        }),
+                        eq(projectTable.slug, selection.projectSlug),
+                        projectId === undefined
+                            ? undefined
+                            : eq(projectTable.id, projectId),
+                        publishedSource,
+                    ),
+                )
+                .limit(1);
+            return {
+                success: false,
+                reason: visible.length
+                    ? "conversation_not_in_scope"
+                    : "scope_not_found",
+            };
         }
-        const requestedIds = new Set(selection.conversationSlugIds);
-        const conversations = scopeRows.filter((row) =>
-            requestedIds.has(row.conversation_slug_id),
-        );
-        if (
-            requestedIds.size !== selection.conversationSlugIds.length ||
-            conversations.length !== requestedIds.size
-        ) {
+        if (rows.length !== selection.conversationSlugIds.length) {
             return { success: false, reason: "conversation_not_in_scope" };
         }
-        return { success: true, value: { project, conversations } };
+        return { success: true, value: { project, conversations: rows } };
     }
-    const conversation = rows.find(
-        (row) =>
-            row.scope_kind === "no_project" &&
-            row.conversation_slug_id === selection.conversationSlugId,
-    );
-    return conversation === undefined
+    const conversation = rows.at(0);
+    if (!conversation && projectId !== undefined)
+        return { success: false, reason: "scope_not_found" };
+    return conversation?.scope_kind !== "no_project"
         ? { success: false, reason: "conversation_not_in_scope" }
         : {
               success: true,
@@ -4278,6 +4320,7 @@ async function queryConversationConfigurationRows({
     const rows = await db
         .select({
             project_id: projectTable.id,
+            directory_visibility: projectTable.directoryVisibility,
             project_slug: projectTable.slug,
             default_enabled: projectTable.conversationEmailUpdateDefaultEnabled,
             contact_email: projectContactTable.email,
@@ -4325,11 +4368,13 @@ async function queryConversationConfigurationRows({
             and(
                 eq(conversationTable.slugId, conversationSlugId),
                 isNotNull(conversationTable.currentContentId),
+                isNull(conversationTable.deletedAt),
             ),
         )
         .limit(1);
     return rows.map((row) => ({
         project_id: row.project_id,
+        directory_visibility: row.directory_visibility,
         project_slug: row.project_slug,
         default_enabled: row.default_enabled,
         contact_email: row.contact_email,
@@ -4432,7 +4477,7 @@ export async function hasActiveDelivery({
 }
 
 export type ConversationEmailUpdateOverrideUpdateResult =
-    | { success: true }
+    | { success: true; row: ConfigurationConversationDao }
     | {
           success: false;
           reason:
@@ -4496,26 +4541,41 @@ export async function updateConversationEmailUpdateOverrideInTransaction({
     enabledOverride: boolean | null;
     now: Date;
 }): Promise<ConversationEmailUpdateOverrideUpdateResult> {
-    const initialRow = await getConversationConfigurationRow({
-        db,
-        conversationSlugId,
-    });
-    if (
-        initialRow === undefined ||
-        !(await lockConversationEmailUpdateProject({
-            db,
-            projectId: initialRow.project_id,
-        }))
-    ) {
+    // Match published settings and moves: the project is always locked first.
+    const projects = await db
+        .select({ id: projectTable.id })
+        .from(conversationTable)
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .where(
+            and(
+                eq(conversationTable.slugId, conversationSlugId),
+                isNull(projectTable.deletedAt),
+            ),
+        )
+        .for("no key update", { of: projectTable });
+    const project = projects.at(0);
+    if (!project) {
         return { success: false, reason: "target_not_found" };
     }
     const row = await getConversationConfigurationRow({
         db,
         conversationSlugId,
     });
-    if (row?.project_id !== initialRow.project_id) {
+    if (row?.project_id !== project.id) {
         return { success: false, reason: "target_not_found" };
     }
+    if (
+        !(await hasScopedProjectCapability({
+            db,
+            userId,
+            target: { kind: "conversation", conversationSlugId },
+            capability: "conversation_email_update",
+        }))
+    )
+        throw httpErrors.forbidden("Missing Email Updates capability");
     if (!row.feature_available) {
         return { success: false, reason: "feature_not_available" };
     }
@@ -4544,7 +4604,10 @@ export async function updateConversationEmailUpdateOverrideInTransaction({
             conversationEmailUpdateOverrideUpdatedByUserId: userId,
         })
         .where(eq(conversationTable.id, row.conversation_id));
-    return { success: true };
+    return {
+        success: true,
+        row: { ...row, override_enabled: enabledOverride },
+    };
 }
 
 function mapConfiguration({
@@ -4555,7 +4618,7 @@ function mapConfiguration({
     row: ConfigurationConversationDao;
     canConfigure: boolean;
     operationalSendingEnabled: boolean;
-}): ConversationEmailUpdateConfigurationResponse {
+}): Extract<ConversationEmailUpdateConfigurationResponse, { success: true }> {
     const participantContactEmail = normalizeContactEmail(row.contact_email);
     const setting =
         row.override_enabled === null
@@ -4579,7 +4642,10 @@ function mapConfiguration({
                 participantContactEmail !== undefined &&
                 (row.override_enabled ?? row.default_enabled),
             hasHistory: row.has_history,
-            participantContactEmail,
+            participantContactEmail:
+                canConfigure || row.directory_visibility === "listed"
+                    ? participantContactEmail
+                    : undefined,
         },
     };
 }
@@ -4654,12 +4720,12 @@ export function createConversationEmailUpdateService({
         database,
         project,
         origin,
-        useProjectLinks = project.project_listed,
+        useProjectLinks,
     }: {
         database: PostgresJsDatabase;
         project: AuthorizedConversationDao;
         origin: string;
-        useProjectLinks?: boolean;
+        useProjectLinks: boolean;
     }): Promise<EmailBranding> => {
         const rows = await database
             .select({
@@ -4799,7 +4865,12 @@ export function createConversationEmailUpdateService({
         if (
             selection.conversations.length === 0 ||
             selection.conversations.some(
-                (row) => row.safety_blocked || !row.configured,
+                (row) =>
+                    row.safety_blocked ||
+                    !row.configured ||
+                    !conversationLinkSlugIdSchema.safeParse(
+                        row.conversation_slug_id,
+                    ).success,
             )
         ) {
             return {
@@ -4807,10 +4878,17 @@ export function createConversationEmailUpdateService({
                 reason: "configuration_disabled",
             } as const;
         }
+        // A private Vue lookup key is not a public address. Never turn it
+        // into an invitation or freeze it into the header or activity links.
+        const useProjectLinks =
+            selection.project.project_listed &&
+            publicProjectSlugSchema.safeParse(selection.project.project_slug)
+                .success;
         const branding = await resolveBranding({
             database,
             project: selection.project,
             origin,
+            useProjectLinks,
         });
         return {
             success: true,
@@ -4830,7 +4908,7 @@ export function createConversationEmailUpdateService({
                     url: conversationUrl({
                         row,
                         origin,
-                        useProjectLinks: row.project_listed,
+                        useProjectLinks,
                     }),
                 })),
             },
@@ -4851,7 +4929,7 @@ export function createConversationEmailUpdateService({
             .for("update");
         return updates.at(0);
     };
-    const reviewBasisMatches = async ({
+    const readMatchingReview = async ({
         database,
         update,
         userId,
@@ -4864,7 +4942,7 @@ export function createConversationEmailUpdateService({
         >["update"];
         userId: string;
         organizationIds: readonly number[];
-    }): Promise<boolean> => {
+    }): Promise<ResolvedSelection | undefined> => {
         const snapshots = await database
             .select()
             .from(conversationEmailUpdateConversationTable)
@@ -4874,19 +4952,17 @@ export function createConversationEmailUpdateService({
                     update.id,
                 ),
             );
-        const authorized = await listAuthorizedConversations({
+        const rows = await listAuthorizedConversations({
             db: database,
             userId,
             organizationIds: organizationIds.filter(
                 (id) => id === update.authorizingOrganizationId,
             ),
             projectId: update.projectId,
-        });
-        const rows = authorized.filter((row) =>
-            snapshots.some(
-                (snapshot) => snapshot.conversationId === row.conversation_id,
+            conversationIds: snapshots.map(
+                ({ conversationId }) => conversationId,
             ),
-        );
+        });
         const project = rows.at(0);
         if (
             project === undefined ||
@@ -4899,7 +4975,7 @@ export function createConversationEmailUpdateService({
                     }),
             )
         )
-            return false;
+            return undefined;
         if (
             project.authorizing_organization_id !==
                 update.authorizingOrganizationId ||
@@ -4909,50 +4985,52 @@ export function createConversationEmailUpdateService({
             normalizeContactEmail(project.contact_email) !==
                 update.replyToEmailSnapshot
         )
-            return false;
+            return undefined;
         if (
             update.participantPreferenceScopeSnapshot !==
             NEW_EMAIL_UPDATE_PREFERENCE_SCOPE
         )
-            return false;
-        // The review locks link style too. A directory change alone does not
-        // change its reviewed email or require another test.
+            return undefined;
+        // Validate the frozen style even after unlisting. The worker removes
+        // project addresses that are no longer public at delivery time.
         const useProjectLinks =
             update.brandingSnapshot.projectUrl !== undefined;
+        if (
+            useProjectLinks &&
+            !publicProjectSlugSchema.safeParse(project.project_slug).success
+        )
+            return undefined;
         const origin = reviewedEmailOrigin({
             sites,
             urls: snapshots.map((row) => row.conversationUrlSnapshot),
             projectUrl: update.brandingSnapshot.projectUrl,
         });
-        if (!origin) return false;
-        if (
-            rows.some(
-                (row) =>
-                    !snapshots.some(
-                        (snapshot) =>
-                            snapshot.conversationId === row.conversation_id &&
-                            snapshot.conversationTitleSnapshot ===
-                                row.conversation_title &&
-                            snapshot.conversationUrlSnapshot ===
-                                conversationUrl({
-                                    row,
-                                    useProjectLinks,
-                                    origin,
-                                }),
-                    ),
+        if (!origin) return undefined;
+        const byId = new Map(snapshots.map((row) => [row.conversationId, row]));
+        for (const row of rows) {
+            const snapshot = byId.get(row.conversation_id);
+            if (
+                !snapshot ||
+                !conversationLinkSlugIdSchema.safeParse(
+                    row.conversation_slug_id,
+                ).success ||
+                snapshot.conversationTitleSnapshot !== row.conversation_title ||
+                snapshot.conversationUrlSnapshot !==
+                    conversationUrl({ row, useProjectLinks, origin })
             )
+                return undefined;
+        }
+        const branding = await resolveBranding({
+            database,
+            project,
+            useProjectLinks,
+            origin,
+        });
+        if (
+            JSON.stringify(branding) !== JSON.stringify(update.brandingSnapshot)
         )
-            return false;
-        return (
-            JSON.stringify(
-                await resolveBranding({
-                    database,
-                    project,
-                    useProjectLinks,
-                    origin,
-                }),
-            ) === JSON.stringify(update.brandingSnapshot)
-        );
+            return undefined;
+        return { project, conversations: rows };
     };
     const estimateAudience = async ({
         userId,
@@ -4966,14 +5044,11 @@ export function createConversationEmailUpdateService({
             return { success: false, reason: "sending_disabled" };
         }
         const now = new Date();
-        const rows = await listAuthorizedConversations({
-            db: projectId === undefined ? db : getPrimaryDatabase(db),
+        const resolved = await readAuthorizedSelection({
+            db: getPrimaryDatabase(db),
             userId,
             organizationIds,
             projectId,
-        });
-        const resolved = resolveSelection({
-            rows,
             selection: request.selection,
         });
         if (!resolved.success) return resolved;
@@ -5010,7 +5085,10 @@ export function createConversationEmailUpdateService({
                 db: database,
                 projectSlug: request.projectSlug,
             });
-            if (row === undefined) {
+            if (
+                row === undefined ||
+                (!canConfigure && row.directory_visibility !== "listed")
+            ) {
                 return { success: false, reason: "target_not_found" };
             }
             if (!row.feature_available) {
@@ -5045,18 +5123,43 @@ export function createConversationEmailUpdateService({
             operationalSendingEnabled: sendingEnabled,
         });
     };
-    const getConfiguration = async ({
-        canConfigure,
+    const canConfigureEmail = ({
+        database,
+        userId,
         request,
     }: {
+        database: PostgresJsDatabase;
+        userId: string;
         request: ConversationEmailUpdateConfigurationRequest;
-        canConfigure: boolean;
-    }): Promise<ConversationEmailUpdateConfigurationResponse> =>
-        await getConfigurationWithDatabase({
-            database: db,
-            canConfigure,
-            request,
+    }) =>
+        hasScopedProjectCapability({
+            db: database,
+            userId,
+            capability: "conversation_email_update",
+            target:
+                request.target === "project"
+                    ? { kind: "project", projectSlug: request.projectSlug }
+                    : {
+                          kind: "conversation",
+                          conversationSlugId: request.conversationSlugId,
+                      },
         });
+
+    const getConfiguration: ConversationEmailUpdateService["getConfiguration"] =
+        async ({ userId, request }) =>
+            await getPrimaryDatabase(db).transaction(
+                async (database) =>
+                    await getConfigurationWithDatabase({
+                        database,
+                        request,
+                        canConfigure: await canConfigureEmail({
+                            database,
+                            userId,
+                            request,
+                        }),
+                    }),
+                { isolationLevel: "repeatable read", accessMode: "read only" },
+            );
 
     const service: Omit<ConversationEmailUpdateService, "prepareDraft"> = {
         getWorkspace: async ({ userId, organizationIds, request }) => {
@@ -5256,7 +5359,8 @@ export function createConversationEmailUpdateService({
                     url:
                         conversation.url ??
                         conversationUrl({
-                            useProjectLinks: update.scopeKind === "listed_project",
+                            useProjectLinks:
+                                update.scopeKind === "listed_project",
                             row: {
                                 project_slug: conversation.projectSlug,
                                 conversation_slug_id: conversation.slug,
@@ -5368,16 +5472,11 @@ export function createConversationEmailUpdateService({
                     const project = projects.at(0);
                     if (project === undefined)
                         return { success: false, reason: "scope_not_found" };
-                    const rows = await listAuthorizedConversations({
+                    const resolved = await readAuthorizedSelection({
                         db: tx,
                         userId,
                         organizationIds,
                         projectId: project.id,
-                    });
-                    if (rows.length === 0)
-                        return { success: false, reason: "scope_not_found" };
-                    const resolved = resolveSelection({
-                        rows,
                         selection: input.selection,
                     });
                     if (!resolved.success) return resolved;
@@ -5422,7 +5521,9 @@ export function createConversationEmailUpdateService({
                                     title: row.conversation_title,
                                     url: conversationUrl({
                                         row,
-                                        useProjectLinks: row.project_listed,
+                                        useProjectLinks:
+                                            content.branding.projectUrl !==
+                                            undefined,
                                     }),
                                 })),
                             variant: "participant",
@@ -5450,12 +5551,7 @@ export function createConversationEmailUpdateService({
             );
         },
 
-        prepareManagementDraft: async ({
-            userId,
-            organizationIds,
-            request,
-            projectSlugId,
-        }) => {
+        prepareManagementDraft: async ({ userId, request, projectSlugId }) => {
             if (!sendingEnabled) {
                 return {
                     success: false,
@@ -5527,20 +5623,10 @@ export function createConversationEmailUpdateService({
                             reason: "scope_not_found",
                         } as const;
                     }
-                    const initial = resolveSelection({
-                        rows: await listAuthorizedConversations({
-                            db: tx,
-                            userId,
-                            organizationIds,
-                            projectId: selectedProject.id,
-                        }),
-                        selection: request.selection,
-                    });
-                    if (!initial.success) return initial;
                     if (
                         !(await lockConversationEmailUpdateProject({
                             db: tx,
-                            projectId: initial.value.project.project_id,
+                            projectId: selectedProject.id,
                             lockMode: "no key update",
                         }))
                     )
@@ -5549,34 +5635,28 @@ export function createConversationEmailUpdateService({
                             reason: "scope_not_found",
                         } as const;
                     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
-                    const [accessRows, requesterEmail] = await Promise.all([
-                        listAuthorizedConversations({
+                    const { organizationIds } =
+                        await getConversationEmailUpdateActor({
+                            db: tx,
+                            userId,
+                        });
+                    const [resolved, requesterEmail] = await Promise.all([
+                        readAuthorizedSelection({
                             db: tx,
                             userId,
                             organizationIds,
-                            projectId: initial.value.project.project_id,
+                            projectId: selectedProject.id,
+                            selection: request.selection,
                         }),
                         getPrimaryEmail({ db: tx, userId }),
                     ]);
+                    if (!resolved.success) return resolved;
                     if (requesterEmail === undefined) {
                         return {
                             success: false,
                             reason: "no_verified_test_email",
                         } as const;
                     }
-                    const resolved = resolveSelection({
-                        rows: accessRows,
-                        selection: request.selection,
-                    });
-                    if (!resolved.success) return resolved;
-                    if (
-                        resolved.value.project.project_id !==
-                        initial.value.project.project_id
-                    )
-                        return {
-                            success: false,
-                            reason: "scope_not_found",
-                        } as const;
                     if (
                         resolved.value.conversations.some(
                             (row) =>
@@ -5785,7 +5865,7 @@ export function createConversationEmailUpdateService({
                 return { success: true };
             }),
 
-        sendTest: async ({ userId, organizationIds, ownedReviewId, request }) =>
+        sendTest: async ({ userId, ownedReviewId, request }) =>
             await getPrimaryDatabase(db).transaction(async (tx) => {
                 const update = await lockReview({
                     database: tx,
@@ -5842,8 +5922,10 @@ export function createConversationEmailUpdateService({
                         success: false,
                         error: { reason: "review_required" },
                     };
+                const { organizationIds } =
+                    await getConversationEmailUpdateActor({ db: tx, userId });
                 if (
-                    !(await reviewBasisMatches({
+                    !(await readMatchingReview({
                         database: tx,
                         update: review.update,
                         userId,
@@ -6001,7 +6083,7 @@ export function createConversationEmailUpdateService({
             return { success: true, status };
         },
 
-        send: async ({ userId, organizationIds, ownedReviewId, request }) => {
+        send: async ({ userId, ownedReviewId, request }) => {
             try {
                 const result = await getPrimaryDatabase(db).transaction(
                     async (tx) => {
@@ -6026,6 +6108,11 @@ export function createConversationEmailUpdateService({
                                 ),
                             );
                         if (accepted.length > 0) {
+                            const { organizationIds } =
+                                await getConversationEmailUpdateActor({
+                                    db: tx,
+                                    userId,
+                                });
                             const rows = await queryVisibleHistoryRows({
                                 db: tx,
                                 organizationIds,
@@ -6132,6 +6219,13 @@ export function createConversationEmailUpdateService({
                                 reason: "test_not_found",
                             } as const;
                         }
+                        // Match ownership changes: organizations before the project.
+                        await lockListedProjectOrganizations({
+                            db: tx,
+                            projectId: attempt.project_id,
+                            organizationIds: [],
+                            requireListed: false,
+                        });
                         if (
                             !(await lockConversationEmailUpdateProject({
                                 db: tx,
@@ -6144,14 +6238,18 @@ export function createConversationEmailUpdateService({
                                 reason: "sending_disabled",
                             } as const;
                         }
-                        if (
-                            !(await reviewBasisMatches({
-                                database: tx,
-                                update: review.update,
+                        const { organizationIds } =
+                            await getConversationEmailUpdateActor({
+                                db: tx,
                                 userId,
-                                organizationIds,
-                            }))
-                        )
+                            });
+                        const selection = await readMatchingReview({
+                            database: tx,
+                            update: review.update,
+                            userId,
+                            organizationIds,
+                        });
+                        if (!selection)
                             return {
                                 success: false,
                                 reason: "review_required",
@@ -6172,60 +6270,12 @@ export function createConversationEmailUpdateService({
                             db: tx,
                             projectId: attempt.project_id,
                         });
-                        const accessRows = await listAuthorizedConversations({
-                            db: tx,
-                            userId,
-                            organizationIds: organizationIds.filter(
-                                (id) =>
-                                    id === attempt.authorizing_organization_id,
-                            ),
-                            projectId: attempt.project_id,
-                        });
-                        const selectedRows = await tx
-                            .select({
-                                conversation_id:
-                                    conversationEmailUpdateConversationTable.conversationId,
-                                conversation_slug_id: conversationTable.slugId,
-                                conversation_title:
-                                    conversationEmailUpdateConversationTable.conversationTitleSnapshot,
-                            })
-                            .from(conversationEmailUpdateConversationTable)
-                            .innerJoin(
-                                conversationTable,
-                                eq(
-                                    conversationTable.id,
-                                    conversationEmailUpdateConversationTable.conversationId,
-                                ),
-                            )
-                            .where(
-                                eq(
-                                    conversationEmailUpdateConversationTable.updateId,
-                                    attempt.update_id,
-                                ),
-                            )
-                            .orderBy(conversationTable.slugId);
-                        const selectedIds = new Set(
-                            selectedRows.map((row) => row.conversation_id),
+                        const { conversations, project } = selection;
+                        const conversationIds = conversations.map(
+                            (row) => row.conversation_id,
                         );
-                        const conversations = accessRows.filter(
-                            (row) =>
-                                row.project_id === attempt.project_id &&
-                                row.authorizing_organization_id ===
-                                    attempt.authorizing_organization_id &&
-                                selectedIds.has(row.conversation_id),
-                        );
-                        const project = conversations.at(0);
-                        const everyConversationSendingEnabled =
-                            project !== undefined &&
-                            conversations.length === selectedIds.size &&
-                            conversations.every((row) =>
-                                isSendingEnabled({
-                                    row,
-                                    operationallyEnabled: sendingEnabled,
-                                }),
-                            );
                         const currentContactEmail = normalizeContactEmail(
-                            project?.contact_email ?? null,
+                            project.contact_email,
                         );
                         const sendDecision = decideConversationEmailFinalSend({
                             testStatus: attempt.status,
@@ -6236,12 +6286,9 @@ export function createConversationEmailUpdateService({
                                     attempt.authorizing_organization_id,
                                 replyToName: attempt.reply_to_name,
                                 replyToEmail: attempt.reply_to_email,
-                                conversationIds: selectedRows.map(
-                                    (row) => row.conversation_id,
-                                ),
+                                conversationIds,
                             },
                             currentBasis:
-                                project === undefined ||
                                 currentContactEmail === undefined
                                     ? undefined
                                     : {
@@ -6251,11 +6298,10 @@ export function createConversationEmailUpdateService({
                                               project.contact_name ??
                                               project.project_title,
                                           replyToEmail: currentContactEmail,
-                                          conversationIds: conversations.map(
-                                              (row) => row.conversation_id,
-                                          ),
+                                          conversationIds,
                                       },
-                            everyConversationSendingEnabled,
+                            // readMatchingReview checked each selected activity.
+                            everyConversationSendingEnabled: true,
                         });
                         if (!sendDecision.allowed) {
                             const reason =
@@ -6270,22 +6316,13 @@ export function createConversationEmailUpdateService({
                                 reason,
                             } as const;
                         }
-                        if (project === undefined) {
-                            return {
-                                success: false,
-                                reason: "sending_disabled",
-                            } as const;
-                        }
                         const ownerCopySet = await resolveRequiredOwnerCopies({
                             db: tx,
                             projectId: attempt.project_id,
-                            conversationIds: conversations.map(
-                                (row) => row.conversation_id,
-                            ),
+                            conversationIds,
                             facilitatorUserId: userId,
                         });
                         const now = new Date();
-                        const selection = { project, conversations };
                         const acceptanceParticipantEstimate =
                             await countEligibleAudience({
                                 db: tx,
@@ -6386,20 +6423,38 @@ export function createConversationEmailUpdateService({
                                 "Required owner snapshot insert was incomplete",
                             );
                         }
+                        // Expand the owner × activity scope in PostgreSQL so
+                        // the number of bind parameters stays constant.
+                        const owner = conversationEmailUpdateRecipientTable;
+                        const activity =
+                            conversationEmailUpdateConversationTable;
                         await tx
                             .insert(
                                 conversationEmailUpdateRecipientConversationTable,
                             )
-                            .values(
-                                insertedOwners.flatMap((owner) =>
-                                    conversations.map((conversation) => ({
+                            .select(
+                                tx
+                                    .select({
                                         recipientId: owner.id,
-                                        deliveryId: delivery.id,
-                                        updateId: attempt.update_id,
-                                        conversationId:
-                                            conversation.conversation_id,
-                                    })),
-                                ),
+                                        deliveryId: owner.deliveryId,
+                                        updateId: activity.updateId,
+                                        conversationId: activity.conversationId,
+                                    })
+                                    .from(owner)
+                                    .crossJoin(activity)
+                                    .where(
+                                        and(
+                                            eq(owner.deliveryId, delivery.id),
+                                            eq(
+                                                owner.kind,
+                                                "conversation_owner_copy",
+                                            ),
+                                            eq(
+                                                activity.updateId,
+                                                attempt.update_id,
+                                            ),
+                                        ),
+                                    ),
                             );
                         const record: ConversationEmailUpdateHistoryRecord = {
                             updateId: attempt.update_public_id,
@@ -6420,7 +6475,7 @@ export function createConversationEmailUpdateService({
                                           kind: "no_project",
                                           title: attempt.project_title,
                                       },
-                            conversations: selectedRows.map((row) => ({
+                            conversations: conversations.map((row) => ({
                                 conversationSlugId: row.conversation_slug_id,
                                 title: row.conversation_title,
                             })),
@@ -6890,29 +6945,37 @@ export function createConversationEmailUpdateService({
 
         updateConfiguration: async ({ userId, request }) => {
             return await getPrimaryDatabase(db).transaction(async (tx) => {
+                await lockActor({ db: tx, userId });
                 const now = new Date();
                 if (request.target === "project") {
-                    const initialRow = await getProjectConfigurationRow({
-                        db: tx,
-                        projectSlug: request.projectSlug,
-                    });
+                    const projects = await tx
+                        .select({ id: projectTable.id })
+                        .from(projectTable)
+                        .where(
+                            and(
+                                eq(projectTable.slug, request.projectSlug),
+                                isNull(projectTable.deletedAt),
+                            ),
+                        )
+                        .for("no key update");
+                    const project = projects.at(0);
+                    if (!project)
+                        return { success: false, reason: "target_not_found" };
                     if (
-                        initialRow === undefined ||
-                        !(await lockConversationEmailUpdateProject({
-                            db: tx,
-                            projectId: initialRow.project_id,
+                        !(await canConfigureEmail({
+                            database: tx,
+                            userId,
+                            request,
                         }))
-                    ) {
-                        return {
-                            success: false,
-                            reason: "target_not_found",
-                        };
-                    }
+                    )
+                        throw httpErrors.forbidden(
+                            "Missing Email Updates capability",
+                        );
                     const row = await getProjectConfigurationRow({
                         db: tx,
                         projectSlug: request.projectSlug,
                     });
-                    if (row?.project_id !== initialRow.project_id) {
+                    if (row?.project_id !== project.id) {
                         return {
                             success: false,
                             reason: "target_not_found",
@@ -6954,6 +7017,18 @@ export function createConversationEmailUpdateService({
                                 userId,
                         })
                         .where(eq(projectTable.id, row.project_id));
+                    return {
+                        success: true,
+                        configuration: {
+                            target: "project",
+                            projectSlug: row.project_slug,
+                            defaultEnabled: request.defaultEnabled,
+                            canConfigure: true,
+                            participantContactEmail: normalizeContactEmail(
+                                row.contact_email,
+                            ),
+                        },
+                    };
                 } else {
                     const result =
                         await updateConversationEmailUpdateOverrideInTransaction(
@@ -6971,15 +7046,12 @@ export function createConversationEmailUpdateService({
                     if (!result.success) {
                         return result;
                     }
+                    return mapConfiguration({
+                        row: result.row,
+                        canConfigure: true,
+                        operationalSendingEnabled: sendingEnabled,
+                    });
                 }
-                const configuration = await getConfigurationWithDatabase({
-                    database: tx,
-                    canConfigure: true,
-                    request,
-                });
-                return configuration.success
-                    ? configuration
-                    : { success: false, reason: "configuration_conflict" };
             });
         },
 
@@ -7100,18 +7172,37 @@ export function createConversationEmailUpdateService({
             }
 
             const [
-                accessRows,
+                access,
                 hasHistory,
                 primaryEmail,
                 globalPaused,
                 projectPreference,
             ] = await Promise.all([
-                listAuthorizedConversations({
-                    db,
-                    userId,
-                    organizationIds,
-                    projectId: configuration.project_id,
-                }),
+                // A summary needs existence and configuration, not every
+                // activity title, contact, and per-activity safety projection.
+                db
+                    .select({
+                        configured:
+                            sql<boolean>`bool_or(coalesce(${conversationTable.conversationEmailUpdateEnabledOverride}, ${projectTable.conversationEmailUpdateDefaultEnabled}))`.mapWith(
+                                Boolean,
+                            ),
+                    })
+                    .from(projectTable)
+                    .innerJoin(
+                        conversationTable,
+                        eq(conversationTable.projectId, projectTable.id),
+                    )
+                    .where(
+                        and(
+                            eq(projectTable.id, configuration.project_id),
+                            publishedSource,
+                            historyProjectVisibilityPredicate({
+                                db,
+                                organizationIds,
+                            }),
+                        ),
+                    )
+                    .groupBy(projectTable.id),
                 hasVisibleHistory({
                     db,
                     organizationIds,
@@ -7128,7 +7219,7 @@ export function createConversationEmailUpdateService({
                     projectId: configuration.project_id,
                 }),
             ]);
-            const canAccessWorkspace = accessRows.length > 0;
+            const canAccessWorkspace = access.length > 0;
             if (
                 configuration.directory_visibility === "unlisted" &&
                 !canAccessWorkspace &&
@@ -7138,7 +7229,7 @@ export function createConversationEmailUpdateService({
             }
             const hasConfiguredConversation =
                 normalizeContactEmail(configuration.contact_email) !==
-                    undefined && accessRows.some((row) => row.configured);
+                    undefined && access.at(0)?.configured === true;
             if (!configuration.feature_available && !hasHistory) {
                 return {
                     success: false,

@@ -65,6 +65,7 @@
         : {
             kind: "project",
             projectAddress: entry.projectInvitationAddress,
+            projectIdentity: entry.projectIdentity,
             visitedAt: entry.visitedAt,
           },
     ),
@@ -80,7 +81,13 @@
     const destinations = userId ? [] : guest;
     return {
       ...safeReadRetry,
-      enabled: !!client && (!!userId || destinations.length > 0),
+      enabled:
+        !!client &&
+        (!!userId ||
+          (history.matchScope !== undefined && destinations.length > 0)),
+      // An infinite refetch walks every loaded cursor. Reuse a fresh chain on
+      // focus, reconnect and Back; invalidated visits still refresh immediately.
+      staleTime: 30_000,
       refetchOnReconnect: true,
       refetchOnWindowFocus: true,
       queryKey: userId
@@ -177,7 +184,15 @@
   onMount(() => {
     const refresh = () => {
       time = Date.now();
-      if (session.userId || guest.length) void remote.refetch();
+      if (remote.isEnabled) void remote.refetch({ cancelRefetch: false });
+    };
+    const resume = (event: PageTransitionEvent) => {
+      // Normal document loads already start a query. A restored document
+      // must recheck access even inside the freshness window.
+      if (event.persisted) refresh();
+    };
+    const checkExpiry = () => {
+      if (document.visibilityState === "visible") time = Date.now();
     };
     const channel =
       typeof BroadcastChannel !== "undefined"
@@ -187,9 +202,11 @@
       channel.onmessage = () => {
         if (session.userId) refresh();
       };
-    window.addEventListener("pageshow", refresh);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", checkExpiry);
     return () => {
-      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", checkExpiry);
       channel?.close();
     };
   });

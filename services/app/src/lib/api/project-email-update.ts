@@ -7,6 +7,7 @@ import {
 import type { Locale } from "#lib/paraglide/runtime.js";
 import { displayLanguageCode } from "$logic/shared/display-language.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
@@ -129,7 +130,7 @@ function signedReadFor({ session, locale }: ReadScope) {
   }) => {
     try {
       const result = await load({ client, headers, signal });
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       if (userId !== session.userId) throw new SessionChangedError();
       return result;
     } catch (error) {

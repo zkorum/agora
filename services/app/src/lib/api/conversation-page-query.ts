@@ -6,6 +6,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { ApiRequestError, hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders, createApiClient } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -157,7 +158,7 @@ export function conversationPageQueryOptions({
       if (result.kind === "unavailable" || result.kind === "standalone") {
         // A denied link is unavailable in every language. Replace the cached
         // data in the same turn as cancellation, before older callers resume.
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         const otherLocales = {
           queryKey: addressKey,
           predicate: (query) => !matchQuery({ queryKey, exact: true }, query),

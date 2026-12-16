@@ -131,12 +131,17 @@ export async function saveAccountVisit({
         const project = await resolveProjectLink({
             db: primary,
             reference: target.projectAddress,
+            expectedIdentity: target.projectIdentity,
         });
         if (!project) return { confirmed: false };
         await recordParticipantVisit({
             userId,
             valkey,
-            destination: { ...target, projectId: project.projectId },
+            destination: {
+                kind: "project",
+                projectAddress: target.projectAddress,
+                projectId: project.projectId,
+            },
         });
     }
     return { confirmed: true };

@@ -366,32 +366,6 @@ export function useBackendPostApi() {
     }
   }
 
-  async function deletePostBySlugId(postSlugId: string) {
-    try {
-      const params = {
-        conversationSlugId: postSlugId,
-      };
-
-      const { url, options } =
-        await DefaultApiAxiosParamCreator().apiV1ConversationDeletePost(params);
-      const encodedUcan = await buildEncodedUcan(url, options);
-      await DefaultApiFactory(
-        undefined,
-        undefined,
-        api
-      ).apiV1ConversationDeletePost(params, {
-        headers: {
-          ...buildAuthorizationHeader(encodedUcan),
-        },
-      });
-      return true;
-    } catch (e) {
-      console.error(e);
-      showNotifyMessage(t("failedToDeletePost"));
-      return false;
-    }
-  }
-
   interface ValidateCsvFilesParams {
     summaryFile: File | null;
     commentsFile: File | null;
@@ -552,7 +526,6 @@ export function useBackendPostApi() {
     fetchFeedPage,
     fetchFeedHead,
     fetchConversationBySlugIdWithDisplayContent,
-    deletePostBySlugId,
     importConversation,
     importConversationFromCsv,
     fetchConversationCreateProjectOptions,

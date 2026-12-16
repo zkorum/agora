@@ -6,6 +6,7 @@ import {
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -121,7 +122,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
                 body: { conversationSlugId, mapping },
                 throwOnError: true,
               });
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (sessionChanged()) throw new SessionChangedError();
               data = response.data;
             } catch (error) {
@@ -152,7 +153,7 @@ export function activitySurveyReportOptions(scope: ActivitySurveyReportScope) {
                   });
               }
               await cache.cancelQueries(otherFrames);
-              signal.throwIfAborted();
+              throwIfAborted(signal);
               if (sessionChanged()) throw new SessionChangedError();
               cache.setQueriesData(otherFrames, data);
             }

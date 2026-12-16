@@ -1296,6 +1296,18 @@ class RealtimeEventOutboxTopic(Base):
     topic: Mapped[str] = mapped_column(String(255))
 
 
+class SurveyConfig(Base):
+    __tablename__ = "survey_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[int] = mapped_column(Integer)
+    current_revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    is_optional: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class SurveyQuestionContent(Base):
     __tablename__ = "survey_question_content"
 

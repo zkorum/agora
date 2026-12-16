@@ -41,7 +41,13 @@ export const projectBannerRoutes: FastifyPluginCallbackZod<
                 body: dto.uploadProjectBannerRequest,
                 response: { 200: uploadOrganizationImageResponse },
             },
-            config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
+            config: {
+                rateLimit: {
+                    hook: "onRequest",
+                    max: 12,
+                    timeWindow: "1 minute",
+                },
+            },
             async preValidation(request: FastifyRequest) {
                 const userId = await auth.requireAuthenticatedUserId(request);
                 request.body = await readManagedImageMultipart({

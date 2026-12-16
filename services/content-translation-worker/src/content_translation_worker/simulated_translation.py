@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from content_translation_worker.translation import (
     ContentTranslationProviderError,
     ContentTranslationResult,
+    NonRetryableTranslationError,
 )
 from content_translation_worker.translation_model import SimulatedTranslationMode
 
@@ -19,7 +20,7 @@ class SimulatedRetryableContentTranslationProviderError(ContentTranslationProvid
     pass
 
 
-class SimulatedNonRetryableContentTranslationProviderError(ContentTranslationProviderError):
+class SimulatedNonRetryableContentTranslationProviderError(NonRetryableTranslationError):
     pass
 
 

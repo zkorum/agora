@@ -54,7 +54,7 @@
     projectSlugId: string;
     saved: ProjectOwnershipState;
     senders: ProjectOwnershipState["owners"];
-    senderSlugId: string;
+    senderSlugId: string | undefined;
     working: boolean;
     uncertain: boolean;
     error: string;
@@ -87,7 +87,7 @@
       ? email && m.org_invite_email_invalid()
       : saved.invitations.some(
             (item) =>
-              item.recipientEmail &&
+              item.recipientKind === "email" &&
               normalizeEmail(item.recipientEmail) === parsed.data,
           )
         ? m.project_ownership_duplicate()
@@ -117,7 +117,9 @@
           return { ...match, action: "owner" as const };
         if (
           saved.invitations.some(
-            (item) => item.recipient?.organizationSlugId === slug,
+            (item) =>
+              item.recipientKind === "organization" &&
+              item.recipient.organizationSlugId === slug,
           )
         )
           return { ...match, action: "pending" as const };
@@ -129,7 +131,11 @@
     if (!sender) return;
     if (tab === "email") {
       if (parsed.success && !emailError)
-        return { action: "email", senderSlugId, email: parsed.data };
+        return {
+          action: "email",
+          senderSlugId: sender.organizationSlugId,
+          email: parsed.data,
+        };
     } else if (
       selected &&
       matches?.some(
@@ -138,7 +144,7 @@
           org.action === selected.action,
       )
     ) {
-      return { ...selected, senderSlugId };
+      return { ...selected, senderSlugId: sender.organizationSlugId };
     }
   });
 
@@ -183,10 +189,10 @@
         required
         disabled={locked}
         bind:value={
-          () => senderSlugId,
+          () => senderSlugId ?? "",
           (value: string) => {
             onedit();
-            senderSlugId = value;
+            senderSlugId = value || undefined;
           }
         }
       />

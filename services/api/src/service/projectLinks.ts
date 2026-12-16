@@ -258,9 +258,11 @@ export async function changeProjectPublication({
 export async function resolveProjectLink({
     db,
     reference,
+    expectedIdentity,
 }: {
     db: PostgresJsDatabase;
     reference: string;
+    expectedIdentity?: string;
 }): Promise<
     | { kind: "invitation"; projectId: number }
     | { kind: "public"; projectId: number; publicSlug: string }
@@ -294,6 +296,9 @@ export async function resolveProjectLink({
                 shareableProject,
                 listedProject,
                 eq(projectPublicSlugTable.slug, publicSlug.data),
+                expectedIdentity === undefined
+                    ? undefined
+                    : eq(projectContentTable.publicId, expectedIdentity),
             ),
         )
         .limit(1);

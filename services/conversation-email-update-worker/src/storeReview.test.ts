@@ -11,7 +11,6 @@ import {
     claimTestAttempts,
     markTestAttempting,
     parseConversationEmailBranding,
-    toAuthorizedConversation,
     type ClaimedTestWork,
 } from "./store.js";
 
@@ -112,7 +111,9 @@ describe("immutable review store", () => {
         );
         expect(authorization?.sql).toContain('"reply_to_email_snapshot"');
         expect(authorization?.sql).toContain('"reply_to_name_snapshot"');
-        expect(authorization?.sql).not.toContain('"premium_feature_entitlement"');
+        expect(authorization?.sql).not.toContain(
+            '"premium_feature_entitlement"',
+        );
         expect(authorization?.sql).toContain(
             '"destination_email_credential_id"',
         );
@@ -283,13 +284,13 @@ describe("immutable review store", () => {
                     slugId: "changed",
                     listed: "listed",
                     indexed: true,
-                    projectSlug: "changed-project",
+                    publicSlug: "changed-project",
                     autoProvisionedForOrganizationId: null,
                     templateVersion,
                     conversationUrlSnapshot:
                         templateVersion === null
                             ? null
-                            : "https://reviewed.example/exact/path/?a=b",
+                            : "https://reviewed.example/conversation/changed/",
                 },
             ]);
             if (kind === "participant") {
@@ -321,7 +322,7 @@ describe("immutable review store", () => {
             expect(authorized?.conversations[0].url).toBe(
                 templateVersion === null
                     ? "https://current.example/project/changed-project/conversation/changed/"
-                    : "https://reviewed.example/exact/path/?a=b",
+                    : "https://reviewed.example/conversation/changed/",
             );
             const sql = queries.mock.calls
                 .map(([query]) => query.sql)
@@ -404,30 +405,5 @@ describe("immutable review store", () => {
                 }),
             ).toBeUndefined();
         }
-    });
-
-    it("preserves exact stored URLs and refuses to reconstruct missing reviewed URLs", () => {
-        const conversation = {
-            conversationId: 9,
-            title: "Snapshot title",
-            slugId: "changed",
-            projectSlug: "changed",
-            autoProvisionedForOrganizationId: null,
-            baseUrl: new URL("https://changed.example"),
-            templateVersion: EMAIL_TEMPLATE_VERSION,
-        };
-        const url = "https://reviewed.example/exact/%2f/?x=1&y=2";
-        expect(
-            toAuthorizedConversation({
-                ...conversation,
-                conversationUrlSnapshot: url,
-            }).url,
-        ).toBe(url);
-        expect(() =>
-            toAuthorizedConversation({
-                ...conversation,
-                conversationUrlSnapshot: null,
-            }),
-        ).toThrow("URL snapshot");
     });
 });

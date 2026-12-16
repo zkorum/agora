@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import { describe, expect, it } from "vitest";
+import { buildConversationLinkUrl } from "./deliveryLinks.js";
 import {
     conversationEmailUpdateRecipientTable,
     conversationEmailUpdateTable,
@@ -7,7 +8,6 @@ import {
 } from "@/shared-backend/schema.js";
 import {
     activeOwnerAuthorizationQuery,
-    buildConversationLinkUrl,
     deliveryUpdateIsExclusiveToConversation,
     testAttemptHasNoActiveSuppressions,
     updateIsExclusiveToConversation,

@@ -379,7 +379,7 @@
       draftSave: {
         save: () => void save(),
         disabled: () => saveDisabled,
-        busy: () => busy,
+        operation: () => operation,
       },
       discard: () => {
         if (!busy) clearDraftEdits();
