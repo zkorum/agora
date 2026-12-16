@@ -458,7 +458,17 @@
     await cache.cancelQueries(filter);
     if (session.userId !== userId) return;
     if (active()) {
-      cache.setQueryData(filter.queryKey, data);
+      cache.setQueryData<OrganizationProfileEdit | null>(
+        filter.queryKey,
+        (cached) => {
+          if (!cached) return cached;
+          const baseHandle = current.base.organizationHandle;
+          return cached.organizationHandle !== baseHandle &&
+            data.organizationHandle === baseHandle
+            ? { ...data, organizationHandle: cached.organizationHandle }
+            : data;
+        },
+      );
       confirmed();
     } else {
       void cache.invalidateQueries(filter);

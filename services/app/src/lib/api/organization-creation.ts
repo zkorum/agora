@@ -8,10 +8,6 @@ import type { PostApiV1OrganizationManagementCreateData } from "./generated/type
 type OrganizationCreateBody = PostApiV1OrganizationManagementCreateData["body"];
 export type OrganizationCreationCheck =
   "idle" | "failed" | "retry" | "unavailable";
-export type OrganizationCreationForm = Omit<
-  OrganizationCreateBody,
-  "organizationSlugId"
->;
 
 export async function submitOrganizationCreation({
   client,
