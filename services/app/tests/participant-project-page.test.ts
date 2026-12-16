@@ -185,10 +185,20 @@ const test = base.extend<{ projectApi: ProjectApi }>({
               ...counters,
               participantCount: 2,
               totalParticipantCount: 2,
-              checkpointSlugId: "checkpoint",
+              checkpointSlugId: "checkpt1",
               createdAt: date,
               activatedAt: date,
-              reasons: [],
+              reasons: [
+                {
+                  reason: "first_displayable_analysis",
+                  groupCount: null,
+                  previousGroupCount: null,
+                  participantCount: null,
+                  participantMilestone: null,
+                  voteCount: null,
+                  voteMilestone: null,
+                },
+              ],
             },
           ],
           analysisView: {
@@ -1475,7 +1485,7 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
   projectApi,
 }) => {
   projectApi.conversationType = "prioritizing";
-  const checkpointSlugId = "abcdefghijklmnopqrstuv";
+  const checkpointSlugId = "aBc12_-3";
   const path = `/conversation/activity?tab=analysis&checkpoint=${checkpointSlugId}`;
   let unavailable: "current" | "checkpoint" | undefined = "current";
   await page.route(
@@ -1522,6 +1532,9 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
   await retry.press("Enter");
   const count = page.getByRole("button", { name: "Participants: 2" });
   await expect(count).toBeVisible();
+  await expect(
+    page.getByText(en.polis_controls_start, { exact: true }),
+  ).toBeVisible();
   await expect(page).toHaveURL(path);
 
   await page
@@ -1558,7 +1571,7 @@ test("Mapping Survey follows the selected checkpoint and returns to current answ
           .optional(),
       })
       .parse(route.request().postDataJSON());
-    const historical = mapping?.checkpointSlugId === "checkpoint";
+    const historical = mapping?.checkpointSlugId === "checkpt1";
     return route.fulfill({
       json: {
         kind: "report",
@@ -1586,7 +1599,7 @@ test("Mapping Survey follows the selected checkpoint and returns to current answ
       } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
     });
   });
-  await page.goto("/conversation/activity?tab=analysis&checkpoint=checkpoint");
+  await page.goto("/conversation/activity?tab=analysis&checkpoint=checkpt1");
   await page
     .getByRole("button", { name: en.polis_analysis_survey, exact: true })
     .click();
@@ -1821,7 +1834,7 @@ test("Mapping Analysis keeps a paused frame while a live reader advances", async
 for (const { selection, count } of [
   { selection: "", count: 3 },
   { selection: "&groupCount=auto", count: 3 },
-  { selection: "&checkpoint=checkpoint", count: 2 },
+  { selection: "&checkpoint=checkpt1", count: 2 },
 ]) {
   test(`Mapping refreshes only labels until revalidation for tab=analysis${selection}`, async ({
     page,
@@ -2065,6 +2078,45 @@ test("opening Analysis keeps the activity tabs in place through a slow first rep
   expect(await tabTop()).toBeCloseTo(top, 0);
 });
 
+test("desktop Analysis aligns short reports and checkpoint changes without adding Back steps", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 3;
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openInteractivePage({ page, path: "/conversation/activity" });
+  const main = page.getByRole("main");
+  const analysis = main.getByRole("link", {
+    name: en.draft_preview_analysis,
+    exact: true,
+  });
+  const distance = () =>
+    main.evaluate((pane) => {
+      const bar = pane.querySelector("[data-participant-action-bar]");
+      if (!bar) throw new Error("Missing activity tabs");
+      return Math.abs(
+        bar.getBoundingClientRect().top - pane.getBoundingClientRect().top,
+      );
+    });
+  await expect(analysis).toBeVisible();
+  expect(await distance()).toBeGreaterThan(10);
+  await analysis.click();
+  await expect.poll(distance).toBeLessThan(1);
+  await main.evaluate((pane) => {
+    pane.scrollTo({ top: 0, behavior: "instant" });
+  });
+  await main.getByRole("button", { name: en.polis_controls_previous }).click();
+  await expect(page).toHaveURL(/checkpoint=checkpt1/);
+  await expect(
+    main.getByText(en.polis_controls_start, { exact: true }),
+  ).toBeVisible();
+  await expect.poll(distance).toBeLessThan(1);
+  await page.goBack();
+  await expect(page).toHaveURL("/conversation/activity");
+  await expect(analysis).not.toHaveAttribute("aria-current", "page");
+});
+
 test("localized Analysis replaces subtabs and restores its own history entry", async ({
   page,
   projectApi,
@@ -2176,7 +2228,7 @@ test("localized Analysis replaces subtabs and restores its own history entry", a
   await page.goForward();
   await expect(page).toHaveURL(`${analysis}&view=survey`);
 
-  const deepLink = `${analysis}&view=statements&checkpoint=checkpoint`;
+  const deepLink = `${analysis}&view=statements&checkpoint=checkpt1`;
   await page.goto(`${deepLink}&from=notification`);
   await expect(
     main.getByRole("button", {

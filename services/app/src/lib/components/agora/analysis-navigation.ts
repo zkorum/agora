@@ -1,4 +1,5 @@
 import { createContext } from "svelte";
+import { prefersReducedMotion } from "svelte/motion";
 
 import { portTop, scrollPort } from "./polis-analysis/scroll-port.js";
 
@@ -6,6 +7,15 @@ export function conversationTabsTop(pane: HTMLElement) {
   const start = pane.querySelector("[data-conversation-tabs-start]");
   if (!start) return;
   return pane.scrollTop + start.getBoundingClientRect().top - portTop(pane);
+}
+
+export function revealParticipantAnalysis(pane: HTMLElement) {
+  const top = conversationTabsTop(pane);
+  if (top === undefined) return;
+  pane.scrollTo({
+    top,
+    behavior: prefersReducedMotion.current ? "instant" : "smooth",
+  });
 }
 
 export function createAnalysisNavigation(getReader: () => string | undefined) {
@@ -47,21 +57,22 @@ export function createAnalysisNavigation(getReader: () => string | undefined) {
     switchParticipantTab({
       pane,
       url,
+      alignAnalysis,
     }: {
       pane: HTMLElement;
       url: { pathname: string; searchParams: Pick<URLSearchParams, "get"> };
+      alignAnalysis: boolean;
     }) {
       checkReader();
-      const barTop = conversationTabsTop(pane);
-      if (barTop === undefined) return;
-      const saved =
-        url.searchParams.get("tab") === "analysis"
-          ? visits.get(url.pathname)?.top
-          : undefined;
-      // Only a position inside the report is specific to Analysis. Above
-      // the bar both tabs share the same header, including its scroll offset.
-      if (saved !== undefined && saved > barTop) pane.scrollTop = saved;
-      else if (pane.scrollTop > barTop) pane.scrollTop = barTop;
+      const analysis = url.searchParams.get("tab") === "analysis";
+      if (analysis && alignAnalysis) revealParticipantAnalysis(pane);
+      else {
+        const barTop = conversationTabsTop(pane);
+        if (barTop === undefined) return;
+        const saved = analysis ? visits.get(url.pathname)?.top : undefined;
+        if (saved !== undefined && saved > barTop) pane.scrollTop = saved;
+        else if (pane.scrollTop > barTop) pane.scrollTop = barTop;
+      }
       pane
         .querySelector<HTMLElement>(
           '[data-conversation-tabs] [aria-current="page"]',

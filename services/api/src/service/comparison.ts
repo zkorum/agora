@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
 import {
     comparisonAnalysisCloseTable,
@@ -70,6 +69,7 @@ import {
     type ReplicaDatabase,
 } from "@/shared-backend/db.js";
 import type { RankingPerformance } from "@/utils/rankingPerformance.js";
+import { analysisCheckpointSlugId } from "./analysisCheckpointSlugId.js";
 import { syncComparisonAnswers } from "./comparisonHistory.js";
 import {
     applyComparisonChange,
@@ -1366,24 +1366,6 @@ async function readComparisonCheckpoints({
     return checkpoints;
 }
 
-function comparisonCheckpointSlugId({
-    conversationSlugId,
-    snapshotId,
-}: {
-    conversationSlugId: string;
-    snapshotId: number;
-}) {
-    // The existing retained checkpoint anchor stays stable when its closing
-    // result changes. Resolve only against checkpoints already in this report.
-    return createHash("sha256")
-        .update(
-            `comparison-checkpoint:${conversationSlugId}:${String(snapshotId)}`,
-        )
-        .digest()
-        .subarray(0, 16)
-        .toString("base64url");
-}
-
 type ComparisonReport = z.infer<typeof Dto.comparisonReportResponse>;
 type ComparisonReportFrame = NonNullable<
     Extract<ComparisonReport, { kind: "report" }>["frame"]
@@ -1468,7 +1450,8 @@ export async function readComparisonReport({
                 conversationId: conversation.id,
             });
             const timeline = checkpoints.map((checkpoint) => ({
-                checkpointSlugId: comparisonCheckpointSlugId({
+                checkpointSlugId: analysisCheckpointSlugId({
+                    method: "comparison",
                     conversationSlugId,
                     snapshotId: checkpoint.rankingStatsSnapshotId,
                 }),

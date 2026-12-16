@@ -19043,7 +19043,7 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
                 voteCount: z.int().gte(0).lte(9007199254740991).nullable(),
                 voteMilestone: z.int().lte(9007199254740991).nullable()
             })),
-            checkpointSlugId: z.string()
+            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/)
         })),
         counters: z.object({
             opinionCount: z.int().gte(0).lte(9007199254740991),
@@ -19776,7 +19776,7 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
                 voteCount: z.int().gte(0).lte(9007199254740991).nullable(),
                 voteMilestone: z.int().lte(9007199254740991).nullable()
             })),
-            checkpointSlugId: z.string()
+            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/)
         })),
         counters: z.object({
             opinionCount: z.int().gte(0).lte(9007199254740991),
@@ -23383,7 +23383,7 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
         method: z.enum(['pairwise', 'bws']),
         isClosed: z.boolean(),
         checkpoints: z.array(z.object({
-            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
             createdAt: z.iso.datetime({ offset: true }),
             reasons: z.array(z.union([
                 z.object({
@@ -23402,7 +23402,7 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
             ]))
         })),
         frame: z.object({
-            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional(),
+            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/).optional(),
             ranking: z.array(z.union([z.object({
                     itemSlugId: z.string(),
                     avgRank: z.number().nullable(),
@@ -23520,7 +23520,7 @@ export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union
         method: z.enum(['pairwise', 'bws']),
         isClosed: z.boolean(),
         checkpoints: z.array(z.object({
-            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
             createdAt: z.iso.datetime({ offset: true }),
             reasons: z.array(z.union([
                 z.object({
@@ -23539,7 +23539,7 @@ export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union
             ]))
         })),
         frame: z.object({
-            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional(),
+            checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/).optional(),
             ranking: z.array(z.union([z.object({
                     itemSlugId: z.string(),
                     avgRank: z.number().nullable(),

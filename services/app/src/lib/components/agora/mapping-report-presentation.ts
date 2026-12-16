@@ -141,6 +141,12 @@ export function mappingCheckpointLabel(
 ) {
   if (checkpoint.reasons.some(({ reason }) => reason === "conversation_closed"))
     return m.conversation_status_closed();
+  if (
+    checkpoint.reasons.some(
+      ({ reason }) => reason === "first_displayable_analysis",
+    )
+  )
+    return m.polis_controls_start();
   const reason = checkpoint.reasons.at(0);
   if (reason?.reason === "major_participation_milestone")
     return m.comparison_checkpoint_participants({

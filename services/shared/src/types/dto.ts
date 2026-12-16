@@ -1881,13 +1881,11 @@ export class Dto {
     static mappingReportLabelsResponse = Dto.analysisFrameGroupLabels.omit({
         frameKey: true,
     });
+    private static checkpointSlugId = z.string().regex(/^[A-Za-z0-9_-]{8}$/);
     static mappingReportRequest = z.strictObject({
         conversationSlugId: zodSlugId,
         analysisView: zodAnalysisView.optional(),
-        checkpointSlugId: z
-            .string()
-            .regex(/^[A-Za-z0-9_-]{22}$/)
-            .optional(),
+        checkpointSlugId: Dto.checkpointSlugId.optional(),
     });
     static mappingReportResponse = z.discriminatedUnion("kind", [
         z.strictObject({
@@ -1900,7 +1898,7 @@ export class Dto {
             checkpoints: z.array(
                 Dto.analysisCheckpoint
                     .omit({ conversationViewSnapshotId: true })
-                    .extend({ checkpointSlugId: z.string() }),
+                    .extend({ checkpointSlugId: Dto.checkpointSlugId }),
             ),
             counters: Dto.analysisFrameCounters.optional(),
             analysisView: Dto.analysisViewState
@@ -6750,10 +6748,7 @@ export class Dto {
     );
     static comparisonReportRequest = z.strictObject({
         conversationSlugId: zodSlugId,
-        checkpointSlugId: z
-            .string()
-            .regex(/^[A-Za-z0-9_-]{22}$/)
-            .optional(),
+        checkpointSlugId: Dto.checkpointSlugId.optional(),
     });
     static comparisonReportCounts = z.strictObject({
         itemCount: z.int().nonnegative(),
@@ -6763,8 +6758,7 @@ export class Dto {
         totalParticipantCount: z.int().nonnegative(),
     });
     static comparisonReportCheckpoint = z.strictObject({
-        checkpointSlugId:
-            Dto.comparisonReportRequest.shape.checkpointSlugId.unwrap(),
+        checkpointSlugId: Dto.checkpointSlugId,
         createdAt: zodDateTimeFlexible,
         reasons: z.array(Dto.rankingStatsCheckpointReason),
     });
@@ -6780,8 +6774,7 @@ export class Dto {
             checkpoints: z.array(Dto.comparisonReportCheckpoint),
             frame: z
                 .strictObject({
-                    checkpointSlugId:
-                        Dto.comparisonReportRequest.shape.checkpointSlugId,
+                    checkpointSlugId: Dto.checkpointSlugId.optional(),
                     ranking: z.array(Dto.comparisonResultItem),
                     counts: Dto.comparisonReportCounts,
                     servedInputMode: Dto.closedAnalysisInputMode.optional(),

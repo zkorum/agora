@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount, type Snippet, tick } from "svelte";
-  import { SvelteMap, SvelteURL } from "svelte/reactivity";
+  import { flushSync, onMount, type Snippet, tick } from "svelte";
+  import { MediaQuery, SvelteMap, SvelteURL } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
@@ -20,6 +20,7 @@
     createAnalysisNavigation,
     provideAnalysisNavigation,
     revealAnalysisTabs,
+    revealParticipantAnalysis,
   } from "$components/agora/analysis-navigation.js";
   import {
     changeDisplayLocale,
@@ -59,6 +60,7 @@
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import type { ButtonNativeProps } from "$ui/shared/view-types.js";
 
@@ -138,6 +140,7 @@
   const isDialogNavigation = getDialogNavigation();
   let previewButton = $state.raw<ButtonNativeProps["ref"]>(null);
   let shareButton = $state.raw<HTMLButtonElement | null>(null);
+  const desktop = new MediaQuery(desktopMediaQueries.md);
   const previewScopeKey = $derived(
     JSON.stringify([
       signedInUserId,
@@ -208,15 +211,21 @@
     createAnalysisNavigation(() => participantOwner?.userId),
   );
   let conversationMinHeight = $state(0);
-  function reserveConversationScroll(pane: HTMLElement) {
-    // Reserve only the shared header's scroll range. A short loading or empty
-    // state must not clamp the pane back to the top during the DOM swap.
-    const top = Math.min(pane.scrollTop, conversationTabsTop(pane) ?? 0);
+  function reserveConversationScroll(alignAnalysis: boolean) {
+    const pane = contentRef;
+    if (!pane) return;
+    // Even a short desktop report needs enough range to align the activity tabs.
+    const tabsTop = conversationTabsTop(pane) ?? 0;
+    const top = alignAnalysis ? tabsTop : Math.min(pane.scrollTop, tabsTop);
     conversationMinHeight = top > 0 ? pane.clientHeight + top : 0;
   }
   function resizeConversation() {
-    if (conversationMinHeight && contentRef)
-      reserveConversationScroll(contentRef);
+    const alignAnalysis =
+      participantConversation &&
+      desktop.current &&
+      page.url.searchParams.get("tab") === "analysis";
+    if (conversationMinHeight || alignAnalysis)
+      reserveConversationScroll(alignAnalysis);
   }
   onNavigate(({ from, to }) => {
     if (
@@ -228,11 +237,20 @@
       conversationMinHeight = 0;
       return;
     }
-    if (from.url.searchParams.get("tab") === to.url.searchParams.get("tab"))
-      return;
-    reserveConversationScroll(contentRef);
+    const fromTab = from.url.searchParams.get("tab");
+    const toTab = to.url.searchParams.get("tab");
+    const alignAnalysis = desktop.current && toTab === "analysis";
+    if (fromTab !== toTab || alignAnalysis)
+      reserveConversationScroll(alignAnalysis);
   });
   function showAnalysisTabs() {
+    if (participantConversation && desktop.current && contentRef) {
+      flushSync(() => {
+        reserveConversationScroll(true);
+      });
+      revealParticipantAnalysis(contentRef);
+      return;
+    }
     const tabs = contentRef?.querySelector<HTMLElement>("[data-analysis-tabs]");
     if (tabs) revealAnalysisTabs(tabs);
   }
@@ -340,20 +358,35 @@
       if (page.shallow) return;
       pendingScroll = undefined;
       const from = navigating.from?.url;
-      if (
-        contentRef &&
-        participantConversation &&
-        from?.pathname === page.url.pathname &&
-        (from.searchParams.get("tab") === "analysis"
-          ? !page.url.search && !page.url.hash
-          : page.url.searchParams.get("tab") === "analysis" &&
-            page.state.activityAnalysisPrevious)
-      ) {
-        analysisNavigation.switchParticipantTab({
-          pane: contentRef,
-          url: page.url,
-        });
-        return;
+      if (contentRef && from?.pathname === page.url.pathname) {
+        const fromAnalysis = from.searchParams.get("tab") === "analysis";
+        const toAnalysis = page.url.searchParams.get("tab") === "analysis";
+        if (
+          navigating.type === "goto" &&
+          ((participantConversation && fromAnalysis && toAnalysis) ||
+            (isManagedConversation && page.params.section === "analysis"))
+        ) {
+          // Keep the report in place unless a control requests scrolling.
+          if (
+            participantConversation &&
+            desktop.current &&
+            from.searchParams.get("checkpoint") !==
+              page.url.searchParams.get("checkpoint")
+          )
+            revealParticipantAnalysis(contentRef);
+          return;
+        }
+        if (
+          participantConversation &&
+          (fromAnalysis ? !page.url.search && !page.url.hash : toAnalysis)
+        ) {
+          analysisNavigation.switchParticipantTab({
+            pane: contentRef,
+            url: page.url,
+            alignAnalysis: desktop.current && navigating.type !== "popstate",
+          });
+          return;
+        }
       }
       if (contentRef)
         contentRef.scrollTop =

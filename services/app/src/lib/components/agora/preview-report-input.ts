@@ -5,13 +5,13 @@ import type {
   PublishedPreviewAnalysis,
 } from "#lib/api/published-preview-analysis.js";
 import * as m from "#lib/paraglide/messages.js";
-import { formatExactAmount } from "$logic/shared/format-amount.js";
 
 import {
   activitySurveyGroups,
   activitySurveyObservations,
   overallSurveyGroup,
 } from "./activity-survey-report-presentation.js";
+import { comparisonCheckpointLabel } from "./comparison-report-presentation.js";
 import {
   mappingCheckpointLabel,
   mappingFramePresentation,
@@ -91,20 +91,6 @@ function comparisonFrame(report: Pick<ComparisonReport, "frame">) {
     }
   );
 }
-function comparisonLabel(row: ComparisonReport["checkpoints"][number]) {
-  const reason = row.reasons.at(0);
-  if (reason?.reason === "major_participation_milestone")
-    return m.comparison_checkpoint_participants({
-      count: formatExactAmount(reason.participantCount),
-    });
-  if (reason?.reason === "major_vote_milestone")
-    return m.comparison_checkpoint_comparisons({
-      count: formatExactAmount(reason.voteCount),
-    });
-  return reason?.reason === "conversation_closed"
-    ? m.conversation_status_closed()
-    : m.draft_preview_analysis();
-}
 function timeline<
   R extends { checkpointSlugId: string; createdAt: string },
   F,
@@ -170,7 +156,7 @@ export function previewVotingReportInput(
       current: comparisonFrame(analysis.current),
       checkpoints: timeline({
         rows: analysis.current.checkpoints,
-        label: comparisonLabel,
+        label: comparisonCheckpointLabel,
         frame: (id) => {
           const report = history.get(id);
           return report && comparisonFrame(report);

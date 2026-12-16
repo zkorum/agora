@@ -22,6 +22,7 @@
 
   import ActivitySurveyReport from "./activity-survey-report.svelte";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
+  import { comparisonCheckpointLabel } from "./comparison-report-presentation.js";
   import LiveRankingRow from "./live-ranking-row.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
   import ParticipantActionBar from "./participant-action-bar.svelte";
@@ -135,20 +136,8 @@
         : undefined,
   );
   const checkpoints = $derived(
-    (current?.checkpoints ?? []).map((row, index) => {
-      const reason = row.reasons.at(0);
-      const label =
-        reason?.reason === "conversation_closed"
-          ? m.conversation_status_closed()
-          : reason?.reason === "major_participation_milestone"
-            ? m.comparison_checkpoint_participants({
-                count: formatExactAmount(reason.participantCount),
-              })
-            : reason?.reason === "major_vote_milestone"
-              ? m.comparison_checkpoint_comparisons({
-                  count: formatExactAmount(reason.voteCount),
-                })
-              : formatExactAmount(index + 1);
+    (current?.checkpoints ?? []).map((row) => {
+      const label = comparisonCheckpointLabel(row);
       return {
         id: row.checkpointSlugId,
         day: new Date(row.createdAt).toISOString().slice(0, 10),

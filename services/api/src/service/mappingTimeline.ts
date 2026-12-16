@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { httpErrors } from "@fastify/sensible";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
+import { analysisCheckpointSlugId } from "./analysisCheckpointSlugId.js";
 import { fetchAnalysisCheckpointsByConversationSlugId } from "./conversationViewSnapshot.js";
 
 // Two independently admitted reads can straddle a refresh. Only join a map
@@ -42,13 +43,11 @@ export async function readMappingTimeline({
     let checkpointViewSnapshotId: number | undefined;
     const checkpoints = retained.map(
         ({ conversationViewSnapshotId, ...checkpoint }) => {
-            const slug = createHash("sha256")
-                .update(
-                    `mapping-checkpoint:${conversationSlugId}:${String(conversationViewSnapshotId)}`,
-                )
-                .digest()
-                .subarray(0, 16)
-                .toString("base64url");
+            const slug = analysisCheckpointSlugId({
+                method: "mapping",
+                conversationSlugId,
+                snapshotId: conversationViewSnapshotId,
+            });
             if (slug === checkpointSlugId)
                 checkpointViewSnapshotId = conversationViewSnapshotId;
             return { ...checkpoint, checkpointSlugId: slug };

@@ -46764,7 +46764,7 @@
                                     },
                                     "checkpointSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{8}$"
                                     }
                                 },
                                 "required": [
@@ -46939,7 +46939,8 @@
                                                                 }
                                                             },
                                                             "checkpointSlugId": {
-                                                                "type": "string"
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{8}$"
                                                             }
                                                         },
                                                         "required": [
@@ -49472,7 +49473,7 @@
                                     },
                                     "checkpointSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{8}$"
                                     }
                                 },
                                 "required": [
@@ -49647,7 +49648,8 @@
                                                                 }
                                                             },
                                                             "checkpointSlugId": {
-                                                                "type": "string"
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{8}$"
                                                             }
                                                         },
                                                         "required": [
@@ -65879,7 +65881,7 @@
                                     },
                                     "checkpointSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{8}$"
                                     }
                                 },
                                 "required": [
@@ -65946,7 +65948,7 @@
                                                         "properties": {
                                                             "checkpointSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{8}$"
                                                             },
                                                             "createdAt": {
                                                                 "type": "string",
@@ -66042,7 +66044,7 @@
                                                     "properties": {
                                                         "checkpointSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{8}$"
                                                         },
                                                         "ranking": {
                                                             "type": "array",
@@ -66467,7 +66469,7 @@
                                     },
                                     "checkpointSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{8}$"
                                     }
                                 },
                                 "required": [
@@ -66534,7 +66536,7 @@
                                                         "properties": {
                                                             "checkpointSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{8}$"
                                                             },
                                                             "createdAt": {
                                                                 "type": "string",
@@ -66630,7 +66632,7 @@
                                                     "properties": {
                                                         "checkpointSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{8}$"
                                                         },
                                                         "ranking": {
                                                             "type": "array",
@@ -82243,7 +82245,7 @@
                                             },
                                             "checkpointSlugId": {
                                                 "type": "string",
-                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                "pattern": "^[A-Za-z0-9_-]{8}$"
                                             }
                                         },
                                         "additionalProperties": false
@@ -82493,7 +82495,7 @@
                                             },
                                             "checkpointSlugId": {
                                                 "type": "string",
-                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                "pattern": "^[A-Za-z0-9_-]{8}$"
                                             }
                                         },
                                         "additionalProperties": false
