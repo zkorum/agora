@@ -556,8 +556,8 @@
           {linkSettings}
         >
           {#snippet actions()}
-            <EmailUpdateLink {projectSlugId} view="new" shortcut />
             {@render settingsTrigger()}
+            <EmailUpdateLink {projectSlugId} view="new" shortcut />
             {@render share()}
           {/snippet}
         </LiveProjectSettings>

@@ -28,7 +28,8 @@ export interface ConversationMethodPanelProps<Value extends string> {
     disabled?: boolean;
   }[];
   selected: NoInfer<Value> | undefined;
-  onselect: (value: NoInfer<Value>) => void;
+  /** Omit to show a locked method with all choices disabled. */
+  onselect?: (value: NoInfer<Value>) => void;
 }
 
 export type ConversationViewKind = "gathering" | "polis" | "prioritizing";

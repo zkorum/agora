@@ -1,11 +1,13 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { gatheringAnswerLimits } from "$logic/agora/gathering-format.js";
+  import ConversationMethodPanel from "$ui/agora/conversation-method-panel.svelte";
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
+  import type { ConversationMethodPanelProps } from "$ui/agora/view-types.js";
   import Field from "$ui/shared/field.svelte";
   import HelpComparisonCard from "$ui/shared/help-comparison-card.svelte";
   import HelpDialog from "$ui/shared/help-dialog.svelte";
-  import Panel from "$ui/shared/panel.svelte";
+  import Icon from "$ui/shared/icon.svelte";
 
   import type { ParticipationSettings } from "./conversation-settings.js";
   import ParticipantMappingOpinions from "./participant-mapping-opinions.svelte";
@@ -18,12 +20,6 @@
     ParticipationSettings,
     { kind: "polis" }
   >["votingPresentation"];
-  interface Method {
-    value: GatheringMode | VotingPresentation;
-    label: string;
-    description: string;
-    icon: string;
-  }
   let {
     kind,
     selected,
@@ -38,20 +34,22 @@
       ? m.project_workspace_activity_type()
       : m.published_mapping_presentation(),
   );
-  const methods = $derived<readonly Method[]>(
+  const methods = $derived<
+    ConversationMethodPanelProps<GatheringMode | VotingPresentation>["items"]
+  >(
     kind === "gathering"
       ? [
           {
             value: "new",
             label: m.project_detail_gathering(),
             description: m.project_detail_gathering_description(),
-            icon: "icon-[lucide--file-input]",
+            icon: "message",
           },
           {
             value: "amend",
             label: m.gather_amend(),
             description: m.gather_amend_help(),
-            icon: "icon-[lucide--square-pen]",
+            icon: "gathering",
           },
         ]
       : [
@@ -59,13 +57,13 @@
             value: "list",
             label: m.published_mapping_list(),
             description: m.published_mapping_list_help(),
-            icon: "icon-[lucide--rows-3]",
+            icon: "list",
           },
           {
             value: "one_at_a_time",
             label: m.published_mapping_one_at_a_time(),
             description: m.published_mapping_one_at_a_time_help(),
-            icon: "icon-[lucide--rows-2]",
+            icon: "panel",
           },
         ],
   );
@@ -82,7 +80,8 @@
   let exampleTitle = $derived(open ? m.demo_trees() : "");
 </script>
 
-<Panel appearance="activity" {title}>
+<!-- Draft saves cannot change these modes, and published Gathering is fixed. -->
+<ConversationMethodPanel {title} items={methods} {selected}>
   {#snippet actions()}
     <HelpDialog {dir} {title} bind:open description={m.authoring_demo_help()}>
       <div
@@ -96,8 +95,7 @@
             title={method.label}
             description={method.description}
           >
-            {#snippet icon()}<span class={[method.icon, "size-5"]}
-              ></span>{/snippet}
+            {#snippet icon()}<Icon name={method.icon} size={20} />{/snippet}
             {#if method.value === "new"}
               <div class="grid gap-4">
                 <Field
@@ -155,42 +153,4 @@
       </div>
     </HelpDialog>
   {/snippet}
-
-  <!-- Neither mode can be changed by a draft save. Compare the formats
-       without presenting controls that would silently lose a selection. -->
-  <ul
-    class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3"
-  >
-    {#each methods as method (method.value)}
-      <li
-        class={[
-          `
-            grid min-w-0 content-start gap-2 rounded-xl border bg-sky-white
-            p-3.5 wrap-anywhere shadow-sm
-            md:gap-4 md:p-6
-          `,
-          selected === method.value
-            ? "border-ink-light ring-1 ring-ink-light"
-            : "border-sky-lighter",
-        ]}
-      >
-        <h3 class="flex items-center gap-2 font-medium text-ink-dark">
-          <span
-            class={[method.icon, "size-5 shrink-0 text-ink-light"]}
-            aria-hidden="true"
-          ></span>
-          {method.label}
-          {#if selected === method.value}
-            <span class="sr-only">{m.authoring_selected_in_setup()}</span>
-          {/if}
-        </h3>
-        <p
-          class="
-            text-sm text-ink-light
-            md:text-base/6
-          ">{method.description}</p
-        >
-      </li>
-    {/each}
-  </ul>
-</Panel>
+</ConversationMethodPanel>

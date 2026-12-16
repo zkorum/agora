@@ -585,25 +585,28 @@ test("published QV reviews Settings together and confirms a lost save only by re
     if (path === "/moderation") {
       const viewport = page.viewportSize();
       await page.setViewportSize({ width: 320, height: 568 });
-      const overflow = page
-        .getByRole("banner")
-        .getByRole("button", { name: /^Actions for / });
-      await overflow.click();
       await openSettings.click();
       await expect(discovery).not.toBeChecked();
       await done.click();
       await expect(page).toHaveURL(`${setupPath}/moderation`);
-      await expect(overflow).toBeFocused();
+      await expect(openSettings).toBeFocused();
       if (viewport) await page.setViewportSize(viewport);
     }
   }
-  await page
-    .getByRole("banner")
-    .getByRole("link", { name: "Town planning", exact: true })
-    .click();
-  await discard
-    .getByRole("button", { name: messages.editor_keep_editing })
-    .click();
+  const backToProject = page.getByRole("banner").getByRole("link", {
+    name: messages.participant_activity_back,
+    exact: true,
+  });
+  await expect(backToProject).toHaveAttribute(
+    "href",
+    `/manage/project/${projectSlugId}`,
+  );
+  await backToProject.click();
+  const keepEditing = discard.getByRole("button", {
+    name: messages.editor_keep_editing,
+  });
+  await expect(keepEditing).toBeFocused();
+  await keepEditing.click();
   await expect(page).toHaveURL(setupPath);
   await openSettings.click();
   await expect(discovery).not.toBeChecked();

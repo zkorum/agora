@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet, tick } from "svelte";
-  import { MediaQuery, SvelteMap, SvelteURL } from "svelte/reactivity";
+  import { SvelteMap, SvelteURL } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
@@ -49,11 +49,9 @@
     provideParticipantState,
   } from "$state/agora/workspace-projects.svelte.js";
   import AppShell from "$ui/agora/app-shell.svelte";
-  import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
   import NavigationIcon from "$ui/agora/navigation-icon.svelte";
   import type {
     AppShellProps,
-    CloseActionMenu,
     WorkspaceNavigationItem,
   } from "$ui/agora/view-types.js";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
@@ -61,7 +59,6 @@
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
-  import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import type { ButtonNativeProps } from "$ui/shared/view-types.js";
 
@@ -141,8 +138,6 @@
   const isDialogNavigation = getDialogNavigation();
   let previewButton = $state.raw<ButtonNativeProps["ref"]>(null);
   let shareButton = $state.raw<HTMLButtonElement | null>(null);
-  let overflowButton = $state.raw<HTMLButtonElement | null>(null);
-  const desktop = new MediaQuery(desktopMediaQueries.md);
   const previewScopeKey = $derived(
     JSON.stringify([
       signedInUserId,
@@ -460,16 +455,6 @@
       options: { reset: false, state: previousScreenState(page.route.id) },
     });
   }
-  function activitySettingsClick(close: CloseActionMenu) {
-    return (event: MouseEvent) => {
-      const href = activitySettings;
-      if (!href || !isSameTabClick(event)) return;
-      event.preventDefault();
-      close(() => {
-        openActivitySettings({ href });
-      });
-    };
-  }
   const publishedSave = $derived(
     isManagedConversation &&
       !!signedInUserId &&
@@ -485,7 +470,6 @@
         (showSave || (!activityDirty && !!preview.publicationOpener))),
   );
   const editorBusy = $derived(preview.draftBusy || preview.publishedBusy);
-  const compactActions = $derived(showSave && !desktop.current);
   const saveDisabled = $derived(
     editorBusy ||
       (publishedSave
@@ -519,12 +503,9 @@
       // when Keep returns from the settings route and remounts this control.
       const frame = requestAnimationFrame(() => {
         if (preview.focusTarget !== target || !control.isConnected) return;
-        const opener = compactActions
-          ? overflowButton
-          : target === "share" && shareButton
-            ? shareButton
-            : control;
-        opener?.focus({ preventScroll: true });
+        const opener =
+          target === "share" && shareButton ? shareButton : control;
+        opener.focus({ preventScroll: true });
         if (document.activeElement === opener) preview.finishFocus();
       });
       return () => {
@@ -1301,136 +1282,48 @@
   </div>
 {/snippet}
 
-{#snippet previewAction()}
-  <Button
-    {@attach restoreEye}
-    variant="neutral"
-    size="icon"
-    bind:ref={previewButton}
-    aria-haspopup="dialog"
-    aria-label={m.activity_preview_title()}
-    title={m.activity_preview_title()}
-    disabled={!preview.available || editorBusy}
-    onclick={() => {
-      preview.show();
-    }}><Icon name="eye" /></Button
-  >
-  <Button
-    {@attach restoreSettings}
-    href={activitySettings}
-    size="icon"
-    variant="neutral"
-    aria-haspopup="dialog"
-    aria-label={m.conversation_settings_title()}
-    title={m.conversation_settings_title()}
-    disabled={editorBusy || preview.source?.settingsDisabled?.()}
-    ><span class="icon-[lucide--sliders-horizontal] size-5" aria-hidden="true"
-    ></span></Button
-  >
-{/snippet}
-
 {#snippet activityToolbar()}
   {@const conversationSlugId = page.params.conversationSlugId}
   {#if activitySettings}
-    {#if conversationSlugId && projectSlugId && !showSave}
-      <div
-        class="
-          hidden
-          md:contents
-        "
-      >
-        <EmailUpdateLink
-          {projectSlugId}
-          {conversationSlugId}
-          view="new"
-          shortcut
-        />
-      </div>
-    {/if}
-    <div
-      class={showSave
-        ? `
-          hidden
-          md:contents
-        `
-        : "contents"}
+    <Button
+      {@attach restoreEye}
+      variant="neutral"
+      size="icon"
+      bind:ref={previewButton}
+      aria-haspopup="dialog"
+      aria-label={m.activity_preview_title()}
+      title={m.activity_preview_title()}
+      disabled={!preview.available || editorBusy}
+      onclick={() => {
+        preview.show();
+      }}><Icon name="eye" /></Button
     >
-      {@render previewAction()}
-    </div>
+    <Button
+      {@attach restoreSettings}
+      href={activitySettings}
+      size="icon"
+      variant="neutral"
+      aria-haspopup="dialog"
+      aria-label={m.conversation_settings_title()}
+      title={m.conversation_settings_title()}
+      disabled={editorBusy || preview.source?.settingsDisabled?.()}
+      ><span class="icon-[lucide--sliders-horizontal] size-5" aria-hidden="true"
+      ></span></Button
+    >
+    {#if conversationSlugId && projectSlugId && !showSave}
+      <EmailUpdateLink
+        {projectSlugId}
+        {conversationSlugId}
+        view="new"
+        shortcut
+      />
+    {/if}
     {#if conversationSlugId && toolbar.activityShare?.conversationSlugId === conversationSlugId && !showSave}
       <ActivitySharePopover
         activity={toolbar.activityShare}
         settingsHref={activitySettings}
         bind:triggerRef={shareButton}
       />
-    {/if}
-    {#if showSave || (conversationSlugId && projectSlugId)}
-      <div
-        class="
-          flex
-          md:hidden
-        "
-      >
-        <ConversationActionMenu
-          bind:triggerRef={overflowButton}
-          label={m.project_conversation_actions_title({
-            title:
-              compactPage?.title ??
-              currentProjectLink?.label ??
-              m.draft_preview_setup(),
-          })}
-        >
-          {#snippet trigger()}<span class="grid size-9 place-items-center"
-              ><Icon name="more" /></span
-            >{/snippet}
-          {#snippet children(_: boolean, close: CloseActionMenu)}
-            {#if showSave}
-              <Button
-                variant="quiet"
-                class="w-full justify-start"
-                disabled={!preview.available || editorBusy}
-                onclick={() => {
-                  close(() => {
-                    preview.show();
-                  });
-                }}
-              >
-                <Icon name="eye" />{m.activity_preview_title()}
-              </Button>
-              <Button
-                variant="quiet"
-                class="w-full justify-start"
-                href={activitySettings}
-                disabled={editorBusy || preview.source?.settingsDisabled?.()}
-                onclick={activitySettingsClick(close)}
-              >
-                <span
-                  class="icon-[lucide--sliders-horizontal] size-5"
-                  aria-hidden="true"
-                ></span>{m.conversation_settings_title()}
-              </Button>
-            {/if}
-            {#if conversationSlugId && projectSlugId}
-              <Button
-                variant="quiet"
-                class="w-full justify-start"
-                href={emailUpdateHref({
-                  projectSlugId,
-                  conversationSlugId,
-                  suggested: true,
-                  view: "new",
-                })}
-                onclick={() => {
-                  close();
-                }}
-              >
-                <span class="icon-[lucide--mail] size-5" aria-hidden="true"
-                ></span>{m.email_update_create()}
-              </Button>
-            {/if}
-          {/snippet}
-        </ConversationActionMenu>
-      </div>
     {/if}
   {/if}
   {#if showActivityActions}
@@ -1563,7 +1456,7 @@
               if (!next) preview.close();
             }
           }
-          opener={compactActions ? overflowButton : (previewButton ?? null)}
+          opener={previewButton ?? null}
           getInput={() => preview.source?.getInput()}
           preparation={preview.open
             ? preview.source?.getPreparation?.()

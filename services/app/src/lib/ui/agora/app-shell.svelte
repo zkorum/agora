@@ -312,8 +312,8 @@
           headerStart &&
             header &&
             `
+              @max-[27em]/workspace-header:grid-cols-[minmax(7rem,1fr)_minmax(0,auto)]
               @max-[24em]/workspace-header:has-data-workspace-switcher-retry:stack-workspace-header
-              @max-[23em]/workspace-header:grid-cols-[minmax(7rem,1fr)_minmax(0,auto)]
               @max-[23em]/workspace-header:gap-x-1
               @max-[20em]/workspace-header:stack-workspace-header
             `,
@@ -457,9 +457,9 @@
                 xl:flex xl:min-w-0 xl:items-center xl:justify-end xl:gap-2
               `
               : `
-                max-xl:col-start-2 max-xl:row-start-1 max-xl:justify-self-end
-                xl:@container/workspace-actions xl:min-w-0
-                xl:justify-self-stretch
+                min-w-0
+                max-xl:col-start-2 max-xl:row-start-1
+                xl:@container/workspace-actions
               `}
           >
             <div
@@ -484,7 +484,7 @@
               "ms-auto flex items-center gap-2",
               hasWorkspaceStart &&
                 `
-                  shrink-0
+                  min-w-0 shrink-0
                   max-md:gap-1
                 `,
               !participant && "max-md:col-start-2 max-md:justify-end",

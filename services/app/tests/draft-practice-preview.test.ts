@@ -963,7 +963,12 @@ test("Prioritizing switches only on Save and recovers a lost reply on the same d
   await quadratic.check();
   await page.setViewportSize({ width: 320, height: 568 });
   const banner = page.getByRole("banner");
-  const overflow = banner.getByRole("button", { name: /^Actions for / });
+  const settings = banner.getByRole("link", {
+    name: messages.conversation_settings_title,
+  });
+  const openPreview = banner.getByRole("button", {
+    name: messages.activity_preview_title,
+  });
   await expect(
     banner.getByRole("button", { name: messages.editor_discard_changes }),
   ).toBeInViewport();
@@ -972,26 +977,20 @@ test("Prioritizing switches only on Save and recovers a lost reply on the same d
       name: messages.participant_statement_draft_save,
     }),
   ).toBeInViewport();
-  await overflow.click();
-  await page
-    .getByRole("link", { name: messages.conversation_settings_title })
-    .click();
+  await settings.click();
   await page
     .getByRole("dialog", { name: messages.conversation_settings_title })
     .getByRole("button", { name: messages.authoring_done, exact: true })
     .click();
-  await expect(overflow).toBeFocused();
+  await expect(settings).toBeFocused();
   await expect(quadratic).toBeChecked();
-  await overflow.click();
-  await page
-    .getByRole("button", { name: messages.activity_preview_title })
-    .click();
+  await openPreview.click();
   const preview = page.getByRole("dialog", {
     name: messages.activity_preview_title,
   });
   await expect(preview).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(overflow).toBeFocused();
+  await expect(openPreview).toBeFocused();
   const save = banner.getByRole("button", {
     name: messages.participant_statement_draft_save,
     exact: true,

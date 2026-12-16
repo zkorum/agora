@@ -29,8 +29,8 @@
         {name}
         value={item.value}
         checked={selected === item.value}
-        {onselect}
-        disabled={item.disabled}
+        onselect={(value: Value) => onselect?.(value)}
+        disabled={!onselect || item.disabled}
       >
         {#snippet heading()}<span
             class="flex items-center gap-2 font-medium text-ink-dark"

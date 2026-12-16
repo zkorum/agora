@@ -37,8 +37,9 @@
 </script>
 
 {#snippet body(control?: Snippet)}
-  <span class="flex flex-wrap items-center gap-2"
-    ><span id={headingId}>{@render props.heading()}</span
+  <span class="flex items-center gap-2"
+    ><span class="min-w-0 wrap-anywhere" id={headingId}
+      >{@render props.heading()}</span
     >{#if props.mode === "action" && props.loading}<Spinner
       />{/if}{@render control?.()}</span
   >
@@ -47,7 +48,7 @@
 {/snippet}
 {#if props.mode === "radio"}
   {#snippet radio()}<input
-      class="ms-auto size-4.5 flex-none cursor-pointer accent-primary-base"
+      class="ms-auto size-4.5 flex-none cursor-[inherit] accent-primary-base"
       type="radio"
       {id}
       name={props.name}

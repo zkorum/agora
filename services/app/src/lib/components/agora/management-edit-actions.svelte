@@ -50,6 +50,7 @@
   class="
     min-w-0
     max-md:max-w-[29vw] max-md:px-2
+    @max-[22em]/workspace-header:px-1 @max-[22em]/workspace-header:text-xs
     @max-[27rem]/workspace-actions:px-2
   "
   aria-label={m.editor_discard_changes()}
@@ -67,6 +68,8 @@
   class="
     min-w-0
     max-md:max-w-[25vw] max-md:px-2
+    @max-[22em]/workspace-header:min-w-10 @max-[22em]/workspace-header:px-1
+    @max-[22em]/workspace-header:text-xs
     @max-[27rem]/workspace-actions:px-2
   "
   aria-label={saveLabel}

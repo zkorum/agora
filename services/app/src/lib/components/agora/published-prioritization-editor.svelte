@@ -182,12 +182,8 @@
   <ConversationMethodPanel
     title={m.draft_preview_method()}
     description={m.project_detail_prioritization_description()}
-    items={prioritizationMethodChoices().map((item) => ({
-      ...item,
-      disabled: true,
-    }))}
+    items={prioritizationMethodChoices()}
     selected={selectedMethod}
-    onselect={() => undefined}
   >
     {#snippet actions()}
       <PrioritizationMethodGuide {selectedMethod} dir={getTextDirection()} />
