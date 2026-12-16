@@ -106,6 +106,8 @@
 </SettingsDangerZone>
 
 <Dialog
+  internal
+  reopen={openDeletion}
   bind:open={
     () => open,
     (next) => {
@@ -193,7 +195,7 @@
         />
       {:else}
         <Button variant="neutral" size="control" disabled={busy} onclick={close}
-          >{m.workspace_dialog_close()}</Button
+          >{m.project_create_cancel()}</Button
         >
         {#if step.kind !== "reviewing"}
           <Button variant="solid" size="control" onclick={review}

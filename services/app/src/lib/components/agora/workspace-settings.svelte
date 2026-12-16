@@ -511,6 +511,13 @@
                 onback={onbackToAccount}
               />{/key}
             {#if !activeAction}
+              <Button
+                variant="neutral"
+                class="min-h-11 self-start"
+                onclick={() => {
+                  account.sessionActions.logout("current");
+                }}>{m.app_account_logout()}</Button
+              >
               {#key account.userId}<MyAbuseReports
                   userId={account.userId}
                   client={account.settingsClient}
@@ -528,8 +535,13 @@
             {@render sectionHeading(m.settings_ai_usage())}
             {#key account.userId}<AiUsage {account} />{/key}
           </section>
-        {:else if !mobileIndex && section === "delete" && deletion?.kind === "guest"}
-          <section id={formId} class={panelClass}>
+        {:else if section === "delete" && deletion?.kind === "guest"}
+          <!-- Keep the danger zone mounted so Forward can reopen the deletion review. -->
+          <section
+            id={formId}
+            hidden={mobileIndex}
+            class={mobileIndex ? "hidden" : panelClass}
+          >
             {@render dangerZone()}
           </section>
         {:else if !mobileIndex}
