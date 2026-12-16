@@ -110,7 +110,7 @@ export async function createQvDraft({
   refreshDraftOverview({
     cache,
     userId,
-    projectManagementSlugId: body.projectManagementSlugId,
+    projectSlugId: body.projectSlugId,
   });
 }
 
@@ -119,10 +119,10 @@ export async function saveQvDraft({
   body,
   cache,
   getUserId,
-  projectManagementSlugId,
+  projectSlugId,
 }: DraftWrite & {
   body: PostApiV1ConversationDraftQvSaveData["body"];
-  projectManagementSlugId: string;
+  projectSlugId: string;
 }) {
   const userId = getUserId();
   if (!userId) throw new SessionChangedError();
@@ -134,7 +134,7 @@ export async function saveQvDraft({
   if (userId !== getUserId()) throw new SessionChangedError();
   if (
     data.draftSlugId !== body.draftSlugId ||
-    data.projectManagementSlugId !== projectManagementSlugId ||
+    data.projectSlugId !== projectSlugId ||
     data.revision !== body.expectedRevision + 1
   )
     throw new ApiRequestError({ kind: "invalid-response" });

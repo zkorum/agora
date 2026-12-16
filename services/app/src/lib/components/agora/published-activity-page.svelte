@@ -1,18 +1,17 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
+  import { untrack } from "svelte";
 
   import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
-  import * as m from "#lib/paraglide/messages.js";
   import { page } from "$app/state";
-  import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import ManagedComparisonModeration from "./managed-comparison-moderation.svelte";
   import ManagedGatheringResponses from "./managed-gathering-responses.svelte";
   import ManagedMappingModeration from "./managed-mapping-moderation.svelte";
   import type { ManagementConversationSection } from "./management-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import PublishedActivityReadState from "./published-activity-read-state.svelte";
   import PublishedComparisonSetup from "./published-comparison-setup.svelte";
   import PublishedGatheringSetup from "./published-gathering-setup.svelte";
   import PublishedMappingSetup from "./published-mapping-setup.svelte";
@@ -23,12 +22,15 @@
   import { hasSurveyQuestionBookmark } from "./ranking-source-navigation.js";
 
   let {
-    conversationSlugId,
+    conversationSlugId: routeConversationSlugId,
     section,
   }: {
     conversationSlugId: string;
     section: ManagementConversationSection | undefined;
   } = $props();
+  // The route keys this instance by user and activity. SvelteKit can clear the
+  // route params before teardown on Back, but section changes stay reactive.
+  const conversationSlugId = untrack(() => routeConversationSlugId);
   const session = getProjectManagementSession();
   providePublishedPreviewSettings();
   const settingsOpen = $derived(
@@ -74,17 +76,11 @@
     userId={session.userId}
   />
 {/if}
-{#if query.isError}
-  <p role="status">{m.project_create_workspace_error()}</p>
-  <Button
-    variant="neutral"
-    loading={query.isFetching}
-    onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-  >
-{/if}
-{#if method === "unavailable"}
-  <p role="status">{m.participant_conversation_not_found()}</p>
-{:else if method === "gathering"}
+<PublishedActivityReadState
+  {query}
+  available={method && method !== "unavailable"}
+/>
+{#if method === "gathering"}
   {#if analysisActive || section === "moderation"}
     <ManagedGatheringResponses
       {conversationSlugId}
@@ -116,6 +112,4 @@
   {/if}
 {:else if method === "qv"}
   <PublishedQvSetup {conversationSlugId} {analysisActive} {settingsOpen} />
-{:else if query.isPending}
-  <Skeleton class="mx-auto h-24 w-full max-w-3xl rounded-xl" />
 {/if}

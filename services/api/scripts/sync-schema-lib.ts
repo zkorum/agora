@@ -328,6 +328,8 @@ function formatMappedColumnArg({
 
 const randomSlugIdSqlDefault =
     "rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=')";
+const randomShortSlugIdSqlDefault =
+    "rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')";
 
 export function generateSqlAlchemyModels({
     tables,
@@ -366,7 +368,7 @@ export function generateSqlAlchemyModels({
             if (pyType === "datetime") needsDatetime = true;
             if (pyType.includes("uuid_pkg")) needsUuid = true;
             if (pyType === "Any") needsAny = true;
-            if (col.defaultValue === randomSlugIdSqlDefault)
+            if (col.defaultValue === randomSlugIdSqlDefault || col.defaultValue === randomShortSlugIdSqlDefault)
                 needsTokenUrlSafe = true;
             if (
                 col.hasDefault &&
@@ -470,6 +472,8 @@ export function generateSqlAlchemyModels({
                     mcArgs.push(`server_default=text("${col.defaultValue}")`);
                 } else if (/^-?\d+$/.test(col.defaultValue)) {
                     mcArgs.push(`server_default="${col.defaultValue}"`);
+                } else if (col.defaultValue === randomShortSlugIdSqlDefault) {
+                    mcArgs.push("default=lambda: token_urlsafe(5)");
                 } else if (col.defaultValue === randomSlugIdSqlDefault) {
                     // Like UUIDs, generate the same URL-safe format for ORM
                     // inserts into SQLite fixtures, where this SQL is unavailable.

@@ -34,10 +34,10 @@
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     view,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     view: string | undefined;
   } = $props();
   const session = getProjectManagementSession();
@@ -46,7 +46,7 @@
   const cache = useQueryClient();
   const bookmark = $derived(
     liveEmailUpdateBookmark({
-      projectManagementSlugId,
+      projectSlugId,
       searchParams: page.url.searchParams,
       view: composing ? "new" : undefined,
     }),
@@ -54,7 +54,7 @@
   const query = createQuery(() =>
     projectEmailWorkspaceOptions({
       session,
-      scope: bookmark?.scope ?? { projectManagementSlugId },
+      scope: bookmark?.scope ?? { projectSlugId },
       locale: getDisplayLocale(),
       enabled: bookmark !== undefined,
       suggestedConversationSlugId: bookmark?.suggestedConversationSlugId,
@@ -78,7 +78,7 @@
       : undefined,
   );
   const scope = $derived<ProjectEmailUpdateScope>(
-    bookmark?.scope ?? { projectManagementSlugId },
+    bookmark?.scope ?? { projectSlugId },
   );
   const fixedConversation = $derived(
     workspace?.conversations.find(
@@ -124,14 +124,14 @@
             : m.project_create_not_found(),
     });
     const confirmedProject = projectList.projects?.some(
-      (project) => project.projectManagementSlugId === projectManagementSlugId,
+      (project) => project.projectSlugId === projectSlugId,
     );
     const fallback =
       reason === "update_not_found"
         ? sentHref
         : reason === "conversation_not_found" ||
             (reason === "invalid_scope" && confirmedProject)
-          ? managementProjectSlugHref(projectManagementSlugId)
+          ? managementProjectSlugHref(projectSlugId)
           : manageHref();
     if (reason !== "invalid_scope" && session.userId) {
       clearUnavailableEmailUpdates({
@@ -139,7 +139,7 @@
         userId: session.userId,
         recheckActive: false,
         unavailable: (project, conversation, operation) =>
-          project === projectManagementSlugId &&
+          project === projectSlugId &&
           (reason !== "update_not_found" || operation !== "workspace") &&
           (reason === "context_not_found" ||
             conversation === scope.conversationSlugId),

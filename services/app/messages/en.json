@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "Page not found",
+  "error_page_not_found_description": "Check the link or ask the person who shared it for a new one.",
+  "project_load_error": "Couldn’t load the project.",
+  "error_page_load": "We couldn’t open this page",
+  "error_page_load_description": "Check your connection or try again in a few minutes.",
   "embed_open": "Open in Agora",
   "embed_unavailable": "Participation is unavailable here.",
   "embed_activity": "Embed activity",

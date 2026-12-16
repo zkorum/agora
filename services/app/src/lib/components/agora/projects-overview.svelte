@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
 
   import {
     ApiRequestError,
@@ -30,6 +30,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
+  import { navigating } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
   import ProjectCollection from "$ui/agora/project-collection.svelte";
@@ -38,8 +39,8 @@
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
@@ -55,6 +56,8 @@
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   const projectManagement = getProjectManagementList();
+  // Remember how this visit began after SvelteKit clears navigating.from.
+  const clientNavigation = untrack(() => !!navigating.from);
   const session = getProjectManagementSession();
   const queryClient = useQueryClient();
   const creationVisit = $derived.by(() => {
@@ -238,7 +241,7 @@
     pending: PendingProjectCreation;
   }) {
     if (!isActive(visit)) return;
-    const href = managementProjectSlugHref(pending.projectManagementSlugId);
+    const href = managementProjectSlugHref(pending.projectSlugId);
     visit.state.createOpen = false;
     await tick();
     if (!isActive(visit)) return;
@@ -266,7 +269,7 @@
           client,
           getUserId: () => (isActive(visit) ? visit.userId : undefined),
           onSessionError: session.reportSessionError,
-          projectManagementSlugId: pending.projectManagementSlugId,
+          projectSlugId: pending.projectSlugId,
           locale: getLocale(),
         }),
         staleTime: 0,
@@ -332,14 +335,14 @@
           visit.state.pending
         )
           return { success: false, reason: "check" };
-        const projectManagementSlugId = generateRandomSlugId(16);
-        const pending = { projectManagementSlugId };
+        const projectSlugId = generateRandomSlugId();
+        const pending = { projectSlugId };
         storePendingProjectCreation({ userId, pending });
         try {
           if (
             await submitProjectCreation({
               client,
-              projectManagementSlugId,
+              projectSlugId,
               form,
             })
           )
@@ -427,7 +430,7 @@
         (text) => text.toLocaleLowerCase(getLocale()),
       ),
       project: {
-        id: project.projectManagementSlugId,
+        id: project.projectSlugId,
         title: project.title,
         description: project.description ?? "",
         directoryVisibility: project.directoryVisibility,
@@ -435,7 +438,7 @@
         coverImageSrc: project.coverImageUrl,
         conversationCount: project.conversationCount,
       } satisfies ProjectView,
-      href: managementProjectSlugHref(project.projectManagementSlugId),
+      href: managementProjectSlugHref(project.projectSlugId),
     })),
   );
   const filteredProjects = $derived(
@@ -450,18 +453,12 @@
   );
 </script>
 
-{#snippet projectCardsSkeleton(status: string)}
-  <p class="sr-only" role="status">{status}</p>
-  <div
-    class="
-      mt-7 grid grid-cols-2 gap-6
-      max-md:grid-cols-1
-    "
-    aria-hidden="true"
-  >
-    {#each [1, 2] as placeholder (placeholder)}
-      <Skeleton class="min-h-(--project-card-min-height) rounded-xl" />
-    {/each}
+{#snippet loading()}
+  <div class="flex min-h-100 flex-1 items-center justify-center">
+    <LoadingStatus
+      label={m.project_create_loading()}
+      delayMs={clientNavigation || projectManagement.rechecking ? 200 : 0}
+    />
   </div>
 {/snippet}
 
@@ -515,7 +512,7 @@
       {@render projectManagement.sessionRecovery()}
     </div>
   {:else if session.identityStatus === "checking"}
-    {@render projectCardsSkeleton(m.auth_session_checking())}
+    {@render loading()}
   {:else if session.identityStatus === "unavailable"}
     <p class="mt-6" role="status">{m.auth_session_error()}</p>
   {:else if !accountFilters}
@@ -562,7 +559,7 @@
         {/if}
       </div>
     {/if}
-    {#if projectManagement.failed}
+    {#if projectManagement.showRetry}
       <div class="mt-6 flex flex-wrap items-center gap-3">
         <p role="status">{m.project_create_workspace_error()}</p>
         <Button
@@ -573,8 +570,8 @@
       </div>
     {/if}
     {#if !projectManagement.projects}
-      {#if !projectManagement.failed}
-        {@render projectCardsSkeleton(m.project_create_loading())}
+      {#if !projectManagement.showRetry}
+        {@render loading()}
       {/if}
     {:else if projectRows.length > 0}
       <div
@@ -634,7 +631,7 @@
               translation={row.translation}
               subject={{
                 kind: "managed_project",
-                projectManagementSlugId: row.project.id,
+                projectSlugId: row.project.id,
               }}
               locale={getDisplayLocale()}
               readScope={JSON.stringify(["managed-list", session.userId])}

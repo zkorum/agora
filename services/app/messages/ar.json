@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "الصفحة غير موجودة",
+  "error_page_not_found_description": "تحقّق من الرابط أو اطلب رابطًا جديدًا ممن شاركه معك.",
+  "project_load_error": "تعذّر تحميل المشروع.",
+  "error_page_load": "تعذّر فتح هذه الصفحة",
+  "error_page_load_description": "تحقّق من اتصالك بالإنترنت أو حاول مجددًا بعد بضع دقائق.",
   "embed_open": "فتح في Agora",
   "embed_unavailable": "المشاركة غير متاحة هنا.",
   "embed_activity": "تضمين النشاط",

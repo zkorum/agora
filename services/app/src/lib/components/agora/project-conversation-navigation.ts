@@ -1,22 +1,17 @@
-import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
+import type { LinkedCatalogSource } from "$logic/agora/linked-conversation.js";
 import type { LinkedConversationCreditView } from "$ui/agora/view-types.js";
 
+import {
+  managementConversationHref,
+  managementDraftHref,
+} from "./management-navigation.js";
+
 export function projectConversationCredit({
-  hrefFor,
   conversation,
   liveSource,
 }: {
-  hrefFor: (id: string) => string | undefined;
-  conversation: Pick<
-    LinkedConversationSource,
-    "linkedConversation" | "linkedSourceAtPublish" | "status"
-  >;
-  liveSource:
-    | Pick<
-        LinkedConversationSource,
-        "id" | "title" | "description" | "conversationType"
-      >
-    | undefined;
+  conversation: LinkedCatalogSource;
+  liveSource: LinkedCatalogSource | undefined;
 }): LinkedConversationCreditView | undefined {
   const link = conversation.linkedConversation;
   if (!link) return undefined;
@@ -34,7 +29,11 @@ export function projectConversationCredit({
       conversationType: source.conversationType,
       // Older publication snapshots recorded only the title and type.
       description: source.description ?? live?.description,
-      href: live && hrefFor(live.id),
+      href:
+        live &&
+        (live.status === "draft"
+          ? managementDraftHref(live.slugId)
+          : managementConversationHref(live.slugId)),
     },
   };
 }

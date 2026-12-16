@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "पेज नहीं मिला",
+  "error_page_not_found_description": "लिंक जाँचें या इसे भेजने वाले व्यक्ति से नया लिंक माँगें।",
+  "project_load_error": "प्रोजेक्ट लोड नहीं हो सका।",
+  "error_page_load": "यह पेज नहीं खुल सका",
+  "error_page_load_description": "अपना इंटरनेट कनेक्शन जाँचें या कुछ मिनट बाद फिर कोशिश करें।",
   "embed_open": "Agora में खोलें",
   "embed_unavailable": "यहाँ भाग नहीं लिया जा सकता।",
   "embed_activity": "गतिविधि एम्बेड करें",

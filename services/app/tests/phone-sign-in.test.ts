@@ -171,7 +171,7 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
   const sent: unknown[] = [];
   const tokens: (string | null)[] = [];
   let verified = false;
-  const projectManagementSlugId = "signupProject123456789";
+  const projectSlugId = "signupP";
   await mockPhoneSecurityCheck(page);
   await page.route("**/api/v1/**", async (route) => {
     const req = route.request();
@@ -227,7 +227,7 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
           json: {
             kind: "signup",
             userId,
-            projectManagementSlugId,
+            projectSlugId,
             usernameConfirmed: new URL(req.url()).pathname.endsWith("/confirm"),
           },
         });
@@ -321,7 +321,7 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
     .getByRole("textbox", { name: messages.auth_code_label })
     .fill("001234");
   await submit.click();
-  await expect(page).toHaveURL(`/manage/project/${projectManagementSlugId}`);
+  await expect(page).toHaveURL(`/manage/project/${projectSlugId}`);
   await expect(dialog).toHaveAccessibleName(messages.auth_username_title);
   await expect(
     dialog.getByRole("textbox", { name: messages.settings_username }),

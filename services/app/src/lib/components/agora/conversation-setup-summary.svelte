@@ -3,6 +3,7 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { draftActivityKey } from "$logic/agora/linked-conversation.js";
   import LinkedConversationCredit from "$ui/agora/linked-conversation-credit.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -11,25 +12,23 @@
 
   import CreateActivityDraft from "./create-activity-draft.svelte";
   import { createLinkedConversationCatalog } from "./linked-conversation-catalog.svelte.js";
-  import {
-    managementConversationHref,
-    managementDraftHref,
-  } from "./management-navigation.js";
   import { projectConversationCredit } from "./project-conversation-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
-    projectManagementSlugId,
-    anchorId,
+    projectSlugId,
+    anchorId: anchorSlugId,
+    draft = false,
     title,
     description,
     actions,
     children,
     disabled = false,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     anchorId: string;
+    draft?: boolean;
     title: string;
     description?: string | null;
     actions?: Snippet;
@@ -37,21 +36,17 @@
     disabled?: boolean;
   } = $props();
   const session = getProjectManagementSession();
-  const query = createLinkedConversationCatalog(() => projectManagementSlugId);
+  const query = createLinkedConversationCatalog(() => projectSlugId);
   const catalog = $derived(query.sources);
+  const anchorId = $derived(
+    draft ? draftActivityKey(anchorSlugId) : anchorSlugId,
+  );
   const credit = $derived.by(() => {
     const conversation = catalog?.find((row) => row.id === anchorId);
     if (!conversation?.linkedConversation) return;
     const sourceId = conversation.linkedConversation.sourceId;
     const liveSource = catalog?.find((row) => row.id === sourceId);
-    return projectConversationCredit({
-      conversation,
-      liveSource,
-      hrefFor: (id) =>
-        liveSource?.status === "draft"
-          ? managementDraftHref(id)
-          : managementConversationHref(id),
-    });
+    return projectConversationCredit({ conversation, liveSource });
   });
 </script>
 
@@ -76,10 +71,10 @@
     {/if}
     {@render children?.()}
     {#if catalog && session.userId}
-      {#key `${session.userId}:${projectManagementSlugId}:${anchorId}`}
+      {#key `${session.userId}:${projectSlugId}:${anchorId}`}
         <CreateActivityDraft
           userId={session.userId}
-          {projectManagementSlugId}
+          {projectSlugId}
           {anchorId}
           {catalog}
           {disabled}

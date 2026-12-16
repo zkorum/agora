@@ -31,13 +31,18 @@ import { readManagedProjectPresentation } from "./projectPage.js";
 interface Scope {
     db: PostgresJsDatabase;
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
+}
+
+function publishedCatalogSource(conversationSlugId: string | null) {
+    if (conversationSlugId)
+        return { kind: "published" as const, conversationSlugId };
 }
 
 export async function listWorkshopSources({
     db,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     displayLanguage,
 }: Scope & { displayLanguage: SupportedDisplayLanguageCodes }): Promise<
     z.infer<typeof Dto.linkedSourceCatalog>
@@ -47,7 +52,7 @@ export async function listWorkshopSources({
             const project = await resolveManagementProject({
                 db: tx,
                 userId,
-                projectManagementSlugId,
+                projectSlugId,
             });
             if (
                 !project?.canReadDrafts ||
@@ -87,8 +92,9 @@ export async function listWorkshopSources({
                               title: card.title,
                               status: card.status,
                               conversationType: card.conversationType,
-                              sourceSlugId:
-                                  member.sourceConversationSlugId ?? undefined,
+                              source: publishedCatalogSource(
+                                  member.sourceConversationSlugId,
+                              ),
                           },
                       ]
                     : [];
@@ -137,11 +143,11 @@ export async function listWorkshopSources({
                         conversationType: row.conversationType,
                         status: "draft" as const,
                         title: row.title ?? "",
-                        sourceSlugId:
-                            row.selected ??
-                            row.started ??
-                            row.planned ??
-                            undefined,
+                        source:
+                            publishedCatalogSource(row.selected ?? row.started) ??
+                            (row.planned
+                                ? { kind: "draft" as const, draftSlugId: row.planned }
+                                : undefined),
                     })),
                 ],
             };
@@ -221,8 +227,8 @@ export async function readWorkshopSourcePage({
                 .where(
                     and(
                         eq(
-                            projectTable.managementSlugId,
-                            request.projectManagementSlugId,
+                            projectTable.slugId,
+                            request.projectSlugId,
                         ),
                         eq(
                             conversation.slugId,

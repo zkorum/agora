@@ -118,7 +118,7 @@
   let linkedEditor = $state<{ blocksPublication(): boolean }>();
   const linked = createQuery(() => ({
     ...linkedReviewOptions({
-      projectManagementSlugId: draft?.projectManagementSlugId,
+      projectSlugId: draft?.projectSlugId,
       onSessionError: session.reportSessionError,
       client: session.client,
       getUserId: () => session.userId,
@@ -342,10 +342,10 @@
       refreshDraftOverview({
         cache,
         userId,
-        projectManagementSlugId: target.projectManagementSlugId,
+        projectSlugId: target.projectSlugId,
       });
       discardOpen = false;
-      await goto(managementProjectSlugHref(target.projectManagementSlugId), {
+      await goto(managementProjectSlugHref(target.projectSlugId), {
         replace: true,
       });
     } catch (error) {
@@ -455,17 +455,16 @@
     </Button>
   {/if}
 {:else if draft && result}
-  {@const projectManagementSlugId = untrack(
-    () => draft.projectManagementSlugId,
-  )}
+  {@const projectSlugId = untrack(() => draft.projectSlugId)}
   <Button
     variant="quiet"
     class="justify-self-start"
-    href={managementProjectSlugHref(projectManagementSlugId)}
+    href={managementProjectSlugHref(projectSlugId)}
     >{m.project_draft_back_to_project()}</Button
   >
   <ConversationSetupSummary
-    {projectManagementSlugId}
+    {projectSlugId}
+    draft
     anchorId={draftSlugId}
     disabled={pending}
     title={fields.title.trim() || m.project_workspace_activity_untitled()}
@@ -494,7 +493,7 @@
     value={linked.data}
     error={linked.error}
     disabled={pending || !!edit || !!modalBase}
-    {projectManagementSlugId}
+    {projectSlugId}
     targetType="prioritizing"
     onrefresh={async () => {
       const result = await linked.refetch();

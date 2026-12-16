@@ -64,7 +64,7 @@ export async function readPublishedMappingTitleTarget(scope: Scope) {
             .select({
                 conversationId: conversationTable.id,
                 projectId: projectTable.id,
-                projectManagementSlugId: projectTable.managementSlugId,
+                projectSlugId: projectTable.slugId,
                 conversationTitle: conversationContentTable.title,
                 conversationBody: conversationContentTable.body,
                 contentId: conversationContentTable.id,

@@ -73,8 +73,8 @@ test("the SDK's successful resolves fit directly and ready patches fit the save 
 });
 
 const scope = {
-  draftSlugId: "d".repeat(22),
-  projectManagementSlugId: "p".repeat(22),
+  draftSlugId: "d".repeat(7),
+  projectSlugId: "p".repeat(7),
   revision: 4,
 };
 const id = "a".repeat(22);
@@ -420,7 +420,7 @@ test("rejects older snapshots, cross-draft comparison and ambiguous identities",
   for (const draft of [
     { ...base.draft, revision: 3 },
     { ...base.draft, draftSlugId: "other" },
-    { ...base.draft, projectManagementSlugId: "other" },
+    { ...base.draft, projectSlugId: "other" },
     { ...base.draft, draftSeedItemSlugIds: ["a", "a"] },
     { ...base.draft, draftSeedItemSlugIds: ["a"] },
   ]) {

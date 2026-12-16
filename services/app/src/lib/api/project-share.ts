@@ -27,14 +27,14 @@ export type ListingChange =
 export function projectShareOptions({
   client,
   userId,
-  projectManagementSlugId,
+  projectSlugId,
   locale,
   current,
   onSessionError,
 }: {
   client: Client | undefined;
   userId: string;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   locale: Locale;
   current: () => boolean;
   onSessionError: (error: unknown) => void;
@@ -44,7 +44,7 @@ export function projectShareOptions({
   const queryKey = [
     projectManagementSettingsKey,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     "share",
     locale,
   ];
@@ -59,7 +59,7 @@ export function projectShareOptions({
               client,
               signal,
               headers: apiLanguageHeaders(locale),
-              body: { projectManagementSlugId },
+              body: { projectSlugId },
               throwOnError: true,
             });
             signal.throwIfAborted();
@@ -72,7 +72,7 @@ export function projectShareOptions({
             clearUnavailableProjectSettings({
               cache,
               userId,
-              projectManagementSlugId,
+              projectSlugId,
               readingQueryKey: queryKey,
             });
             return null;
@@ -83,19 +83,19 @@ export function projectShareOptions({
 
 export async function saveProjectListing({
   client,
-  projectManagementSlugId,
+  projectSlugId,
   change,
   locale,
 }: {
   client: Client;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   change: ListingChange;
   locale: Locale;
 }) {
   const { data } = await postApiV1ProjectManagementShareListing({
     client,
     headers: apiLanguageHeaders(locale),
-    body: { projectManagementSlugId, change },
+    body: { projectSlugId, change },
     throwOnError: true,
   });
   return data;

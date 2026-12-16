@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "找不到此頁面",
+  "error_page_not_found_description": "請檢查連結，或請分享連結的人傳送新的連結。",
+  "project_load_error": "無法載入專案。",
+  "error_page_load": "無法開啟此頁面",
+  "error_page_load_description": "請檢查網路連線，或稍等幾分鐘後再試。",
   "embed_open": "在 Agora 中開啟",
   "embed_unavailable": "無法在此處參與。",
   "embed_activity": "嵌入活動",

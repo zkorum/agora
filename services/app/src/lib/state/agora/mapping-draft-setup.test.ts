@@ -12,8 +12,8 @@ const first = "tR4eeOTjts8T-Yin-MockQ";
 const second = "BafzgbPSpj6T8zu1KzsxoA";
 const added = "xMV0M-yVJU0RynC5KgjroQ";
 const original: MappingDraft = {
-  draftSlugId: "shared_mapping_draft01",
-  projectManagementSlugId: "mEiwYH9VbYEe31_jj56vvA",
+  draftSlugId: "map_001",
+  projectSlugId: "mEiwYH9",
   revision: 4,
   conversationTitle: "Streets",
   conversationBody: "<p>Choose streets</p>",

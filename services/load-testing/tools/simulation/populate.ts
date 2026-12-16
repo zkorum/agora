@@ -21,7 +21,7 @@ import {
 } from "../../src/participation/client.ts";
 import { type Activity, type Project } from "../../src/participation/plan.ts";
 
-const slug = () => randomBytes(16).toString("base64url");
+const slug = () => randomBytes(5).toString("base64url");
 export const ideas = [
     "Keep the riverside path open",
     "Protect the wetland habitat",
@@ -215,13 +215,13 @@ export async function device({
 
 async function publish({
     post,
-    projectManagementSlugId,
+    projectSlugId,
     organizationSlugId,
     method,
     source,
 }: {
     post: Post;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     organizationSlugId: string;
     method: Activity["method"];
     source?: Activity;
@@ -238,7 +238,7 @@ async function publish({
         },
     ];
     const create = {
-        projectManagementSlugId,
+        projectSlugId,
         draftSlugId,
         conversationTitle: titles[method],
     };
@@ -246,7 +246,7 @@ async function publish({
     const items = (method === "mapping" ? ideas : ideas.slice(0, 6)).map(
         (text) => ({
             kind: "save",
-            draftSeedItemSlugId: slug(),
+            draftSeedItemSlugId: randomBytes(16).toString("base64url"),
             content: `<p>${text}</p>`,
         }),
     );
@@ -315,7 +315,7 @@ async function publish({
                 const data = await post(
                     "conversation/draft/linked/contributions",
                     {
-                        projectManagementSlugId,
+                        projectSlugId,
                         sourceConversationSlugId,
                     },
                     api.zPostApiV1ConversationDraftLinkedContributionsResponse,
@@ -426,12 +426,12 @@ export async function populate({
         api.zPostApiV1ProjectManagementCreateOptionsResponse,
     );
     const organizationSlugId = owner.organizationSlugId;
-    const projects: (Project & { projectManagementSlugId: string })[] = [];
+    const projects: (Project & { projectSlugId: string })[] = [];
     for (let i = offset + 1; i <= offset + count; i++) {
-        const { projectManagementSlugId } = await post(
+        const { projectSlugId } = await post(
             "project/management/create",
             {
-                projectManagementSlugId: slug(),
+                projectSlugId: slug(),
                 ownerOrganizationSlugId: organizationSlugId,
                 projectTitle: `Greenways · District ${String(i)}`,
                 participationMode: emailUpdates
@@ -453,7 +453,7 @@ export async function populate({
         await post(
             "project/management/share/listing",
             {
-                projectManagementSlugId,
+                projectSlugId,
                 change: { kind: "publish", publicSlug: projectSlug },
             },
             api.zPostApiV1ProjectManagementShareListingResponse,
@@ -461,13 +461,13 @@ export async function populate({
         if (survey) {
             const { editToken, surveyRevision } = await post(
                 "project/management/settings/get",
-                { projectManagementSlugId },
+                { projectSlugId },
                 api.zPostApiV1ProjectManagementSettingsGetResponse,
             );
             await post(
                 "project/management/settings/save",
                 {
-                    projectManagementSlugId,
+                    projectSlugId,
                     editToken,
                     surveyEdit: {
                         expectedRevision: surveyRevision,
@@ -502,13 +502,13 @@ export async function populate({
                 await publish({
                     post,
                     method,
-                    projectManagementSlugId,
+                    projectSlugId,
                     organizationSlugId,
                     source,
                 }),
             );
         }
-        projects.push({ projectSlug, activities, projectManagementSlugId });
+        projects.push({ projectSlug, activities, projectSlugId });
     }
     return projects;
 }
@@ -517,12 +517,12 @@ export async function populate({
 // The draft remains available for facilitator review in interactive runs.
 export async function generateReview({
     post,
-    projectManagementSlugId,
+    projectSlugId,
     sourceConversationSlugId,
     signal,
 }: {
     post: Post;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     sourceConversationSlugId: string;
     signal: AbortSignal;
 }) {
@@ -532,7 +532,7 @@ export async function generateReview({
         `${path}/create`,
         {
             draftSlugId,
-            projectManagementSlugId,
+            projectSlugId,
             conversationTitle: "How can we improve safety along the trail?",
             method: "polis",
             source: {

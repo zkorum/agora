@@ -123,8 +123,17 @@ test("the production app does not emit Storybook data", async () => {
   }
 });
 
-for (const path of ["/dev/design-system", "/resources/not-a-real-resource"]) {
-  test(`${path} returns 404`, async ({ request }) => {
-    expect((await request.get(path)).status()).toBe(404);
+for (const [path, heading] of [
+  ["/dev/design-system", messages.error_page_not_found],
+  ["/resources/not-a-real-resource", messages.resources_post_not_found],
+  ["/manage/draft/malformed", messages.project_draft_not_found],
+] as const) {
+  test(`${path} stays at the missing address after hydration`, async ({
+    page,
+  }) => {
+    expect((await page.goto(path))?.status()).toBe(404);
+    await expect(page.locator("#svelte-announcer")).toBeAttached();
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page).toHaveURL(path);
   });
 }

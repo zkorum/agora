@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { projectSlugIdSchema } from "./project-links.js";
 import { ZodSupportedDisplayLanguageCodes } from "../languages.js";
 import { MAX_LENGTH_DESCRIPTION_CREATOR, MAX_LENGTH_NAME_CREATOR } from "../shared.js";
 import { projectOrganizationAttributionRoleValues } from "./project.js";
@@ -44,7 +45,7 @@ const credit = z.discriminatedUnion("source", [
 ]);
 
 export const readProjectAttributionsRequest = z.strictObject({
-    projectManagementSlugId: slugId,
+    projectSlugId: projectSlugIdSchema,
 });
 export const searchProjectAttributionOrganizationsRequest =
     readProjectAttributionsRequest.extend({

@@ -5,7 +5,7 @@ import type { PublishedMappingSetup } from "#lib/api/published-mapping-setup.js"
 import { reviewPublishedMapping } from "./published-mapping-review.js";
 
 const current: PublishedMappingSetup = {
-  projectManagementSlugId: "mEiwYH9VbYEe31_jj56vvA",
+  projectSlugId: "mEiwYH9",
   conversationTitle: "Neighborhood",
   conversationBody: "<p>Library <strong>and school</strong></p>",
   titleEditing: "allowed",

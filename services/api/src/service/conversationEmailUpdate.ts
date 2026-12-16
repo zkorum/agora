@@ -209,7 +209,7 @@ export interface ConversationEmailUpdateService {
     ) => Promise<ConversationEmailUpdatePrepareDraftResponse>;
     prepareManagementDraft: (
         params: AuthoringRequest<ConversationEmailUpdatePrepareDraftRequest> & {
-            projectManagementSlugId?: string;
+            projectSlugId?: string;
         },
     ) => Promise<PreparedEmailUpdate>;
     cancelDraft: (params: {
@@ -345,7 +345,7 @@ export function createManagementEmailUpdateService({
         });
         const context: ManagementHistoryContext = {
             kind: "management_project",
-            projectManagementSlugId: scope.projectManagementSlugId,
+            projectSlugId: scope.projectSlugId,
             conversationSlugId: scope.conversationSlugId,
         };
         const projects = await primary
@@ -607,7 +607,7 @@ export function createManagementEmailUpdateService({
                 } as const;
             const result = await service.prepareManagementDraft({
                 ...scope.actor,
-                projectManagementSlugId: request.projectManagementSlugId,
+                projectSlugId: request.projectSlugId,
                 request: {
                     selection: scope.selection,
                     subject: request.subject,
@@ -782,7 +782,7 @@ type PreferenceConversationDao = ReturnType<
 type HistoryDao = Awaited<ReturnType<typeof queryVisibleHistoryRows>>[number];
 interface ManagementHistoryContext {
     kind: "management_project";
-    projectManagementSlugId: string;
+    projectSlugId: string;
     conversationSlugId?: string;
 }
 type HistoryContext =
@@ -792,8 +792,8 @@ type HistoryContext =
 function historyProjectPredicate(context: HistoryContext) {
     if (context.kind === "management_project")
         return eq(
-            projectTable.managementSlugId,
-            context.projectManagementSlugId,
+            projectTable.slugId,
+            context.projectSlugId,
         );
     if (context.kind === "project")
         return and(
@@ -2611,13 +2611,13 @@ async function readHistoryPage({
 export async function readManagementEmailHistory({
     db,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     conversationSlugId,
     selection,
 }: {
     db: PostgresJsDatabase;
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     conversationSlugId?: string;
     selection:
         | { kind: "list"; cursor?: string; limit: number }
@@ -2632,7 +2632,7 @@ export async function readManagementEmailHistory({
             });
             const context: ManagementHistoryContext = {
                 kind: "management_project",
-                projectManagementSlugId,
+                projectSlugId,
                 conversationSlugId,
             };
             const params = { db: tx, organizationIds, context };
@@ -5458,7 +5458,7 @@ export function createConversationEmailUpdateService({
             userId,
             organizationIds,
             request,
-            projectManagementSlugId,
+            projectSlugId,
         }) => {
             if (!sendingEnabled) {
                 return {
@@ -5489,11 +5489,11 @@ export function createConversationEmailUpdateService({
                                               projectTable.slug,
                                               request.selection.projectSlug,
                                           ),
-                                          projectManagementSlugId === undefined
+                                          projectSlugId === undefined
                                               ? undefined
                                               : eq(
-                                                    projectTable.managementSlugId,
-                                                    projectManagementSlugId,
+                                                    projectTable.slugId,
+                                                    projectSlugId,
                                                 ),
                                       ),
                                   )
@@ -5515,11 +5515,11 @@ export function createConversationEmailUpdateService({
                                               request.selection
                                                   .conversationSlugId,
                                           ),
-                                          projectManagementSlugId === undefined
+                                          projectSlugId === undefined
                                               ? undefined
                                               : eq(
-                                                    projectTable.managementSlugId,
-                                                    projectManagementSlugId,
+                                                    projectTable.slugId,
+                                                    projectSlugId,
                                                 ),
                                       ),
                                   )
@@ -5598,7 +5598,7 @@ export function createConversationEmailUpdateService({
                     const rendered = await resolveRenderContent({
                         database: tx,
                         origin:
-                            projectManagementSlugId === undefined
+                            projectSlugId === undefined
                                 ? siteBaseUrl
                                 : (sites.managementSiteBaseUrl ?? siteBaseUrl),
                         selection: resolved.value,

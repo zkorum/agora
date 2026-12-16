@@ -14,9 +14,9 @@ test("a moderator can find closed activities but cannot open the project editor"
   page,
 }) => {
   await provisionSignedInDevice(page);
-  const projectManagementSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
+  const projectSlugId = "qB-lWum";
   const project = {
-    projectManagementSlugId,
+    projectSlugId,
     title: "Budget consultation",
     directoryVisibility: "unlisted",
     access: "moderating",
@@ -27,7 +27,7 @@ test("a moderator can find closed activities but cannot open the project editor"
   const manager = {
     ...project,
     title: "Community garden",
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    projectSlugId: "tR4eeOT",
     managementOrganizationSlugIds: ["test-organization-slug"],
     access: "managing",
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
@@ -41,7 +41,7 @@ test("a moderator can find closed activities but cannot open the project editor"
   );
   await page.route("**/api/v1/project/management/navigation", (route) => {
     expectBearerToken(route.request());
-    expect(route.request().postDataJSON()).toEqual({ projectManagementSlugId });
+    expect(route.request().postDataJSON()).toEqual({ projectSlugId });
     return route.fulfill({
       json: {
         access: "moderating",
@@ -82,7 +82,7 @@ test("a moderator can find closed activities but cannot open the project editor"
     main.getByText(messages.conversation_status_closed),
   ).toBeVisible();
   await expect(main.getByText(messages.project_detail_settings)).toHaveCount(0);
-  await page.goto(`/manage/project/${projectManagementSlugId}/settings`);
+  await page.goto(`/manage/project/${projectSlugId}/settings`);
   await expect(main.getByText(messages.project_create_not_found)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(privateReads).toEqual([]);

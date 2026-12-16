@@ -7,7 +7,7 @@ export async function readManagedImageMultipart({
     scopeField,
 }: {
     request: FastifyRequest;
-    scopeField: "organizationSlugId" | "projectManagementSlugId";
+    scopeField: "organizationSlugId" | "projectSlugId";
 }) {
     const body: Record<string, unknown> = {};
     for await (const part of request.parts({

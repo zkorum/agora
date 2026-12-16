@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "Страница не найдена",
+  "error_page_not_found_description": "Проверьте ссылку или попросите новую у того, кто ею поделился.",
+  "project_load_error": "Не удалось загрузить проект.",
+  "error_page_load": "Не удалось открыть страницу",
+  "error_page_load_description": "Проверьте подключение к интернету или повторите попытку через несколько минут.",
   "embed_open": "Открыть в Agora",
   "embed_unavailable": "Участие здесь недоступно.",
   "embed_activity": "Встроить активность",

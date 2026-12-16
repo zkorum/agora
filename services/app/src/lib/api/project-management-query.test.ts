@@ -28,7 +28,7 @@ it("discards a late signed navigation response after an account switch", async (
           return await pending.promise;
         },
       }),
-      projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+      projectSlugId: "tR4eeOT",
       locale: "en",
       getUserId: () => userId,
       onSessionError: vi.fn(),
@@ -55,7 +55,7 @@ it("discards a late signed navigation response after an account switch", async (
 
 it("a downgrade removes draft navigation even when an older manager read resolves late", async () => {
   const cache = new QueryClient();
-  const projectManagementSlugId = "tR4eeOTjts8T-Yin-MockQ";
+  const projectSlugId = "tR4eeOT";
   const userId = "member";
   const started = Promise.withResolvers<undefined>();
   const late = Promise.withResolvers<Response>();
@@ -64,7 +64,7 @@ it("a downgrade removes draft navigation even when an older manager read resolve
     access: "managing",
     conversations: [
       {
-        draftSlugId: "shared_private_draft01",
+        draftSlugId: "priv_01",
         title: "Private",
         status: "draft",
         conversationType: "polis",
@@ -89,7 +89,7 @@ it("a downgrade removes draft navigation even when an older manager read resolve
         Response.json({
           projects: [
             {
-              projectManagementSlugId,
+              projectSlugId,
               access: "moderating",
               title: "Budget",
               directoryVisibility: "unlisted",
@@ -104,7 +104,7 @@ it("a downgrade removes draft navigation even when an older manager read resolve
   });
   const options = projectManagementNavigationOptions({
     client,
-    projectManagementSlugId,
+    projectSlugId,
     locale: "en",
     getUserId: () => userId,
     onSessionError: vi.fn(),
@@ -141,7 +141,7 @@ it.each([
     const cache = new QueryClient();
     const userId = "member";
     const project: ManagedProject = {
-      projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+      projectSlugId: "tR4eeOT",
       title: "Budget",
       directoryVisibility: "unlisted",
       access: "managing",
@@ -152,7 +152,7 @@ it.each([
     // A separate owner keeps the other project in both localized lists.
     const other: ManagedProject = {
       ...project,
-      projectManagementSlugId: "rZf4Wsd_NyrS2b6omL-QTw",
+      projectSlugId: "rZf4Wsd",
       title: "Parks",
       managingOrganizationNames: ["Parks board"],
       managementOrganizationSlugIds: ["park-organization-slug"],
@@ -203,7 +203,7 @@ it.each([
       late.resolve(
         Response.json({
           method: "polis",
-          projectManagementSlugId: project.projectManagementSlugId,
+          projectSlugId: project.projectSlugId,
         }),
       );
       expect(await read).toBe(expected);
@@ -233,7 +233,7 @@ it("removing a project from the authorized list also discards a late banner read
   const banner = projectBannerOptions({
     client,
     userId,
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    projectSlugId: "tR4eeOT",
     refetchOnReconnect: true,
     verifyScope: (signal) => {
       signal.throwIfAborted();
@@ -267,7 +267,7 @@ it("removing a project from the authorized list also discards a late banner read
 it("losing a project removes cached email data and supersedes a pending translated read", async () => {
   const cache = new QueryClient();
   const scope = {
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    projectSlugId: "tR4eeOT",
     conversationSlugId: "email001",
   };
   const started = Promise.withResolvers<undefined>();
@@ -330,7 +330,7 @@ it.each([401, 403])(
     const lateReply = Promise.withResolvers<Response>();
     const projects = [
       {
-        projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+        projectSlugId: "tR4eeOT",
         title: "Budget consultation",
         directoryVisibility: "unlisted",
         managingOrganizationNames: ["Town council"],
@@ -388,7 +388,7 @@ it.each(["complete list", "denial"] as const)(
     const started = Promise.withResolvers<undefined>();
     const late = Promise.withResolvers<Response>();
     const project = {
-      projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+      projectSlugId: "tR4eeOT",
       title: "Budget consultation",
       directoryVisibility: "unlisted",
       managingOrganizationNames: [],

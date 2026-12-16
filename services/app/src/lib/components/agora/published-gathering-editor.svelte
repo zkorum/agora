@@ -148,11 +148,7 @@
     if (!client || !active()) throw new SessionChangedError();
     const snapshot = { title, body, admission, seeds };
     const current = await readFresh();
-    if (
-      !current ||
-      !active() ||
-      current.projectManagementSlugId !== setup.projectManagementSlugId
-    )
+    if (!current || !active() || current.projectSlugId !== setup.projectSlugId)
       return {
         kind: "blocked",
         message: m.participant_conversation_not_found(),
@@ -197,7 +193,7 @@
   }
   async function saved() {
     if (!active()) return;
-    const project = setup.projectManagementSlugId;
+    const project = setup.projectSlugId;
     const keys = [
       [managedGatheringResponsesKey, userId, conversationSlugId],
       [publicGatheringFormatKey, conversationSlugId],
@@ -232,7 +228,7 @@
 <PublishedConversationHeading
   analysisActive={false}
   {conversationSlugId}
-  projectManagementSlugId={setup.projectManagementSlugId}
+  projectSlugId={setup.projectSlugId}
   title={name}
   {description}
 />

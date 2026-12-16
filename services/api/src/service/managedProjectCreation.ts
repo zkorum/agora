@@ -61,7 +61,7 @@ export async function createManagedProject({
                 slugId: owner.organizationSlugId,
                 directoryVisibility: owner.directoryVisibility,
             },
-            projectManagementSlugId: request.projectManagementSlugId,
+            projectSlugId: request.projectSlugId,
             enableEmailUpdates: request.emailUpdates.enabled,
         },
     });

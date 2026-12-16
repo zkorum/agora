@@ -200,7 +200,7 @@
       <p {id} tabindex="-1" role="status">{m.project_ownership_accepted()}</p>
       <Button
         variant="neutral"
-        href={managementProjectSlugHref(offer.projectManagementSlugId)}
+        href={managementProjectSlugHref(offer.projectSlugId)}
         >{m.project_ownership_open_project()}</Button
       >
     {:else if offer?.status === "declined"}

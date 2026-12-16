@@ -46,7 +46,7 @@ export function createProjectWriteService({
             ...input,
         });
         await scheduleTranslations(result.eagerContentTranslationWorkIds);
-        return { projectManagementSlugId: result.projectManagementSlugId };
+        return { projectSlugId: result.projectSlugId };
     }
 
     async function create({

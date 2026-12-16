@@ -228,7 +228,7 @@ async function resolveTranslationWork({
               (await resolveManagementProject({
                   db,
                   userId,
-                  projectManagementSlugId: subject.projectManagementSlugId,
+                  projectSlugId: subject.projectSlugId,
               }));
     if (!resolvedProject) throw httpErrors.notFound("Project not found");
     const source = await fetchProjectContentSource({

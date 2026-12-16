@@ -33,11 +33,11 @@
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     userId,
     disabled,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     userId: string;
     disabled: boolean;
   } = $props();
@@ -77,7 +77,7 @@
     projectBannerOptions({
       client,
       userId,
-      projectManagementSlugId,
+      projectSlugId,
       refetchOnReconnect: issue?.kind !== "checking",
       verifyScope,
       onError: session.reportSessionError,
@@ -119,7 +119,7 @@
     clearUnavailableProjectSettings({
       cache,
       userId,
-      projectManagementSlugId,
+      projectSlugId,
       readingQueryKey,
     });
   }
@@ -213,7 +213,7 @@
         if (!assetSlugId) {
           assetSlugId = await uploadProjectBanner({
             client: activeClient,
-            projectManagementSlugId,
+            projectSlugId,
             file: edit.file,
             signal,
           });
@@ -226,7 +226,7 @@
       const { data } = await saveProjectBanner({
         client: activeClient,
         body: {
-          projectManagementSlugId,
+          projectSlugId,
           expectedRevision: edit.revision,
           change,
         },

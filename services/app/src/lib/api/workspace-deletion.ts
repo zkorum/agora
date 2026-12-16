@@ -7,7 +7,11 @@ import { z } from "zod";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
-import { zodSlugId } from "../../../../shared/src/types/zod-slug-id.js";
+import { projectSlugIdSchema } from "../../../../shared/src/types/project-links.js";
+import {
+  shortSlugIdSchema,
+  zodSlugId,
+} from "../../../../shared/src/types/zod-slug-id.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
@@ -32,21 +36,20 @@ export type DeletionTarget =
   PostApiV1ProjectManagementDeletionReadData["body"]["target"];
 export type DeletionReview = PostApiV1ProjectManagementDeletionReadResponse;
 const deletionOutcomeKey = "workspace-deletion-outcome";
-const managementSlug = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 const pendingDeletionTarget = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("project"),
-    projectManagementSlugId: managementSlug,
+    projectSlugId: projectSlugIdSchema,
   }),
   z.strictObject({
     kind: z.literal("conversation"),
-    projectManagementSlugId: managementSlug,
+    projectSlugId: projectSlugIdSchema,
     conversationSlugId: zodSlugId,
   }),
   z.strictObject({
     kind: z.literal("draft"),
-    projectManagementSlugId: managementSlug,
-    draftSlugId: managementSlug,
+    projectSlugId: projectSlugIdSchema,
+    draftSlugId: shortSlugIdSchema,
   }),
 ]);
 
@@ -96,7 +99,7 @@ export function deletionReviewOptions({
     // management list. Its cache eviction must not settle an outcome read.
     checkingOutcome ? deletionOutcomeKey : projectManagementSettingsKey,
     userId,
-    target.projectManagementSlugId,
+    target.projectSlugId,
     "deletion",
     target,
     locale,
@@ -164,7 +167,7 @@ export async function refreshAfterRemoval({
       ? target.draftSlugId
       : target.kind === "conversation"
         ? target.conversationSlugId
-        : target.projectManagementSlugId;
+        : target.projectSlugId;
   // Discard all language variants, including public activity bookmarks. A
   // returning reader must not briefly see the removed title or results.
   const affected = {
@@ -173,7 +176,7 @@ export async function refreshAfterRemoval({
       (target.kind !== "draft" && queryKey[0] === "participant-project-page"),
   };
   if (target.kind === "project") {
-    const unavailable = (id: string) => id === target.projectManagementSlugId;
+    const unavailable = (id: string) => id === target.projectSlugId;
     clearUnavailableActivities({
       cache,
       userId,
@@ -188,14 +191,13 @@ export async function refreshAfterRemoval({
     removeUnavailableProjectFromLists({
       cache,
       userId,
-      projectManagementSlugId: target.projectManagementSlugId,
+      projectSlugId: target.projectSlugId,
     });
   void cache.invalidateQueries({
     queryKey: [projectManagementListKey, userId],
   });
   void cache.invalidateQueries({
     predicate: ({ queryKey }) =>
-      queryKey[1] === userId &&
-      queryKey.includes(target.projectManagementSlugId),
+      queryKey[1] === userId && queryKey.includes(target.projectSlugId),
   });
 }

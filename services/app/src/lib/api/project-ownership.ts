@@ -204,12 +204,12 @@ function projectOwnershipQuery<T>({
 }
 
 export function projectOwnershipOptions(
-  scope: ReadScope & { projectManagementSlugId: string },
+  scope: ReadScope & { projectSlugId: string },
 ) {
-  const { projectManagementSlugId } = scope;
+  const { projectSlugId } = scope;
   return projectOwnershipQuery<ProjectOwnershipState>({
     ...scope,
-    key: ["project", projectManagementSlugId],
+    key: ["project", projectSlugId],
     reconcile: ({ cache, userId, data, otherLocales }) => {
       const senders = new Set(data.senderSlugIds);
       const invitations = new Set(
@@ -237,12 +237,7 @@ export function projectOwnershipOptions(
           },
       );
       cache.removeQueries({
-        queryKey: [
-          projectOwnershipKey,
-          userId,
-          "search",
-          projectManagementSlugId,
-        ],
+        queryKey: [projectOwnershipKey, userId, "search", projectSlugId],
         predicate: ({ queryKey }) =>
           typeof queryKey[4] === "string" && !senders.has(queryKey[4]),
       });
@@ -250,29 +245,29 @@ export function projectOwnershipOptions(
     read: (options) =>
       postApiV1ProjectManagementOwnershipRead({
         ...options,
-        body: { projectManagementSlugId },
+        body: { projectSlugId },
       }),
   });
 }
 
 export function searchProjectOwnershipOptions(
   scope: ReadScope & {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     senderSlugId: string | undefined;
     query: string;
   },
 ) {
-  const { projectManagementSlugId, senderSlugId, query } = scope;
+  const { projectSlugId, senderSlugId, query } = scope;
   return projectOwnershipQuery({
     ...scope,
-    key: ["search", projectManagementSlugId, senderSlugId ?? "", query],
+    key: ["search", projectSlugId, senderSlugId ?? "", query],
     read:
       !senderSlugId || !query
         ? undefined
         : (options) =>
             postApiV1ProjectManagementOwnershipSearch({
               ...options,
-              body: { projectManagementSlugId, senderSlugId, query },
+              body: { projectSlugId, senderSlugId, query },
             }),
   });
 }

@@ -5,13 +5,13 @@
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     conversationSlugId,
     title,
     description,
     analysisActive,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     conversationSlugId: string;
     title: string;
     description: string | null | undefined;
@@ -21,12 +21,7 @@
 
 {#snippet actions()}
   <div class="flex flex-wrap gap-2">
-    <EmailUpdateLink
-      {projectManagementSlugId}
-      {conversationSlugId}
-      view="new"
-      shortcut
-    />
+    <EmailUpdateLink {projectSlugId} {conversationSlugId} view="new" shortcut />
     <ParticipantShareControl {conversationSlugId} />
   </div>
 {/snippet}
@@ -38,7 +33,7 @@
   </div>
 {:else}
   <ConversationSetupSummary
-    {projectManagementSlugId}
+    {projectSlugId}
     anchorId={conversationSlugId}
     {title}
     {description}

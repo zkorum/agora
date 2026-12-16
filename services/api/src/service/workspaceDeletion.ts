@@ -61,8 +61,8 @@ function authorizedProject({
         .where(
             and(
                 eq(
-                    projectTable.managementSlugId,
-                    target.projectManagementSlugId,
+                    projectTable.slugId,
+                    target.projectSlugId,
                 ),
                 exists(
                     eligibleOwners({
@@ -133,7 +133,7 @@ async function prepare({
                 JSON.stringify([
                     userId,
                     target.kind,
-                    target.projectManagementSlugId,
+                    target.projectSlugId,
                     ...fields,
                 ]),
             )

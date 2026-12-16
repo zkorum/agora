@@ -14,7 +14,7 @@ it("a demotion retires open and delayed private reports, keeping independent gra
   const town = "test-organization-slug";
   const partner = "tR4eeOTjts8T-Yin-MockQ";
   const project = {
-    projectManagementSlugId: "mEiwYH9VbYEe31_jj56vvA",
+    projectSlugId: "mEiwYH9",
     access: "managing",
     title: "Budget",
     directoryVisibility: "unlisted",
@@ -24,7 +24,7 @@ it("a demotion retires open and delayed private reports, keeping independent gra
   };
   const shared = {
     ...project,
-    projectManagementSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+    projectSlugId: "qB-lWum",
     managementOrganizationSlugIds: [town, partner],
   };
   const report = {
@@ -59,9 +59,9 @@ it("a demotion retires open and delayed private reports, keeping independent gra
       if (request.url.endsWith("/resolve"))
         return Response.json({
           method: "polis",
-          projectManagementSlugId: (await request.text()).includes("shared")
-            ? shared.projectManagementSlugId
-            : project.projectManagementSlugId,
+          projectSlugId: (await request.text()).includes("shared")
+            ? shared.projectSlugId
+            : project.projectSlugId,
         });
       if (request.headers.get("Accept-Language") === "fr") {
         started.resolve(undefined);
@@ -92,7 +92,7 @@ it("a demotion retires open and delayed private reports, keeping independent gra
   const moderation = method("budget", "moderation");
   const ownership = projectOwnershipOptions({
     session: { client, userId, reportSessionError: vi.fn() },
-    projectManagementSlugId: shared.projectManagementSlugId,
+    projectSlugId: shared.projectSlugId,
     locale: "en",
   });
   const open = new QueryObserver(cache, { ...english, enabled: false });

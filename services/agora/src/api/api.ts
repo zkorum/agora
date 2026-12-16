@@ -2424,7 +2424,7 @@ export type ApiV1AuthSignupOutcomePost200ResponseOneOfKindEnum = typeof ApiV1Aut
 export interface ApiV1AuthSignupOutcomePost200ResponseOneOf1 {
     'kind': ApiV1AuthSignupOutcomePost200ResponseOneOf1KindEnum;
     'userId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'usernameConfirmed': boolean;
 }
 
@@ -4372,7 +4372,7 @@ export type ApiV1ConversationCreatePostRequestOneOfGatheringOneOf1ResponseVisibi
 /**
  * @type ApiV1ConversationDraftComparisonsResolvePost200Response
  */
-export type ApiV1ConversationDraftComparisonsResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1 | ApiV1ConversationDraftQvResolvePost200ResponseOneOf2;
+export type ApiV1ConversationDraftComparisonsResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOf | ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1;
 
 export interface ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOf {
     'kind': ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfKindEnum;
@@ -4410,7 +4410,7 @@ export type ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfParticip
 
 export interface ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraft {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'revision': number;
     'draftSeedItemSlugIds': Array<string>;
     'change': ApiV1ConversationDraftComparisonsResolvePost200ResponseOneOfDraftChange;
@@ -4819,20 +4819,20 @@ export interface ApiV1ConversationDraftDuplicatePostRequestOneOf1 {
 }
 export interface ApiV1ConversationDraftGatheringAmendmentCreatePostRequest {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationTitle': string;
     'sourceConversationSlugId': string;
 }
 export interface ApiV1ConversationDraftGatheringCreatePostRequest {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationTitle': string;
     'responseFormat': Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2ResponseFormatInner>;
 }
 /**
  * @type ApiV1ConversationDraftGatheringResolvePost200Response
  */
-export type ApiV1ConversationDraftGatheringResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftGatheringResolvePost200ResponseOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1 | ApiV1ConversationDraftQvResolvePost200ResponseOneOf2;
+export type ApiV1ConversationDraftGatheringResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftGatheringResolvePost200ResponseOneOf | ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1;
 
 export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOf {
     'kind': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfKindEnum;
@@ -4883,7 +4883,7 @@ export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfAmendmentS
 
 export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraft {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'revision': number;
     'change': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChange;
 }
@@ -5046,7 +5046,7 @@ export interface ApiV1ConversationDraftLinkedContributionsPost200ResponseOneOfRe
     'answers': Array<ApiV1NotificationDecisionPost200ResponseBodyOneOf2AnswersInner>;
 }
 export interface ApiV1ConversationDraftLinkedContributionsPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'sourceConversationSlugId': string;
     'cursor'?: string;
 }
@@ -5055,7 +5055,7 @@ export interface ApiV1ConversationDraftLinkedCreatePost200Response {
 }
 export interface ApiV1ConversationDraftLinkedCreatePostRequest {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationTitle': string;
     'method': ApiV1ConversationDraftLinkedCreatePostRequestMethodEnum;
     'source': ApiV1ConversationDraftLinkedCreatePostRequestSource;
@@ -5367,33 +5367,72 @@ export type ApiV1ConversationDraftLinkedSavePostRequestChangeOneOfSelection = Ap
 export interface ApiV1ConversationDraftLinkedSourcesPost200Response {
     'sources': Array<ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInner>;
 }
-export interface ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInner {
-    'slugId': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerSlugId;
-    'conversationType': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerConversationTypeEnum;
+/**
+ * @type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInner
+ */
+export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInner = ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf | ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1;
+
+export interface ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf {
+    'conversationType': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfConversationTypeEnum;
     'title': string;
-    'status': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerStatusEnum;
-    'sourceSlugId'?: ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerSlugId;
+    'status': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfStatusEnum;
+    'slugId': string;
+    'source'?: ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSource;
 }
 
-export const ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerConversationTypeEnum = {
+export const ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfConversationTypeEnum = {
     Polis: 'polis',
     Prioritizing: 'prioritizing',
     Gathering: 'gathering',
 } as const;
 
-export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerConversationTypeEnum = typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerConversationTypeEnum[keyof typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerConversationTypeEnum];
-export const ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerStatusEnum = {
+export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfConversationTypeEnum = typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfConversationTypeEnum[keyof typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfConversationTypeEnum];
+export const ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfStatusEnum = {
     Draft: 'draft',
+} as const;
+
+export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfStatusEnum = typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfStatusEnum[keyof typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfStatusEnum];
+
+export interface ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1 {
+    'conversationType': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1ConversationTypeEnum;
+    'title': string;
+    'status': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1StatusEnum;
+    'slugId': string;
+    'source'?: ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOf;
+}
+
+export const ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1ConversationTypeEnum = {
+    Polis: 'polis',
+    Prioritizing: 'prioritizing',
+    Gathering: 'gathering',
+} as const;
+
+export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1ConversationTypeEnum = typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1ConversationTypeEnum[keyof typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1ConversationTypeEnum];
+export const ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1StatusEnum = {
     Open: 'open',
     Closed: 'closed',
 } as const;
 
-export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerStatusEnum = typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerStatusEnum[keyof typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerStatusEnum];
+export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1StatusEnum = typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1StatusEnum[keyof typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOf1StatusEnum];
 
-export interface ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerSlugId {
+/**
+ * @type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSource
+ */
+export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSource = ApiV1ConversationDraftLinkedCreatePostRequestSourceOneOf | ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOf;
+
+export interface ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOf {
+    'kind': ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOfKindEnum;
+    'conversationSlugId': string;
 }
+
+export const ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOfKindEnum = {
+    Published: 'published',
+} as const;
+
+export type ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOfKindEnum = typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOfKindEnum[keyof typeof ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOfKindEnum];
+
 export interface ApiV1ConversationDraftLinkedSourcesPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
 }
 export interface ApiV1ConversationDraftListLinkedConversationsPost200Response {
     'conversations': Array<ApiV1ConversationDraftListLinkedConversationsPost200ResponseConversationsInner>;
@@ -5682,7 +5721,7 @@ export type ApiV1ConversationDraftMappingPreviewPost200ResponseOneOfProjectAttri
 /**
  * @type ApiV1ConversationDraftMappingResolvePost200Response
  */
-export type ApiV1ConversationDraftMappingResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftMappingResolvePost200ResponseOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1;
+export type ApiV1ConversationDraftMappingResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOf | ApiV1ConversationDraftMappingResolvePost200ResponseOneOf;
 
 export interface ApiV1ConversationDraftMappingResolvePost200ResponseOneOf {
     'kind': ApiV1ConversationDraftMappingResolvePost200ResponseOneOfKindEnum;
@@ -5711,7 +5750,7 @@ export type ApiV1ConversationDraftMappingResolvePost200ResponseOneOfProjectParti
 export interface ApiV1ConversationDraftMappingResolvePost200ResponseOneOfDraft {
     'draftSlugId': string;
     'preModerationEnabledOverride'?: boolean | null;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'revision': number;
     'conversationTitle': string;
     'conversationBody'?: string;
@@ -5804,7 +5843,7 @@ export interface ApiV1ConversationDraftPublishPostRequest {
 }
 export interface ApiV1ConversationDraftQvCreatePostRequest {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationTitle': string;
 }
 export interface ApiV1ConversationDraftQvDiscardPostRequest {
@@ -5813,7 +5852,7 @@ export interface ApiV1ConversationDraftQvDiscardPostRequest {
 }
 export interface ApiV1ConversationDraftQvDuplicatePostRequest {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'source': ApiV1ConversationDraftQvDuplicatePostRequestSource;
 }
 /**
@@ -5940,7 +5979,7 @@ export interface ApiV1ConversationDraftQvPublishPostRequest {
 /**
  * @type ApiV1ConversationDraftQvResolvePost200Response
  */
-export type ApiV1ConversationDraftQvResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1 | ApiV1ConversationDraftQvResolvePost200ResponseOneOf2;
+export type ApiV1ConversationDraftQvResolvePost200Response = ApiV1AuthGuestOutcomePost200ResponseOneOf | ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSourceOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1;
 
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOf {
     'kind': ApiV1ConversationDraftQvResolvePost200ResponseOneOfKindEnum;
@@ -5978,25 +6017,14 @@ export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectParticipat
 
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOf1 {
     'kind': ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum;
-    'conversationSlugId': string;
-}
-
-export const ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum = {
-    Published: 'published',
-} as const;
-
-export type ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum];
-
-export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOf2 {
-    'kind': ApiV1ConversationDraftQvResolvePost200ResponseOneOf2KindEnum;
     'revision': number;
 }
 
-export const ApiV1ConversationDraftQvResolvePost200ResponseOneOf2KindEnum = {
+export const ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum = {
     Discarded: 'discarded',
 } as const;
 
-export type ApiV1ConversationDraftQvResolvePost200ResponseOneOf2KindEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf2KindEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf2KindEnum];
+export type ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum];
 
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaults {
     'directoryVisibility': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsDirectoryVisibilityEnum;
@@ -6038,7 +6066,7 @@ export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguageA
 
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraft {
     'draftSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'revision': number;
     'draftSeedItemSlugIds': Array<string>;
     'change': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraftChange;
@@ -9444,7 +9472,7 @@ export type ApiV1ConversationManagementComparisonsSetupPost200Response = ApiV1Co
 
 export interface ApiV1ConversationManagementComparisonsSetupPost200ResponseOneOf {
     'kind': ApiV1ConversationManagementComparisonsSetupPost200ResponseOneOfKindEnum;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationTitle': string;
     'conversationBody'?: string;
     'sourceVersion': string;
@@ -9717,7 +9745,7 @@ export interface ApiV1ConversationManagementGatheringSetupPost200ResponseOneOf {
     'isClosed': boolean;
     'kind': ApiV1ConversationManagementGatheringSetupPost200ResponseOneOfKindEnum;
     'sourceVersion': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationTitle': string;
     'conversationBody'?: string;
 }
@@ -9904,7 +9932,7 @@ export interface ApiV1ConversationManagementMappingSeedSuggestionsUsePostRequest
     'suggestionId': string;
 }
 export interface ApiV1ConversationManagementMappingSetupPost200Response {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationTitle': string;
     'conversationBody'?: string;
     'isClosed': boolean;
@@ -10571,7 +10599,7 @@ export type ApiV1ConversationManagementQvResultsVisibilitySavePostRequestVisibil
 
 export interface ApiV1ConversationManagementQvSetupPost200Response {
     'conversationSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'sourceVersion': string;
     'conversationTitle': string;
     'conversationBody'?: string;
@@ -10582,7 +10610,7 @@ export interface ApiV1ConversationManagementQvSetupPost200Response {
 }
 export interface ApiV1ConversationManagementQvSetupPost200ResponseAnyOf {
     'conversationSlugId': string;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'sourceVersion': string;
     'conversationTitle': string;
     'conversationBody'?: string;
@@ -10598,7 +10626,7 @@ export interface ApiV1ConversationManagementQvSurveySavePostRequest {
 }
 export interface ApiV1ConversationManagementResolvePost200Response {
     'method': ApiV1ConversationManagementResolvePost200ResponseMethodEnum;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
 }
 
 export const ApiV1ConversationManagementResolvePost200ResponseMethodEnum = {
@@ -10627,7 +10655,7 @@ export interface ApiV1ConversationManagementSurveyGetPost200Response {
     'version': string;
     'access': ApiV1ConversationManagementSurveyGetPost200ResponseAccessEnum;
     'confirmed': boolean;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'projectSurvey'?: ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurvey;
     'surveyConfig': ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
     'semanticVersions': { [key: string]: number; };
@@ -15624,7 +15652,7 @@ export type ApiV1ParticipantTranslationRequestPostRequestSubjectOneOf1KindEnum =
 
 export interface ApiV1ParticipantTranslationRequestPostRequestSubjectOneOf2 {
     'kind': ApiV1ParticipantTranslationRequestPostRequestSubjectOneOf2KindEnum;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
 }
 
 export const ApiV1ParticipantTranslationRequestPostRequestSubjectOneOf2KindEnum = {
@@ -16109,12 +16137,12 @@ export const ApiV1ProjectEmailUpdateSummaryGetPost200ResponseOneOfParticipantPre
 export type ApiV1ProjectEmailUpdateSummaryGetPost200ResponseOneOfParticipantPreferenceStateEnum = typeof ApiV1ProjectEmailUpdateSummaryGetPost200ResponseOneOfParticipantPreferenceStateEnum[keyof typeof ApiV1ProjectEmailUpdateSummaryGetPost200ResponseOneOfParticipantPreferenceStateEnum];
 
 export interface ApiV1ProjectManageEmailUpdateCancelPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'updateSlugId': string;
 }
 export interface ApiV1ProjectManageEmailUpdateEstimatePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'conversationSlugIds': Array<string>;
 }
@@ -16187,7 +16215,7 @@ export const ApiV1ProjectManageEmailUpdateHistoryListPost200ResponseOneOfItemsIn
 export type ApiV1ProjectManageEmailUpdateHistoryListPost200ResponseOneOfItemsInnerStatusEnum = typeof ApiV1ProjectManageEmailUpdateHistoryListPost200ResponseOneOfItemsInnerStatusEnum[keyof typeof ApiV1ProjectManageEmailUpdateHistoryListPost200ResponseOneOfItemsInnerStatusEnum];
 
 export interface ApiV1ProjectManageEmailUpdateHistoryListPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'cursor'?: string;
     'limit'?: number;
@@ -16212,7 +16240,7 @@ export const ApiV1ProjectManageEmailUpdateHistoryPreviewPost200ResponseOneOfReas
 export type ApiV1ProjectManageEmailUpdateHistoryPreviewPost200ResponseOneOfReasonEnum = typeof ApiV1ProjectManageEmailUpdateHistoryPreviewPost200ResponseOneOfReasonEnum[keyof typeof ApiV1ProjectManageEmailUpdateHistoryPreviewPost200ResponseOneOfReasonEnum];
 
 export interface ApiV1ProjectManageEmailUpdateHistoryPreviewPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'updateSlugId': string;
     'language': ApiV1ProjectManageEmailUpdateHistoryPreviewPostRequestLanguageEnum;
@@ -16285,7 +16313,7 @@ export const ApiV1ProjectManageEmailUpdatePreparePost200ResponseOneOfReviewUnsub
 export type ApiV1ProjectManageEmailUpdatePreparePost200ResponseOneOfReviewUnsubscribeScopeEnum = typeof ApiV1ProjectManageEmailUpdatePreparePost200ResponseOneOfReviewUnsubscribeScopeEnum[keyof typeof ApiV1ProjectManageEmailUpdatePreparePost200ResponseOneOfReviewUnsubscribeScopeEnum];
 
 export interface ApiV1ProjectManageEmailUpdatePreparePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'conversationSlugIds': Array<string>;
     'subject': string;
@@ -16301,7 +16329,7 @@ export interface ApiV1ProjectManageEmailUpdateSendPost200ResponseOneOf {
     'updateSlugId': string;
 }
 export interface ApiV1ProjectManageEmailUpdateSendPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'updateSlugId': string;
     'testAttemptId': string;
@@ -16326,7 +16354,7 @@ export const ApiV1ProjectManageEmailUpdateTestPost200ResponseOneOfStatusEnum = {
 export type ApiV1ProjectManageEmailUpdateTestPost200ResponseOneOfStatusEnum = typeof ApiV1ProjectManageEmailUpdateTestPost200ResponseOneOfStatusEnum[keyof typeof ApiV1ProjectManageEmailUpdateTestPost200ResponseOneOfStatusEnum];
 
 export interface ApiV1ProjectManageEmailUpdateTestPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'updateSlugId': string;
     'requestId': string;
@@ -16360,7 +16388,7 @@ export interface ApiV1ProjectManageEmailUpdateWorkspacePost200ResponseOneOfConve
     'sendingEnabled': boolean;
 }
 export interface ApiV1ProjectManageEmailUpdateWorkspacePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId'?: string;
     'suggestedConversationSlugId'?: string;
 }
@@ -16374,7 +16402,7 @@ export interface ApiV1ProjectManagementAttributionsOrganizationsPost200ResponseO
     'organizationHandle'?: string;
 }
 export interface ApiV1ProjectManagementAttributionsOrganizationsPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'query': string;
     'after'?: string;
 }
@@ -16477,7 +16505,7 @@ export const ApiV1ProjectManagementAttributionsReadPost200ResponseAttributionsIn
 export type ApiV1ProjectManagementAttributionsReadPost200ResponseAttributionsInnerOneOf1LocalizationsInnerLanguageCodeEnum = typeof ApiV1ProjectManagementAttributionsReadPost200ResponseAttributionsInnerOneOf1LocalizationsInnerLanguageCodeEnum[keyof typeof ApiV1ProjectManagementAttributionsReadPost200ResponseAttributionsInnerOneOf1LocalizationsInnerLanguageCodeEnum];
 
 export interface ApiV1ProjectManagementAttributionsSavePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'expectedRevision': string;
     'attributions': Array<ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInner>;
 }
@@ -16587,7 +16615,7 @@ export interface ApiV1ProjectManagementBannerReadPost200ResponseBanner {
     'assetSlugId'?: string;
 }
 export interface ApiV1ProjectManagementBannerSavePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'expectedRevision': string;
     'change': ApiV1ProjectManagementAttributionsSavePostRequestAttributionsInnerOneOf1ImageChange;
 }
@@ -16677,21 +16705,16 @@ export const ApiV1ProjectManagementConversationOrderReadPost200ResponseConversat
 export type ApiV1ProjectManagementConversationOrderReadPost200ResponseConversationsInnerOneOfSourceOneOfKindEnum = typeof ApiV1ProjectManagementConversationOrderReadPost200ResponseConversationsInnerOneOfSourceOneOfKindEnum[keyof typeof ApiV1ProjectManagementConversationOrderReadPost200ResponseConversationsInnerOneOfSourceOneOfKindEnum];
 
 export interface ApiV1ProjectManagementConversationOrderSavePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'expectedRevision': number;
-    'activities': Array<ApiV1ProjectManagementConversationOrderSavePostRequestActivitiesInner>;
+    'activities': Array<ApiV1ConversationDraftLinkedSourcesPost200ResponseSourcesInnerOneOfSource>;
 }
-/**
- * @type ApiV1ProjectManagementConversationOrderSavePostRequestActivitiesInner
- */
-export type ApiV1ProjectManagementConversationOrderSavePostRequestActivitiesInner = ApiV1ConversationDraftLinkedCreatePostRequestSourceOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOf1;
-
 export interface ApiV1ProjectManagementCreateOptionsPost200Response {
     'organizations': Array<ApiV1UserDeleteReviewPost200ResponseBlockingOrganizationsInner>;
     'defaultOwnerOrganizationSlugId'?: string;
 }
 export interface ApiV1ProjectManagementCreatePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'ownerOrganizationSlugId': string;
     'projectTitle': string;
     'body'?: string;
@@ -16798,7 +16821,7 @@ export type ApiV1ProjectManagementDeletionReadPostRequestTarget = ApiV1ProjectMa
 
 export interface ApiV1ProjectManagementDeletionReadPostRequestTargetOneOf {
     'kind': ApiV1ProjectManagementDeletionReadPostRequestTargetOneOfKindEnum;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
 }
 
 export const ApiV1ProjectManagementDeletionReadPostRequestTargetOneOfKindEnum = {
@@ -16809,7 +16832,7 @@ export type ApiV1ProjectManagementDeletionReadPostRequestTargetOneOfKindEnum = t
 
 export interface ApiV1ProjectManagementDeletionReadPostRequestTargetOneOf1 {
     'kind': ApiV1ProjectManagementDeletionReadPostRequestTargetOneOf1KindEnum;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'conversationSlugId': string;
 }
 
@@ -16821,7 +16844,7 @@ export type ApiV1ProjectManagementDeletionReadPostRequestTargetOneOf1KindEnum = 
 
 export interface ApiV1ProjectManagementDeletionReadPostRequestTargetOneOf2 {
     'kind': ApiV1ProjectManagementDeletionReadPostRequestTargetOneOf2KindEnum;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'draftSlugId': string;
 }
 
@@ -16836,7 +16859,7 @@ export interface ApiV1ProjectManagementListPost200Response {
 }
 export interface ApiV1ProjectManagementListPost200ResponseProjectsInner {
     'access': ApiV1ProjectManagementListPost200ResponseProjectsInnerAccessEnum;
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'title': string;
     'description'?: string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
@@ -16996,7 +17019,7 @@ export const ApiV1ProjectManagementOverviewPost200ResponseConversationsInnerOneO
 export type ApiV1ProjectManagementOverviewPost200ResponseConversationsInnerOneOfStatusEnum = typeof ApiV1ProjectManagementOverviewPost200ResponseConversationsInnerOneOfStatusEnum[keyof typeof ApiV1ProjectManagementOverviewPost200ResponseConversationsInnerOneOfStatusEnum];
 
 export interface ApiV1ProjectManagementOverviewPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'before'?: ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor;
     'limit'?: number;
 }
@@ -17025,7 +17048,7 @@ export const ApiV1ProjectManagementOwnershipChangePost200ResponseStatusEnum = {
 export type ApiV1ProjectManagementOwnershipChangePost200ResponseStatusEnum = typeof ApiV1ProjectManagementOwnershipChangePost200ResponseStatusEnum[keyof typeof ApiV1ProjectManagementOwnershipChangePost200ResponseStatusEnum];
 
 export interface ApiV1ProjectManagementOwnershipChangePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'senderSlugId': string;
     'targetSlugId': string;
     'action': ApiV1ProjectManagementOwnershipChangePostRequestActionEnum;
@@ -17104,7 +17127,7 @@ export const ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfStatusEnum
 export type ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfStatusEnum = typeof ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfStatusEnum[keyof typeof ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOfStatusEnum];
 
 export interface ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf1 {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'status': ApiV1ProjectManagementOwnershipReviewPost200ResponseOneOf1StatusEnum;
     'invitationSlugId': string;
 }
@@ -17159,7 +17182,7 @@ export const ApiV1ProjectManagementOwnershipSearchPost200ResponseInnerActionEnum
 export type ApiV1ProjectManagementOwnershipSearchPost200ResponseInnerActionEnum = typeof ApiV1ProjectManagementOwnershipSearchPost200ResponseInnerActionEnum[keyof typeof ApiV1ProjectManagementOwnershipSearchPost200ResponseInnerActionEnum];
 
 export interface ApiV1ProjectManagementOwnershipSearchPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'senderSlugId': string;
     'query': string;
 }
@@ -17196,7 +17219,7 @@ export const ApiV1ProjectManagementSettingsDefaultsSavePost200ResponseOneOf1Reas
 export type ApiV1ProjectManagementSettingsDefaultsSavePost200ResponseOneOf1ReasonEnum = typeof ApiV1ProjectManagementSettingsDefaultsSavePost200ResponseOneOf1ReasonEnum[keyof typeof ApiV1ProjectManagementSettingsDefaultsSavePost200ResponseOneOf1ReasonEnum];
 
 export interface ApiV1ProjectManagementSettingsDefaultsSavePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'preModerationEnabled'?: boolean;
     'editToken': string;
     'participationMode': ApiV1ProjectManagementSettingsDefaultsSavePostRequestParticipationModeEnum;
@@ -17236,7 +17259,7 @@ export const ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettin
 export type ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum = typeof ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum[keyof typeof ApiV1ProjectManagementSettingsDefaultsSavePostRequestLanguageSettingsTargetLanguageCodesEnum];
 
 export interface ApiV1ProjectManagementSettingsGetPost200Response {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'preModerationEnabled': boolean;
     'projectTitle': string;
     'body': string;
@@ -17267,7 +17290,7 @@ export interface ApiV1ProjectManagementSettingsGetPost200ResponseContact {
     'websiteUrl'?: string;
 }
 export interface ApiV1ProjectManagementSettingsSavePostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'editToken': string;
     'content'?: ApiV1ProjectManagementSettingsSavePostRequestContent;
     'contact'?: ApiV1ProjectManagementSettingsSavePostRequestContact | null;
@@ -17301,7 +17324,7 @@ export const ApiV1ProjectManagementShareListingPost200ResponseDirectoryVisibilit
 export type ApiV1ProjectManagementShareListingPost200ResponseDirectoryVisibilityEnum = typeof ApiV1ProjectManagementShareListingPost200ResponseDirectoryVisibilityEnum[keyof typeof ApiV1ProjectManagementShareListingPost200ResponseDirectoryVisibilityEnum];
 
 export interface ApiV1ProjectManagementShareListingPostRequest {
-    'projectManagementSlugId': string;
+    'projectSlugId': string;
     'change': ApiV1ProjectManagementShareListingPostRequestChange;
 }
 /**
@@ -46658,15 +46681,15 @@ export const ProjectApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {string} projectManagementSlugId 
+         * @param {string} projectSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ProjectManagementAttributionsUploadPost: async (projectManagementSlugId: string, assetSlugId: string, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'projectManagementSlugId' is not null or undefined
-            assertParamExists('apiV1ProjectManagementAttributionsUploadPost', 'projectManagementSlugId', projectManagementSlugId)
+        apiV1ProjectManagementAttributionsUploadPost: async (projectSlugId: string, assetSlugId: string, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'projectSlugId' is not null or undefined
+            assertParamExists('apiV1ProjectManagementAttributionsUploadPost', 'projectSlugId', projectSlugId)
             // verify required parameter 'assetSlugId' is not null or undefined
             assertParamExists('apiV1ProjectManagementAttributionsUploadPost', 'assetSlugId', assetSlugId)
             // verify required parameter 'file' is not null or undefined
@@ -46689,8 +46712,8 @@ export const ProjectApiAxiosParamCreator = function (configuration?: Configurati
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
-            if (projectManagementSlugId !== undefined) { 
-                localVarFormParams.append('projectManagementSlugId', projectManagementSlugId as any);
+            if (projectSlugId !== undefined) { 
+                localVarFormParams.append('projectSlugId', projectSlugId as any);
             }
 
             if (assetSlugId !== undefined) { 
@@ -46791,15 +46814,15 @@ export const ProjectApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {string} projectManagementSlugId 
+         * @param {string} projectSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ProjectManagementBannerUploadPost: async (projectManagementSlugId: string, assetSlugId: string, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'projectManagementSlugId' is not null or undefined
-            assertParamExists('apiV1ProjectManagementBannerUploadPost', 'projectManagementSlugId', projectManagementSlugId)
+        apiV1ProjectManagementBannerUploadPost: async (projectSlugId: string, assetSlugId: string, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'projectSlugId' is not null or undefined
+            assertParamExists('apiV1ProjectManagementBannerUploadPost', 'projectSlugId', projectSlugId)
             // verify required parameter 'assetSlugId' is not null or undefined
             assertParamExists('apiV1ProjectManagementBannerUploadPost', 'assetSlugId', assetSlugId)
             // verify required parameter 'file' is not null or undefined
@@ -46822,8 +46845,8 @@ export const ProjectApiAxiosParamCreator = function (configuration?: Configurati
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
-            if (projectManagementSlugId !== undefined) { 
-                localVarFormParams.append('projectManagementSlugId', projectManagementSlugId as any);
+            if (projectSlugId !== undefined) { 
+                localVarFormParams.append('projectSlugId', projectSlugId as any);
             }
 
             if (assetSlugId !== undefined) { 
@@ -47843,14 +47866,14 @@ export const ProjectApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {string} projectManagementSlugId 
+         * @param {string} projectSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ProjectManagementAttributionsUploadPost(projectManagementSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectManagementAttributionsUploadPost(projectManagementSlugId, assetSlugId, file, options);
+        async apiV1ProjectManagementAttributionsUploadPost(projectSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectManagementAttributionsUploadPost(projectSlugId, assetSlugId, file, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['ProjectApi.apiV1ProjectManagementAttributionsUploadPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -47881,14 +47904,14 @@ export const ProjectApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {string} projectManagementSlugId 
+         * @param {string} projectSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ProjectManagementBannerUploadPost(projectManagementSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectManagementBannerUploadPost(projectManagementSlugId, assetSlugId, file, options);
+        async apiV1ProjectManagementBannerUploadPost(projectSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectManagementBannerUploadPost(projectSlugId, assetSlugId, file, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['ProjectApi.apiV1ProjectManagementBannerUploadPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -48231,14 +48254,14 @@ export const ProjectApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {string} projectManagementSlugId 
+         * @param {string} projectSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ProjectManagementAttributionsUploadPost(projectManagementSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
-            return localVarFp.apiV1ProjectManagementAttributionsUploadPost(projectManagementSlugId, assetSlugId, file, options).then((request) => request(axios, basePath));
+        apiV1ProjectManagementAttributionsUploadPost(projectSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
+            return localVarFp.apiV1ProjectManagementAttributionsUploadPost(projectSlugId, assetSlugId, file, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -48260,14 +48283,14 @@ export const ProjectApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {string} projectManagementSlugId 
+         * @param {string} projectSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ProjectManagementBannerUploadPost(projectManagementSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
-            return localVarFp.apiV1ProjectManagementBannerUploadPost(projectManagementSlugId, assetSlugId, file, options).then((request) => request(axios, basePath));
+        apiV1ProjectManagementBannerUploadPost(projectSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
+            return localVarFp.apiV1ProjectManagementBannerUploadPost(projectSlugId, assetSlugId, file, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -48533,14 +48556,14 @@ export class ProjectApi extends BaseAPI {
 
     /**
      * 
-     * @param {string} projectManagementSlugId 
+     * @param {string} projectSlugId 
      * @param {string} assetSlugId 
      * @param {File} file 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1ProjectManagementAttributionsUploadPost(projectManagementSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig) {
-        return ProjectApiFp(this.configuration).apiV1ProjectManagementAttributionsUploadPost(projectManagementSlugId, assetSlugId, file, options).then((request) => request(this.axios, this.basePath));
+    public apiV1ProjectManagementAttributionsUploadPost(projectSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig) {
+        return ProjectApiFp(this.configuration).apiV1ProjectManagementAttributionsUploadPost(projectSlugId, assetSlugId, file, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -48565,14 +48588,14 @@ export class ProjectApi extends BaseAPI {
 
     /**
      * 
-     * @param {string} projectManagementSlugId 
+     * @param {string} projectSlugId 
      * @param {string} assetSlugId 
      * @param {File} file 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1ProjectManagementBannerUploadPost(projectManagementSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig) {
-        return ProjectApiFp(this.configuration).apiV1ProjectManagementBannerUploadPost(projectManagementSlugId, assetSlugId, file, options).then((request) => request(this.axios, this.basePath));
+    public apiV1ProjectManagementBannerUploadPost(projectSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig) {
+        return ProjectApiFp(this.configuration).apiV1ProjectManagementBannerUploadPost(projectSlugId, assetSlugId, file, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

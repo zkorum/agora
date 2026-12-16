@@ -268,7 +268,7 @@ describe("project and organization deletion", () => {
             displayLanguage: "en",
             target: {
                 kind: "project",
-                projectManagementSlugId: project.managementSlugId,
+                projectSlugId: project.slugId,
             },
         } satisfies Parameters<typeof readWorkspaceDeletion>[0];
         const review = await readWorkspaceDeletion(scope);

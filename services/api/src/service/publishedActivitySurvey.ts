@@ -79,7 +79,7 @@ export async function readPublishedActivitySurvey({
             const {
                 conversationId,
                 conversationType,
-                projectManagementSlugId,
+                projectSlugId,
             } = activity;
             const scope = { db: tx, conversationId };
             const confirmed =
@@ -126,7 +126,7 @@ export async function readPublishedActivitySurvey({
                 version,
                 access,
                 confirmed,
-                projectManagementSlugId,
+                projectSlugId,
                 projectSurvey: definitions.project?.definition ?? undefined,
                 surveyConfig: config
                     ? {

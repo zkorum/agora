@@ -119,7 +119,7 @@
     await goto(
       value.kind === "project"
         ? manageHref()
-        : managementProjectSlugHref(value.projectManagementSlugId),
+        : managementProjectSlugHref(value.projectSlugId),
       { replace: true },
     );
   }
@@ -151,7 +151,7 @@
             queryKey[1] === userId &&
             !queryKey.includes("deletion") &&
             (queryKey[0] === projectManagementListKey ||
-              queryKey.includes(value.projectManagementSlugId) ||
+              queryKey.includes(value.projectSlugId) ||
               (value.kind === "conversation" &&
                 queryKey.includes(value.conversationSlugId)) ||
               (value.kind === "draft" && queryKey.includes(value.draftSlugId))),

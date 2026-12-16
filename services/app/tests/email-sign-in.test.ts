@@ -148,7 +148,7 @@ for (const recovery of [
     let active: string | undefined;
     let sessionUnavailable = false;
     let verifications = 0;
-    const projectManagementSlugId = "signupProject123456789";
+    const projectSlugId = "signupP";
     let attemptId: string | undefined;
     let switchedAccount = false;
     const invitationSlugId = "signupInvite1234567890";
@@ -245,7 +245,7 @@ for (const recovery of [
               : {
                   kind: "signup",
                   userId: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
-                  projectManagementSlugId,
+                  projectSlugId,
                   usernameConfirmed: saved.length > 0,
                 },
           });
@@ -256,7 +256,7 @@ for (const recovery of [
           expect(switchedAccount).toBe(false);
           if (recovery === "reload")
             expect(await request.headerValue("accept-language")).toBe("fr");
-          expect(request.postDataJSON()).toEqual({ projectManagementSlugId });
+          expect(request.postDataJSON()).toEqual({ projectSlugId });
           await route.fulfill({
             json: {
               title: "Untitled project",
@@ -367,9 +367,7 @@ for (const recovery of [
     }
     if (recovery === "reload") {
       await page.reload();
-      await expect(page).toHaveURL(
-        `/fr/manage/project/${projectManagementSlugId}`,
-      );
+      await expect(page).toHaveURL(`/fr/manage/project/${projectSlugId}`);
       await expect(
         page.getByRole("heading", { name: "Untitled project" }),
       ).toBeVisible();
@@ -394,7 +392,7 @@ for (const recovery of [
       expect(saved).toEqual([]);
       return;
     }
-    await expect(page).toHaveURL(`/manage/project/${projectManagementSlugId}`);
+    await expect(page).toHaveURL(`/manage/project/${projectSlugId}`);
     await expect(dialog).toHaveAccessibleName(messages.auth_username_title);
     const suggest = dialog.getByRole("button", { name: messages.auth_suggest });
     await suggest.press("Enter");

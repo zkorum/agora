@@ -5,18 +5,21 @@
   import type { PublishedSelection } from "#lib/api/linked-draft.js";
   import LinkedConversationPicker from "$components/agora/linked-conversation-picker.svelte";
   import ProjectConversationPicker from "$components/agora/project-conversation-picker.svelte";
-  import type {
-    LinkedConversationSource,
-    LinkedSourceSelection,
+  import {
+    draftActivityKey,
+    type LinkedCatalogSource,
+    type LinkedConversationSource,
+    type LinkedSourceSelection,
   } from "$logic/agora/linked-conversation.js";
   import Button from "$ui/shared/button.svelte";
 
   import FixtureState from "../fixture-state.svelte";
   import type { FixtureStateView } from "../view-types.js";
 
-  const sources: LinkedConversationSource[] = [
+  const sources: LinkedCatalogSource[] = [
     {
       id: "current",
+      slugId: "current",
       title: "What could improve the market square?",
       conversationType: "gathering",
       status: "open",
@@ -26,7 +29,8 @@
       ],
     },
     {
-      id: "planned",
+      id: draftActivityKey("planned"),
+      slugId: "planned",
       title: "Ideas for next year",
       conversationType: "gathering",
       status: "draft",
@@ -34,6 +38,7 @@
     },
     {
       id: "mapping",
+      slugId: "mapping",
       title: "Where do neighbours agree?",
       conversationType: "polis",
       status: "closed",

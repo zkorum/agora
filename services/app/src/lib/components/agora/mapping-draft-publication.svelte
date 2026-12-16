@@ -68,7 +68,7 @@
   } = $props();
   let target = $state.raw<{
     draftSlugId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
   }>();
   const draftKey = $derived(
     method === "comparisons"
@@ -128,8 +128,8 @@
     )
       return;
     if (stage !== "unknown") {
-      const { draftSlugId, projectManagementSlugId } = result.draft;
-      target = { draftSlugId, projectManagementSlugId };
+      const { draftSlugId, projectSlugId } = result.draft;
+      target = { draftSlugId, projectSlugId };
       owner =
         result.publicationOwners?.length === 1
           ? result.publicationOwners[0]?.organizationSlugId
@@ -157,7 +157,7 @@
     attempt: number,
   ) {
     if (!target || !active(attempt, userId)) return;
-    const { draftSlugId, projectManagementSlugId } = target;
+    const { draftSlugId, projectSlugId } = target;
     const drafts = { queryKey: [draftKey, userId, draftSlugId] };
     await cache.cancelQueries(drafts);
     if (!active(attempt, userId)) return;
@@ -167,7 +167,7 @@
         filters: { queryKey: mappingDraftPreviewKey({ userId, draftSlugId }) },
       });
     if (outcome.kind === "published") {
-      refreshDraftOverview({ cache, userId, projectManagementSlugId });
+      refreshDraftOverview({ cache, userId, projectSlugId });
       void cache.invalidateQueries({
         queryKey: projectManagementQueryKey(userId),
       });

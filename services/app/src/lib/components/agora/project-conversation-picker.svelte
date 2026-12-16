@@ -9,6 +9,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import {
     compatibleLinkedSource,
+    type LinkedCatalogSource,
     type LinkedConversationSource,
     type LinkedConversationType,
   } from "$logic/agora/linked-conversation.js";
@@ -38,7 +39,7 @@
     direction: "ltr" | "rtl";
     pending: boolean;
     availableTypes?: readonly LinkedConversationType[];
-    sources: readonly LinkedConversationSource[];
+    sources: readonly LinkedCatalogSource[];
     initialSourceId?: string;
     initialType?: DraftType;
     submit: (
@@ -152,14 +153,16 @@
     if (busy || !target) return;
     if (!sourceId) {
       void create();
-    } else if (source?.status === "draft") {
-      void create({ kind: "draft", draftSlugId: source.id });
+    } else if (!source) {
+      return;
+    } else if (source.status === "draft") {
+      void create({ kind: "draft", draftSlugId: source.slugId });
     } else if (target === "gathering") {
       void create({
         kind: "published",
         selection: {
           sourceType: "gathering",
-          sourceConversationSlugId: sourceId,
+          sourceConversationSlugId: source.slugId,
           closeSourceOnPublish: false,
         },
       });

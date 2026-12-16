@@ -57,13 +57,13 @@ export function managementConversationMethodOptions({
               });
               signal.throwIfAborted();
               if (getUserId() !== userId) throw new SessionChangedError();
-              return access.revoked(data.projectManagementSlugId)
+              return access.revoked(data.projectSlugId)
                 ? ("unavailable" as const)
                 : data;
             } catch (error) {
               if (signal.aborted || getUserId() !== userId) throw error;
               onSessionError(error);
-              if (!hasHttpStatus(error, [401, 403, 404])) throw error;
+              if (!hasHttpStatus(error, [400, 401, 403, 404, 410])) throw error;
               // A direct bookmark can be denied while the project list is
               // offline. Retire this activity's dependent reads now, before
               // the method result loses its link to the project.

@@ -27,7 +27,7 @@
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     source,
     targetType,
     selection,
@@ -37,7 +37,7 @@
     oncancel,
     children,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     source: LinkedConversationSource;
     targetType: Exclude<LinkedConversationType, "gathering">;
     selection?: PublishedSelection;
@@ -55,7 +55,7 @@
       client: session.client,
       getUserId: () => session.userId,
       locale: getDisplayLocale(),
-      projectManagementSlugId,
+      projectSlugId,
       sourceConversationSlugId: source.id,
     }),
   );

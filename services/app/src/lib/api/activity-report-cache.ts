@@ -23,14 +23,14 @@ import type { VisibilityMethod } from "./results-visibility.js";
 export function refreshAfterActivityLifecycle({
   cache,
   userId,
-  projectManagementSlugId,
+  projectSlugId,
   conversationSlugId,
   method,
   isClosed,
 }: {
   cache: QueryClient;
   userId: string;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   conversationSlugId: string;
   method: VisibilityMethod;
   isClosed: boolean;
@@ -47,7 +47,7 @@ export function refreshAfterActivityLifecycle({
     });
   }
   const project = {
-    queryKey: [projectManagementOverviewKey, userId, projectManagementSlugId],
+    queryKey: [projectManagementOverviewKey, userId, projectSlugId],
   };
   // Keep the confirmed status visible on Back even if the overview refresh fails.
   void cache.cancelQueries(project);
@@ -69,7 +69,7 @@ export function refreshAfterActivityLifecycle({
         })),
       },
   );
-  refreshDraftOverview({ cache, userId, projectManagementSlugId });
+  refreshDraftOverview({ cache, userId, projectSlugId });
   void cache.invalidateQueries({
     queryKey: ["conversation-page", conversationSlugId],
   });

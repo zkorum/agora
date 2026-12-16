@@ -9,7 +9,7 @@ import {
 
 const confirmed: ProjectManagementSettings = {
   preModerationEnabled: false,
-  projectManagementSlugId: "example",
+  projectSlugId: "example",
   editToken: "after",
   projectTitle: "Town square",
   body: "<p>Community project</p>",
@@ -25,7 +25,7 @@ const confirmed: ProjectManagementSettings = {
 
 test("a lost defaults reply is confirmed by the saved mode and language policy", () => {
   const request: SaveProjectDefaultsRequest = {
-    projectManagementSlugId: confirmed.projectManagementSlugId,
+    projectSlugId: confirmed.projectSlugId,
     editToken: "before",
     participationMode: "guest",
     languageSettings: {
@@ -56,7 +56,7 @@ test("a lost defaults reply is confirmed by the saved mode and language policy",
 
 test("a lost content reply requires both original fields to match", () => {
   const requested = {
-    projectManagementSlugId: confirmed.projectManagementSlugId,
+    projectSlugId: confirmed.projectSlugId,
     editToken: "before",
     content: {
       projectTitle: " Town square ",

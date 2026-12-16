@@ -9,7 +9,6 @@
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import LiveConversationExport from "./live-conversation-export.svelte";
   import {
@@ -24,6 +23,7 @@
   } from "./organization-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedActivityLifecycle from "./published-activity-lifecycle.svelte";
+  import PublishedActivityReadState from "./published-activity-read-state.svelte";
   import PublishedConversationHeading from "./published-conversation-heading.svelte";
   import PublishedMappingEditor from "./published-mapping-editor.svelte";
   import PublishedMappingReport from "./published-mapping-report.svelte";
@@ -113,28 +113,21 @@
     md:p-10
   "
 >
-  {#if query.isError}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="neutral"
-      loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-    >
-  {/if}
-  {#if setup === "unavailable"}
-    <p role="status">{m.participant_conversation_not_found()}</p>
-  {:else if setup}
+  <PublishedActivityReadState
+    {query}
+    available={setup && setup !== "unavailable"}
+  />
+  {#if setup && setup !== "unavailable"}
     <Button
       class="justify-self-start"
       variant="quiet"
-      href={managementProjectSlugHref(setup.projectManagementSlugId)}
+      href={managementProjectSlugHref(setup.projectSlugId)}
       >{m.project_draft_back_to_project()}</Button
     >
     <PublishedConversationHeading
       {analysisActive}
       {conversationSlugId}
-      projectManagementSlugId={setup.projectManagementSlugId}
+      projectSlugId={setup.projectSlugId}
       title={setup.conversationTitle}
       description={setup.conversationBody}
     />
@@ -211,16 +204,14 @@
         {/key}
       {/if}
     {/if}
-  {:else if !query.isError}
-    <Skeleton class="h-24 w-full rounded-xl" />
   {/if}
 </section>
 {#if settingsOpen && session.userId && setup !== "unavailable"}
   {#key `${session.userId}:${conversationSlugId}`}
     <PublishedParticipationSettings
       {conversationSlugId}
-      projectManagementSlugId={typeof setup === "object"
-        ? setup.projectManagementSlugId
+      projectSlugId={typeof setup === "object"
+        ? setup.projectSlugId
         : undefined}
       userId={session.userId}
       showMappingResultPreference

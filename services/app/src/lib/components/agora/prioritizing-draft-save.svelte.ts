@@ -65,7 +65,7 @@ export function createPrioritizingDraftSave<
   rebase: (input: { current: Read; change: Change }) => Edit;
   write: (
     input: DraftWrite & {
-      projectManagementSlugId: string;
+      projectSlugId: string;
       body: DraftSaveReceipt & { change: Change; settings?: Settings };
     },
   ) => Promise<unknown>;
@@ -173,7 +173,7 @@ export function createPrioritizingDraftSave<
       (checkOnly ? !needsCheck : saveDisabled())
     )
       return;
-    const { draftSlugId, projectManagementSlugId } = result.draft;
+    const { draftSlugId, projectSlugId } = result.draft;
     const { edits, requests, key, settingsKey } = scope;
     let edit = edits.get(key);
     let kept = preferences.get(settingsKey);
@@ -197,7 +197,7 @@ export function createPrioritizingDraftSave<
         !sameScope() ||
         !current ||
         current.draft.draftSlugId !== draftSlugId ||
-        current.draft.projectManagementSlugId !== projectManagementSlugId
+        current.draft.projectSlugId !== projectSlugId
       )
         return;
       return current;
@@ -284,7 +284,7 @@ export function createPrioritizingDraftSave<
             await write({
               cache,
               client,
-              projectManagementSlugId,
+              projectSlugId,
               getUserId: () =>
                 unchanged() && requests.get(key) === running
                   ? userId
@@ -357,7 +357,7 @@ export function createPrioritizingDraftSave<
         transition({ kind: "refreshing", busy: true, receipt });
         preferences.delete(settingsKey);
         if (!progress.overviewRefreshed)
-          refreshDraftOverview({ cache, userId, projectManagementSlugId });
+          refreshDraftOverview({ cache, userId, projectSlugId });
       }
       const latest = await fresh();
       if (

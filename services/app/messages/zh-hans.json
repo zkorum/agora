@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "找不到此页面",
+  "error_page_not_found_description": "请检查链接，或请分享链接的人发送一个新链接。",
+  "project_load_error": "无法加载项目。",
+  "error_page_load": "无法打开此页面",
+  "error_page_load_description": "请检查网络连接，或稍等几分钟后重试。",
   "embed_open": "在 Agora 中打开",
   "embed_unavailable": "无法在此处参与。",
   "embed_activity": "嵌入活动",

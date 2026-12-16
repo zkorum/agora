@@ -4,7 +4,7 @@ import messages from "../messages/en.json" with { type: "json" };
 import fa from "../messages/fa.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
 
-const managementProject = "/manage/project/HomeProjectFixture000Q";
+const managementProject = "/manage/project/HomePro";
 
 async function waitForWorkspaceNavigation(page: Page) {
   // The server renders the controls before SvelteKit attaches their handlers.

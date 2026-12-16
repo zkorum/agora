@@ -5,13 +5,13 @@
   import { emailUpdateHref } from "./email-update-navigation.js";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     conversationSlugId,
     view,
     shortcut = false,
     disabled = false,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     conversationSlugId?: string;
     view?: "new";
     shortcut?: boolean;
@@ -20,7 +20,7 @@
 
   const href = $derived(
     emailUpdateHref({
-      projectManagementSlugId,
+      projectSlugId,
       conversationSlugId,
       view,
       suggested: shortcut && conversationSlugId !== undefined,

@@ -15,11 +15,11 @@
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     userId,
     disabled,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     userId: string;
     disabled: boolean;
   } = $props();
@@ -32,7 +32,7 @@
     cache: useQueryClient(),
     getScope: () => ({
       userId,
-      projectManagementSlugId,
+      projectSlugId,
       client: session.client,
       locale: getDisplayLocale(),
     }),

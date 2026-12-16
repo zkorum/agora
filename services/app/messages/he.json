@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "הדף לא נמצא",
+  "error_page_not_found_description": "כדאי לבדוק את הקישור או לבקש קישור חדש ממי ששיתף אותו.",
+  "project_load_error": "לא ניתן לטעון את הפרויקט.",
+  "error_page_load": "לא ניתן היה לפתוח את הדף",
+  "error_page_load_description": "כדאי לבדוק את החיבור לאינטרנט או לנסות שוב בעוד כמה דקות.",
   "embed_open": "פתיחה ב־Agora",
   "embed_unavailable": "אין אפשרות להשתתף כאן.",
   "embed_activity": "הטמעת פעילות",

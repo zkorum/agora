@@ -32,7 +32,7 @@ export const projectAttributionRoutes: FastifyPluginCallbackZod<
                 const userId = await auth.requireAuthenticatedUserId(request);
                 request.body = await readManagedImageMultipart({
                     request,
-                    scopeField: "projectManagementSlugId",
+                    scopeField: "projectSlugId",
                 });
                 uploadActors.set(request, userId);
             },

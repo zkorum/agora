@@ -935,8 +935,7 @@ class Project(Base):
     __tablename__ = "project"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
-    management_slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
+    slug_id: Mapped[str] = mapped_column(String(7), default=lambda: token_urlsafe(5))
     slug: Mapped[str] = mapped_column(String(65))
     title: Mapped[str] = mapped_column(String(150))
     directory_visibility: Mapped[DirectoryVisibility] = mapped_column(

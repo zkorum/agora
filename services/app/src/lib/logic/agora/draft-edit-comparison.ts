@@ -7,10 +7,7 @@ import {
 
 export type Settings = ReturnType<typeof Dto.conversationDraftSettings.parse>;
 export type Gathering = ReturnType<typeof Dto.gatheringDraftEditor.parse>;
-type Scope = Pick<
-  Gathering,
-  "draftSlugId" | "projectManagementSlugId" | "revision"
->;
+type Scope = Pick<Gathering, "draftSlugId" | "projectSlugId" | "revision">;
 
 export interface DraftEdits<Snapshot, Patch> {
   readonly original: Snapshot;
@@ -103,7 +100,7 @@ export function compareDraft<Changes extends object>({
 }): DraftReview<Changes> {
   if (
     original.draftSlugId !== current.draftSlugId ||
-    original.projectManagementSlugId !== current.projectManagementSlugId
+    original.projectSlugId !== current.projectSlugId
   )
     return { kind: "blocked", reason: "scope" };
   if (current.revision < original.revision)

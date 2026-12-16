@@ -26,13 +26,16 @@ rather than executing the unsplit Drizzle SQL.
 | V0125.2 | Build 19 indexes concurrently, including the deletion deadline and replacement shared-export index |
 | V0125.3–.5 | Swap the shared-export index, attach unique indexes, install CHECKs and FKs with the nullability changes, validate separately, then enforce required identifiers |
 | V0126–V0127 | Reserve organization handles and legacy project addresses |
+| V0127.1–.2 | Shorten draft IDs before V0128 creates a trigger on `conversation_draft.slug_id` that prevents changing its type |
 | V0128 | Initialize participant and management ordering and install maintenance triggers under one write fence |
 | V0129 | Import historical reports and open private site reviews |
 | V0130 | Enforce contribution decision notification integrity |
 | V0131 | Store save receipts for draft and published activities |
 | V0132 | Add project survey question translations and revision-scoped translation work |
+| V0133 | Add AI budget policy and usage records |
+| V0135–V0136 | Replace pre-launch Svelte project identifiers with a single seven-character ID |
 
-There are 29 migrations after V0118.2 (203 total). Gaps before the pinned
+There are 34 migrations after V0118.2 (208 total). Gaps before the pinned
 retirements are intentional. Never baseline an earlier branch database at
 the latest version or repair its checksums to match this chain. Restore a verified V0118.2
 backup or rebuild a disposable development database.
@@ -151,8 +154,8 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
 1. **Prepare the release.** From the same reviewed revision as the images,
    prepare `services/api` with its dependencies, pnpm and Docker. The API runtime
    image omits the Flyway directory and TypeScript scripts. Check the release
-   artifact against the reviewed files: 174 unchanged released migrations, 29
-   additions through V0132 and [four sidecars](#large-table-execution). Record
+   artifact against the reviewed files: 174 unchanged released migrations, 34
+   additions through V0136 and [four sidecars](#large-table-execution). Record
    the Flyway image digest used in rehearsal and use the same image at cutover.
    The package script uses an unversioned image name.
 2. **Rehearse on a representative restore.** Confirm the primary and backup,
@@ -170,7 +173,7 @@ applies the whole EC2 stack, including Vue. It cannot sequence this upgrade.
 4. **Migrate and convert.** From `services/api`, point the private
    `database/flyway/flyway.conf` and the API's database configuration at the
    same primary. Run `pnpm db:migrate` in normal order. Verify the successful
-   history through V0132, then run `pnpm backfill:prioritization-item-content --apply`.
+   history through V0136, then run `pnpm backfill:prioritization-item-content --apply`.
    Require zero remaining versions. Keep clients stopped on any failure and
    review the [recovery notes](#failure-recovery) before retrying.
 5. **Verify before restarting writers.** Compare inventories, reservations,
@@ -278,6 +281,11 @@ Every non-deleted, non-internal project has a legacy address, even when unlisted
 or named `project-<uuid>`. V0127 only inserts missing reservations. It never
 changes a slug, listing status, invitation, management identifier or existing
 reservation. It skips deleted projects and internal “No project” scopes.
+
+V0135–V0136 remove the separate management ID and shorten the invitation
+IDs introduced by V0125. These IDs did not exist on V0118.2.
+Do not distribute Svelte links before the upgrade finishes; pre-launch links
+using the old IDs will not resolve afterward.
 
 1. **Before `pnpm db:migrate`**, drain all project writers, including old API
    instances. Back up the primary and privately save this inventory. It runs on

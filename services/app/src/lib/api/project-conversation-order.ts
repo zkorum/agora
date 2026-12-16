@@ -49,7 +49,7 @@ export function createProjectConversationOrderActions({
   cache: QueryClient;
   getScope: () => {
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     locale: Locale;
     client: Client | undefined;
   };
@@ -58,7 +58,7 @@ export function createProjectConversationOrderActions({
 }) {
   function operationScope() {
     const scope = getScope();
-    const { userId, projectManagementSlugId, locale } = scope;
+    const { userId, projectSlugId, locale } = scope;
     const headers = apiLanguageHeaders(locale);
     return {
       ...scope,
@@ -66,7 +66,7 @@ export function createProjectConversationOrderActions({
       queryKey: [
         projectConversationOrderKey,
         userId,
-        projectManagementSlugId,
+        projectSlugId,
         headers["Accept-Language"],
       ],
     };
@@ -78,8 +78,8 @@ export function createProjectConversationOrderActions({
   ) {
     reportSessionError(error);
     if (!hasHttpStatus(error, [401, 403, 404])) return false;
-    const { userId, projectManagementSlugId } = scope;
-    clearUnavailableProjectSettings({ cache, userId, projectManagementSlugId });
+    const { userId, projectSlugId } = scope;
+    clearUnavailableProjectSettings({ cache, userId, projectSlugId });
     return true;
   }
 
@@ -92,8 +92,7 @@ export function createProjectConversationOrderActions({
 
   async function loadOrder() {
     const scope = operationScope();
-    const { client, headers, projectManagementSlugId, queryKey, userId } =
-      scope;
+    const { client, headers, projectSlugId, queryKey, userId } = scope;
     if (!client || !isCurrent(userId)) return;
     const previous =
       cache.getQueryData<ProjectConversationOrderResponse>(queryKey);
@@ -108,7 +107,7 @@ export function createProjectConversationOrderActions({
             await postApiV1ProjectManagementConversationOrderRead({
               client,
               headers,
-              body: { projectManagementSlugId },
+              body: { projectSlugId },
               signal,
               throwOnError: true,
             });
@@ -118,7 +117,7 @@ export function createProjectConversationOrderActions({
       });
       if (!isCurrent(userId)) return;
       if (previous?.revision !== data.revision) {
-        refreshDraftOverview({ cache, userId, projectManagementSlugId });
+        refreshDraftOverview({ cache, userId, projectSlugId });
       }
       return data;
     } catch (error) {
@@ -135,8 +134,7 @@ export function createProjectConversationOrderActions({
     ids: string[];
   }): Promise<ConversationOrderSaveResult> {
     const scope = operationScope();
-    const { client, headers, projectManagementSlugId, queryKey, userId } =
-      scope;
+    const { client, headers, projectSlugId, queryKey, userId } = scope;
     if (!client || !isCurrent(userId)) return "unavailable";
     // Resolve only against the reviewed snapshot. A cache eviction or a newer
     // read requires reconciliation, never a partial save or a guessed kind.
@@ -166,7 +164,7 @@ export function createProjectConversationOrderActions({
         client,
         headers,
         body: {
-          projectManagementSlugId,
+          projectSlugId,
           expectedRevision,
           activities,
         },
@@ -179,7 +177,7 @@ export function createProjectConversationOrderActions({
         (previous) =>
           previous && previous.revision <= data.revision ? data : previous,
       );
-      refreshDraftOverview({ cache, userId, projectManagementSlugId });
+      refreshDraftOverview({ cache, userId, projectSlugId });
       return "saved";
     } catch (error) {
       if (!isCurrent(userId) || reportFailure(error, scope))

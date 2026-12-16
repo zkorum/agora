@@ -36,6 +36,7 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import {
     facilitatorLinkedNext,
+    type LinkedCatalogSource,
     type LinkedConversationSource,
   } from "$logic/agora/linked-conversation.js";
   import { getComparisonDraftEdits } from "$state/agora/comparison-draft-edits.svelte.js";
@@ -44,6 +45,7 @@
   import Button from "$ui/shared/button.svelte";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
+  import { shortSlugIdSchema } from "../../../../../shared/src/types/zod-slug-id.js";
   import LinkedConversationFollowUps from "./linked-conversation-follow-ups.svelte";
   import LiveLinkedContributionPicker from "./live-linked-contribution-picker.svelte";
   import {
@@ -57,7 +59,7 @@
   import type { MappingGenerationVerifier } from "./view-types.js";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     userId,
     sourceConversationSlugId,
     anchorId,
@@ -65,11 +67,11 @@
     context = "project",
     disabled = false,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     userId: string;
     sourceConversationSlugId?: string;
     anchorId?: string;
-    catalog?: readonly LinkedConversationSource[];
+    catalog?: readonly LinkedCatalogSource[];
     context?: "project" | "activity";
     disabled?: boolean;
   } = $props();
@@ -100,25 +102,19 @@
       : (anchorId ?? sourceConversationSlugId),
   );
   const storageKey = $derived(
-    `agora.pending-mapping-draft:${userId}:${projectManagementSlugId}${bookmarkSource ? `:${bookmarkSource}` : ""}`,
+    `agora.pending-mapping-draft:${userId}:${projectSlugId}${bookmarkSource ? `:${bookmarkSource}` : ""}`,
   );
-  function readBookmark() {
+  function readBookmark(): Bookmark | undefined {
     try {
-      const id = sessionStorage.getItem(storageKey);
-      if (id && /^[A-Za-z0-9_-]{22}$/.test(id))
-        return { type: "polis", id } satisfies Bookmark;
-      if (id && /^gathering:[A-Za-z0-9_-]{22}$/.test(id))
-        return {
-          type: "gathering",
-          id: id.slice("gathering:".length),
-        } satisfies Bookmark;
-      if (id && /^prioritizing:[A-Za-z0-9_-]{22}$/.test(id))
-        return {
-          type: "prioritizing",
-          id: id.slice("prioritizing:".length),
-        } satisfies Bookmark;
-      if (id && /^qv:[A-Za-z0-9_-]{22}$/.test(id))
-        return { type: "qv", id: id.slice("qv:".length) } satisfies Bookmark;
+      const stored = sessionStorage.getItem(storageKey);
+      if (!stored) return;
+      const separator = stored.indexOf(":");
+      const id = shortSlugIdSchema.safeParse(stored.slice(separator + 1)).data;
+      if (!id) return;
+      if (separator === -1) return { type: "polis", id };
+      const type = stored.slice(0, separator);
+      if (type === "gathering" || type === "prioritizing" || type === "qv")
+        return { type, id };
     } catch {
       /* Tab storage can be disabled. */
     }
@@ -132,7 +128,7 @@
       client: session.client,
       getUserId: () => session.userId,
       locale: getDisplayLocale(),
-      projectManagementSlugId,
+      projectSlugId,
     }),
     enabled: pickerOpen,
   }));
@@ -225,11 +221,8 @@
             : await cache.query(mappingDraftQuery(scope));
     if (!active()) return;
     if (result.kind !== "unavailable")
-      refreshDraftOverview({ cache, userId, projectManagementSlugId });
-    if (
-      result.kind === "draft" &&
-      result.draft.projectManagementSlugId === projectManagementSlugId
-    )
+      refreshDraftOverview({ cache, userId, projectSlugId });
+    if (result.kind === "draft" && result.draft.projectSlugId === projectSlugId)
       await enter(managementDraftHref(id));
     else if (result.kind === "published")
       await enter(managementConversationHref(result.conversationSlugId));
@@ -248,11 +241,11 @@
         return;
       }
       if (!type) return;
-      const id = generateRandomSlugId(16);
+      const id = generateRandomSlugId();
       const bookmark = { id, type };
       remember(bookmark);
       const body = {
-        projectManagementSlugId,
+        projectSlugId,
         draftSlugId: id,
         conversationTitle: m.project_workspace_activity_untitled(),
       };
@@ -279,7 +272,7 @@
             },
           });
           if (result === "cancelled" || !current()) return "cancelled";
-          refreshDraftOverview({ cache, userId, projectManagementSlugId });
+          refreshDraftOverview({ cache, userId, projectSlugId });
         } else if (type === "gathering") {
           await createGatheringDraft({
             client,
@@ -349,13 +342,13 @@
     if (target === "prioritizing") {
       pickerOpen = true;
     } else if (source.status === "draft") {
-      void create(target, { kind: "draft", draftSlugId: source.id });
+      void create(target, { kind: "draft", draftSlugId: source.slugId });
     } else if (target === "gathering") {
       void create("gathering", {
         kind: "published",
         selection: {
           sourceType: "gathering",
-          sourceConversationSlugId: source.id,
+          sourceConversationSlugId: source.slugId,
           closeSourceOnPublish: false,
         },
       });
@@ -473,7 +466,7 @@
   oncancel: () => void,
 )}
   <LiveLinkedContributionPicker
-    {projectManagementSlugId}
+    {projectSlugId}
     {source}
     {targetType}
     {onconfirm}

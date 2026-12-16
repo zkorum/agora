@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "صفحه پیدا نشد",
+  "error_page_not_found_description": "پیوند را بررسی کنید یا از کسی که آن را برایتان فرستاده، پیوند تازه‌ای بخواهید.",
+  "project_load_error": "بارگیری پروژه ممکن نشد.",
+  "error_page_load": "این صفحه باز نشد",
+  "error_page_load_description": "اتصال اینترنت خود را بررسی کنید یا چند دقیقه دیگر دوباره تلاش کنید.",
   "embed_open": "باز کردن در Agora",
   "embed_unavailable": "مشارکت در اینجا امکان‌پذیر نیست.",
   "embed_activity": "جاسازی فعالیت",

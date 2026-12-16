@@ -170,7 +170,7 @@ it("authorizes project edits, keeps exactly one winning revision, and records ex
     const pin = {
         db,
         userId,
-        projectManagementSlugId: project.projectManagementSlugId,
+        projectSlugId: project.projectSlugId,
         version: 1,
         questionReference: survey.questions[0].id,
     };

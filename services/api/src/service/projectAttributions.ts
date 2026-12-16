@@ -45,7 +45,7 @@ import {
 
 interface Scope {
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
 }
 type CreditInput = SaveProjectAttributionsRequest["attributions"][number];
 type ExternalInput = Extract<CreditInput, { source: "external" }>;
@@ -53,7 +53,7 @@ type ExternalInput = Extract<CreditInput, { source: "external" }>;
 async function resolveProjectId({
     tx,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
 }: Scope & {
     tx: PostgresTransaction;
 }) {
@@ -62,7 +62,7 @@ async function resolveProjectId({
         .from(project)
         .where(
             and(
-                eq(project.managementSlugId, projectManagementSlugId),
+                eq(project.slugId, projectSlugId),
                 isNull(project.deletedAt),
                 projectManagementMembership({ db: tx, userId }),
             ),
@@ -470,7 +470,7 @@ export function createProjectAttributionEditor({
                     const scope = {
                         tx,
                         userId,
-                        projectManagementSlugId: input.projectManagementSlugId,
+                        projectSlugId: input.projectSlugId,
                     };
                     const projectId = await resolveProjectId(scope);
                     const organizationSlugs = input.attributions.flatMap(

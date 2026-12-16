@@ -1,5 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { shortSlugIdSchema } from "./zod-slug-id.js";
 import { readingTranslation } from "./reading-translation.js";
 import { contributionReview } from "./abuse-report.js";
 import {
@@ -1091,7 +1092,7 @@ const zodConversationEmailUpdateHistorySummaryBase = z
 const managementEmailUpdateSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 const managementEmailScope = z
     .object({
-        projectManagementSlugId: managementEmailUpdateSlugId,
+        projectSlugId: projectSlugIdSchema,
         conversationSlugId: zodSlugId.optional(),
     })
     .strict();
@@ -4697,20 +4698,21 @@ export class Dto {
             .strict(),
     ]);
     private static managementSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+    static draftSeedSlugId = Dto.managementSlugId;
     static workspaceDeletionTarget = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("project"),
-            projectManagementSlugId: Dto.managementSlugId,
+            projectSlugId: projectSlugIdSchema,
         }),
         z.strictObject({
             kind: z.literal("conversation"),
-            projectManagementSlugId: Dto.managementSlugId,
+            projectSlugId: projectSlugIdSchema,
             conversationSlugId: zodSlugId,
         }),
         z.strictObject({
             kind: z.literal("draft"),
-            projectManagementSlugId: Dto.managementSlugId,
-            draftSlugId: Dto.managementSlugId,
+            projectSlugId: projectSlugIdSchema,
+            draftSlugId: shortSlugIdSchema,
         }),
     ]);
     static workspaceDeletionRead = z.strictObject({
@@ -4744,7 +4746,7 @@ export class Dto {
         kind: z.literal("removed"),
     });
     static getProjectManagementSettingsRequest = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
     });
     private static managedProjectContactFields = z.strictObject({
         email: zodEmail.optional(),
@@ -4820,10 +4822,10 @@ export class Dto {
                 "Project settings must include a change",
             );
     static mappingDraftBookmark = z.strictObject({
-        draftSlugId: Dto.managementSlugId,
+        draftSlugId: shortSlugIdSchema,
     });
     static createQvDraftRequest = Dto.mappingDraftBookmark.extend({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         conversationTitle: gatheringText
             .trim()
             .min(1)
@@ -4834,7 +4836,7 @@ export class Dto {
         source: z.discriminatedUnion("kind", [
             z.strictObject({
                 kind: z.literal("draft"),
-                draftSlugId: Dto.managementSlugId,
+                draftSlugId: shortSlugIdSchema,
             }),
             z.strictObject({
                 kind: z.literal("published"),
@@ -4863,7 +4865,7 @@ export class Dto {
         z.strictObject({ kind: z.literal("none") }),
         z.strictObject({
             kind: z.literal("planned"),
-            sourceDraftSlugId: Dto.managementSlugId,
+            sourceDraftSlugId: shortSlugIdSchema,
             sourceType: z.enum(["gathering", "polis"]).optional(),
             sourceConversationSlugId: zodSlugId.optional(),
             sourceTitle: z.string().optional(),
@@ -4891,7 +4893,7 @@ export class Dto {
             .shape,
     );
     static linkedSourcePageRequest = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         sourceConversationSlugId: zodSlugId,
         cursor: z.string().max(512).optional(),
     });
@@ -4907,20 +4909,36 @@ export class Dto {
             nextCursor: z.string().optional(),
         }),
     ]);
+    private static publishedActivityReference = z.strictObject({
+        kind: z.literal("published"),
+        conversationSlugId: conversationLinkSlugIdSchema,
+    });
+    private static draftActivityReference = z.strictObject({
+        kind: z.literal("draft"),
+        draftSlugId: shortSlugIdSchema,
+    });
+    private static activityReference = z.discriminatedUnion("kind", [
+        Dto.publishedActivityReference,
+        Dto.draftActivityReference,
+    ]);
+    private static linkedSourceSummary = z.strictObject({
+        conversationType: zodConversationType,
+        title: z.string(),
+    });
     static linkedSourceCatalog = z.strictObject({
         sources: z.array(
-            z.strictObject({
-                slugId: z.union([
-                    conversationLinkSlugIdSchema,
-                    Dto.managementSlugId,
-                ]),
-                conversationType: zodConversationType,
-                title: z.string(),
-                status: z.enum(["draft", "open", "closed"]),
-                sourceSlugId: z
-                    .union([conversationLinkSlugIdSchema, Dto.managementSlugId])
-                    .optional(),
-            }),
+            z.discriminatedUnion("status", [
+                Dto.linkedSourceSummary.extend({
+                    status: z.literal("draft"),
+                    slugId: shortSlugIdSchema,
+                    source: Dto.activityReference.optional(),
+                }),
+                Dto.linkedSourceSummary.extend({
+                    status: z.enum(["open", "closed"]),
+                    slugId: conversationLinkSlugIdSchema,
+                    source: Dto.publishedActivityReference.optional(),
+                }),
+            ]),
         ),
     });
     static qvDraftChange = z.strictObject({
@@ -4932,17 +4950,17 @@ export class Dto {
     static draftSeedItemChange = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("save"),
-            draftSeedItemSlugId: Dto.managementSlugId,
+            draftSeedItemSlugId: Dto.draftSeedSlugId,
             content: Dto.prioritizationItemHtmlInput,
         }),
         z.strictObject({
             kind: z.literal("remove"),
-            draftSeedItemSlugId: Dto.managementSlugId,
+            draftSeedItemSlugId: Dto.draftSeedSlugId,
         }),
     ]);
     private static draftSeedItemChanges = z.strictObject({
         items: z.array(Dto.draftSeedItemChange).optional(),
-        itemOrder: z.array(Dto.managementSlugId).optional(),
+        itemOrder: z.array(Dto.draftSeedSlugId).optional(),
     });
     private static draftRevision = Dto.mappingDraftBookmark.extend({
         expectedRevision: z.int().nonnegative(),
@@ -5016,7 +5034,7 @@ export class Dto {
         settings: Dto.conversationDraftSettings,
     };
     private static draftEditor = Dto.mappingDraftBookmark.extend({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         revision: z.int().nonnegative(),
     });
     private static publicationOwners = z.array(
@@ -5041,7 +5059,7 @@ export class Dto {
         Dto.unavailableDraft,
     ] as const;
     static qvDraftEditor = Dto.draftEditor.extend({
-        draftSeedItemSlugIds: z.array(Dto.managementSlugId),
+        draftSeedItemSlugIds: z.array(Dto.draftSeedSlugId),
         change: Dto.qvDraftChange.extend({
             conversationTitle: Dto.draftBase.shape.conversationTitle.unwrap(),
             seedItems: z.array(gatheringText),
@@ -5093,7 +5111,7 @@ export class Dto {
         ...Dto.endedDrafts,
     ]);
     static createComparisonDraftRequest = Dto.mappingDraftBookmark.extend({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         conversationTitle: gatheringText
             .trim()
             .min(1)
@@ -5121,7 +5139,7 @@ export class Dto {
         })
         .refine(hasDisjointDraftSettings, "Conflicting draft settings");
     static comparisonDraftEditor = Dto.draftEditor.extend({
-        draftSeedItemSlugIds: z.array(Dto.managementSlugId),
+        draftSeedItemSlugIds: z.array(Dto.draftSeedSlugId),
         change: Dto.comparisonDraftChange.extend({
             conversationTitle: Dto.draftBase.shape.conversationTitle.unwrap(),
         }),
@@ -5139,7 +5157,7 @@ export class Dto {
         ...Dto.endedDrafts,
     ]);
     static createGatheringDraftRequest = Dto.mappingDraftBookmark.extend({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         conversationTitle: gatheringText
             .trim()
             .min(1)
@@ -5234,11 +5252,11 @@ export class Dto {
         ...Dto.endedDrafts,
     ]);
     static duplicateMappingDraftRequest = Dto.mappingDraftBookmark.extend({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         source: z.discriminatedUnion("kind", [
             z.strictObject({
                 kind: z.literal("draft"),
-                draftSlugId: Dto.managementSlugId,
+                draftSlugId: shortSlugIdSchema,
             }),
             z.strictObject({
                 kind: z.literal("published"),
@@ -5260,18 +5278,18 @@ export class Dto {
             Dto.recordSeedSuggestionUseRequest.omit({ draftId: true }).shape,
         );
     static createMappingDraftRequest = Dto.mappingDraftBookmark.extend({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         conversationTitle: z.string().min(1).max(MAX_LENGTH_CONVERSATION_TITLE),
     });
     static mappingDraftEditor = Dto.mappingDraftBookmark.extend({
         preModerationEnabledOverride: z.boolean().nullable().optional(),
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         revision: z.int().nonnegative(),
         conversationTitle: z.string(),
         conversationBody: z.string().optional(),
         seedOpinions: z.array(
             z.strictObject({
-                draftSeedSlugId: Dto.managementSlugId,
+                draftSeedSlugId: Dto.draftSeedSlugId,
                 content: z.string(),
             }),
         ),
@@ -5305,7 +5323,7 @@ export class Dto {
     });
     static publishedComparisonSetup = z.strictObject({
         kind: z.literal("comparisons"),
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         conversationTitle: z.string(),
         conversationBody: z.string().optional(),
         sourceVersion: z.uuid(),
@@ -5370,7 +5388,7 @@ export class Dto {
     ]);
     static publishedQvSetup = z.strictObject({
         conversationSlugId: conversationLinkSlugIdSchema,
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         sourceVersion: z.uuid(),
         conversationTitle: z.string(),
         conversationBody: z.string().optional(),
@@ -5391,7 +5409,7 @@ export class Dto {
         version: z.string().regex(/^[0-9a-f]{64}$/),
         access: z.enum(["edit", "closed", "locked"]),
         confirmed: z.boolean(),
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         projectSurvey: projectSurveySchema.optional(),
         surveyConfig: zodSurveyConfig.nullable(),
         semanticVersions: z.record(z.string(), z.int().positive()),
@@ -5434,7 +5452,7 @@ export class Dto {
         .extend({
             kind: z.literal("gathering"),
             sourceVersion: z.uuid(),
-            projectManagementSlugId: Dto.managementSlugId,
+            projectSlugId: projectSlugIdSchema,
             conversationTitle: z.string(),
             conversationBody: z.string().optional(),
         });
@@ -5584,7 +5602,7 @@ export class Dto {
     });
     static resolveManagementConversationResponse = z.strictObject({
         method: z.enum(["polis", "gathering", "comparisons", "qv"]),
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
     });
     static confirmPublishedMappingSetup =
         Dto.getConversationForEditRequest.extend({
@@ -5655,7 +5673,7 @@ export class Dto {
             Dto.recordSeedSuggestionUseRequest.omit({ draftId: true }).shape,
         );
     static publishedMappingSetup = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         conversationTitle: z.string(),
         conversationBody: z.string().optional(),
         isClosed: z.boolean(),
@@ -5760,12 +5778,12 @@ export class Dto {
     private static mappingSeedChange = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("seedOpinion"),
-            draftSeedSlugId: Dto.managementSlugId,
+            draftSeedSlugId: Dto.draftSeedSlugId,
             content: zodOpinionContentInput,
         }),
         z.strictObject({
             kind: z.literal("removeSeedOpinion"),
-            draftSeedSlugId: Dto.managementSlugId,
+            draftSeedSlugId: Dto.draftSeedSlugId,
         }),
     ]);
     static saveMappingDraftRequest = Dto.draftMethodSave
@@ -5833,7 +5851,7 @@ export class Dto {
     static getManagedProjectOwnerPreferenceResponse =
         Dto.setManagedProjectOwnerPreferenceResponse.partial();
     static createManagedProjectRequest = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         ownerOrganizationSlugId: Dto.managementSlugId,
         projectTitle: zodProjectTitle,
         body: zodConversationBodyInput,
@@ -5848,14 +5866,14 @@ export class Dto {
         languageSettings: zodProjectLanguageSettings,
     });
     static createManagedProjectResponse = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
     });
     static listProjectManagementRequest = z.strictObject({});
     static listProjectManagementResponse = z.strictObject({
         projects: z.array(
             z.strictObject({
                 access: z.enum(["managing", "moderating"]),
-                projectManagementSlugId: Dto.managementSlugId,
+                projectSlugId: projectSlugIdSchema,
                 title: z.string(),
                 description: z.string().optional(),
                 translation: readingTranslation.optional(),
@@ -5870,14 +5888,6 @@ export class Dto {
             }),
         ),
     });
-    private static publishedActivityReference = z.strictObject({
-        kind: z.literal("published"),
-        conversationSlugId: conversationLinkSlugIdSchema,
-    });
-    private static draftActivityReference = z.strictObject({
-        kind: z.literal("draft"),
-        draftSlugId: Dto.managementSlugId,
-    });
     private static projectManagementConversation = z.strictObject({
         title: z.string(),
         conversationType: zodConversationType,
@@ -5886,7 +5896,7 @@ export class Dto {
     private static draftManagementCard =
         Dto.projectManagementConversation.extend({
             status: z.literal("draft"),
-            draftSlugId: Dto.managementSlugId,
+            draftSlugId: shortSlugIdSchema,
         });
     private static publishedManagementCard =
         Dto.projectManagementConversation.extend({
@@ -5894,7 +5904,7 @@ export class Dto {
             conversationSlugId: conversationLinkSlugIdSchema,
         });
     static getProjectManagementNavigationRequest = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
     });
     static getProjectManagementNavigationResponse = z.discriminatedUnion(
         "access",
@@ -5917,12 +5927,12 @@ export class Dto {
         ],
     );
     static getProjectManagementOverviewRequest = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
         before: participantProjectCursor.optional(),
         limit: z.int().min(1).max(100).default(30),
     });
     static projectShareRequest = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
     });
     static projectShareSettings = z.discriminatedUnion("shareable", [
         z.strictObject({ shareable: z.literal(false) }),
@@ -5982,12 +5992,12 @@ export class Dto {
         nextCursor: participantProjectCursor.optional(),
     });
     static getProjectConversationOrderRequest = z.strictObject({
-        projectManagementSlugId: Dto.managementSlugId,
+        projectSlugId: projectSlugIdSchema,
     });
     // Publication history is supplied by the server, never by a reorder write.
     private static publishedOrderReference =
         Dto.publishedActivityReference.extend({
-            publishedFromDraftSlugId: Dto.managementSlugId.optional(),
+            publishedFromDraftSlugId: shortSlugIdSchema.optional(),
         });
     private static projectOrderSource = z.discriminatedUnion("kind", [
         Dto.publishedOrderReference,
@@ -6011,12 +6021,7 @@ export class Dto {
     static saveProjectConversationOrderRequest =
         Dto.getProjectConversationOrderRequest.extend({
             expectedRevision: z.int().nonnegative(),
-            activities: z.array(
-                z.discriminatedUnion("kind", [
-                    Dto.publishedActivityReference,
-                    Dto.draftActivityReference,
-                ]),
-            ),
+            activities: z.array(Dto.activityReference),
         });
     static getAllProjectsResponse = z
         .object({
@@ -6155,7 +6160,7 @@ export class Dto {
             }),
             z.strictObject({
                 kind: z.literal("managed_project"),
-                projectManagementSlugId: Dto.managementSlugId,
+                projectSlugId: projectSlugIdSchema,
             }),
         ]),
     });
@@ -8422,12 +8427,11 @@ export class Dto {
                             .omit({ conversationSlugId: true })
                             .optional(),
                     })
-                    .refine((setup) =>
-                        Object.values(setup).some((value) =>
-                            Array.isArray(value)
-                                ? value.length > 0
-                                : value !== undefined,
-                        ),
+                    .refine(
+                        ({ newSeedOpinionList, seedOpinionChanges, ...changes }) =>
+                            (newSeedOpinionList?.length ?? 0) > 0 ||
+                            (seedOpinionChanges?.length ?? 0) > 0 ||
+                            hasDefinedChange(changes),
                     )
                     .optional(),
             }),

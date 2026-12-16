@@ -24,7 +24,7 @@ export type OrganizationChoice =
   PostApiV1ProjectManagementAttributionsOrganizationsResponse["organizations"][number];
 interface ReadScope {
   client: Client | undefined;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   enabled: boolean;
   queryKey: readonly unknown[];
   verifyScope: (signal: AbortSignal) => void;
@@ -33,7 +33,7 @@ interface ReadScope {
 
 export function projectAttributionOptions({
   client,
-  projectManagementSlugId,
+  projectSlugId,
   enabled,
   queryKey,
   verifyScope,
@@ -53,7 +53,7 @@ export function projectAttributionOptions({
       try {
         const { data } = await postApiV1ProjectManagementAttributionsRead({
           client,
-          body: { projectManagementSlugId },
+          body: { projectSlugId },
           signal,
           throwOnError: true,
         });
@@ -70,7 +70,7 @@ export function projectAttributionOptions({
 
 export function projectAttributionOrganizationOptions({
   client,
-  projectManagementSlugId,
+  projectSlugId,
   enabled,
   queryKey,
   verifyScope,
@@ -101,7 +101,7 @@ export function projectAttributionOrganizationOptions({
         const { data } =
           await postApiV1ProjectManagementAttributionsOrganizations({
             client,
-            body: { projectManagementSlugId, query, after: pageParam },
+            body: { projectSlugId, query, after: pageParam },
             headers: apiLanguageHeaders(language),
             signal,
             throwOnError: true,
@@ -141,20 +141,20 @@ export async function saveProjectAttributions({
 
 export async function stageProjectAttributionImage({
   client,
-  projectManagementSlugId,
+  projectSlugId,
   assetSlugId,
   file,
   signal,
 }: {
   client: Client;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   signal: AbortSignal;
   assetSlugId: string;
   file: File;
 }) {
   const { data } = await postApiV1ProjectManagementAttributionsUpload({
     client,
-    body: { projectManagementSlugId, assetSlugId, file },
+    body: { projectSlugId, assetSlugId, file },
     signal,
     throwOnError: true,
   });

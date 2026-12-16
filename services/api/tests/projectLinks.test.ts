@@ -139,7 +139,7 @@ describe("project and conversation links", () => {
         });
         await db.insert(schema.conversationDraftTable).values({
             projectId: orderBackfill.projectId,
-            slugId: "before_migration_draft",
+            slugId: "before1",
             conversationType: "polis",
             createdByUserId: userId,
         });
@@ -225,7 +225,6 @@ describe("project and conversation links", () => {
             .returning({
                 projectId: schema.projectTable.id,
                 projectSlugId: schema.projectTable.slugId,
-                projectManagementSlugId: schema.projectTable.managementSlugId,
             });
         const [content] = await db
             .insert(schema.projectContentTable)
@@ -361,7 +360,7 @@ describe("project and conversation links", () => {
             .update(schema.conversationTable)
             .set({ isClosed: true, createdAt })
             .where(eq(schema.conversationTable.id, id));
-        const savedDraftSlugId = "shared_draft_reference";
+        const savedDraftSlugId = "shared1";
         const draft = {
             projectId: project.projectId,
             conversationType: "polis" as const,
@@ -377,16 +376,16 @@ describe("project and conversation links", () => {
             { ...draft, publishedAt: createdAt, publishedConversationId: id },
             { ...draft, deletedAt: createdAt },
         ]);
-        const { overview } = managementApi(project.projectManagementSlugId);
+        const { overview } = managementApi(project.projectSlugId);
         for (const authorization of [outsiderId, siteAdminId]) {
             expect(
                 (await overview({ limit: 1, authorization })).statusCode,
             ).toBe(404);
         }
         expect(
-            (await overview({ projectManagementSlugId: project.projectSlugId }))
+            (await overview({ projectSlugId: `p_${project.projectSlugId}` }))
                 .statusCode,
-        ).toBe(404);
+        ).toBe(400);
         const response = await overview({ limit: 1 });
         expect(response.statusCode).toBe(200);
         expect(response.headers["cache-control"]).toBe("private, no-store");
@@ -436,7 +435,7 @@ describe("project and conversation links", () => {
             );
         expect((await overview(shared)).statusCode).toBe(404);
         const empty = await overview({
-            projectManagementSlugId: internal.projectManagementSlugId,
+            projectSlugId: internal.projectSlugId,
         });
         expect(empty.json()).toEqual({
             title: "org-default",
@@ -446,7 +445,7 @@ describe("project and conversation links", () => {
         });
     });
 
-    function managementApi(projectManagementSlugId: string) {
+    function managementApi(projectSlugId: string) {
         const server = testServer();
         server.register(projectManagementOverviewRoutes, {
             prefix: "/api/v1",
@@ -477,7 +476,7 @@ describe("project and conversation links", () => {
                 method: "POST",
                 url: `/api/v1/project/management/${path}`,
                 headers: { authorization },
-                payload: { projectManagementSlugId, ...payload },
+                payload: { projectSlugId, ...payload },
             });
         return {
             post,
@@ -505,7 +504,7 @@ describe("project and conversation links", () => {
                 ReturnType<
                     typeof Dto.saveProjectConversationOrderRequest.parse
                 >,
-                "projectManagementSlugId"
+                "projectSlugId"
             > & { authorization?: string }) =>
                 post({
                     path: "conversation-order/save",
@@ -516,7 +515,7 @@ describe("project and conversation links", () => {
     }
 
     it("accepts only one concurrent mixed reorder and rejects a cursor from the old order", async () => {
-        const { projectId, projectManagementSlugId } = await addProject({
+        const { projectId, projectSlugId } = await addProject({
             slug: "concurrent-order",
         });
         const collaboratorId = await addMember({
@@ -533,7 +532,7 @@ describe("project and conversation links", () => {
         } as const;
         const draft = {
             kind: "draft",
-            draftSlugId: "concurrent_order_draft",
+            draftSlugId: "order_1",
         } as const;
         for (const { conversationSlugId } of [a, b])
             await addConversation({ projectId, slugId: conversationSlugId });
@@ -543,7 +542,7 @@ describe("project and conversation links", () => {
             conversationType: "polis",
             createdByUserId: userId,
         });
-        const api = managementApi(projectManagementSlugId);
+        const api = managementApi(projectSlugId);
         const initial = await api.read();
         const firstPage = Dto.getProjectManagementOverviewResponse.parse(
             (await api.overview({ limit: 1 })).json(),
@@ -629,9 +628,9 @@ describe("project and conversation links", () => {
             "published:firstidx",
             "published:backfill",
             "published:followup",
-            "draft:before_migration_draft",
+            "draft:before1",
         ]);
-        const api = managementApi(orderBackfill.projectManagementSlugId);
+        const api = managementApi(orderBackfill.projectSlugId);
         const initial = await api.read();
         const source = {
             kind: "published",
@@ -648,7 +647,7 @@ describe("project and conversation links", () => {
                 { kind: "published", conversationSlugId: "firstidx" },
                 followUp,
                 source,
-                { kind: "draft", draftSlugId: "before_migration_draft" },
+                { kind: "draft", draftSlugId: "before1" },
             ],
         });
         expect(invalid.statusCode).toBe(400);
@@ -656,11 +655,10 @@ describe("project and conversation links", () => {
     });
 
     it("keeps a planned source in its saved slot through publication and enforces both source kinds", async () => {
-        const { projectId, projectManagementSlugId, projectSlugId } =
-            await addProject({
-                slug: "planned-order",
-            });
-        const api = managementApi(projectManagementSlugId);
+        const { projectId, projectSlugId } = await addProject({
+            slug: "planned-order",
+        });
+        const api = managementApi(projectSlugId);
         const a = {
             kind: "published",
             conversationSlugId: "before01",
@@ -671,11 +669,11 @@ describe("project and conversation links", () => {
         } as const;
         const source = {
             kind: "draft",
-            draftSlugId: "planned_source_draft01",
+            draftSlugId: "planSrc",
         } as const;
         const followUp = {
             kind: "draft",
-            draftSlugId: "planned_target_draft01",
+            draftSlugId: "planDst",
         } as const;
         await addConversation({
             projectId,
@@ -810,7 +808,7 @@ describe("project and conversation links", () => {
             .update(schema.conversationTable)
             .set({ projectId: destination.projectId })
             .where(eq(schema.conversationTable.id, published.id));
-        const transferred = managementApi(destination.projectManagementSlugId);
+        const transferred = managementApi(destination.projectSlugId);
         const moved = await transferred.read();
         expect(moved.conversations).toMatchObject([started]);
         expect(moved.conversations[0]).not.toHaveProperty(
@@ -819,13 +817,13 @@ describe("project and conversation links", () => {
     });
 
     it("repairs a new draft link to a later published source and fences the old save", async () => {
-        const { projectId, projectManagementSlugId } = await addProject({
+        const { projectId, projectSlugId } = await addProject({
             slug: "changed-source",
         });
-        const api = managementApi(projectManagementSlugId);
+        const api = managementApi(projectSlugId);
         const draft = {
             kind: "draft",
-            draftSlugId: "changed_source_draft01",
+            draftSlugId: "change1",
         } as const;
         const source = {
             kind: "published",
@@ -1187,7 +1185,7 @@ describe("project and conversation links", () => {
     });
 
     it("shows moderators only published siblings in saved order and denies management", async () => {
-        const { projectId, projectManagementSlugId } = await addProject({
+        const { projectId, projectSlugId } = await addProject({
             slug: "moderation-project",
         });
         const { id, slugId: conversationSlugId } = await addConversation({
@@ -1198,7 +1196,7 @@ describe("project and conversation links", () => {
             .update(schema.conversationTable)
             .set({ isClosed: true })
             .where(eq(schema.conversationTable.id, id));
-        const draftSlugId = "shared_private_draft01";
+        const draftSlugId = "priv_01";
         await db.insert(schema.conversationDraftTable).values({
             projectId,
             slugId: draftSlugId,
@@ -1210,9 +1208,9 @@ describe("project and conversation links", () => {
         expect(
             await resolveProjectLink({
                 db,
-                reference: `p_${projectManagementSlugId}`,
+                reference: `p_${projectSlugId}`,
             }),
-        ).toBeUndefined();
+        ).toEqual({ kind: "invitation", projectId });
         const moderator = await addMember({
             username: "moderation-member",
             role: "moderator",
@@ -1221,10 +1219,10 @@ describe("project and conversation links", () => {
             await resolveManagementProject({
                 db,
                 userId: moderator,
-                projectManagementSlugId,
+                projectSlugId,
             }),
         ).toBeUndefined();
-        const api = managementApi(projectManagementSlugId);
+        const api = managementApi(projectSlugId);
         const activities = [
             { kind: "published", conversationSlugId: "manage_b" },
             { kind: "draft", draftSlugId },
@@ -1278,8 +1276,7 @@ describe("project and conversation links", () => {
                 baseImageServiceUrl: "https://images.example.test",
             });
             return result.projects.find(
-                (project) =>
-                    project.projectManagementSlugId === projectManagementSlugId,
+                (project) => project.projectSlugId === projectSlugId,
             );
         };
         expect(await listed(userId)).toMatchObject({
@@ -1317,7 +1314,7 @@ describe("project and conversation links", () => {
                 ...scope,
                 section: "moderation",
             }),
-        ).toEqual({ method: "polis", projectManagementSlugId });
+        ).toEqual({ method: "polis", projectSlugId });
         expect(
             await resolveManagementConversation({ ...scope, section: "setup" }),
         ).toBeUndefined();
@@ -1514,15 +1511,12 @@ describe("project and conversation links", () => {
     });
 
     it("serves localized participant pages by invitation and public address without exposing private data", async () => {
-        const {
-            projectId,
-            projectSlugId,
-            projectContentId,
-            projectManagementSlugId,
-        } = await addProject({
-            slug: "internal-garden-slug",
-            title: "Garden notebook",
-        });
+        const { projectId, projectSlugId, projectContentId } = await addProject(
+            {
+                slug: "internal-garden-slug",
+                title: "Garden notebook",
+            },
+        );
         const publicSlug = "garden-notes";
         const invitation = `p_${projectSlugId}`;
         await db
@@ -1613,7 +1607,7 @@ describe("project and conversation links", () => {
         if (!first.nextCursor) throw new Error("Missing continuation");
         const draft = {
             kind: "draft",
-            draftSlugId: "garden_private_draft01",
+            draftSlugId: "gard_01",
         } as const;
         await db.insert(schema.conversationDraftTable).values({
             projectId,
@@ -1622,7 +1616,7 @@ describe("project and conversation links", () => {
             createdByUserId: userId,
             content: { conversationTitle: "Secret planting plans" },
         });
-        const api = managementApi(projectManagementSlugId);
+        const api = managementApi(projectSlugId);
         const initial = await api.read();
         const moved = await api.save({
             expectedRevision: initial.revision,

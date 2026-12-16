@@ -34,13 +34,22 @@ function source({
 }
 
 it("uses the complete saved order for project hints, never a partial page or catalog order", () => {
-  const first = source({ id: "first", conversationType: "gathering" });
-  const last = source({ id: "last", conversationType: "polis" });
-  const published = source({
-    id: "published",
-    conversationType: "polis",
-    status: "closed",
-  });
+  const first = {
+    ...source({ id: "draft:first", conversationType: "gathering" }),
+    slugId: "first",
+  };
+  const last = {
+    ...source({ id: "draft:last", conversationType: "polis" }),
+    slugId: "last",
+  };
+  const published = {
+    ...source({
+      id: "published",
+      conversationType: "polis",
+      status: "closed",
+    }),
+    slugId: "published",
+  };
   const sources = [published, last, first];
   const order = orderedLinkedConversations({
     sources,
@@ -58,7 +67,7 @@ it("uses the complete saved order for project hints, never a partial page or cat
     }),
   ).toBeUndefined();
   const project = { sources: order ?? [], context: "project" } as const;
-  for (const anchorId of ["last", "published"]) {
+  for (const anchorId of [last.id, published.id]) {
     expect(facilitatorLinkedNext({ ...project, anchorId }).suggestions).toEqual(
       [{ sourceId: anchorId, targetType: "prioritizing" }],
     );

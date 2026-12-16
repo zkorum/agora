@@ -520,7 +520,7 @@ describe("Gathering backend", () => {
                 .where(eq(schema.projectTable.id, conversation.projectId)),
         );
         const userId = f.actor.userId;
-        const projectManagementSlugId = project.managementSlugId;
+        const projectSlugId = project.slugId;
         const organizationId = project.autoProvisionedForOrganizationId;
         if (organizationId === null)
             throw new Error("Missing personal organization");
@@ -582,7 +582,7 @@ describe("Gathering backend", () => {
             await getProjectManagementSettings({
                 db,
                 userId,
-                projectManagementSlugId,
+                projectSlugId,
             });
         const queued: number[] = [];
         await saveManagedProjectDefaults({
@@ -591,7 +591,7 @@ describe("Gathering backend", () => {
             request: {
                 editToken,
                 participationMode,
-                projectManagementSlugId,
+                projectSlugId,
                 languageSettings: {
                     dynamicTranslationEnabled: true,
                     targetLanguageCodes: ["fr"],

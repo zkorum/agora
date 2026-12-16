@@ -1,6 +1,7 @@
 import { httpErrors } from "@fastify/sensible";
 import { eq } from "drizzle-orm";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
+import { generateRandomSlugId } from "@/shared/slugId.js";
 import {
     projectTable,
     projectContentTable,
@@ -24,12 +25,28 @@ export async function insertOwnedProject({
 }) {
     if (!ownerOrganizationIds.length)
         throw httpErrors.internalServerError("Missing project owner");
-    const insertedProject = (
-        await tx.insert(projectTable).values(project).returning({
-            projectId: projectTable.id,
-            projectManagementSlugId: projectTable.managementSlugId,
-        })
-    ).at(0);
+    // A client-supplied slug is also the recovery reference for a lost reply.
+    // Only server-generated IDs may be replaced on collision.
+    async function insertProject() {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const rows = await tx
+                .insert(projectTable)
+                .values({
+                    ...project,
+                    slugId: project.slugId ?? generateRandomSlugId(),
+                })
+                .onConflictDoNothing({ target: projectTable.slugId })
+                .returning({
+                    projectId: projectTable.id,
+                    projectSlugId: projectTable.slugId,
+                });
+            const row = rows.at(0);
+            if (row !== undefined) return row;
+            if (project.slugId !== undefined)
+                throw httpErrors.conflict("Project address already in use");
+        }
+    }
+    const insertedProject = await insertProject();
     if (!insertedProject)
         throw httpErrors.internalServerError("Failed to create project");
     const { projectId } = insertedProject;

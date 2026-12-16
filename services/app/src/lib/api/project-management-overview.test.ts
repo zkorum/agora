@@ -13,10 +13,10 @@ import {
 
 it("a denied continuation clears the project's cards and sidebar title even if another locale replies late", async () => {
   const cache = new QueryClient();
-  const projectManagementSlugId = "tR4eeOTjts8T-Yin-MockQ";
+  const projectSlugId = "tR4eeOT";
   const userId = "facilitator";
   const project = {
-    projectManagementSlugId,
+    projectSlugId,
     title: "Budget consultation",
     directoryVisibility: "unlisted",
     managingOrganizationNames: [],
@@ -26,12 +26,12 @@ it("a denied continuation clears the project's cards and sidebar title even if a
   };
   const other = {
     ...project,
-    projectManagementSlugId: "rZf4Wsd_NyrS2b6omL-QTw",
+    projectSlugId: "rZf4Wsd",
     title: "Parks",
   };
   const draft = {
     status: "draft",
-    draftSlugId: "shared_draft_reference",
+    draftSlugId: "shared1",
     conversationType: "polis",
     title: "Budget draft",
   };
@@ -65,7 +65,7 @@ it("a denied continuation clears the project's cards and sidebar title even if a
       client,
       getUserId: () => userId,
       onSessionError: vi.fn(),
-      projectManagementSlugId,
+      projectSlugId,
       locale,
     });
   let unsubscribe: (() => void) | undefined;
@@ -106,10 +106,10 @@ it.each([200, 401, 403])(
   async (status) => {
     const cache = new QueryClient();
     const userId = "facilitator";
-    const removed = "tR4eeOTjts8T-Yin-MockQ";
-    const retained = "rZf4Wsd_NyrS2b6omL-QTw";
+    const removed = "tR4eeOT";
+    const retained = "rZf4Wsd";
     const project: ManagedProject = {
-      projectManagementSlugId: removed,
+      projectSlugId: removed,
       title: "Budget consultation",
       directoryVisibility: "unlisted",
       managingOrganizationNames: [],
@@ -119,12 +119,12 @@ it.each([200, 401, 403])(
     };
     const otherProject = {
       ...project,
-      projectManagementSlugId: retained,
+      projectSlugId: retained,
       title: "Parks",
     };
     const draft = {
       status: "draft",
-      draftSlugId: "shared_draft_reference",
+      draftSlugId: "shared1",
       conversationType: "polis",
       title: "Budget draft",
     };
@@ -165,16 +165,12 @@ it.each([200, 401, 403])(
         });
       },
     });
-    const options = (
-      locale: Locale,
-      projectManagementSlugId = removed,
-      owner = userId,
-    ) =>
+    const options = (locale: Locale, projectSlugId = removed, owner = userId) =>
       projectManagementOverviewOptions({
         client,
         getUserId: () => owner,
         onSessionError: vi.fn(),
-        projectManagementSlugId,
+        projectSlugId,
         locale,
       });
     const list = (locale: Locale) =>

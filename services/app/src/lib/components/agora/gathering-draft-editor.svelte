@@ -103,7 +103,7 @@
   const keptSettings = $derived(settingsEdits.get(settingsKey));
   async function readFreshSettings() {
     const key = settingsKey;
-    const project = draft?.projectManagementSlugId;
+    const project = draft?.projectSlugId;
     const { data } = await query.refetch({
       throwOnError: true,
       cancelRefetch: true,
@@ -111,7 +111,7 @@
     return mounted &&
       key === settingsKey &&
       data?.kind === "draft" &&
-      project === data.draft.projectManagementSlugId
+      project === data.draft.projectSlugId
       ? { ...data, projectParticipationMode: data.project.participationMode }
       : undefined;
   }
@@ -164,7 +164,7 @@
   let linkedEditor = $state<{ blocksPublication(): boolean }>();
   function linkedOptions(snapshot: typeof draft) {
     return linkedReviewOptions({
-      projectManagementSlugId: snapshot?.projectManagementSlugId,
+      projectSlugId: snapshot?.projectSlugId,
       onSessionError: session.reportSessionError,
       client: session.client,
       getUserId: () => session.userId,
@@ -485,10 +485,10 @@
       refreshDraftOverview({
         cache,
         userId,
-        projectManagementSlugId: target.projectManagementSlugId,
+        projectSlugId: target.projectSlugId,
       });
       discardOpen = false;
-      await goto(managementProjectSlugHref(target.projectManagementSlugId), {
+      await goto(managementProjectSlugHref(target.projectSlugId), {
         replace: true,
       });
     } catch (error) {
@@ -696,7 +696,7 @@
       (checkOnly ? !attempt : saveDisabled)
     )
       return;
-    const { projectManagementSlugId } = draft;
+    const { projectSlugId } = draft;
     const key = settingsKey;
     const owner = getScope();
     const staged = { edit, keptVisibility, keptSettings };
@@ -801,7 +801,7 @@
       // The exact receipt, not the current field values, proves our save.
       clearDraftEdits();
       notice = "saved";
-      refreshDraftOverview({ cache, userId, projectManagementSlugId });
+      refreshDraftOverview({ cache, userId, projectSlugId });
       await readFreshSettings();
     } catch (error) {
       if (!active()) return;
@@ -887,17 +887,16 @@
 {:else if draft && result}
   <!-- The route is keyed by account and draft. Child query observers can
        still run after the draft is cleared but before this branch unmounts. -->
-  {@const projectManagementSlugId = untrack(
-    () => draft.projectManagementSlugId,
-  )}
+  {@const projectSlugId = untrack(() => draft.projectSlugId)}
   <Button
     variant="quiet"
     class="justify-self-start"
-    href={managementProjectSlugHref(projectManagementSlugId)}
+    href={managementProjectSlugHref(projectSlugId)}
     >{m.project_draft_back_to_project()}</Button
   >
   <ConversationSetupSummary
-    {projectManagementSlugId}
+    {projectSlugId}
+    draft
     anchorId={draftSlugId}
     disabled={pending}
     title={title.trim() || m.project_workspace_activity_untitled()}
@@ -1068,7 +1067,7 @@
     value={linked.data}
     error={linked.error}
     disabled={pending || dirty}
-    {projectManagementSlugId}
+    {projectSlugId}
     targetType="gathering"
     onrefresh={async () => {
       const result = await linked.refetch();

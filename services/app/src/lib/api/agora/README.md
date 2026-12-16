@@ -26,8 +26,9 @@ All environments use the generated Fastify SDK.
 
 ## Addresses and persistence
 
-See the [route map](../../../routes/README.md). Management IDs are distinct
-from participant invitations. The participant project root accepts a public
+See the [route map](../../../routes/README.md). Manage and participant links
+share one project slug ID. Access to Manage is checked independently.
+The participant project root accepts a public
 slug or `p_<projectSlugId>`; the nested conversation URL requires a public
 slug. Standalone activity links do not reveal a parent invitation.
 

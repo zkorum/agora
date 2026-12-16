@@ -6,7 +6,7 @@ import {
 } from "./organization-profile.js";
 
 export const readProjectBannerRequest = z.strictObject({
-    projectManagementSlugId: projectSlugIdSchema,
+    projectSlugId: projectSlugIdSchema,
 });
 
 const bannerRevision = z.string().regex(/^[a-f0-9]{64}$/);

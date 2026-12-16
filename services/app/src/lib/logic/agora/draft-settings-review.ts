@@ -10,10 +10,7 @@ import {
 } from "./draft-edit-comparison.js";
 
 interface SettingsScope {
-  draft: Pick<
-    Gathering,
-    "draftSlugId" | "projectManagementSlugId" | "revision"
-  >;
+  draft: Pick<Gathering, "draftSlugId" | "projectSlugId" | "revision">;
   settings: Settings;
   defaults: ReturnType<typeof Dto.conversationSettingsDefaults.parse>;
 }

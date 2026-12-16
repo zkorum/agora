@@ -13,7 +13,7 @@
     | { onopen: OpenEmailUpdates; scope?: never }
     | {
         onopen?: never;
-        scope: { projectManagementSlugId: string; conversationSlugId?: string };
+        scope: { projectSlugId: string; conversationSlugId?: string };
       }
   ) = $props();
 </script>

@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "ページが見つかりません",
+  "error_page_not_found_description": "リンクを確認するか、共有した人に新しいリンクを送ってもらってください。",
+  "project_load_error": "プロジェクトを読み込めませんでした。",
+  "error_page_load": "このページを開けませんでした",
+  "error_page_load_description": "インターネット接続を確認するか、数分後にもう一度お試しください。",
   "embed_open": "Agora で開く",
   "embed_unavailable": "ここでは参加できません。",
   "embed_activity": "アクティビティを埋め込む",

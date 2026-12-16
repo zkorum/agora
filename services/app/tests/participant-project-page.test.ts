@@ -40,8 +40,8 @@ import {
 import { mockSession } from "./scenarios/workspace-session.js";
 
 const listedAddress = "neighbourhood";
-const invitation = "p_abcdefghijklmnopqrstuv";
-const sameNameInvitation = "p_zyxwvutsrqponmlkjihgfe";
+const invitation = "p_abcdefg";
+const sameNameInvitation = "p_zyxwvut";
 const firstPath = "/api/v1/project/participant/page/fetch";
 const translationPath = "/api/v1/participant/translation/request";
 const mappingReportPath = "/api/v1/conversation/participant/mapping/report";
@@ -2878,7 +2878,7 @@ projectTest(
   async ({ page, context, projectApi }) => {
     projectApi.overviewFails = true;
     const document = await page.goto(`/project/${listedAddress}`);
-    expect(await document?.text()).toContain("Could not complete this action");
+    expect(await document?.text()).toContain(en.project_load_error);
     const main = page.getByRole("main");
     const retry = main.getByRole("button", {
       name: en.project_create_retry,

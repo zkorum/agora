@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+
   import ComparisonDraftEditor from "$components/agora/comparison-draft-editor.svelte";
   import GatheringDraftEditor from "$components/agora/gathering-draft-editor.svelte";
   import MappingDraftEditor from "$components/agora/mapping-draft-editor.svelte";
@@ -16,35 +18,37 @@
   );
 </script>
 
-{#snippet qv()}
-  <QvDraftEditor
-    bind:this={qvEditor}
-    draftSlugId={params.draftSlugId}
-    settings={params.section === "settings"}
-  />
-{/snippet}
-
-{#snippet comparison()}
-  <ComparisonDraftEditor
-    bind:this={comparisonEditor}
-    draftSlugId={params.draftSlugId}
-    fallback={qv}
-    fallbackResolved={qvResolved}
-  />
-{/snippet}
-
-{#snippet gathering()}
-  <GatheringDraftEditor
-    draftSlugId={params.draftSlugId}
-    settings={params.section === "settings"}
-    fallbackResolved={prioritizingResolved}
-    fallback={comparison}
-  />
-{/snippet}
-
 {#key `${session.userId}:${params.draftSlugId}:${params.section ?? ""}`}
+  <!-- SvelteKit can clear params before the outgoing editors are destroyed. -->
+  {@const draftSlugId = untrack(() => params.draftSlugId)}
+  {#snippet qv()}
+    <QvDraftEditor
+      bind:this={qvEditor}
+      {draftSlugId}
+      settings={params.section === "settings"}
+    />
+  {/snippet}
+
+  {#snippet comparison()}
+    <ComparisonDraftEditor
+      bind:this={comparisonEditor}
+      {draftSlugId}
+      fallback={qv}
+      fallbackResolved={qvResolved}
+    />
+  {/snippet}
+
+  {#snippet gathering()}
+    <GatheringDraftEditor
+      {draftSlugId}
+      settings={params.section === "settings"}
+      fallbackResolved={prioritizingResolved}
+      fallback={comparison}
+    />
+  {/snippet}
+
   <MappingDraftEditor
-    draftSlugId={params.draftSlugId}
+    {draftSlugId}
     settings={params.section === "settings"}
     fallbackResolved={prioritizingResolved}
     fallback={gathering}

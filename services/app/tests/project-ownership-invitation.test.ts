@@ -27,7 +27,7 @@ const invitation = {
   createdAt: "2026-10-01T10:00:00.000Z",
   expiresAt: "2099-01-01T10:00:00.000Z",
 } satisfies PostApiV1ProjectManagementOwnershipIncomingResponse[number];
-const projectManagementSlugId = "ownerProjectFixture00A";
+const projectSlugId = "ownerPr";
 const legacyId = "c26506aa-e301-4374-a38d-3d3157ed2421";
 const list = "/fr/organizations?tab=invitations";
 const slugPath = `/fr/invitations/project-ownership/${invitation.invitationSlugId}`;
@@ -61,7 +61,7 @@ test("the ownership invitation list opens a signed review and recovers a lost ac
     return route.fulfill({
       json: {
         invitationSlugId: invitation.invitationSlugId,
-        projectManagementSlugId,
+        projectSlugId,
         status: "accepted",
       } satisfies PostApiV1ProjectManagementOwnershipReviewResponse,
     });
@@ -103,7 +103,7 @@ test("the ownership invitation list opens a signed review and recovers a lost ac
   expect(confirmedReads).toBe(1);
   await expect(
     page.getByRole("link", { name: fr.project_ownership_open_project }),
-  ).toHaveAttribute("href", `/fr/manage/project/${projectManagementSlugId}`);
+  ).toHaveAttribute("href", `/fr/manage/project/${projectSlugId}`);
   await page.goto(legacyPath);
   await expect(page.getByText(fr.project_ownership_accepted)).toBeVisible();
   await expect(page).toHaveURL(legacyPath);

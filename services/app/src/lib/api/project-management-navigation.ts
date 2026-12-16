@@ -32,7 +32,7 @@ export function refreshPromotedNavigation({
 }: {
   cache: QueryClient;
   userId: string;
-  canManage: (projectManagementSlugId: string) => boolean;
+  canManage: (projectSlugId: string) => boolean;
   currentKey?: readonly unknown[];
 }) {
   for (const query of cache.getQueryCache().findAll({
@@ -56,13 +56,13 @@ export function projectManagementNavigationOptions({
   client,
   getUserId,
   onSessionError,
-  projectManagementSlugId,
+  projectSlugId,
   locale,
 }: {
   client: Client | undefined;
   getUserId: () => string | undefined;
   onSessionError: (error: unknown) => void;
-  projectManagementSlugId: string | undefined;
+  projectSlugId: string | undefined;
   locale: Locale;
 }) {
   const userId = getUserId();
@@ -70,21 +70,21 @@ export function projectManagementNavigationOptions({
   const queryKey = [
     projectManagementNavigationKey,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     headers["Accept-Language"],
   ];
   return queryOptions({
     queryKey,
     meta: { privateResultsUserId: userId },
     queryFn:
-      client && userId && projectManagementSlugId
+      client && userId && projectSlugId
         ? async ({ client: cache, signal }): Promise<Navigation | null> => {
             let result: Navigation | null;
             try {
               const { data } = await postApiV1ProjectManagementNavigation({
                 client,
                 headers,
-                body: { projectManagementSlugId },
+                body: { projectSlugId },
                 signal,
                 throwOnError: true,
               });
@@ -98,8 +98,7 @@ export function projectManagementNavigationOptions({
             signal.throwIfAborted();
             if (userId !== getUserId()) throw new SessionChangedError();
             if (result?.access !== "managing") {
-              const unavailable = (id: string) =>
-                id === projectManagementSlugId;
+              const unavailable = (id: string) => id === projectSlugId;
               clearUnavailableProjectAccess({
                 cache,
                 userId,
@@ -112,7 +111,7 @@ export function projectManagementNavigationOptions({
               refreshPromotedNavigation({
                 cache,
                 userId,
-                canManage: (id) => id === projectManagementSlugId,
+                canManage: (id) => id === projectSlugId,
                 currentKey: queryKey,
               });
             }
@@ -125,8 +124,7 @@ export function projectManagementNavigationOptions({
                   typeof list !== "string" &&
                   list.projects.some(
                     (project) =>
-                      project.projectManagementSlugId ===
-                        projectManagementSlugId &&
+                      project.projectSlugId === projectSlugId &&
                       project.access !== result?.access,
                   ),
               );
@@ -137,7 +135,7 @@ export function projectManagementNavigationOptions({
                 removeUnavailableProjectFromLists({
                   cache,
                   userId,
-                  projectManagementSlugId,
+                  projectSlugId,
                 });
             }
             return result;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
+  import type { LinkedCatalogSource } from "$logic/agora/linked-conversation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
@@ -15,8 +15,7 @@
     managementDraftHref,
   } from "./management-navigation.js";
 
-  let { followUps }: { followUps: readonly LinkedConversationSource[] } =
-    $props();
+  let { followUps }: { followUps: readonly LinkedCatalogSource[] } = $props();
   let open = $state(false);
   let trigger = $state.raw<HTMLButtonElement | null>(null);
   const countId = $props.id();
@@ -26,8 +25,8 @@
       label: row.title.trim() || m.project_workspace_activity_untitled(),
       href:
         row.status === "draft"
-          ? managementDraftHref(row.id)
-          : managementConversationHref(row.id),
+          ? managementDraftHref(row.slugId)
+          : managementConversationHref(row.slugId),
       kind: row.conversationType,
       method: row.prioritizationMethod,
       status: row.status,

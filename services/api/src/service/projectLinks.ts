@@ -66,7 +66,7 @@ const currentSlug = and(
 interface ManagedShareScope {
     db: ProjectOwnershipDatabase;
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
 }
 
 export async function readManagedProjectShare(scope: ManagedShareScope) {

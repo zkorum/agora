@@ -1,5 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { projectSlugIdSchema } from "./project-links.js";
 
 const slugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 const invitationReference = z.union([slugId, z.uuid()]);
@@ -8,7 +9,7 @@ const organization = z.strictObject({
     organizationHandle: z.string().optional(),
     name: z.string(),
 });
-const project = z.strictObject({ projectManagementSlugId: slugId });
+const project = z.strictObject({ projectSlugId: projectSlugIdSchema });
 const sendingOrganization = project.extend({ senderSlugId: slugId });
 const target = sendingOrganization.extend({ targetSlugId: slugId });
 const dates = {

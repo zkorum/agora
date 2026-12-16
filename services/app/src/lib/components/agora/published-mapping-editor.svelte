@@ -135,14 +135,14 @@
   }
 
   async function freshSetup() {
-    const project = setup.projectManagementSlugId;
+    const project = setup.projectSlugId;
     if (!active()) throw new SessionChangedError();
     const current = await readSetup();
     if (
       !active() ||
       !current ||
       current === "unavailable" ||
-      current.projectManagementSlugId !== project
+      current.projectSlugId !== project
     )
       throw new SessionChangedError();
     return current;
@@ -154,10 +154,10 @@
   }
   async function saved() {
     if (!active()) return;
-    const { projectManagementSlugId } = setup;
-    refreshDraftOverview({ cache, userId, projectManagementSlugId });
+    const { projectSlugId } = setup;
+    refreshDraftOverview({ cache, userId, projectSlugId });
     void cache.invalidateQueries({
-      queryKey: [projectConversationOrderKey, userId, projectManagementSlugId],
+      queryKey: [projectConversationOrderKey, userId, projectSlugId],
     });
     void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
     void cache.invalidateQueries({

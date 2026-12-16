@@ -90,13 +90,13 @@
   } from "./ranking-source-navigation.js";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     userId,
     focusOpener,
     overviewHeading,
     editField,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     userId: string;
     focusOpener: () => void;
   } & (
@@ -114,7 +114,7 @@
       client: session.client,
       getUserId: () => session.userId,
       onSessionError: session.reportSessionError,
-      projectManagementSlugId,
+      projectSlugId,
       locale,
     }),
   );
@@ -168,7 +168,7 @@
     await tick();
     if (!active()) return;
     try {
-      const parent = managementProjectSlugHref(projectManagementSlugId);
+      const parent = managementProjectSlugHref(projectSlugId);
       const replace = (href: string) =>
         goto(href, { replace: true, reset: false });
       const previous = organizationBackLink({
@@ -329,7 +329,7 @@
     void refreshProjectManagementAfterSettingsSave({
       cache,
       userId,
-      projectManagementSlugId,
+      projectSlugId,
     });
     savingEditor.draft = undefined;
     savingEditor.issue = undefined;
@@ -360,7 +360,7 @@
     }
   }
   function defaultsUnavailable() {
-    clearUnavailableProjectSettings({ cache, userId, projectManagementSlugId });
+    clearUnavailableProjectSettings({ cache, userId, projectSlugId });
     if (active()) cache.setQueryData(options.queryKey, null);
   }
   async function acceptDefaults({
@@ -397,7 +397,7 @@
     void refreshProjectManagementAfterSettingsSave({
       cache,
       userId,
-      projectManagementSlugId,
+      projectSlugId,
     });
   }
   async function reconcile(attempt: Extract<SaveIssue, { kind: "checking" }>) {
@@ -478,7 +478,7 @@
   }
   function settingsRequest(current: Draft) {
     const request: SaveProjectManagementSettingsRequest = {
-      projectManagementSlugId,
+      projectSlugId,
       editToken: current.baseline.editToken,
     };
     if (dirtyContent) {
@@ -604,7 +604,7 @@
         clearUnavailableProjectSettings({
           cache,
           userId,
-          projectManagementSlugId,
+          projectSlugId,
         });
       } else if (editing !== editor) {
         return false;
@@ -1059,7 +1059,7 @@
             </section>
             {#if session.userId}
               {#key session.userId}
-                <LiveProjectOwnershipSettings {projectManagementSlugId} />
+                <LiveProjectOwnershipSettings {projectSlugId} />
               {/key}
             {/if}
             {#if query.data}
@@ -1076,10 +1076,10 @@
                 onUnavailable={defaultsUnavailable}
                 onConfirmed={acceptDefaults}
               />
-              {#key `${userId}:${projectManagementSlugId}`}
+              {#key `${userId}:${projectSlugId}`}
                 <LiveProjectBanner
                   {userId}
-                  {projectManagementSlugId}
+                  {projectSlugId}
                   disabled={busy ||
                     defaultsBusy ||
                     saveBlockedByRead ||
@@ -1143,10 +1143,10 @@
               {@render projectSurveyField(values, false)}
             </div>
           </fieldset>
-          {#key `${userId}:${projectManagementSlugId}`}
+          {#key `${userId}:${projectSlugId}`}
             <LiveProjectAttributions
               {userId}
-              {projectManagementSlugId}
+              {projectSlugId}
               disabled={fieldsDisabled || saveBlockedByRead}
             />
           {/key}
@@ -1154,11 +1154,11 @@
             <EmailUpdateSettingsSection
               id="email-updates"
               disabled={fieldsDisabled}
-              scope={{ projectManagementSlugId }}
+              scope={{ projectSlugId }}
             />
             <LiveDeletionSection
               {userId}
-              target={{ kind: "project", projectManagementSlugId }}
+              target={{ kind: "project", projectSlugId }}
               disabled={fieldsDisabled || dirty}
             />
           {/if}

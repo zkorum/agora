@@ -54,14 +54,14 @@ export function clearUnavailableProjectOwnership({
 }: {
   cache: QueryClient;
   userId: string;
-  unavailable: (projectManagementSlugId: string) => boolean;
+  unavailable: (projectSlugId: string) => boolean;
 }) {
   const filters = {
     queryKey: [projectOwnershipKey, userId],
-    predicate: ({ queryKey: [, , section, projectId] }) =>
+    predicate: ({ queryKey: [, , section, projectSlugId] }) =>
       (section === "project" || section === "search") &&
-      typeof projectId === "string" &&
-      unavailable(projectId),
+      typeof projectSlugId === "string" &&
+      unavailable(projectSlugId),
   } satisfies QueryFilters;
   // Incoming invitations have their own authority, even for a non-owner.
   cache.removeQueries({ ...filters, type: "inactive" });
@@ -156,7 +156,7 @@ export function reconcileTranslatedProjectLists({
     // Keep translated titles, but never let an older locale restore an
     // organization grant removed while another grant still allowed access.
     const projects = previous.projects.flatMap((project) => {
-      const current = availableProjects.get(project.projectManagementSlugId);
+      const current = availableProjects.get(project.projectSlugId);
       if (current?.access !== project.access) return [];
       const { managementOrganizationSlugIds, moderationOrganizationSlugIds } =
         current;
@@ -199,11 +199,11 @@ export function reconcileTranslatedProjectLists({
 export function removeUnavailableProjectFromLists({
   cache,
   userId,
-  projectManagementSlugId,
+  projectSlugId,
 }: {
   cache: QueryClient;
   userId: string;
-  projectManagementSlugId: string;
+  projectSlugId: string;
 }) {
   const lists = { queryKey: [projectManagementListKey, userId] };
   // A list started before the denial could still contain the project. Keep
@@ -212,7 +212,7 @@ export function removeUnavailableProjectFromLists({
   cache.setQueriesData<ProjectListRead>(lists, (current) => {
     if (!current || typeof current === "string") return current;
     const projects = current.projects.filter(
-      (project) => project.projectManagementSlugId !== projectManagementSlugId,
+      (project) => project.projectSlugId !== projectSlugId,
     );
     if (projects.length === current.projects.length) return current;
     // An overview only settles access to one project, never the whole list.

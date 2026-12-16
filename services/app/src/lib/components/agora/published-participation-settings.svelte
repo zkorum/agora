@@ -44,13 +44,13 @@
   let {
     userId,
     conversationSlugId,
-    projectManagementSlugId,
+    projectSlugId,
     showMappingResultPreference = false,
     resultsSettings,
   }: {
     userId: string;
     conversationSlugId: string;
-    projectManagementSlugId?: string;
+    projectSlugId?: string;
     showMappingResultPreference?: boolean;
     resultsSettings?: Snippet;
   } = $props();
@@ -253,17 +253,17 @@
       {/if}
       {@render resultsSettings?.()}
       <PublishedActivitySurvey {userId} {conversationSlugId} />
-      {#if projectManagementSlugId}
+      {#if projectSlugId}
         <EmailUpdateSettingsSection
           id="email-updates"
           disabled={busy}
-          scope={{ projectManagementSlugId, conversationSlugId }}
+          scope={{ projectSlugId, conversationSlugId }}
         />
         <LiveDeletionSection
           {userId}
           target={{
             kind: "conversation",
-            projectManagementSlugId,
+            projectSlugId,
             conversationSlugId,
           }}
           disabled={busy || dirty || visit.dirty}

@@ -31,7 +31,7 @@
 
   const session = getProjectManagementSession();
   const cache = useQueryClient();
-  const projectManagementSlugId = $derived(settings.projectManagementSlugId);
+  const projectSlugId = $derived(settings.projectSlugId);
   const client = $derived(
     session.userId === userId ? session.client : undefined,
   );
@@ -43,7 +43,7 @@
     clearUnavailableProjectSettings({
       cache,
       userId,
-      projectManagementSlugId,
+      projectSlugId,
       readingQueryKey,
     });
   }
@@ -51,7 +51,7 @@
     projectBannerOptions({
       client,
       userId,
-      projectManagementSlugId,
+      projectSlugId,
       refetchOnReconnect: true,
       verifyScope,
       onError: session.reportSessionError,
@@ -61,14 +61,9 @@
   const credits = createQuery(() =>
     projectAttributionOptions({
       client,
-      projectManagementSlugId,
+      projectSlugId,
       enabled: !!client,
-      queryKey: [
-        "project-attributions",
-        userId,
-        projectManagementSlugId,
-        "edit",
-      ],
+      queryKey: ["project-attributions", userId, projectSlugId, "edit"],
       verifyScope,
       onError(error) {
         session.reportSessionError(error);

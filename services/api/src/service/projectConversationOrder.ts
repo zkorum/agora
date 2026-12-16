@@ -242,7 +242,7 @@ export async function saveProjectConversationOrder({
     db,
     userId,
     displayLanguage,
-    request: { projectManagementSlugId, expectedRevision, activities },
+    request: { projectSlugId, expectedRevision, activities },
 }: RequestScope & {
     request: z.infer<typeof Dto.saveProjectConversationOrderRequest>;
 }): Promise<OrderResponse> {
@@ -250,7 +250,7 @@ export async function saveProjectConversationOrder({
         const initial = await resolveManagementProject({
             db: tx,
             userId,
-            projectManagementSlugId,
+            projectSlugId,
         });
         if (!initial?.canReadDrafts)
             throw httpErrors.notFound("Project not found");
@@ -271,7 +271,7 @@ export async function saveProjectConversationOrder({
         const project = await resolveManagementProject({
             db: tx,
             userId,
-            projectManagementSlugId,
+            projectSlugId,
         });
         if (!locked || !project?.canReadDrafts)
             throw httpErrors.notFound("Project not found");

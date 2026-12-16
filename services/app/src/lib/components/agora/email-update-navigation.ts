@@ -22,11 +22,11 @@ export function isPreviousEmailUpdatePage(href: string) {
 }
 
 export function liveEmailUpdateBookmark({
-  projectManagementSlugId,
+  projectSlugId,
   searchParams,
   view,
 }: {
-  projectManagementSlugId: string;
+  projectSlugId: string;
   searchParams: Pick<URLSearchParams, "getAll">;
   view: string | undefined;
 }):
@@ -45,18 +45,18 @@ export function liveEmailUpdateBookmark({
   const slug = fixed.at(0) ?? suggested.at(0);
   if (slug !== undefined && !/^[A-Za-z0-9_-]{1,10}$/.test(slug)) return;
   return {
-    scope: { projectManagementSlugId, conversationSlugId: fixed.at(0) },
+    scope: { projectSlugId, conversationSlugId: fixed.at(0) },
     suggestedConversationSlugId: suggested.at(0),
   };
 }
 
 export function emailUpdateHref({
-  projectManagementSlugId,
+  projectSlugId,
   conversationSlugId,
   view,
   suggested = false,
 }: {
-  projectManagementSlugId: string;
+  projectSlugId: string;
   conversationSlugId?: string;
   view?: string;
   suggested?: boolean;
@@ -64,11 +64,11 @@ export function emailUpdateHref({
   const href = localizeHref(
     view !== undefined && view !== "new"
       ? resolve(managementEmailDetailRoute, {
-          projectManagementSlugId,
+          projectSlugId,
           updateSlugId: view,
         })
       : resolve(managementEmailRoute, {
-          projectManagementSlugId,
+          projectSlugId,
           view: view === "new" ? view : undefined,
         }),
   );

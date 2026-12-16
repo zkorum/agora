@@ -69,7 +69,7 @@ export function readMappingDraftSeeds({
     seeds: readonly string[];
 }) {
     const stored = z
-        .array(Dto.mappingDraftBookmark.shape.draftSlugId)
+        .array(Dto.draftSeedSlugId)
         .optional()
         .parse(draftDocument.parse(document).draftSeedSlugIds);
     if (

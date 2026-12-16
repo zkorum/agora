@@ -147,7 +147,7 @@
   const isProjectList = $derived(page.route.id === manageRoute);
   const sidebarProjects = $derived(
     (projectManagement.projects ?? []).map((project, index) => ({
-      value: project.projectManagementSlugId,
+      value: project.projectSlugId,
       label: project.title,
       description: workspaceSwitcherDescription({
         index,
@@ -158,13 +158,11 @@
           ...project.managingOrganizationNames,
         ],
       }),
-      href: managementProjectSlugHref(project.projectManagementSlugId),
+      href: managementProjectSlugHref(project.projectSlugId),
     })),
   );
   const currentProjectLink = $derived(
-    sidebarProjects.find(
-      ({ value }) => value === page.params.projectManagementSlugId,
-    ),
+    sidebarProjects.find(({ value }) => value === page.params.projectSlugId),
   );
   const readInbox = getNotifications();
   const inbox = $derived(readInbox());
@@ -432,8 +430,8 @@
   const restoreEye = restoreHeaderFocus("preview");
   const restoreSettings = restoreHeaderFocus("settings");
   const activeProjectHref = $derived(
-    page.params.projectManagementSlugId
-      ? managementProjectSlugHref(page.params.projectManagementSlugId)
+    page.params.projectSlugId
+      ? managementProjectSlugHref(page.params.projectSlugId)
       : undefined,
   );
   const active = $derived<AppShellProps["active"]>(
@@ -453,7 +451,7 @@
                 : "home",
   );
   const isProjectDetail = $derived(
-    page.params.projectManagementSlugId !== undefined ||
+    page.params.projectSlugId !== undefined ||
       isManagedDraft ||
       isManagedConversation,
   );
@@ -607,14 +605,10 @@
       };
     }
     if (!isProjectDetail) return undefined;
-    if (
-      isEmailUpdates &&
-      signedInUserId &&
-      page.params.projectManagementSlugId
-    ) {
-      const { projectManagementSlugId, updateSlugId, view } = page.params;
+    if (isEmailUpdates && signedInUserId && page.params.projectSlugId) {
+      const { projectSlugId, updateSlugId, view } = page.params;
       const bookmark = liveEmailUpdateBookmark({
-        projectManagementSlugId,
+        projectSlugId,
         searchParams: page.url.searchParams,
         view: updateSlugId ?? view,
       });
@@ -627,7 +621,7 @@
         ? emailUpdateHref(bookmark.scope)
         : activity
           ? managementConversationHref(activity)
-          : managementProjectSlugHref(projectManagementSlugId);
+          : managementProjectSlugHref(projectSlugId);
       const label = source?.endsWith("/settings")
         ? m.email_update_workspace_settings()
         : source?.endsWith("/email-updates/new")
@@ -1104,10 +1098,10 @@
         </WorkspaceSwitcher>
       {:else if compactPage}
         <bdi class="min-w-0 truncate">{compactPage.title}</bdi>
-      {:else if projectManagement.fetching}
+      {:else if projectManagement.fetching && !projectManagement.showRetry}
         <Skeleton class="h-6 w-36 max-w-full" />
       {/if}
-      {#if projectManagement.failed}
+      {#if projectManagement.showRetry}
         <Button
           size="sm"
           variant="quiet"

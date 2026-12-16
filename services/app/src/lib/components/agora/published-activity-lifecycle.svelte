@@ -27,7 +27,7 @@
     method: VisibilityMethod;
     trigger?: Snippet<[show: () => void, label: string]>;
     readFresh: () => Promise<
-      { projectManagementSlugId: string; isClosed: boolean } | undefined
+      { projectSlugId: string; isClosed: boolean } | undefined
     >;
   } = $props();
   const session = getProjectManagementSession();
@@ -105,7 +105,7 @@
           userId,
           method,
           conversationSlugId: target,
-          projectManagementSlugId: setup.projectManagementSlugId,
+          projectSlugId: setup.projectSlugId,
           isClosed: setup.isClosed,
         });
       if (!active()) return;

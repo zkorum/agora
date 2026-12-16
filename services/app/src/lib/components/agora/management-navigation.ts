@@ -9,15 +9,15 @@ export type ManagementConversationSection =
 
 export const manageRoute = "/(agora)/manage";
 export const managementProjectRoute =
-  "/(agora)/manage/project/[projectManagementSlugId]/[[section=managementSettings]]";
+  "/(agora)/manage/project/[projectSlugId]/[[section=managementSettings]]";
 export const managementDraftRoute =
   "/(agora)/manage/draft/[draftSlugId]/[[section=managementSettings]]";
 export const managementConversationRoute =
   "/(agora)/manage/conversation/[conversationSlugId]/[[section=managementConversationSection]]";
 export const managementEmailRoute =
-  "/(agora)/manage/project/[projectManagementSlugId]/email-updates/[[view=managementEmailView]]";
+  "/(agora)/manage/project/[projectSlugId]/email-updates/[[view=managementEmailView]]";
 export const managementEmailDetailRoute =
-  "/(agora)/manage/project/[projectManagementSlugId]/email-updates/sent/[updateSlugId]";
+  "/(agora)/manage/project/[projectSlugId]/email-updates/sent/[updateSlugId]";
 
 export function isManagementRoute(id: RouteId | null) {
   return id === manageRoute || id?.startsWith(`${manageRoute}/`) === true;
@@ -26,11 +26,11 @@ export function isManagementRoute(id: RouteId | null) {
 export const manageHref = () => localizeHref(resolve(manageRoute));
 
 export function managementProjectSlugHref(
-  projectManagementSlugId: string,
+  projectSlugId: string,
   section?: "settings",
 ) {
   return localizeHref(
-    resolve(managementProjectRoute, { projectManagementSlugId, section }),
+    resolve(managementProjectRoute, { projectSlugId, section }),
   );
 }
 

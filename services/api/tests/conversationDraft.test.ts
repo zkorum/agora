@@ -153,8 +153,8 @@ describe("project conversation drafts", () => {
             db,
             organizationId,
         });
-        const [{ projectManagementSlugId }] = await db
-            .select({ projectManagementSlugId: schema.projectTable.managementSlugId })
+        const [{ projectSlugId }] = await db
+            .select({ projectSlugId: schema.projectTable.slugId })
             .from(schema.projectTable)
             .where(eq(schema.projectTable.id, projectId));
         async function createDraft(conversationType: "prioritizing" | "polis" | "gathering") {
@@ -165,7 +165,7 @@ describe("project conversation drafts", () => {
             });
             return Dto.conversationDraft.parse(response.json());
         }
-        return { userId, organizationId, projectId, projectSlug, projectManagementSlugId, createDraft };
+        return { userId, organizationId, projectId, projectSlug, projectSlugId, createDraft };
     }
 
     type QvAction = "create" | "save" | "resolve" | "publish" | "settings/save" | "duplicate" | "discard";
@@ -228,23 +228,31 @@ describe("project conversation drafts", () => {
     }
 
     it("keeps a follow-up attached to the exact source draft until that source starts", async () => {
-        const { userId, projectManagementSlugId, organizationId } = await project();
+        const { userId, projectSlugId, organizationId } = await project();
         const colleague = await createManager(organizationId);
-        const source = { draftSlugId: randomBytes(16).toString("base64url") };
-        const target = { draftSlugId: randomBytes(16).toString("base64url") };
+        const source = { draftSlugId: randomBytes(5).toString("base64url") };
+        const target = { draftSlugId: randomBytes(5).toString("base64url") };
         expect((await post({
             action: "gathering/create", userId, payload: {
-                projectManagementSlugId, ...source, conversationTitle: "Source",
+                projectSlugId, ...source, conversationTitle: "Source",
                 responseFormat: [{ fieldId: randomUUID(), label: "Idea", required: true, characterLimit: 80 }],
             },
         })).statusCode).toBe(200);
         expect((await post({
             action: "linked/create", userId, payload: {
-                projectManagementSlugId, ...target, method: "polis", conversationTitle: "Follow-up",
+                projectSlugId, ...target, method: "polis", conversationTitle: "Follow-up",
                 source: { kind: "draft", ...source },
             },
         })).statusCode).toBe(200);
 
+        async function followUpSource() {
+            const response = await post({
+                action: "linked/sources", userId: colleague, payload: { projectSlugId },
+            });
+            const { sources } = Dto.linkedSourceCatalog.parse(response.json());
+            return sources.find((row) => row.status === "draft" && row.slugId === target.draftSlugId)?.source;
+        }
+        expect(await followUpSource()).toEqual({ kind: "draft", ...source });
         const review = async () => Dto.readLinkedDraftReviewResponse.parse((await post({
             action: "linked/review", userId: colleague, payload: target,
         })).json());
@@ -259,6 +267,9 @@ describe("project conversation drafts", () => {
             action: "gathering/publish", userId, payload: source,
         })).json());
         if (!publishedSource.success) throw new Error("Source publication failed");
+        expect(await followUpSource()).toEqual({
+            kind: "published", conversationSlugId: publishedSource.conversationSlugId,
+        });
         const { revision, review: started } = await review();
         expect(started).toMatchObject({
             kind: "planned", sourceDraftSlugId: source.draftSlugId,
@@ -278,14 +289,14 @@ describe("project conversation drafts", () => {
     });
 
     it("commits the Gathering response format and seeds together without replacing other fields", async () => {
-        const { userId, projectManagementSlugId, organizationId } = await project();
+        const { userId, projectSlugId, organizationId } = await project();
         const collaborator = await createManager(organizationId);
         const first = { fieldId: randomUUID(), label: "First question", required: true, characterLimit: 80 };
         const second = { ...first, fieldId: randomUUID(), label: "Second question" };
-        const bookmark = { draftSlugId: randomBytes(16).toString("base64url") };
+        const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
         expect((await post({
             action: "gathering/create", userId,
-            payload: { projectManagementSlugId, ...bookmark, conversationTitle: "Original", responseFormat: [first] },
+            payload: { projectSlugId, ...bookmark, conversationTitle: "Original", responseFormat: [first] },
         })).statusCode).toBe(200);
         const save = ({ actor, ...edit }: Omit<z.infer<typeof Dto.saveGatheringDraftRequest>, "draftSlugId" | "saveId"> & { actor: string }) =>
             post({ action: "gathering/save", userId: actor, payload: { ...bookmark, saveId: randomUUID(), ...edit } });
@@ -327,10 +338,10 @@ describe("project conversation drafts", () => {
     it.each(["pairwise", "qv"] as const)(
         "rejects a stale %s edit after removal and preserves unrelated changes",
         async (method) => {
-            const { userId, projectManagementSlugId, organizationId } = await project();
+            const { userId, projectSlugId, organizationId } = await project();
             const collaborator = await createManager(organizationId);
             const route = method === "qv" ? "qv" : "comparisons";
-            const draftSlugId = randomBytes(16).toString("base64url");
+            const draftSlugId = randomBytes(5).toString("base64url");
             const first = randomBytes(16).toString("base64url");
             const second = randomBytes(16).toString("base64url");
             const item = (draftSeedItemSlugId: string, content: string) => ({
@@ -338,7 +349,7 @@ describe("project conversation drafts", () => {
             });
             expect((await post({
                 action: `${route}/create`, userId,
-                payload: { projectManagementSlugId, draftSlugId, conversationTitle: "Original" },
+                payload: { projectSlugId, draftSlugId, conversationTitle: "Original" },
             })).statusCode).toBe(200);
             const save = ({ actor, ...edit }: Omit<z.infer<typeof Dto.saveComparisonDraftRequest>, "draftSlugId" | "saveId"> & { actor: string }) =>
                 post({ action: `${route}/save`, userId: actor, payload: { draftSlugId, saveId: randomUUID(), ...edit } });
@@ -386,10 +397,10 @@ describe("project conversation drafts", () => {
     it.each(["pairwise", "bws"] as const)(
         "reopens, publishes and duplicates %s at the saved bookmark",
         async (comparisonMethod) => {
-            const { userId, projectManagementSlugId, organizationId } = await project();
+            const { userId, projectSlugId, organizationId } = await project();
             const collaborator = await createManager(organizationId);
             const outsider = await createUser();
-            const draftSlugId = randomBytes(16).toString("base64url");
+            const draftSlugId = randomBytes(5).toString("base64url");
             const resolve = async (viewer: string) => {
                 const response = await post({
                     action: "comparisons/resolve",
@@ -404,7 +415,7 @@ describe("project conversation drafts", () => {
                 userId,
                 payload: {
                     draftSlugId,
-                    projectManagementSlugId,
+                    projectSlugId,
                     conversationTitle,
                 },
             });
@@ -471,11 +482,11 @@ describe("project conversation drafts", () => {
             expect(await resolve(outsider)).toEqual({ kind: "unavailable" });
 
             async function copy(source: z.infer<typeof Dto.duplicateComparisonDraftRequest>["source"]) {
-                const bookmark = { draftSlugId: randomBytes(16).toString("base64url") };
+                const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
                 const result = await post({
                     action: "comparisons/duplicate",
                     userId,
-                    payload: { ...bookmark, projectManagementSlugId, source },
+                    payload: { ...bookmark, projectSlugId, source },
                 });
                 expect(result.json()).toEqual(bookmark);
                 const reopened = await post({
@@ -563,7 +574,7 @@ describe("project conversation drafts", () => {
     };
 
     it("saves and replaces version-pinned draft sources without changing manual seeds or publishing", async () => {
-        const { userId, projectSlug, projectManagementSlugId, organizationId, createDraft } = await project();
+        const { userId, projectSlug, projectSlugId, organizationId, createDraft } = await project();
         const fieldId = randomUUID();
         const detailField = randomUUID();
         const detail = "a".repeat(4_990);
@@ -735,12 +746,12 @@ describe("project conversation drafts", () => {
             .select({ draftSlugId: schema.conversationDraftTable.slugId })
             .from(schema.conversationDraftTable)
             .where(eq(schema.conversationDraftTable.id, target.id));
-        const duplicateSlugId = randomBytes(16).toString("base64url");
+        const duplicateSlugId = randomBytes(5).toString("base64url");
         const duplicate = await post({
             action: "comparisons/duplicate", userId,
             payload: {
                 draftSlugId: duplicateSlugId,
-                projectManagementSlugId,
+                projectSlugId,
                 source: { kind: "draft", draftSlugId: linkedBookmark.draftSlugId },
             },
         });
@@ -1039,7 +1050,7 @@ describe("project conversation drafts", () => {
     });
 
     it("duplicates Mapping settings and survey definitions without contribution or survey identities", async () => {
-        const { userId, projectManagementSlugId, projectSlug, organizationId } = await project();
+        const { userId, projectSlugId, projectSlug, organizationId } = await project();
         const created = await conversationWrite.create({
             userId,
             displayLanguage: "en",
@@ -1141,9 +1152,9 @@ describe("project conversation drafts", () => {
             languageSettingsSource: "conversation_override",
             participationMode: "guest",
         });
-        const bookmark = { draftSlugId: randomBytes(16).toString("base64url") };
+        const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
         const payload = {
-            projectManagementSlugId,
+            projectSlugId,
             ...bookmark,
             source: { kind: "published", conversationSlugId },
         };
@@ -2384,7 +2395,7 @@ describe("project conversation drafts", () => {
     });
 
     it("replaces the whole Mapping review only on a saved selection change and publishes accepted wording", async () => {
-        const { userId, projectManagementSlugId, createDraft } = await project();
+        const { userId, projectSlugId, createDraft } = await project();
         const fieldId = randomUUID();
         const created = await conversationWrite.create({
             userId,
@@ -2484,10 +2495,10 @@ describe("project conversation drafts", () => {
             .where(eq(schema.conversationDraftTable.id, draft.id));
         type CopySource = z.infer<typeof Dto.duplicateMappingDraftRequest>["source"];
         async function copyMapping(source: CopySource, title: string, seed: string) {
-            const bookmark = { draftSlugId: randomBytes(16).toString("base64url") };
+            const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
             const payload = {
                 ...bookmark,
-                projectManagementSlugId,
+                projectSlugId,
                 source,
             };
             const duplicate = () => post({ action: "mapping/duplicate", userId, payload, language: "fr" });
@@ -2502,7 +2513,7 @@ describe("project conversation drafts", () => {
                 kind: "draft",
                 draft: {
                     ...bookmark,
-                    projectManagementSlugId,
+                    projectSlugId,
                     conversationTitle: title,
                     revision: 0,
                     seedOpinions: [{ content: seed }, { content: "Manual" }],
@@ -3625,17 +3636,17 @@ describe("project conversation drafts", () => {
     });
 
     it("confirms only the saving actor's original revision while they retain access", async () => {
-        const { userId, organizationId, projectManagementSlugId } =
+        const { userId, organizationId, projectSlugId } =
             await project();
         const colleague = await createManager(organizationId);
-        const first = randomBytes(16).toString("base64url");
-        const other = randomBytes(16).toString("base64url");
+        const first = randomBytes(5).toString("base64url");
+        const other = randomBytes(5).toString("base64url");
         for (const draftSlugId of [first, other]) {
             const created = await post({
                 action: "mapping/create",
                 userId,
                 payload: {
-                    projectManagementSlugId,
+                    projectSlugId,
                     draftSlugId,
                     conversationTitle: "Original",
                 },
@@ -3732,10 +3743,10 @@ describe("project conversation drafts", () => {
     });
 
     it("commits Mapping description, seeds and settings as one revision or none", async () => {
-        const { userId, projectManagementSlugId, organizationId } =
+        const { userId, projectSlugId, organizationId } =
             await project();
         const colleague = await createManager(organizationId);
-        const draftSlugId = randomBytes(16).toString("base64url");
+        const draftSlugId = randomBytes(5).toString("base64url");
         const bookmark = { draftSlugId };
         const title = { kind: "title", conversationTitle: "Original" };
         expect(
@@ -3744,7 +3755,7 @@ describe("project conversation drafts", () => {
                     action: "mapping/create",
                     userId,
                     payload: {
-                        projectManagementSlugId,
+                        projectSlugId,
                         draftSlugId,
                         conversationTitle: title.conversationTitle,
                     },
@@ -3847,7 +3858,7 @@ describe("project conversation drafts", () => {
         expect(result.statusCode).toBe(200);
         const draft = {
             draftSlugId,
-            projectManagementSlugId,
+            projectSlugId,
             revision: 1,
             conversationTitle: "Community",
             conversationBody: "<p>Local <strong>priorities</strong></p>",
@@ -3917,10 +3928,10 @@ describe("project conversation drafts", () => {
     });
 
     it("edits one original Mapping seed by bookmark without replacing the rest of a shared draft", async () => {
-        const { userId, projectManagementSlugId, organizationId } = await project();
-        const bookmark = { draftSlugId: "shared_mapping_draft01" };
+        const { userId, projectSlugId, organizationId } = await project();
+        const bookmark = { draftSlugId: "map_001" };
         const payload = {
-            projectManagementSlugId,
+            projectSlugId,
             ...bookmark,
             conversationTitle: "Untitled activity",
         };
@@ -3981,7 +3992,7 @@ describe("project conversation drafts", () => {
             votingPresentation: "one_at_a_time",
             allowParticipantStatements: false,
         });
-        expect(practice.json()).not.toHaveProperty("projectManagementSlugId");
+        expect(practice.json()).not.toHaveProperty("projectSlugId");
         const opening = Dto.resolveMappingDraftResponse.parse((await resolve()).json());
         if (opening.kind !== "draft") throw Error("Saved draft did not resolve");
         const [first, second] = opening.draft.seedOpinions;
@@ -4001,7 +4012,7 @@ describe("project conversation drafts", () => {
                 },
             });
         expect((await save({ expectedRevision: opening.draft.revision, content: "<p>Edited</p>" })).json()).toEqual({
-            projectManagementSlugId,
+            projectSlugId,
             ...bookmark,
             revision: 9,
             conversationTitle: initial.conversationTitle,
@@ -4176,14 +4187,14 @@ describe("project conversation drafts", () => {
     });
 
     it("includes a save that commits after publishing starts but before it claims the draft", async () => {
-        const { userId, projectId, projectManagementSlugId, organizationId } = await project();
+        const { userId, projectId, projectSlugId, organizationId } = await project();
         const collaborator = await createManager(organizationId);
-        const draftSlugId = randomBytes(16).toString("base64url");
+        const draftSlugId = randomBytes(5).toString("base64url");
         const draftSeedSlugId = randomBytes(16).toString("base64url");
         const bookmark = { draftSlugId };
         expect((await post({
             action: "mapping/create", userId,
-            payload: { projectManagementSlugId, ...bookmark, conversationTitle: "Original title" },
+            payload: { projectSlugId, ...bookmark, conversationTitle: "Original title" },
         })).statusCode).toBe(200);
         const saveSeed = ({ content, expectedRevision }: { content: string; expectedRevision: number }) => post({
             action: "mapping/save", userId: collaborator,
@@ -4225,7 +4236,7 @@ describe("project conversation drafts", () => {
         });
         const resolve = (viewer: string) =>
             service.resolveBookmark({ userId: viewer, draftSlugId });
-        expect(draftSlugId).toMatch(/^[A-Za-z0-9_-]{22}$/);
+        expect(draftSlugId).toMatch(/^[A-Za-z0-9_-]{7}$/);
         expect(await resolve(collaborator)).toMatchObject({
             kind: "draft",
             draft: { id: draft.id },
@@ -4377,12 +4388,12 @@ describe("project conversation drafts", () => {
     });
 
     it("publishes one QV at the private bookmark and authorizes recovery", async () => {
-        const { userId, projectId, projectManagementSlugId } = await project();
-        const draftSlugId = randomBytes(16).toString("base64url");
+        const { userId, projectId, projectSlugId } = await project();
+        const draftSlugId = randomBytes(5).toString("base64url");
         const qv = (action: QvAction, payload: object, actor = userId) =>
             post({ action: `qv/${action}`, userId: actor, payload });
         const created = await qv("create", {
-            projectManagementSlugId,
+            projectSlugId,
             draftSlugId,
             conversationTitle: "Neighbourhood priorities",
         });
@@ -4487,9 +4498,9 @@ describe("project conversation drafts", () => {
         if (changed.kind !== "saved") throw Error("Item was not added");
         expect(changed.itemSet.items.at(-1)?.content).toBe("<p>Third item</p>");
 
-        const duplicateSlugId = randomBytes(16).toString("base64url");
+        const duplicateSlugId = randomBytes(5).toString("base64url");
         const duplicate = await qv("duplicate", {
-            projectManagementSlugId,
+            projectSlugId,
             draftSlugId: duplicateSlugId,
             source: { kind: "published", conversationSlugId: outcome.conversationSlugId },
         });
@@ -4614,12 +4625,12 @@ describe("project conversation drafts", () => {
     });
 
     it("keeps a QV draft saved in Svelte usable through the legacy draft routes", async () => {
-        const { userId, projectManagementSlugId } = await project();
-        const draftSlugId = randomBytes(16).toString("base64url");
+        const { userId, projectSlugId } = await project();
+        const draftSlugId = randomBytes(5).toString("base64url");
         const created = await post({
             action: "qv/create",
             userId,
-            payload: { projectManagementSlugId, draftSlugId, conversationTitle: "Town priorities" },
+            payload: { projectSlugId, draftSlugId, conversationTitle: "Town priorities" },
         });
         expect(created.statusCode).toBe(200);
         const change = {

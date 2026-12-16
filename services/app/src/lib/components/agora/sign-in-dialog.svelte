@@ -66,7 +66,7 @@
     onclose: () => void;
     onauthenticated: (result: {
       userId: string;
-      projectManagementSlugId?: string;
+      projectSlugId?: string;
     }) => void;
   } = $props();
   const drafts = getStatementDraftSession();

@@ -7,8 +7,8 @@ import {
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-const projectManagementSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
-const projectPath = `/manage/project/${projectManagementSlugId}`;
+const projectSlugId = "qB-lWum";
+const projectPath = `/manage/project/${projectSlugId}`;
 const title = "Community garden";
 const original = "Jardin partagé";
 
@@ -38,7 +38,7 @@ async function setup(page: Page) {
         title: "Ideas",
         conversationType: "gathering",
         status: "draft",
-        draftSlugId: "planned_source_draft01",
+        draftSlugId: "planSrc",
       },
     ];
   }
@@ -48,7 +48,7 @@ async function setup(page: Page) {
         projects: [
           {
             title,
-            projectManagementSlugId,
+            projectSlugId,
             access: "managing",
             directoryVisibility: "unlisted",
             managingOrganizationNames: ["Association"],
@@ -87,7 +87,7 @@ async function setup(page: Page) {
   await page.route("**/api/v1/project/management/settings/get", (route) =>
     route.fulfill({
       json: {
-        projectManagementSlugId,
+        projectSlugId,
         projectTitle: original,
         body: "<p>Grow together</p>",
         editToken: revision,
@@ -141,6 +141,42 @@ async function setup(page: Page) {
     },
   };
 }
+
+test("Back from a loaded activity restores the project and its cards", async ({
+  page,
+}) => {
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  await page.route("**/api/v1/**", (route) => route.abort());
+  await setup(page);
+  await page.route("**/conversation/management/resolve", (route) =>
+    route.fulfill({ json: { method: "qv", projectSlugId } }),
+  );
+  await page.route("**/conversation/management/qv/setup", (route) =>
+    route.fulfill({
+      json: {
+        conversationSlugId: "budget02",
+        projectSlugId,
+        sourceVersion: "e6a558a1-656f-4352-bcff-7d37e9d68002",
+        conversationTitle: "Budget",
+        allowOpposition: true,
+        isClosed: false,
+        itemSet: { revision: 1, editing: { allowed: true }, items: [] },
+        surveyConfig: null,
+      },
+    }),
+  );
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const activity = main.locator('a[href="/manage/conversation/budget02"]');
+  await activity.first().click();
+  await expect(page).toHaveTitle("Budget · Agora");
+  await page.goBack();
+  await expect(page).toHaveURL(projectPath);
+  await expect(main.getByRole("heading", { name: title })).toBeVisible();
+  await expect(activity.first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
 test("summary targets original Settings controls and restores the opener through history", async ({
   page,

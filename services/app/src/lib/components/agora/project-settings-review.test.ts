@@ -11,7 +11,7 @@ import {
 } from "./project-settings-review.js";
 
 const opening: ProjectManagementSettings = {
-  projectManagementSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+  projectSlugId: "qB-lWum",
   projectTitle: "Garden",
   body: "",
   editToken: "0".repeat(64),

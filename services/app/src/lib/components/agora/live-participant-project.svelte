@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
@@ -9,7 +9,10 @@
     participantProjectPageOptions,
   } from "#lib/api/participant-project-page.js";
   import type { ReadingText } from "#lib/api/participant-translation.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
@@ -20,8 +23,8 @@
   import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
+  import ProjectPageSkeleton from "$ui/agora/project-page-skeleton.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
-  import Button from "$ui/shared/button.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
 
@@ -33,11 +36,12 @@
   import ParticipantShareControl from "./participant-share-control.svelte";
   import ParticipantTranslation from "./participant-translation.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import ProjectReadState from "./project-read-state.svelte";
   import SubscriptionBell from "./subscription-bell.svelte";
   import { getWorkspaceTitleObserver } from "./workspace-page-header.js";
 
   let {
-    projectAddress,
+    projectAddress: routeProjectAddress,
     locale,
     initial,
   }: {
@@ -45,6 +49,8 @@
     locale: Locale;
     initial: InitialParticipantProject;
   } = $props();
+  // The route keys this visit by locale and address, even during teardown.
+  const projectAddress = untrack(() => routeProjectAddress);
   const client = browser
     ? createPublicConversationPageClient(window.fetch.bind(window))
     : undefined;
@@ -124,15 +130,15 @@
     enabled: browser && !!search,
   }));
   const selected = $derived(search ? searchResults : overview);
+  const showSelectedRetry = $derived(showReadRetry(selected));
   async function loadNextPage() {
     const activeQuery = selected;
     const requestedSearch = search;
-    const requestedProject = projectAddress;
     const result = await activeQuery.fetchNextPage();
     if (
       hasHttpStatus(result.error, 409) &&
       requestedSearch === search &&
-      requestedProject === projectAddress
+      projectAddress === routeProjectAddress
     )
       await activeQuery.refetch();
   }
@@ -140,6 +146,12 @@
   const unavailable = $derived(page?.kind === "unavailable");
   const project = $derived(
     page?.kind === "overview" ? page.data.project : undefined,
+  );
+  // Without a search, the activities list already owns the retry for a
+  // failed refresh or continuation once the project has loaded.
+  const showOverviewRetry = $derived(
+    page?.kind === "initial-failure" ||
+      ((!project || !!search) && showReadRetry(overview)),
   );
   const publicSlug = $derived(
     publicProjectSlugSchema.safeParse(projectAddress).data,
@@ -182,38 +194,23 @@
   {#if project && !unavailable}<title>{project.title} · Agora</title>{/if}
 </svelte:head>
 
-{#snippet skeleton()}
-  <div class="grid gap-3" role="status">
-    <span class="sr-only">{m.project_create_loading()}</span>
-    <div
-      aria-hidden="true"
-      class="
-        h-20 rounded-xl bg-sky-lighter
-        motion-safe:animate-pulse
-      "
-    ></div>
-    <div
-      aria-hidden="true"
-      class="
-        h-20 rounded-xl bg-sky-lighter
-        motion-safe:animate-pulse
-      "
-    ></div>
-  </div>
-{/snippet}
-
 <div
   class="
     grid grid-cols-1 content-start gap-6 p-4
     sm:p-6
     lg:p-10
   "
+  {@attach unavailable ? trackInvitation(undefined) : undefined}
 >
-  {#if unavailable}
-    <p role="status" {@attach trackInvitation(undefined)}>
-      {m.project_create_not_found()}
-    </p>
-  {:else if project}
+  <ProjectReadState
+    view="participant"
+    missing={unavailable}
+    ready={!!project}
+    failed={showOverviewRetry}
+    loading={overview.isFetching}
+    retry={() => void overview.refetch()}
+  />
+  {#if project}
     <header
       class="grid min-w-0 grid-cols-1 gap-2"
       {@attach trackInvitation(project)}
@@ -383,8 +380,8 @@
           {/snippet}
         </ParticipantTranslation>
       {/each}
-      {#if !selected.data && selected.isPending}
-        {@render skeleton()}
+      {#if !selected.data && selected.isPending && !showSelectedRetry}
+        <ProjectPageSkeleton view="activities" />
       {:else if selected.data && !cards.length && !selected.isError}
         <p class="text-ink-light" role="status">
           {search
@@ -392,13 +389,13 @@
             : m.participant_project_empty()}
         </p>
       {/if}
-      {#if selected.isError}
-        <p class="text-ink-light" role="alert">{m.authoring_action_failed()}</p>
+      {#if showSelectedRetry}
+        <p class="text-ink-light" role="alert">{m.project_load_error()}</p>
       {/if}
       <InfiniteScroll
         more={selected.hasNextPage}
         busy={!browser || selected.isFetching}
-        failed={selected.isError}
+        failed={showSelectedRetry}
         auto={!navigating.to && !selected.isPlaceholderData}
         loadMore={() => {
           if (
@@ -413,16 +410,5 @@
         }}
       />
     </section>
-  {:else if overview.isError || page?.kind === "initial-failure"}
-    <p role="alert">{m.authoring_action_failed()}</p>
-    <div
-      ><Button
-        variant="neutral"
-        disabled={!browser || overview.isFetching}
-        onclick={() => void overview.refetch()}>{m.auth_retry()}</Button
-      ></div
-    >
-  {:else}
-    {@render skeleton()}
   {/if}
 </div>

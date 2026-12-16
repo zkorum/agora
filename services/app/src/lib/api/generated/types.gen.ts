@@ -519,7 +519,7 @@ export type PostApiV1AuthSignupOutcomeResponses = {
     } | {
         kind: 'signup';
         userId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         usernameConfirmed: boolean;
     };
 };
@@ -545,7 +545,7 @@ export type PostApiV1AuthSignupUsernameConfirmResponses = {
     } | {
         kind: 'signup';
         userId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         usernameConfirmed: boolean;
     };
 };
@@ -2395,7 +2395,7 @@ export type PostApiV1ParticipantTranslationRequestData = {
             publicSlug?: string;
         } | {
             kind: 'managed_project';
-            projectManagementSlugId: string;
+            projectSlugId: string;
         };
     };
     headers?: {
@@ -13941,7 +13941,7 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
         version: string;
         access: 'edit' | 'closed' | 'locked';
         confirmed: boolean;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         projectSurvey?: {
             questions: Array<{
                 id: string;
@@ -14271,7 +14271,7 @@ export type PostApiV1ProjectSurveySaveResponse = PostApiV1ProjectSurveySaveRespo
 export type PostApiV1ConversationDraftLinkedCreateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
         method: 'polis' | 'comparisons' | 'qv' | 'gathering';
         source: {
@@ -14322,7 +14322,7 @@ export type PostApiV1ConversationDraftLinkedCreateResponse = PostApiV1Conversati
 
 export type PostApiV1ConversationDraftLinkedSourcesData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -14335,11 +14335,26 @@ export type PostApiV1ConversationDraftLinkedSourcesResponses = {
      */
     200: {
         sources: Array<{
-            slugId: string | string;
             conversationType: 'polis' | 'prioritizing' | 'gathering';
             title: string;
-            status: 'draft' | 'open' | 'closed';
-            sourceSlugId?: string | string;
+            status: 'draft';
+            slugId: string;
+            source?: {
+                kind: 'published';
+                conversationSlugId: string;
+            } | {
+                kind: 'draft';
+                draftSlugId: string;
+            };
+        } | {
+            conversationType: 'polis' | 'prioritizing' | 'gathering';
+            title: string;
+            status: 'open' | 'closed';
+            slugId: string;
+            source?: {
+                kind: 'published';
+                conversationSlugId: string;
+            };
         }>;
     };
 };
@@ -14348,7 +14363,7 @@ export type PostApiV1ConversationDraftLinkedSourcesResponse = PostApiV1Conversat
 
 export type PostApiV1ConversationDraftLinkedContributionsData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         sourceConversationSlugId: string;
         cursor?: string;
     };
@@ -14559,7 +14574,7 @@ export type PostApiV1ConversationDraftLinkedRetryMappingGenerationResponse = Pos
 export type PostApiV1ConversationDraftQvCreateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
     };
     path?: never;
@@ -14595,7 +14610,7 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         kind: 'draft';
         draft: {
             draftSlugId: string;
-            projectManagementSlugId: string;
+            projectSlugId: string;
             revision: number;
             draftSeedItemSlugIds: Array<string>;
             change: {
@@ -14722,7 +14737,7 @@ export type PostApiV1ConversationDraftQvDiscardResponse = PostApiV1ConversationD
 export type PostApiV1ConversationDraftQvDuplicateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         source: {
             kind: 'draft';
             draftSlugId: string;
@@ -15021,7 +15036,7 @@ export type PostApiV1ConversationDraftQvSaveResponses = {
      */
     200: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         revision: number;
         draftSeedItemSlugIds: Array<string>;
         change: {
@@ -15038,7 +15053,7 @@ export type PostApiV1ConversationDraftQvSaveResponse = PostApiV1ConversationDraf
 export type PostApiV1ConversationDraftComparisonsCreateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
     };
     path?: never;
@@ -15074,7 +15089,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         kind: 'draft';
         draft: {
             draftSlugId: string;
-            projectManagementSlugId: string;
+            projectSlugId: string;
             revision: number;
             draftSeedItemSlugIds: Array<string>;
             change: {
@@ -15182,7 +15197,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponse = PostApiV1Conv
 export type PostApiV1ConversationDraftComparisonsDuplicateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         source: {
             kind: 'draft';
             draftSlugId: string;
@@ -15350,7 +15365,7 @@ export type PostApiV1ConversationDraftComparisonsSaveResponses = {
      */
     200: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         revision: number;
         draftSeedItemSlugIds: Array<string>;
         change: {
@@ -15369,7 +15384,7 @@ export type PostApiV1ConversationDraftComparisonsSaveResponse = PostApiV1Convers
 export type PostApiV1ConversationDraftGatheringCreateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
         responseFormat: Array<{
             fieldId: string;
@@ -15411,7 +15426,7 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
         kind: 'draft';
         draft: {
             draftSlugId: string;
-            projectManagementSlugId: string;
+            projectSlugId: string;
             revision: number;
             change: {
                 preModerationEnabledOverride?: boolean | null;
@@ -15644,7 +15659,7 @@ export type PostApiV1ConversationDraftGatheringSaveResponses = {
      */
     200: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         revision: number;
         change: {
             preModerationEnabledOverride?: boolean | null;
@@ -15688,7 +15703,7 @@ export type PostApiV1ConversationDraftGatheringSaveResponse = PostApiV1Conversat
 export type PostApiV1ConversationDraftMappingCreateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
     };
     path?: never;
@@ -15710,7 +15725,7 @@ export type PostApiV1ConversationDraftMappingCreateResponse = PostApiV1Conversat
 export type PostApiV1ConversationDraftGatheringAmendmentCreateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
         sourceConversationSlugId: string;
     };
@@ -15754,7 +15769,7 @@ export type PostApiV1ConversationDraftGatheringDiscardResponse = PostApiV1Conver
 export type PostApiV1ConversationDraftGatheringDuplicateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         source: {
             kind: 'draft';
             draftSlugId: string;
@@ -15828,7 +15843,7 @@ export type PostApiV1ConversationDraftGatheringPublishResponse = PostApiV1Conver
 export type PostApiV1ConversationDraftMappingDuplicateData = {
     body: {
         draftSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         source: {
             kind: 'draft';
             draftSlugId: string;
@@ -15871,7 +15886,7 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         draft: {
             draftSlugId: string;
             preModerationEnabledOverride?: boolean | null;
-            projectManagementSlugId: string;
+            projectSlugId: string;
             revision: number;
             conversationTitle: string;
             conversationBody?: string;
@@ -16154,7 +16169,7 @@ export type PostApiV1ConversationDraftMappingSaveResponses = {
     200: {
         draftSlugId: string;
         preModerationEnabledOverride?: boolean | null;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         revision: number;
         conversationTitle: string;
         conversationBody?: string;
@@ -20384,7 +20399,7 @@ export type PostApiV1ProjectManagementListResponses = {
     200: {
         projects: Array<{
             access: 'managing' | 'moderating';
-            projectManagementSlugId: string;
+            projectSlugId: string;
             title: string;
             description?: string;
             translation?: {
@@ -20476,7 +20491,7 @@ export type PostApiV1ProjectManagementOwnerPreferenceSetResponse = PostApiV1Proj
 
 export type PostApiV1ProjectManagementCreateData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         ownerOrganizationSlugId: string;
         projectTitle: string;
         body?: string;
@@ -20502,7 +20517,7 @@ export type PostApiV1ProjectManagementCreateResponses = {
      * Default Response
      */
     200: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
 };
 
@@ -20510,7 +20525,7 @@ export type PostApiV1ProjectManagementCreateResponse = PostApiV1ProjectManagemen
 
 export type PostApiV1ProjectManagementSettingsGetData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -20522,7 +20537,7 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
      * Default Response
      */
     200: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         preModerationEnabled: boolean;
         projectTitle: string;
         body: string;
@@ -20584,7 +20599,7 @@ export type PostApiV1ProjectManagementSettingsGetResponse = PostApiV1ProjectMana
 
 export type PostApiV1ProjectManagementSettingsSaveData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         editToken: string;
         content?: {
             projectTitle: string;
@@ -20644,7 +20659,7 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
      * Default Response
      */
     200: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         preModerationEnabled: boolean;
         projectTitle: string;
         body: string;
@@ -20706,7 +20721,7 @@ export type PostApiV1ProjectManagementSettingsSaveResponse = PostApiV1ProjectMan
 
 export type PostApiV1ProjectManagementSettingsDefaultsSaveData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         preModerationEnabled?: boolean;
         editToken: string;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
@@ -20727,7 +20742,7 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
     200: {
         kind: 'saved';
         settings: {
-            projectManagementSlugId: string;
+            projectSlugId: string;
             preModerationEnabled: boolean;
             projectTitle: string;
             body: string;
@@ -20795,14 +20810,14 @@ export type PostApiV1ProjectManagementDeletionReadData = {
     body: {
         target: {
             kind: 'project';
-            projectManagementSlugId: string;
+            projectSlugId: string;
         } | {
             kind: 'conversation';
-            projectManagementSlugId: string;
+            projectSlugId: string;
             conversationSlugId: string;
         } | {
             kind: 'draft';
-            projectManagementSlugId: string;
+            projectSlugId: string;
             draftSlugId: string;
         };
     };
@@ -20842,14 +20857,14 @@ export type PostApiV1ProjectManagementDeletionConfirmData = {
     body: {
         target: {
             kind: 'project';
-            projectManagementSlugId: string;
+            projectSlugId: string;
         } | {
             kind: 'conversation';
-            projectManagementSlugId: string;
+            projectSlugId: string;
             conversationSlugId: string;
         } | {
             kind: 'draft';
-            projectManagementSlugId: string;
+            projectSlugId: string;
             draftSlugId: string;
         };
         reviewToken: string;
@@ -20872,7 +20887,7 @@ export type PostApiV1ProjectManagementDeletionConfirmResponse = PostApiV1Project
 
 export type PostApiV1ProjectManagementShareReadData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -20897,7 +20912,7 @@ export type PostApiV1ProjectManagementShareReadResponse = PostApiV1ProjectManage
 
 export type PostApiV1ProjectManagementShareListingData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         change: {
             kind: 'publish';
             publicSlug: string;
@@ -21154,7 +21169,7 @@ export type PostApiV1ConversationManagementParticipationModeSaveResponse = PostA
 
 export type PostApiV1ProjectManagementConversationOrderReadData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -21204,7 +21219,7 @@ export type PostApiV1ProjectManagementConversationOrderReadResponse = PostApiV1P
 
 export type PostApiV1ProjectManagementConversationOrderSaveData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         expectedRevision: number;
         activities: Array<{
             kind: 'published';
@@ -21276,7 +21291,7 @@ export type PostApiV1ConversationManagementResolveResponses = {
      */
     200: {
         method: 'polis' | 'gathering' | 'comparisons' | 'qv';
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
 };
 
@@ -21298,7 +21313,7 @@ export type PostApiV1ConversationManagementComparisonsSetupResponses = {
      */
     200: {
         kind: 'comparisons';
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
         conversationBody?: string;
         sourceVersion: string;
@@ -21342,7 +21357,7 @@ export type PostApiV1ConversationManagementQvSetupResponses = {
      */
     200: {
         conversationSlugId: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         sourceVersion: string;
         conversationTitle: string;
         conversationBody?: string;
@@ -22171,7 +22186,7 @@ export type PostApiV1ConversationManagementGatheringSetupResponses = {
         isClosed: boolean;
         kind: 'gathering';
         sourceVersion: string;
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
         conversationBody?: string;
     } | {
@@ -22195,7 +22210,7 @@ export type PostApiV1ConversationManagementMappingSetupResponses = {
      * Default Response
      */
     200: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationTitle: string;
         conversationBody?: string;
         isClosed: boolean;
@@ -22229,7 +22244,7 @@ export type PostApiV1ConversationManagementMappingSetupResponse = PostApiV1Conve
 
 export type PostApiV1ProjectManagementNavigationData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -22273,7 +22288,7 @@ export type PostApiV1ProjectManagementNavigationResponse = PostApiV1ProjectManag
 
 export type PostApiV1ProjectManagementOverviewData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         before?: {
             position: number;
             revision: number;
@@ -22358,7 +22373,7 @@ export type PostApiV1ProjectDocumentAccessResponse = PostApiV1ProjectDocumentAcc
 
 export type PostApiV1ProjectManagementAttributionsUploadData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         assetSlugId: string;
         file: Blob | File;
     };
@@ -22380,7 +22395,7 @@ export type PostApiV1ProjectManagementAttributionsUploadResponse = PostApiV1Proj
 
 export type PostApiV1ProjectManagementAttributionsReadData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -22423,7 +22438,7 @@ export type PostApiV1ProjectManagementAttributionsReadResponse = PostApiV1Projec
 
 export type PostApiV1ProjectManagementAttributionsOrganizationsData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         query: string;
         after?: string;
     };
@@ -22450,7 +22465,7 @@ export type PostApiV1ProjectManagementAttributionsOrganizationsResponse = PostAp
 
 export type PostApiV1ProjectManagementAttributionsSaveData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         expectedRevision: string;
         attributions: Array<{
             attributionSlugId: string;
@@ -22518,7 +22533,7 @@ export type PostApiV1ProjectManagementAttributionsSaveResponse = PostApiV1Projec
 
 export type PostApiV1ProjectManagementBannerReadData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -22543,7 +22558,7 @@ export type PostApiV1ProjectManagementBannerReadResponse = PostApiV1ProjectManag
 
 export type PostApiV1ProjectManagementBannerUploadData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         assetSlugId: string;
         file: Blob | File;
     };
@@ -22565,7 +22580,7 @@ export type PostApiV1ProjectManagementBannerUploadResponse = PostApiV1ProjectMan
 
 export type PostApiV1ProjectManagementBannerSaveData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         expectedRevision: string;
         change: {
             kind: 'replace';
@@ -22597,7 +22612,7 @@ export type PostApiV1ProjectManagementBannerSaveResponse = PostApiV1ProjectManag
 
 export type PostApiV1ProjectManagementOwnershipReadData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
     };
     path?: never;
     query?: never;
@@ -22638,7 +22653,7 @@ export type PostApiV1ProjectManagementOwnershipReadResponse = PostApiV1ProjectMa
 
 export type PostApiV1ProjectManagementOwnershipSearchData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         senderSlugId: string;
         query: string;
     };
@@ -22664,7 +22679,7 @@ export type PostApiV1ProjectManagementOwnershipSearchResponse = PostApiV1Project
 
 export type PostApiV1ProjectManagementOwnershipChangeData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         senderSlugId: string;
         targetSlugId: string;
         action: 'add' | 'invite' | 'remove';
@@ -22749,7 +22764,7 @@ export type PostApiV1ProjectManagementOwnershipReviewResponses = {
         expiresAt: string;
         status: 'pending';
     } | {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         status: 'accepted';
         invitationSlugId: string;
     } | {
@@ -25301,7 +25316,7 @@ export type PostApiV1ProjectEmailUpdateSummaryGetResponse = PostApiV1ProjectEmai
 
 export type PostApiV1ProjectManageEmailUpdateWorkspaceData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         suggestedConversationSlugId?: string;
     };
@@ -25333,7 +25348,7 @@ export type PostApiV1ProjectManageEmailUpdateWorkspaceResponse = PostApiV1Projec
 
 export type PostApiV1ProjectManageEmailUpdateEstimateData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         conversationSlugIds: Array<string>;
     };
@@ -25360,7 +25375,7 @@ export type PostApiV1ProjectManageEmailUpdateEstimateResponse = PostApiV1Project
 
 export type PostApiV1ProjectManageEmailUpdatePrepareData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         conversationSlugIds: Array<string>;
         subject: string;
@@ -25423,7 +25438,7 @@ export type PostApiV1ProjectManageEmailUpdatePrepareResponse = PostApiV1ProjectM
 
 export type PostApiV1ProjectManageEmailUpdateTestData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         updateSlugId: string;
         requestId: string;
@@ -25456,7 +25471,7 @@ export type PostApiV1ProjectManageEmailUpdateTestResponse = PostApiV1ProjectMana
 
 export type PostApiV1ProjectManageEmailUpdateCancelData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         updateSlugId: string;
     };
@@ -25481,7 +25496,7 @@ export type PostApiV1ProjectManageEmailUpdateCancelResponse = PostApiV1ProjectMa
 
 export type PostApiV1ProjectManageEmailUpdateSendData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         updateSlugId: string;
         testAttemptId: string;
@@ -25510,7 +25525,7 @@ export type PostApiV1ProjectManageEmailUpdateSendResponse = PostApiV1ProjectMana
 
 export type PostApiV1ProjectManageEmailUpdateHistoryListData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         cursor?: string;
         limit?: number;
@@ -25549,7 +25564,7 @@ export type PostApiV1ProjectManageEmailUpdateHistoryListResponse = PostApiV1Proj
 
 export type PostApiV1ProjectManageEmailUpdateHistoryDetailData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         updateSlugId: string;
     };
@@ -25586,7 +25601,7 @@ export type PostApiV1ProjectManageEmailUpdateHistoryDetailResponse = PostApiV1Pr
 
 export type PostApiV1ProjectManageEmailUpdateHistoryPreviewData = {
     body: {
-        projectManagementSlugId: string;
+        projectSlugId: string;
         conversationSlugId?: string;
         updateSlugId: string;
         language: 'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es';

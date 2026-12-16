@@ -13,22 +13,17 @@ import { projectOwnershipKey } from "./project-ownership.js";
 it("an order denial evicts the project's private email and ownership data", async () => {
   const cache = new QueryClient();
   const userId = "facilitator";
-  const projectManagementSlugId = "tR4eeOTjts8T-Yin-MockQ";
-  const ownership = [
-    projectOwnershipKey,
-    userId,
-    "project",
-    projectManagementSlugId,
-  ];
-  const emails = [projectEmailUpdateKey, userId, projectManagementSlugId];
-  const other = [projectEmailUpdateKey, userId, "rZf4Wsd_NyrS2b6omL-QTw"];
+  const projectSlugId = "tR4eeOT";
+  const ownership = [projectOwnershipKey, userId, "project", projectSlugId];
+  const emails = [projectEmailUpdateKey, userId, projectSlugId];
+  const other = [projectEmailUpdateKey, userId, "rZf4Wsd"];
   const client = createApiClient({
     apiOrigin: new URL("https://api.example"),
     fetch: () => Promise.resolve(new Response(null, { status: 404 })),
   });
   const order = createProjectConversationOrderActions({
     cache,
-    getScope: () => ({ userId, projectManagementSlugId, locale: "en", client }),
+    getScope: () => ({ userId, projectSlugId, locale: "en", client }),
     isCurrent: (id) => id === userId,
     reportSessionError: vi.fn(),
   });
@@ -48,7 +43,7 @@ it("a settings denial clears the cached order even when an earlier reorder reply
   const cache = new QueryClient();
   const scope = {
     userId: "facilitator",
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    projectSlugId: "tR4eeOT",
     locale: "en",
   } as const;
   const conversations = [
@@ -60,7 +55,7 @@ it("a settings denial clears the cached order even when an earlier reorder reply
     },
     {
       kind: "draft",
-      draftSlugId: "shared_draft_reference",
+      draftSlugId: "shared1",
       title: "Draft",
       conversationType: "polis",
     },

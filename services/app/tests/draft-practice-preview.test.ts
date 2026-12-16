@@ -15,11 +15,11 @@ import {
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-const draftSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
-const projectManagementSlugId = "mEiwYH9VbYEe31_jj56vvA";
+const draftSlugId = "qB-lWum";
+const projectSlugId = "mEiwYH9";
 const draftUrl = `/manage/draft/${draftSlugId}`;
 const conversationTitle = "Where should we plant trees?";
-const draft = { draftSlugId, projectManagementSlugId, revision: 4 };
+const draft = { draftSlugId, projectSlugId, revision: 4 };
 const project = {
   title: "Town planning",
   emailUpdatesEnabled: false,
@@ -115,7 +115,7 @@ test.beforeEach(async ({ page }) => {
         projects: [
           {
             access: "managing",
-            projectManagementSlugId,
+            projectSlugId,
             title: project.title,
             directoryVisibility: "listed",
             managingOrganizationNames: ["Planning team"],
@@ -156,7 +156,7 @@ async function openDraft({
       const request = route.request();
       expect(request.frame()).toBe(page.mainFrame());
       expectBearerToken(request);
-      expect(request.postDataJSON()).toEqual({ projectManagementSlugId });
+      expect(request.postDataJSON()).toEqual({ projectSlugId });
       return route.fulfill({ json });
     });
   }

@@ -81,7 +81,7 @@ export function reconcileOrganizationProjectAccess({
     if (!list || typeof list === "string") continue;
     const projects = list.projects.flatMap((project) => {
       const {
-        projectManagementSlugId: id,
+        projectSlugId: id,
         managementOrganizationSlugIds: managers,
         moderationOrganizationSlugIds: moderators = [],
       } = project;

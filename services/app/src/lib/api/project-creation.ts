@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { CreateProjectInput } from "$logic/agora/project-creation.js";
 
+import { projectSlugIdSchema } from "../../../../shared/src/types/project-links.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import type { Client } from "./generated/client/index.js";
 import {
@@ -64,11 +65,11 @@ export function projectCreationOptions({
 
 export async function submitProjectCreation({
   client,
-  projectManagementSlugId,
+  projectSlugId,
   form,
 }: {
   client: Client;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   form: CreateProjectInput;
 }) {
   const contactEmail = form.contact?.email;
@@ -77,7 +78,7 @@ export async function submitProjectCreation({
   const { data } = await postApiV1ProjectManagementCreate({
     client,
     body: {
-      projectManagementSlugId,
+      projectSlugId,
       ownerOrganizationSlugId: form.owner,
       projectTitle: form.projectTitle,
       body: form.body,
@@ -90,11 +91,11 @@ export async function submitProjectCreation({
     },
     throwOnError: true,
   });
-  return data.projectManagementSlugId === projectManagementSlugId;
+  return data.projectSlugId === projectSlugId;
 }
 
 const pendingProjectCreation = z.strictObject({
-  projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+  projectSlugId: projectSlugIdSchema,
 });
 export type PendingProjectCreation = z.infer<typeof pendingProjectCreation>;
 const storageKey = "agora.pending-project-creation";

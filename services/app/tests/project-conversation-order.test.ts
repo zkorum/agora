@@ -7,7 +7,7 @@ import {
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-const projectManagementSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
+const projectSlugId = "qB-lWum";
 type Order = PostApiV1ProjectManagementConversationOrderReadResponse;
 
 function slugId(card: NonNullable<Order["conversations"][number]["source"]>) {
@@ -23,7 +23,7 @@ async function setupProject({ page, read }: { page: Page; read: () => Order }) {
         projects: [
           {
             title,
-            projectManagementSlugId,
+            projectSlugId,
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
             access: "managing",
@@ -39,7 +39,13 @@ async function setupProject({ page, read }: { page: Page; read: () => Order }) {
     // The catalog groups published activities before drafts, not in saved order.
     const sources = read().conversations.map((card) => ({
       slugId: slugId(card),
-      sourceSlugId: card.source && slugId(card.source),
+      source:
+        card.source?.kind === "published"
+          ? {
+              kind: "published",
+              conversationSlugId: card.source.conversationSlugId,
+            }
+          : card.source,
       conversationType: card.conversationType,
       title: card.title,
       status: card.kind === "draft" ? "draft" : "open",
@@ -64,7 +70,7 @@ async function setupProject({ page, read }: { page: Page; read: () => Order }) {
   }
   await page.route("**/api/v1/project/management/navigation", (route) => {
     expectBearerToken(route.request());
-    expect(route.request().postDataJSON()).toEqual({ projectManagementSlugId });
+    expect(route.request().postDataJSON()).toEqual({ projectSlugId });
     return route.fulfill({
       json: { title, access: "managing", conversations: cards() },
     });
@@ -88,7 +94,8 @@ async function setupProject({ page, read }: { page: Page; read: () => Order }) {
 test("overview keeps source credit but waits for a complete order before suggesting follow-ups", async ({
   page,
 }) => {
-  const source = { kind: "published", conversationSlugId: "ordr0001" } as const;
+  // Drafts and published activities have separate uniqueness constraints.
+  const source = { kind: "published", conversationSlugId: "shared1" } as const;
   const order: Order = {
     revision: 1,
     conversations: [
@@ -101,7 +108,7 @@ test("overview keeps source credit but waits for a complete order before suggest
       },
       {
         kind: "draft",
-        draftSlugId: "shared_draft_reference",
+        draftSlugId: "shared1",
         title: "Routes",
         conversationType: "polis",
         source,
@@ -121,7 +128,8 @@ test("overview keeps source credit but waits for a complete order before suggest
       }),
     { times: 1 },
   );
-  await page.goto(`/manage/project/${projectManagementSlugId}`);
+  await page.goto(`/manage/project/${projectSlugId}`);
+  await expect(page.getByRole("article")).toHaveCount(3);
   const retry = page
     .getByRole("status")
     .filter({ hasText: messages.linked_picker_title })
@@ -151,7 +159,7 @@ test("staged moves survive publication of a linked source and a delayed reopenin
 }) => {
   const planned = {
     kind: "draft",
-    draftSlugId: "planned_source_draft01",
+    draftSlugId: "planSrc",
   } as const;
   const published = {
     kind: "published",
@@ -163,7 +171,7 @@ test("staged moves survive publication of a linked source and a delayed reopenin
   };
   const followUp = {
     kind: "draft",
-    draftSlugId: "shared_draft_reference",
+    draftSlugId: "shared1",
   } as const;
   const independent = {
     kind: "published",
@@ -201,7 +209,7 @@ test("staged moves survive publication of a linked source and a delayed reopenin
     async (route) => {
       expectBearerToken(route.request());
       expect(route.request().postDataJSON()).toEqual({
-        projectManagementSlugId,
+        projectSlugId,
       });
       if (writes.length === 2) {
         await release.promise;
@@ -213,7 +221,7 @@ test("staged moves survive publication of a linked source and a delayed reopenin
             roads,
             {
               kind: "draft",
-              draftSlugId: "rZf4Wsd_NyrS2b6omL-QTw",
+              draftSlugId: "rZf4Wsd",
               title: "Cycling",
               conversationType: "polis",
             },
@@ -237,7 +245,7 @@ test("staged moves survive publication of a linked source and a delayed reopenin
     },
   );
 
-  await page.goto(`/manage/project/${projectManagementSlugId}`);
+  await page.goto(`/manage/project/${projectSlugId}`);
   const card = (name: string) =>
     page.getByRole("article").filter({
       has: page.getByRole("heading", { name, exact: true }),
@@ -288,7 +296,7 @@ test("staged moves survive publication of a linked source and a delayed reopenin
     dialog.getByRole("alert").filter({ hasText: "Roads" }),
   ).toContainText("Routes");
   const proposal = {
-    projectManagementSlugId,
+    projectSlugId,
     activities: [independent, planned, followUp],
   };
   expect(writes).toEqual([{ ...proposal, expectedRevision: 1 }]);
@@ -299,7 +307,7 @@ test("staged moves survive publication of a linked source and a delayed reopenin
   expect(writes).toEqual([
     { ...proposal, expectedRevision: 1 },
     {
-      projectManagementSlugId,
+      projectSlugId,
       activities: [independent, published, followUp],
       expectedRevision: 2,
     },
@@ -351,15 +359,15 @@ test("draft-only projects support whole-row drag, discard and saved positions fo
 }) => {
   const first = {
     kind: "draft",
-    draftSlugId: "independent_draft_0001",
+    draftSlugId: "indep_1",
   } as const;
   const source = {
     kind: "draft",
-    draftSlugId: "planned_source_draft01",
+    draftSlugId: "planSrc",
   } as const;
   const child = {
     kind: "draft",
-    draftSlugId: "planned_target_draft01",
+    draftSlugId: "planDst",
   } as const;
   const independent = {
     ...first,
@@ -395,7 +403,7 @@ test("draft-only projects support whole-row drag, discard and saved positions fo
       return route.fulfill({ json: order });
     },
   );
-  await page.goto(`/manage/project/${projectManagementSlugId}`);
+  await page.goto(`/manage/project/${projectSlugId}`);
   const reorder = page.getByRole("button", {
     name: messages.project_order_button,
     exact: true,
@@ -438,7 +446,7 @@ test("draft-only projects support whole-row drag, discard and saved positions fo
   await expect(dialog).toBeHidden();
   expect(writes).toEqual([
     {
-      projectManagementSlugId,
+      projectSlugId,
       expectedRevision: 1,
       activities: [source, first, child],
     },

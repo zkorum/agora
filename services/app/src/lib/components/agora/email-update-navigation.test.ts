@@ -2,11 +2,11 @@ import { expect, test } from "vitest";
 
 import { liveEmailUpdateBookmark } from "./email-update-navigation.js";
 
-const projectManagementSlugId = "rZf4Wsd_NyrS2b6omL-QTw";
+const projectSlugId = "rZf4Wsd";
 
 function readBookmark(search: string, view?: string) {
   return liveEmailUpdateBookmark({
-    projectManagementSlugId,
+    projectSlugId,
     searchParams: new URLSearchParams(search),
     view,
   });
@@ -14,7 +14,7 @@ function readBookmark(search: string, view?: string) {
 
 test("a suggested activity does not restrict the composer to that activity", () => {
   expect(readBookmark("suggest=budgetQ1", "new")).toEqual({
-    scope: { projectManagementSlugId, conversationSlugId: undefined },
+    scope: { projectSlugId, conversationSlugId: undefined },
     suggestedConversationSlugId: "budgetQ1",
   });
 });
@@ -22,7 +22,7 @@ test("a suggested activity does not restrict the composer to that activity", () 
 test("a fixed activity scopes both the composer and sent history", () => {
   for (const view of ["new", undefined]) {
     expect(readBookmark("activity=budgetQ1", view)?.scope).toEqual({
-      projectManagementSlugId,
+      projectSlugId,
       conversationSlugId: "budgetQ1",
     });
   }

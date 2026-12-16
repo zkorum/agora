@@ -64,11 +64,11 @@
   import { projectAttributionRoleLabels } from "./project-presentation.js";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     userId,
     disabled,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     userId: string;
     disabled: boolean;
   } = $props();
@@ -101,7 +101,7 @@
   const scope = $derived([
     "project-attributions",
     userId,
-    projectManagementSlugId,
+    projectSlugId,
   ] as const);
   const readKey = $derived([...scope, "edit"]);
   const searchKey = $derived([...scope, "organizations"] as const);
@@ -162,7 +162,7 @@
       cache.setQueryData(readKey, null);
     }
     reset();
-    clearUnavailableProjectSettings({ cache, userId, projectManagementSlugId });
+    clearUnavailableProjectSettings({ cache, userId, projectSlugId });
   }
   function close() {
     void cache.cancelQueries({ queryKey: scope });
@@ -183,7 +183,7 @@
     projectAttributionOptions({
       queryKey: readKey,
       client: session.client,
-      projectManagementSlugId,
+      projectSlugId,
       verifyScope,
       enabled: open && session.userId === userId,
       onError: (error) => readError(error, true),
@@ -195,7 +195,7 @@
     projectAttributionOrganizationOptions({
       queryKey: searchKey,
       client: session.client,
-      projectManagementSlugId,
+      projectSlugId,
       verifyScope,
       enabled: open && searching && !!read.data && session.userId === userId,
       onError: readError,
@@ -357,7 +357,7 @@
       }
     }
     const result = saveProjectAttributionsRequest.safeParse({
-      projectManagementSlugId,
+      projectSlugId,
       expectedRevision: editing.baseline.revision,
       attributions: editing.attributions.map(payload),
     });
@@ -466,7 +466,7 @@
           assetSlugId = generateRandomSlugId(16);
           await stageProjectAttributionImage({
             client,
-            projectManagementSlugId,
+            projectSlugId,
             assetSlugId,
             file,
             signal,

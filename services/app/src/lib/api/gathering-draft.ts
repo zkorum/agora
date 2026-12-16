@@ -133,7 +133,7 @@ export async function createGatheringDraft({
   refreshDraftOverview({
     cache,
     userId,
-    projectManagementSlugId: body.projectManagementSlugId,
+    projectSlugId: body.projectSlugId,
   });
 }
 

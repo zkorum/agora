@@ -7,6 +7,6 @@
 </script>
 
 <ProjectManagementPage
-  projectManagementSlugId={params.projectManagementSlugId}
+  projectSlugId={params.projectSlugId}
   settingsOpen={params.section === "settings"}
 />

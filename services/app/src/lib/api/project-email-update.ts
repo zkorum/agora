@@ -67,7 +67,7 @@ export function clearUnavailableEmailUpdates({
 }
 
 export interface ProjectEmailUpdateScope {
-  projectManagementSlugId: string;
+  projectSlugId: string;
   conversationSlugId?: string;
 }
 export type ProjectEmailUpdateWorkspace = Extract<
@@ -109,7 +109,7 @@ function readKey({
   return [
     projectEmailUpdateKey,
     session.userId,
-    scope.projectManagementSlugId,
+    scope.projectSlugId,
     scope.conversationSlugId,
     displayLanguageCode(locale),
     ...key,

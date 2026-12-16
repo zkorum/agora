@@ -80,7 +80,7 @@
       }),
     );
   });
-  const projectManagementSlugId = $derived.by(() => {
+  const projectSlugId = $derived.by(() => {
     subscribe();
     for (const key of resolutions) {
       const state = cache.getQueryState(key);
@@ -88,16 +88,16 @@
         continue;
       const result = state.data;
       if (result === "unavailable") continue;
-      if ("method" in result) return result.projectManagementSlugId;
-      if (result.kind === "draft") return result.draft.projectManagementSlugId;
+      if ("method" in result) return result.projectSlugId;
+      if (result.kind === "draft") return result.draft.projectSlugId;
     }
     return undefined;
   });
   const navigation = createQuery(() =>
-    projectManagementNavigationOptions({ ...scope, projectManagementSlugId }),
+    projectManagementNavigationOptions({ ...scope, projectSlugId }),
   );
   const project = $derived(
-    projectManagementSlugId &&
+    projectSlugId &&
       (!navigation.isError || isTransientReadFailure(navigation.error))
       ? navigation.data
       : undefined,
@@ -160,10 +160,10 @@
   </WorkspaceSwitcher>
 {:else if compactTitle}
   <bdi class="min-w-0 truncate">{compactTitle}</bdi>
-{:else if projectManagementSlugId && navigation.isPending}
+{:else if projectSlugId && navigation.isPending}
   <Skeleton class="h-6 w-36 max-w-full" />
 {/if}
-{#if projectManagementSlugId && navigation.isError}
+{#if projectSlugId && navigation.isError}
   <Button
     size="sm"
     variant="quiet"

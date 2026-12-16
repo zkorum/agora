@@ -47,6 +47,7 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import {
@@ -628,15 +629,15 @@
 
   function finishAuthentication({
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     returnTo,
   }: {
     userId: string;
-    projectManagementSlugId?: string;
+    projectSlugId?: string;
     returnTo?: WorkspaceLoginTarget["returnTo"];
   }) {
     if (signedInUserId !== userId || blocked) return;
-    if (projectManagementSlugId)
+    if (projectSlugId)
       void queryClient.invalidateQueries({
         queryKey: projectManagementQueryKey(userId),
       });
@@ -645,8 +646,8 @@
     const href =
       returnTo === "organizations"
         ? organizationsHref()
-        : projectManagementSlugId
-          ? managementProjectSlugHref(projectManagementSlugId)
+        : projectSlugId
+          ? managementProjectSlugHref(projectSlugId)
           : undefined;
     if (!href) return;
     const destination = new URL(href, page.url.href).href;
@@ -1136,6 +1137,12 @@
         projectManagementList.isError || projectManagementList.data === "denied"
       );
     },
+    get showRetry() {
+      return (
+        showReadRetry(projectManagementList) ||
+        projectManagementList.data === "denied"
+      );
+    },
     get fetching() {
       return projectManagementList.isFetching;
     },
@@ -1253,7 +1260,7 @@
       return m.email_update_section();
     if (page.params.offerId) return m.project_ownership_review();
     if (page.params.invitationId) return m.org_review();
-    if (page.params.projectManagementSlugId) return m.collection_project();
+    if (page.params.projectSlugId) return m.collection_project();
     if (page.params.draftSlugId) return m.project_workspace_activity_draft();
     if (page.route.id === "/(agora)/notifications")
       return m.app_nav_notifications();

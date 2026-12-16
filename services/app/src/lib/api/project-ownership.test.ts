@@ -19,7 +19,7 @@ it("keeps denied ownership details out of cached returns without clearing indepe
   });
   const userId = "facilitator";
   const session = { client, userId, reportSessionError: vi.fn() };
-  const projectManagementSlugId = "tR4eeOTjts8T-Yin-MockQ";
+  const projectSlugId = "tR4eeOT";
   const sender = {
     organizationSlugId: "rZf4Wsd_NyrS2b6omL-QTw",
     name: "Sender",
@@ -37,12 +37,12 @@ it("keeps denied ownership details out of cached returns without clearing indepe
   };
   const project = projectOwnershipOptions({
     session,
-    projectManagementSlugId,
+    projectSlugId,
     locale: "en",
   });
   const search = searchProjectOwnershipOptions({
     session,
-    projectManagementSlugId,
+    projectSlugId,
     locale: "fr",
     senderSlugId: sender.organizationSlugId,
     query: "private",

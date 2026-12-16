@@ -6,7 +6,6 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import CreateActivityDraft from "./create-activity-draft.svelte";
   import {
@@ -17,6 +16,7 @@
   import ModerationLink from "./moderation-link.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedActivityLifecycle from "./published-activity-lifecycle.svelte";
+  import PublishedActivityReadState from "./published-activity-read-state.svelte";
   import PublishedGatheringEditor from "./published-gathering-editor.svelte";
   import PublishedParticipationSettings from "./published-participation-settings.svelte";
   import ResultsVisibilitySettings from "./results-visibility-settings.svelte";
@@ -68,20 +68,15 @@
     md:p-10
   "
 >
-  {#if query.isError}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="neutral"
-      loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-    >
-  {/if}
+  <PublishedActivityReadState
+    {query}
+    available={setup ? setup.kind === "gathering" : undefined}
+  />
   {#if setup?.kind === "gathering" && session.userId}
     <Button
       class="justify-self-start"
       variant="quiet"
-      href={managementProjectSlugHref(setup.projectManagementSlugId)}
+      href={managementProjectSlugHref(setup.projectSlugId)}
       >{m.project_draft_back_to_project()}</Button
     >
     {#key `${session.userId}:${conversationSlugId}`}
@@ -114,14 +109,14 @@
         </p>
       </PublishedGatheringEditor>
       <CreateActivityDraft
-        projectManagementSlugId={setup.projectManagementSlugId}
+        projectSlugId={setup.projectSlugId}
         userId={session.userId}
         sourceConversationSlugId={conversationSlugId}
       />
       {#if section === "settings"}
         <PublishedParticipationSettings
           {conversationSlugId}
-          projectManagementSlugId={setup.projectManagementSlugId}
+          projectSlugId={setup.projectSlugId}
           userId={session.userId}
         >
           {#snippet resultsSettings()}
@@ -134,9 +129,5 @@
         </PublishedParticipationSettings>
       {/if}
     {/key}
-  {:else if setup}
-    <p role="status">{m.participant_conversation_not_found()}</p>
-  {:else if !query.isError}
-    <Skeleton class="h-24 w-full rounded-xl" />
   {/if}
 </section>

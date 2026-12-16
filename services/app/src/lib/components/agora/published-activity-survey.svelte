@@ -142,7 +142,7 @@
         action: "link",
         scope: "project",
         survey: saved.projectSurvey,
-        href: `${managementProjectSlugHref(saved.projectManagementSlugId)}#project-survey`,
+        href: `${managementProjectSlugHref(saved.projectSlugId)}#project-survey`,
       }}
       dir={getTextDirection()}
       disabled={opening.busy}

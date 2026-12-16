@@ -290,7 +290,7 @@ export const signupOutcomeResponse = z.discriminatedUnion("kind", [
     z.strictObject({
         kind: z.literal("signup"),
         userId: zodUserId,
-        projectManagementSlugId: projectSlugIdSchema,
+        projectSlugId: projectSlugIdSchema,
         usernameConfirmed: z.boolean(),
     }),
 ]);

@@ -50,20 +50,20 @@ export interface DraftWrite {
 export function refreshDraftOverview({
   cache,
   userId,
-  projectManagementSlugId,
+  projectSlugId,
 }: {
   cache: QueryClient;
   userId: string;
-  projectManagementSlugId: string;
+  projectSlugId: string;
 }) {
   void cache.invalidateQueries({
-    queryKey: [projectManagementNavigationKey, userId, projectManagementSlugId],
+    queryKey: [projectManagementNavigationKey, userId, projectSlugId],
   });
   void cache.invalidateQueries({
-    queryKey: [projectManagementOverviewKey, userId, projectManagementSlugId],
+    queryKey: [projectManagementOverviewKey, userId, projectSlugId],
   });
   void cache.invalidateQueries({
-    queryKey: [linkedSourceCatalogKey, userId, projectManagementSlugId],
+    queryKey: [linkedSourceCatalogKey, userId, projectSlugId],
   });
 }
 
@@ -90,7 +90,7 @@ export function cacheSavedDraft<K extends keyof ResolutionByKey>({
   refreshDraftOverview({
     cache,
     userId,
-    projectManagementSlugId: draft.projectManagementSlugId,
+    projectSlugId: draft.projectSlugId,
   });
 }
 
@@ -167,7 +167,7 @@ export function draftQuery<K extends keyof ResolutionByKey>({
                 throw new ApiRequestError({ kind: "invalid-response" });
               result =
                 data.kind === "draft" &&
-                access.revoked(data.draft.projectManagementSlugId)
+                access.revoked(data.draft.projectSlugId)
                   ? { kind: "unavailable" }
                   : data;
             } catch (error) {

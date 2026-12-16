@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { onMount, type Snippet, tick } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
   import {
@@ -26,20 +26,24 @@
     projectManagementOverviewOptions,
   } from "#lib/api/project-management-overview.js";
   import { duplicateQvDraft, qvDraftQuery } from "#lib/api/qv-draft.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { afterNavigate, goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import { managementActivityKey } from "$logic/agora/linked-conversation.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import ProjectConversationCard from "$ui/agora/project-conversation-card.svelte";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
+  import { shortSlugIdSchema } from "../../../../../shared/src/types/zod-slug-id.js";
   import CreateActivityDraft from "./create-activity-draft.svelte";
   import EmailUpdateLink from "./email-update-link.svelte";
   import { createLinkedConversationCatalog } from "./linked-conversation-catalog.svelte.js";
@@ -61,6 +65,7 @@
   import { projectConversationCredit } from "./project-conversation-navigation.js";
   import { projectConversationPosition } from "./project-conversation-order-presentation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import ProjectReadState from "./project-read-state.svelte";
   import {
     projectSettingsHash,
     type ProjectSettingsTarget,
@@ -69,15 +74,16 @@
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
-    projectManagementSlugId,
+    projectSlugId: routeProjectSlugId,
     settingsOpen,
-  }: { projectManagementSlugId: string; settingsOpen: boolean } = $props();
+  }: { projectSlugId: string; settingsOpen: boolean } = $props();
+  // The parent keys the editor by user and project. Keep its links valid if
+  // SvelteKit clears the route params before teardown, but track settingsOpen.
+  const projectSlugId = untrack(() => routeProjectSlugId);
   const session = getProjectManagementSession();
   const deletion = getDeletionDialog();
   const cache = useQueryClient();
-  const linkedSources = createLinkedConversationCatalog(
-    () => projectManagementSlugId,
-  );
+  const linkedSources = createLinkedConversationCatalog(() => projectSlugId);
   const catalog = $derived(linkedSources.sources);
   const linkedSourceById = $derived(
     new Map(catalog?.map((source) => [source.id, source])),
@@ -94,7 +100,7 @@
   >();
   const duplicateKey = $derived(
     session.userId
-      ? `agora.pending-mapping-duplicate:${session.userId}:${projectManagementSlugId}`
+      ? `agora.pending-mapping-duplicate:${session.userId}:${projectSlugId}`
       : undefined,
   );
   const currentDuplicate = $derived(
@@ -114,27 +120,19 @@
     };
   });
 
-  function pendingDuplicate(key: string) {
+  function pendingDuplicate(key: string): DuplicateBookmark | undefined {
     try {
-      const id = sessionStorage.getItem(key);
-      if (!id) return;
-      if (/^[A-Za-z0-9_-]{22}$/.test(id))
-        return { draftSlugId: id, method: "polis" } satisfies DuplicateBookmark;
-      const gathering = /^gathering:([A-Za-z0-9_-]{22})$/.exec(id)?.[1];
-      if (gathering)
-        return {
-          draftSlugId: gathering,
-          method: "gathering",
-        } satisfies DuplicateBookmark;
-      const qv = /^qv:([A-Za-z0-9_-]{22})$/.exec(id)?.[1];
-      if (qv)
-        return { draftSlugId: qv, method: "qv" } satisfies DuplicateBookmark;
-      const comparisons = /^comparisons:([A-Za-z0-9_-]{22})$/.exec(id)?.[1];
-      if (comparisons)
-        return {
-          draftSlugId: comparisons,
-          method: "comparisons",
-        } satisfies DuplicateBookmark;
+      const stored = sessionStorage.getItem(key);
+      if (!stored) return;
+      const separator = stored.indexOf(":");
+      const draftSlugId = shortSlugIdSchema.safeParse(
+        stored.slice(separator + 1),
+      ).data;
+      if (!draftSlugId) return;
+      if (separator === -1) return { method: "polis", draftSlugId };
+      const method = stored.slice(0, separator);
+      if (method === "gathering" || method === "qv" || method === "comparisons")
+        return { method, draftSlugId };
     } catch {
       // The current visit can still confirm a write without tab storage.
     }
@@ -176,14 +174,14 @@
       currentDuplicate?.status === "checking"
     )
       return;
-    const project = projectManagementSlugId;
+    const project = projectSlugId;
     const locale = getDisplayLocale();
     const prior = currentDuplicate;
     const pending =
       prior && prior.status !== "failed" ? prior : pendingDuplicate(key);
     if (!pending && !source) return;
     const bookmark = pending ?? {
-      draftSlugId: generateRandomSlugId(16),
+      draftSlugId: generateRandomSlugId(),
       method: source?.method ?? "polis",
     };
     const { draftSlugId, method } = bookmark;
@@ -218,7 +216,7 @@
             client,
             locale,
             body: {
-              projectManagementSlugId: project,
+              projectSlugId: project,
               draftSlugId,
               source: target,
             },
@@ -259,13 +257,13 @@
           destination = managementConversationHref(result.conversationSlugId);
         } else if (
           result.kind !== "draft" ||
-          result.draft.projectManagementSlugId !== project
+          result.draft.projectSlugId !== project
         ) {
           duplicateState = { key, ...bookmark, status: "missing" };
           return;
         }
       }
-      refreshDraftOverview({ cache, userId, projectManagementSlugId: project });
+      refreshDraftOverview({ cache, userId, projectSlugId: project });
       await goto(destination, {
         state: previousScreenState(page.route.id),
       });
@@ -279,7 +277,7 @@
     }
   }
   const settingsHref = $derived(
-    managementProjectSlugHref(projectManagementSlugId, "settings"),
+    managementProjectSlugHref(projectSlugId, "settings"),
   );
   let settingsOpener: HTMLElement | null = $state(null);
   let openFailed = $state(false);
@@ -321,8 +319,8 @@
     if (
       from?.params?.section !== "settings" ||
       to?.params?.section === "settings" ||
-      from.params.projectManagementSlugId !== projectManagementSlugId ||
-      to?.params?.projectManagementSlugId !== projectManagementSlugId
+      from.params.projectSlugId !== projectSlugId ||
+      to?.params?.projectSlugId !== projectSlugId
     )
       return;
     void restoreSettingsFocus(from.url.hash);
@@ -332,7 +330,7 @@
       client: session.client,
       getUserId: () => session.userId,
       onSessionError: session.reportSessionError,
-      projectManagementSlugId,
+      projectSlugId,
       locale: getDisplayLocale(),
     }),
   );
@@ -350,7 +348,7 @@
     !!query.data?.pages.length && hasHttpStatus(query.error, [400, 409]),
   );
   const showError = $derived(
-    query.isError && !unavailable && !(staleCursor && query.isFetching),
+    showReadRetry(query) && !unavailable && !(staleCursor && query.isFetching),
   );
   const pages = $derived(
     session.userId &&
@@ -363,18 +361,11 @@
   const appendFailed = $derived(
     !!overview && showError && query.isFetchNextPageError,
   );
-  function cardSlugId(
-    conversation: NonNullable<typeof overview>["conversations"][number],
-  ) {
-    return conversation.status === "draft"
-      ? conversation.draftSlugId
-      : conversation.conversationSlugId;
-  }
   const conversations = $derived([
     ...new Map(
       pages?.flatMap((page) =>
         page.conversations.map((conversation) => [
-          cardSlugId(conversation),
+          managementActivityKey(conversation),
           conversation,
         ]),
       ),
@@ -422,7 +413,7 @@
           row.conversationSlugId === conversationSlugId,
       );
     if (current)
-      return { projectManagementSlugId, isClosed: current.status === "closed" };
+      return { projectSlugId, isClosed: current.status === "closed" };
   }
   const title = $derived(
     overview?.title ?? m.project_create_projects_heading(),
@@ -461,12 +452,12 @@
     <ParticipantTranslation
       text={{ title }}
       translation={overview?.translation}
-      subject={{ kind: "managed_project", projectManagementSlugId }}
+      subject={{ kind: "managed_project", projectSlugId }}
       locale={getDisplayLocale()}
       readScope={JSON.stringify([
         "management-overview",
         session.userId,
-        projectManagementSlugId,
+        projectSlugId,
       ])}
       refresh={() => query.refetch({ cancelRefetch: false })}
     >
@@ -481,11 +472,11 @@
       {/snippet}
     </ParticipantTranslation>
     <div class="flex flex-wrap justify-end gap-2">
-      <EmailUpdateLink {projectManagementSlugId} view="new" shortcut />
+      <EmailUpdateLink {projectSlugId} view="new" shortcut />
       {#if session.userId}
-        {#key `${session.userId}:${projectManagementSlugId}:${getDisplayLocale()}`}
+        {#key `${session.userId}:${projectSlugId}:${getDisplayLocale()}`}
           <LiveProjectShare
-            {projectManagementSlugId}
+            {projectSlugId}
             userId={session.userId}
             projectTitle={title}
           />
@@ -518,308 +509,285 @@
     max-md:px-4 max-md:py-7
   "
 >
-  {#if unavailable}
-    <p role="status">{m.project_create_not_found()}</p>
-  {:else}
-    {#if overview}
-      {#if !settingsOpen && session.userId}
-        {#key `${session.userId}:${projectManagementSlugId}`}
-          <LiveProjectSettings
-            {projectManagementSlugId}
-            userId={session.userId}
-            focusOpener={focusSettingsOpener}
-            overviewHeading={projectHeading}
-            {editField}
-          />
-        {/key}
-      {:else}
-        {@render projectHeading()}
+  <ProjectReadState
+    view="management"
+    missing={unavailable}
+    ready={!!overview}
+    failed={showError && !appendFailed}
+    loading={query.isFetching}
+    retry={() => void query.refetch()}
+  />
+  {#if overview && !unavailable}
+    {#if !settingsOpen && session.userId}
+      {#key `${session.userId}:${projectSlugId}`}
+        <LiveProjectSettings
+          {projectSlugId}
+          userId={session.userId}
+          focusOpener={focusSettingsOpener}
+          overviewHeading={projectHeading}
+          {editField}
+        />
+      {/key}
+    {:else}
+      {@render projectHeading()}
+    {/if}
+    <section aria-labelledby="conversations-heading" class="grid gap-4">
+      <h2 id="conversations-heading" class="text-title-sm font-semibold">
+        {m.project_create_conversations()}
+      </h2>
+      {#if currentDuplicate !== undefined || restoredDuplicate !== undefined}
+        <div class="flex flex-wrap items-center gap-2">
+          <p role="status" class="text-sm text-ink-light">
+            {currentDuplicate?.status === "creating"
+              ? m.project_workspace_activity_creating()
+              : currentDuplicate?.status === "checking"
+                ? m.mapping_publish_check_pending()
+                : currentDuplicate?.status === "missing"
+                  ? m.project_draft_not_found()
+                  : currentDuplicate?.status === "failed"
+                    ? m.project_workspace_activity_create_error()
+                    : m.mapping_duplicate_unconfirmed()}
+          </p>
+          {#if restoredDuplicate !== undefined || currentDuplicate?.status === "uncertain" || currentDuplicate?.status === "missing"}
+            <Button variant="quiet" onclick={() => void duplicate()}>
+              {m.project_create_check_again()}
+            </Button>
+          {/if}
+          {#if currentDuplicate?.status === "missing"}
+            <Button
+              variant="quiet"
+              onclick={() => {
+                if (!duplicateKey) return;
+                rememberDuplicate({ key: duplicateKey, bookmark: undefined });
+                duplicateState = undefined;
+              }}>{m.mapping_duplicate_stop_checking()}</Button
+            >
+          {/if}
+        </div>
       {/if}
-    {/if}
-    {#if showError && !appendFailed}
-      <div class="flex flex-wrap items-center gap-3">
-        <p role="status">{m.project_create_workspace_error()}</p>
-        <Button
-          variant="neutral"
-          loading={query.isFetching}
-          onclick={() => void query.refetch()}
-          >{m.project_create_retry()}</Button
+      {#if session.userId}{#key `${session.userId}:${projectSlugId}`}
+          <div class="flex flex-wrap gap-2">
+            <CreateActivityDraft userId={session.userId} {projectSlugId} />
+            <LiveProjectConversationOrder
+              userId={session.userId}
+              {projectSlugId}
+              disabled={overview.publishedCount + overview.draftCount < 2}
+            />
+          </div>
+        {/key}{/if}
+      <dl class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-light">
+        <div class="flex gap-2">
+          <dt>{m.project_management_drafts()}</dt>
+          <dd>{formatAmount(overview.draftCount)}</dd>
+        </div>
+        <div class="flex gap-2">
+          <dt>{m.project_management_published()}</dt>
+          <dd>{formatAmount(overview.publishedCount)}</dd>
+        </div>
+      </dl>
+      {#if linkedSources.isError}
+        <div class="flex flex-wrap items-center gap-2" role="status">
+          <p>{m.linked_picker_title()}: {m.authoring_action_failed()}</p>
+          <Button
+            variant="neutral"
+            loading={linkedSources.isFetching}
+            onclick={() => void linkedSources.refetch()}
+            >{m.auth_retry()}</Button
+          >
+        </div>
+      {/if}
+      {#if conversations.length === 0 && !query.hasNextPage && !showError}
+        <p role="status">{m.participant_project_empty()}</p>
+      {/if}
+      {#each conversations as conversation, index (managementActivityKey(conversation))}
+        {@const anchorId = managementActivityKey(conversation)}
+        {@const cardTitle = indexedTitle({
+          title: conversation.title,
+          position: index + 1,
+        })}
+        {@const linkedCard = linkedSourceById.get(anchorId)}
+        {@const source = linkedCard?.linkedConversation
+          ? linkedSourceById.get(linkedCard.linkedConversation.sourceId)
+          : undefined}
+        {@const method =
+          conversation.conversationType === "prioritizing"
+            ? conversation.prioritizationMethod === "qv"
+              ? "qv"
+              : conversation.prioritizationMethod === "pairwise" ||
+                  conversation.prioritizationMethod === "bws"
+                ? "comparisons"
+                : undefined
+            : conversation.conversationType}
+        <ProjectConversationCard
+          conversation={{ ...conversation, title: cardTitle }}
+          credit={linkedCard
+            ? projectConversationCredit({
+                conversation: linkedCard,
+                liveSource: source,
+              })
+            : undefined}
+          href={conversation.status === "draft"
+            ? managementDraftHref(conversation.draftSlugId)
+            : method
+              ? managementConversationHref(conversation.conversationSlugId)
+              : undefined}
+          dir={getTextDirection()}
         >
-      </div>
-    {/if}
-    {#if overview}
-      <section aria-labelledby="conversations-heading" class="grid gap-4">
-        <h2 id="conversations-heading" class="text-title-sm font-semibold">
-          {m.project_create_conversations()}
-        </h2>
-        {#if currentDuplicate !== undefined || restoredDuplicate !== undefined}
-          <div class="flex flex-wrap items-center gap-2">
-            <p role="status" class="text-sm text-ink-light">
-              {currentDuplicate?.status === "creating"
-                ? m.project_workspace_activity_creating()
-                : currentDuplicate?.status === "checking"
-                  ? m.mapping_publish_check_pending()
-                  : currentDuplicate?.status === "missing"
-                    ? m.project_draft_not_found()
-                    : currentDuplicate?.status === "failed"
-                      ? m.project_workspace_activity_create_error()
-                      : m.mapping_duplicate_unconfirmed()}
-            </p>
-            {#if restoredDuplicate !== undefined || currentDuplicate?.status === "uncertain" || currentDuplicate?.status === "missing"}
-              <Button variant="quiet" onclick={() => void duplicate()}>
-                {m.project_create_check_again()}
+          {#snippet actions()}
+            {#if session.userId}
+              {#key `${session.userId}:${projectSlugId}`}
+                <ProjectConversationActions
+                  title={cardTitle}
+                  published={conversation.status === "draft"
+                    ? undefined
+                    : {
+                        conversationSlugId: conversation.conversationSlugId,
+                        isClosed: conversation.status === "closed",
+                        method: method === "polis" ? "mapping" : method,
+                        readFresh: () =>
+                          readLifecycle(conversation.conversationSlugId),
+                      }}
+                >
+                  {#snippet children(close: CloseActionMenu)}
+                    {#if method && conversation.status !== "draft" && conversation.pendingSubmissionCount !== undefined}
+                      <Button
+                        variant="quiet"
+                        size="control"
+                        class="
+                          min-h-11 w-full justify-start gap-3 px-3 text-start
+                          whitespace-normal
+                        "
+                        href={managementConversationHref(
+                          conversation.conversationSlugId,
+                          "moderation",
+                        )}
+                      >
+                        <span
+                          class={[
+                            "icon-[lucide--messages-square]",
+                            "size-4 shrink-0",
+                          ]}
+                          aria-hidden="true"
+                        ></span>
+                        {m.opinion_feed_title()}
+                      </Button>
+                    {/if}
+                    {#if method}
+                      <Button
+                        variant="quiet"
+                        size="control"
+                        class="
+                          min-h-11 w-full justify-start gap-3 px-3 text-start
+                          whitespace-normal
+                        "
+                        disabled={restoredDuplicate !== undefined ||
+                          (currentDuplicate !== undefined &&
+                            currentDuplicate.status !== "failed")}
+                        onclick={() => {
+                          close(
+                            () =>
+                              void duplicate(
+                                conversation.status === "draft"
+                                  ? {
+                                      kind: "draft",
+                                      method,
+                                      draftSlugId: conversation.draftSlugId,
+                                    }
+                                  : {
+                                      kind: "published",
+                                      method,
+                                      conversationSlugId:
+                                        conversation.conversationSlugId,
+                                    },
+                              ),
+                          );
+                        }}
+                      >
+                        <span
+                          class="icon-[lucide--copy] size-4 shrink-0"
+                          aria-hidden="true"
+                        ></span>
+                        {m.project_workspace_activity_duplicate()}
+                      </Button>
+                    {/if}
+                    {#if conversation.status === "draft"}
+                      {@const draftSlugId = conversation.draftSlugId}
+                      <Button
+                        variant="danger"
+                        size="control"
+                        aria-haspopup="dialog"
+                        onclick={() => {
+                          close(() => {
+                            deletion.open({
+                              kind: "draft",
+                              projectSlugId,
+                              draftSlugId,
+                            });
+                          });
+                        }}
+                      >
+                        {m.participant_statement_draft_discard()}
+                      </Button>
+                    {/if}
+                  {/snippet}
+                </ProjectConversationActions>
+              {/key}
+            {/if}
+          {/snippet}
+          {#snippet next()}
+            {#if conversation.status !== "draft" && method && method !== "qv" && conversation.pendingSubmissionCount}
+              <Button
+                variant="neutral"
+                size="control"
+                class="
+                  max-w-full flex-wrap justify-self-start wrap-anywhere
+                  whitespace-normal
+                "
+                href={managementConversationHref(
+                  conversation.conversationSlugId,
+                  "moderation",
+                )}
+              >
+                {m.submission_pending()}
+                <ModerationCount count={conversation.pendingSubmissionCount} />
               </Button>
             {/if}
-            {#if currentDuplicate?.status === "missing"}
-              <Button
-                variant="quiet"
-                onclick={() => {
-                  if (!duplicateKey) return;
-                  rememberDuplicate({ key: duplicateKey, bookmark: undefined });
-                  duplicateState = undefined;
-                }}>{m.mapping_duplicate_stop_checking()}</Button
-              >
-            {/if}
-          </div>
-        {/if}
-        {#if session.userId}{#key `${session.userId}:${projectManagementSlugId}`}
-            <div class="flex flex-wrap gap-2">
+            {#if session.userId && catalog}
               <CreateActivityDraft
+                {projectSlugId}
                 userId={session.userId}
-                {projectManagementSlugId}
+                {anchorId}
+                catalog={linkedSources.ordered}
               />
-              <LiveProjectConversationOrder
-                userId={session.userId}
-                {projectManagementSlugId}
-                disabled={overview.publishedCount + overview.draftCount < 2}
-              />
-            </div>
-          {/key}{/if}
-        <dl class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-light">
-          <div class="flex gap-2">
-            <dt>{m.project_management_drafts()}</dt>
-            <dd>{formatAmount(overview.draftCount)}</dd>
-          </div>
-          <div class="flex gap-2">
-            <dt>{m.project_management_published()}</dt>
-            <dd>{formatAmount(overview.publishedCount)}</dd>
-          </div>
-        </dl>
-        {#if linkedSources.isError}
-          <div class="flex flex-wrap items-center gap-2" role="status">
-            <p>{m.linked_picker_title()}: {m.authoring_action_failed()}</p>
-            <Button
-              variant="neutral"
-              onclick={() => void linkedSources.refetch()}
-              >{m.auth_retry()}</Button
-            >
-          </div>
-        {/if}
-        {#if conversations.length === 0 && !query.hasNextPage && !showError}
-          <p role="status">{m.participant_project_empty()}</p>
-        {/if}
-        {#each conversations as conversation, index (cardSlugId(conversation))}
-          {@const cardTitle = indexedTitle({
-            title: conversation.title,
-            position: index + 1,
-          })}
-          {@const linkedCard = linkedSourceById.get(cardSlugId(conversation))}
-          {@const source = linkedCard?.linkedConversation
-            ? linkedSourceById.get(linkedCard.linkedConversation.sourceId)
-            : undefined}
-          {@const method =
-            conversation.conversationType === "prioritizing"
-              ? conversation.prioritizationMethod === "qv"
-                ? "qv"
-                : conversation.prioritizationMethod === "pairwise" ||
-                    conversation.prioritizationMethod === "bws"
-                  ? "comparisons"
-                  : undefined
-              : conversation.conversationType}
-          <ProjectConversationCard
-            conversation={{ ...conversation, title: cardTitle }}
-            credit={linkedCard
-              ? projectConversationCredit({
-                  conversation: linkedCard,
-                  liveSource: source,
-                  hrefFor: (id) =>
-                    source?.status === "draft"
-                      ? managementDraftHref(id)
-                      : managementConversationHref(id),
-                })
-              : undefined}
-            href={conversation.status === "draft"
-              ? managementDraftHref(conversation.draftSlugId)
-              : method
-                ? managementConversationHref(conversation.conversationSlugId)
-                : undefined}
-            dir={getTextDirection()}
-          >
-            {#snippet actions()}
-              {#if session.userId}
-                {#key `${session.userId}:${projectManagementSlugId}`}
-                  <ProjectConversationActions
-                    title={cardTitle}
-                    published={conversation.status === "draft"
-                      ? undefined
-                      : {
-                          conversationSlugId: conversation.conversationSlugId,
-                          isClosed: conversation.status === "closed",
-                          method: method === "polis" ? "mapping" : method,
-                          readFresh: () =>
-                            readLifecycle(conversation.conversationSlugId),
-                        }}
-                  >
-                    {#snippet children(close: CloseActionMenu)}
-                      {#if method && conversation.status !== "draft" && conversation.pendingSubmissionCount !== undefined}
-                        <Button
-                          variant="quiet"
-                          size="control"
-                          class="
-                            min-h-11 w-full justify-start gap-3 px-3 text-start
-                            whitespace-normal
-                          "
-                          href={managementConversationHref(
-                            conversation.conversationSlugId,
-                            "moderation",
-                          )}
-                        >
-                          <span
-                            class={[
-                              "icon-[lucide--messages-square]",
-                              "size-4 shrink-0",
-                            ]}
-                            aria-hidden="true"
-                          ></span>
-                          {m.opinion_feed_title()}
-                        </Button>
-                      {/if}
-                      {#if method}
-                        <Button
-                          variant="quiet"
-                          size="control"
-                          class="
-                            min-h-11 w-full justify-start gap-3 px-3 text-start
-                            whitespace-normal
-                          "
-                          disabled={restoredDuplicate !== undefined ||
-                            (currentDuplicate !== undefined &&
-                              currentDuplicate.status !== "failed")}
-                          onclick={() => {
-                            close(
-                              () =>
-                                void duplicate(
-                                  conversation.status === "draft"
-                                    ? {
-                                        kind: "draft",
-                                        method,
-                                        draftSlugId: conversation.draftSlugId,
-                                      }
-                                    : {
-                                        kind: "published",
-                                        method,
-                                        conversationSlugId:
-                                          conversation.conversationSlugId,
-                                      },
-                                ),
-                            );
-                          }}
-                        >
-                          <span
-                            class="icon-[lucide--copy] size-4 shrink-0"
-                            aria-hidden="true"
-                          ></span>
-                          {m.project_workspace_activity_duplicate()}
-                        </Button>
-                      {/if}
-                      {#if conversation.status === "draft"}
-                        {@const draftSlugId = conversation.draftSlugId}
-                        <Button
-                          variant="danger"
-                          size="control"
-                          aria-haspopup="dialog"
-                          onclick={() => {
-                            close(() => {
-                              deletion.open({
-                                kind: "draft",
-                                projectManagementSlugId,
-                                draftSlugId,
-                              });
-                            });
-                          }}
-                        >
-                          {m.participant_statement_draft_discard()}
-                        </Button>
-                      {/if}
-                    {/snippet}
-                  </ProjectConversationActions>
-                {/key}
-              {/if}
-            {/snippet}
-            {#snippet next()}
-              {#if conversation.status !== "draft" && method && method !== "qv" && conversation.pendingSubmissionCount}
-                <Button
-                  variant="neutral"
-                  size="control"
-                  class="
-                    max-w-full flex-wrap justify-self-start wrap-anywhere
-                    whitespace-normal
-                  "
-                  href={managementConversationHref(
-                    conversation.conversationSlugId,
-                    "moderation",
-                  )}
-                >
-                  {m.submission_pending()}
-                  <ModerationCount
-                    count={conversation.pendingSubmissionCount}
-                  />
-                </Button>
-              {/if}
-              {#if session.userId && catalog}
-                <CreateActivityDraft
-                  {projectManagementSlugId}
-                  userId={session.userId}
-                  anchorId={cardSlugId(conversation)}
-                  catalog={linkedSources.ordered}
-                />
-              {/if}
-            {/snippet}
-          </ProjectConversationCard>
-        {/each}
-        {#if appendFailed}
-          <p role="status" class="text-center text-ink-light">
-            {m.authoring_action_failed()}
-          </p>
-        {/if}
-        {#if !showError || appendFailed}
-          <InfiniteScroll
-            auto={false}
-            more={query.hasNextPage}
-            busy={query.isFetching}
-            failed={appendFailed}
-            loadMore={() => {
-              // A rejected continuation needs a fresh cursor, not the same append.
-              if (staleCursor) void query.refetch();
-              else void loadNextPage();
-            }}
-          />
-        {/if}
-      </section>
-    {:else if !showError}
-      <p class="sr-only" role="status">{m.project_create_loading()}</p>
-      <div aria-hidden="true" class="grid gap-4">
-        <Skeleton class="h-8 w-64 max-w-full" />
-        <Skeleton class="h-24 w-full rounded-xl" />
-        <Skeleton class="h-24 w-full rounded-xl" />
-      </div>
-    {/if}
+            {/if}
+          {/snippet}
+        </ProjectConversationCard>
+      {/each}
+      {#if appendFailed}
+        <p role="status" class="text-center text-ink-light">
+          {m.authoring_action_failed()}
+        </p>
+      {/if}
+      {#if !showError || appendFailed}
+        <InfiniteScroll
+          auto={false}
+          more={query.hasNextPage}
+          busy={query.isFetching}
+          failed={appendFailed}
+          loadMore={() => {
+            // A rejected continuation needs a fresh cursor, not the same append.
+            if (staleCursor) void query.refetch();
+            else void loadNextPage();
+          }}
+        />
+      {/if}
+    </section>
   {/if}
 </div>
-{#if settingsOpen && session.userId}
-  {#key `${session.userId}:${projectManagementSlugId}`}
+{#if !unavailable && settingsOpen && session.userId}
+  {#key `${session.userId}:${projectSlugId}`}
     <LiveProjectSettings
-      {projectManagementSlugId}
+      {projectSlugId}
       userId={session.userId}
       focusOpener={focusSettingsOpener}
     />

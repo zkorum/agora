@@ -2653,9 +2653,9 @@
                                                     "format": "uuid",
                                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                                 },
-                                                "projectManagementSlugId": {
+                                                "projectSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 },
                                                 "usernameConfirmed": {
                                                     "type": "boolean"
@@ -2664,7 +2664,7 @@
                                             "required": [
                                                 "kind",
                                                 "userId",
-                                                "projectManagementSlugId",
+                                                "projectSlugId",
                                                 "usernameConfirmed"
                                             ],
                                             "additionalProperties": false
@@ -2745,9 +2745,9 @@
                                                     "format": "uuid",
                                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                                 },
-                                                "projectManagementSlugId": {
+                                                "projectSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 },
                                                 "usernameConfirmed": {
                                                     "type": "boolean"
@@ -2756,7 +2756,7 @@
                                             "required": [
                                                 "kind",
                                                 "userId",
-                                                "projectManagementSlugId",
+                                                "projectSlugId",
                                                 "usernameConfirmed"
                                             ],
                                             "additionalProperties": false
@@ -12710,7 +12710,7 @@
                                                 "anyOf": [
                                                     {
                                                         "type": "string",
-                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                     },
                                                     {
                                                         "type": "string",
@@ -12843,7 +12843,7 @@
                                                                 "anyOf": [
                                                                     {
                                                                         "type": "string",
-                                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                                     },
                                                                     {
                                                                         "type": "string",
@@ -12928,7 +12928,7 @@
                                                                 "anyOf": [
                                                                     {
                                                                         "type": "string",
-                                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                                     },
                                                                     {
                                                                         "type": "string",
@@ -13032,7 +13032,7 @@
                                                             "anyOf": [
                                                                 {
                                                                     "type": "string",
-                                                                    "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                    "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                                 },
                                                                 {
                                                                     "type": "string",
@@ -13115,7 +13115,7 @@
                                                                 "anyOf": [
                                                                     {
                                                                         "type": "string",
-                                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                                     },
                                                                     {
                                                                         "type": "string",
@@ -13200,7 +13200,7 @@
                                                                 "anyOf": [
                                                                     {
                                                                         "type": "string",
-                                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                                     },
                                                                     {
                                                                         "type": "string",
@@ -13276,7 +13276,7 @@
                                                                 "anyOf": [
                                                                     {
                                                                         "type": "string",
-                                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                                     },
                                                                     {
                                                                         "type": "string",
@@ -13505,7 +13505,7 @@
                                                                 "anyOf": [
                                                                     {
                                                                         "type": "string",
-                                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                                     },
                                                                     {
                                                                         "type": "string",
@@ -13847,7 +13847,7 @@
                                                         "anyOf": [
                                                             {
                                                                 "type": "string",
-                                                                "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                             },
                                                             {
                                                                 "type": "string",
@@ -13903,14 +13903,14 @@
                                                             "managed_project"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "projectManagementSlugId"
+                                                    "projectSlugId"
                                                 ],
                                                 "additionalProperties": false
                                             }
@@ -23091,7 +23091,7 @@
                                         "anyOf": [
                                             {
                                                 "type": "string",
-                                                "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                             },
                                             {
                                                 "type": "string",
@@ -23583,7 +23583,7 @@
                                         "anyOf": [
                                             {
                                                 "type": "string",
-                                                "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                             },
                                             {
                                                 "type": "string",
@@ -25019,7 +25019,7 @@
                                         "type": "array",
                                         "items": {
                                             "type": "string",
-                                            "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                         }
                                     }
                                 },
@@ -25052,7 +25052,7 @@
                                                     },
                                                     "projectInvitationAddress": {
                                                         "type": "string",
-                                                        "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
@@ -45468,7 +45468,7 @@
                                                         "anyOf": [
                                                             {
                                                                 "type": "string",
-                                                                "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                             },
                                                             {
                                                                 "type": "string",
@@ -45550,7 +45550,7 @@
                                                         "anyOf": [
                                                             {
                                                                 "type": "string",
-                                                                "pattern": "^p_[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
                                                             },
                                                             {
                                                                 "type": "string",
@@ -83383,9 +83383,9 @@
                                         "confirmed": {
                                             "type": "boolean"
                                         },
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "projectSurvey": {
                                             "type": "object",
@@ -83760,7 +83760,7 @@
                                         "version",
                                         "access",
                                         "confirmed",
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "surveyConfig",
                                         "semanticVersions",
                                         "affectsVotes"
@@ -84969,11 +84969,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationTitle": {
                                         "type": "string",
@@ -85002,7 +85002,7 @@
                                                     },
                                                     "draftSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
@@ -85129,7 +85129,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationTitle",
                                     "method",
                                     "source"
@@ -85161,7 +85161,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -85184,13 +85184,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -85208,59 +85208,139 @@
                                         "sources": {
                                             "type": "array",
                                             "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "slugId": {
-                                                        "anyOf": [
-                                                            {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "conversationType": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "polis",
+                                                                    "prioritizing",
+                                                                    "gathering"
+                                                                ]
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "draft"
+                                                                ]
+                                                            },
+                                                            "slugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            },
+                                                            "source": {
+                                                                "oneOf": [
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "kind": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "published"
+                                                                                ]
+                                                                            },
+                                                                            "conversationSlugId": {
+                                                                                "type": "string",
+                                                                                "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "kind",
+                                                                            "conversationSlugId"
+                                                                        ],
+                                                                        "additionalProperties": false
+                                                                    },
+                                                                    {
+                                                                        "type": "object",
+                                                                        "properties": {
+                                                                            "kind": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                    "draft"
+                                                                                ]
+                                                                            },
+                                                                            "draftSlugId": {
+                                                                                "type": "string",
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                                            }
+                                                                        },
+                                                                        "required": [
+                                                                            "kind",
+                                                                            "draftSlugId"
+                                                                        ],
+                                                                        "additionalProperties": false
+                                                                    }
+                                                                ]
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "conversationType",
+                                                            "title",
+                                                            "status",
+                                                            "slugId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "conversationType": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "polis",
+                                                                    "prioritizing",
+                                                                    "gathering"
+                                                                ]
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "open",
+                                                                    "closed"
+                                                                ]
+                                                            },
+                                                            "slugId": {
                                                                 "type": "string",
                                                                 "pattern": "^[A-Za-z0-9_-]{1,8}$"
                                                             },
-                                                            {
-                                                                "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "source": {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "kind": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "published"
+                                                                        ]
+                                                                    },
+                                                                    "conversationSlugId": {
+                                                                        "type": "string",
+                                                                        "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "kind",
+                                                                    "conversationSlugId"
+                                                                ],
+                                                                "additionalProperties": false
                                                             }
-                                                        ]
-                                                    },
-                                                    "conversationType": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                            "polis",
-                                                            "prioritizing",
-                                                            "gathering"
-                                                        ]
-                                                    },
-                                                    "title": {
-                                                        "type": "string"
-                                                    },
-                                                    "status": {
-                                                        "type": "string",
-                                                        "enum": [
-                                                            "draft",
-                                                            "open",
-                                                            "closed"
-                                                        ]
-                                                    },
-                                                    "sourceSlugId": {
-                                                        "anyOf": [
-                                                            {
-                                                                "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{1,8}$"
-                                                            },
-                                                            {
-                                                                "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
-                                                            }
-                                                        ]
+                                                        },
+                                                        "required": [
+                                                            "conversationType",
+                                                            "title",
+                                                            "status",
+                                                            "slugId"
+                                                        ],
+                                                        "additionalProperties": false
                                                     }
-                                                },
-                                                "required": [
-                                                    "slugId",
-                                                    "conversationType",
-                                                    "title",
-                                                    "status"
-                                                ],
-                                                "additionalProperties": false
+                                                ]
                                             }
                                         }
                                     },
@@ -85284,9 +85364,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "sourceConversationSlugId": {
                                         "type": "string",
@@ -85298,7 +85378,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "sourceConversationSlugId"
                                 ],
                                 "additionalProperties": false
@@ -85478,7 +85558,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -85499,7 +85579,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "revision": {
                                             "type": "integer",
@@ -85534,7 +85614,7 @@
                                                         },
                                                         "sourceDraftSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "sourceType": {
                                                             "type": "string",
@@ -85835,7 +85915,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -86067,7 +86147,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "revision": {
                                             "type": "integer",
@@ -86098,7 +86178,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -86206,11 +86286,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationTitle": {
                                         "type": "string",
@@ -86220,7 +86300,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationTitle"
                                 ],
                                 "additionalProperties": false
@@ -86238,7 +86318,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -86264,7 +86344,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -86296,11 +86376,11 @@
                                                     "properties": {
                                                         "draftSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
-                                                        "projectManagementSlugId": {
+                                                        "projectSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "revision": {
                                                             "type": "integer",
@@ -86345,7 +86425,7 @@
                                                     },
                                                     "required": [
                                                         "draftSlugId",
-                                                        "projectManagementSlugId",
+                                                        "projectSlugId",
                                                         "revision",
                                                         "draftSeedItemSlugIds",
                                                         "change"
@@ -86914,7 +86994,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -86968,11 +87048,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "source": {
                                         "oneOf": [
@@ -86987,7 +87067,7 @@
                                                     },
                                                     "draftSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
@@ -87021,7 +87101,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "source"
                                 ],
                                 "additionalProperties": false
@@ -87039,7 +87119,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -87064,7 +87144,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
@@ -87294,7 +87374,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "saveId": {
                                         "type": "string",
@@ -87373,7 +87453,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -87686,7 +87766,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -88000,7 +88080,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -88365,11 +88445,11 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "revision": {
                                             "type": "integer",
@@ -88414,7 +88494,7 @@
                                     },
                                     "required": [
                                         "draftSlugId",
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "revision",
                                         "draftSeedItemSlugIds",
                                         "change"
@@ -88439,11 +88519,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationTitle": {
                                         "type": "string",
@@ -88453,7 +88533,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationTitle"
                                 ],
                                 "additionalProperties": false
@@ -88471,7 +88551,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -88497,7 +88577,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -88529,11 +88609,11 @@
                                                     "properties": {
                                                         "draftSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
-                                                        "projectManagementSlugId": {
+                                                        "projectSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "revision": {
                                                             "type": "integer",
@@ -88590,7 +88670,7 @@
                                                     },
                                                     "required": [
                                                         "draftSlugId",
-                                                        "projectManagementSlugId",
+                                                        "projectSlugId",
                                                         "revision",
                                                         "draftSeedItemSlugIds",
                                                         "change"
@@ -89159,11 +89239,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "source": {
                                         "oneOf": [
@@ -89178,7 +89258,7 @@
                                                     },
                                                     "draftSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
@@ -89212,7 +89292,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "source"
                                 ],
                                 "additionalProperties": false
@@ -89230,7 +89310,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -89255,7 +89335,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -89309,7 +89389,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
@@ -89539,7 +89619,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -89915,11 +89995,11 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "revision": {
                                             "type": "integer",
@@ -89976,7 +90056,7 @@
                                     },
                                     "required": [
                                         "draftSlugId",
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "revision",
                                         "draftSeedItemSlugIds",
                                         "change"
@@ -90001,11 +90081,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationTitle": {
                                         "type": "string",
@@ -90050,7 +90130,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationTitle",
                                     "responseFormat"
                                 ],
@@ -90069,7 +90149,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -90095,7 +90175,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -90127,11 +90207,11 @@
                                                     "properties": {
                                                         "draftSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
-                                                        "projectManagementSlugId": {
+                                                        "projectSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "revision": {
                                                             "type": "integer",
@@ -90363,7 +90443,7 @@
                                                     },
                                                     "required": [
                                                         "draftSlugId",
-                                                        "projectManagementSlugId",
+                                                        "projectSlugId",
                                                         "revision",
                                                         "change"
                                                     ],
@@ -90967,7 +91047,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -91480,11 +91560,11 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "revision": {
                                             "type": "integer",
@@ -91716,7 +91796,7 @@
                                     },
                                     "required": [
                                         "draftSlugId",
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "revision",
                                         "change"
                                     ],
@@ -91739,11 +91819,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationTitle": {
                                         "type": "string",
@@ -91753,7 +91833,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationTitle"
                                 ],
                                 "additionalProperties": false
@@ -91771,7 +91851,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -91796,11 +91876,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationTitle": {
                                         "type": "string",
@@ -91814,7 +91894,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationTitle",
                                     "sourceConversationSlugId"
                                 ],
@@ -91833,7 +91913,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -91858,7 +91938,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -91912,11 +91992,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "source": {
                                         "oneOf": [
@@ -91931,7 +92011,7 @@
                                                     },
                                                     "draftSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
@@ -91965,7 +92045,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "source"
                                 ],
                                 "additionalProperties": false
@@ -91983,7 +92063,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -92008,7 +92088,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
@@ -92237,11 +92317,11 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "source": {
                                         "oneOf": [
@@ -92256,7 +92336,7 @@
                                                     },
                                                     "draftSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
@@ -92290,7 +92370,7 @@
                                 },
                                 "required": [
                                     "draftSlugId",
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "source"
                                 ],
                                 "additionalProperties": false
@@ -92308,7 +92388,7 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -92333,7 +92413,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -92365,15 +92445,15 @@
                                                     "properties": {
                                                         "draftSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "preModerationEnabledOverride": {
                                                             "nullable": true,
                                                             "type": "boolean"
                                                         },
-                                                        "projectManagementSlugId": {
+                                                        "projectSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "revision": {
                                                             "type": "integer",
@@ -92409,7 +92489,7 @@
                                                     },
                                                     "required": [
                                                         "draftSlugId",
-                                                        "projectManagementSlugId",
+                                                        "projectSlugId",
                                                         "revision",
                                                         "conversationTitle",
                                                         "seedOpinions"
@@ -92841,7 +92921,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -93195,7 +93275,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
@@ -93424,7 +93504,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -93864,15 +93944,15 @@
                                     "properties": {
                                         "draftSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "preModerationEnabledOverride": {
                                             "nullable": true,
                                             "type": "boolean"
                                         },
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "revision": {
                                             "type": "integer",
@@ -93908,7 +93988,7 @@
                                     },
                                     "required": [
                                         "draftSlugId",
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "revision",
                                         "conversationTitle",
                                         "seedOpinions"
@@ -115243,7 +115323,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -115378,7 +115458,7 @@
                                 "properties": {
                                     "draftSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "generationId": {
                                         "type": "string",
@@ -119542,9 +119622,9 @@
                                                             "moderating"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "title": {
                                                         "type": "string"
@@ -119653,7 +119733,7 @@
                                                 },
                                                 "required": [
                                                     "access",
-                                                    "projectManagementSlugId",
+                                                    "projectSlugId",
                                                     "title",
                                                     "directoryVisibility",
                                                     "managingOrganizationNames",
@@ -119835,9 +119915,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "ownerOrganizationSlugId": {
                                         "type": "string",
@@ -119938,7 +120018,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "ownerOrganizationSlugId",
                                     "projectTitle",
                                     "participationMode",
@@ -119958,13 +120038,13 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
-                                        "projectManagementSlugId"
+                                        "projectSlugId"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -119986,13 +120066,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -120007,9 +120087,9 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "preModerationEnabled": {
                                             "type": "boolean"
@@ -120313,7 +120393,7 @@
                                         }
                                     },
                                     "required": [
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "preModerationEnabled",
                                         "projectTitle",
                                         "body",
@@ -120344,9 +120424,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "editToken": {
                                         "type": "string",
@@ -120614,7 +120694,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "editToken"
                                 ],
                                 "additionalProperties": false
@@ -120630,9 +120710,9 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "preModerationEnabled": {
                                             "type": "boolean"
@@ -120936,7 +121016,7 @@
                                         }
                                     },
                                     "required": [
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "preModerationEnabled",
                                         "projectTitle",
                                         "body",
@@ -120967,9 +121047,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "preModerationEnabled": {
                                         "type": "boolean"
@@ -121024,7 +121104,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "editToken",
                                     "participationMode",
                                     "languageSettings"
@@ -121053,9 +121133,9 @@
                                                 "settings": {
                                                     "type": "object",
                                                     "properties": {
-                                                        "projectManagementSlugId": {
+                                                        "projectSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "preModerationEnabled": {
                                                             "type": "boolean"
@@ -121359,7 +121439,7 @@
                                                         }
                                                     },
                                                     "required": [
-                                                        "projectManagementSlugId",
+                                                        "projectSlugId",
                                                         "preModerationEnabled",
                                                         "projectTitle",
                                                         "body",
@@ -121432,14 +121512,14 @@
                                                             "project"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "projectManagementSlugId"
+                                                    "projectSlugId"
                                                 ],
                                                 "additionalProperties": false
                                             },
@@ -121452,9 +121532,9 @@
                                                             "conversation"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "conversationSlugId": {
                                                         "type": "string",
@@ -121463,7 +121543,7 @@
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "projectManagementSlugId",
+                                                    "projectSlugId",
                                                     "conversationSlugId"
                                                 ],
                                                 "additionalProperties": false
@@ -121477,18 +121557,18 @@
                                                             "draft"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "draftSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "projectManagementSlugId",
+                                                    "projectSlugId",
                                                     "draftSlugId"
                                                 ],
                                                 "additionalProperties": false
@@ -121652,14 +121732,14 @@
                                                             "project"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "projectManagementSlugId"
+                                                    "projectSlugId"
                                                 ],
                                                 "additionalProperties": false
                                             },
@@ -121672,9 +121752,9 @@
                                                             "conversation"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "conversationSlugId": {
                                                         "type": "string",
@@ -121683,7 +121763,7 @@
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "projectManagementSlugId",
+                                                    "projectSlugId",
                                                     "conversationSlugId"
                                                 ],
                                                 "additionalProperties": false
@@ -121697,18 +121777,18 @@
                                                             "draft"
                                                         ]
                                                     },
-                                                    "projectManagementSlugId": {
+                                                    "projectSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "draftSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     }
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "projectManagementSlugId",
+                                                    "projectSlugId",
                                                     "draftSlugId"
                                                 ],
                                                 "additionalProperties": false
@@ -121768,13 +121848,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -121814,7 +121894,7 @@
                                                 },
                                                 "projectSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 },
                                                 "directoryVisibility": {
                                                     "type": "string",
@@ -121856,9 +121936,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "change": {
                                         "oneOf": [
@@ -121929,7 +122009,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "change"
                                 ],
                                 "additionalProperties": false
@@ -123122,13 +123202,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -123186,7 +123266,7 @@
                                                             },
                                                             "publishedFromDraftSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "source": {
                                                                 "oneOf": [
@@ -123205,7 +123285,7 @@
                                                                             },
                                                                             "publishedFromDraftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123225,7 +123305,7 @@
                                                                             },
                                                                             "draftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123275,7 +123355,7 @@
                                                             },
                                                             "draftSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "source": {
                                                                 "oneOf": [
@@ -123294,7 +123374,7 @@
                                                                             },
                                                                             "publishedFromDraftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123314,7 +123394,7 @@
                                                                             },
                                                                             "draftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123362,9 +123442,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "integer",
@@ -123406,7 +123486,7 @@
                                                         },
                                                         "draftSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         }
                                                     },
                                                     "required": [
@@ -123420,7 +123500,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "expectedRevision",
                                     "activities"
                                 ],
@@ -123480,7 +123560,7 @@
                                                             },
                                                             "publishedFromDraftSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "source": {
                                                                 "oneOf": [
@@ -123499,7 +123579,7 @@
                                                                             },
                                                                             "publishedFromDraftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123519,7 +123599,7 @@
                                                                             },
                                                                             "draftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123569,7 +123649,7 @@
                                                             },
                                                             "draftSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "source": {
                                                                 "oneOf": [
@@ -123588,7 +123668,7 @@
                                                                             },
                                                                             "publishedFromDraftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123608,7 +123688,7 @@
                                                                             },
                                                                             "draftSlugId": {
                                                                                 "type": "string",
-                                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                             }
                                                                         },
                                                                         "required": [
@@ -123695,14 +123775,14 @@
                                                 "qv"
                                             ]
                                         },
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
                                         "method",
-                                        "projectManagementSlugId"
+                                        "projectSlugId"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -123754,9 +123834,9 @@
                                                         "comparisons"
                                                     ]
                                                 },
-                                                "projectManagementSlugId": {
+                                                "projectSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 },
                                                 "conversationTitle": {
                                                     "type": "string"
@@ -123867,7 +123947,7 @@
                                             },
                                             "required": [
                                                 "kind",
-                                                "projectManagementSlugId",
+                                                "projectSlugId",
                                                 "conversationTitle",
                                                 "sourceVersion",
                                                 "titleEditing",
@@ -123939,9 +124019,9 @@
                                                     "type": "string",
                                                     "pattern": "^[A-Za-z0-9_-]{1,8}$"
                                                 },
-                                                "projectManagementSlugId": {
+                                                "projectSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 },
                                                 "sourceVersion": {
                                                     "type": "string",
@@ -124172,7 +124252,7 @@
                                             },
                                             "required": [
                                                 "conversationSlugId",
-                                                "projectManagementSlugId",
+                                                "projectSlugId",
                                                 "sourceVersion",
                                                 "conversationTitle",
                                                 "allowOpposition",
@@ -128359,9 +128439,9 @@
                                                     "format": "uuid",
                                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                                 },
-                                                "projectManagementSlugId": {
+                                                "projectSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 },
                                                 "conversationTitle": {
                                                     "type": "string"
@@ -128378,7 +128458,7 @@
                                                 "isClosed",
                                                 "kind",
                                                 "sourceVersion",
-                                                "projectManagementSlugId",
+                                                "projectSlugId",
                                                 "conversationTitle"
                                             ],
                                             "additionalProperties": false
@@ -128436,9 +128516,9 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "projectManagementSlugId": {
+                                        "projectSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "conversationTitle": {
                                             "type": "string"
@@ -128591,7 +128671,7 @@
                                         }
                                     },
                                     "required": [
-                                        "projectManagementSlugId",
+                                        "projectSlugId",
                                         "conversationTitle",
                                         "isClosed",
                                         "sourceVersion",
@@ -128623,13 +128703,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -128689,7 +128769,7 @@
                                                                     },
                                                                     "draftSlugId": {
                                                                         "type": "string",
-                                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -128838,9 +128918,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "before": {
                                         "type": "object",
@@ -128870,7 +128950,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -128994,7 +129074,7 @@
                                                             },
                                                             "draftSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             }
                                                         },
                                                         "required": [
@@ -129225,9 +129305,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "assetSlugId": {
                                         "type": "string",
@@ -129241,7 +129321,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "assetSlugId",
                                     "file"
                                 ],
@@ -129286,13 +129366,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -129509,9 +129589,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "query": {
                                         "type": "string",
@@ -129523,7 +129603,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "query"
                                 ],
                                 "additionalProperties": false
@@ -129603,9 +129683,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "string",
@@ -129794,7 +129874,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "expectedRevision",
                                     "attributions"
                                 ],
@@ -130013,13 +130093,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -130083,9 +130163,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "assetSlugId": {
                                         "type": "string",
@@ -130099,7 +130179,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "assetSlugId",
                                     "file"
                                 ],
@@ -130144,9 +130224,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "string",
@@ -130193,7 +130273,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "expectedRevision",
                                     "change"
                                 ],
@@ -130259,13 +130339,13 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -130410,9 +130490,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "senderSlugId": {
                                         "type": "string",
@@ -130425,7 +130505,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "senderSlugId",
                                     "query"
                                 ],
@@ -130494,9 +130574,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "senderSlugId": {
                                         "type": "string",
@@ -130516,7 +130596,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "senderSlugId",
                                     "targetSlugId",
                                     "action"
@@ -130784,9 +130864,9 @@
                                         {
                                             "type": "object",
                                             "properties": {
-                                                "projectManagementSlugId": {
+                                                "projectSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 },
                                                 "status": {
                                                     "type": "string",
@@ -130800,7 +130880,7 @@
                                                 }
                                             },
                                             "required": [
-                                                "projectManagementSlugId",
+                                                "projectSlugId",
                                                 "status",
                                                 "invitationSlugId"
                                             ],
@@ -144458,9 +144538,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -144472,7 +144552,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -144579,9 +144659,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -144598,7 +144678,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationSlugIds"
                                 ],
                                 "additionalProperties": false
@@ -144681,9 +144761,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -144710,7 +144790,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "conversationSlugIds",
                                     "subject",
                                     "bodyHtml"
@@ -144998,9 +145078,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -145017,7 +145097,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "updateSlugId",
                                     "requestId"
                                 ],
@@ -145145,9 +145225,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -145159,7 +145239,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "updateSlugId"
                                 ],
                                 "additionalProperties": false
@@ -145229,9 +145309,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -145259,7 +145339,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "updateSlugId",
                                     "testAttemptId",
                                     "displayedParticipantEstimate",
@@ -145346,9 +145426,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -145365,7 +145445,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId"
+                                    "projectSlugId"
                                 ],
                                 "additionalProperties": false
                             }
@@ -145526,9 +145606,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -145540,7 +145620,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "updateSlugId"
                                 ],
                                 "additionalProperties": false
@@ -145686,9 +145766,9 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "projectManagementSlugId": {
+                                    "projectSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "conversationSlugId": {
                                         "type": "string",
@@ -145718,7 +145798,7 @@
                                     }
                                 },
                                 "required": [
-                                    "projectManagementSlugId",
+                                    "projectSlugId",
                                     "updateSlugId",
                                     "language"
                                 ],

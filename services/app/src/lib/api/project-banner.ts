@@ -24,7 +24,7 @@ export const saveProjectBanner = postApiV1ProjectManagementBannerSave;
 export function projectBannerOptions({
   client,
   userId,
-  projectManagementSlugId,
+  projectSlugId,
   refetchOnReconnect,
   verifyScope,
   onError,
@@ -32,7 +32,7 @@ export function projectBannerOptions({
 }: {
   client: Client | undefined;
   userId: string;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   refetchOnReconnect: boolean;
   verifyScope: (signal: AbortSignal) => void;
   onError: (error: unknown) => void;
@@ -41,7 +41,7 @@ export function projectBannerOptions({
   const queryKey = [
     projectManagementSettingsKey,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     "banner",
   ] as const;
   return queryOptions({
@@ -51,7 +51,7 @@ export function projectBannerOptions({
           try {
             const { data } = await postApiV1ProjectManagementBannerRead({
               client,
-              body: { projectManagementSlugId },
+              body: { projectSlugId },
               signal,
               throwOnError: true,
             });
@@ -73,19 +73,19 @@ export function projectBannerOptions({
 
 export async function uploadProjectBanner({
   client,
-  projectManagementSlugId,
+  projectSlugId,
   file,
   signal,
 }: {
   client: Client;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   file: File;
   signal: AbortSignal;
 }) {
   const assetSlugId = generateRandomSlugId(16);
   const { data } = await postApiV1ProjectManagementBannerUpload({
     client,
-    body: { projectManagementSlugId, file, assetSlugId },
+    body: { projectSlugId, file, assetSlugId },
     signal,
     throwOnError: true,
   });

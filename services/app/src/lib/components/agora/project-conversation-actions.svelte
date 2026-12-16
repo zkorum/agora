@@ -24,7 +24,7 @@
       method: VisibilityMethod | undefined;
       isClosed: boolean;
       readFresh: () => Promise<
-        { projectManagementSlugId: string; isClosed: boolean } | undefined
+        { projectSlugId: string; isClosed: boolean } | undefined
       >;
     };
     children: Snippet<[close: CloseActionMenu]>;

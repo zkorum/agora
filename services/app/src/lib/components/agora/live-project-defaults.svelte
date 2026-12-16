@@ -210,7 +210,7 @@
       pending = {
         opening: current,
         request: {
-          projectManagementSlugId: current.projectManagementSlugId,
+          projectSlugId: current.projectSlugId,
           editToken: current.editToken,
           participationMode: draft.participationMode,
           preModerationEnabled:

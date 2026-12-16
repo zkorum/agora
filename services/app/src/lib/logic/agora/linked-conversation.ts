@@ -73,6 +73,24 @@ export interface LinkedConversationSource {
   linkedSourceAtPublish?: LinkedSourceAtPublish;
 }
 
+// Draft and published slugs are unique in separate tables. In a mixed
+// catalog, id identifies the row; only slugId belongs in a URL or request.
+export interface LinkedCatalogSource extends LinkedConversationSource {
+  slugId: string;
+}
+
+export function draftActivityKey(draftSlugId: string) {
+  return `draft:${draftSlugId}`;
+}
+
+export function managementActivityKey(
+  activity: { draftSlugId: string } | { conversationSlugId: string },
+) {
+  return "draftSlugId" in activity
+    ? draftActivityKey(activity.draftSlugId)
+    : activity.conversationSlugId;
+}
+
 export function compatibleLinkedSource({
   sourceType,
   targetType,
@@ -315,7 +333,7 @@ export function orderedLinkedConversations({
   sources,
   conversations,
 }: {
-  sources: readonly LinkedConversationSource[];
+  sources: readonly LinkedCatalogSource[];
   conversations: readonly (Pick<
     LinkedConversationSource,
     "prioritizationMethod"
@@ -324,16 +342,14 @@ export function orderedLinkedConversations({
       | { status: "draft"; draftSlugId: string }
       | { status: "open" | "closed"; conversationSlugId: string }
     ))[];
-}): LinkedConversationSource[] | undefined {
+}): LinkedCatalogSource[] | undefined {
   if (sources.length !== conversations.length) return;
   const byId = new Map(sources.map((source) => [source.id, source]));
-  const ordered: LinkedConversationSource[] = [];
+  const ordered: LinkedCatalogSource[] = [];
   for (const card of conversations) {
-    const id =
-      card.status === "draft" ? card.draftSlugId : card.conversationSlugId;
+    const id = managementActivityKey(card);
     const source = byId.get(id);
-    if (!source || (source.status === "draft") !== (card.status === "draft"))
-      return;
+    if (!source) return;
     byId.delete(id);
     ordered.push({
       ...source,
@@ -343,19 +359,21 @@ export function orderedLinkedConversations({
   return ordered;
 }
 
-interface LinkedNextInput {
-  sources: readonly LinkedConversationSource[];
+interface LinkedNextInput<
+  T extends LinkedConversationSource = LinkedConversationSource,
+> {
+  sources: readonly T[];
   anchorId: string;
   context: "project" | "activity";
 }
 
-export function facilitatorLinkedNext({
+export function facilitatorLinkedNext<T extends LinkedConversationSource>({
   sources,
   anchorId,
   context,
-}: LinkedNextInput): {
+}: LinkedNextInput<T>): {
   suggestions: LinkedConversationSuggestion[];
-  followUps: LinkedConversationSource[];
+  followUps: T[];
 } {
   if (
     context === "project" &&

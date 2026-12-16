@@ -63,7 +63,7 @@ export async function loadSurveyActivity(scope: SurveyEditorScope) {
             conversationId: conversationTable.id,
             slugId: conversationTable.slugId,
             projectId: projectTable.id,
-            projectManagementSlugId: projectTable.managementSlugId,
+            projectSlugId: projectTable.slugId,
             conversationType: conversationTable.conversationType,
             prioritizationType: conversationTable.prioritizationType,
             rankingMode: rankingConversationConfigTable.rankingMode,

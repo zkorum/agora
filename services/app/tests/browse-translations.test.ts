@@ -4,7 +4,7 @@ import messages from "../messages/en.json" with { type: "json" };
 import { provisionSignedInDevice } from "./scenarios/workspace-session.js";
 
 const sourceVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0001";
-const projectManagementSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
+const projectSlugId = "qB-lWum";
 const translationPath = "**/api/v1/participant/translation/request";
 const alternate = { title: "Town garden", bodyPlainText: "Shared spaces" };
 const showTranslation = {
@@ -52,7 +52,7 @@ test("the project list checks a lost translation reply on its own list; the over
       json: {
         projects: [
           {
-            projectManagementSlugId,
+            projectSlugId,
             title: original,
             directoryVisibility: "unlisted",
             managingOrganizationNames: ["Town council"],
@@ -102,7 +102,7 @@ test("the project list checks a lost translation reply on its own list; the over
   ).toBeVisible();
   expect(writes).toEqual([
     {
-      subject: { kind: "managed_project", projectManagementSlugId },
+      subject: { kind: "managed_project", projectSlugId },
       sourceVersion,
     },
   ]);
@@ -216,7 +216,7 @@ test("Explore respects Retry-After and starts a fresh challenge only after a new
 test("History waits for a new participant read of the visited invitation before offering its alternate", async ({
   page,
 }) => {
-  const address = "p_abcdefghijklmnopqrstuv";
+  const address = "p_abcdefg";
   const title = "Jardin municipal";
   const ready = Promise.withResolvers<undefined>();
   const readStarted = Promise.withResolvers<undefined>();

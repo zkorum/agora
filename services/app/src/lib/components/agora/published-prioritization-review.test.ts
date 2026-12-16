@@ -6,7 +6,7 @@ import {
 } from "./published-prioritization-review.js";
 
 const qv = {
-  projectManagementSlugId: "project",
+  projectSlugId: "project",
   conversationSlugId: "activity",
   conversationTitle: "Park",
   conversationBody: "<p>Open space</p>",
@@ -21,7 +21,7 @@ test("a new ranking locks wording without preventing an independent ranked state
   const review = reviewPrioritizationSetup({
     setup: {
       kind: "comparisons",
-      projectManagementSlugId: "project",
+      projectSlugId: "project",
       conversationTitle: "Park",
       conversationBody: "<p>Concurrent description</p>",
       sourceVersion: "activity",

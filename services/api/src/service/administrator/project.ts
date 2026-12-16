@@ -111,7 +111,7 @@ type CreateProjectServiceResponse =
     | Exclude<CreateProjectResponse, { success: true }>
     | (Extract<CreateProjectResponse, { success: true }> & {
           projectId: number;
-          projectManagementSlugId: string;
+          projectSlugId: string;
           eagerContentTranslationWorkIds: number[];
       });
 
@@ -1050,7 +1050,7 @@ export async function createProject({
     management?: {
         userId: string;
         organization: OrganizationRecord & { slugId: string };
-        projectManagementSlugId: string;
+        projectSlugId: string;
         enableEmailUpdates: boolean;
     };
 }): Promise<CreateProjectServiceResponse> {
@@ -1199,7 +1199,7 @@ export async function createProject({
                 tx,
                 project: {
                     slug: data.projectSlug,
-                    managementSlugId: management?.projectManagementSlugId,
+                    slugId: management?.projectSlugId,
                     title: data.projectTitle,
                     directoryVisibility: data.directoryVisibility ?? "listed",
                     participationMode: data.participationMode,
@@ -1397,8 +1397,8 @@ export async function createProject({
             return {
                 success: true,
                 projectId: insertedProject.projectId,
-                projectManagementSlugId:
-                    insertedProject.projectManagementSlugId,
+                projectSlugId:
+                    insertedProject.projectSlugId,
                 projectSlug: data.projectSlug,
                 eagerContentTranslationWorkIds,
             };
@@ -2109,11 +2109,11 @@ type ProjectDefaultsBlockReason = Extract<
 interface ProjectSettingsScope {
     db: PostgresTransaction;
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
 }
 
 async function readProjectSettings(scope: ProjectSettingsScope) {
-    const { db, userId, projectManagementSlugId } = scope;
+    const { db, userId, projectSlugId } = scope;
     const projectRows = await db
         .select({
             id: projectTable.id,
@@ -2136,7 +2136,7 @@ async function readProjectSettings(scope: ProjectSettingsScope) {
         )
         .where(
             and(
-                eq(projectTable.managementSlugId, projectManagementSlugId),
+                eq(projectTable.slugId, projectSlugId),
                 isNull(projectTable.deletedAt),
                 projectManagementMembership({ db, userId }),
             ),
@@ -2175,7 +2175,7 @@ async function readProjectSettings(scope: ProjectSettingsScope) {
     const contact = contacts.at(0);
     const targetLanguageCodes = targets.map(({ languageCode }) => languageCode);
     const settings: ProjectSettings = {
-        projectManagementSlugId,
+        projectSlugId,
         ...survey,
         editToken: createHash("sha256")
             .update(
@@ -2244,7 +2244,7 @@ export async function saveManagedProjectDefaults({
             const scope = {
                 db: tx,
                 userId,
-                projectManagementSlugId: request.projectManagementSlugId,
+                projectSlugId: request.projectSlugId,
             };
             const { project, settings } = await readProjectSettings(scope);
             if (request.editToken !== settings.editToken)
@@ -2522,7 +2522,7 @@ export async function saveProjectManagementSettings({
             const scope = {
                 db: tx,
                 userId,
-                projectManagementSlugId: request.projectManagementSlugId,
+                projectSlugId: request.projectSlugId,
             };
             const current = await readProjectSettings(scope);
             const changesSettings =

@@ -19,12 +19,12 @@ const createOwner = {
   name: "Town council",
 };
 const projectData = z.object({
-  projectManagementSlugId: z.string(),
+  projectSlugId: z.string(),
   ownerOrganizationSlugId: z.string(),
   projectTitle: z.string(),
 });
 const submittedProject = projectData.extend({
-  projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/u),
+  projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/u),
   participationMode: z.string(),
   emailUpdates: z.discriminatedUnion("enabled", [
     z.object({ enabled: z.literal(false) }),
@@ -53,29 +53,31 @@ async function fixtureProjectCreation(page: Page) {
     const request = submittedProject.parse(route.request().postDataJSON());
     attempts.push(request);
     return route.fulfill({
-      json: { projectManagementSlugId: request.projectManagementSlugId },
+      json: { projectSlugId: request.projectSlugId },
     });
   });
-  await page.route("**/api/v1/project/management/{navigation,overview}", (route) => {
-    const request = submittedProject
-      .pick({ projectManagementSlugId: true })
-      .parse(route.request().postDataJSON());
-    const project = attempts.find(
-      (attempt) =>
-        attempt.projectManagementSlugId === request.projectManagementSlugId,
-    );
-    return project
-      ? route.fulfill({
-          json: {
-            title: project.projectTitle,
-            ...(route.request().url().endsWith("/navigation")
-              ? { access: "managing" }
-              : { draftCount: 0, publishedCount: 0 }),
-            conversations: [],
-          },
-        })
-      : route.fulfill({ status: 404, json: {} });
-  });
+  await page.route(
+    "**/api/v1/project/management/{navigation,overview}",
+    (route) => {
+      const request = submittedProject
+        .pick({ projectSlugId: true })
+        .parse(route.request().postDataJSON());
+      const project = attempts.find(
+        (attempt) => attempt.projectSlugId === request.projectSlugId,
+      );
+      return project
+        ? route.fulfill({
+            json: {
+              title: project.projectTitle,
+              ...(route.request().url().endsWith("/navigation")
+                ? { access: "managing" }
+                : { draftCount: 0, publishedCount: 0 }),
+              conversations: [],
+            },
+          })
+        : route.fulfill({ status: 404, json: {} });
+    },
+  );
   return attempts;
 }
 
@@ -125,13 +127,13 @@ test("mobile RTL creation validates the title and opens the localized project wi
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   expect(attempts).toMatchObject([
     {
-      projectManagementSlugId: expect.any(String),
+      projectSlugId: expect.any(String),
       projectTitle: name,
       ownerOrganizationSlugId: createOwner.organizationSlugId,
     },
   ]);
-  const { projectManagementSlugId } = submittedProject.parse(attempts.at(0));
-  await expect(page).toHaveURL(`/fa/manage/project/${projectManagementSlugId}`);
+  const { projectSlugId } = submittedProject.parse(attempts.at(0));
+  await expect(page).toHaveURL(`/fa/manage/project/${projectSlugId}`);
   expect(navigations).toEqual([]);
 });
 
@@ -203,7 +205,7 @@ test("creation sends the chosen language and email defaults only after explicit 
   await page.getByRole("option", { name: "Français", exact: true }).click();
   await page.keyboard.press("Escape");
   await submit.click();
-  await expect(page).toHaveURL(/\/manage\/project\/[A-Za-z0-9_-]{22}$/u);
+  await expect(page).toHaveURL(/\/manage\/project\/[A-Za-z0-9_-]{7}$/u);
   expect(attempts).toMatchObject([
     {
       ownerOrganizationSlugId: createOwner.organizationSlugId,
@@ -244,7 +246,7 @@ test("New project cancels without writing and recovers a lost reply after reload
     attempts.push(request);
     if (attempts.length > 1) {
       await route.fulfill({
-        json: { projectManagementSlugId: request.projectManagementSlugId },
+        json: { projectSlugId: request.projectSlugId },
       });
       return;
     }
@@ -253,32 +255,35 @@ test("New project cancels without writing and recovers a lost reply after reload
   });
   let canReadProject = false;
   let missing = false;
-  await page.route("**/api/v1/project/management/{navigation,overview}", async (route) => {
-    const { projectManagementSlugId } = projectData
-      .pick({ projectManagementSlugId: true })
-      .parse(route.request().postDataJSON());
-    const project = attempts.find(
-      (attempt) => attempt.projectManagementSlugId === projectManagementSlugId,
-    );
-    expect(project).toBeDefined();
-    if (missing) {
-      await route.fulfill({ status: 404, json: {} });
-      return;
-    }
-    if (!canReadProject) {
-      await route.fulfill({ status: 503, json: {} });
-      return;
-    }
-    await route.fulfill({
-      json: {
-        title: project?.projectTitle,
-        ...(route.request().url().endsWith("/navigation")
-          ? { access: "managing" }
-          : { draftCount: 0, publishedCount: 0 }),
-        conversations: [],
-      },
-    });
-  });
+  await page.route(
+    "**/api/v1/project/management/{navigation,overview}",
+    async (route) => {
+      const { projectSlugId } = projectData
+        .pick({ projectSlugId: true })
+        .parse(route.request().postDataJSON());
+      const project = attempts.find(
+        (attempt) => attempt.projectSlugId === projectSlugId,
+      );
+      expect(project).toBeDefined();
+      if (missing) {
+        await route.fulfill({ status: 404, json: {} });
+        return;
+      }
+      if (!canReadProject) {
+        await route.fulfill({ status: 503, json: {} });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          title: project?.projectTitle,
+          ...(route.request().url().endsWith("/navigation")
+            ? { access: "managing" }
+            : { draftCount: 0, publishedCount: 0 }),
+          conversations: [],
+        },
+      });
+    },
+  );
 
   await page.goto("/manage");
   const opener = page.getByRole("button", {
@@ -336,9 +341,7 @@ test("New project cancels without writing and recovers a lost reply after reload
   await expect(check).toBeEnabled();
   canReadProject = true;
   await check.click();
-  await expect(page).toHaveURL(
-    `/manage/project/${attempts[0]?.projectManagementSlugId}`,
-  );
+  await expect(page).toHaveURL(`/manage/project/${attempts[0]?.projectSlugId}`);
   await expect(
     page.getByRole("heading", { name: "Town square", exact: true }),
   ).toBeVisible();
@@ -363,9 +366,7 @@ test("New project cancels without writing and recovers a lost reply after reload
     page.getByRole("heading", { name: "Untitled project", exact: true }),
   ).toBeVisible();
   expect(attempts).toHaveLength(2);
-  expect(attempts[1]?.projectManagementSlugId).not.toBe(
-    attempts[0]?.projectManagementSlugId,
-  );
+  expect(attempts[1]?.projectSlugId).not.toBe(attempts[0]?.projectSlugId);
   await sidebarCreate.click();
   await page.route("**/api/v1/project/management/create", async (route) => {
     attempts.push(projectData.parse(route.request().postDataJSON()));
@@ -461,19 +462,21 @@ test("no eligible owner: cancel, recover the exact organization, then explicitly
     const project = projectData.parse(route.request().postDataJSON());
     projects.push(project);
     await route.fulfill({
-      json: { projectManagementSlugId: project.projectManagementSlugId },
+      json: { projectSlugId: project.projectSlugId },
     });
   });
-  await page.route("**/api/v1/project/management/{navigation,overview}", (route) =>
-    route.fulfill({
-      json: {
-        title: projects.at(0)?.projectTitle,
-        ...(route.request().url().endsWith("/navigation")
-          ? { access: "managing" }
-          : { draftCount: 0, publishedCount: 0 }),
-        conversations: [],
-      },
-    }),
+  await page.route(
+    "**/api/v1/project/management/{navigation,overview}",
+    (route) =>
+      route.fulfill({
+        json: {
+          title: projects.at(0)?.projectTitle,
+          ...(route.request().url().endsWith("/navigation")
+            ? { access: "managing" }
+            : { draftCount: 0, publishedCount: 0 }),
+          conversations: [],
+        },
+      }),
   );
 
   await page.goto("/manage");

@@ -504,7 +504,7 @@ function authorizedOffers(
             createdAt: invitation.createdAt,
             projectId: projectTable.id,
             projectSlug: projectTable.slug,
-            projectManagementSlugId: projectTable.managementSlugId,
+            projectSlugId: projectTable.slugId,
             projectTitle: projectTable.title,
             projectContentId: projectContentTable.id,
             sourceLanguageCode: projectContentTable.sourceLanguageCode,
@@ -758,7 +758,7 @@ export async function removeProjectOwningOrganization({
 type ManagedScope = AccountScope<PostgresJsDatabase> & {
     displayLanguage: SupportedDisplayLanguageCodes;
 };
-type ManagedProjectScope = ManagedScope & { projectManagementSlugId: string };
+type ManagedProjectScope = ManagedScope & { projectSlugId: string };
 
 async function requireManagedProject(scope: ManagedProjectScope) {
     const project = await resolveManagementProject(scope);
@@ -1037,7 +1037,7 @@ export async function reviewManagedProjectOwnership({
                 return {
                     status: "accepted" as const,
                     invitationSlugId: row.offerSlugId,
-                    projectManagementSlugId: row.projectManagementSlugId,
+                    projectSlugId: row.projectSlugId,
                 };
             if (row?.status === "pending") {
                 const [presented] = await presentInvitations({

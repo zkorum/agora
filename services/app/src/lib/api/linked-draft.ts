@@ -6,7 +6,12 @@ import {
 } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
-import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
+import {
+  draftActivityKey,
+  type LinkedCatalogSource,
+  type LinkedConversationSource,
+  managementActivityKey,
+} from "$logic/agora/linked-conversation.js";
 import { encodePlainText } from "$logic/agora/prioritization-item.js";
 
 import { TURNSTILE_CHALLENGE_REQUIRED } from "../../../../shared/src/types/turnstile.js";
@@ -60,14 +65,14 @@ export function clearUnavailableLinkedProjects({
 }: {
   cache: QueryClient;
   userId: string;
-  unavailable: (projectManagementSlugId: string) => boolean;
+  unavailable: (projectSlugId: string) => boolean;
   except?: readonly unknown[];
 }) {
   const queries = cache.getQueryCache();
   const current = except && queries.find({ queryKey: except, exact: true });
   for (const query of queries.findAll({
     predicate: (query) => {
-      const project = query.meta?.linkedProjectManagementSlugId;
+      const project = query.meta?.linkedProjectSlugId;
       return (
         query !== current &&
         query.queryKey[1] === userId &&
@@ -230,7 +235,7 @@ async function readLinkedResource<T>({
           void cache.invalidateQueries({
             predicate: ({ queryKey: key, meta }) =>
               key[1] === userId &&
-              meta?.linkedProjectManagementSlugId === resourceKey[2] &&
+              meta?.linkedProjectSlugId === resourceKey[2] &&
               (key[0] === linkedSourceCatalogKey ||
                 key[0] === linkedDraftReviewKey),
           });
@@ -246,14 +251,14 @@ export function linkedSourceCatalogOptions({
   getUserId,
   onSessionError,
   locale,
-  projectManagementSlugId,
-}: Scope & { projectManagementSlugId: string }) {
+  projectSlugId,
+}: Scope & { projectSlugId: string }) {
   const userId = getUserId();
-  const resourceKey = [linkedSourceCatalogKey, userId, projectManagementSlugId];
+  const resourceKey = [linkedSourceCatalogKey, userId, projectSlugId];
   return queryOptions({
     meta: {
       privateResultsUserId: userId,
-      linkedProjectManagementSlugId: projectManagementSlugId,
+      linkedProjectSlugId: projectSlugId,
     },
     queryKey: [...resourceKey, locale],
     ...safeReadRetry,
@@ -275,19 +280,23 @@ export function linkedSourceCatalogOptions({
                   client,
                   signal,
                   headers: apiLanguageHeaders(locale),
-                  body: { projectManagementSlugId },
+                  body: { projectSlugId },
                   throwOnError: true,
                 }),
             });
-            return data.sources.map((row): LinkedConversationSource => ({
-              id: row.slugId,
+            return data.sources.map((row): LinkedCatalogSource => ({
+              id:
+                row.status === "draft"
+                  ? draftActivityKey(row.slugId)
+                  : row.slugId,
+              slugId: row.slugId,
               title: row.title,
               status: row.status,
               conversationType: row.conversationType,
               contributions: [],
-              linkedConversation: row.sourceSlugId
+              linkedConversation: row.source
                 ? {
-                    sourceId: row.sourceSlugId,
+                    sourceId: managementActivityKey(row.source),
                     selection: "specific",
                     selectedIds: [],
                     reviews: [],
@@ -305,23 +314,23 @@ export function linkedContributionOptions({
   getUserId,
   onSessionError,
   locale,
-  projectManagementSlugId,
+  projectSlugId,
   sourceConversationSlugId,
 }: Scope & {
-  projectManagementSlugId: string;
+  projectSlugId: string;
   sourceConversationSlugId: string;
 }) {
   const userId = getUserId();
   const resourceKey = [
     linkedContributionsKey,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     sourceConversationSlugId,
   ];
   return infiniteQueryOptions({
     meta: {
       privateResultsUserId: userId,
-      linkedProjectManagementSlugId: projectManagementSlugId,
+      linkedProjectSlugId: projectSlugId,
     },
     queryKey: [...resourceKey, locale],
     initialPageParam: firstCursor(),
@@ -353,7 +362,7 @@ export function linkedContributionOptions({
                   signal,
                   headers: apiLanguageHeaders(locale),
                   body: {
-                    projectManagementSlugId,
+                    projectSlugId,
                     sourceConversationSlugId,
                     cursor: pageParam,
                   },
@@ -373,18 +382,18 @@ export function linkedReviewOptions({
   locale,
   draftSlugId,
   editorRevision,
-  projectManagementSlugId,
+  projectSlugId,
 }: Scope & {
   draftSlugId: string;
   editorRevision?: number;
-  projectManagementSlugId: string | undefined;
+  projectSlugId: string | undefined;
 }) {
   const userId = getUserId();
   const resourceKey = [linkedDraftReviewKey, userId, draftSlugId];
   return queryOptions({
     meta: {
       privateResultsUserId: userId,
-      linkedProjectManagementSlugId: projectManagementSlugId,
+      linkedProjectSlugId: projectSlugId,
     },
     queryKey: [...resourceKey, locale, editorRevision],
     ...safeReadRetry,

@@ -85,9 +85,22 @@ uses the seed avatar and translated label.
 - Compose `shared/skeleton.svelte` into the shape of unavailable content on
   first load. Reserve the space the real content will occupy. Keep cached
   content visible during refresh rather than replacing it with a skeleton.
-- Use `shared/spinner.svelte` beside a short pending label for a specific
-  action. Both visuals are decorative and respect reduced motion. Give the
-  region or action a single accessible status, not one per placeholder.
+- When the layout itself is unknown (for example, sign-in, empty state or
+  project list on `/manage`), render the stable heading and a centered
+  `LoadingStatus` from the first server render. Keep the same user-facing
+  label through session discovery and the first read. On later client-side
+  visits, delay the indicator by 200 ms to avoid a flash on fast reads.
+  Show the empty state only after a successful read confirms it.
+- Use `shared/loading-status.svelte` for a short check with a localized label
+  next to the affected field or section. Use `shared/spinner.svelte` directly
+  only when the surrounding control or status already provides the label.
+  Give each loading region a single accessible status. Skeletons and spinners
+  are decorative and respect reduced motion. Show a percentage only when
+  progress is measurable.
+- Set `loading` on the `Button` that started a save, retry or other request.
+  Disable conflicting actions separately.
+  Use `showReadRetry(query)` to keep Retry mounted when a failed first read
+  returns to pending. Use the query's error directly for access decisions.
 - Mount one `shared/toaster.svelte` in the workspace and emit through
   `shared/toast.ts`. Use a toast for meaningful feedback that otherwise has
   no visible result. Keep form errors next to the action and do not repeat

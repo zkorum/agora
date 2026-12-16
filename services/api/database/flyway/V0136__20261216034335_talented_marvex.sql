@@ -1,0 +1,2 @@
+ALTER TABLE "project" ALTER COLUMN "slug_id" SET DATA TYPE varchar(7) USING "slug_id"::varchar(7);--> statement-breakpoint
+ALTER TABLE "project" ADD CONSTRAINT "project_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$');

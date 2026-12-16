@@ -39,10 +39,10 @@ export async function mockEmptyProjectList(page: Page) {
 
 export async function mockManagedProject({
   page,
-  projectManagementSlugId,
+  projectSlugId,
 }: {
   page: Page;
-  projectManagementSlugId: string;
+  projectSlugId: string;
 }) {
   await page.route("**/api/v1/project/management/list", (route) =>
     route.fulfill({
@@ -50,7 +50,7 @@ export async function mockManagedProject({
         projects: [
           {
             access: "managing",
-            projectManagementSlugId,
+            projectSlugId,
             title: "Town planning",
             directoryVisibility: "unlisted",
             managingOrganizationNames: ["Planning team"],

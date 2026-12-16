@@ -885,7 +885,7 @@ export const zPostApiV1AuthSignupOutcomeResponse = z.union([
     z.object({
         kind: z.enum(['signup']),
         userId: z.uuid().min(1).regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         usernameConfirmed: z.boolean()
     })
 ]);
@@ -900,7 +900,7 @@ export const zPostApiV1AuthSignupUsernameConfirmResponse = z.union([
     z.object({
         kind: z.enum(['signup']),
         userId: z.uuid().min(1).regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         usernameConfirmed: z.boolean()
     })
 ]);
@@ -5322,7 +5322,7 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
     visits: z.array(z.union([z.object({
             kind: z.enum(['project']),
             projectAddress: z.union([
-                z.string().regex(/^p_[A-Za-z0-9_-]{22}$/),
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]),
             invitationExpiresAt: z.int().lte(9007199254740991).optional(),
@@ -5349,7 +5349,7 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
                 'qv'
             ]).optional(),
             projectAddress: z.union([
-                z.string().regex(/^p_[A-Za-z0-9_-]{22}$/),
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]).optional(),
             invitationExpiresAt: z.int().lte(9007199254740991).optional(),
@@ -5367,7 +5367,7 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
     visits: z.array(z.union([z.object({
             kind: z.enum(['project']),
             projectAddress: z.union([
-                z.string().regex(/^p_[A-Za-z0-9_-]{22}$/),
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]),
             invitationExpiresAt: z.int().lte(9007199254740991).optional(),
@@ -5394,7 +5394,7 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
                 'qv'
             ]).optional(),
             projectAddress: z.union([
-                z.string().regex(/^p_[A-Za-z0-9_-]{22}$/),
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]).optional(),
             invitationExpiresAt: z.int().lte(9007199254740991).optional(),
@@ -11029,7 +11029,7 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
 export const zPostApiV1ConversationProjectMatchResponse = z.object({
     matches: z.array(z.object({
         conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-        projectInvitationAddress: z.string().regex(/^p_[A-Za-z0-9_-]{22}$/)
+        projectInvitationAddress: z.string().regex(/^p_[A-Za-z0-9_-]{7}$/)
     }))
 });
 
@@ -27188,7 +27188,7 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
         'locked'
     ]),
     confirmed: z.boolean(),
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     projectSurvey: z.object({
         questions: z.array(z.union([z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -27360,34 +27360,46 @@ export const zPostApiV1ProjectSurveySaveResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftLinkedCreateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
  * Default Response
  */
 export const zPostApiV1ConversationDraftLinkedSourcesResponse = z.object({
-    sources: z.array(z.object({
-        slugId: z.union([
-            z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-            z.string().regex(/^[A-Za-z0-9_-]{22}$/)
-        ]),
-        conversationType: z.enum([
-            'polis',
-            'prioritizing',
-            'gathering'
-        ]),
-        title: z.string(),
-        status: z.enum([
-            'draft',
-            'open',
-            'closed'
-        ]),
-        sourceSlugId: z.union([
-            z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-            z.string().regex(/^[A-Za-z0-9_-]{22}$/)
-        ]).optional()
-    }))
+    sources: z.array(z.union([z.object({
+            conversationType: z.enum([
+                'polis',
+                'prioritizing',
+                'gathering'
+            ]),
+            title: z.string(),
+            status: z.enum(['draft']),
+            slugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            source: z.union([
+                z.object({
+                    kind: z.enum(['published']),
+                    conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
+                }),
+                z.object({
+                    kind: z.enum(['draft']),
+                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
+                })
+            ]).optional()
+        }), z.object({
+            conversationType: z.enum([
+                'polis',
+                'prioritizing',
+                'gathering'
+            ]),
+            title: z.string(),
+            status: z.enum(['open', 'closed']),
+            slugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
+            source: z.object({
+                kind: z.enum(['published']),
+                conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
+            }).optional()
+        })]))
 });
 
 /**
@@ -27427,7 +27439,7 @@ export const zPostApiV1ConversationDraftLinkedContributionsResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationDraftLinkedReviewResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
     review: z.union([
         z.object({
@@ -27435,7 +27447,7 @@ export const zPostApiV1ConversationDraftLinkedReviewResponse = z.object({
         }),
         z.object({
             kind: z.enum(['planned']),
-            sourceDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            sourceDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             sourceType: z.enum(['gathering', 'polis']).optional(),
             sourceConversationSlugId: z.string().max(10).optional(),
             sourceTitle: z.string().optional(),
@@ -27509,7 +27521,7 @@ export const zPostApiV1ConversationDraftLinkedReviewResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftLinkedSaveResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991)
 });
 
@@ -27543,7 +27555,7 @@ export const zPostApiV1ConversationDraftLinkedRetryMappingGenerationResponse = z
  * Default Response
  */
 export const zPostApiV1ConversationDraftQvCreateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -27553,8 +27565,8 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
     z.object({
         kind: z.enum(['draft']),
         draft: z.object({
-            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-            projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             revision: z.int().gte(0).lte(9007199254740991),
             draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
             change: z.object({
@@ -27722,7 +27734,7 @@ export const zPostApiV1ConversationDraftQvDiscardResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftQvDuplicateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -27802,8 +27814,8 @@ export const zPostApiV1ConversationDraftQvSettingsSaveResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftQvSaveResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
     draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
     change: z.object({
@@ -27818,7 +27830,7 @@ export const zPostApiV1ConversationDraftQvSaveResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftComparisonsCreateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -27828,8 +27840,8 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
     z.object({
         kind: z.enum(['draft']),
         draft: z.object({
-            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-            projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             revision: z.int().gte(0).lte(9007199254740991),
             draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
             change: z.object({
@@ -27992,7 +28004,7 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationDraftComparisonsDuplicateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -28052,8 +28064,8 @@ export const zPostApiV1ConversationDraftComparisonsPublishResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationDraftComparisonsSaveResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
     draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
     change: z.object({
@@ -28070,7 +28082,7 @@ export const zPostApiV1ConversationDraftComparisonsSaveResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftGatheringCreateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -28080,8 +28092,8 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
     z.object({
         kind: z.enum(['draft']),
         draft: z.object({
-            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-            projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             revision: z.int().gte(0).lte(9007199254740991),
             change: z.object({
                 preModerationEnabledOverride: z.boolean().nullish(),
@@ -28305,8 +28317,8 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationDraftGatheringSaveResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
     change: z.object({
         preModerationEnabledOverride: z.boolean().nullish(),
@@ -28377,14 +28389,14 @@ export const zPostApiV1ConversationDraftGatheringSaveResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftMappingCreateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
  * Default Response
  */
 export const zPostApiV1ConversationDraftGatheringAmendmentCreateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -28398,7 +28410,7 @@ export const zPostApiV1ConversationDraftGatheringDiscardResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationDraftGatheringDuplicateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -28451,7 +28463,7 @@ export const zPostApiV1ConversationDraftGatheringPublishResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationDraftMappingDuplicateResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -28461,9 +28473,9 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
     z.object({
         kind: z.enum(['draft']),
         draft: z.object({
-            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             preModerationEnabledOverride: z.boolean().nullish(),
-            projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             revision: z.int().gte(0).lte(9007199254740991),
             conversationTitle: z.string(),
             conversationBody: z.string().optional(),
@@ -28711,9 +28723,9 @@ export const zPostApiV1ConversationDraftMappingPublishResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationDraftMappingSaveResponse = z.object({
-    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     preModerationEnabledOverride: z.boolean().nullish(),
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
     conversationTitle: z.string(),
     conversationBody: z.string().optional(),
@@ -32528,7 +32540,7 @@ export const zPostApiV1ProjectConversationFetchResponse = z.object({
 export const zPostApiV1ProjectManagementListResponse = z.object({
     projects: z.array(z.object({
         access: z.enum(['managing', 'moderating']),
-        projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         title: z.string(),
         description: z.string().optional(),
         translation: z.object({
@@ -32589,14 +32601,14 @@ export const zPostApiV1ProjectManagementOwnerPreferenceSetResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ProjectManagementCreateResponse = z.object({
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
  * Default Response
  */
 export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     preModerationEnabled: z.boolean(),
     projectTitle: z.string().min(1).max(150),
     body: z.string(),
@@ -32674,7 +32686,7 @@ export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     preModerationEnabled: z.boolean(),
     projectTitle: z.string().min(1).max(150),
     body: z.string(),
@@ -32755,7 +32767,7 @@ export const zPostApiV1ProjectManagementSettingsDefaultsSaveResponse = z.union([
     z.object({
         kind: z.enum(['saved']),
         settings: z.object({
-            projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             preModerationEnabled: z.boolean(),
             projectTitle: z.string().min(1).max(150),
             body: z.string(),
@@ -32880,7 +32892,7 @@ export const zPostApiV1ProjectManagementShareReadResponse = z.union([
     }),
     z.object({
         shareable: z.literal(true),
-        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         directoryVisibility: z.enum(['listed', 'unlisted']),
         publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
     })
@@ -33141,16 +33153,16 @@ export const zPostApiV1ProjectManagementConversationOrderReadResponse = z.object
             ]).optional(),
             kind: z.enum(['published']),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-            publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional(),
+            publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             source: z.union([
                 z.object({
                     kind: z.enum(['published']),
                     conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
                 }),
                 z.object({
                     kind: z.enum(['draft']),
-                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
                 })
             ]).optional()
         }), z.object({
@@ -33166,16 +33178,16 @@ export const zPostApiV1ProjectManagementConversationOrderReadResponse = z.object
                 'qv'
             ]).optional(),
             kind: z.enum(['draft']),
-            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             source: z.union([
                 z.object({
                     kind: z.enum(['published']),
                     conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
                 }),
                 z.object({
                     kind: z.enum(['draft']),
-                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
                 })
             ]).optional()
         })]))
@@ -33200,16 +33212,16 @@ export const zPostApiV1ProjectManagementConversationOrderSaveResponse = z.object
             ]).optional(),
             kind: z.enum(['published']),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-            publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional(),
+            publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             source: z.union([
                 z.object({
                     kind: z.enum(['published']),
                     conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
                 }),
                 z.object({
                     kind: z.enum(['draft']),
-                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
                 })
             ]).optional()
         }), z.object({
@@ -33225,16 +33237,16 @@ export const zPostApiV1ProjectManagementConversationOrderSaveResponse = z.object
                 'qv'
             ]).optional(),
             kind: z.enum(['draft']),
-            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             source: z.union([
                 z.object({
                     kind: z.enum(['published']),
                     conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+                    publishedFromDraftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
                 }),
                 z.object({
                     kind: z.enum(['draft']),
-                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+                    draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
                 })
             ]).optional()
         })]))
@@ -33250,7 +33262,7 @@ export const zPostApiV1ConversationManagementResolveResponse = z.object({
         'comparisons',
         'qv'
     ]),
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -33259,7 +33271,7 @@ export const zPostApiV1ConversationManagementResolveResponse = z.object({
 export const zPostApiV1ConversationManagementComparisonsSetupResponse = z.union([
     z.object({
         kind: z.enum(['comparisons']),
-        projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         conversationTitle: z.string(),
         conversationBody: z.string().optional(),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -33296,7 +33308,7 @@ export const zPostApiV1ConversationManagementComparisonsSetupResponse = z.union(
 export const zPostApiV1ConversationManagementQvSetupResponse = z.union([
     z.object({
         conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-        projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         conversationTitle: z.string(),
         conversationBody: z.string().optional(),
@@ -34288,7 +34300,7 @@ export const zPostApiV1ConversationManagementGatheringSetupResponse = z.union([
         isClosed: z.boolean(),
         kind: z.enum(['gathering']),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         conversationTitle: z.string(),
         conversationBody: z.string().optional()
     }),
@@ -34301,7 +34313,7 @@ export const zPostApiV1ConversationManagementGatheringSetupResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ConversationManagementMappingSetupResponse = z.object({
-    projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     conversationTitle: z.string(),
     conversationBody: z.string().optional(),
     isClosed: z.boolean(),
@@ -34361,7 +34373,7 @@ export const zPostApiV1ProjectManagementNavigationResponse = z.union([
                     'qv'
                 ]).optional(),
                 status: z.enum(['draft']),
-                draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+                draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
             }), z.object({
                 title: z.string(),
                 conversationType: z.enum([
@@ -34439,7 +34451,7 @@ export const zPostApiV1ProjectManagementOverviewResponse = z.object({
                 'qv'
             ]).optional(),
             status: z.enum(['draft']),
-            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
         }), z.object({
             title: z.string(),
             conversationType: z.enum([
@@ -34763,7 +34775,7 @@ export const zPostApiV1ProjectManagementOwnershipReviewResponse = z.union([
         status: z.enum(['pending'])
     }),
     z.object({
-        projectManagementSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         status: z.enum(['accepted']),
         invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
     }),

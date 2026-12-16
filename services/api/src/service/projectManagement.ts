@@ -132,7 +132,7 @@ export async function listProjectManagement({
                 .select({
                     id: projectTable.id,
                     canManage: projectManagementMembership({ db: tx, userId }),
-                    projectManagementSlugId: projectTable.managementSlugId,
+                    projectSlugId: projectTable.slugId,
                     title: projectTable.title,
                     directoryVisibility: projectTable.directoryVisibility,
                     bannerPath: projectContentTable.bannerPath,
@@ -271,8 +271,8 @@ export async function listProjectManagement({
                     }
                     return {
                         access: project.canManage ? "managing" : "moderating",
-                        projectManagementSlugId:
-                            project.projectManagementSlugId,
+                        projectSlugId:
+                            project.projectSlugId,
                         title: summary?.title ?? project.title,
                         description: summary?.description,
                         translation: project.canManage
@@ -310,12 +310,12 @@ export async function listProjectManagement({
 export async function getProjectManagementNavigation({
     db,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     displayLanguage,
 }: {
     db: PostgresJsDatabase;
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     displayLanguage: SupportedDisplayLanguageCodes;
 }): Promise<z.infer<typeof Dto.getProjectManagementNavigationResponse>> {
     return await getPrimaryDatabase(db).transaction(
@@ -348,8 +348,8 @@ export async function getProjectManagementNavigation({
                 .where(
                     and(
                         eq(
-                            projectTable.managementSlugId,
-                            projectManagementSlugId,
+                            projectTable.slugId,
+                            projectSlugId,
                         ),
                         projectNavigationAccess({ db: tx, userId }),
                     ),
@@ -410,7 +410,7 @@ type Overview = z.infer<typeof Dto.getProjectManagementOverviewResponse>;
 export async function getProjectManagementOverview({
     db,
     userId,
-    request: { projectManagementSlugId, before, limit },
+    request: { projectSlugId, before, limit },
     displayLanguage,
 }: {
     db: PostgresJsDatabase;
@@ -423,7 +423,7 @@ export async function getProjectManagementOverview({
             const project = await resolveManagementProject({
                 db: tx,
                 userId,
-                projectManagementSlugId,
+                projectSlugId,
             });
             if (!project?.canReadDrafts)
                 throw httpErrors.notFound("Project not found");

@@ -225,7 +225,7 @@ async function run() {
             await interactive(signal);
             return;
         }
-        const projects: (Project & { projectManagementSlugId: string })[] = [];
+        const projects: (Project & { projectSlugId: string })[] = [];
         const owners = new Map<string, Post>();
         for (let i = 0; i < settings.ORGANIZATIONS; i++) {
             signal.throwIfAborted();
@@ -442,7 +442,7 @@ async function run() {
             if (!post) throw new Error("Missing project owner");
             const email = await checkEmailUpdate({
                 post,
-                projectManagementSlugId: first.projectManagementSlugId,
+                projectSlugId: first.projectSlugId,
                 conversationSlugId: first.activities[0].conversationSlugId,
                 people:
                     plan.scope === "spread"
@@ -478,7 +478,7 @@ async function run() {
             if (!post || !source) throw new Error("Missing Gathering source");
             const review = await generateReview({
                 post,
-                projectManagementSlugId: first.projectManagementSlugId,
+                projectSlugId: first.projectSlugId,
                 sourceConversationSlugId: source.conversationSlugId,
                 signal,
             });

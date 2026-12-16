@@ -41,7 +41,7 @@
     value,
     error,
     disabled: editorDisabled,
-    projectManagementSlugId,
+    projectSlugId,
     targetType,
     onrefresh,
     onsaved,
@@ -49,7 +49,7 @@
     value: LinkedDraftReview | undefined;
     error: Error | null;
     disabled: boolean;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     targetType: "polis" | "prioritizing" | "gathering";
     onrefresh: () => Promise<LinkedDraftReview | undefined>;
     onsaved: () => void;
@@ -471,7 +471,7 @@
 
 {#if picking && source && targetType !== "gathering" && !failed}
   <LiveLinkedContributionPicker
-    {projectManagementSlugId}
+    {projectSlugId}
     {targetType}
     source={{
       id: source.id,

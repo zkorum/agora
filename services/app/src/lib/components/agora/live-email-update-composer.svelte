@@ -376,7 +376,7 @@
     sendOutcome = "accepted";
     busy = undefined;
     void cache.invalidateQueries({
-      queryKey: [projectEmailUpdateKey, userId, scope.projectManagementSlugId],
+      queryKey: [projectEmailUpdateKey, userId, scope.projectSlugId],
     });
     showSuccessToast({
       id: "email-update-accepted",

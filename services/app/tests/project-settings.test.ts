@@ -18,8 +18,8 @@ import {
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-const projectManagementSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
-const projectPath = `/manage/project/${projectManagementSlugId}`;
+const projectSlugId = "qB-lWum";
+const projectPath = `/manage/project/${projectSlugId}`;
 const projectTitle = "Neighbourhood garden";
 const languageSettings = {
   dynamicTranslationEnabled: false,
@@ -30,7 +30,7 @@ async function setupProject(page: Page) {
   await provisionSignedInDevice(page);
   let settings: PostApiV1ProjectManagementSettingsGetResponse = {
     preModerationEnabled: false,
-    projectManagementSlugId,
+    projectSlugId,
     projectTitle,
     body: "",
     editToken: initialToken,
@@ -46,7 +46,7 @@ async function setupProject(page: Page) {
         projects: [
           {
             title: projectTitle,
-            projectManagementSlugId,
+            projectSlugId,
             access: "managing",
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
@@ -78,7 +78,7 @@ async function setupProject(page: Page) {
   );
   await page.route("**/api/v1/project/management/settings/get", (route) => {
     expectBearerToken(route.request());
-    expect(route.request().postDataJSON()).toEqual({ projectManagementSlugId });
+    expect(route.request().postDataJSON()).toEqual({ projectSlugId });
     return route.fulfill({ json: settings });
   });
   return (patch: Partial<PostApiV1ProjectManagementSettingsGetResponse>) => {
@@ -152,7 +152,7 @@ test("defaults recovery keeps staged project details and returns focus after the
   expect(detailsWrites).toEqual([]);
   expect(defaultsWrites).toEqual([
     {
-      projectManagementSlugId,
+      projectSlugId,
       editToken: initialToken,
       preModerationEnabled: true,
       participationMode: "account_required",
@@ -177,7 +177,7 @@ test("defaults recovery keeps staged project details and returns focus after the
   await expect(opener).toBeFocused();
   expect(detailsWrites).toEqual([
     {
-      projectManagementSlugId,
+      projectSlugId,
       editToken: defaultsToken,
       content: { projectTitle, body: `<p>${stagedBody}</p>` },
     },
@@ -265,7 +265,7 @@ test("settings preserve unrelated changes and recheck a choice if the save loses
   await expect(page).toHaveURL(projectPath);
   expect(writes).toEqual(
     [firstToken, nextToken].map((editToken) => ({
-      projectManagementSlugId,
+      projectSlugId,
       editToken,
       content: { projectTitle: "My garden", body },
     })),
@@ -347,7 +347,7 @@ test("defaults resolve only participation and keep the latest languages without 
   await expect(title).toHaveValue("Still staged");
   expect(writes).toEqual([
     {
-      projectManagementSlugId,
+      projectSlugId,
       editToken: currentToken,
       participationMode: "account_required",
       languageSettings: languages,
@@ -370,7 +370,7 @@ async function openSurvey(page: Page) {
       surveyEdit: { survey },
     } = saveSchema.parse(body);
     expect(body).toEqual({
-      projectManagementSlugId,
+      projectSlugId,
       editToken: initialToken,
       surveyEdit: { expectedRevision: writes.length, survey },
     });

@@ -52,8 +52,8 @@ export function clearUnavailableProjectAccess({
 }: {
   cache: QueryClient;
   userId: string;
-  unavailable: (projectManagementSlugId: string) => boolean;
-  moderationUnavailable?: (projectManagementSlugId: string) => boolean;
+  unavailable: (projectSlugId: string) => boolean;
+  moderationUnavailable?: (projectSlugId: string) => boolean;
   revokeAll?: "management" | "both";
   readingQueryKey?: readonly unknown[];
 }) {
@@ -111,21 +111,17 @@ export function projectManagementOverviewOptions({
   client,
   getUserId,
   onSessionError,
-  projectManagementSlugId,
+  projectSlugId,
   locale,
 }: {
   client: Client | undefined;
   getUserId: () => string | undefined;
   onSessionError: (error: unknown) => void;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   locale: Locale;
 }) {
   const userId = getUserId();
-  const projectKey = [
-    projectManagementOverviewKey,
-    userId,
-    projectManagementSlugId,
-  ];
+  const projectKey = [projectManagementOverviewKey, userId, projectSlugId];
   const headers = apiLanguageHeaders(locale);
   const queryKey = [...projectKey, headers["Accept-Language"]];
   return infiniteQueryOptions({
@@ -139,7 +135,7 @@ export function projectManagementOverviewOptions({
               const { data } = await postApiV1ProjectManagementOverview({
                 client,
                 headers,
-                body: { projectManagementSlugId, before: pageParam },
+                body: { projectSlugId, before: pageParam },
                 signal,
                 throwOnError: true,
               });
@@ -157,7 +153,7 @@ export function projectManagementOverviewOptions({
                 clearUnavailableProjectAccess({
                   cache,
                   userId,
-                  unavailable: (id) => id === projectManagementSlugId,
+                  unavailable: (id) => id === projectSlugId,
                   readingQueryKey: queryKey,
                 });
                 cache.setQueryData<InfiniteData<Overview, Cursor>>(queryKey, {
@@ -167,7 +163,7 @@ export function projectManagementOverviewOptions({
                 removeUnavailableProjectFromLists({
                   cache,
                   userId,
-                  projectManagementSlugId,
+                  projectSlugId,
                 });
               }
               throw error;

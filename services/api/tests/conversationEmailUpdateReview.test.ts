@@ -334,7 +334,7 @@ describe("locked Conversation Email Update reviews", () => {
         const result = await service.prepareManagementDraft({
             userId: owner,
             organizationIds: [1],
-            projectManagementSlugId: project.managementSlugId,
+            projectSlugId: project.slugId,
             request: draft,
         });
         if (!result.success) throw new Error(JSON.stringify(result));
@@ -1319,7 +1319,7 @@ describe("locked Conversation Email Update reviews", () => {
             success: true,
         });
         const [project] = await db
-            .select({ projectManagementSlugId: projectTable.managementSlugId })
+            .select({ projectSlugId: projectTable.slugId })
             .from(projectTable)
             .where(eq(projectTable.slug, "river"));
         const projectHistory = {

@@ -18,7 +18,7 @@ routes/
       conversation/[conversationSlugId]/ # Activity under a public project slug
     conversation/[conversationSlugId]/ # Standalone participant activity
     manage/          # Project list
-      project/[projectManagementSlugId]/ # Facilitator project and email updates
+      project/[projectSlugId]/ # Facilitator project and email updates
       draft/[draftSlugId]/ # Draft editor
       conversation/[conversationSlugId]/ # Published activity management
   resources/          # Resources (/resources)

@@ -6,7 +6,7 @@ import {
 } from "./local-participation-history.js";
 
 test("guest visits stay in their tab and an invitation denial removes the destination", () => {
-  const projectInvitationAddress = "p_abcdefghijklmnopqrstuv";
+  const projectInvitationAddress = "p_abcdefg";
   const visit = {
     projectInvitationAddress,
     title: "Neighbourhood",

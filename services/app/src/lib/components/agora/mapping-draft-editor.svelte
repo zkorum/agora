@@ -127,7 +127,7 @@
   let linkedEditor = $state<{ blocksPublication(): boolean }>();
   const linked = createQuery(() => ({
     ...linkedReviewOptions({
-      projectManagementSlugId: draft?.projectManagementSlugId,
+      projectSlugId: draft?.projectSlugId,
       onSessionError: session.reportSessionError,
       client: session.client,
       getUserId: () => session.userId,
@@ -580,12 +580,12 @@
       checkOnly !== needsCheck
     )
       return;
-    const projectManagementSlugId = draft.projectManagementSlugId;
+    const projectSlugId = draft.projectSlugId;
     const active = () =>
       mounted &&
       session.userId === userId &&
       result?.kind === "draft" &&
-      result.draft.projectManagementSlugId === projectManagementSlugId;
+      result.draft.projectSlugId === projectSlugId;
     const readFresh = async () => {
       const read = await query.refetch({
         throwOnError: true,
@@ -594,12 +594,12 @@
       if (
         !active() ||
         read.data?.kind !== "draft" ||
-        read.data.draft.projectManagementSlugId !== projectManagementSlugId
+        read.data.draft.projectSlugId !== projectSlugId
       )
         return;
       return read.data;
     };
-    const overview = { cache, userId, projectManagementSlugId };
+    const overview = { cache, userId, projectSlugId };
     busy = true;
     notice = undefined;
     try {
@@ -768,18 +768,17 @@
   {:else if draft && setup && result?.kind === "draft"}
     <!-- Child queries can run after revocation clears the draft but before
          this account-and-draft keyed branch unmounts. -->
-    {@const projectManagementSlugId = untrack(
-      () => draft.projectManagementSlugId,
-    )}
+    {@const projectSlugId = untrack(() => draft.projectSlugId)}
     <Button
       variant="quiet"
       class="justify-self-start"
-      href={managementProjectSlugHref(projectManagementSlugId)}
+      href={managementProjectSlugHref(projectSlugId)}
     >
       {m.project_draft_back_to_project()}
     </Button>
     <ConversationSetupSummary
-      {projectManagementSlugId}
+      {projectSlugId}
+      draft
       anchorId={draftSlugId}
       disabled={locked}
       title={setup.conversationTitle || m.project_workspace_activity_untitled()}
@@ -834,7 +833,7 @@
         value={linked.data}
         error={linked.error}
         disabled={locked || dirty}
-        {projectManagementSlugId}
+        {projectSlugId}
         targetType="polis"
         onrefresh={async () => {
           const response = await linked.refetch();

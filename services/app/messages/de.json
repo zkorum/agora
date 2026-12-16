@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "Seite nicht gefunden",
+  "error_page_not_found_description": "Prüfe den Link oder bitte die Person, die ihn dir geschickt hat, um einen neuen.",
+  "project_load_error": "Das Projekt konnte nicht geladen werden.",
+  "error_page_load": "Diese Seite konnte nicht geöffnet werden",
+  "error_page_load_description": "Prüfe deine Internetverbindung oder versuche es in ein paar Minuten erneut.",
   "embed_open": "In Agora öffnen",
   "embed_unavailable": "Die Teilnahme ist hier nicht möglich.",
   "embed_activity": "Aktivität einbetten",

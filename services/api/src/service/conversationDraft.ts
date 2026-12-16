@@ -122,13 +122,13 @@ type QvDraftContent = Extract<DraftContent, { prioritizationType: "qv" }>;
 
 function qvDraftEditor({
     draftSlugId,
-    projectManagementSlugId,
+    projectSlugId,
     revision,
     content,
     document,
 }: {
     draftSlugId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     revision: number;
     content: QvDraftContent;
     document: unknown;
@@ -136,7 +136,7 @@ function qvDraftEditor({
     const seedItems = prioritizingDraftSeedItems(content);
     return {
         draftSlugId,
-        projectManagementSlugId,
+        projectSlugId,
         revision,
         draftSeedItemSlugIds: readMappingDraftSeeds({ draftSlugId, document, seeds: seedItems })
             .map(({ draftSeedSlugId }) => draftSeedSlugId),
@@ -171,13 +171,13 @@ function comparisonDraftContent({
 
 function comparisonDraftEditor({
     draftSlugId,
-    projectManagementSlugId,
+    projectSlugId,
     revision,
     content,
     document,
 }: {
     draftSlugId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     revision: number;
     content: ComparisonDraftContent;
     document: unknown;
@@ -187,7 +187,7 @@ function comparisonDraftEditor({
     const seedItems = prioritizingDraftSeedItems(content);
     return {
         draftSlugId,
-        projectManagementSlugId,
+        projectSlugId,
         revision,
         draftSeedItemSlugIds: readMappingDraftSeeds({ draftSlugId, document, seeds: seedItems })
             .map(({ draftSeedSlugId }) => draftSeedSlugId),
@@ -205,14 +205,14 @@ function comparisonDraftEditor({
 
 function gatheringDraftEditor({
     draftSlugId,
-    projectManagementSlugId,
+    projectSlugId,
     revision,
     content,
     source,
     communityResultsVisibility,
 }: {
     draftSlugId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     revision: number;
     content: Extract<DraftContent, { conversationType: "gathering" }>;
     communityResultsVisibility: GatheringDraftEditor["change"]["communityResultsVisibility"];
@@ -226,7 +226,7 @@ function gatheringDraftEditor({
     const format = gathering?.gatheringMode === "new" ? gathering.responseFormat : undefined;
     return {
         draftSlugId,
-        projectManagementSlugId,
+        projectSlugId,
         revision,
         change: {
             conversationTitle: content.conversationTitle ?? "",
@@ -267,7 +267,7 @@ function gatheringDraftEditor({
 type DraftProjectTarget =
     | { projectSlug: string }
     | { projectId: number }
-    | { projectManagementSlugId: string };
+    | { projectSlugId: string };
 type DraftChange =
     | {
           kind: "save";
@@ -564,10 +564,10 @@ async function getDraftProjectScope({
                 isNull(projectTable.deletedAt),
                 "projectId" in target
                     ? eq(projectTable.id, target.projectId)
-                    : "projectManagementSlugId" in target
+                    : "projectSlugId" in target
                       ? eq(
-                            projectTable.managementSlugId,
-                            target.projectManagementSlugId,
+                            projectTable.slugId,
+                            target.projectSlugId,
                         )
                       : eq(projectTable.slug, target.projectSlug),
             ),
@@ -1217,8 +1217,8 @@ export function createConversationDraftService({
                             draftSlugId: draftTable.slugId,
                             publishedAt: draftTable.publishedAt,
                             deletedAt: draftTable.deletedAt,
-                            projectManagementSlugId:
-                                projectTable.managementSlugId,
+                            projectSlugId:
+                                projectTable.slugId,
                             practiceProject: {
                                 id: projectTable.id,
                                 title: projectTable.title,
@@ -1393,8 +1393,8 @@ export function createConversationDraftService({
                               db: tx,
                               userId,
                               target: {
-                                  projectManagementSlugId:
-                                      row.projectManagementSlugId,
+                                  projectSlugId:
+                                      row.projectSlugId,
                               },
                           })
                         : undefined;
@@ -1464,8 +1464,8 @@ export function createConversationDraftService({
                         title: practiceTitle,
                         survey: practiceSurvey,
                     },
-                    projectManagementSlugId: row.canManageProject
-                        ? row.projectManagementSlugId
+                    projectSlugId: row.canManageProject
+                        ? row.projectSlugId
                         : undefined,
                 } as const;
             },
@@ -1554,7 +1554,7 @@ export function createConversationDraftService({
                     projectId: draftTable.projectId,
                     draftId: draftTable.id,
                     draftSlugId: draftTable.slugId,
-                    projectManagementSlugId: projectTable.managementSlugId,
+                    projectSlugId: projectTable.slugId,
                 })
                 .from(draftTable)
                 .innerJoin(
@@ -1996,7 +1996,7 @@ export function createConversationDraftService({
             return {
                 draft: { ...draft, content: document },
                 projectSlug,
-                projectManagementSlugId: project.projectManagementSlugId,
+                projectSlugId: project.projectSlugId,
                 generation,
                 gatheringSource,
             };
@@ -3001,7 +3001,7 @@ export function createConversationDraftService({
                 result.kind !== "draft" ||
                 result.draft.content.conversationType !== "polis" ||
                 result.draft.linkedConversation !== undefined ||
-                !result.projectManagementSlugId
+                !result.projectSlugId
             )
                 throw draftNotFound();
             const { id, revision, content } = result.draft;
@@ -3039,7 +3039,7 @@ export function createConversationDraftService({
                 return result.kind === "discarded" ? { kind: "unavailable" } : result;
             if (
                 result.draft.content.conversationType !== "polis" ||
-                !result.projectManagementSlugId ||
+                !result.projectSlugId ||
                 !result.mappingSeeds || !result.editorSettings
             )
                 return { kind: "unavailable" };
@@ -3053,7 +3053,7 @@ export function createConversationDraftService({
                 publicationOwners: result.publicationOwners,
                 draft: {
                     ...request,
-                    projectManagementSlugId: result.projectManagementSlugId,
+                    projectSlugId: result.projectSlugId,
                     revision: result.draft.revision,
                     conversationTitle:
                         result.draft.content.conversationTitle ?? "",
@@ -3077,7 +3077,7 @@ export function createConversationDraftService({
                 throw draftNotFound();
             return {
                 draftSlugId: request.draftSlugId,
-                projectManagementSlugId: saved.projectManagementSlugId,
+                projectSlugId: saved.projectSlugId,
                 revision: draft.revision,
                 conversationTitle: draft.content.conversationTitle ?? "",
                 conversationBody: draft.content.conversationBody,
@@ -3100,7 +3100,7 @@ export function createConversationDraftService({
         > {
             const result = await readDraft({ userId, target: request, qvDisplayLanguage: displayLanguage });
             if (result.kind === "published" || result.kind === "discarded") return result;
-            if (result.kind !== "draft" || !result.projectManagementSlugId)
+            if (result.kind !== "draft" || !result.projectSlugId)
                 return { kind: "unavailable" };
             const { content, revision } = result.draft;
             if (
@@ -3112,7 +3112,7 @@ export function createConversationDraftService({
                 kind: "draft",
                 draft: qvDraftEditor({
                     ...request,
-                    projectManagementSlugId: result.projectManagementSlugId,
+                    projectSlugId: result.projectSlugId,
                     revision,
                     content,
                     document: result.prioritizingDocument,
@@ -3152,7 +3152,7 @@ export function createConversationDraftService({
                 throw draftNotFound();
             return qvDraftEditor({
                 draftSlugId: request.draftSlugId,
-                projectManagementSlugId: saved.projectManagementSlugId,
+                projectSlugId: saved.projectSlugId,
                 revision,
                 content,
                 document: saved.draft.content,
@@ -3235,7 +3235,7 @@ export function createConversationDraftService({
                 comparisonDisplayLanguage: displayLanguage,
             });
             if (result.kind === "published" || result.kind === "discarded") return result;
-            if (result.kind !== "draft" || !result.projectManagementSlugId)
+            if (result.kind !== "draft" || !result.projectSlugId)
                 return { kind: "unavailable" };
             const content = comparisonDraftContent(result.draft);
             if (!content || !result.editorSettings) return { kind: "unavailable" };
@@ -3244,7 +3244,7 @@ export function createConversationDraftService({
                 ...result.editorSettings,
                 draft: comparisonDraftEditor({
                     ...request,
-                    projectManagementSlugId: result.projectManagementSlugId,
+                    projectSlugId: result.projectSlugId,
                     revision: result.draft.revision,
                     content,
                     document: result.prioritizingDocument,
@@ -3279,7 +3279,7 @@ export function createConversationDraftService({
             if (!content) throw draftNotFound();
             return comparisonDraftEditor({
                 draftSlugId: request.draftSlugId,
-                projectManagementSlugId: saved.projectManagementSlugId,
+                projectSlugId: saved.projectSlugId,
                 revision: draft.revision,
                 content,
                 document: saved.draft.content,
@@ -3301,7 +3301,7 @@ export function createConversationDraftService({
             });
             if (result.kind !== "draft") return result;
             if (
-                !result.projectManagementSlugId ||
+                !result.projectSlugId ||
                 result.draft.content.conversationType !== "gathering" ||
                 (result.draft.content.gathering?.gatheringMode === "amend" &&
                     result.gatheringSource === undefined && !result.hasPlannedSource)
@@ -3321,7 +3321,7 @@ export function createConversationDraftService({
                 },
                 draft: gatheringDraftEditor({
                     ...request,
-                    projectManagementSlugId: result.projectManagementSlugId,
+                    projectSlugId: result.projectSlugId,
                     revision,
                     content,
                     source: result.gatheringSource,
@@ -3361,7 +3361,7 @@ export function createConversationDraftService({
                 throw draftNotFound();
             return gatheringDraftEditor({
                 draftSlugId: request.draftSlugId,
-                projectManagementSlugId: saved.projectManagementSlugId,
+                projectSlugId: saved.projectSlugId,
                 revision: draft.revision,
                 content: draft.content,
                 source: saved.gatheringSource,

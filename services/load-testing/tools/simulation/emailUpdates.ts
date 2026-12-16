@@ -17,14 +17,14 @@ const path = "project/manage/email-update";
 // facilitator for a fresh test; never repeat a send or an ambiguous request.
 export async function checkEmailUpdate({
     post,
-    projectManagementSlugId,
+    projectSlugId,
     conversationSlugId,
     people,
     scenario,
     signal,
 }: {
     post: Post;
-    projectManagementSlugId: string;
+    projectSlugId: string;
     conversationSlugId: string;
     people: number;
     scenario: z.infer<typeof emailScenario>;
@@ -36,7 +36,7 @@ export async function checkEmailUpdate({
     const prepared = await post(
         `${path}/prepare`,
         {
-            projectManagementSlugId,
+            projectSlugId,
             conversationSlugIds: [conversationSlugId],
             subject: "River trail workshop update",
             bodyHtml:
@@ -55,7 +55,7 @@ export async function checkEmailUpdate({
         throw new Error(
             `Email audience: expected ${String(people)}, got ${String(estimatedEligibleRecipientCount)}`,
         );
-    const review = { projectManagementSlugId, updateSlugId };
+    const review = { projectSlugId, updateSlugId };
     // The worker defaults to five sends per second. Allow for queueing and
     // materialization without letting a large audience delay a stuck test.
     let deadline = Date.now() + 30000;

@@ -65,7 +65,7 @@ test("Create a project opens sign-in over Projects and Escape restores focus", a
 test("a private project bookmark keeps its heading, navigation and address through the sign-in check", async ({
   page,
 }) => {
-  const url = "/manage/project/HomeProjectFixture000Q";
+  const url = "/manage/project/HomePro";
   const { promise, resolve } = Promise.withResolvers<boolean>();
   let unavailable = true;
   await provisionExistingDevice(page);
@@ -123,7 +123,7 @@ test("Back from an authorized project restores the filtered Projects list and ke
   page,
 }) => {
   const project = {
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    projectSlugId: "tR4eeOT",
     title: "Budget consultation",
     directoryVisibility: "unlisted",
     managingOrganizationNames: ["Town council"],
@@ -157,7 +157,7 @@ test("Back from an authorized project restores the filtered Projects list and ke
   await search.fill("budget");
   const card = main.getByRole("link", { name: project.title, exact: true });
   await card.press("Enter");
-  const href = `/manage/project/${project.projectManagementSlugId}`;
+  const href = `/manage/project/${project.projectSlugId}`;
   await expect(page).toHaveURL(href);
   await expect(
     main.getByRole("heading", { name: project.title }),
@@ -173,7 +173,7 @@ test("losing access to the only cached project does not confirm an empty list", 
   page,
 }) => {
   const project = {
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    projectSlugId: "tR4eeOT",
     title: "Budget consultation",
     directoryVisibility: "unlisted",
     managingOrganizationNames: [],
@@ -308,7 +308,7 @@ test("invitation sign-in keeps contact details private until requested", async (
   await page.route("**/api/v1/project/management/navigation", (route) =>
     route.fulfill({ status: 404 }),
   );
-  await page.goto("/manage/project/tR4eeOTjts8T-Yin-MockQ");
+  await page.goto("/manage/project/tR4eeOT");
   const main = page.getByRole("main");
   await expect(main.getByText(messages.project_create_not_found)).toBeVisible();
   await expect(
@@ -427,7 +427,7 @@ test("a returning device can retry an unavailable session without leaving Projec
   try {
     await page.goto("/manage");
     await expect.poll(() => reads).toBe(1);
-    await expect(main.getByText(messages.auth_session_checking)).toBeAttached();
+    await expect(main.getByText(messages.project_create_loading)).toBeVisible();
     await expect(login).toHaveCount(0);
     await expect(
       main.getByText(messages.project_list_sign_in_description),
@@ -691,7 +691,7 @@ test("a lost logout reply protects another open tab until a fresh session check"
       json: {
         projects: [
           {
-            projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+            projectSlugId: "tR4eeOT",
             title: "Private budget",
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],

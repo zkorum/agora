@@ -8,7 +8,6 @@
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import {
     activitySettingsHref,
@@ -22,6 +21,7 @@
   } from "./organization-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedActivityLifecycle from "./published-activity-lifecycle.svelte";
+  import PublishedActivityReadState from "./published-activity-read-state.svelte";
   import PublishedConversationHeading from "./published-conversation-heading.svelte";
   import PublishedParticipationSettings from "./published-participation-settings.svelte";
   import PublishedPrioritizationEditor from "./published-prioritization-editor.svelte";
@@ -118,26 +118,21 @@
     md:p-10
   "
 >
-  {#if query.isError}
-    <p role="status">{m.project_create_workspace_error()}</p>
-    <Button
-      class="justify-self-start"
-      variant="neutral"
-      loading={query.isFetching}
-      onclick={() => void query.refetch()}>{m.project_create_retry()}</Button
-    >
-  {/if}
+  <PublishedActivityReadState
+    {query}
+    available={setup && typeof setup !== "string"}
+  />
   {#if setup && typeof setup !== "string" && session.userId}
     <Button
       class="justify-self-start"
       variant="quiet"
-      href={managementProjectSlugHref(setup.projectManagementSlugId)}
+      href={managementProjectSlugHref(setup.projectSlugId)}
       >{m.project_draft_back_to_project()}</Button
     >
     <PublishedConversationHeading
       {analysisActive}
       {conversationSlugId}
-      projectManagementSlugId={setup.projectManagementSlugId}
+      projectSlugId={setup.projectSlugId}
       title={preview?.title ?? setup.conversationTitle}
       description={preview?.description ?? setup.conversationBody}
     />
@@ -203,7 +198,7 @@
       {#key `${userId}:${conversationSlugId}`}
         <PublishedParticipationSettings
           {conversationSlugId}
-          projectManagementSlugId={setup.projectManagementSlugId}
+          projectSlugId={setup.projectSlugId}
           {userId}
         >
           {#snippet resultsSettings()}
@@ -217,9 +212,5 @@
         </PublishedParticipationSettings>
       {/key}
     {/if}
-  {:else if setup}
-    <p role="status">{m.participant_conversation_not_found()}</p>
-  {:else if !query.isError}
-    <Skeleton class="h-24 w-full rounded-xl" />
   {/if}
 </section>

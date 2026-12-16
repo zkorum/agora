@@ -13,7 +13,7 @@ export type DraftSettingsSnapshot = Pick<
 > & {
   draft: Pick<
     Resolution["draft"],
-    "draftSlugId" | "projectManagementSlugId" | "revision"
+    "draftSlugId" | "projectSlugId" | "revision"
   >;
 };
 type Settings = Resolution["settings"];

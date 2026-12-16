@@ -552,8 +552,8 @@ unsaved edits to a participant's response.
 
 ### draftSlugId
 
-The stable private address of a conversation draft. It is distinct from the
-published conversation's `conversationSlugId`.
+The stable seven-character address of a conversation draft. Draft access
+requires authorization. Publication creates a separate `conversationSlugId`.
 
 ### published conversation
 
@@ -581,14 +581,10 @@ directories. An unlisted project stays accessible through its
 
 ### projectSlugId
 
-The permanent random identifier used for a project's invitation link. It is
-separate from the internal `projectId` and the public project slug. Anyone
-with the invitation link can open the participant project overview.
-
-### projectManagementSlugId
-
-The stable identifier for a project's private management address. It carries no
-participant invitation or management permission.
+The permanent seven-character ID shared by a project's management address and
+participant invitation link. It is separate from the internal `projectId`
+and the public project slug. Anyone with it can open the participant overview;
+management requires authorization.
 
 ### publicSlug (project)
 

@@ -54,43 +54,39 @@ export const isProjectSettingsConflict = (error: unknown) =>
 export function clearUnavailableProjectSettings({
   cache,
   userId,
-  projectManagementSlugId,
+  projectSlugId,
   readingQueryKey,
 }: {
   cache: QueryClient;
   userId: string;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   readingQueryKey?: readonly unknown[];
 }) {
   clearUnavailableProjectAccess({
     cache,
     userId,
-    unavailable: (id) => id === projectManagementSlugId,
+    unavailable: (id) => id === projectSlugId,
     readingQueryKey,
   });
-  removeUnavailableProjectFromLists({ cache, userId, projectManagementSlugId });
+  removeUnavailableProjectFromLists({ cache, userId, projectSlugId });
 }
 
 export function projectManagementSettingsOptions({
   client,
   getUserId,
   onSessionError,
-  projectManagementSlugId,
+  projectSlugId,
   locale,
 }: {
   client: Client | undefined;
   getUserId: () => string | undefined;
   onSessionError: (error: unknown) => void;
-  projectManagementSlugId: string;
+  projectSlugId: string;
   locale: Locale;
 }) {
   const userId = getUserId();
   const headers = apiLanguageHeaders(locale);
-  const projectKey = [
-    projectManagementSettingsKey,
-    userId,
-    projectManagementSlugId,
-  ];
+  const projectKey = [projectManagementSettingsKey, userId, projectSlugId];
   const queryKey = [...projectKey, headers["Accept-Language"]];
   return queryOptions({
     queryKey,
@@ -104,7 +100,7 @@ export function projectManagementSettingsOptions({
               const { data } = await postApiV1ProjectManagementSettingsGet({
                 client,
                 headers,
-                body: { projectManagementSlugId },
+                body: { projectSlugId },
                 signal,
                 throwOnError: true,
               });
@@ -118,7 +114,7 @@ export function projectManagementSettingsOptions({
               clearUnavailableProjectSettings({
                 cache,
                 userId,
-                projectManagementSlugId,
+                projectSlugId,
                 readingQueryKey: queryKey,
               });
               return null;
@@ -176,7 +172,7 @@ export function projectDefaultsMatch({
   const { dynamicTranslationEnabled, targetLanguageCodes } =
     request.languageSettings;
   return (
-    settings.projectManagementSlugId === request.projectManagementSlugId &&
+    settings.projectSlugId === request.projectSlugId &&
     settings.participationMode === request.participationMode &&
     (request.preModerationEnabled === undefined ||
       settings.preModerationEnabled === request.preModerationEnabled) &&
@@ -193,11 +189,11 @@ export function projectDefaultsMatch({
 export async function refreshProjectManagementAfterSettingsSave({
   cache,
   userId,
-  projectManagementSlugId,
+  projectSlugId,
 }: {
   cache: QueryClient;
   userId: string;
-  projectManagementSlugId: string;
+  projectSlugId: string;
 }) {
   // These consumers resolve their display variants independently. Do not copy
   // the authored title into a localized overview or list.
@@ -206,17 +202,13 @@ export async function refreshProjectManagementAfterSettingsSave({
     // the content edit token. Refresh even if the caller could not safely
     // replace its cached snapshot; other locales also share the definition.
     cache.invalidateQueries({
-      queryKey: [projectManagementSettingsKey, userId, projectManagementSlugId],
+      queryKey: [projectManagementSettingsKey, userId, projectSlugId],
     }),
     cache.invalidateQueries({
-      queryKey: [projectManagementOverviewKey, userId, projectManagementSlugId],
+      queryKey: [projectManagementOverviewKey, userId, projectSlugId],
     }),
     cache.invalidateQueries({
-      queryKey: [
-        projectManagementNavigationKey,
-        userId,
-        projectManagementSlugId,
-      ],
+      queryKey: [projectManagementNavigationKey, userId, projectSlugId],
     }),
     cache.invalidateQueries({ queryKey: [projectManagementListKey, userId] }),
     cache.invalidateQueries({
@@ -235,8 +227,7 @@ export function projectSettingsMatches({
   confirmed: ProjectManagementSettings;
   requested: SaveProjectManagementSettingsRequest;
 }) {
-  if (confirmed.projectManagementSlugId !== requested.projectManagementSlugId)
-    return false;
+  if (confirmed.projectSlugId !== requested.projectSlugId) return false;
   const { content, contact, surveyEdit } = requested;
   if (surveyEdit !== undefined) {
     if (baseline?.surveyRevision !== surveyEdit.expectedRevision) return false;

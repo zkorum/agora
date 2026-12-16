@@ -10,7 +10,7 @@ import { getProjectManagementSession } from "./project-management-session.js";
 
 /** Share one pair of signed reads per project, not one order read per card. */
 export function createLinkedConversationCatalog(
-  getProjectManagementSlugId: () => string,
+  getProjectSlugId: () => string,
 ) {
   const session = getProjectManagementSession();
   const scope = $derived({
@@ -18,7 +18,7 @@ export function createLinkedConversationCatalog(
     getUserId: () => session.userId,
     onSessionError: session.reportSessionError,
     locale: getDisplayLocale(),
-    projectManagementSlugId: getProjectManagementSlugId(),
+    projectSlugId: getProjectSlugId(),
   });
   const links = createQuery(() => linkedSourceCatalogOptions(scope));
   const navigation = createQuery(() =>
@@ -45,6 +45,9 @@ export function createLinkedConversationCatalog(
         })
       : undefined,
   );
+  // Retrying a mismatch refreshes two successful reads. Keep Retry in place
+  // until both have settled, even if the first reply fixes the mismatch.
+  let retrying = $state(false);
   return {
     // Setup and source attribution don't depend on a position. Only the
     // complete saved order can identify the last eligible project cards.
@@ -55,13 +58,14 @@ export function createLinkedConversationCatalog(
       return ordered;
     },
     get isPending() {
-      return links.isPending && links.isFetching;
+      return !retrying && links.isPending && links.isFetching;
     },
     get isFetching() {
-      return links.isFetching || navigation.isFetching;
+      return retrying || links.isFetching || navigation.isFetching;
     },
     get isError() {
       return (
+        retrying ||
         links.isError ||
         navigation.isError ||
         (!!sources &&
@@ -72,7 +76,13 @@ export function createLinkedConversationCatalog(
       );
     },
     async refetch() {
-      await Promise.all([links.refetch(), navigation.refetch()]);
+      if (retrying) return;
+      retrying = true;
+      try {
+        await Promise.all([links.refetch(), navigation.refetch()]);
+      } finally {
+        retrying = false;
+      }
     },
   };
 }

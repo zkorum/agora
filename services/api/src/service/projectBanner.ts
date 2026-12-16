@@ -24,13 +24,13 @@ import {
 
 interface Scope {
     userId: string;
-    projectManagementSlugId: string;
+    projectSlugId: string;
 }
 
 async function readDefaultBanner({
     tx,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     lock = false,
 }: Scope & { tx: PostgresTransaction; lock?: boolean }) {
     const query = tx
@@ -47,7 +47,7 @@ async function readDefaultBanner({
         .leftJoin(mediaAsset, eq(mediaAsset.id, content.bannerMediaAssetId))
         .where(
             and(
-                eq(project.managementSlugId, projectManagementSlugId),
+                eq(project.slugId, projectSlugId),
                 isNull(project.deletedAt),
                 isNull(content.deletedAt),
                 projectManagementMembership({ db: tx, userId }),
@@ -141,7 +141,7 @@ export function createProjectBannerEditor({
                 operation: async (tx) => {
                     const scope = {
                         userId,
-                        projectManagementSlugId: input.projectManagementSlugId,
+                        projectSlugId: input.projectSlugId,
                     };
                     const row = await readDefaultBanner({
                         tx,

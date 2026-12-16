@@ -89,6 +89,12 @@ const MAX_LENGTH_CONVERSATION_EMAIL_UPDATE_SUBJECT = 140;
 // PostgreSQL 16 has standard base64. Use its URL-safe alphabet and omit padding for a 22-character ID.
 const randomUuidBase64 = sql`encode(uuid_send(gen_random_uuid()), 'base64')`;
 const randomBase64UrlId = sql`rtrim(translate(${randomUuidBase64}, '+/', '-_'), '=')`;
+// Match generateRandomSlugId() for inserts outside the application. The
+// first five bytes precede the UUID version and variant bits.
+const randomShortSlugId = sql`rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')`;
+function shortSlugIdFormat(column: AnyPgColumn): SQL {
+    return sql`${column} ~ '^[A-Za-z0-9_-]{7}$'`;
+}
 function urlIdFormat(column: AnyPgColumn): SQL {
     return sql`${column} ~ '^[A-Za-z0-9_-]{22}$'`;
 }
@@ -1569,13 +1575,9 @@ export const projectTable = pgTable(
     "project",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        // Permanent project invitation identity. Do not expose it in public payloads.
-        slugId: varchar("slug_id", { length: 22 })
-            .default(randomBase64UrlId)
-            .notNull()
-            .unique(),
-        managementSlugId: varchar("management_slug_id", { length: 22 })
-            .default(randomBase64UrlId)
+        // Stable across listing and public address changes.
+        slugId: varchar("slug_id", { length: 7 })
+            .default(randomShortSlugId)
             .notNull()
             .unique(),
         slug: varchar("slug", { length: MAX_LENGTH_NAME_CREATOR }).notNull(),
@@ -1626,15 +1628,7 @@ export const projectTable = pgTable(
         deletedAt: timestamp("deleted_at", { mode: "date", precision: 0 }),
     },
     (table) => [
-        check("project_slug_id_format", urlIdFormat(table.slugId)),
-        check(
-            "project_management_slug_id_format",
-            urlIdFormat(table.managementSlugId),
-        ),
-        check(
-            "project_management_slug_not_invitation",
-            ne(table.managementSlugId, table.slugId),
-        ),
+        check("project_slug_id_format", shortSlugIdFormat(table.slugId)),
         uniqueIndex("project_active_slug_unique")
             .on(table.slug)
             .where(isNull(table.deletedAt)),
@@ -4124,8 +4118,8 @@ export const conversationDraftTable = pgTable(
     "conversation_draft",
     {
         id: uuid("id").defaultRandom().primaryKey(),
-        slugId: varchar("slug_id", { length: 22 })
-            .default(randomBase64UrlId)
+        slugId: varchar("slug_id", { length: 7 })
+            .default(randomShortSlugId)
             .notNull()
             .unique(),
         projectId: integer("project_id")
@@ -4151,7 +4145,7 @@ export const conversationDraftTable = pgTable(
             .unique(),
     },
     (table) => [
-        check("conversation_draft_slug_id_format", urlIdFormat(table.slugId)),
+        check("conversation_draft_slug_id_format", shortSlugIdFormat(table.slugId)),
         index("conversation_draft_project_idx").on(table.projectId),
         index("conversation_draft_active_list_idx")
             .on(table.projectId, table.createdAt, table.id)

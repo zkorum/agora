@@ -13,8 +13,8 @@ it("confirms a Mapping batch only when the description and every seed operation 
   const first = "tR4eeOTjts8T-Yin-MockQ";
   const second = "BafzgbPSpj6T8zu1KzsxoA";
   const draft = {
-    draftSlugId: "shared_mapping_draft01",
-    projectManagementSlugId: "mEiwYH9VbYEe31_jj56vvA",
+    draftSlugId: "map_001",
+    projectSlugId: "mEiwYH9",
     revision: 3,
     conversationTitle: "Neighborhood meeting",
     seedOpinions: [{ draftSeedSlugId: first, content: "<p>School</p>" }],
@@ -61,8 +61,8 @@ it("rejects a write response with different wording for the same seed", () => {
   expect(
     confirmsMappingDraftChange({
       draft: {
-        draftSlugId: "shared_mapping_draft01",
-        projectManagementSlugId: "mEiwYH9VbYEe31_jj56vvA",
+        draftSlugId: "map_001",
+        projectSlugId: "mEiwYH9",
         revision: 2,
         conversationTitle: "Neighborhood meeting",
         seedOpinions: [{ draftSeedSlugId, content: "<p>Other wording</p>" }],
@@ -98,8 +98,8 @@ const editorSettings = {
 it("does not cache a batch revision alongside the previous Settings", async () => {
   const cache = new QueryClient();
   const draft = {
-    draftSlugId: "shared_mapping_draft01",
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    draftSlugId: "map_001",
+    projectSlugId: "tR4eeOT",
     conversationTitle: "Neighborhood meeting",
     revision: 1,
     seedOpinions: [],
@@ -147,7 +147,7 @@ it.each(["editor", "preview"] as const)(
   "a denied %s read clears private content across views and cancels older replies",
   async (deniedView) => {
     const cache = new QueryClient();
-    const draftSlugId = "shared_mapping_draft01";
+    const draftSlugId = "map_001";
     const draft = {
       revision: 1,
       conversationTitle: "Neighborhood meeting",
@@ -159,7 +159,7 @@ it.each(["editor", "preview"] as const)(
       draft: {
         ...draft,
         draftSlugId,
-        projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+        projectSlugId: "tR4eeOT",
       },
     };
     const previewData = {
@@ -223,8 +223,8 @@ it.each(["older draft", "access denied"])(
   async (reply) => {
     const cache = new QueryClient();
     const initial = {
-      draftSlugId: "shared_mapping_draft01",
-      projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+      draftSlugId: "map_001",
+      projectSlugId: "tR4eeOT",
       conversationTitle: "Neighborhood meeting",
       revision: 1,
       seedOpinions: [],

@@ -99,7 +99,7 @@ export async function readSignupOutcome({
     const result = (
         await primary
             .select({
-                projectManagementSlugId: project.managementSlugId,
+                projectSlugId: project.slugId,
                 usernameConfirmed: signup.usernameConfirmed,
             })
             .from(signup)

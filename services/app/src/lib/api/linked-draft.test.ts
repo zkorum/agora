@@ -11,13 +11,13 @@ it("a denied source catalog clears private titles across languages, including an
   const cache = new QueryClient();
   const started = Promise.withResolvers<undefined>();
   const late = Promise.withResolvers<Response>();
-  const draftSlugId = "rZf4Wsd_NyrS2b6omL-QTw";
+  const draftSlugId = "rZf4Wsd";
   const savedReview = {
     draftSlugId,
     revision: 1,
     review: {
       kind: "planned",
-      sourceDraftSlugId: "iQcUuH-N5t7R_0XxRscA5Q",
+      sourceDraftSlugId: "iQcUuH-",
       sourceTitle: "Private workshop",
       unavailable: false,
     },
@@ -47,7 +47,7 @@ it("a denied source catalog clears private titles across languages, including an
   });
   const scope = {
     client,
-    projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+    projectSlugId: "tR4eeOT",
     getUserId: () => "facilitator",
     onSessionError: vi.fn(),
   };

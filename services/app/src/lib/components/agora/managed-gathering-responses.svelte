@@ -463,8 +463,8 @@
   {#key `${session.userId}:${conversationSlugId}`}
     <PublishedParticipationSettings
       {conversationSlugId}
-      projectManagementSlugId={settingsProject.data?.kind === "gathering"
-        ? settingsProject.data.projectManagementSlugId
+      projectSlugId={settingsProject.data?.kind === "gathering"
+        ? settingsProject.data.projectSlugId
         : undefined}
       userId={session.userId}
     />

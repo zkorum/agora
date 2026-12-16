@@ -35,8 +35,7 @@
   import OrganizationInvitationDates from "./organization-invitation-dates.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
-  let { projectManagementSlugId }: { projectManagementSlugId: string } =
-    $props();
+  let { projectSlugId }: { projectSlugId: string } = $props();
   type Ownership = ProjectOwnershipState;
   type Organization = Ownership["owners"][number];
   type Change =
@@ -71,7 +70,7 @@
     projectOwnershipOptions({
       session,
       locale: getDisplayLocale(),
-      projectManagementSlugId,
+      projectSlugId,
     }),
   );
   const saved = $derived(
@@ -89,7 +88,7 @@
     searchProjectOwnershipOptions({
       session,
       locale: getDisplayLocale(),
-      projectManagementSlugId,
+      projectSlugId,
       senderSlugId: searchSender,
       query: searchText,
     }),
@@ -183,24 +182,14 @@
       clearUnavailableProjectOwnership({
         cache,
         userId,
-        unavailable: (slug) => slug === projectManagementSlugId,
+        unavailable: (slug) => slug === projectSlugId,
       });
     } else {
       void cache.invalidateQueries({
-        queryKey: [
-          projectOwnershipKey,
-          userId,
-          "project",
-          projectManagementSlugId,
-        ],
+        queryKey: [projectOwnershipKey, userId, "project", projectSlugId],
       });
       void cache.invalidateQueries({
-        queryKey: [
-          projectOwnershipKey,
-          userId,
-          "search",
-          projectManagementSlugId,
-        ],
+        queryKey: [projectOwnershipKey, userId, "search", projectSlugId],
       });
     }
     void cache.invalidateQueries({
@@ -210,7 +199,7 @@
       queryKey: [projectManagementListKey, userId],
     });
     void cache.invalidateQueries({
-      queryKey: [projectManagementOverviewKey, userId, projectManagementSlugId],
+      queryKey: [projectManagementOverviewKey, userId, projectSlugId],
     });
   }
 
@@ -309,7 +298,7 @@
         const data = await changeProjectOwnership({
           client,
           body: {
-            projectManagementSlugId,
+            projectSlugId,
             senderSlugId: actingSlugId,
             targetSlugId: current.targetSlugId,
             action: current.action,

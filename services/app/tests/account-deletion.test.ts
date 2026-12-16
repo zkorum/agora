@@ -59,7 +59,7 @@ test("a lost deletion reply protects both tabs before the signed check finishes,
       json: {
         projects: [
           {
-            projectManagementSlugId: "tR4eeOTjts8T-Yin-MockQ",
+            projectSlugId: "tR4eeOT",
             title: "Private budget",
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],

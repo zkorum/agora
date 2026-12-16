@@ -29,11 +29,11 @@
   import ProjectShareControl from "./project-share-control.svelte";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     projectTitle,
     userId,
   }: {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     projectTitle: string;
     userId: string;
   } = $props();
@@ -56,7 +56,7 @@
     projectShareOptions({
       client: session.client,
       userId,
-      projectManagementSlugId,
+      projectSlugId,
       current,
       onSessionError: session.reportSessionError,
       locale,
@@ -165,7 +165,7 @@
       const data = await saveProjectListing({
         client: session.client,
         locale,
-        projectManagementSlugId,
+        projectSlugId,
         change,
       });
       if (!current()) return false;
@@ -200,7 +200,7 @@
         clearUnavailableProjectSettings({
           cache,
           userId,
-          projectManagementSlugId,
+          projectSlugId,
         });
       } else if (hasHttpStatus(error, 409)) {
         const result = await query.refetch();

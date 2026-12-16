@@ -12,9 +12,9 @@ for (const outcome of ["published", "unavailable"] as const) {
     page,
   }) => {
     await provisionSignedInDevice(page);
-    const draftSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
-    const projectManagementSlugId = "mEiwYH9VbYEe31_jj56vvA";
-    await mockManagedProject({ page, projectManagementSlugId });
+    const draftSlugId = "qB-lWum";
+    const projectSlugId = "mEiwYH9";
+    await mockManagedProject({ page, projectSlugId });
     const organizationSlugId = "5hk2ZroB9RbCGEW09023SA";
     const conversationSlugId = "mapSaved";
     const conversationTitle = "Where should we plant trees?";
@@ -57,7 +57,7 @@ for (const outcome of ["published", "unavailable"] as const) {
             },
             draft: {
               draftSlugId,
-              projectManagementSlugId,
+              projectSlugId,
               revision: 4,
               conversationTitle,
               seedOpinions: [
@@ -98,12 +98,12 @@ for (const outcome of ["published", "unavailable"] as const) {
       await route.abort("connectionreset");
     });
     await page.route("**/conversation/management/resolve", (route) =>
-      route.fulfill({ json: { method: "polis", projectManagementSlugId } }),
+      route.fulfill({ json: { method: "polis", projectSlugId } }),
     );
     await page.route("**/conversation/management/mapping/setup", (route) =>
       route.fulfill({
         json: {
-          projectManagementSlugId,
+          projectSlugId,
           conversationTitle,
           isClosed: false,
           sourceVersion: "e6a558a1-656f-4352-bcff-7d37e9d68002",

@@ -222,7 +222,7 @@ export async function readPublishedComparisonSetup({
             const config = rankingConversationConfigTable;
             const row = (await tx.select({
                 conversationId: conversationTable.id,
-                projectManagementSlugId: projectTable.managementSlugId,
+                projectSlugId: projectTable.slugId,
                 conversationTitle: conversationContentTable.title,
                 conversationBody: conversationContentTable.body,
                 isClosed: conversationTable.isClosed,
@@ -297,7 +297,7 @@ export async function readPublishedQvSetup({
             const row = (await tx
                 .select({
                     conversationId: conversationTable.id,
-                    projectManagementSlugId: projectTable.managementSlugId,
+                    projectSlugId: projectTable.slugId,
                     conversationTitle: conversationContentTable.title,
                     conversationBody: conversationContentTable.body,
                     isClosed: conversationTable.isClosed,
@@ -356,7 +356,7 @@ export async function readPublishedGatheringSetup({
                         allowNewResponses: gatheringConfigTable.allowNewResponses,
                         responseVisibility: gatheringConfigTable.responseVisibility,
                         isClosed: conversationTable.isClosed,
-                        projectManagementSlugId: projectTable.managementSlugId,
+                        projectSlugId: projectTable.slugId,
                         conversationTitle: conversationContentTable.title,
                         conversationBody: conversationContentTable.body,
                         sourceVersion: conversationContentTable.publicId,
@@ -386,7 +386,7 @@ export async function readPublishedGatheringSetup({
                 allowNewResponses,
                 responseVisibility,
                 isClosed: row.isClosed,
-                projectManagementSlugId: row.projectManagementSlugId,
+                projectSlugId: row.projectSlugId,
                 conversationTitle: row.conversationTitle,
                 conversationBody: row.conversationBody ?? undefined,
                 sourceVersion: row.sourceVersion,
@@ -435,7 +435,7 @@ export async function readPublishedMappingSetup({
                     seedSuggestionsEnabled &&
                     !row.isClosed &&
                     row.titleEditing === "allowed",
-                projectManagementSlugId: row.projectManagementSlugId,
+                projectSlugId: row.projectSlugId,
                 conversationTitle: row.conversationTitle,
                 conversationBody: row.conversationBody ?? undefined,
                 isClosed: row.isClosed,
@@ -453,7 +453,7 @@ export async function resolveManagementProject({
     ...reference
 }: AccountScope &
     (
-        | { projectManagementSlugId: string }
+        | { projectSlugId: string }
         | { projectId: number }
         | { projectSlug: string }
     )) {
@@ -461,7 +461,7 @@ export async function resolveManagementProject({
     const rows = await primary
         .select({
             projectId: projectTable.id,
-            projectManagementSlugId: projectTable.managementSlugId,
+            projectSlugId: projectTable.slugId,
             projectSlug: projectTable.slug,
             projectTitle: projectTable.title,
             projectContentId: projectContentTable.id,
@@ -482,10 +482,10 @@ export async function resolveManagementProject({
         )
         .where(
             and(
-                "projectManagementSlugId" in reference
+                "projectSlugId" in reference
                     ? eq(
-                          projectTable.managementSlugId,
-                          reference.projectManagementSlugId,
+                          projectTable.slugId,
+                          reference.projectSlugId,
                       )
                     : "projectId" in reference
                       ? eq(projectTable.id, reference.projectId)
@@ -500,11 +500,11 @@ export async function resolveManagementProject({
 export async function resolveProjectSurveyQuestionBookmark({
     db,
     userId,
-    projectManagementSlugId,
+    projectSlugId,
     questionReference,
     version,
 }: AccountScope & {
-    projectManagementSlugId: string;
+    projectSlugId: string;
     questionReference: string;
     version: number;
 }) {
@@ -527,7 +527,7 @@ export async function resolveProjectSurveyQuestionBookmark({
         )
         .where(
             and(
-                eq(projectTable.managementSlugId, projectManagementSlugId),
+                eq(projectTable.slugId, projectSlugId),
                 isNull(projectTable.deletedAt),
                 projectManagementMembership({ db: primary, userId }),
                 uuid.success
@@ -568,7 +568,7 @@ export async function resolveManagementConversation({
     const row = (
         await primary
             .select({
-                projectManagementSlugId: projectTable.managementSlugId,
+                projectSlugId: projectTable.slugId,
                 conversationType: conversationTable.conversationType,
                 prioritizationType: conversationTable.prioritizationType,
             })
@@ -594,5 +594,5 @@ export async function resolveManagementConversation({
         ? row.prioritizationType
         : row.conversationType;
     if (method === null) return;
-    return { method, projectManagementSlugId: row.projectManagementSlugId };
+    return { method, projectSlugId: row.projectSlugId };
 }

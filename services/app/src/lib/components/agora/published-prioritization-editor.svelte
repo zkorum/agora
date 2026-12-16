@@ -134,11 +134,11 @@
   async function review(): Promise<PublishedReview> {
     if (!active() || !items) throw new SessionChangedError();
     const snapshot = { ...items, title, body, undo };
-    const project = setup.projectManagementSlugId;
+    const project = setup.projectSlugId;
     const current = await readFresh();
     if (
       !active() ||
-      current?.projectManagementSlugId !== project ||
+      current?.projectSlugId !== project ||
       ("kind" in current
         ? method !== "comparisons"
         : method !== "qv" || current.conversationSlugId !== conversationSlugId)
@@ -151,8 +151,8 @@
   }
   async function saved() {
     if (!active()) return;
-    const projectManagementSlugId = setup.projectManagementSlugId;
-    refreshDraftOverview({ cache, userId, projectManagementSlugId });
+    const projectSlugId = setup.projectSlugId;
+    refreshDraftOverview({ cache, userId, projectSlugId });
     void refreshActivityReports({
       cache,
       conversationSlugId,
@@ -160,7 +160,7 @@
       mode: "invalidate",
     });
     void cache.invalidateQueries({
-      queryKey: [projectConversationOrderKey, userId, projectManagementSlugId],
+      queryKey: [projectConversationOrderKey, userId, projectSlugId],
     });
     void cache.invalidateQueries({
       queryKey: ["conversation-page", conversationSlugId],

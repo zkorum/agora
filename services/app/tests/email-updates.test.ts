@@ -13,14 +13,14 @@ import {
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-const projectManagementSlugId = "rZf4Wsd_NyrS2b6omL-QTw";
+const projectSlugId = "rZf4Wsd";
 const activity = { conversationSlugId: "budgetQ1", title: "Budget commun" };
 const other = { conversationSlugId: "budgetQ2", title: "Budget suivant" };
-const path = `/fr/manage/project/${projectManagementSlugId}/email-updates`;
+const path = `/fr/manage/project/${projectSlugId}/email-updates`;
 const scoped = `?activity=${activity.conversationSlugId}`;
 const api = "**/api/v1/project/manage/email-update";
 const scopeRequest = z.object({
-  projectManagementSlugId: z.string(),
+  projectSlugId: z.string(),
   conversationSlugId: z.string().optional(),
 });
 const detailRequest = scopeRequest.extend({ updateSlugId: z.string() });
@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
     expectBearerToken(request);
     expect(request.headers()["accept-language"]).toBe("fr");
     const body = scopeRequest.parse(request.postDataJSON());
-    expect(body.projectManagementSlugId).toBe(projectManagementSlugId);
+    expect(body.projectSlugId).toBe(projectSlugId);
     const conversations = [activity, other].filter(
       (row) =>
         !body.conversationSlugId ||
@@ -92,7 +92,7 @@ test("localized sent detail preserves fixed activity and restores the list link 
     expectBearerToken(route.request());
     const request = detailRequest.parse(route.request().postDataJSON());
     expect(request).toMatchObject({
-      projectManagementSlugId,
+      projectSlugId,
       updateSlugId: record.updateSlugId,
     });
     expect([activity.conversationSlugId, other.conversationSlugId]).toContain(

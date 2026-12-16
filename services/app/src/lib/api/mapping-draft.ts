@@ -103,7 +103,7 @@ export async function createMappingDraft({
   refreshDraftOverview({
     cache,
     userId,
-    projectManagementSlugId: body.projectManagementSlugId,
+    projectSlugId: body.projectSlugId,
   });
 }
 

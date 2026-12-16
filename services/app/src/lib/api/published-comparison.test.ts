@@ -31,7 +31,7 @@ it("a denied pre-save read clears Setup across locales and a late read cannot re
   const french = publishedComparisonSetupOptions({ ...scope, locale: "fr" });
   const setup = {
     kind: "comparisons",
-    projectManagementSlugId: "a".repeat(22),
+    projectSlugId: "a".repeat(7),
     conversationTitle: "Private activity",
     sourceVersion: "00000000-0000-4000-8000-000000000001",
     titleEditing: "allowed",

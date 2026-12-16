@@ -15,8 +15,8 @@ import {
 } from "./prioritizing-draft-review.js";
 
 const original = {
-  draftSlugId: "d".repeat(22),
-  projectManagementSlugId: "p".repeat(22),
+  draftSlugId: "d".repeat(7),
+  projectSlugId: "p".repeat(7),
   revision: 3,
   draftSeedItemSlugIds: ["a", "b", "c"],
   change: {

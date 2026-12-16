@@ -256,7 +256,7 @@
         userId={session.userId}
         target={{
           kind: "draft",
-          projectManagementSlugId: result.draft.projectManagementSlugId,
+          projectSlugId: result.draft.projectSlugId,
           draftSlugId: result.draft.draftSlugId,
         }}
         disabled={stale ||

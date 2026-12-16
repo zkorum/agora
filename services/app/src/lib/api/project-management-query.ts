@@ -67,7 +67,7 @@ export function projectManagementQueryOptions({
               // Fastify returns the complete authorized list for the account.
               const availableProjects = new Map(
                 data.projects.map((project) => [
-                  project.projectManagementSlugId,
+                  project.projectSlugId,
                   project,
                 ]),
               );

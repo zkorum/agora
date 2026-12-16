@@ -113,7 +113,7 @@ export function refreshPluralMappings({
     refreshDraftOverview({
       cache,
       userId,
-      projectManagementSlugId: setup.projectManagementSlugId,
+      projectSlugId: setup.projectSlugId,
     });
   for (const conversationSlugId of slugs) {
     void cache.invalidateQueries({

@@ -2,31 +2,31 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   import { projectManagementNavigationOptions } from "#lib/api/project-management-navigation.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import ProjectConversationCard from "$ui/agora/project-conversation-card.svelte";
-  import Button from "$ui/shared/button.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
 
   import LiveProjectManagementOverview from "./live-project-management-overview.svelte";
   import { managementConversationHref } from "./management-navigation.js";
   import { getProjectManagementList } from "./project-management-list.js";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import ProjectReadState from "./project-read-state.svelte";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
   let {
-    projectManagementSlugId,
+    projectSlugId,
     settingsOpen,
-  }: { projectManagementSlugId: string; settingsOpen: boolean } = $props();
+  }: { projectSlugId: string; settingsOpen: boolean } = $props();
   const session = getProjectManagementSession();
   const list = getProjectManagementList();
   const cache = useQueryClient();
   const listedAccess = $derived(
-    list.projects?.find(
-      (row) => row.projectManagementSlugId === projectManagementSlugId,
-    )?.access,
+    list.projects?.find((row) => row.projectSlugId === projectSlugId)?.access,
   );
   // A new project or a direct bookmark may not yet be in the sidebar.
   // Only a signed capability decision can mount the full editor.
@@ -36,13 +36,14 @@
       getUserId: () => session.userId,
       onSessionError: session.reportSessionError,
       locale: getDisplayLocale(),
-      projectManagementSlugId:
+      projectSlugId:
         listedAccess === "managing" || (!list.projects && !list.failed)
           ? undefined
-          : projectManagementSlugId,
+          : projectSlugId,
     }),
   );
   const query = createQuery(() => options);
+  const showRetry = $derived(showReadRetry(query));
   const project = $derived(
     session.userId &&
       query.data === cache.getQueryData(options.queryKey) &&
@@ -55,6 +56,14 @@
       (listedAccess === "managing" ||
         (!listedAccess && project?.access === "managing")),
   );
+  const missing = $derived(
+    project === null ||
+      list.rechecking ||
+      (settingsOpen && (listedAccess ?? project?.access) === "moderating"),
+  );
+  const moderationProject = $derived(
+    !missing && project?.access === "moderating" ? project : undefined,
+  );
 </script>
 
 <svelte:head>
@@ -66,7 +75,9 @@
 </svelte:head>
 
 {#if managing}
-  <LiveProjectManagementOverview {projectManagementSlugId} {settingsOpen} />
+  {#key `${session.userId}:${projectSlugId}`}
+    <LiveProjectManagementOverview {projectSlugId} {settingsOpen} />
+  {/key}
 {:else}
   <div
     class="
@@ -74,25 +85,20 @@
       max-md:px-4 max-md:py-7
     "
   >
-    {#if query.isError}
-      <div class="flex flex-wrap items-center gap-3">
-        <p role="status">{m.project_create_workspace_error()}</p>
-        <Button
-          variant="neutral"
-          loading={query.isFetching}
-          onclick={() => void query.refetch()}
-          >{m.project_create_retry()}</Button
-        >
-      </div>
-    {/if}
-    {#if project === null || list.rechecking || (settingsOpen && (listedAccess ?? project))}
-      <p role="status">{m.project_create_not_found()}</p>
-    {:else if project?.access === "moderating"}
+    <ProjectReadState
+      view="management"
+      {missing}
+      ready={!!moderationProject}
+      failed={showRetry}
+      loading={query.isFetching}
+      retry={() => void query.refetch()}
+    />
+    {#if moderationProject}
       <header class="grid gap-2">
-        <WorkspacePageHeading title={project.title} />
+        <WorkspacePageHeading title={moderationProject.title} />
         <p class="text-sm text-ink-light">{m.org_moderator()}</p>
       </header>
-      {#each project.conversations as conversation (conversation.conversationSlugId)}
+      {#each moderationProject.conversations as conversation (conversation.conversationSlugId)}
         <ProjectConversationCard
           {conversation}
           credit={undefined}
@@ -105,9 +111,6 @@
       {:else}
         <p role="status">{m.participant_project_empty()}</p>
       {/each}
-    {:else if !query.isError}
-      <p class="sr-only" role="status">{m.project_create_loading()}</p>
-      <Skeleton class="h-24 rounded-xl" />
     {/if}
   </div>
 {/if}

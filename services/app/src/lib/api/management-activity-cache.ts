@@ -29,7 +29,7 @@ export function retireActivityRead({
   );
 }
 
-type Unavailable = (projectManagementSlugId: string) => boolean;
+type Unavailable = (projectSlugId: string) => boolean;
 
 function includesSlug(slugs: ReadonlySet<string>) {
   return (slug: unknown, all = false) =>
@@ -119,22 +119,18 @@ export function clearUnavailableActivities({
       typeof slug !== "string" ||
       !data ||
       typeof data !== "object" ||
-      !("projectManagementSlugId" in data) ||
-      typeof data.projectManagementSlugId !== "string"
+      !("projectSlugId" in data) ||
+      typeof data.projectSlugId !== "string"
     )
       continue;
-    if (unavailable(data.projectManagementSlugId)) conversations.add(slug);
-    if (moderationUnavailable?.(data.projectManagementSlugId))
-      moderation.add(slug);
+    if (unavailable(data.projectSlugId)) conversations.add(slug);
+    if (moderationUnavailable?.(data.projectSlugId)) moderation.add(slug);
   }
   for (const [, result] of cache.getQueriesData<DraftResolution>({
     predicate: ({ meta }) =>
       meta?.privateResultsUserId === userId && !!meta.managedDraftSlugId,
   })) {
-    if (
-      result?.kind === "draft" &&
-      unavailable(result.draft.projectManagementSlugId)
-    )
+    if (result?.kind === "draft" && unavailable(result.draft.projectSlugId))
       drafts.add(result.draft.draftSlugId);
   }
   // Reports and previews can outlive their parent query. A complete denial

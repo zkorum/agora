@@ -10,7 +10,7 @@ import {
 } from "./scenarios/workspace-session.js";
 
 const conversationSlugId = "qvParks";
-const projectManagementSlugId = "mEiwYH9VbYEe31_jj56vvA";
+const projectSlugId = "mEiwYH9";
 const version = "a".repeat(64);
 const original = "Where do you live?";
 const correction = "What area do you live in?";
@@ -32,15 +32,15 @@ test("published QV reviews Settings together and confirms a lost save only by re
     },
   );
   await provisionSignedInDevice(page);
-  await mockManagedProject({ page, projectManagementSlugId });
+  await mockManagedProject({ page, projectSlugId });
   await page.route("**/conversation/management/resolve", (route) =>
-    route.fulfill({ json: { method: "qv", projectManagementSlugId } }),
+    route.fulfill({ json: { method: "qv", projectSlugId } }),
   );
   await page.route("**/conversation/management/qv/setup", (route) =>
     route.fulfill({
       json: {
         conversationSlugId,
-        projectManagementSlugId,
+        projectSlugId,
         sourceVersion: "e6a558a1-656f-4352-bcff-7d37e9d68002",
         conversationTitle: "Park improvements",
         allowOpposition: true,
@@ -127,7 +127,7 @@ test("published QV reviews Settings together and confirms a lost save only by re
     expect(request.postDataJSON()).toEqual({ conversationSlugId });
     await route.fulfill({
       json: {
-        projectManagementSlugId,
+        projectSlugId,
         access: "edit",
         version: current.version,
         confirmed: false,

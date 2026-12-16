@@ -1,4 +1,9 @@
 {
+  "error_page_not_found": "Page introuvable",
+  "error_page_not_found_description": "Vérifiez le lien ou demandez-en un nouveau à la personne qui vous l’a envoyé.",
+  "project_load_error": "Impossible de charger le projet.",
+  "error_page_load": "Impossible d’ouvrir cette page",
+  "error_page_load_description": "Vérifiez votre connexion ou réessayez dans quelques minutes.",
   "embed_open": "Ouvrir dans Agora",
   "embed_unavailable": "La participation est indisponible ici.",
   "embed_activity": "Intégrer l’activité",

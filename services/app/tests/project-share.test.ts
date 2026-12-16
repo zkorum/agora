@@ -16,8 +16,7 @@ test("project Share copies only participant addresses and checks a lost listing 
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await provisionSignedInDevice(page);
-  const projectManagementSlugId = "qB-lWumbf9JzvJwk8sdBgQ";
-  const projectSlugId = "5F-XJrUDPRwdHGRRSxpQIA";
+  const projectSlugId = "qB-lWum";
   const title = "Neighbourhood garden";
   const publicSlug = "neighbourhood-garden";
   await page.route("**/api/v1/project/management/list", (route) =>
@@ -26,7 +25,7 @@ test("project Share copies only participant addresses and checks a lost listing 
         projects: [
           {
             title,
-            projectManagementSlugId,
+            projectSlugId,
             access: "managing",
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
@@ -51,7 +50,7 @@ test("project Share copies only participant addresses and checks a lost listing 
   let readsAfterLastWrite = 0;
   await page.route("**/api/v1/project/management/share/read", (route) => {
     expectBearerToken(route.request());
-    expect(route.request().postDataJSON()).toEqual({ projectManagementSlugId });
+    expect(route.request().postDataJSON()).toEqual({ projectSlugId });
     if (changes.length > 0) readsAfterLastWrite += 1;
     return route.fulfill({ json: project });
   });
@@ -68,7 +67,7 @@ test("project Share copies only participant addresses and checks a lost listing 
     };
     return route.abort("connectionreset");
   });
-  const managementPath = `/manage/project/${projectManagementSlugId}`;
+  const managementPath = `/manage/project/${projectSlugId}`;
   await page.goto(managementPath);
   const share = page
     .getByRole("main")
@@ -138,16 +137,16 @@ test("project Share copies only participant addresses and checks a lost listing 
   await expect(unpublish).toHaveCount(0);
   expect(readsAfterLastWrite).toBeGreaterThan(0);
   expect(changes).toEqual([
-    { projectManagementSlugId, change: { kind: "publish", publicSlug } },
+    { projectSlugId, change: { kind: "publish", publicSlug } },
     {
-      projectManagementSlugId,
+      projectSlugId,
       change: {
         kind: "rename",
         expectedPublicSlug: publicSlug,
         publicSlug: "new-address",
       },
     },
-    { projectManagementSlugId, change: { kind: "unpublish" } },
+    { projectSlugId, change: { kind: "unpublish" } },
   ] satisfies PostApiV1ProjectManagementShareListingData["body"][]);
   await page.keyboard.press("Escape");
   await expect(share).toBeFocused();

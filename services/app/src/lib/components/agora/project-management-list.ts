@@ -15,6 +15,7 @@ interface ProjectManagementList {
   readonly accountFilters: ProjectListFilters | undefined;
   readonly projects: readonly ManagedProject[] | undefined;
   readonly failed: boolean;
+  readonly showRetry: boolean;
   readonly rechecking: boolean;
   readonly fetching: boolean;
   readonly login: ((target: WorkspaceLoginTarget) => void) | undefined;
