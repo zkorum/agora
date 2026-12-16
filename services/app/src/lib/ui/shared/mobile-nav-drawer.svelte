@@ -40,6 +40,20 @@
   });
 </script>
 
+{#snippet closeButton()}
+  <Dialog.Close
+    class="
+      inline-flex size-[44px] shrink-0 items-center justify-center rounded-lg
+      text-ink-light
+      hover:bg-sky-lightest
+      focus-visible:outline-3 focus-visible:outline-primary-base
+    "
+    aria-label={closeLabel}
+  >
+    <span class="icon-[lucide--x] size-5"></span>
+  </Dialog.Close>
+{/snippet}
+
 <Dialog.Root {...rootProps} bind:open>
   <Dialog.Portal>
     <Dialog.Overlay
@@ -81,25 +95,14 @@
       ]}
     >
       <Dialog.Title class="sr-only">{title}</Dialog.Title>
-      <div class="flex shrink-0 items-center justify-end px-6 py-4">
-        <Dialog.Close
-          class="
-            inline-flex size-[44px] items-center justify-center rounded-lg
-            text-ink-light
-            hover:bg-sky-lightest
-            focus-visible:outline-3 focus-visible:outline-primary-base
-          "
-          aria-label={closeLabel}
-        >
-          <span class="icon-[lucide--x] size-5"></span>
-        </Dialog.Close>
-      </div>
-
       {#if navigation}
-        <div class="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5">
-          {@render navigation()}
+        <div class="flex min-h-0 flex-1 flex-col gap-4 px-5 pt-4 pb-5">
+          {@render navigation(closeButton)}
         </div>
       {:else}
+        <div class="flex shrink-0 items-center justify-end px-6 py-4">
+          {@render closeButton()}
+        </div>
         <nav
           class="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-2"
           aria-label={m.mobile_nav_label()}

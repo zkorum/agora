@@ -25,7 +25,7 @@
     dir,
     collapsed,
     projectsExpanded = $bindable(true),
-    mobile = false,
+    mobileClose,
     toggleRef = $bindable(null),
     ontoggle,
     onfollow,
@@ -60,13 +60,13 @@
       tracking-ui text-ink-light
       [@media(max-height:700px)]:gap-2
     `,
-    mobile
+    mobileClose
       ? "w-full [--workspace-project-font-size:14px]"
       : `
         border-e border-sky-lighter pe-4 pt-4
         [@media(max-height:700px)]:pt-2
       `,
-    !mobile && (collapsed ? "w-[69px]" : "w-49"),
+    !mobileClose && (collapsed ? "w-[69px]" : "w-49"),
   ]}
   {dir}
 >
@@ -94,7 +94,9 @@
         <span class="sr-only">{m.nav_home()}</span>
       </Button>
     {/if}
-    {#if !mobile}
+    {#if mobileClose}
+      {@render mobileClose()}
+    {:else}
       <Button
         bind:ref={toggleRef}
         variant="unstyled"

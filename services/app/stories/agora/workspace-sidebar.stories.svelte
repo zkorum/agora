@@ -4,13 +4,14 @@
 
   import { navigation, projects, workspaceUser } from "#lib/mock-data.js";
   import type { WorkspaceSidebarProps } from "$ui/agora/view-types.js";
+  import WorkspaceMobileNavigation from "$ui/agora/workspace-mobile-navigation.svelte";
   import WorkspaceSidebar from "$ui/agora/workspace-sidebar.svelte";
 
   import FixtureState from "../fixture-state.svelte";
   import type { FixtureStateView } from "../view-types.js";
   import WorkspaceSettingsFixture from "./workspace-settings-fixture.svelte";
 
-  type Args = Omit<WorkspaceSidebarProps, "onsettings">;
+  type Args = Omit<WorkspaceSidebarProps, "onsettings" | "mobileClose">;
 
   const { Story } = defineMeta<
     Snippet<[Args, unknown]>,
@@ -67,4 +68,20 @@
   {template}
 />
 <Story name="RTL" args={{ dir: "rtl" }} {template} />
-<Story name="Mobile drawer content" args={{ mobile: true }} {template} />
+<Story
+  name="Mobile drawer content"
+  globals={{ viewport: { value: "mobile1", isRotated: false } }}
+>
+  {#snippet template(args: Args)}
+    <WorkspaceSettingsFixture user={args.account} dir={args.dir}>
+      {#snippet children({ account, onsettings })}
+        <WorkspaceMobileNavigation
+          {...args}
+          {account}
+          {onsettings}
+          desktopToggle={null}
+        />
+      {/snippet}
+    </WorkspaceSettingsFixture>
+  {/snippet}
+</Story>

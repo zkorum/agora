@@ -59,7 +59,7 @@
     },
   }}
 >
-  {#snippet navigation()}
+  {#snippet navigation(mobileClose)}
     <WorkspaceSidebar
       {...sidebarProps}
       accountActions={sidebarProps.accountActions && {
@@ -70,7 +70,7 @@
         },
       }}
       bind:projectsExpanded
-      mobile
+      {mobileClose}
       oncreateproject={sidebarProps.oncreateproject &&
         (() => {
           afterClose = sidebarProps.oncreateproject;

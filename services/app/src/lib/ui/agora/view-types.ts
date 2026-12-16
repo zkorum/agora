@@ -225,7 +225,7 @@ export interface WorkspacePageIdentity {
 export interface WorkspaceSidebarProps extends WorkspaceNavigationProps {
   collapsed: boolean;
   projectsExpanded?: boolean;
-  mobile?: boolean;
+  mobileClose?: Snippet;
   ontoggle: () => void;
   onfollow: () => void;
 }

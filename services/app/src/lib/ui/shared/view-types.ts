@@ -190,7 +190,7 @@ export interface MobileNavDrawerProps {
   onNavigate?: () => void;
   action?: Snippet;
   children?: Snippet;
-  navigation?: Snippet;
+  navigation?: Snippet<[closeButton: Snippet]>;
   appearance?: "default" | "sidebar";
   title?: string;
   closeLabel?: string;
