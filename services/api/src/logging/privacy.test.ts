@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { serializerCompiler } from "fastify-type-provider-zod";
 import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -7,6 +8,7 @@ import { logSeedSuggestionEvent } from "../service/seedSuggestion.js";
 import { enqueueConversationForMathWork } from "../shared-backend/analysisScheduler.js";
 import type { Valkey } from "../shared-backend/valkey.js";
 import { VALKEY_QUEUE_KEYS } from "../shared-backend/valkeyQueues.js";
+import { Dto } from "../shared/types/dto.js";
 
 function captureServer() {
     const lines: string[] = [];
@@ -542,6 +544,82 @@ describe("API logging privacy", () => {
             });
         } finally {
             await capture.server.close();
+        }
+    });
+
+    it("explains a rejected project list in the backend stack without logging its values", async () => {
+        const { server, records, lines } = captureServer();
+        server.setSerializerCompiler(serializerCompiler);
+        server.post(
+            "/projects",
+            {
+                schema: {
+                    response: { 200: Dto.listProjectManagementResponse },
+                },
+            },
+            () => ({
+                projects: [
+                    {
+                        access: "managing",
+                        projectSlugId: "private-identifier-123",
+                        title: "private-title",
+                        directoryVisibility: "listed",
+                        managingOrganizationNames: [],
+                        managementOrganizationSlugIds: [],
+                        conversationCount: 0,
+                    },
+                ],
+            }),
+        );
+        try {
+            const response = await server.inject({
+                method: "POST",
+                url: "/projects",
+            });
+            expect(response.statusCode).toBe(500);
+            const failure = records().find((record) => record.level === 50);
+            expect(failure).toMatchObject({
+                req: { route: "/projects" },
+                err: { code: "FST_ERR_RESPONSE_SERIALIZATION" },
+            });
+            expect(failure).toHaveProperty(
+                "err.stack",
+                expect.stringContaining(
+                    "Response schema validation failed: projects[].projectSlugId invalid_format (expected 7-character identifier)",
+                ),
+            );
+            expect(lines.join("")).not.toContain("private-");
+        } finally {
+            await server.close();
+        }
+    });
+
+    it("redacts dynamic response keys, patterns and custom validation text in wrapped errors", async () => {
+        const { server, records, lines } = captureServer();
+        try {
+            const serialize = serializerCompiler({
+                method: "POST",
+                url: "/example",
+                httpStatus: "200",
+                schema: z.record(
+                    z.string(),
+                    z.string().regex(/private-pattern/, "private-message"),
+                ),
+            });
+            try {
+                serialize({ "private-key": "private-value" });
+            } catch (cause) {
+                server.log.error(new Error("private-wrapper", { cause }));
+            }
+            expect(records()[0]).toHaveProperty(
+                "err.stack",
+                expect.stringContaining(
+                    "Response schema validation failed: [field] invalid_format",
+                ),
+            );
+            expect(lines.join("")).not.toContain("private-");
+        } finally {
+            await server.close();
         }
     });
 

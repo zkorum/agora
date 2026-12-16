@@ -93,6 +93,12 @@ Drizzle debug logs emit a database-query event and parameter count. Neither the
 SQL statement nor parameter values are logged, including statements containing
 inline literals. Existing SQL logging flags still gate the diagnostic event.
 
+Fastify response serialization failures include the first Zod issue in the
+error summary and stack, for example `projects[].projectSlugId invalid_format
+(expected 7-character identifier)`. Only reviewed field names, issue codes and
+expectations are retained. Array indices become `[]` and unknown keys become
+`[field]`. Raw values, patterns and validation messages are omitted.
+
 ## Conversation Email Updates worker
 
 The worker retains its existing schema-derived structured-event model and error

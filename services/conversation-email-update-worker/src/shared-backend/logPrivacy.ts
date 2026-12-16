@@ -34,6 +34,7 @@ const errorCodeSchema = z.enum([
     "ERR_BAD_REQUEST",
     "ERR_CANCELED",
     "ERR_INVALID_URL",
+    "FST_ERR_RESPONSE_SERIALIZATION",
     "CONNECT_TIMEOUT",
     "CONNECTION_CLOSED",
     "CONNECTION_DESTROYED",
@@ -70,6 +71,7 @@ const errorCodeMessages: Record<z.infer<typeof errorCodeSchema>, string> = {
     ERR_BAD_REQUEST: "Provider rejected the request",
     ERR_CANCELED: "Request cancelled",
     ERR_INVALID_URL: "Invalid URL",
+    FST_ERR_RESPONSE_SERIALIZATION: "Response schema validation failed",
     CONNECT_TIMEOUT: "Connection timed out",
     CONNECTION_CLOSED: "Connection closed",
     CONNECTION_DESTROYED: "Connection destroyed",
@@ -122,11 +124,65 @@ const frameSchema = z.object({
     line: z.number().int().positive(),
     column: z.number().int().positive(),
 });
+// Record keys and custom issue paths can contain user data. Only reviewed
+// field names survive, including when a serialized error is projected again.
+const maxResponsePathDepth = 12;
+const responseField = z.enum([
+    "projects",
+    "projectSlugId",
+    "organizations",
+    "organizationSlugId",
+    "conversations",
+    "conversationSlugId",
+    "userId",
+    "title",
+    "description",
+    "coverImageUrl",
+    "directoryVisibility",
+    "conversationCount",
+    "managementOrganizationSlugIds",
+    "moderationOrganizationSlugIds",
+    "[]",
+    "[field]",
+]);
+const responseIssueSchema = z.object({
+    code: z.enum([
+        "invalid_type",
+        "invalid_format",
+        "invalid_value",
+        "invalid_union",
+        "invalid_key",
+        "invalid_element",
+        "too_big",
+        "too_small",
+        "not_multiple_of",
+        "unrecognized_keys",
+        "custom",
+    ]),
+    path: z.array(responseField).max(maxResponsePathDepth),
+    expected: z
+        .enum([
+            "string",
+            "number",
+            "int",
+            "boolean",
+            "array",
+            "object",
+            "uuid",
+            "url",
+            "email",
+            "datetime",
+            "7-character identifier",
+            "22-character identifier",
+        ])
+        .optional(),
+});
 const errorSummarySchema = z.object({
     type: errorTypeSchema,
     message: z.string().max(1024),
     code: errorCodeSchema.optional(),
     statusCode: z.number().int().min(100).max(599).optional(),
+    validation: responseIssueSchema.optional(),
     frames: z.array(frameSchema).max(12),
 });
 const logErrorSchema = errorSummarySchema.extend({
@@ -465,6 +521,40 @@ function stackFramePath({
     return `node_modules/${dependencyPath.includes("node_modules/") ? packagePath : dependencyPath}`;
 }
 
+function firstResponseIssue(error: unknown) {
+    const cause = ownValue({ value: error, key: "cause" });
+    const issues = ownValue({ value: cause, key: "issues" });
+    const issue = ownValue({ value: issues, key: "0" });
+    const code = responseIssueSchema.shape.code.safeParse(
+        ownValue({ value: issue, key: "code" }),
+    );
+    const segments = ownValue({ value: issue, key: "path" });
+    if (!code.success || !Array.isArray(segments)) return undefined;
+    const path: z.infer<typeof responseField>[] = [];
+    const depth = Math.min(segments.length, maxResponsePathDepth);
+    for (let i = 0; i < depth; i++) {
+        const segment = ownValue({ value: segments, key: String(i) });
+        if (typeof segment === "number") path.push("[]");
+        else path.push(responseField.safeParse(segment).data ?? "[field]");
+    }
+    const pattern = ownValue({ value: issue, key: "pattern" });
+    const expected = responseIssueSchema.shape.expected.safeParse(
+        pattern === "/^[A-Za-z0-9_-]{7}$/"
+            ? "7-character identifier"
+            : pattern === "/^[A-Za-z0-9_-]{22}$/"
+              ? "22-character identifier"
+              : (ownValue({ value: issue, key: "expected" }) ??
+                ownValue({ value: issue, key: "format" })),
+    );
+    return { code: code.data, path, expected: expected.data };
+}
+
+function describeResponseIssue(issue: z.infer<typeof responseIssueSchema>) {
+    const path = issue.path.join(".").replaceAll(".[]", "[]") || "[root]";
+    const expected = issue.expected ? ` (expected ${issue.expected})` : "";
+    return `: ${path} ${issue.code}${expected}`;
+}
+
 function withErrorStack(error: z.infer<typeof logErrorSchema>): LogError {
     const summaries = [error, ...error.causes];
     const stack = summaries
@@ -475,8 +565,11 @@ function withErrorStack(error: z.infer<typeof logErrorSchema>): LogError {
                 ({ file, line, column }) =>
                     `    at ${file}:${line.toString()}:${column.toString()}`,
             );
+            const detail = summary.validation
+                ? describeResponseIssue(summary.validation)
+                : "";
             return [
-                `${prefix}${summary.type}${code}: ${summary.message}`,
+                `${prefix}${summary.type}${code}: ${summary.message}${detail}`,
                 ...frames,
             ].join("\n");
         })
@@ -535,6 +628,10 @@ export function toLogError({
                         : undefined) ??
                     formatMessage(ownValue({ value, key: "message" })),
                 code: code?.success ? code.data : undefined,
+                validation:
+                    codeValue === "FST_ERR_RESPONSE_SERIALIZATION"
+                        ? firstResponseIssue(value)
+                        : undefined,
                 statusCode: status?.success ? status.data : undefined,
                 frames: stackFrames({
                     stack: errorStack(value),
