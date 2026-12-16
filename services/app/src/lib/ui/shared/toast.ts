@@ -39,6 +39,10 @@ export function showSuccessToast(content: ToastMessage): void {
   showToast({ ...content, kind: "success" });
 }
 
+export function showErrorToast(content: ToastMessage): void {
+  showToast({ ...content, kind: "error" });
+}
+
 // A clipboard permission prompt can settle after a newer copy action.
 let latestCopyAttempt = 0;
 
@@ -57,10 +61,9 @@ export async function copyTextWithFeedback({
     await navigator.clipboard.writeText(text);
   } catch {
     if (attempt === latestCopyAttempt) {
-      showToast({
+      showErrorToast({
         id: "clipboard-copy",
         message: failureMessage,
-        kind: "error",
       });
     }
     return;

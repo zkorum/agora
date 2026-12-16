@@ -124,6 +124,9 @@ test("activity Share confirms the live status by read and links only to the stan
   const accepting = menu.getByRole("switch", {
     name: messages.activity_accepting,
   });
+  const notices = page.getByRole("region", {
+    name: messages.project_workspace_notifications,
+  });
   await expect(share).toHaveAccessibleDescription(
     messages.conversation_status_open,
   );
@@ -131,27 +134,19 @@ test("activity Share confirms the live status by read and links only to the stan
   await expect(accepting).toBeFocused();
   await expect(accepting).toBeChecked();
   await accepting.press("Space");
-  await page
-    .getByRole("button", {
-      name: messages.project_conversation_actions_close,
-      exact: true,
-    })
-    .click();
-  const check = page
-    .getByRole("dialog")
-    .getByRole("button", { name: messages.project_create_check_again });
-  await expect(check).toBeEnabled();
-  await page.keyboard.press("Escape");
   await expect(share).toBeFocused();
+  await expect(notices).toContainText(messages.settings_change_unconfirmed);
   await share.press("Enter");
   await expect(accepting).toHaveCount(0);
+  offline = false;
   await menu
     .getByRole("button", { name: messages.project_create_check_again })
     .click();
   await expect(menu).toBeHidden();
-  offline = false;
-  await check.click();
   await expect(share).toBeFocused();
+  await expect(notices).toContainText(
+    messages.project_conversation_actions_closed,
+  );
   await expect(share).toHaveAccessibleDescription(
     messages.conversation_status_closed,
   );
@@ -171,12 +166,10 @@ test("activity Share confirms the live status by read and links only to the stan
   );
   await share.click();
   await accepting.click();
-  await page
-    .getByRole("button", {
-      name: messages.project_conversation_actions_reopen,
-      exact: true,
-    })
-    .click();
+  await expect(share).toBeFocused();
+  await expect(notices).toContainText(
+    messages.project_conversation_actions_reopened,
+  );
   await expect(share).toHaveAccessibleDescription(
     messages.conversation_status_open,
   );

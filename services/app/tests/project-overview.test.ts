@@ -398,7 +398,7 @@ test("summary targets original Settings controls and restores the opener through
   ).toBeFocused();
 });
 
-test("duplicate card names: confirm once, recover by read and share the closed standalone activity", async ({
+test("duplicate card names: close directly, recover by read and share the closed standalone activity", async ({
   page,
   context,
 }) => {
@@ -429,9 +429,6 @@ test("duplicate card names: confirm once, recover by read and share the closed s
   const trigger = card.getByRole("button", { name: /Budget.*#2/ });
   const menu = page.getByRole("dialog", { name: /Budget.*#2/ });
   await trigger.press("Enter");
-  await menu
-    .getByRole("button", { name: fr.project_conversation_actions_close })
-    .click();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   expect(writes).toEqual([]);
@@ -439,19 +436,17 @@ test("duplicate card names: confirm once, recover by read and share the closed s
   await menu
     .getByRole("button", { name: fr.project_conversation_actions_close })
     .click();
-  await page
-    .getByRole("button", {
-      name: fr.project_conversation_actions_close,
-      exact: true,
-    })
-    .click();
-  const retry = page
-    .getByRole("dialog")
-    .getByRole("button", { name: fr.project_create_check_again });
-  await expect(retry).toBeEnabled();
-  reconnect();
-  await retry.click();
   await expect(trigger).toBeFocused();
+  await expect(page.getByText(fr.settings_change_unconfirmed)).toBeVisible();
+  await trigger.click();
+  reconnect();
+  await menu
+    .getByRole("button", { name: fr.project_create_check_again })
+    .click();
+  await expect(trigger).toBeFocused();
+  await expect(
+    page.getByText(fr.project_conversation_actions_closed),
+  ).toBeVisible();
   await expect(card.getByText(fr.conversation_status_closed)).toBeVisible();
   expect(writes).toEqual(["close"]);
   await trigger.click();
@@ -481,12 +476,9 @@ test("duplicate card names: confirm once, recover by read and share the closed s
   await menu
     .getByRole("button", { name: fr.project_conversation_actions_reopen })
     .click();
-  await page
-    .getByRole("button", {
-      name: fr.project_conversation_actions_reopen,
-      exact: true,
-    })
-    .click();
+  await expect(
+    page.getByText(fr.project_conversation_actions_reopened),
+  ).toBeVisible();
   await expect(card.getByText(fr.conversation_status_open)).toBeVisible();
   expect(writes).toEqual(["close", "open"]);
 });

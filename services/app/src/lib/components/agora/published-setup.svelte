@@ -11,7 +11,10 @@
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import type { PublishedMethod } from "$logic/agora/published-activity-review.js";
 
-  import { getManagementToolbar } from "./management-toolbar.js";
+  import {
+    type ActivityLifecycleAction,
+    getManagementToolbar,
+  } from "./management-toolbar.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedActivityEditor from "./published-activity-editor.svelte";
   import PublishedActivityLifecycle from "./published-activity-lifecycle.svelte";
@@ -64,7 +67,7 @@
       : undefined,
   );
   const available = $derived(getSetup(result));
-  // Reviews and lifecycle confirmations must not join a pre-write refresh.
+  // Reviews and lifecycle checks must not join a pre-write refresh.
   async function readFresh() {
     const key = queryKey;
     const current = () => mounted && key === queryKey;
@@ -117,24 +120,18 @@
            staged changes temporarily replace Share in the header. -->
       <PublishedActivityLifecycle
         {conversationSlugId}
-        title={setup.conversationTitle}
         isClosed={setup.isClosed}
         method={visibilityMethod}
         {readFresh}
       >
-        {#snippet trigger(review: () => void, _: string, unknown: boolean)}
+        {#snippet trigger(lifecycle: ActivityLifecycleAction)}
           <div
             class="contents"
             {@attach toolbar.register({
               activityShare: () => ({
                 conversationSlugId,
                 title: setup.conversationTitle,
-                status: unknown
-                  ? "unknown"
-                  : setup.isClosed
-                    ? "closed"
-                    : "open",
-                review,
+                ...lifecycle,
               }),
             })}
           ></div>

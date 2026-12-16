@@ -10,6 +10,7 @@
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
+  import type { ActivityLifecycleAction } from "./management-toolbar.js";
   import ParticipantShareActions from "./participant-share-actions.svelte";
   import PublishedActivityLifecycle from "./published-activity-lifecycle.svelte";
 
@@ -38,7 +39,7 @@
   );
 </script>
 
-{#snippet menu(show?: () => void, label?: string)}
+{#snippet menu(lifecycle?: ActivityLifecycleAction)}
   <ConversationActionMenu
     label={m.project_conversation_actions_title({ title })}
     mobilePresentation="popover"
@@ -80,7 +81,7 @@
         />
       {/if}
       {@render cardActions(close)}
-      {#if show}
+      {#if lifecycle}
         <Button
           variant="quiet"
           size="control"
@@ -88,21 +89,27 @@
             min-h-11 w-full justify-start gap-3 px-3 text-start
             whitespace-normal
           "
-          aria-haspopup="dialog"
+          disabled={lifecycle.busy}
           onclick={() => {
-            close(show);
+            close(lifecycle.changeLifecycle);
           }}
         >
           <span
             class={[
-              published?.isClosed
-                ? "icon-[lucide--lock-open]"
-                : "icon-[lucide--lock]",
+              lifecycle.status === "unknown"
+                ? "icon-[lucide--refresh-cw]"
+                : lifecycle.status === "closed"
+                  ? "icon-[lucide--lock-open]"
+                  : "icon-[lucide--lock]",
               "size-4 shrink-0",
             ]}
             aria-hidden="true"
           ></span>
-          {label}…
+          {lifecycle.status === "unknown"
+            ? m.project_create_check_again()
+            : lifecycle.status === "closed"
+              ? m.project_conversation_actions_reopen()
+              : m.project_conversation_actions_close()}
         </Button>
       {/if}
     {/snippet}
@@ -111,7 +118,6 @@
 
 {#if published?.method}
   <PublishedActivityLifecycle
-    {title}
     method={published.method}
     conversationSlugId={published.conversationSlugId}
     isClosed={published.isClosed}

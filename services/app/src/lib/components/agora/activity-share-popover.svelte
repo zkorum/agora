@@ -35,9 +35,9 @@
         <Button
           variant="neutral"
           size="control"
-          aria-haspopup="dialog"
+          disabled={activity.busy}
           onclick={() => {
-            close(activity.review);
+            close(activity.changeLifecycle);
           }}>{m.project_create_check_again()}</Button
         >
       {:else}
@@ -47,14 +47,12 @@
             ? m.conversation_status_open()
             : m.conversation_status_closed()}
           icon="message"
-          switchProps={{
-            "aria-haspopup": "dialog",
-            class: "px-3 py-2 bg-sky-lightest",
-          }}
+          disabled={activity.busy}
+          switchProps={{ class: "px-3 py-2 bg-sky-lightest" }}
           bind:checked={
             () => activity.status === "open",
             () => {
-              close(activity.review);
+              close(activity.changeLifecycle);
             }
           }
         />

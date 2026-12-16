@@ -1,11 +1,15 @@
 import { createContext, type Snippet } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 
-export interface ActivityShare {
+export interface ActivityLifecycleAction {
+  status: "open" | "closed" | "unknown";
+  busy: boolean;
+  changeLifecycle: () => void;
+}
+
+export interface ActivityShare extends ActivityLifecycleAction {
   conversationSlugId: string;
   title: string;
-  status: "open" | "closed" | "unknown";
-  review: () => void;
 }
 
 interface Controls {
