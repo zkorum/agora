@@ -65,7 +65,7 @@
           `
             grid size-5.5 place-items-center rounded-full border
             group-disabled:opacity-60
-            motion-safe:transition-colors
+            motion-safe:ballot-indicator-press
             compact-ballot:size-5
           `,
           checked

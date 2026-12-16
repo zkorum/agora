@@ -88,6 +88,7 @@
       @max-[15rem]/qv:gap-0
       @2xl/qv:justify-center
       [&_button]:size-11
+      motion-safe:[&_button]:ballot-press
     "
     role="group"
     aria-label={`${m.participant_qv_votes()}: ${text}`}

@@ -202,6 +202,7 @@
                     size-5.5 cursor-[inherit]
                     focus-visible:outline-2 focus-visible:outline-offset-2
                     focus-visible:outline-primary-base
+                    motion-safe:ballot-indicator-press
                     compact-ballot:size-4.5
                   "
                 />

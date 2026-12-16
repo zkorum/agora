@@ -91,8 +91,9 @@
             bg-sky-white px-0.5 py-1.5 text-center text-[0.8125rem]/4
             font-medium text-ink-base
             focus-visible:outline-2 focus-visible:outline-offset-1
+            enabled:not-data-readonly:active:brightness-95
             disabled:cursor-not-allowed disabled:opacity-45
-            motion-safe:transition-colors
+            motion-safe:ballot-press
             @3xs/votes:text-sm/4
             @min-[19rem]/votes:flex-row @min-[19rem]/votes:px-1.5
             @min-[26rem]/votes:min-h-12.5 @min-[26rem]/votes:gap-2

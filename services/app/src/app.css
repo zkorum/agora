@@ -364,6 +364,36 @@
   @apply text-lg/normal font-normal tracking-ui md:text-xl/normal;
 }
 
+@utility ballot-press {
+  @apply transition ease-out;
+
+  &:enabled:active:not([data-readonly]) {
+    --pressed-scale: 0.96;
+    position: relative;
+    scale: var(--pressed-scale);
+    transition-duration: 75ms;
+
+    /* Keep the original hit area through release, including the 1px border. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      scale: calc(1 / var(--pressed-scale));
+    }
+  }
+}
+
+@utility ballot-indicator-press {
+  @apply transition ease-out;
+
+  /* Pairwise disables the parent button; Best–worst disables the radio itself. */
+  :active:not(:disabled, [data-readonly]) > &:not(:disabled) {
+    scale: 0.9;
+    transition-duration: 75ms;
+  }
+}
+
 @utility stack-workspace-header {
   @apply flex h-auto flex-col items-stretch gap-1 py-1;
 }
