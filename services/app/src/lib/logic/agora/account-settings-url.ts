@@ -1,5 +1,10 @@
 export type AccountAction =
-  "username" | "add-email" | "add-phone" | "sessions" | "ai-usage";
+  | "username"
+  | "add-email"
+  | "add-phone"
+  | "sessions"
+  | "ai-usage"
+  | "email-updates";
 
 interface SettingsLocation {
   searchParams: Pick<URLSearchParams, "get">;
@@ -11,6 +16,7 @@ export function getAccountAction(url: SettingsLocation) {
     (action === "username" ||
       action === "add-email" ||
       action === "add-phone" ||
+      action === "email-updates" ||
       action === "ai-usage" ||
       action === "sessions")
     ? action

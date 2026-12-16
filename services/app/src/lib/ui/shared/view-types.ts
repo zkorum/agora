@@ -131,6 +131,12 @@ export interface CollectionToolbarProps<Filter extends string> {
   onlayoutchange: (layout: "grid" | "list") => void;
 }
 
+export interface DialogVisit {
+  dismiss: () => void;
+  guarded?: () => boolean;
+  reopen?: () => void;
+}
+
 export interface DialogProps {
   title: string;
   /** Use the enclosing dialog's focus scope when present. */
@@ -163,7 +169,8 @@ export interface DialogProps {
     | "participant-action"
     | "participant-menu"
     | { toolbar: Snippet; exit: Snippet };
-  backAction?: Snippet;
+  /** A local step owns a shallow visit. Routed flows supply their own control. */
+  backAction?: Snippet | (DialogVisit & { label: string; id?: string });
   closeLabel?: string;
   closeDisabled?: boolean;
   wide?: boolean;

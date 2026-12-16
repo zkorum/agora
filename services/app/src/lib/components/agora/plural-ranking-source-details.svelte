@@ -8,7 +8,6 @@
   import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
-  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
   import { createSelectionSearch } from "$ui/shared/selection.js";
 
@@ -102,14 +101,6 @@
   }
 </script>
 
-{#snippet sourcesBack()}
-  <DialogBackButton
-    id={`${id}-back`}
-    label={m.plural_ranking_sources()}
-    onclick={back}
-  />
-{/snippet}
-
 <Button
   variant="ghost"
   size="control"
@@ -131,17 +122,18 @@
   bind:open
   variant="participant-action"
   title={detail?.label ?? m.plural_ranking_sources()}
-  backAction={detail ? sourcesBack : undefined}
+  backAction={detail
+    ? {
+        id: `${id}-back`,
+        label: m.plural_ranking_sources(),
+        dismiss: back,
+        reopen: showDetail.bind(undefined, detail.value),
+      }
+    : undefined}
   dir={getTextDirection()}
   closeLabel={m.workspace_dialog_close()}
   contentProps={{
     id,
-    onEscapeKeydown: (event: KeyboardEvent) => {
-      if (detail) {
-        event.preventDefault();
-        void back();
-      }
-    },
     onOpenAutoFocus: (event: Event) => {
       event.preventDefault();
       document.getElementById(`${id}-sources`)?.focus({ preventScroll: true });

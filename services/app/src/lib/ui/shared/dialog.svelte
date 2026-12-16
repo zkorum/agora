@@ -16,7 +16,7 @@
   } from "./dialog-views.js";
   import Icon from "./icon.svelte";
   import { desktopMediaQueries } from "./responsive.js";
-  import type { DialogProps } from "./view-types.js";
+  import type { DialogProps, DialogVisit } from "./view-types.js";
 
   let {
     title,
@@ -51,7 +51,8 @@
   const active = $derived(stack.at(-1));
   const previousTitle = $derived(stack.at(-2)?.title ?? title);
   const visibleTitle = $derived(active?.title ?? title);
-  const hasBack = $derived(!!active || !!backAction);
+  const back = $derived(active ? active.back : backAction);
+  const hasBack = $derived(!!active || !!back);
   const locked = $derived(closeDisabled || stack.some((view) => view.disabled));
   let backRef = $state.raw<HTMLElement | null>(null);
   let editorBody: HTMLDivElement | undefined;
@@ -100,6 +101,23 @@
       backRef?.focus({ preventScroll: true });
   }
 
+  function trackVisit(visit: DialogVisit) {
+    const host = contentRef;
+    const reopen = visit.reopen;
+    return history?.track({
+      owner: id,
+      guarded: () => locked || !!visit.guarded?.(),
+      dismiss: () => {
+        if (!locked) visit.dismiss();
+      },
+      reopen:
+        reopen &&
+        (() => {
+          if (host?.isConnected && open && !locked) reopen();
+        }),
+    });
+  }
+
   // One Bits root owns the overlay, focus trap and escape key. The inactive
   // editors remain mounted (including selection, undo history and scroll).
   function showView(view: DialogView) {
@@ -112,17 +130,8 @@
     }
     const host = contentRef;
     const opener = document.activeElement;
-    const reopenView = view.reopen;
     views.add(view);
-    const leave = history?.({
-      dismiss: view.dismiss,
-      guarded: () => locked || !!view.guarded?.(),
-      reopen:
-        reopenView &&
-        (() => {
-          if (host?.isConnected && open && !locked) reopenView();
-        }),
-    });
+    const leave = trackVisit(view);
     void focusView(view);
     return () => {
       views.delete(view);
@@ -207,6 +216,28 @@
   }
   $effect(registerView);
 
+  // A bound getter can read the current step. Only a real close or unmount
+  // should release this dialog's Forward callbacks, not a change of step.
+  const isOpen = $derived(open);
+  function forgetForwardOnClose() {
+    if (!isOpen || !history) return;
+    return () => {
+      history.forget(id);
+    };
+  }
+  $effect(forgetForwardOnClose);
+
+  // Keep the same entry when the step's label or loading state changes.
+  const step = $derived(
+    typeof backAction === "object" ? backAction : undefined,
+  );
+  const localStep = $derived(open && !!step);
+  function trackStep() {
+    if (!localStep) return;
+    return untrack(() => (step ? trackVisit(step) : undefined));
+  }
+  $effect(trackStep);
+
   function requestOpen(next: boolean) {
     if (!next && locked) return;
     if (!next && active) {
@@ -226,6 +257,11 @@
   }
 
   function escape(event: KeyboardEvent) {
+    if (typeof back === "object") {
+      event.preventDefault();
+      if (!locked) back.dismiss();
+      return;
+    }
     if (!active) {
       contentProps.onEscapeKeydown?.(event);
       return;
@@ -489,22 +525,25 @@
             >
               {#if hasBack}
                 <div
-                  class="group/dialog-nav relative z-10 me-auto flex min-w-0 items-center gap-1"
+                  class="
+                    group/dialog-nav relative z-10 me-auto flex min-w-0
+                    items-center gap-1
+                  "
                   data-compact={compact ? "" : undefined}
                 >
-                  {#if active}
-                    {#if active.back}
-                      {@render active.back()}
-                    {:else}
-                      <DialogBackButton
-                        label={previousTitle}
-                        disabled={locked}
-                        bind:ref={backRef}
-                        onclick={active.dismiss}
-                      />
-                    {/if}
+                  {#if typeof back === "function"}
+                    {@render back()}
                   {:else}
-                    {@render backAction?.()}
+                    <DialogBackButton
+                      id={back?.id}
+                      label={back?.label ?? previousTitle}
+                      disabled={locked || !!back?.guarded?.()}
+                      bind:ref={backRef}
+                      onclick={() => {
+                        if (typeof back === "object") back.dismiss();
+                        else active?.dismiss();
+                      }}
+                    />
                   {/if}
                   {#if compact}
                     <Button
@@ -554,7 +593,12 @@
                   <span
                     aria-hidden="true"
                     class={[
-                      "absolute inset-x-0 top-0 mx-auto grid h-[44px] w-[80px] cursor-grab justify-center active:cursor-grabbing [button:disabled_&]:cursor-not-allowed",
+                      `
+                        absolute inset-x-0 top-0 mx-auto grid h-[44px] w-[80px]
+                        cursor-grab justify-center
+                        active:cursor-grabbing
+                        [button:disabled_&]:cursor-not-allowed
+                      `,
                       hasBack ? "items-start pt-2.5" : "items-center",
                     ]}
                   >

@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import type { PostApiV1ProjectManagementSettingsGetResponse } from "#lib/api/generated/types.gen.js";
+
 import messages from "../messages/en.json" with { type: "json" };
 import french from "../messages/fr.json" with { type: "json" };
 import { parse } from "@ucans/ucans";
@@ -248,6 +250,61 @@ for (const recovery of [
                   projectSlugId,
                   usernameConfirmed: saved.length > 0,
                 },
+          });
+          break;
+        // These reads also determine access. A 404 would revoke the project
+        // immediately after the signup redirect opens it.
+        case "/api/v1/project/management/list":
+          await route.fulfill({
+            json: {
+              projects:
+                switchedAccount || iss !== active
+                  ? []
+                  : [
+                      {
+                        projectSlugId,
+                        title: "Untitled project",
+                        access: "managing",
+                        directoryVisibility: "unlisted",
+                        managingOrganizationNames: [],
+                        managementOrganizationSlugIds: [],
+                        conversationCount: 0,
+                      },
+                    ],
+            },
+          });
+          break;
+        case "/api/v1/project/management/attributions/read":
+          await route.fulfill({
+            json: {
+              revision: "0".repeat(64),
+              uploadsEnabled: false,
+              attributions: [],
+            },
+          });
+          break;
+        case "/api/v1/project/management/banner/read":
+          await route.fulfill({
+            json: { revision: "0".repeat(64), uploadsEnabled: false },
+          });
+          break;
+        case "/api/v1/project/management/settings/get":
+          await route.fulfill({
+            json: {
+              projectSlugId,
+              projectTitle: "Untitled project",
+              body: "",
+              editToken: "0".repeat(64),
+              preModerationEnabled: false,
+              languageSettings: {
+                dynamicTranslationEnabled: false,
+                targetLanguageCodes: [],
+              },
+              participationMode: "guest",
+              emailUpdatesEnabled: false,
+              surveyRevision: 0,
+              surveyQuestionSlugIds: {},
+            } satisfies PostApiV1ProjectManagementSettingsGetResponse,
           });
           break;
         case "/api/v1/project/management/navigation":

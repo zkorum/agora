@@ -7,7 +7,6 @@
   import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
-  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
   import { createSelectionSearch } from "$ui/shared/selection.js";
 
@@ -82,6 +81,15 @@
       : undefined,
   );
 
+  async function showDetail(value: string) {
+    detailKey = value;
+    await tick();
+    document
+      .getElementById(uid)
+      ?.querySelector("[data-dialog-scroll-body]")
+      ?.scrollTo({ top: 0 });
+    document.getElementById(`${uid}-back`)?.focus();
+  }
   async function back() {
     const previous = detailKey;
     detailKey = undefined;
@@ -89,14 +97,6 @@
     document.getElementById(`${uid}-${previous}`)?.focus();
   }
 </script>
-
-{#snippet sourcesBack()}
-  <DialogBackButton
-    id={`${uid}-back`}
-    label={m.plural_sources()}
-    onclick={back}
-  />
-{/snippet}
 
 <Button
   variant="ghost"
@@ -117,17 +117,18 @@
   bind:open
   variant="participant-action"
   title={detail?.label ?? m.plural_sources()}
-  backAction={detail ? sourcesBack : undefined}
+  backAction={detail
+    ? {
+        id: `${uid}-back`,
+        label: m.plural_sources(),
+        dismiss: back,
+        reopen: showDetail.bind(undefined, detail.value),
+      }
+    : undefined}
   dir={getTextDirection()}
   closeLabel={m.workspace_dialog_close()}
   contentProps={{
     id: uid,
-    onEscapeKeydown: (event: KeyboardEvent) => {
-      if (detail) {
-        event.preventDefault();
-        void back();
-      }
-    },
     onOpenAutoFocus: (event: Event) => {
       event.preventDefault();
       document.getElementById(`${uid}-ranking`)?.focus({ preventScroll: true });
@@ -216,15 +217,7 @@
                   whitespace-normal
                 "
                 trailingIcon="icon-[lucide--chevron-right] size-4 shrink-0 rtl:-scale-x-100"
-                onclick={async () => {
-                  detailKey = row.value;
-                  await tick();
-                  document
-                    .getElementById(uid)
-                    ?.querySelector("[data-dialog-scroll-body]")
-                    ?.scrollTo({ top: 0 });
-                  document.getElementById(`${uid}-back`)?.focus();
-                }}
+                onclick={() => void showDetail(row.value)}
                 ><bdi class="min-w-0 flex-1 wrap-anywhere">{row.label}</bdi
                 ></Button
               >

@@ -7,8 +7,6 @@
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
-  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
-  import { getDialogHistory } from "$ui/shared/dialog-views.js";
   import Field from "$ui/shared/field.svelte";
   import FieldLabel from "$ui/shared/field-label.svelte";
   import Icon from "$ui/shared/icon.svelte";
@@ -378,22 +376,11 @@
       view?.kind === "remove" ||
       (view?.kind === "preview" && view.fromEditor),
   );
-  const track = getDialogHistory();
   const surveyTitle = $derived(
     scope === "activity"
       ? m.activity_survey_title()
       : m.project_survey_heading(),
   );
-  function trackStep() {
-    if (!canGoBack || !track) return;
-    return track({
-      guarded: () => pending,
-      dismiss: () => {
-        if (!pending) back();
-      },
-    });
-  }
-  $effect(trackStep);
 
   function advancePreview() {
     if (view?.kind !== "preview") return;
@@ -602,10 +589,6 @@
   </div>
 {/if}
 
-{#snippet editorBack()}
-  <DialogBackButton label={surveyTitle} disabled={pending} onclick={back} />
-{/snippet}
-
 <EditorDialog
   internal
   reopen={baseline ? startEdit : startPreview}
@@ -640,7 +623,13 @@
           disabled,
         }
       : undefined}
-  backAction={canGoBack ? editorBack : undefined}
+  backAction={canGoBack
+    ? {
+        label: surveyTitle,
+        dismiss: back,
+        reopen: view?.kind === "preview" ? preview : undefined,
+      }
+    : undefined}
   {dir}
   title={view?.kind === "preview"
     ? m.authoring_preview()
@@ -675,11 +664,6 @@
     }
   }
   contentProps={{
-    onEscapeKeydown(event: KeyboardEvent) {
-      if (!canGoBack) return;
-      event.preventDefault();
-      if (!pending) back();
-    },
     onOpenAutoFocus: (event: Event) => {
       if (
         focusQuestion &&

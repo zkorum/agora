@@ -146,6 +146,13 @@ test("resending a sign-up code checks stale policy before requesting another SMS
   await dialog.getByRole("textbox", { name: messages.auth_phone }).fill(number);
   await dialog.getByRole("button", { name: messages.auth_continue }).click();
   await expect(dialog).toHaveAccessibleName(messages.auth_code_title);
+  await page.goBack();
+  await expect(
+    dialog.getByRole("textbox", { name: messages.auth_phone }),
+  ).toBeFocused();
+  await page.goForward();
+  await expect(dialog).toHaveAccessibleName(messages.auth_code_title);
+  expect(smsRequests).toBe(1);
   mode = "login_only";
   await page.clock.fastForward(61_000);
   const resend = dialog.getByRole("button", {

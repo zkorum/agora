@@ -20,7 +20,6 @@
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
-  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
 
   import ConversationExportDetails from "./conversation-export-details.svelte";
@@ -157,6 +156,12 @@
   function getScrollBody() {
     return dialog?.querySelector("[data-dialog-scroll-body]");
   }
+  function restoreDetails(id: string) {
+    const from = previousFocusId;
+    return () => {
+      if (from && !accessDenied) void showDetails({ id, from });
+    };
+  }
   async function showDetails({ id, from }: { id: string; from: string }) {
     previousFocusId = from;
     previousScroll = getScrollBody()?.scrollTop ?? 0;
@@ -219,14 +224,6 @@
   }
 </script>
 
-{#snippet historyBack()}
-  <DialogBackButton
-    id={`${uid}-back`}
-    label={m.conversation_export_back()}
-    onclick={back}
-  />
-{/snippet}
-
 <ConversationExportTrigger
   id={triggerId}
   bind:ref={trigger}
@@ -239,15 +236,17 @@
   title={selected
     ? m.conversation_export_details()
     : m.conversation_export_title()}
-  backAction={selected ? historyBack : undefined}
+  backAction={selected
+    ? {
+        id: `${uid}-back`,
+        label: m.conversation_export_back(),
+        dismiss: back,
+        reopen: restoreDetails(selected),
+      }
+    : undefined}
   closeLabel={m.workspace_dialog_close()}
   bind:contentRef={dialog}
   contentProps={{
-    onEscapeKeydown(event: KeyboardEvent) {
-      if (!selected) return;
-      event.preventDefault();
-      void back();
-    },
     onCloseAutoFocus: (event: Event) => {
       if (trigger?.isConnected) {
         event.preventDefault();

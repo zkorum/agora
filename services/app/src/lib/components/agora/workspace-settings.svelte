@@ -39,6 +39,7 @@
     deletion,
     accountLocation = false,
     accountAction,
+    fromEmailUpdates = false,
     accountHref,
     onbackToAccount,
     oncloseAccountLocation,
@@ -53,6 +54,7 @@
     deletion: AccountDeletion | undefined;
     accountLocation?: boolean;
     accountAction?: AccountAction;
+    fromEmailUpdates?: boolean;
     accountHref?: (action?: AccountAction) => string;
     onbackToAccount?: (fromPhoneCode?: boolean) => void;
     oncloseAccountLocation?: () => void;
@@ -67,7 +69,7 @@
   type Section =
     | "language"
     | "account"
-    | "email"
+    | "email-updates"
     | "ai-usage"
     | "delete"
     | (typeof legalDocuments)[number]["id"];
@@ -76,8 +78,8 @@
     accountLocation ? (accountAction ?? "details") : undefined,
   );
   let section = $derived<Section>(
-    accountPage === "ai-usage"
-      ? "ai-usage"
+    accountPage === "ai-usage" || accountPage === "email-updates"
+      ? accountPage
       : accountPage
         ? "account"
         : "language",
@@ -119,14 +121,17 @@
           ? deletion?.kind === "guest"
             ? m.account_deletion_danger_zone()
             : m.language_label()
-          : section === "email"
+          : section === "email-updates"
             ? m.settings_email_updates()
             : section === "language"
               ? m.language_label()
               : m.settings_account_details()),
   );
   const activeAction = $derived(
-    section === "account" && account && accountAction !== "ai-usage"
+    section === "account" &&
+      account &&
+      accountAction !== "ai-usage" &&
+      accountAction !== "email-updates"
       ? accountAction
       : undefined,
   );
@@ -157,7 +162,8 @@
       return activeAction === "add-email"
         ? m.notification_add_email()
         : m.settings_add_phone();
-    return activeAction === "add-email" && verifyingForUpdates === ownerToken
+    return activeAction === "add-email" &&
+      (fromEmailUpdates || verifyingForUpdates === ownerToken)
       ? m.settings_email_updates()
       : m.settings_account_details();
   });
@@ -182,9 +188,12 @@
   function back() {
     if (activeAction && onbackToAccount) {
       if (!detailsPanel?.backFromCode()) onbackToAccount();
+    } else if (accountLocation && openedFor === ownerToken) {
+      oncloseAccountLocation?.();
     } else void backToIndex();
   }
-  afterNavigate(({ from, to }) => {
+  afterNavigate(({ from, to, shallow }) => {
+    if (shallow) return;
     if (
       from &&
       getAccountAction(from.url) === "add-email" &&
@@ -196,33 +205,36 @@
         isAccountSettingsUrl(to.url) &&
         !getAccountAction(to.url)
       ) {
-        section = "email";
+        section = "email-updates";
         detail = true;
       }
       verifyingForUpdates = undefined;
     }
-    if (from && to && !isAccountSettingsUrl(to.url)) openedFor = undefined;
     if (
       from &&
       to &&
       isAccountSettingsUrl(from.url) &&
       !isAccountSettingsUrl(to.url) &&
-      from.url.pathname === to.url.pathname &&
-      opener?.isConnected
+      from.url.pathname === to.url.pathname
     ) {
-      void restoreWorkspaceFocus(opener);
+      if (openedFor === ownerToken) {
+        section =
+          getAccountAction(from.url) === "email-updates"
+            ? "email-updates"
+            : "account";
+        void backToIndex();
+        return;
+      }
+      if (opener?.isConnected) void restoreWorkspaceFocus(opener);
     }
+    if (from && to && !isAccountSettingsUrl(to.url)) openedFor = undefined;
+    if (!to || !isAccountSettingsUrl(to.url)) return;
+    const action = getAccountAction(to.url);
     returnAction =
-      from && to && isAccountSettingsUrl(to.url) && !getAccountAction(to.url)
+      from && (!action || action === "email-updates")
         ? getAccountAction(from.url)
         : undefined;
-    if (
-      to &&
-      isAccountSettingsUrl(to.url) &&
-      (returnAction || getAccountAction(to.url))
-    ) {
-      void focusAfterNavigation();
-    }
+    if (returnAction || action) void focusAfterNavigation();
   });
   async function restoreWorkspaceFocus(target: HTMLElement) {
     await tick();
@@ -240,9 +252,13 @@
       panel.focus({ preventScroll: true });
       return true;
     }
-    if (panel && sessionsPage) {
+    if (panel && (sessionsPage || section === "email-updates")) {
       scrollBody(panel)?.scrollTo({ top: 0 });
-      const button = document.getElementById(`${formId}-back`);
+      const verify =
+        section === "email-updates" && returnAction === "add-email"
+          ? panel.querySelector("a")
+          : undefined;
+      const button = verify ?? document.getElementById(`${formId}-back`);
       button?.focus({ preventScroll: true });
       return !!button;
     }
@@ -269,6 +285,15 @@
       ?.focus({ preventScroll: true });
   }
 
+  async function showSection(id: Section) {
+    section = id;
+    detail = true;
+    if (!desktop.current) {
+      await tick();
+      document.getElementById(`${formId}-back`)?.focus();
+    }
+  }
+
   function show(trigger: HTMLElement) {
     opener = trigger;
     section = account ? "account" : "language";
@@ -282,20 +307,20 @@
 })}
 
 {#snippet sectionLink(id: Section, label: string)}
+  {@const href =
+    mobileIndex &&
+    !accountLocation &&
+    (id === "account" || id === "email-updates")
+      ? accountHref?.(id === "account" ? undefined : id)
+      : undefined}
   <Button
     variant="unstyled"
     id={`${formId}-${id}`}
     class={desktop.current ? navClass : rowClass}
     aria-current={desktop.current && section === id ? "location" : undefined}
     aria-controls={formId}
-    onclick={async () => {
-      section = id;
-      detail = true;
-      if (!desktop.current) {
-        await tick();
-        document.getElementById(`${formId}-back`)?.focus();
-      }
-    }}
+    {href}
+    onclick={href ? undefined : () => void showSection(id)}
     >{label}{#if !desktop.current}<Icon
         name="chevronForward"
         size={16}
@@ -357,7 +382,16 @@
       : desktop.current || mobileIndex
         ? m.app_account_settings()
         : detailTitle}
-    backAction={hasBack ? backButton : undefined}
+    backAction={!hasBack
+      ? undefined
+      : accountLocation
+        ? backButton
+        : {
+            id: `${formId}-back`,
+            label: backLabel,
+            dismiss: backToIndex,
+            reopen: showSection.bind(undefined, section),
+          }}
     description={desktop.current && !activeAction
       ? m.settings_description()
       : undefined}
@@ -415,7 +449,7 @@
               <div class="py-2">{@render languageControl()}</div>
             {/if}
             {#if account}{@render sectionLink(
-                "email",
+                "email-updates",
                 m.settings_email_updates(),
               )}{/if}
             {#if account}{@render sectionLink(
@@ -510,7 +544,7 @@
                 target="_blank"
                 rel="noopener noreferrer">{m.settings_read_published()}</Button
               >
-            {:else if section === "email" && account}
+            {:else if section === "email-updates" && account}
               {#key account.userId}
                 <EmailSubscriptions
                   client={account.settingsClient}

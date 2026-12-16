@@ -9,7 +9,6 @@
   } from "$state/agora/participant-onboarding.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
-  import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import SelectionCard from "$ui/shared/selection-card.svelte";
 
   import ParticipantOnboardingVerification from "./participant-onboarding-verification.svelte";
@@ -89,13 +88,6 @@
   }
 </script>
 
-{#snippet changeEmail()}
-  <DialogBackButton
-    label={m.auth_change_email()}
-    onclick={() => void changeVerificationStep("contact")}
-  />
-{/snippet}
-
 <Button
   id={`${id}-bell`}
   variant="neutral"
@@ -129,16 +121,16 @@
     : enteringCode
       ? m.auth_code_label()
       : m.participant_email_verify_for_updates()}
-  backAction={enteringCode ? changeEmail : undefined}
+  backAction={enteringCode
+    ? {
+        label: m.auth_change_email(),
+        dismiss: () => void changeVerificationStep("contact"),
+      }
+    : undefined}
   description={title}
   closeLabel={m.workspace_dialog_close()}
   dir={getTextDirection()}
   contentProps={{
-    onEscapeKeydown(event: KeyboardEvent) {
-      if (!enteringCode) return;
-      event.preventDefault();
-      void changeVerificationStep("contact");
-    },
     onOpenAutoFocus(event: Event) {
       if (focusFirstField()) event.preventDefault();
     },

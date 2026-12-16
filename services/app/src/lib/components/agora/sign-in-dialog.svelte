@@ -246,6 +246,7 @@
 
   function editRecipient() {
     participationChallenge = undefined;
+    expires = 0;
     error = "";
   }
 
@@ -779,7 +780,18 @@
     if (busy) return;
     if (confirmDelete) void showDeleteConfirmation(false);
     else if (participationChallenge) history.back();
-    else void returnToEntry();
+    else void showEntry();
+  }
+
+  function resumeCode(recipient: Recipient) {
+    if (
+      !canContinueSignIn() ||
+      busy ||
+      !expires ||
+      recipient.method !== entryMethod
+    )
+      return;
+    void go({ step: "code", recipient });
   }
 
   // Shallow Back/Forward updates page.state without running afterNavigate.
@@ -801,7 +813,14 @@
   }
   $effect(observeParticipationCode);
 
-  const backAllowed = $derived(step === "code" || confirmDelete);
+  const backLabel = $derived(
+    confirmDelete
+      ? m.auth_guest_title()
+      : method === "phone"
+        ? m.auth_change_phone()
+        : m.auth_change_email(),
+  );
+  const routedCode = $derived(!!participationVisit && step === "code");
   // The dialog owns the draft handoff until the decision is reconciled.
   const reviewingGuest = $derived(step === "guest" && busy);
 
@@ -813,15 +832,7 @@
 </script>
 
 {#snippet backButton()}
-  <DialogBackButton
-    label={confirmDelete
-      ? m.auth_guest_title()
-      : method === "phone"
-        ? m.auth_change_phone()
-        : m.auth_change_email()}
-    disabled={busy}
-    onclick={back}
-  />
+  <DialogBackButton label={backLabel} disabled={busy} onclick={back} />
 {/snippet}
 
 {#snippet challenge()}
@@ -859,7 +870,19 @@
   title={confirmDelete ? m.auth_guest_delete() : titles[step]()}
   closeLabel={m.workspace_dialog_close()}
   closeDisabled={reviewingGuest}
-  backAction={backAllowed ? backButton : undefined}
+  backAction={routedCode
+    ? backButton
+    : view.step === "code" || confirmDelete
+      ? {
+          label: backLabel,
+          guarded: () => busy,
+          dismiss: back,
+          reopen:
+            view.step === "code"
+              ? resumeCode.bind(undefined, view.recipient)
+              : undefined,
+        }
+      : undefined}
   rootProps={{
     onOpenChange(value) {
       if (!value && step === "guest" && guestResult?.kind !== "unavailable") {
@@ -876,7 +899,7 @@
     escapeKeydownBehavior: reviewingGuest ? "ignore" : "close",
     interactOutsideBehavior: reviewingGuest ? "ignore" : "close",
     onEscapeKeydown(event: KeyboardEvent) {
-      if (!backAllowed) return;
+      if (!routedCode) return;
       event.preventDefault();
       back();
     },

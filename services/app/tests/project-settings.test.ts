@@ -758,6 +758,13 @@ test("project survey wording corrections save directly; invalidated answers requ
   for (const action of [messages.authoring_preview, messages.survey_remove]) {
     const opener = editor.getByRole("button", { name: action, exact: true });
     await opener.click();
+    if (action === messages.authoring_preview) {
+      await expect(editor).toHaveAccessibleName(action);
+      await page.goBack();
+      await expect(opener).toBeFocused();
+      await page.goForward();
+      await expect(editor).toHaveAccessibleName(action);
+    }
     await page.keyboard.press("Escape");
     await expect(opener).toBeFocused();
     await expect(prompt).toHaveValue(

@@ -5,7 +5,7 @@
     skipToken,
     useQueryClient,
   } from "@tanstack/svelte-query";
-  import { flushSync, onMount, type Snippet, tick } from "svelte";
+  import { flushSync, onMount, type Snippet, tick, untrack } from "svelte";
 
   import {
     createAccountDeletionApi,
@@ -88,6 +88,7 @@
   } from "$ui/shared/toast.js";
   import Toaster from "$ui/shared/toaster.svelte";
 
+  import { setupDialogHistory } from "./dialog-history.js";
   import LiveDeletionDialog from "./live-deletion-dialog.svelte";
   import { createLiveRefresh, provideLiveRefresh } from "./live-refresh.js";
   import {
@@ -134,6 +135,18 @@
     >;
   } = $props();
   const queryClient = useQueryClient();
+  // Standalone sign-in and the workspace are siblings. Both use the same
+  // in-memory stack. Embedded activities must not push the outer page's history.
+  const dialogHistory = untrack(() => embedded)
+    ? undefined
+    : setupDialogHistory((dialogVisit) =>
+        goto((page.shallow?.url ?? page.url).href, {
+          shallow: true,
+          reset: false,
+          state: { ...page.state, dialogVisit },
+        }),
+      );
+  if (dialogHistory) $effect(dialogHistory.observe);
   const draftSettingsEdits = provideDraftSettingsEdits();
   let client = $state.raw<ReturnType<typeof createConfiguredSessionClient>>();
   const liveRefresh = createLiveRefresh({
@@ -633,7 +646,8 @@
     projectSlugId?: string;
     returnTo?: WorkspaceLoginTarget["returnTo"];
   }) {
-    if (signedInUserId !== userId || blocked) return;
+    const active = () => signedInUserId === userId && !blocked;
+    if (!active()) return;
     if (projectSlugId)
       void queryClient.invalidateQueries({
         queryKey: projectManagementQueryKey(userId),
@@ -648,8 +662,14 @@
           : undefined;
     if (!href) return;
     const destination = new URL(href, page.url.href).href;
-    postSignInDestination = destination;
-    void openPostSignInDestination({ href, destination });
+    const currentIntent = intent;
+    const redirect = () => {
+      if (intent !== currentIntent || !active()) return;
+      postSignInDestination = destination;
+      void openPostSignInDestination({ href, destination });
+    };
+    if (signIn && dialogHistory) void dialogHistory.afterDismiss(redirect);
+    else redirect();
   }
   async function openPostSignInDestination({
     href,

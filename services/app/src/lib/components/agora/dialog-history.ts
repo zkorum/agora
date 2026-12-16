@@ -1,25 +1,31 @@
-import { tick, untrack } from "svelte";
+import { createContext, tick, untrack } from "svelte";
 
 import { afterNavigate, type BeforeNavigate } from "$app/navigation";
 import { page } from "$app/state";
 import {
-  type DialogVisit,
+  type DialogHistory,
   provideDialogHistory,
+  type TrackedDialogVisit,
 } from "$ui/shared/dialog-views.js";
 
 import { previousWorkspaceEntryMatches } from "./workspace-history.js";
+
+const [getDialogNavigation, setDialogNavigation] =
+  createContext<(navigation: BeforeNavigate) => boolean>();
+export { getDialogNavigation };
 
 /** The editor owns the draft. History only selects a view of the mounted flow. */
 export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
   const visits = new Map<
     string,
-    { parent: string | undefined; visit: DialogVisit }
+    { parent: string | undefined; visit: TrackedDialogVisit }
   >();
-  const forward = new Map<string, () => void>();
+  const forward = new Map<string, { owner: string; reopen: () => void }>();
   const closing = new Map<string, (() => void) | undefined>();
   let restoring: { id: string; parent: string | undefined } | undefined;
   let current: string | undefined;
   let resumeAfterPop: (() => void) | undefined;
+  let afterClose: (() => void) | undefined;
   let pushing: string | undefined;
 
   async function push(id: string) {
@@ -59,6 +65,9 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     closing.clear();
     function resume() {
       for (const callback of callbacks) callback?.();
+      const next = afterClose;
+      afterClose = undefined;
+      next?.();
     }
     if (!distance) {
       resume();
@@ -68,7 +77,7 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     history.go(-distance);
   }
 
-  provideDialogHistory((visit) => {
+  const track: DialogHistory["track"] = (visit) => {
     const { id, parent } = restoring ?? {
       id: crypto.randomUUID(),
       parent: current,
@@ -89,6 +98,14 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
       closing.set(id, resume);
       queueMicrotask(flushClosedViews);
     };
+  };
+  provideDialogHistory({
+    track,
+    forget(owner) {
+      for (const [id, entry] of forward) {
+        if (entry.owner === owner) forward.delete(id);
+      }
+    },
   });
 
   afterNavigate(({ shallow }) => {
@@ -97,6 +114,7 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
     visits.clear();
     closing.clear();
     resumeAfterPop = undefined;
+    afterClose = undefined;
     current = undefined;
   });
 
@@ -117,7 +135,7 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
       flushClosedViews();
       return;
     }
-    const reopen = id && forward.get(id);
+    const reopen = id && forward.get(id)?.reopen;
     if (id && reopen) {
       restoring = { id, parent: previous };
       reopen();
@@ -133,12 +151,20 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
       resumeAfterPop = visit.dismiss;
       history.forward();
     } else {
-      if (visit.reopen) forward.set(previous, visit.reopen);
+      if (visit.reopen)
+        forward.set(previous, { owner: visit.owner, reopen: visit.reopen });
       visits.delete(previous);
       visit.dismiss();
     }
   }
 
+  setDialogNavigation(
+    (navigation) =>
+      !!pushing &&
+      navigation.shallow &&
+      navigation.type === "goto" &&
+      navigation.from?.url.href === navigation.to?.url.href,
+  );
   return {
     observe: () => {
       const id = page.state.dialogVisit;
@@ -146,13 +172,11 @@ export function setupDialogHistory(pushVisit: (id: string) => Promise<void>) {
         sync(id);
       });
     },
-    handles(navigation: BeforeNavigate) {
-      return (
-        !!pushing &&
-        navigation.shallow &&
-        navigation.type === "goto" &&
-        navigation.from?.url.href === navigation.to?.url.href
-      );
+    // A redirect after sign-in must not race the code step's asynchronous pop.
+    async afterDismiss(callback: () => void) {
+      await tick();
+      if (closing.size || resumeAfterPop) afterClose = callback;
+      else callback();
     },
   };
 }

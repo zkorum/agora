@@ -67,7 +67,7 @@
   import ActivityPreviewDialog from "./activity-preview-dialog.svelte";
   import { provideActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivitySharePopover from "./activity-share-popover.svelte";
-  import { setupDialogHistory } from "./dialog-history.js";
+  import { getDialogNavigation } from "./dialog-history.js";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
   import EmailUpdateLink from "./email-update-link.svelte";
   import {
@@ -137,14 +137,7 @@
     participantOwner: ParticipantOwner | undefined;
   } = $props();
   const activeDialogEditor = provideEditorNavigation();
-  const dialogHistory = setupDialogHistory((dialogVisit) =>
-    goto((page.shallow?.url ?? page.url).href, {
-      shallow: true,
-      reset: false,
-      state: { ...page.state, dialogVisit },
-    }),
-  );
-  $effect(dialogHistory.observe);
+  const isDialogNavigation = getDialogNavigation();
   let previewButton = $state.raw<ButtonNativeProps["ref"]>(null);
   let shareButton = $state.raw<HTMLButtonElement | null>(null);
   let overflowButton = $state.raw<HTMLButtonElement | null>(null);
@@ -803,6 +796,20 @@
     return { ...backTarget, label, destination: label };
   });
 
+  // Add email can be reached from either Account details or Email updates.
+  const accountParent = $derived.by(() => {
+    const url = page.url;
+    if (getAccountAction(url) === "add-email") {
+      const updates = accountSettingsUrl({
+        url,
+        open: true,
+        action: "email-updates",
+      });
+      if (page.state.accountSettingsPrevious === updates.href) return updates;
+    }
+    return accountSettingsUrl({ url, open: true });
+  });
+
   type NavigationDestination =
     | { kind: "email-update-back"; href: string; isCurrent: () => boolean }
     | {
@@ -902,7 +909,7 @@
     );
   }
   beforeNavigate((navigation) => {
-    if (dialogHistory.handles(navigation)) return;
+    if (isDialogNavigation(navigation)) return;
     if (preview.draftBusy) {
       navigation.cancel();
       return;
@@ -987,6 +994,7 @@
         persistState: true,
         state: {
           ...page.state,
+          dialogVisit: undefined,
           ...(fromProjectInvitation
             ? {}
             : {
@@ -1460,10 +1468,11 @@
       deletion={auth.deletion}
       accountLocation={isAccountSettingsUrl(page.url)}
       accountAction={getAccountAction(page.url)}
+      fromEmailUpdates={getAccountAction(accountParent) === "email-updates"}
       accountHref={(action: AccountAction | undefined) =>
         accountSettingsUrl({ url: page.url, open: true, action }).href}
       onbackToAccount={(fromPhoneCode = false) => {
-        const parent = accountSettingsUrl({ url: page.url, open: true });
+        const parent = accountParent;
         if (
           page.state.accountSettingsPrevious === parent.href &&
           backThroughWorkspaceEntries(
@@ -1483,16 +1492,14 @@
       }}
       oncloseAccountLocation={() => {
         const parent = accountSettingsUrl({ url: page.url, open: false });
-        const details = accountSettingsUrl({ url: page.url, open: true });
         const previous = page.state.accountSettingsPrevious;
+        const path: [string, ...string[]] = [parent.href];
+        if (previous === accountParent.href) path.unshift(previous);
+        if (page.state.accountPhoneCode) path.unshift(page.url.href);
         if (
           page.state.accountSettingsBase === parent.href &&
-          (previous === parent.href || previous === details.href) &&
-          backThroughWorkspaceEntries(
-            previous === parent.href
-              ? [parent.href]
-              : [details.href, parent.href],
-          )
+          (previous === parent.href || previous === accountParent.href) &&
+          backThroughWorkspaceEntries(path)
         )
           return;
         void goto(parent, {
