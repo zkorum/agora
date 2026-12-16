@@ -14,8 +14,8 @@
   let previousFocus: HTMLElement | undefined;
 
   // A replacement notice starts a fresh lifetime without remounting its button.
-  function lifetime({ id, link }: ToastNotice) {
-    let remaining = link ? 8000 : 4000;
+  function lifetime({ id, link, action }: ToastNotice) {
+    let remaining = link || action ? 8000 : 4000;
     return () => {
       if (hovered || focused) return;
       const start = performance.now();
@@ -37,6 +37,12 @@
       !event.target.closest("li")?.contains(event.relatedTarget)
     )
       previousFocus = event.relatedTarget;
+  }
+
+  function dismiss() {
+    if (focused && previousFocus?.isConnected)
+      previousFocus.focus({ preventScroll: true });
+    onDismiss(notice.id);
   }
 </script>
 
@@ -69,6 +75,22 @@
           onDismiss(notice.id);
         }}>{notice.link.label}</Button
       >
+    {:else if notice.action}
+      {@const action = notice.action}
+      <Button
+        variant="unstyled"
+        class="block min-h-7 cursor-pointer underline underline-offset-2"
+        onfocus={rememberFocus}
+        onblur={() => (focused = false)}
+        onpointerdown={(event: PointerEvent) => {
+          // Keep the originating popover open while activating the action.
+          event.stopPropagation();
+        }}
+        onclick={() => {
+          dismiss();
+          action.onClick();
+        }}>{action.label}</Button
+      >
     {/if}</span
   >
   <Button
@@ -83,12 +105,7 @@
     "
     onfocus={rememberFocus}
     onblur={() => (focused = false)}
-    onclick={() => {
-      // Only a manually dismissed, focused toast needs a return target.
-      if (focused && previousFocus?.isConnected)
-        previousFocus.focus({ preventScroll: true });
-      onDismiss(notice.id);
-    }}
+    onclick={dismiss}
   >
     <Icon name="close" size={16} />
   </Button>

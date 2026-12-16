@@ -1,12 +1,17 @@
-interface ToastMessage {
+type ToastMessage = {
   readonly id: string;
   readonly message: string;
-  readonly link?: { href: string; label: string };
-}
+} & (
+  | { readonly link?: { href: string; label: string }; readonly action?: never }
+  | {
+      readonly action: { label: string; onClick: () => void };
+      readonly link?: never;
+    }
+);
 
-export interface ToastNotice extends ToastMessage {
+export type ToastNotice = ToastMessage & {
   readonly kind: "status" | "success" | "error";
-}
+};
 
 interface ToastHost {
   show: (notice: ToastNotice) => void;

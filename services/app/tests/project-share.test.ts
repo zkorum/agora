@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import messages from "../messages/en.json" with { type: "json" };
 import type {
   PostApiV1ProjectManagementShareListingData,
+  PostApiV1ProjectManagementShareListingResponse,
   PostApiV1ProjectManagementShareReadResponse,
   PostApiV1ProjectManagementSettingsGetResponse,
 } from "../src/lib/api/generated/types.gen.js";
@@ -11,7 +12,7 @@ import {
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
-test("project Share and Link & slug use one live address and check lost replies without replay", async ({
+test("project sharing can undo listing changes, confirms renames and checks lost replies without replay", async ({
   page,
   context,
 }) => {
@@ -74,6 +75,21 @@ test("project Share and Link & slug use one live address and check lost replies 
     directoryVisibility: "unlisted",
   };
   const changes: unknown[] = [];
+  const outcomes: (PostApiV1ProjectManagementShareListingResponse & {
+    acknowledge?: boolean;
+  })[] = [
+    { directoryVisibility: "listed", publicSlug },
+    { directoryVisibility: "unlisted", publicSlug, acknowledge: true },
+    { directoryVisibility: "listed", publicSlug },
+    { directoryVisibility: "listed", publicSlug: "new-address" },
+    {
+      directoryVisibility: "unlisted",
+      publicSlug: "new-address",
+      acknowledge: true,
+    },
+    { directoryVisibility: "listed", publicSlug: "new-address" },
+    { directoryVisibility: "unlisted", publicSlug: "new-address" },
+  ];
   let readsAfterLastWrite = 0;
   await page.route("**/api/v1/project/management/share/read", (route) => {
     expectBearerToken(route.request());
@@ -86,13 +102,13 @@ test("project Share and Link & slug use one live address and check lost replies 
     const change: unknown = route.request().postDataJSON();
     changes.push(change);
     readsAfterLastWrite = 0;
-    project = {
-      shareable: true,
-      projectSlugId,
-      publicSlug: changes.length === 1 ? publicSlug : "new-address",
-      directoryVisibility: changes.length < 3 ? "listed" : "unlisted",
-    };
-    return route.abort("connectionreset");
+    const outcome = outcomes.shift();
+    if (!outcome) throw new Error("Unexpected listing write");
+    const { acknowledge, ...listing } = outcome;
+    project = { shareable: true, projectSlugId, ...listing };
+    return acknowledge
+      ? route.fulfill({ json: listing })
+      : route.abort("connectionreset");
   });
   const managementPath = `/manage/project/${projectSlugId}`;
   await page.goto(managementPath);
@@ -134,18 +150,32 @@ test("project Share and Link & slug use one live address and check lost replies 
   await popover
     .getByRole("textbox", { name: messages.project_workspace_public_address })
     .fill(publicSlug);
-  await popover
-    .getByRole("button", {
-      name: messages.project_workspace_publish,
-      exact: true,
-    })
-    .click();
+  const publish = popover.getByRole("button", {
+    name: messages.project_workspace_publish,
+    exact: true,
+  });
+  const notifications = page.getByRole("region", {
+    name: messages.project_workspace_notifications,
+    exact: true,
+  });
+  const undo = notifications.getByRole("button", {
+    name: messages.project_workspace_undo,
+    exact: true,
+  });
+  await publish.click();
   const unpublish = popover.getByRole("button", {
     name: messages.project_workspace_unpublish,
     exact: true,
   });
   await expect(unpublish).toBeVisible();
   expect(readsAfterLastWrite).toBeGreaterThan(0);
+  await expect(notifications).toContainText(
+    messages.project_workspace_published,
+  );
+  await undo.click();
+  await expect(publish).toBeVisible();
+  await publish.click();
+  await expect(unpublish).toBeVisible();
   await expect(
     popover.getByRole("button", { name: messages.project_workspace_rename }),
   ).toHaveCount(0);
@@ -179,9 +209,6 @@ test("project Share and Link & slug use one live address and check lost replies 
     name: messages.project_workspace_rename,
   });
   await rename.press("Enter");
-  await expect(
-    settings.getByText(messages.project_workspace_rename_warning),
-  ).toBeVisible();
   const input = settings.getByRole("textbox", {
     name: messages.project_workspace_public_address,
   });
@@ -198,6 +225,24 @@ test("project Share and Link & slug use one live address and check lost replies 
   await input.press("Tab");
   await expect(rename).toBeFocused();
   await rename.press("Enter");
+  const confirmation = page.getByRole("dialog", {
+    name: messages.project_workspace_rename_confirm_title,
+  });
+  await expect(
+    confirmation.getByText(messages.project_workspace_rename_warning),
+  ).toBeVisible();
+  await confirmation
+    .getByRole("button", { name: messages.project_create_cancel })
+    .click();
+  await expect(input).toHaveValue("new-address");
+  expect(changes).toHaveLength(3);
+  await rename.click();
+  await confirmation
+    .getByRole("button", {
+      name: messages.project_workspace_rename,
+      exact: true,
+    })
+    .click();
   await expect(
     settings.getByRole("link", { name: `${projectBase}/new-address` }),
   ).toHaveAttribute("href", "/project/new-address");
@@ -210,6 +255,17 @@ test("project Share and Link & slug use one live address and check lost replies 
   await page.keyboard.press("Escape");
   await expect(settingsOpener).toBeFocused();
   await share.press("Enter");
+  await expect(livePage).toHaveAttribute("href", "/project/new-address");
+  await publishTab.click();
+  await unpublish.click();
+  await expect(publish).toBeVisible();
+  await expect(notifications).toContainText(
+    messages.project_workspace_unpublished,
+  );
+  await page.keyboard.press("Escape");
+  await expect(share).toBeFocused();
+  await undo.press("Enter");
+  await share.click();
   await expect(livePage).toHaveAttribute("href", "/project/new-address");
   await publishTab.click();
   await unpublish.click();
@@ -237,6 +293,8 @@ test("project Share and Link & slug use one live address and check lost replies 
   await expect.poll(readClipboard).toBe(invitation);
   expect(changes).toEqual([
     { projectSlugId, change: { kind: "publish", publicSlug } },
+    { projectSlugId, change: { kind: "unpublish" } },
+    { projectSlugId, change: { kind: "publish", publicSlug } },
     {
       projectSlugId,
       change: {
@@ -245,6 +303,8 @@ test("project Share and Link & slug use one live address and check lost replies 
         publicSlug: "new-address",
       },
     },
+    { projectSlugId, change: { kind: "unpublish" } },
+    { projectSlugId, change: { kind: "publish", publicSlug: "new-address" } },
     { projectSlugId, change: { kind: "unpublish" } },
   ] satisfies PostApiV1ProjectManagementShareListingData["body"][]);
   await page.keyboard.press("Escape");

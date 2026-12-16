@@ -23,19 +23,28 @@
   } from "#lib/api/project-share.js";
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { participantProjectHref } from "$logic/agora/participant-paths.js";
   import { projectInvitationAddress } from "$logic/agora/project-publication.js";
   import Button from "$ui/shared/button.svelte";
+  import Dialog from "$ui/shared/dialog.svelte";
   import Disclosure from "$ui/shared/disclosure.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
+  import {
+    dismissToast,
+    showStatusToast,
+    showSuccessToast,
+  } from "$ui/shared/toast.js";
 
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
   import ProjectAddressField from "./project-address-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectShareControl from "./project-share-control.svelte";
   import SettingsLink from "./settings-link.svelte";
+
+  type Project = Extract<ShareSettings, { shareable: true }>;
 
   let {
     projectSlugId,
@@ -56,6 +65,7 @@
   let submitting = $state<ListingChange["kind"] | "retry">();
   let failed = $state(false);
   let edit = $state<{ original: string; slug: string }>();
+  let confirmingRename = $state(false);
   const addressId = $props.id();
 
   async function editAddress(slug?: string) {
@@ -76,15 +86,11 @@
     linksVisible = true;
     return () => {
       linksVisible = false;
+      confirmingRename = false;
       if (!submitting && !checking) edit = undefined;
     };
   }
-  let checking = $state<
-    Pick<
-      Extract<ShareSettings, { shareable: true }>,
-      "directoryVisibility" | "publicSlug"
-    > & { previousSlug?: string }
-  >();
+  let checking = $state.raw<{ previous: Project; change: ListingChange }>();
   let mounted = true;
   onDestroy(() => {
     mounted = false;
@@ -115,10 +121,42 @@
   );
   const blocked = $derived(!!submitting || !!checking);
 
-  function refreshViews(
-    project: Extract<ShareSettings, { shareable: true }>,
-    previousSlug?: string,
-  ) {
+  // The parent keys this component by account and project. Retire a notice
+  // when the address or visibility changes, even on a background refresh.
+  const noticeId = $derived(
+    `${addressId}:${settings?.directoryVisibility}:${settings?.publicSlug}`,
+  );
+  function retireNotice() {
+    const id = noticeId;
+    return () => {
+      dismissToast(id);
+    };
+  }
+  $effect(retireNotice);
+
+  function notifyVisibility(project: Project) {
+    const id = noticeId;
+    const listed = project.directoryVisibility === "listed";
+    const undo: ListingChange | undefined = listed
+      ? { kind: "unpublish" }
+      : project.publicSlug
+        ? { kind: "publish", publicSlug: project.publicSlug }
+        : undefined;
+    showSuccessToast({
+      id,
+      message: listed
+        ? m.project_workspace_published()
+        : m.project_workspace_unpublished(),
+      action: undo && {
+        label: m.project_workspace_undo(),
+        onClick: () => {
+          if (current() && id === noticeId) void submit(undo);
+        },
+      },
+    });
+  }
+
+  function refreshViews(project: Project, previousSlug?: string) {
     const retired =
       previousSlug !== project.publicSlug ? previousSlug : undefined;
     const discovery = {
@@ -190,23 +228,31 @@
   }
 
   async function check() {
-    const change = checking;
+    const pending = checking;
     const result = await query.refetch();
     if (!current() || result.isError || !result.data?.shareable) return false;
     checking = undefined;
-    if (!change) return true;
-    const matches =
-      result.data.directoryVisibility === change.directoryVisibility &&
-      result.data.publicSlug === change.publicSlug;
-    refreshViews(result.data, change.previousSlug);
-    return matches;
+    if (!pending) return true;
+    const { previous, change } = pending;
+    refreshViews(result.data, previous.publicSlug);
+    const visibility =
+      change.kind === "rename"
+        ? previous.directoryVisibility
+        : change.kind === "publish"
+          ? "listed"
+          : "unlisted";
+    return (
+      result.data.directoryVisibility === visibility &&
+      result.data.publicSlug ===
+        (change.kind === "unpublish" ? previous.publicSlug : change.publicSlug)
+    );
   }
 
   async function save(change: ListingChange) {
     const previous = settings;
     if (!session.client || !current() || !previous || checking) return false;
     await cache.cancelQueries({ queryKey: shareKey });
-    if (!current()) return false;
+    if (!current() || previous !== settings) return false;
     try {
       const data = await saveProjectListing({
         client: session.client,
@@ -227,19 +273,7 @@
       if (!current()) return false;
       session.reportSessionError(error);
       if (isUncertainWrite(error)) {
-        checking =
-          change.kind === "rename"
-            ? {
-                directoryVisibility: previous.directoryVisibility,
-                publicSlug: change.publicSlug,
-                previousSlug: change.expectedPublicSlug,
-              }
-            : change.kind === "publish"
-              ? { directoryVisibility: "listed", publicSlug: change.publicSlug }
-              : {
-                  directoryVisibility: "unlisted",
-                  publicSlug: previous.publicSlug,
-                };
+        checking = { previous, change };
         return await check();
       }
       if (isProjectSettingsUnavailable(error)) {
@@ -261,12 +295,38 @@
   // when the facilitator closes one surface and opens the other.
   async function submit(change?: ListingChange) {
     if (submitting || (change && checking)) return;
+    const previous = change ? settings : checking?.previous;
+    const kind = change?.kind ?? checking?.change.kind;
+    dismissToast(noticeId);
     submitting = change?.kind ?? "retry";
     failed = false;
     try {
       const confirmed = change ? await save(change) : await check();
       if (!current()) return;
       failed = !confirmed;
+      if (!confirmed && !open && !linksVisible) {
+        const id = noticeId;
+        showStatusToast({
+          id,
+          message: checking
+            ? m.settings_change_unconfirmed()
+            : m.project_workspace_publication_error(),
+          action: checking && {
+            label: m.project_create_check_again(),
+            onClick: () => {
+              if (current() && id === noticeId && checking) void submit();
+            },
+          },
+        });
+      }
+      if (
+        confirmed &&
+        kind !== "rename" &&
+        previous &&
+        settings &&
+        previous.directoryVisibility !== settings.directoryVisibility
+      )
+        notifyVisibility(settings);
       if (confirmed && edit && edit.slug === settings?.publicSlug)
         void editAddress();
     } finally {
@@ -274,7 +334,8 @@
     }
   }
   function rename() {
-    if (!edit || !canRename) return;
+    if (!edit || !canRename || blocked) return;
+    confirmingRename = false;
     void submit({
       kind: "rename",
       publicSlug: edit.slug,
@@ -354,9 +415,6 @@
                   bind:value={edit.slug}
                   readonly={blocked}
                 />
-                <p class="text-sm text-ink-light"
-                  >{m.project_workspace_rename_warning()}</p
-                >
                 <div
                   class="
                     flex flex-wrap gap-2
@@ -364,12 +422,15 @@
                   "
                 >
                   <Button
+                    id={`${addressId}-confirm`}
+                    aria-haspopup="dialog"
                     size="control"
                     variant="solid"
                     loading={submitting === "rename"}
                     disabled={submitting !== "rename" &&
                       (blocked || !canRename)}
-                    onclick={rename}>{m.project_workspace_rename()}</Button
+                    onclick={() => (confirmingRename = true)}
+                    >{m.project_workspace_rename()}</Button
                   >
                   <Button
                     size="control"
@@ -420,6 +481,38 @@
         {/if}
       </div>
     </Disclosure>
+    <Dialog
+      bind:open={confirmingRename}
+      headingRole="confirmation"
+      dir={getTextDirection()}
+      title={m.project_workspace_rename_confirm_title()}
+      description={m.project_workspace_rename_warning()}
+      closeLabel={m.workspace_dialog_close()}
+      contentProps={{
+        onCloseAutoFocus: (event: Event) => {
+          event.preventDefault();
+          // A fast save can replace the editor before the dialog finishes closing.
+          document
+            .getElementById(edit ? `${addressId}-confirm` : addressId)
+            ?.focus({ preventScroll: true });
+        },
+      }}
+    >
+      {#snippet footer()}
+        <Button
+          variant="neutral"
+          size="control"
+          onclick={() => (confirmingRename = false)}
+          >{m.project_create_cancel()}</Button
+        >
+        <Button
+          variant="solid"
+          size="control"
+          disabled={blocked || !canRename}
+          onclick={rename}>{m.project_workspace_rename()}</Button
+        >
+      {/snippet}
+    </Dialog>
   {/if}
 {/snippet}
 
