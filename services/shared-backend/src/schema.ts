@@ -1689,7 +1689,7 @@ export const projectPublicSlugTable = pgTable(
         projectId: integer("project_id")
             .notNull()
             .references(() => projectTable.id),
-        // Unpublishing reserves the current address. Renaming retires it.
+        // Unpublishing keeps the current address. Renaming releases it.
         isCurrent: boolean("is_current").notNull(),
     },
     (table) => [

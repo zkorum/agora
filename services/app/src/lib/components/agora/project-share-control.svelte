@@ -9,15 +9,14 @@
     suggestPublicProjectSlug,
   } from "$logic/agora/project-publication.js";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Popover from "$ui/shared/popover.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
   import Tabs, { type Tab } from "$ui/shared/tabs.svelte";
 
-  import { MAX_LENGTH_NAME_CREATOR } from "../../../../../shared/src/shared.js";
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
   import ParticipantShareActions from "./participant-share-actions.svelte";
+  import ProjectAddressField from "./project-address-field.svelte";
 
   type ShareTab = "share" | "publish";
   interface LiveShare {
@@ -234,23 +233,12 @@
                 </p>
               </div>
             {/if}
-            <Field
-              label={m.project_workspace_public_address()}
+            <ProjectAddressField
               bind:value={
                 () => publicSlug, (value: string) => (draftSlug = value)
               }
               readonly={publicationBlocked ||
                 (!!project.publicSlug && !editingAddress)}
-              hint={project.publicSlug
-                ? participantProjectHref(project.publicSlug)
-                : m.project_workspace_public_address_hint()}
-              inputProps={{
-                dir: "ltr",
-                maxlength: MAX_LENGTH_NAME_CREATOR,
-                spellcheck: false,
-                autocapitalize: "none",
-                "aria-invalid": !validSlug,
-              }}
             />
             {#if editingAddress}
               <p>{m.project_workspace_rename_warning()}</p>
@@ -274,6 +262,21 @@
                     failed = false;
                   }}>{m.project_create_cancel()}</Button
                 >
+                {#if listed && project.publicSlug}
+                  <Button
+                    href={participantProjectHref(project.publicSlug)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="quiet"
+                    size="control"
+                  >
+                    <span
+                      class="icon-[lucide--external-link] size-4"
+                      aria-hidden="true"
+                    ></span>
+                    {m.project_workspace_view_live_page()}
+                  </Button>
+                {/if}
               </div>
             {:else if project.publicSlug}
               <Button

@@ -82,7 +82,8 @@ test("project Share copies only participant addresses and checks a lost listing 
   });
   const readClipboard = async () =>
     await page.evaluate(() => navigator.clipboard.readText());
-  const invitation = `${new URL(page.url()).origin}/project/p_${projectSlugId}`;
+  const projectBase = `${new URL(page.url()).origin}/project`;
+  const invitation = `${projectBase}/p_${projectSlugId}`;
 
   await share.press("Enter");
   await popover
@@ -116,9 +117,7 @@ test("project Share copies only participant addresses and checks a lost listing 
     .click();
   await copy.click();
   await expect(share).toBeFocused();
-  expect(await readClipboard()).toBe(
-    `${new URL(page.url()).origin}/project/${publicSlug}`,
-  );
+  expect(await readClipboard()).toBe(`${projectBase}/${publicSlug}`);
 
   await share.press("Enter");
   await publishTab.click();
@@ -130,6 +129,12 @@ test("project Share copies only participant addresses and checks a lost listing 
     popover.getByText(messages.project_workspace_rename_warning),
   ).toBeVisible();
   await popover.getByRole("textbox").fill("new-address");
+  await expect(popover.getByText(`${projectBase}/new-address`)).toBeVisible();
+  await expect(
+    popover.getByRole("link", {
+      name: messages.project_workspace_view_live_page,
+    }),
+  ).toHaveAttribute("href", `/project/${publicSlug}`);
   await rename.click();
   await expect(unpublish).toBeVisible();
   expect(readsAfterLastWrite).toBeGreaterThan(0);

@@ -204,6 +204,66 @@ test("the live profile stages images only on Save and checks a lost response wit
   expect(staleAssignments).toEqual([]);
 });
 
+test("a confirmed handle replaces cached profile links even when refresh fails", async ({
+  page,
+}) => {
+  const organizationSlugId = "test-organization-slug";
+  const organizationHandle = "old-town";
+  let saved = false;
+  await page.route("**/api/v1/organization/memberships/list", (route) =>
+    saved
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({
+          json: {
+            organizations: [
+              {
+                organizationSlugId,
+                organizationHandle,
+                publicProfile: { organizationHandle },
+                name: "Town",
+                role: "admin",
+              },
+            ],
+          },
+        }),
+  );
+  await page.route("**/api/v1/organization/profile/edit/get", (route) =>
+    saved
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({
+          json: {
+            organizationHandle,
+            defaultLanguageCode: "en",
+            original: { displayName: "Town", description: "" },
+            localizations: [],
+            revision: "initial",
+            uploadsEnabled: false,
+          } satisfies PostApiV1OrganizationProfileEditGetResponse,
+        }),
+  );
+  await page.route("**/api/v1/organization/handle/get", (route) =>
+    route.fulfill({
+      json: { organizationHandle: saved ? "new-town" : organizationHandle },
+    }),
+  );
+  await page.route("**/api/v1/organization/handle/update", (route) => {
+    saved = true;
+    return route.fulfill({ json: { organizationHandle: "new-town" } });
+  });
+  await page.goto(`/organizations/${organizationSlugId}`);
+  const link = page.getByRole("link", { name: messages.org_view_public });
+  await expect(link).toHaveAttribute("href", "/explore/organizations/old-town");
+  await page.getByRole("link", { name: messages.org_profile }).click();
+  await expect(link).toHaveAttribute("href", "/explore/organizations/old-town");
+  const handle = page.getByRole("textbox", { name: messages.org_handle });
+  await handle.fill("new-town");
+  await handle.press("Enter");
+  await expect(page.getByText(messages.org_handle_saved)).toBeVisible();
+  await expect(link).toHaveAttribute("href", "/explore/organizations/new-town");
+  await page.goBack();
+  await expect(link).toHaveAttribute("href", "/explore/organizations/new-town");
+});
+
 test("revoked profile access clears both editors and never revives a draft on reauthorization or cached Forward", async ({
   context,
   page,
@@ -281,6 +341,19 @@ test("revoked profile access clears both editors and never revives a draft on re
   await expect(name).toHaveValue(published.original.displayName);
   await name.fill("Private unsent edit");
   await handle.fill("unsent-handle");
+  await expect(
+    page.getByRole("link", {
+      name: `@${published.organizationHandle}`,
+      exact: true,
+    }),
+  ).toHaveAttribute(
+    "href",
+    `/explore/organizations/${published.organizationHandle}`,
+  );
+  await expect(page.getByText(/\/explore\/organizations\//)).toHaveCount(0);
+  await expect(
+    page.getByText(messages.org_handle_rename_warning),
+  ).toBeVisible();
   const viewPublic = page.getByRole("link", { name: messages.org_view_public });
   await viewPublic.click();
   const keep = page.getByRole("button", { name: messages.editor_keep_editing });

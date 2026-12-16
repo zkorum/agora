@@ -1634,7 +1634,8 @@ describe("project and conversation links", () => {
         const outcome = await confirmSignupUsername({
             db,
             ...account,
-            username: "gardenowner",
+            // The username is available, but an organization owns this handle.
+            username: "council",
         });
         const target = await vueStandaloneTarget(account.userId);
         const { projects } = await listProjectManagement({
@@ -1647,7 +1648,7 @@ describe("project and conversation links", () => {
         expect(projects).toMatchObject([
             {
                 title: "Untitled project",
-                managingOrganizationNames: ["gardenowner's organization"],
+                managingOrganizationNames: ["council's organization"],
                 directoryVisibility: "unlisted",
             },
         ]);
@@ -1661,9 +1662,7 @@ describe("project and conversation links", () => {
                         schema.organizationHandleTable.organizationId,
                 })
                 .from(schema.organizationHandleTable)
-                .where(
-                    eq(schema.organizationHandleTable.handle, "gardenowner"),
-                ),
+                .where(eq(schema.organizationHandleTable.handle, "council-2")),
         ).toEqual([{ organizationId: target.organizationId }]);
         await db.insert(schema.projectOrganizationOwnershipTable).values({
             projectId: target.projectId,
@@ -1720,19 +1719,25 @@ describe("project and conversation links", () => {
         ).resolves.toMatchObject({ directoryVisibility: "unlisted" });
     });
 
-    it("keeps a legacy unlisted address reserved across renames from either application", async () => {
-        const create = () =>
+    it("keeps an unlisted address until a rename from either application", async () => {
+        const create = (projectSlug: string) =>
             createProject({
                 db,
                 googleCloudCredentials: undefined,
                 data: Dto.createProjectRequest.parse({
                     projectTitle: "Town Hall",
-                    projectSlug: "town-hall",
+                    projectSlug,
                     directoryVisibility: "unlisted",
                     ownerOrganizationSlugs: ["council"],
                 }),
             });
-        await expect(create()).resolves.toMatchObject({ success: true });
+        await expect(create("town-hall")).resolves.toMatchObject({
+            success: true,
+        });
+        await expect(create("town-hall")).resolves.toMatchObject({
+            success: false,
+            reason: "project_slug_already_exists",
+        });
         const [project] = await db
             .select()
             .from(schema.projectTable)
@@ -1752,28 +1757,30 @@ describe("project and conversation links", () => {
             success: true,
             directoryVisibility: "unlisted",
         });
-        await expect(create()).resolves.toMatchObject({
-            success: false,
-            reason: "project_slug_already_exists",
+        await expect(create("town-hall")).resolves.toMatchObject({
+            success: true,
         });
         await expect(
             updateProjectSlug({
                 db,
                 userId,
                 currentProjectSlug: "council-hall",
-                newProjectSlug: "town-hall",
+                newProjectSlug: "town-square",
             }),
         ).resolves.toEqual({ success: true });
         await expect(
             getProjectShareSettings({ db, userId, projectId: project.id }),
         ).resolves.toMatchObject({
-            publicSlug: "town-hall",
+            publicSlug: "town-square",
             projectSlugId: project.slugId,
             directoryVisibility: "unlisted",
         });
+        await expect(create("council-hall")).resolves.toMatchObject({
+            success: true,
+        });
     });
 
-    it("gives concurrent slug claims one winner and keeps retired names reserved", async () => {
+    it("gives concurrent slug claims one winner and releases the address on rename", async () => {
         const first = await addProject({ slug: "first" });
         const second = await addProject({ slug: "second" });
         const publicSlug = "shared-name";
@@ -1798,6 +1805,10 @@ describe("project and conversation links", () => {
         });
         const winner = results[0].success ? first : second;
         const other = results[0].success ? second : first;
+        const { slugId: conversationSlugId } = await addConversation({
+            projectId: winner.projectId,
+            slugId: "rename01",
+        });
         const rename = () =>
             changeProjectPublication({
                 db,
@@ -1825,7 +1836,35 @@ describe("project and conversation links", () => {
                 userId,
                 change: { kind: "publish", publicSlug },
             }),
+        ).resolves.toMatchObject({ success: true });
+        await expect(
+            resolveProjectLink({ db, reference: publicSlug }),
+        ).resolves.toMatchObject({ projectId: other.projectId });
+        await expect(
+            resolveProjectLink({ db, reference: `p_${winner.projectSlugId}` }),
+        ).resolves.toMatchObject({ projectId: winner.projectId });
+        await expect(
+            resolveConversationLink({ db, publicSlug, conversationSlugId }),
+        ).resolves.toBeUndefined();
+        await db
+            .update(schema.projectTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(schema.projectTable.id, other.projectId));
+        await expect(
+            changeProjectPublication({
+                db,
+                projectId: winner.projectId,
+                userId,
+                change: {
+                    kind: "rename",
+                    expectedPublicSlug: "new-name",
+                    publicSlug,
+                },
+            }),
         ).resolves.toEqual({ success: false, reason: "slug_taken" });
+        await expect(
+            resolveProjectLink({ db, reference: "new-name" }),
+        ).resolves.toMatchObject({ projectId: winner.projectId });
     });
 
     it("serves localized participant pages by invitation and public address without exposing private data", async () => {

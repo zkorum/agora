@@ -43,6 +43,7 @@ import {
 import { publicOrganizationIdentities } from "./explore/organizations.js";
 import { localizedProjectContent } from "./explore/projects.js";
 import { projectCreditRows } from "./projectPublicCredits.js";
+import { tryClaimPublicAddress } from "./publicAddress.js";
 
 const pageSize = 24;
 const current = eq(handles.isCurrent, true);
@@ -262,7 +263,7 @@ export async function lockAuthorizedOrganization({
     throw httpErrors.notFound();
 }
 
-/** The caller holds the organization row lock. Previous handles stay reserved. */
+/** The caller holds the organization row lock and has read its current handle. */
 export async function tryMakeOrganizationHandleCurrent({
     tx,
     organizationId,
@@ -272,37 +273,17 @@ export async function tryMakeOrganizationHandleCurrent({
     organizationId: number;
     handle: string;
 }): Promise<boolean> {
-    const inserted = await tx
-        .insert(handles)
-        .values({ organizationId, handle, isCurrent: false })
-        .onConflictDoNothing()
-        .returning({ handle: handles.handle });
-    if (inserted.length === 0) {
-        const existing = await tx
-            .select({ handle: handles.handle })
-            .from(handles)
-            .where(
-                and(
-                    eq(handles.handle, handle),
-                    eq(handles.organizationId, organizationId),
-                ),
-            );
-        if (existing.length === 0) return false;
-    }
-    await tx
-        .update(handles)
-        .set({ isCurrent: false })
-        .where(and(eq(handles.organizationId, organizationId), current));
-    await tx
-        .update(handles)
-        .set({ isCurrent: true })
-        .where(
-            and(
-                eq(handles.handle, handle),
-                eq(handles.organizationId, organizationId),
-            ),
-        );
-    return true;
+    return await tryClaimPublicAddress({
+        tx,
+        claim: async (savepoint) => {
+            await savepoint
+                .update(handles)
+                .set({ handle })
+                .where(
+                    and(eq(handles.organizationId, organizationId), current),
+                );
+        },
+    });
 }
 
 export async function manageOrganizationHandle({

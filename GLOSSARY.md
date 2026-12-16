@@ -457,9 +457,10 @@ name matches the user’s username.
 
 ### organizationHandle
 
-The organization's unique public address in Svelte. Its spelling is the URL
-segment, including underscores. It is separate from the display name, an
-account's username, and the legacy organization slug used by Vue.
+The organization's unique public name in Svelte. The handle shown as
+`@river_council` is also the slug in `/explore/organizations/river_council`.
+It is separate from the display name, an account's username, and the legacy
+organization slug used by Vue.
 
 ### project
 
@@ -588,8 +589,9 @@ management requires authorization.
 
 ### publicSlug (project)
 
-The facilitator-chosen address of a listed project. A project can change its
-public slug without changing its identity or its permanent invitation link.
+The customizable part of a project's public URL, such as `river-park` in
+`/project/river-park`. Changing it does not change the project's identity or
+its permanent invitation link.
 
 ### isIndexed
 

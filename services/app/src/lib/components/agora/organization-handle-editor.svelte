@@ -13,7 +13,7 @@
   } from "#lib/api/organization-handle.js";
   import {
     denyOrganizationProfileAccess,
-    organizationProfileEditKey,
+    refreshOrganizationHandle,
   } from "#lib/api/organization-management-cache.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
@@ -53,11 +53,6 @@
   >("idle");
   const value = $derived(draft?.value ?? access.data?.organizationHandle ?? "");
   const parsedHandle = $derived(organizationHandle.safeParse(value));
-  const previewHref = $derived(
-    parsedHandle.success
-      ? exploreOrganizationHref(parsedHandle.data)
-      : undefined,
-  );
   const busy = $derived(status === "saving" || status === "checking");
   const register = getEditorRegistration();
   let continueNavigation = $state.raw<() => void>();
@@ -102,24 +97,14 @@
     };
     status = "idle";
   }
-  async function confirmed() {
+  function confirmed() {
     draft = undefined;
     status = "saved";
-    await Promise.all([
-      cache.invalidateQueries({ queryKey: ["organization-pages"] }),
-      cache.invalidateQueries({
-        queryKey: [
-          organizationProfileEditKey,
-          session.userId,
-          organizationSlugId,
-        ],
-      }),
-    ]);
   }
   async function check() {
     const user = session.userId;
     const pending = draft;
-    if (!pending) return;
+    if (!user || !pending) return;
     const active = () =>
       mounted && session.userId === user && draft === pending;
     status = "checking";
@@ -132,11 +117,18 @@
       return;
     }
     if (observed.data.organizationHandle === pending.value) {
-      await confirmed();
-      return;
+      confirmed();
+    } else {
+      draft = { ...pending, expected: observed.data.organizationHandle };
+      status = "conflict";
     }
-    draft = { ...pending, expected: observed.data.organizationHandle };
-    status = "conflict";
+    if (observed.data.organizationHandle !== pending.expected)
+      await refreshOrganizationHandle({
+        cache,
+        userId: user,
+        organizationSlugId,
+        organizationHandle: observed.data.organizationHandle,
+      });
   }
   async function save() {
     const client = session.client;
@@ -200,16 +192,16 @@
     if (user !== session.userId) return;
     if (activeEditor()) {
       cache.setQueryData(filter.queryKey, data);
-      await confirmed();
+      confirmed();
     } else {
-      await Promise.all([
-        cache.invalidateQueries(filter),
-        cache.invalidateQueries({ queryKey: ["organization-pages"] }),
-        cache.invalidateQueries({
-          queryKey: [organizationProfileEditKey, user, organizationSlugId],
-        }),
-      ]);
+      void cache.invalidateQueries(filter);
     }
+    await refreshOrganizationHandle({
+      cache,
+      userId: user,
+      organizationSlugId,
+      organizationHandle: data.organizationHandle,
+    });
   }
 </script>
 
@@ -241,9 +233,36 @@
           autocapitalize: "none",
           spellcheck: false,
         }}
-        hint={previewHref}
-      />
+      >
+        {#snippet footerAction()}
+          {#if access.data}
+            <Button
+              variant="unstyled"
+              href={exploreOrganizationHref(access.data.organizationHandle)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={m.org_view_public()}
+              class="
+                inline-flex min-w-0 items-center gap-1 text-sm font-medium
+                text-primary-dark
+                hover:underline
+              "
+            >
+              <bdi dir="ltr" class="wrap-anywhere"
+                >@{access.data.organizationHandle}</bdi
+              >
+              <span
+                class="icon-[lucide--external-link] size-4 shrink-0"
+                aria-hidden="true"
+              ></span>
+            </Button>
+          {/if}
+        {/snippet}
+      </Field>
       {#if status !== "uncertain"}
+        {#if draft && value !== access.data.organizationHandle}
+          <p role="status" class="text-sm">{m.org_handle_rename_warning()}</p>
+        {/if}
         {#if status === "conflict"}<p role="status"
             >{m.org_handle_conflict({
               handle: access.data.organizationHandle,

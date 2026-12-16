@@ -192,7 +192,7 @@ const en: AdministratorProjectTranslations = {
   saveSlugButton: "Save slug",
   slugWarningTitle: "Change public link?",
   slugWarningDescription:
-    "Changing this slug can break links that were already visited or shared. Only continue if you are sure.",
+    "Another project can claim your old address. Public links on both sites may stop working or open that project. Your invitation link stays the same.",
   confirmSlugChangeButton: "Change slug",
   deleteProjectButton: "Delete project",
   deleteProjectTitle: "Delete project?",
@@ -305,7 +305,7 @@ const ar: AdministratorProjectTranslations = {
   saveSlugButton: "حفظ المعرّف النصي",
   slugWarningTitle: "هل تريد تغيير الرابط العام؟",
   slugWarningDescription:
-    "قد يؤدي تغيير هذا المعرّف النصي إلى تعطيل الروابط التي تمت زيارتها أو مشاركتها بالفعل. لا تتابع إلا إذا كنت متأكدًا.",
+    "يمكن لمشروع آخر استخدام العنوان السابق. قد تتوقف الروابط العامة على كلا الموقعين عن العمل أو تفتح ذلك المشروع. يبقى رابط الدعوة كما هو.",
   confirmSlugChangeButton: "تغيير المعرّف النصي",
   deleteProjectButton: "حذف المشروع",
   deleteProjectTitle: "هل تريد حذف المشروع؟",
@@ -421,7 +421,7 @@ const es: AdministratorProjectTranslations = {
   saveSlugButton: "Guardar slug",
   slugWarningTitle: "¿Cambiar el enlace público?",
   slugWarningDescription:
-    "Cambiar este slug puede romper enlaces que ya se hayan visitado o compartido. Continúe solo si está seguro.",
+    "Otro proyecto podrá usar la dirección anterior. Los enlaces públicos de ambos sitios podrían dejar de funcionar o abrir ese otro proyecto. El enlace de invitación no cambia.",
   confirmSlugChangeButton: "Cambiar slug",
   deleteProjectButton: "Eliminar proyecto",
   deleteProjectTitle: "¿Eliminar proyecto?",
@@ -536,7 +536,7 @@ const fa: AdministratorProjectTranslations = {
   saveSlugButton: "ذخیره نامک",
   slugWarningTitle: "پیوند عمومی تغییر کند؟",
   slugWarningDescription:
-    "تغییر این نامک ممکن است پیوندهایی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد. فقط در صورت اطمینان ادامه دهید.",
+    "پروژهٔ دیگری می‌تواند نشانی قبلی را بگیرد. ممکن است پیوندهای عمومی در هر دو سایت از کار بیفتند یا آن پروژه را باز کنند. پیوند دعوت تغییر نمی‌کند.",
   confirmSlugChangeButton: "تغییر نامک",
   deleteProjectButton: "حذف پروژه",
   deleteProjectTitle: "پروژه حذف شود؟",
@@ -654,7 +654,7 @@ const fr: AdministratorProjectTranslations = {
   saveSlugButton: "Enregistrer le slug",
   slugWarningTitle: "Modifier le lien public ?",
   slugWarningDescription:
-    "La modification de ce slug peut rompre les liens déjà consultés ou partagés. Ne continuez que si vous en êtes sûr.",
+    "Un autre projet pourra reprendre votre ancienne adresse. Sur les deux sites, les liens publics risquent de ne plus fonctionner ou de mener à cet autre projet. Le lien d’invitation reste le même.",
   confirmSlugChangeButton: "Modifier le slug",
   deleteProjectButton: "Supprimer le projet",
   deleteProjectTitle: "Supprimer le projet ?",
@@ -766,7 +766,7 @@ const he: AdministratorProjectTranslations = {
   saveSlugButton: "שמירת המזהה",
   slugWarningTitle: "לשנות את הקישור הציבורי?",
   slugWarningDescription:
-    "שינוי המזהה הזה עלול לשבור קישורים שכבר נפתחו או שותפו. המשיכו רק אם אתם בטוחים.",
+    "פרויקט אחר יוכל להשתמש בכתובת הקודמת. קישורים ציבוריים בשני האתרים עלולים להפסיק לפעול או להוביל לפרויקט האחר. קישור ההזמנה לא ישתנה.",
   confirmSlugChangeButton: "שינוי המזהה",
   deleteProjectButton: "מחיקת הפרויקט",
   deleteProjectTitle: "למחוק את הפרויקט?",
@@ -879,7 +879,7 @@ const ja: AdministratorProjectTranslations = {
   saveSlugButton: "スラッグを保存",
   slugWarningTitle: "公開リンクを変更しますか？",
   slugWarningDescription:
-    "このスラッグを変更すると、すでにアクセスまたは共有されたリンクが機能しなくなる可能性があります。確信がある場合のみ続行してください。",
+    "以前のアドレスは別のプロジェクトが取得できます。両サイトの公開リンクが使えなくなったり、別のプロジェクトが開いたりする場合があります。招待リンクは変わりません。",
   confirmSlugChangeButton: "スラッグを変更",
   deleteProjectButton: "プロジェクトを削除",
   deleteProjectTitle: "プロジェクトを削除しますか？",
@@ -988,7 +988,7 @@ const zhHans: AdministratorProjectTranslations = {
   saveSlugButton: "保存标识符",
   slugWarningTitle: "更改公开链接？",
   slugWarningDescription:
-    "更改此标识符可能会导致已访问或已分享的链接失效。请仅在确定无误时继续。",
+    "其他项目可以使用原地址。两个网站上的公开链接可能会失效或打开其他项目。邀请链接保持不变。",
   confirmSlugChangeButton: "更改标识符",
   deleteProjectButton: "删除项目",
   deleteProjectTitle: "删除项目？",
@@ -1096,7 +1096,7 @@ const zhHant: AdministratorProjectTranslations = {
   saveSlugButton: "儲存識別字串",
   slugWarningTitle: "變更公開連結？",
   slugWarningDescription:
-    "變更此識別字串可能會使已造訪或分享的連結失效。請僅在確定無誤時繼續。",
+    "其他專案可以使用原本的地址。兩個網站上的公開連結可能會失效或開啟其他專案。邀請連結維持不變。",
   confirmSlugChangeButton: "變更識別字串",
   deleteProjectButton: "刪除專案",
   deleteProjectTitle: "刪除專案？",
@@ -1210,7 +1210,7 @@ const ky: AdministratorProjectTranslations = {
   saveSlugButton: "Слагды сактоо",
   slugWarningTitle: "Жалпыга ачык шилтемени өзгөртөсүзбү?",
   slugWarningDescription:
-    "Бул слагды өзгөртүү буга чейин ачылган же бөлүшүлгөн шилтемелерди иштен чыгарышы мүмкүн. Ишенсеңиз гана улантыңыз.",
+    "Эски даректи башка долбоор ала алат. Эки сайттагы ачык шилтемелер иштебей калышы же ошол долбоорду ачышы мүмкүн. Чакыруу шилтемеси өзгөрбөйт.",
   confirmSlugChangeButton: "Слагды өзгөртүү",
   deleteProjectButton: "Долбоорду өчүрүү",
   deleteProjectTitle: "Долбоор өчүрүлсүнбү?",
@@ -1328,7 +1328,7 @@ const ru: AdministratorProjectTranslations = {
   saveSlugButton: "Сохранить слаг",
   slugWarningTitle: "Изменить публичную ссылку?",
   slugWarningDescription:
-    "Изменение этого слага может нарушить работу ссылок, которые уже открывали или которыми делились. Продолжайте, только если уверены.",
+    "Другой проект сможет занять прежний адрес. Публичные ссылки на обоих сайтах могут перестать работать или вести на другой проект. Ссылка для приглашения не изменится.",
   confirmSlugChangeButton: "Изменить слаг",
   deleteProjectButton: "Удалить проект",
   deleteProjectTitle: "Удалить проект?",
@@ -1450,7 +1450,7 @@ export const administratorProjectTranslations: Record<
     saveSlugButton: "Slug speichern",
     slugWarningTitle: "Öffentlichen Link ändern?",
     slugWarningDescription:
-      "Die Änderung dieses Slugs kann Links, die bereits besucht oder geteilt wurden, ungültig machen. Fahren Sie nur fort, wenn Sie sich sicher sind.",
+      "Ein anderes Projekt kann die bisherige Adresse übernehmen. Öffentliche Links auf beiden Websites funktionieren dann möglicherweise nicht mehr oder führen zu diesem anderen Projekt. Der Einladungslink bleibt gleich.",
     confirmSlugChangeButton: "Slug ändern",
     deleteProjectButton: "Projekt löschen",
     deleteProjectTitle: "Projekt löschen?",
@@ -1564,7 +1564,7 @@ export const administratorProjectTranslations: Record<
     saveSlugButton: "स्लग सहेजें",
     slugWarningTitle: "सार्वजनिक लिंक बदलें?",
     slugWarningDescription:
-      "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए लिंक टूट सकते हैं। केवल तभी आगे बढ़ें जब आप निश्चित हों।",
+      "कोई दूसरा प्रोजेक्ट आपका पुराना पता ले सकता है। दोनों साइटों पर सार्वजनिक लिंक काम करना बंद कर सकते हैं या उस प्रोजेक्ट को खोल सकते हैं। आमंत्रण लिंक नहीं बदलेगा।",
     confirmSlugChangeButton: "स्लग बदलें",
     deleteProjectButton: "परियोजना हटाएं",
     deleteProjectTitle: "परियोजना हटाएं?",

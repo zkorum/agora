@@ -20,7 +20,7 @@ vi.mock("../src/app.js", () => ({
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-it("backfills and reserves handles without transferring Vue addresses or exposing unlisted projects", async () => {
+it("releases renamed handles but keeps current handles through deletion and restoration", async () => {
     const container = await new GenericContainer("postgres:16-alpine")
         .withEnvironment({ POSTGRES_PASSWORD: "postgres" })
         .withExposedPorts(5432)
@@ -110,9 +110,19 @@ it("backfills and reserves handles without transferring Vue addresses or exposin
             results.filter((result) => result.status === "fulfilled"),
         ).toHaveLength(1);
         const { organizationHandle } = await manageOrganizationHandle(access);
+        expect(await read("river-2")).toEqual({ found: false });
+        const [replacement] = await db
+            .insert(schema.organizationTable)
+            .values({ ...fields, slug: "river-2", displayName: "Replacement" })
+            .returning();
         expect(await read("river-2")).toMatchObject({
             found: true,
-            profile: { organizationHandle },
+            profile: { organizationSlugId: replacement.slugId },
+        });
+        await expect(
+            rename(organizationHandle, "river-2"),
+        ).rejects.toMatchObject({
+            statusCode: 409,
         });
         expect(
             await updateOrganizationSlug({
@@ -160,20 +170,24 @@ it("backfills and reserves handles without transferring Vue addresses or exposin
             .update(schema.organizationTable)
             .set({ deletedAt: new Date() })
             .where(eq(schema.organizationTable.id, personal.id));
-        expect(await read("river-2")).toEqual({ found: false });
-        const [replacement] = await db
-            .insert(schema.organizationTable)
-            .values({ ...fields, slug: "river-2", displayName: "Replacement" })
-            .returning();
-        expect(await read("river-2-2")).toMatchObject({
-            found: true,
-            profile: { organizationSlugId: replacement.slugId },
+        expect(await read(organizationHandle)).toEqual({ found: false });
+        await db.insert(schema.organizationMembershipTable).values({
+            userId,
+            organizationId: replacement.id,
+            role: "admin",
         });
+        await expect(
+            manageOrganizationHandle({
+                ...access,
+                organizationSlugId: replacement.slugId,
+                change: { expectedHandle: "river-2", organizationHandle },
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
         await db
             .update(schema.organizationTable)
             .set({ deletedAt: null })
             .where(eq(schema.organizationTable.id, personal.id));
-        expect(await read("river-2")).toMatchObject({
+        expect(await read(organizationHandle)).toMatchObject({
             found: true,
             profile: {
                 organizationSlugId: personal.slugId,

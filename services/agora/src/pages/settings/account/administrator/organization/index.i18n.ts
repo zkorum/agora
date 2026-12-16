@@ -69,7 +69,7 @@ const en: AdministratorOrganizationTranslations = {
   saveSlugButton: "Save slug",
   slugWarningTitle: "Change public link?",
   slugWarningDescription:
-    "Changing this slug can break links that were already visited or shared. Only continue if you are sure.",
+    "Another organization can claim the old slug, so existing links may break or lead elsewhere. This change won’t affect your organization’s public handle on the new site.",
   confirmSlugChangeButton: "Change slug",
   languageLabel: "Display language",
   defaultLanguageLabel: "Use this language as the default public profile",
@@ -131,7 +131,7 @@ const ar: AdministratorOrganizationTranslations = {
   saveSlugButton: "حفظ المعرّف المختصر",
   slugWarningTitle: "هل تريد تغيير الرابط العام؟",
   slugWarningDescription:
-    "قد يؤدي تغيير هذا المعرّف المختصر إلى تعطيل الروابط التي تمت زيارتها أو مشاركتها بالفعل. لا تتابع إلا إذا كنت متأكدًا.",
+    "يمكن لمنظمة أخرى استخدام المعرّف السابق، وقد تتعطل الروابط الحالية أو تفتح صفحة أخرى. لن يتغير معرّف منظمتك العام على الموقع الجديد.",
   confirmSlugChangeButton: "تغيير المعرّف المختصر",
   languageLabel: "لغة العرض",
   defaultLanguageLabel: "استخدام هذه اللغة للملف التعريفي العام الافتراضي",
@@ -194,7 +194,7 @@ const es: AdministratorOrganizationTranslations = {
   saveSlugButton: "Guardar slug",
   slugWarningTitle: "¿Cambiar el enlace público?",
   slugWarningDescription:
-    "Cambiar este slug puede inutilizar enlaces que ya se hayan visitado o compartido. Continúe solo si está seguro.",
+    "Otra organización podrá usar el slug anterior. Los enlaces existentes podrían dejar de funcionar o llevar a otra página. El identificador público de tu organización en el nuevo sitio no cambiará.",
   confirmSlugChangeButton: "Cambiar slug",
   languageLabel: "Idioma de visualización",
   defaultLanguageLabel:
@@ -259,7 +259,7 @@ const fa: AdministratorOrganizationTranslations = {
   saveSlugButton: "ذخیره نامک",
   slugWarningTitle: "پیوند عمومی تغییر کند؟",
   slugWarningDescription:
-    "تغییر این نامک ممکن است پیوندهایی را که قبلاً بازدید یا هم‌رسانی شده‌اند از کار بیندازد. فقط در صورت اطمینان ادامه دهید.",
+    "سازمان دیگری می‌تواند نامک قبلی را بگیرد. ممکن است پیوندهای موجود از کار بیفتند یا صفحهٔ دیگری را باز کنند. شناسهٔ عمومی سازمان در سایت جدید تغییر نمی‌کند.",
   confirmSlugChangeButton: "تغییر نامک",
   languageLabel: "زبان نمایش",
   defaultLanguageLabel: "استفاده از این زبان برای نمایه عمومی پیش‌فرض",
@@ -322,7 +322,7 @@ const fr: AdministratorOrganizationTranslations = {
   saveSlugButton: "Enregistrer le slug",
   slugWarningTitle: "Modifier le lien public ?",
   slugWarningDescription:
-    "La modification de ce slug peut rompre des liens déjà consultés ou partagés. Ne continuez que si vous êtes sûr.",
+    "Une autre organisation pourra reprendre cet ancien slug. Les liens existants risquent de ne plus fonctionner ou de mener ailleurs. L’identifiant public de votre organisation sur le nouveau site restera le même.",
   confirmSlugChangeButton: "Modifier le slug",
   languageLabel: "Langue d’affichage",
   defaultLanguageLabel:
@@ -387,7 +387,7 @@ const he: AdministratorOrganizationTranslations = {
   saveSlugButton: "שמירת מזהה ה-URL",
   slugWarningTitle: "לשנות את הקישור הציבורי?",
   slugWarningDescription:
-    "שינוי מזהה ה-URL הזה עלול לשבור קישורים שכבר נפתחו או שותפו. יש להמשיך רק אם השינוי ודאי.",
+    "ארגון אחר יוכל להשתמש במזהה הכתובת הקודם. קישורים קיימים עלולים להפסיק לפעול או להוביל למקום אחר. המזהה הציבורי של הארגון באתר החדש לא ישתנה.",
   confirmSlugChangeButton: "שינוי מזהה ה-URL",
   languageLabel: "שפת תצוגה",
   defaultLanguageLabel: "שימוש בשפה זו לפרופיל הציבורי המוגדר כברירת מחדל",
@@ -449,7 +449,7 @@ const ja: AdministratorOrganizationTranslations = {
   saveSlugButton: "スラッグを保存",
   slugWarningTitle: "公開リンクを変更しますか？",
   slugWarningDescription:
-    "このスラッグを変更すると、すでにアクセスまたは共有されたリンクが機能しなくなる可能性があります。確実な場合にのみ続行してください。",
+    "別の団体が以前のスラッグを取得できます。既存のリンクが使えなくなったり、別のページが開いたりする場合があります。新サイトの団体の公開ハンドルは変わりません。",
   confirmSlugChangeButton: "スラッグを変更",
   languageLabel: "表示言語",
   defaultLanguageLabel: "この言語をデフォルトの公開プロフィールに使用する",
@@ -512,7 +512,7 @@ const ky: AdministratorOrganizationTranslations = {
   saveSlugButton: "Слагды сактоо",
   slugWarningTitle: "Жалпыга ачык шилтемени өзгөртөсүзбү?",
   slugWarningDescription:
-    "Бул слагды өзгөртүү мурда ачылган же бөлүшүлгөн шилтемелерди иштен чыгарышы мүмкүн. Ишенсеңиз гана улантыңыз.",
+    "Эски слагды башка уюм ала алат. Мурдагы шилтемелер иштебей калышы же башка баракты ачышы мүмкүн. Жаңы сайттагы уюмуңуздун ачык идентификатору өзгөрбөйт.",
   confirmSlugChangeButton: "Слагды өзгөртүү",
   languageLabel: "Көрсөтүү тили",
   defaultLanguageLabel:
@@ -576,7 +576,7 @@ const ru: AdministratorOrganizationTranslations = {
   saveSlugButton: "Сохранить слаг",
   slugWarningTitle: "Изменить общедоступную ссылку?",
   slugWarningDescription:
-    "Изменение этого слага может нарушить работу ссылок, по которым уже переходили или которыми делились. Продолжайте, только если вы уверены.",
+    "Другая организация сможет занять прежний слаг. Старые ссылки могут перестать работать или вести на другую страницу. Публичный идентификатор организации на новом сайте не изменится.",
   confirmSlugChangeButton: "Изменить слаг",
   languageLabel: "Язык отображения",
   defaultLanguageLabel:
@@ -641,7 +641,7 @@ const zhHans: AdministratorOrganizationTranslations = {
   saveSlugButton: "保存 URL 标识符",
   slugWarningTitle: "要更改公开链接吗？",
   slugWarningDescription:
-    "更改此 URL 标识符可能会导致已访问或已分享的链接失效。请确认无误后再继续。",
+    "其他组织可以使用原网址标识符。现有链接可能会失效或打开其他页面。组织在新网站上的公开标识不会改变。",
   confirmSlugChangeButton: "更改 URL 标识符",
   languageLabel: "显示语言",
   defaultLanguageLabel: "将此语言用于默认公开资料",
@@ -700,7 +700,7 @@ const zhHant: AdministratorOrganizationTranslations = {
   saveSlugButton: "儲存 URL 識別字",
   slugWarningTitle: "要變更公開連結嗎？",
   slugWarningDescription:
-    "變更此 URL 識別字可能會使已造訪或分享的連結失效。請確認無誤後再繼續。",
+    "其他組織可以使用原本的網址識別字。現有連結可能會失效或開啟其他頁面。組織在新網站上的公開識別名稱不會改變。",
   confirmSlugChangeButton: "變更 URL 識別字",
   languageLabel: "顯示語言",
   defaultLanguageLabel: "將此語言用於預設公開資料",
@@ -764,7 +764,7 @@ export const administratorOrganizationTranslations: Record<
     saveSlugButton: "Slug speichern",
     slugWarningTitle: "Öffentlichen Link ändern?",
     slugWarningDescription:
-      "Die Änderung dieses Slugs kann Links, die bereits besucht oder geteilt wurden, ungültig machen. Fahren Sie nur fort, wenn Sie sich sicher sind.",
+      "Eine andere Organisation kann den bisherigen Slug übernehmen. Bestehende Links funktionieren dann möglicherweise nicht mehr oder führen zu einer anderen Seite. Die öffentliche Kennung der Organisation auf der neuen Website bleibt gleich.",
     confirmSlugChangeButton: "Slug ändern",
     languageLabel: "Anzeigesprache",
     defaultLanguageLabel:
@@ -829,7 +829,7 @@ export const administratorOrganizationTranslations: Record<
     saveSlugButton: "स्लग सहेजें",
     slugWarningTitle: "सार्वजनिक लिंक बदलें?",
     slugWarningDescription:
-      "इस स्लग को बदलने से पहले से देखे गए या साझा किए गए लिंक टूट सकते हैं। केवल तभी आगे बढ़ें जब आप निश्चित हों।",
+      "कोई दूसरा संगठन पुराना स्लग ले सकता है। मौजूदा लिंक काम करना बंद कर सकते हैं या कोई दूसरा पेज खोल सकते हैं। नई साइट पर संगठन का सार्वजनिक हैंडल नहीं बदलेगा।",
     confirmSlugChangeButton: "स्लग बदलें",
     languageLabel: "इंटरफ़ेस की भाषा",
     defaultLanguageLabel:

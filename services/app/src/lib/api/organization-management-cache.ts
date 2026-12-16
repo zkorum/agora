@@ -3,6 +3,7 @@ import type { QueryClient, QueryFilters } from "@tanstack/svelte-query";
 import type {
   PostApiV1OrganizationMembersGetResponse,
   PostApiV1OrganizationMembershipsListResponse,
+  PostApiV1OrganizationProfileEditGetResponse,
 } from "./generated/types.gen.js";
 import { clearUnavailableOwnershipGrants } from "./project-ownership.js";
 
@@ -11,6 +12,53 @@ export const organizationProfileEditKey = "organization-profile-edit";
 export const organizationRosterKey = "organization-roster";
 export const organizationMembershipsKey = (userId: string | undefined) =>
   [organizationRosterKey, userId, "memberships"] as const;
+
+// A released handle can already belong to another organization. Don't leave
+// links pointing there while refreshing, including on Back in another language.
+export async function refreshOrganizationHandle({
+  cache,
+  userId,
+  organizationSlugId,
+  organizationHandle,
+}: {
+  cache: QueryClient;
+  userId: string;
+  organizationSlugId: string;
+  organizationHandle: string;
+}) {
+  const profile = {
+    queryKey: [organizationProfileEditKey, userId, organizationSlugId],
+  };
+  const lists = { queryKey: organizationMembershipsKey(userId) };
+  void cache.cancelQueries(profile);
+  void cache.cancelQueries(lists);
+  cache.setQueriesData<PostApiV1OrganizationProfileEditGetResponse | null>(
+    profile,
+    (previous) => previous && { ...previous, organizationHandle },
+  );
+  cache.setQueriesData<PostApiV1OrganizationMembershipsListResponse | null>(
+    lists,
+    (previous) =>
+      previous && {
+        ...previous,
+        organizations: previous.organizations.map((org) =>
+          org.organizationSlugId === organizationSlugId
+            ? {
+                ...org,
+                organizationHandle,
+                publicProfile: org.publicProfile && { organizationHandle },
+              }
+            : org,
+        ),
+      },
+  );
+  await Promise.all([
+    cache.invalidateQueries(profile),
+    cache.invalidateQueries(lists),
+    cache.invalidateQueries({ queryKey: ["organization-pages"] }),
+  ]);
+}
+
 export const rosterKey = (
   userId: string | undefined,
   organizationSlugId: string,

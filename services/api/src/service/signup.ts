@@ -110,8 +110,7 @@ export async function readSignupOutcome({
         : { kind: "no-signup" };
 }
 
-// The initial handle and all later published handles stay reserved. Allocation
-// must tolerate another organization claiming the same candidate concurrently.
+// Another organization can claim the same candidate concurrently.
 async function renameInitialHandle({
     tx,
     organizationId,

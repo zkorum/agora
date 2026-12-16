@@ -1,12 +1,12 @@
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
-    projectPublicSlugTable,
+    projectPublicSlugTable as address,
     projectTable,
 } from "@/shared-backend/schema.js";
+import { tryClaimPublicAddress } from "./publicAddress.js";
 
-// A caller must hold the project row (or have just inserted it). The reservation
-// is permanent, even when the project is unlisted, renamed or soft-deleted.
+// The caller holds the project row. Only a rename releases its address.
 export async function claimProjectAddress({
     tx,
     projectId,
@@ -16,55 +16,36 @@ export async function claimProjectAddress({
     projectId: number;
     publicSlug: string;
 }): Promise<boolean> {
-    // Internal scopes and never-published projects have a unique lookup key
-    // but no public reservation. Don't claim their address either.
-    const occupied = await tx
-        .select({ id: projectTable.id })
-        .from(projectTable)
-        .where(
-            and(
-                eq(projectTable.slug, publicSlug),
-                ne(projectTable.id, projectId),
-                isNull(projectTable.deletedAt),
-            ),
-        );
-    if (occupied.length > 0) return false;
-
-    const claim = await tx
-        .insert(projectPublicSlugTable)
-        .values({ slug: publicSlug, projectId, isCurrent: false })
-        .onConflictDoNothing({ target: projectPublicSlugTable.slug })
-        .returning({ projectId: projectPublicSlugTable.projectId });
-    if (claim.length === 0) {
-        const reservations = await tx
-            .select({ projectId: projectPublicSlugTable.projectId })
-            .from(projectPublicSlugTable)
-            .where(eq(projectPublicSlugTable.slug, publicSlug));
-        if (reservations.at(0)?.projectId !== projectId) return false;
-    }
-
-    await tx
-        .update(projectPublicSlugTable)
-        .set({ isCurrent: false })
-        .where(
-            and(
-                eq(projectPublicSlugTable.projectId, projectId),
-                eq(projectPublicSlugTable.isCurrent, true),
-                ne(projectPublicSlugTable.slug, publicSlug),
-            ),
-        );
-    await tx
-        .update(projectPublicSlugTable)
-        .set({ isCurrent: true })
-        .where(eq(projectPublicSlugTable.slug, publicSlug));
-    await tx
-        .update(projectTable)
-        .set({ slug: publicSlug, updatedAt: new Date() })
-        .where(
-            and(
-                eq(projectTable.id, projectId),
-                ne(projectTable.slug, publicSlug),
-            ),
-        );
-    return true;
+    return await tryClaimPublicAddress({
+        tx,
+        claim: async (savepoint) => {
+            // The active slug index also protects unpublished Vue lookup keys.
+            await savepoint
+                .update(projectTable)
+                .set({ slug: publicSlug, updatedAt: new Date() })
+                .where(
+                    and(
+                        eq(projectTable.id, projectId),
+                        ne(projectTable.slug, publicSlug),
+                    ),
+                );
+            const updated = await savepoint
+                .update(address)
+                .set({ slug: publicSlug })
+                .where(
+                    and(
+                        eq(address.projectId, projectId),
+                        eq(address.isCurrent, true),
+                    ),
+                )
+                .returning({ slug: address.slug });
+            if (updated.length === 0) {
+                await savepoint.insert(address).values({
+                    projectId,
+                    slug: publicSlug,
+                    isCurrent: true,
+                });
+            }
+        },
+    });
 }
